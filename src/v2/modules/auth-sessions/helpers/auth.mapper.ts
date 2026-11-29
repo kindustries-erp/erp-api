@@ -31,6 +31,8 @@ export function toProfileEmployee(e: EmployeeManagement): ProfileEmployeeDto {
     fullName: e.fullName,
     email: e.email ?? null,
     phone: e.phone ?? null,
+    department: e.department ?? null,
+    notes: e.notes ?? null,
     status: e.status,
     userId: e.userId ?? null,
   };

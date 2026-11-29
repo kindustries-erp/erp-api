@@ -29,13 +29,19 @@ describe('auth.mapper', () => {
     ).toEqual({ theme: 't', language: 'vi', tableConfigs: {}, uiConfigs: {} });
   });
 
-  it('toProfileEmployee chuẩn hóa email/phone/userId thiếu thành null', () => {
+  it('toProfileEmployee chuẩn hóa email/phone/department/notes/userId thiếu thành null', () => {
     const res = toProfileEmployee({
       id: 'e1',
       employeeCode: 'NV1',
       fullName: 'An',
       status: 'ACTIVE',
     } as never);
-    expect(res).toMatchObject({ email: null, phone: null, userId: null });
+    expect(res).toMatchObject({
+      email: null,
+      phone: null,
+      department: null,
+      notes: null,
+      userId: null,
+    });
   });
 });

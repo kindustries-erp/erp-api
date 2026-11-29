@@ -35,12 +35,20 @@ export interface ProfileEmployeeDto {
   fullName: string;
   email: string | null;
   phone: string | null;
+  department: string | null;
+  notes: string | null;
   status: string;
   userId: string | null;
 }
 
 export interface ProfileDto extends AuthUserDto {
+  fullName: string | null;
+  phone: string | null;
+  department: string | null;
+  notes: string | null;
+  overriddenFields: string[];
   employee: ProfileEmployeeDto | null;
+  roleName: string | null;
   permissions: { resource: string; action: string; conditions: unknown }[];
   preferences: AuthPreferencesDto;
   createdAt: Date;
@@ -52,5 +60,6 @@ export interface UpdatedProfileDto {
   email: string;
   fullName: string | null;
   phone: string | null;
+  department: string | null;
   notes: string | null;
 }

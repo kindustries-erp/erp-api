@@ -299,7 +299,6 @@ export class AuthService implements OnModuleInit {
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     const result = await this.usersService.updateOwnProfile(userId, {
-      email: dto.email,
       fullName: dto.full_name,
       phone: dto.phone,
       notes: dto.notes,
