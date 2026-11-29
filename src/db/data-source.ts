@@ -40,6 +40,7 @@ import { ErpInvoiceItem } from '../erp-invoices-core/entities/erp_invoice_item.e
 import { ErpInvoiceVoucherNetOff } from '../erp-invoices-core/entities/erp_invoice_voucher_netoff.entity';
 import { ErpInvoiceAdjustmentNetOff } from '../erp-invoices-core/entities/erp_invoice_adjustment_netoff.entity';
 import { CompanyProfile } from '../company-profile/entities/company-profile.entity';
+import { CompanyProfileManagement } from '@/v2/modules/company-profile-management/entities/company-profile-management.entity';
 import { SysFile } from '../files/entities/sys-file.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpInventoryTrackingLot } from '../inventory-core/entities/erp_inventory_tracking_lot.entity';
@@ -189,6 +190,7 @@ const entities = [
   ErpInvoiceVoucherNetOff,
   ErpInvoiceAdjustmentNetOff,
   CompanyProfile,
+  CompanyProfileManagement,
   SysFile,
   ErpInventoryTrackingSerial,
   ErpInventoryTrackingLot,

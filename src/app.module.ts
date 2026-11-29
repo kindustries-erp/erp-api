@@ -85,6 +85,7 @@ import { CasesGarageModule } from './v2/modules/cases-garage/cases-garage.module
 import { CasesDashboardGarageModule } from './v2/modules/cases-dashboard-garage/cases-dashboard-garage.module'; // api-v2-module:cases-dashboard-garage:app-imports
 import { UsersManagementModule } from './v2/modules/users-management/users-management.module'; // api-v2-module:users-management:app-imports
 import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.module'; // api-v2-module:auth-sessions:app-imports
+import { CompanyProfileManagementModule } from './v2/modules/company-profile-management/company-profile-management.module'; // api-v2-module:company-profile-management:app-imports
 import {
   isPgSslDisabled,
   resolvePgConnection,
@@ -229,6 +230,7 @@ import {
     CasesDashboardGarageModule, // api-v2-module:cases-dashboard-garage:app-modules
     UsersManagementModule, // api-v2-module:users-management:app-modules
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
+    CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
     // plop:api-v2-modules
   ],
   controllers: [AppController],

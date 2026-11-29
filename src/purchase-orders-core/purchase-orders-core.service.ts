@@ -8,7 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as ExcelJS from 'exceljs';
 import { format } from 'date-fns';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import {
   DataSource,
   DeepPartial,
@@ -45,7 +45,7 @@ export class PurchaseOrdersCoreService {
     @InjectRepository(ErpPurchaseOrderLine)
     private readonly lineRepository: Repository<ErpPurchaseOrderLine>,
     private readonly dependencyService: DocumentDependenciesCoreService,
-    private readonly companyProfileService: CompanyProfileService,
+    private readonly companyProfileService: CompanyProfileManagementService,
   ) {}
 
   private async generateDailyPoNo(manager: any, orderDate?: string) {
@@ -1430,7 +1430,7 @@ export class PurchaseOrdersCoreService {
 
       // Header top
       const r1 = sheet.addRow([
-        `Đơn vị: ${companyProfile?.company_name || '....................................'}`,
+        `Đơn vị: ${companyProfile?.companyName || '....................................'}`,
         '',
         '',
         '',
@@ -1816,7 +1816,7 @@ export class PurchaseOrdersCoreService {
       }
 
       const r1 = sheet.addRow([
-        `Đơn vị: ${companyProfile?.company_name || '....................................'}`,
+        `Đơn vị: ${companyProfile?.companyName || '....................................'}`,
         '',
         'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',
         '',
@@ -2196,7 +2196,7 @@ export class PurchaseOrdersCoreService {
     ];
 
     const compRow1 = sheet1.addRow([
-      `Đơn vị: ${companyProfile?.company_name || 'Chưa cấu hình tên công ty'}`,
+      `Đơn vị: ${companyProfile?.companyName || 'Chưa cấu hình tên công ty'}`,
     ]);
     sheet1.mergeCells(`A${compRow1.number}:L${compRow1.number}`);
     compRow1.getCell('A').font = { ...defaultFont, bold: true, size: 11 };
@@ -2409,7 +2409,7 @@ export class PurchaseOrdersCoreService {
     ];
 
     const s2CompRow1 = sheet2.addRow([
-      `Đơn vị: ${companyProfile?.company_name || 'Chưa cấu hình tên công ty'}`,
+      `Đơn vị: ${companyProfile?.companyName || 'Chưa cấu hình tên công ty'}`,
     ]);
     sheet2.mergeCells(`A${s2CompRow1.number}:M${s2CompRow1.number}`);
     s2CompRow1.getCell('A').font = { ...defaultFont, bold: true, size: 11 };

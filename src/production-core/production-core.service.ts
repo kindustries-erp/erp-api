@@ -38,7 +38,7 @@ import { UpdateProducedVehiclesDto } from './dto/update-produced-vehicles.dto';
 import { ErpProductionOrderSerialAssignment } from './entities/erp_production_order_serial_assignment.entity';
 
 import { ListProductionDto } from './dto/list-production.dto';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import * as ExcelJS from 'exceljs';
 import { format } from 'date-fns';
 import { EntityCustomFieldsHelper } from '../module-config/helpers/entity-custom-fields.helper';
@@ -97,7 +97,7 @@ export class ProductionCoreService {
     private readonly goodsReceiptLineRepository: Repository<ErpGoodsReceiptLine>,
     @InjectRepository(ErpProductionOrderSerialAssignment)
     private readonly serialAssignmentRepository: Repository<ErpProductionOrderSerialAssignment>,
-    private readonly companyProfileService: CompanyProfileService,
+    private readonly companyProfileService: CompanyProfileManagementService,
   ) {}
 
   async findOrders(query: ListProductionDto) {
@@ -2308,7 +2308,7 @@ export class ProductionCoreService {
     // Row 1: Company
     sheet.mergeCells('A1:H1');
     sheet.getCell('A1').value = (
-      companyProfile?.company_name || 'Đơn vị: ............................'
+      companyProfile?.companyName || 'Đơn vị: ............................'
     ).toUpperCase();
     sheet.getCell('A1').font = { ...defaultFont, bold: true };
     sheet.getCell('A1').alignment = {
