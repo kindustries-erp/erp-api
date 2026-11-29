@@ -73,4 +73,43 @@ describe('DebtsAnalyticsService', () => {
     expect(res).toEqual(expect.any(Object));
     expect(Object.keys(res).length).toBeGreaterThan(0);
   });
+
+  it('top khách gộp theo (tài khoản KGara, mã khách), phiếu không mã đứng riêng', async () => {
+    const { service, query } = makeService();
+
+    await service.getAnalytics({});
+
+    const sqls = query.mock.calls.map(([sql]) => sql as string);
+    const [customers, suppliers] = sqls.filter((s) => s.includes('LIMIT 5'));
+    expect(customers).toContain(
+      "GROUP BY c.account_key, COALESCE(NULLIF(TRIM(c.khach_hang_code), ''), c.id::text)",
+    );
+    expect(customers).toContain('SELECT c.account_key,');
+    expect(suppliers).toContain('c.account_key,');
+    expect(suppliers).toContain('GROUP BY 1, 2, 3');
+  });
+
+  it('trả accountKey cho từng đối tác trong top', async () => {
+    const { service, query } = makeService();
+    query.mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('LIMIT 5')
+          ? ['MAIN', 'OJ'].map((account_key) => ({
+              account_key,
+              partner_code: 'KHA-1',
+              partner_name: account_key,
+            }))
+          : [],
+      ),
+    );
+
+    const res = await service.getAnalytics({});
+
+    expect(
+      res.topReceivableCustomers.map((p) => [p.accountKey, p.partnerCode]),
+    ).toEqual([
+      ['MAIN', 'KHA-1'],
+      ['OJ', 'KHA-1'],
+    ]);
+  });
 });

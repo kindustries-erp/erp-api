@@ -33,6 +33,8 @@ export interface GarageForecastHorizons {
 }
 
 export interface GarageTopDebtPartner {
+  /** Tài khoản KGara; cùng mã ở hai tài khoản là hai đối tác khác nhau. */
+  accountKey: string;
   partnerCode: string;
   partnerName: string;
   totalAmount: number;

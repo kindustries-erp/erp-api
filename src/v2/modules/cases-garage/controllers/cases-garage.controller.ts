@@ -16,6 +16,7 @@ import { ErpBranchId } from '@/v2/core/branches-core';
 import { QueryCaseProgressDto } from '../dto/case-progress.dto';
 import { QueryCasesGarageDto } from '../dto/query-cases-garage.dto';
 import { CaseColumnOptionsService } from '../services/case-column-options.service';
+import { CaseCustomerQueryService } from '../services/case-customer-query.service';
 import { CaseDetailQueryService } from '../services/case-detail-query.service';
 import { CaseProgressQueryService } from '../services/case-progress-query.service';
 import { CaseListQueryService } from '../services/case-list-query.service';
@@ -23,6 +24,22 @@ import { CaseServicesQueryService } from '../services/case-services-query.servic
 import { GrossProfitReportService } from '../services/gross-profit-report.service';
 
 const GARAGE_READ = { resource: ErpResource.GARAGE, action: ErpAction.READ };
+
+/** Tham số bảng chuẩn của danh sách vụ việc (không gồm chi nhánh). */
+const toListFilter = (q: QueryCasesGarageDto) => ({
+  page: q.page,
+  pageSize: q.pageSize,
+  search: q.search,
+  from: q.date_from,
+  to: q.date_to,
+  origin: q.origin,
+  column_filters: q.column_filters,
+  column_search: q.column_search,
+  column_operators: q.column_operators,
+  date_ranges: q.date_ranges,
+  sort: q.sort,
+  summaryKeys: q.summary_keys,
+});
 
 /**
  * Vụ việc Kgara v2 (chỉ đọc). Route cố định khai báo trước `:id` để không bị `:id` nuốt.
@@ -40,6 +57,7 @@ export class CasesGarageController {
     private readonly services: CaseServicesQueryService,
     private readonly grossProfit: GrossProfitReportService,
     private readonly progress: CaseProgressQueryService,
+    private readonly customer: CaseCustomerQueryService,
   ) {}
 
   @RequirePermissions(GARAGE_READ)
@@ -49,21 +67,7 @@ export class CasesGarageController {
     @Query() q: QueryCasesGarageDto,
     @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.list.findPage({
-      branchId,
-      page: q.page,
-      pageSize: q.pageSize,
-      search: q.search,
-      from: q.date_from,
-      to: q.date_to,
-      origin: q.origin,
-      column_filters: q.column_filters,
-      column_search: q.column_search,
-      column_operators: q.column_operators,
-      date_ranges: q.date_ranges,
-      sort: q.sort,
-      summaryKeys: q.summary_keys,
-    });
+    return this.list.findPage({ branchId, ...toListFilter(q) });
   }
 
   @RequirePermissions(GARAGE_READ)
@@ -144,6 +148,19 @@ export class CasesGarageController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.detail.findByCode(branchId, code);
+  }
+
+  @RequirePermissions(GARAGE_READ)
+  @ApiOperation({
+    summary: 'Phiếu cùng khách hàng và tổng công nợ của khách theo vụ việc',
+  })
+  @Get(':id/customer-cases')
+  customerCases(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query() q: QueryCasesGarageDto,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.customer.findByCase(branchId, id, toListFilter(q));
   }
 
   @RequirePermissions(GARAGE_READ)

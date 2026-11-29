@@ -28,7 +28,7 @@ const find = (list: any[], partyType: string) =>
 
 describe('buildCaseDebtOrigins', () => {
   it('vụ thường: một dòng CUSTOMER bằng số ròng và một dòng SUPPLIER bằng chi phí', () => {
-    const out = buildCaseDebtOrigins(base(), null);
+    const out = buildCaseDebtOrigins(base(), 400);
     expect(out).toHaveLength(2);
     expect(find(out, 'CUSTOMER')).toMatchObject({
       direction: 'RECEIVABLE',
@@ -45,7 +45,12 @@ describe('buildCaseDebtOrigins', () => {
     });
   });
 
-  it('chi phí lãi gộp ưu tiên hơn chi phí vụ việc', () => {
+  it('chi phí phải trả chỉ lấy theo số truyền vào, không rơi về cột chi phí của V1', () => {
+    expect(
+      buildCaseDebtOrigins(base(), null).filter(
+        (o) => o.direction === 'PAYABLE',
+      ),
+    ).toEqual([]);
     const out = buildCaseDebtOrigins(base(), '650.50');
     expect(find(out, 'SUPPLIER').originalAmount).toBe(650.5);
   });

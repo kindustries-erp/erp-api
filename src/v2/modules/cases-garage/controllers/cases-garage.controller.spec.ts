@@ -14,6 +14,7 @@ function makeController() {
   const services = { findPage: jest.fn().mockResolvedValue({ items: [] }) };
   const grossProfit = { getReport: jest.fn().mockResolvedValue({ items: [] }) };
   const progress = { findPage: jest.fn().mockResolvedValue({ items: [] }) };
+  const customer = { findByCase: jest.fn().mockResolvedValue({}) };
   const controller = new CasesGarageController(
     list as never,
     options as never,
@@ -21,8 +22,18 @@ function makeController() {
     services as never,
     grossProfit as never,
     progress as never,
+    customer as never,
   );
-  return { controller, list, options, detail, services, grossProfit, progress };
+  return {
+    controller,
+    list,
+    options,
+    detail,
+    services,
+    grossProfit,
+    progress,
+    customer,
+  };
 }
 
 describe('CasesGarageController', () => {
@@ -38,6 +49,7 @@ describe('CasesGarageController', () => {
       'grossProfitReport',
       'progressBoard',
       'byCode',
+      'customerCases',
       'byId',
     ]) {
       const meta = Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[name]) as
@@ -47,6 +59,24 @@ describe('CasesGarageController', () => {
         { resource: ErpResource.GARAGE, action: ErpAction.READ },
       ]);
     }
+  });
+
+  it('phiếu cùng khách nhận tham số bảng chuẩn; chi nhánh lấy từ header, không lấy từ query', async () => {
+    const { controller, customer } = makeController();
+    await controller.customerCases(
+      'c1',
+      { page: 2, date_from: '2026-01-01', summary_keys: 'outstandingAmount' },
+      'b1',
+    );
+    expect(customer.findByCase).toHaveBeenCalledWith(
+      'b1',
+      'c1',
+      expect.objectContaining({
+        page: 2,
+        from: '2026-01-01',
+        summaryKeys: 'outstandingAmount',
+      }),
+    );
   });
 
   it('route cố định khai báo trước `:id`', () => {

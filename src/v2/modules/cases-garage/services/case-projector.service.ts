@@ -3,7 +3,6 @@ import { DataSource, EntityManager, FindOptionsWhere, In } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import { KgaraCaseService } from '@/kgara-api-core/entities/kgara_case_service.entity';
-import { KgaraGrossProfit } from '@/kgara-api-core/entities/kgara_gross_profit.entity';
 import type { GarageCaseProjectorPort } from '@/kgara-api-core/hub/case-projector.port';
 import { BranchManagementExternalLink } from '@/v2/modules/branches-management/entities/branch-management-external-link.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
@@ -27,6 +26,10 @@ import {
   kgaraServiceToCaseService,
 } from '../helpers/kgara-case.mapper';
 import { resolveStoredAmounts } from '../rules/case-amounts.rules';
+import {
+  findLegacyGrossProfit,
+  toGrossProfitSource,
+} from '../legacy-source/legacy-case-cost';
 
 const KGARA_SOURCE = 'KGARA';
 
@@ -151,19 +154,14 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
     lines: Partial<CaseLineGarage>[],
   ) {
     const overrides: OverrideMap = existing?.overrides ?? {};
-    const grossProfit = await this.findGrossProfit(m, v1);
+    const grossProfit = await findLegacyGrossProfit(m, v1);
     const receipts = await m.find(KgaraCaseSettlement, {
       where: { caseId: v1.id, settlementType: 'RECEIPT' },
     });
     return resolveStoredAmounts({
       status,
       raw: v1.rawData as Record<string, unknown> | undefined,
-      grossProfit: grossProfit && {
-        revenue: grossProfit.doanhThu,
-        cost: grossProfit.chiPhi,
-        journalItems: (grossProfit.rawData as Record<string, unknown> | null)
-          ?.journal_items,
-      },
+      grossProfit: toGrossProfitSource(grossProfit),
       lines: lines
         .filter((l) => !l.externalDeletedAt)
         .map((l) => ({
@@ -175,26 +173,6 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
       overriddenTotal: overrides.totalAmountWithTax
         ? existing?.totalAmountWithTax
         : undefined,
-    });
-  }
-
-  /** Lãi gộp của vụ việc: theo mã hồ sơ, hoặc số chứng từ cùng đơn vị KGara; lấy dòng mới nhất. */
-  private async findGrossProfit(
-    m: EntityManager,
-    v1: KgaraCase,
-  ): Promise<KgaraGrossProfit | null> {
-    const where: FindOptionsWhere<KgaraGrossProfit>[] = [];
-    if (v1.hdPhieuDichVuId) where.push({ hdPhieuDichVuId: v1.hdPhieuDichVuId });
-    if (v1.soChungTu) {
-      where.push({
-        vuViecCode: v1.soChungTu,
-        branchExternalId: v1.branchExternalId as string,
-      });
-    }
-    if (where.length === 0) return null;
-    return m.findOne(KgaraGrossProfit, {
-      where,
-      order: { updatedAt: 'DESC' },
     });
   }
 

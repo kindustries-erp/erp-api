@@ -34,6 +34,7 @@ import { CaseProjectorService } from './services/case-projector.service';
 import { CaseLineWriter } from './services/case-line-writer.service';
 import { CaseColumnOptionsService } from './services/case-column-options.service';
 import { CaseDetailQueryService } from './services/case-detail-query.service';
+import { CaseCustomerQueryService } from './services/case-customer-query.service';
 import { CaseServicesQueryService } from './services/case-services-query.service';
 import { CaseListEnrichmentService } from './services/case-list-enrichment.service';
 import { CaseListQueryService } from './services/case-list-query.service';
@@ -75,6 +76,7 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
     CaseColumnOptionsService,
     CaseConfigQueryService,
     CaseDetailQueryService,
+    CaseCustomerQueryService,
     CaseFinancialsQueryService,
     CaseDocumentsQueryService,
     GrossProfitReportService,

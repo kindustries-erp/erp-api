@@ -101,6 +101,12 @@ async function main(): Promise<number> {
       limit,
     );
 
+    // V1 còn tính chiết khấu TK521 vào chi phí nên phải trả của V1 lệch là dự kiến.
+    const v2VsLedger = [...recv.mismatches, ...pay.mismatches].filter(
+      (m) => Math.abs(m.values.v2 - m.values.led) > 0.005,
+    ).length;
+    console.log(`\nLệch v2 ↔ sổ nợ: ${v2VsLedger}`);
+
     const total = recv.mismatches.length + pay.mismatches.length;
     console.log(`\nMISMATCH ${total}`);
     return total;

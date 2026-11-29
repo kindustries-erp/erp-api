@@ -168,4 +168,26 @@ describe('CaseListQueryService', () => {
       expect(sql).toContain('"c"."revenue" DESC NULLS LAST');
     }
   });
+
+  it('phạm vi khách lọc cả tài khoản và mã khách ở mọi truy vấn, đi bằng tham số', async () => {
+    await service.findPage({
+      branchId: 'b1',
+      customerScope: { accountKey: 'OJ', customerCode: "K' OR 1=1" },
+    });
+    expect(cap.calls.length).toBeGreaterThan(0);
+    for (const { sql, params } of cap.calls) {
+      expect(sql).toContain('"c"."account_key" = $2');
+      expect(sql).toContain('"c"."customer_code" = $3');
+      expect(sql).not.toContain('OR 1=1');
+      expect(params.slice(0, 3)).toEqual(['b1', 'OJ', "K' OR 1=1"]);
+    }
+  });
+
+  it('phiếu không có mã khách thì phạm vi chỉ là chính phiếu đó', async () => {
+    await service.findPage({ customerScope: { caseId: 'c1' } });
+    for (const { sql } of cap.calls) {
+      expect(sql).toContain('"c"."id" = $1');
+      expect(sql).not.toContain('"c"."customer_code" =');
+    }
+  });
 });

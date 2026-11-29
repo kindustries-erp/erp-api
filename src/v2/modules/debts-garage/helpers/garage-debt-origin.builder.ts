@@ -30,7 +30,6 @@ type CaseDebtSource = Pick<
   | 'tinhTrangDichVu'
   | 'tenTinhTrangDichVu'
   | 'tienCoThue'
-  | 'chiPhi'
   | 'ngayHoanThanhCongViec'
   | 'ngayPhatSinh'
   | 'excludeFromReports'
@@ -59,12 +58,13 @@ function isCompleted(c: CaseDebtSource): boolean {
 /**
  * Nợ gốc của một vụ việc, đúng công thức lớp đọc hiện tại:
  * - Phải thu = số ròng sau chiết khấu; vụ bảo hiểm tách thành INSURER (chặn trên bằng tổng) + CUSTOMER (phần còn lại).
- * - Phải trả = `COALESCE(gp.chi_phi, c.chi_phi)` của phiếu đã Kết thúc (3).
+ * - Phải trả = chi phí V2 của phiếu đã Kết thúc (3), người gọi tính bằng `resolveLegacyCaseCost`
+ *   (chiết khấu TK521 không phải chi phí).
  * Vụ việc không đủ điều kiện trả mảng rỗng; người gọi void các dòng cũ bằng `CASE_DEBT_KEYS`.
  */
 export function buildCaseDebtOrigins(
   c: CaseDebtSource,
-  gpChiPhi: number | string | null,
+  payableCost: number | string | null,
 ): UpsertDebtOriginCommand[] {
   if (!isCompleted(c) || !c.branchExternalId) return [];
   const dueBaseDate = dateOnly(c.ngayHoanThanhCongViec);
@@ -102,7 +102,7 @@ export function buildCaseDebtOrigins(
     originalAmount: toMoney(net - insurance),
   });
 
-  const cost = toMoney(gpChiPhi ?? c.chiPhi ?? 0);
+  const cost = toMoney(payableCost ?? 0);
   if (c.tinhTrangDichVu === 3 && cost > 0) {
     out.push({
       ...common,

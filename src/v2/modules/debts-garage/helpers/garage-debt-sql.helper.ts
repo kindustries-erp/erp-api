@@ -48,9 +48,22 @@ export const SUPPLIER_CASE_CONDITIONS: ReadonlyArray<string> = [
   'c.exclude_from_debt IS NOT TRUE',
 ];
 
+/**
+ * Khóa gộp khách: (tài khoản KGara, mã khách). Cùng mã ở hai tài khoản là hai khách khác nhau.
+ * Phiếu không có mã khách đứng riêng, không gộp với nhau. Bí danh bảng `c`.
+ */
+export const CUSTOMER_GROUP_BY_SQL =
+  "c.account_key, COALESCE(NULLIF(TRIM(c.khach_hang_code), ''), c.id::text)";
+
+/** Mã khách để hiển thị trong truy vấn đã gộp theo `CUSTOMER_GROUP_BY_SQL`. */
+export const CUSTOMER_GROUP_CODE_SQL =
+  "COALESCE(MAX(NULLIF(TRIM(c.khach_hang_code), '')), 'UNKNOWN')";
+
 /** Biểu thức phải trả. Còn phải trả của MỘT vụ việc = max(0, chi phí - đã chi), không bù sang vụ khác. */
 export const PAYABLE_EXPRS = (() => {
-  const cost = 'COALESCE(gp.chi_phi, c.chi_phi, 0)::numeric';
+  // Cùng chi phí với danh sách phiếu V2 (chiết khấu TK521 không phải chi phí). `c.id` = `cases_garage.id`.
+  const cost =
+    'COALESCE((SELECT cg.cost FROM cases_garage cg WHERE cg.id = c.id), 0)::numeric';
   const paid = 'COALESCE(pay.paid, 0)::numeric';
   return {
     cost,

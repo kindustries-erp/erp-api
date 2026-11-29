@@ -21,6 +21,11 @@ import { applyCaseSpecialFilters } from '../helpers/case-query.special';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
+/** Khách = (tài khoản KGara, mã khách). Phiếu không có mã khách thì phạm vi chỉ là chính nó. */
+export type CaseCustomerScope =
+  | { accountKey: string; customerCode: string }
+  | { caseId: string };
+
 export interface CaseListFilter {
   /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
   branchId?: string;
@@ -38,6 +43,8 @@ export interface CaseListFilter {
   sort?: string;
   includeDeleted?: boolean;
   summaryKeys?: string;
+  /** Giới hạn theo khách hàng; chỉ server đặt, không nhận từ client. */
+  customerScope?: CaseCustomerScope;
 }
 
 const SEARCH_COLUMNS = [
@@ -141,7 +148,13 @@ export class CaseListQueryService {
   baseQuery(
     f: Pick<
       CaseListFilter,
-      'branchId' | 'from' | 'to' | 'origin' | 'search' | 'includeDeleted'
+      | 'branchId'
+      | 'from'
+      | 'to'
+      | 'origin'
+      | 'search'
+      | 'includeDeleted'
+      | 'customerScope'
     >,
   ): SelectQueryBuilder<CaseGarage> {
     const qb = this.cases
@@ -151,6 +164,7 @@ export class CaseListQueryService {
     applyBranchScope(qb, 'c', f.branchId);
     if (!f.includeDeleted) qb.andWhere('"c"."external_deleted_at" IS NULL');
     if (f.origin) qb.andWhere('"c"."origin" = :origin', { origin: f.origin });
+    if (f.customerScope) applyCustomerScope(qb, f.customerScope);
     if (f.from) {
       const v = vnDayBound(f.from, 'start');
       qb.andWhere('"c"."issued_at" >= :fromDate', { fromDate: v });
@@ -173,4 +187,19 @@ export class CaseListQueryService {
     }
     return qb;
   }
+}
+
+function applyCustomerScope(
+  qb: SelectQueryBuilder<CaseGarage>,
+  scope: CaseCustomerScope,
+): void {
+  if ('caseId' in scope) {
+    qb.andWhere('"c"."id" = :scopeCaseId', { scopeCaseId: scope.caseId });
+    return;
+  }
+  qb.andWhere('"c"."account_key" = :scopeAccountKey', {
+    scopeAccountKey: scope.accountKey,
+  }).andWhere('"c"."customer_code" = :scopeCustomerCode', {
+    scopeCustomerCode: scope.customerCode,
+  });
 }

@@ -19,14 +19,15 @@ const kase = {
   rawData: {},
 };
 
-function setup(found: unknown, gp: Array<{ chi_phi: string }> = []) {
+function setup(found: unknown, gp: unknown = null) {
   const origins = {
     upsertOrigin: jest.fn().mockResolvedValue({ debtId: 'd', created: true }),
     voidOrigin: jest.fn().mockResolvedValue(true),
   };
   const manager = {
     getRepository: () => ({ findOne: jest.fn().mockResolvedValue(found) }),
-    query: jest.fn().mockResolvedValue(gp),
+    findOne: jest.fn().mockResolvedValue(gp),
+    query: jest.fn().mockResolvedValue([]),
   } as unknown as EntityManager;
   const projector = new GarageDebtLedgerProjector(
     origins as unknown as GarageDebtOriginService,
@@ -36,7 +37,10 @@ function setup(found: unknown, gp: Array<{ chi_phi: string }> = []) {
 
 describe('GarageDebtLedgerProjector', () => {
   it('upsert khoản đang hiệu lực và void khoản còn lại (INSURER)', async () => {
-    const { projector, origins, manager } = setup(kase, [{ chi_phi: '500' }]);
+    const { projector, origins, manager } = setup(kase, {
+      chiPhi: '620',
+      rawData: { journal_items: [{ TaiKhoanNoCode: '521', ChiPhi: 120 }] },
+    });
     const out = await projector.projectCase(manager, 'c1');
     expect(out).toEqual({ upserted: 2, voided: 1 });
     const calls = origins.upsertOrigin.mock.calls.map((c) => c[1]);
@@ -64,6 +68,18 @@ describe('GarageDebtLedgerProjector', () => {
     for (const c of calls) {
       expect(c).toMatchObject({ branchId: 'erp-gr', branchExternalId: 'B1' });
     }
+  });
+
+  it('chi phí đã sửa đè ở v2 thắng lãi gộp', async () => {
+    const { projector, origins, manager } = setup(kase, { chiPhi: '620' });
+    (manager.query as jest.Mock).mockResolvedValue([
+      { branch_id: 'erp-gr', cost: '700.00', overrides: { cost: {} } },
+    ]);
+    await projector.projectCase(manager, 'c1');
+    const calls = origins.upsertOrigin.mock.calls.map((c) => c[1]);
+    expect(calls.find((c) => c.partyType === 'SUPPLIER').originalAmount).toBe(
+      700,
+    );
   });
 
   it('vụ việc bị xóa hoặc không còn: void cả ba khoản', async () => {

@@ -48,3 +48,16 @@ Drill-down `customers/:customerCode/cases`, `suppliers/:supplierId/cases`. Ghi s
 - Phiếu từng bị loại khi đã có cấn trừ: sau khi mở lại phải đối soát `settled_amount` với `debt_allocations_garage`.
 
 - `KgaraCaseConfigService.updateCaseConfig` (đổi phân loại, đổi cờ loại trừ, ghi chú) gọi cổng sổ nợ ngay sau cổng chiếu V2 (KINDU-2276). Trước đó phải chờ sync KGara hoặc gắn link hóa đơn.
+
+## Định danh khách (2026-11-29, KINDU-2412)
+
+- Khách = **(`account_key`, mã khách)**. MAIN và OJ trùng mã cho khách khác nhau. Gộp theo khách dùng `CUSTOMER_GROUP_BY_SQL` (`helpers/garage-debt-sql.helper.ts`); phiếu không mã đứng riêng. Top đối tác và dòng mốc thời gian trả `accountKey`.
+- `debts_garage` không có cột tài khoản: muốn gộp sổ nợ theo `party_code` thì phải nối `kgara_cases` lấy `account_key`.
+- Bảng khách/NCC gộp theo **biển số**, chưa trả `accountKey` (2026-11-29, `erp_greenway_staging`: không biển số nào có ở cả hai tài khoản).
+
+## Chi phí phải trả (2026-11-29, KINDU-2413)
+
+- Phải trả = chi phí V2 (chiết khấu TK521 không phải chi phí). `GarageDebtLedgerProjector` tính bằng `resolveLegacyCaseCost` (`cases-garage/legacy-source/legacy-case-cost.ts`), không đọc thẳng cột đã lưu vì V1 chiếu sổ nợ trước khi chiếu V2. `PAYABLE_EXPRS.cost` (phân tích) đọc `cases_garage.cost`. Không rơi về `kgara_cases.chi_phi`.
+- Đồng bộ lại sổ nợ phải trả: `debts-flow-garage/scripts/resync-garage-payable-costs.ts` (dry-run mặc định; chỉ `projectCase`, không chia lại phân bổ).
+- Theo code, đồng bộ lãi gộp không gọi cổng sổ nợ: chi phí đổi sau đồng bộ lãi gộp chỉ vào sổ nợ ở lần chiếu vụ việc kế tiếp.
+
