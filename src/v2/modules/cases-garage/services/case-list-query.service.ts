@@ -13,12 +13,14 @@ import {
   parseSummaryKeys,
 } from '@/common/utils/table-query';
 import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.entity';
-import type { CaseListResponse } from '../dto/case-list.types';
+import type { CaseListItem, CaseListResponse } from '../dto/case-list.types';
+import type { CaseServiceResponse } from '../dto/case-response.types';
 import { CaseGarage } from '../entities/case-garage.entity';
 import type { CaseOrigin } from '../entities/case-garage.enums';
 import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
+import { toCaseResponse } from '../helpers/case-response.mapper';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
 /** Khách = (tài khoản KGara, mã khách). Phiếu không có mã khách thì phạm vi chỉ là chính nó. */
@@ -46,6 +48,14 @@ export interface CaseListFilter {
   /** Giới hạn theo khách hàng; chỉ server đặt, không nhận từ client. */
   customerScope?: CaseCustomerScope;
 }
+
+export interface CaseListAll {
+  items: CaseListItem[];
+  /** Dòng hạng mục còn hiệu lực theo id vụ việc. */
+  lines: Map<string, CaseServiceResponse[]>;
+}
+
+const LOAD_CHUNK = 1000;
 
 const SEARCH_COLUMNS = [
   'case_code',
@@ -78,20 +88,7 @@ export class CaseListQueryService {
       200,
       Math.max(1, Math.floor(f.pageSize ?? 20) || 20),
     );
-    const qb = this.baseQuery(f);
-    applyTableFilters(qb, parseListFilterPayload(f), CASE_COLUMNS, 'cf');
-    applyCaseSpecialFilters(
-      qb,
-      parseFilterRecord<Record<string, string[]>>(f.column_filters),
-    );
-    applyTableSort(
-      qb,
-      f.sort,
-      CASE_COLUMNS,
-      { sql: '"c"."issued_at"', direction: 'DESC' },
-      '"c"."id"',
-      { nullsLast: true },
-    );
+    const qb = this.filteredQuery(f);
 
     const summaries = await applyListSummaries(qb, {
       columns: CASE_SUMMARY_KEYS.map((key) => ({
@@ -113,9 +110,62 @@ export class CaseListQueryService {
       .offset((page - 1) * pageSize)
       .limit(pageSize)
       .getRawMany<{ id: string }>();
+    const { items } = await this.loadItems(idRows.map((r) => r.id));
+    return {
+      items,
+      pagination: buildPagination(page, pageSize, Number(count?.total) || 0),
+      summaries,
+    };
+  }
+
+  /**
+   * Mọi vụ việc khớp bộ lọc, cùng lọc, sắp xếp và cách tính với `findPage` (không phân trang).
+   * Dùng cho xuất file: số trong file bằng số trên bảng. Kèm các dòng hạng mục còn hiệu lực.
+   */
+  async findAll(
+    f: Omit<CaseListFilter, 'page' | 'pageSize' | 'summaryKeys'>,
+  ): Promise<CaseListAll> {
+    const idRows = await this.filteredQuery(f)
+      .select('"c"."id"', 'id')
+      .getRawMany<{ id: string }>();
     const ids = idRows.map((r) => r.id);
+    const all: CaseListAll = { items: [], lines: new Map() };
+    for (let i = 0; i < ids.length; i += LOAD_CHUNK) {
+      const part = await this.loadItems(ids.slice(i, i + LOAD_CHUNK), true);
+      all.items.push(...part.items);
+      for (const [id, lines] of part.lines) all.lines.set(id, lines);
+    }
+    return all;
+  }
+
+  private filteredQuery(f: CaseListFilter): SelectQueryBuilder<CaseGarage> {
+    const qb = this.baseQuery(f);
+    applyTableFilters(qb, parseListFilterPayload(f), CASE_COLUMNS, 'cf');
+    applyCaseSpecialFilters(
+      qb,
+      parseFilterRecord<Record<string, string[]>>(f.column_filters),
+    );
+    applyTableSort(
+      qb,
+      f.sort,
+      CASE_COLUMNS,
+      { sql: '"c"."issued_at"', direction: 'DESC' },
+      '"c"."id"',
+      { nullsLast: true },
+    );
+    return qb;
+  }
+
+  /** Entity và số liệu phụ của các id, giữ đúng thứ tự id. */
+  private async loadItems(
+    ids: string[],
+    withLines = false,
+  ): Promise<CaseListAll> {
     const rows = ids.length
-      ? await this.cases.find({ where: { id: In(ids) } })
+      ? await this.cases.find({
+          where: { id: In(ids) },
+          ...(withLines ? { relations: ['services'] } : {}),
+        })
       : [];
     const byId = new Map(rows.map((r) => [r.id, r]));
     const ordered = ids
@@ -129,6 +179,12 @@ export class CaseListQueryService {
       this.enrichment.ojInvoicedCaseIds(ordered),
       this.enrichment.branchNames(ordered.map((r) => r.branchId)),
     ]);
+    const lines = new Map<string, CaseServiceResponse[]>();
+    if (withLines) {
+      for (const r of ordered) {
+        lines.set(r.id, toCaseResponse(r).services ?? []);
+      }
+    }
     return {
       items: ordered.map((r) =>
         toCaseListItem(r, {
@@ -139,8 +195,7 @@ export class CaseListQueryService {
           branchName: r.branchId ? branches.get(r.branchId) : null,
         }),
       ),
-      pagination: buildPagination(page, pageSize, Number(count?.total) || 0),
-      summaries,
+      lines,
     };
   }
 

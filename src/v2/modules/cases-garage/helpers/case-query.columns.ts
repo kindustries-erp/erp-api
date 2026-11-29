@@ -40,8 +40,9 @@ export const CASE_COLUMNS: TableColumnMap = {
   customerCode: t(col('customer_code')),
   customerName: t(col('customer_name')),
   voucherCustomerName: t(col('voucher_customer_name')),
+  // TRIM để phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
   customer: t(
-    `CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", ''))`,
+    `TRIM(CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", '')))`,
   ),
   customerSourceName: t(col('customer_source_name')),
   customerSourceCode: t(col('customer_source_code')),
@@ -73,6 +74,8 @@ export const CASE_COLUMNS: TableColumnMap = {
   warningCount: n(`(${WARNING_COUNT_SQL})`),
   revenue: n(REVENUE_SQL),
   cost: n(COST_SQL),
+  /** Cột "Tổng phải trả" của web: cùng số với `cost`, khóa riêng vì bảng lấy tổng theo khóa cột. */
+  costProgress: n(COST_SQL),
   profit: n(PROFIT_SQL),
   margin: n(
     `CASE WHEN ${REVENUE_SQL} > 0 THEN ROUND((${PROFIT_SQL} / ${REVENUE_SQL} * 100)::numeric, 1) END`,
@@ -93,11 +96,11 @@ export const CASE_COLUMNS: TableColumnMap = {
 export const CASE_SUMMARY_KEYS = [
   'revenue',
   'cost',
+  'costProgress',
   'profit',
   'totalAmountWithTax',
   'paidAmount',
   'outstandingAmount',
-  'paidOutAmount',
   'remainingPayable',
   'customerReceivableAmount',
   'insurerReceivableAmount',

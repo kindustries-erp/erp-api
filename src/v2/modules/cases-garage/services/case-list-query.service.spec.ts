@@ -56,6 +56,26 @@ describe('CaseListQueryService', () => {
     }
   });
 
+  it('findAll dùng cùng điều kiện và thứ tự với findPage, không phân trang', async () => {
+    const filter = {
+      branchId: 'b1',
+      sort: '-revenue',
+      column_filters: '{"status":["COMPLETED"]}',
+    };
+    await service.findPage(filter);
+    const paged = cap.calls[cap.calls.length - 1];
+    cap.calls.length = 0;
+    await expect(service.findAll(filter)).resolves.toEqual({
+      items: [],
+      lines: new Map(),
+    });
+    const [all] = cap.calls;
+    expect(paged.sql).toContain(all.sql);
+    expect(paged.sql).toContain('LIMIT');
+    expect(all.sql).not.toContain('LIMIT');
+    expect(all.params).toEqual(paged.params);
+  });
+
   it('lọc theo origin thành tham số', async () => {
     await service.findPage({ branchId: 'b1', origin: 'NATIVE' as never });
     expect(cap.calls[0].sql).toContain('"c"."origin" = $2');

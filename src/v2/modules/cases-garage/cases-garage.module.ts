@@ -16,6 +16,14 @@ import { CasesGarageCommandsController } from './controllers/cases-garage-comman
 import { CasesGarageController } from './controllers/cases-garage.controller';
 import { CasesGarageFinancialsController } from './controllers/cases-garage-financials.controller';
 import { CasesGarageConfigController } from './controllers/cases-garage-config.controller';
+import { CasesGarageSyncController } from './controllers/cases-garage-sync.controller';
+import { CaseSyncService } from './services/case-sync.service';
+import { CaseExportService } from './services/case-export.service';
+import { CaseExportJobsService } from './services/case-export-jobs.service';
+import { CasesGarageExportController } from './controllers/cases-garage-export.controller';
+import { LegacyCaseExportReader } from './legacy-source/legacy-case-export.reader';
+import { LegacyCaseSync } from './legacy-source/legacy-case-sync.port';
+import { CaseConfigCommandService } from './services/case-config-command.service';
 import { CaseConfigQueryService } from './services/case-config-query.service';
 import { CaseDocumentsQueryService } from './services/case-documents-query.service';
 import { CaseFinancialsQueryService } from './services/case-financials-query.service';
@@ -67,13 +75,21 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
     CasesGarageCommandsController,
     CasesGarageFinancialsController,
     CasesGarageConfigController,
+    CasesGarageSyncController,
+    CasesGarageExportController,
     CasesGarageController,
   ],
   providers: [
     LegacyCaseReader,
+    LegacyCaseSync,
+    CaseSyncService,
+    LegacyCaseExportReader,
+    CaseExportService,
+    CaseExportJobsService,
     CaseListEnrichmentService,
     CaseListQueryService,
     CaseColumnOptionsService,
+    CaseConfigCommandService,
     CaseConfigQueryService,
     CaseDetailQueryService,
     CaseCustomerQueryService,
@@ -97,6 +113,7 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
     { provide: GARAGE_CASE_PROJECTOR, useExisting: CaseProjectorService },
   ],
   exports: [
+    CaseExportService,
     CaseListQueryService,
     CaseColumnOptionsService,
     CaseDetailQueryService,
