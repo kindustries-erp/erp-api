@@ -1,5 +1,7 @@
 import type { CaseServiceLineDto } from '../dto/case-service-line.dto';
+import type { CaseStatus } from '../entities/case-garage.enums';
 import type { CaseLineGarage } from '../entities/case-line-garage.entity';
+import { recognizeResult, resolveCollection } from '../rules/case-money.rules';
 import { isLineDeleted } from './case-override.helper';
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -26,15 +28,21 @@ export function computeLineAmounts(dto: CaseServiceLineDto): LineFields {
 
 export interface CaseTotals {
   totalAmountWithTax: string;
-  revenue: string;
-  cost: string;
-  profit: string;
-  outstandingAmount: string;
+  revenue: string | null;
+  cost: string | null;
+  profit: string | null;
+  outstandingAmount: string | null;
 }
 
-/** Tổng header từ các dòng còn hiệu lực. `paid` là số đã thu (0 cho tới khi nối cấn trừ). */
+const money = (v: number | null) => (v === null ? null : v.toFixed(2));
+
+/**
+ * Tổng header của phiếu nhập tay từ các dòng còn hiệu lực, cùng quy tắc ghi nhận với phiếu đồng bộ:
+ * doanh thu, chi phí, lãi và còn thu chỉ có khi hoàn thành. `paid` là số đã thu.
+ */
 export function computeCaseTotals(
   lines: ReadonlyArray<LineFields>,
+  status: CaseStatus,
   paid: number | string | null = 0,
 ): CaseTotals {
   const live = lines.filter(
@@ -43,11 +51,14 @@ export function computeCaseTotals(
   const total = r2(live.reduce((s, l) => s + n(l.amountWithTax), 0));
   const revenue = r2(live.reduce((s, l) => s + n(l.amountBeforeTax), 0));
   const cost = r2(live.reduce((s, l) => s + n(l.partsCost), 0));
+  const result = recognizeResult(status, revenue, cost);
   return {
     totalAmountWithTax: total.toFixed(2),
-    revenue: revenue.toFixed(2),
-    cost: cost.toFixed(2),
-    profit: r2(revenue - cost).toFixed(2),
-    outstandingAmount: r2(Math.max(0, total - n(paid))).toFixed(2),
+    revenue: money(result.revenue),
+    cost: money(result.cost),
+    profit: money(result.profit),
+    outstandingAmount: money(
+      resolveCollection(status, total, n(paid)).outstanding,
+    ),
   };
 }

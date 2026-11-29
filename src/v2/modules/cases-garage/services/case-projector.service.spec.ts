@@ -372,3 +372,93 @@ describe('CaseProjectorService', () => {
     });
   });
 });
+
+describe('CaseProjectorService.recomputeAmounts', () => {
+  const synced = (over: Record<string, unknown> = {}) => ({
+    id: 'c1',
+    origin: CaseOrigin.KGARA_SYNC,
+    status: 'COMPLETED',
+    overrides: { status: true },
+    sourceSnapshot: { licensePlate: 'cũ', status: 'IN_PROGRESS' },
+    ...over,
+  });
+  const source = {
+    v1: v1Case({
+      tinhTrangDichVu: 2,
+      rawData: { TongTienThanhToan: 110, TongTienHang: 100 },
+    }),
+    grossProfit: { doanhThu: 100, chiPhi: 40, rawData: {} },
+    receipts: [{ amount: 10 }],
+  };
+  const written = (manager: { update: jest.Mock }) =>
+    manager.update.mock.calls[0][2] as Record<string, unknown>;
+
+  it('tính theo status đang hiệu lực, không theo status KGara', async () => {
+    const { svc, manager } = make({ ...source, existing: synced() });
+    await svc.recomputeAmounts(manager as never, 'c1');
+    expect(written(manager)).toMatchObject({
+      revenue: '100.00',
+      cost: '40.00',
+      profit: '60.00',
+      outstandingAmount: '100.00',
+      dataWarnings: expect.any(Array),
+    });
+  });
+
+  it('rời Hoàn thành: xóa doanh thu, lãi, còn thu ở cột và snapshot', async () => {
+    const { svc, manager } = make({
+      ...source,
+      existing: synced({ status: 'CANCELLED' }),
+    });
+    await svc.recomputeAmounts(manager as never, 'c1');
+    const empty = {
+      revenue: null,
+      cost: null,
+      profit: null,
+      outstandingAmount: null,
+    };
+    expect(written(manager)).toMatchObject(empty);
+    expect(written(manager).sourceSnapshot).toMatchObject(empty);
+  });
+
+  it('chỉ đụng tiền và cảnh báo; giữ field khác trong snapshot, không ghi dòng', async () => {
+    const { svc, manager } = make({ ...source, existing: synced() });
+    await svc.recomputeAmounts(manager as never, 'c1');
+    expect(written(manager)).not.toHaveProperty('status');
+    expect(written(manager)).not.toHaveProperty('licensePlate');
+    expect(written(manager).sourceSnapshot).toMatchObject({
+      licensePlate: 'cũ',
+      status: 'IN_PROGRESS',
+    });
+    expect(manager.update).toHaveBeenCalledTimes(1);
+    expect(manager.insert).not.toHaveBeenCalled();
+  });
+
+  it('field tiền đã sửa đè: giữ cột, vẫn cập nhật snapshot', async () => {
+    const { svc, manager } = make({
+      ...source,
+      existing: synced({ overrides: { status: true, revenue: true } }),
+    });
+    await svc.recomputeAmounts(manager as never, 'c1');
+    expect(written(manager)).not.toHaveProperty('revenue');
+    expect(written(manager).sourceSnapshot).toMatchObject({
+      revenue: '100.00',
+    });
+  });
+
+  it('phiếu nhập tay: không làm gì', async () => {
+    const { svc, manager } = make({
+      existing: synced({ origin: CaseOrigin.NATIVE }),
+    });
+    await svc.recomputeAmounts(manager as never, 'c1');
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it('mất dữ liệu KGara: báo lỗi, không để số cũ', async () => {
+    const { svc, manager } = make({ v1: null, existing: synced() });
+    await expect(svc.recomputeAmounts(manager as never, 'c1')).rejects.toThrow(
+      'không tính lại được tiền',
+    );
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+});

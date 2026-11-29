@@ -40,6 +40,7 @@ Bản đã duyệt: `erp-web/.agents/plans/cases-garage-v2-tab-cases/money-rules
 - Doanh thu, chi phí, lãi chỉ ghi nhận khi `COMPLETED`, còn lại `null`. Chiết khấu TK521 giảm doanh thu, không phải chi phí.
 - Đã thu = tổng cấn trừ `RECEIPT` trên ERP. Còn thu chỉ có khi `COMPLETED` (API trả `null`, không phải 0). Thu dư, chi dư tính riêng; còn trả và chi dư trống khi chưa ghi nhận chi phí.
 - Tuổi nợ (`agingDays`): ngày lịch VN từ `completedAt`, chỉ khi còn thu > 0. V2 không có "lãi gộp có thuế" và "lãi dự kiến".
+- Lệnh v2 làm đổi status (`updateStatus`, kể cả qua `workshop/track`, `track-new`; và `revert` header) phải gọi `CaseCommandService.refreshAmounts` trong cùng transaction: phiếu đồng bộ qua `CaseProjectorService.recomputeAmounts` (cùng hàm tính với projector, chỉ ghi tiền, `data_warnings` và khóa tiền trong `source_snapshot`; thiếu `kgara_cases` thì 409), phiếu nhập tay qua `CaseLineWriter.recompute`. Thêm đường ghi status mới thì phải gọi cửa này. `PATCH :id` không nhận status và cột tiền (`forbidNonWhitelisted`).
 - Cảnh báo lưu ở `data_warnings` (`NO_DETAIL`, `HEADER_STALE`, `SPLIT_MISMATCH`, `REVENUE_MISMATCH`, `COST_MISMATCH`, `COST_MISSING`); cảnh báo phụ thuộc thu chi tính lúc đọc (`rules/case-settlement.rules.ts`). Lọc `column_filters.dataWarnings` (mã, `ANY`, `NONE`), sắp `warningCount`.
 - Đã thu từng bên theo `payer_type` đã ghi (`BH` là bảo hiểm, còn lại là khách), không bù giữa hai bên; `checkPayer` chỉ báo ở chi tiết tài chính.
 - Tab Tổng quan (`cases-dashboard-garage`) dùng chung `PAID_SQL`, `OUTSTANDING_SQL`.
@@ -59,7 +60,7 @@ Dòng: `noi_dung_chi_tiet`→`description`, `san_pham_code/name`, `loai_san_pham
 - Migration `20261126100000-add-voucher-customer-name-garage`: thêm 2 cột, backfill từ `raw_data.TenKhachHang`, trả `khach_hang_name` về NULL ở phiếu từng bị gộp (KGara không trả `KhachHangName`), cập nhật `customer_name` V2 khi chưa override.
 
 ## 6. Chưa làm / follow-up
-- Thêm, sửa, xóa cấn trừ, thu chi, công nợ, đồng bộ KGara vẫn do V1 ghi; V2 chỉ đọc qua `legacy-source/`. `PATCH :id/status` chưa tính lại tiền ngay; phiếu nhập tay (`computeCaseTotals`) chưa theo quy tắc ghi nhận ở mục 4b. Sơ đồ chứng từ dùng service chung, chưa kiểm chi nhánh cho nút liên quan. Backfill production: xem plan web `cases-garage-v2-tab-cases/production-backfill-runbook.md`.
+- Thêm, sửa, xóa cấn trừ, thu chi, công nợ, đồng bộ KGara vẫn do V1 ghi; V2 chỉ đọc qua `legacy-source/`. Sơ đồ chứng từ dùng service chung, chưa kiểm chi nhánh cho nút liên quan. Backfill production: xem plan web `cases-garage-v2-tab-cases/production-backfill-runbook.md`.
 - **Web follow-up (breaking đã báo)**: tên field response đổi từ tiếng Việt sang EN (`soChungTu`→`caseCode`, `bienSoXe`→`licensePlate`...); `phaiThuKhachHang`/`phaiThuBaoHiem` đã bỏ. Web chưa gọi `api/v2/cases-garage`; type `GarageCaseVehicleFields` (`erp-web/src/v2/core/garage-cases/vehicle/`) còn dùng tên V1, phải sửa khi nối Web.
 - Smoke Kanban: `E2E_SYNC_BRANCH=<id chi nhánh ERP có xe KGARA_SYNC> bun run test:smoke:cases-garage-kanban` (xe sync QUOTED→INTAKE→revert, NATIVE bị chặn lùi, đổi công đoạn; luôn hoàn trạng thái).
 - Smoke phạm vi chi nhánh + OJ: `E2E_ERP_BRANCH_IDS=<A>,<B> bun run test:smoke:garage-v2-branch-scope` (24 kiểm tra, cả debts/cashflow V2). A phải có xe, B có thể không có xe (ví dụ A = PQ khi mọi xe KGara ở Phổ Quang).

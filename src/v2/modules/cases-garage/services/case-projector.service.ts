@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager, FindOptionsWhere, In } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
@@ -63,13 +63,14 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
       const mapped = kgaraCaseToCaseGarage(v1);
       mapped.branchId = await this.resolveBranchId(m, v1);
       const lines = await this.mapLines(m, v1);
-      const dataWarnings = await this.applyAmounts(
+      const { amounts, dataWarnings } = await this.resolveAmounts(
         m,
         v1,
-        mapped,
+        (existing?.overrides?.status ? existing.status : mapped.status)!,
         existing,
         lines,
       );
+      Object.assign(mapped, amounts);
       // Xe tài khoản OJ luôn là phân loại OJ: ghi đè giá trị nguồn và bỏ override phân loại ở v2.
       const isOj = isOjAccount(v1.accountKey);
       let overrides = existing?.overrides ?? {};
@@ -110,21 +111,52 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
     });
   }
 
-  /** Ghi số tiền theo quy tắc v2 vào `mapped`; trả về mã cảnh báo (không thuộc snapshot). */
-  private async applyAmounts(
+  /**
+   * Tính lại tiền và cảnh báo của phiếu đồng bộ theo status đang hiệu lực, trong transaction của lệnh
+   * ghi v2. Không đụng field khác và dòng hạng mục; field đã sửa đè giữ nguyên. Phiếu nhập tay bỏ qua.
+   */
+  async recomputeAmounts(m: EntityManager, caseId: string): Promise<void> {
+    const existing = await m.findOne(CaseGarage, { where: { id: caseId } });
+    if (!existing || existing.origin !== CaseOrigin.KGARA_SYNC) return;
+    const v1 = await m.findOne(KgaraCase, { where: { id: caseId } });
+    if (!v1) {
+      throw new ConflictException(
+        'Không còn dữ liệu KGara của phiếu nên không tính lại được tiền.',
+      );
+    }
+    const { amounts, dataWarnings } = await this.resolveAmounts(
+      m,
+      v1,
+      existing.status,
+      existing,
+      await this.mapLines(m, v1),
+    );
+    const { snapshot, patch } = applyProjection(
+      { ...amounts } as Record<string, unknown>,
+      existing.overrides ?? {},
+    );
+    await m.update(CaseGarage, { id: caseId }, {
+      ...patch,
+      dataWarnings,
+      sourceSnapshot: { ...existing.sourceSnapshot, ...snapshot },
+    } as never);
+  }
+
+  /** Số tiền và mã cảnh báo theo quy tắc v2; dùng chung cho chiếu phiếu và tính lại. */
+  private async resolveAmounts(
     m: EntityManager,
     v1: KgaraCase,
-    mapped: Partial<CaseGarage>,
+    status: CaseStatus,
     existing: CaseGarage | null,
     lines: Partial<CaseLineGarage>[],
-  ): Promise<string[]> {
+  ) {
     const overrides: OverrideMap = existing?.overrides ?? {};
     const grossProfit = await this.findGrossProfit(m, v1);
     const receipts = await m.find(KgaraCaseSettlement, {
       where: { caseId: v1.id, settlementType: 'RECEIPT' },
     });
-    const { amounts, dataWarnings } = resolveStoredAmounts({
-      status: (overrides.status ? existing?.status : mapped.status)!,
+    return resolveStoredAmounts({
+      status,
       raw: v1.rawData as Record<string, unknown> | undefined,
       grossProfit: grossProfit && {
         revenue: grossProfit.doanhThu,
@@ -144,8 +176,6 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
         ? existing?.totalAmountWithTax
         : undefined,
     });
-    Object.assign(mapped, amounts);
-    return dataWarnings;
   }
 
   /** Lãi gộp của vụ việc: theo mã hồ sơ, hoặc số chứng từ cùng đơn vị KGara; lấy dòng mới nhất. */

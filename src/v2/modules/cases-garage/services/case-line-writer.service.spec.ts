@@ -3,7 +3,10 @@ import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import { CaseLineWriter } from './case-line-writer.service';
 
-const make = (lines: Array<Partial<CaseLineGarage>> = []) => {
+const make = (
+  lines: Array<Partial<CaseLineGarage>> = [],
+  status = 'COMPLETED',
+) => {
   const m = {
     create: jest.fn((_e: unknown, v: object) => ({ ...v })),
     save: jest.fn((_e: unknown, v: object) =>
@@ -16,7 +19,7 @@ const make = (lines: Array<Partial<CaseLineGarage>> = []) => {
     findOne: jest.fn((entity: unknown) =>
       Promise.resolve(
         entity === CaseGarage
-          ? { id: 'c1', paidAmount: '50' }
+          ? { id: 'c1', paidAmount: '50', status }
           : (lines[0] ?? null),
       ),
     ),
@@ -49,6 +52,25 @@ describe('CaseLineWriter', () => {
         totalAmountWithTax: '110.00',
         outstandingAmount: '60.00',
       }),
+    );
+  });
+
+  it('recompute: phiếu chưa hoàn thành để trống doanh thu, lãi, còn thu', async () => {
+    const { m, writer } = make(
+      [{ amountWithTax: '110.00', amountBeforeTax: '100.00', partsCost: '0' }],
+      'INTAKE',
+    );
+    await writer.recompute(m as never, 'c1');
+    expect(m.update).toHaveBeenCalledWith(
+      CaseGarage,
+      { id: 'c1' },
+      {
+        totalAmountWithTax: '110.00',
+        revenue: null,
+        cost: null,
+        profit: null,
+        outstandingAmount: null,
+      },
     );
   });
 

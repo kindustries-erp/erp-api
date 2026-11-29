@@ -24,8 +24,13 @@ const make = (current: Record<string, unknown> | null) => {
   };
   const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
   const lines = { replaceAll: jest.fn(), recompute: jest.fn() };
-  const svc = new CaseCommandService(ds as never, lines as never);
-  return { svc, manager, lines };
+  const projector = { recomputeAmounts: jest.fn() };
+  const svc = new CaseCommandService(
+    ds as never,
+    lines as never,
+    projector as never,
+  );
+  return { svc, manager, lines, projector };
 };
 
 const owned = (origin: CaseOrigin, status = CaseStatus.INTAKE) => ({
@@ -316,5 +321,42 @@ describe('CaseCommandService', () => {
       { id: 'c1' },
       { status: 'QUOTED', overrides: {} },
     );
+  });
+});
+
+describe('CaseCommandService: đổi trạng thái thì tính lại tiền', () => {
+  it('phiếu đồng bộ: tính lại từ nguồn KGara sau khi ghi status, cùng transaction', async () => {
+    const { svc, manager, lines, projector } = make({
+      ...owned(CaseOrigin.KGARA_SYNC, CaseStatus.IN_PROGRESS),
+      sourceSnapshot: { status: CaseStatus.IN_PROGRESS },
+      overrides: {},
+    });
+    await svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1');
+    expect(projector.recomputeAmounts).toHaveBeenCalledWith(manager, 'c1');
+    expect(manager.update.mock.invocationCallOrder[0]).toBeLessThan(
+      projector.recomputeAmounts.mock.invocationCallOrder[0],
+    );
+    expect(lines.recompute).not.toHaveBeenCalled();
+  });
+
+  it('phiếu nhập tay: tính lại từ dòng', async () => {
+    const { svc, manager, lines, projector } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.INTAKE),
+    );
+    await svc.updateStatus('B1', 'c1', CaseStatus.CANCELLED, 'u1');
+    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1');
+    expect(projector.recomputeAmounts).not.toHaveBeenCalled();
+  });
+
+  it('tính lại lỗi thì lệnh đổi trạng thái lỗi theo (transaction rollback)', async () => {
+    const { svc, projector } = make({
+      ...owned(CaseOrigin.KGARA_SYNC, CaseStatus.IN_PROGRESS),
+      sourceSnapshot: {},
+      overrides: {},
+    });
+    projector.recomputeAmounts.mockRejectedValueOnce(new ConflictException());
+    await expect(
+      svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1'),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 });

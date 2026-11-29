@@ -27,6 +27,7 @@ import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
 import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
 import { CaseLineWriter } from './case-line-writer.service';
+import { CaseProjectorService } from './case-projector.service';
 
 const CASE_NO_PREFIX = 'VV';
 const DATE_KEYS = [
@@ -63,7 +64,23 @@ export class CaseCommandService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly lines: CaseLineWriter,
+    private readonly projector: CaseProjectorService,
   ) {}
+
+  /**
+   * Gọi sau mọi lệnh ghi làm đổi status: doanh thu, chi phí, lãi, còn thu phụ thuộc status.
+   * Phiếu đồng bộ tính từ nguồn KGara, phiếu nhập tay tính từ dòng.
+   */
+  async refreshAmounts(
+    m: EntityManager,
+    current: Pick<CaseGarage, 'id' | 'origin'>,
+  ): Promise<void> {
+    if (current.origin === CaseOrigin.KGARA_SYNC) {
+      await this.projector.recomputeAmounts(m, current.id);
+    } else {
+      await this.lines.recompute(m, current.id);
+    }
+  }
 
   /** Tìm vụ việc đang hoạt động; có chọn chi nhánh thì khác chi nhánh coi như không tồn tại. */
   async findOwned(
@@ -204,6 +221,7 @@ export class CaseCommandService {
           ...completed,
         } as never);
       }
+      await this.refreshAmounts(m, current);
       // Status nhỏ thuộc status cũ: đóng công đoạn đang mở, bỏ mã không còn hợp lệ.
       await syncStageOnStatusChange(m, current, status, actorId);
       return this.reload(m, id);
