@@ -23,6 +23,8 @@ export const applyTableSort = <T extends ObjectLiteral>(
   fallback: TableSortDefault,
   /** Cột thêm ở cuối để thứ tự ổn định khi sort trùng giá trị, ví dụ `h.id`. Cần cho phân trang và lũy kế. */
   tieBreaker?: string,
+  /** Xếp ô trống xuống cuối ở cả hai chiều (mặc định Postgres đưa lên đầu khi giảm dần). */
+  options: { nullsLast?: boolean } = {},
 ): void => {
   const clauses = (sort ?? '')
     .split(',')
@@ -39,9 +41,11 @@ export const applyTableSort = <T extends ObjectLiteral>(
     );
 
   const ordered = clauses.length ? clauses : [fallback];
+  // Chỉ truyền tham số nulls khi bật, để lời gọi mặc định giữ nguyên.
+  const nulls: [] | ['NULLS LAST'] = options.nullsLast ? ['NULLS LAST'] : [];
   ordered.forEach((clause, index) => {
-    if (index === 0) qb.orderBy(clause.sql, clause.direction);
-    else qb.addOrderBy(clause.sql, clause.direction);
+    if (index === 0) qb.orderBy(clause.sql, clause.direction, ...nulls);
+    else qb.addOrderBy(clause.sql, clause.direction, ...nulls);
   });
   if (tieBreaker) qb.addOrderBy(tieBreaker, 'ASC');
 };

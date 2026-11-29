@@ -3,7 +3,9 @@ import {
   SqlCapture,
 } from '@/common/testing/sql-capture.testing';
 import appDataSource from '@/db/data-source';
+import { parseSummaryKeys } from '@/common/utils/table-query';
 import { CaseGarage } from '../entities/case-garage.entity';
+import { CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
 import { CaseListQueryService } from './case-list-query.service';
 
 describe('CaseListQueryService', () => {
@@ -13,8 +15,8 @@ describe('CaseListQueryService', () => {
     settlementSums: jest.fn().mockResolvedValue(new Map()),
     linkCounts: jest.fn().mockResolvedValue(new Map()),
     categoryRefs: jest.fn().mockResolvedValue(new Map()),
-    grossProfitByCase: jest.fn().mockResolvedValue(new Map()),
     ojInvoicedCaseIds: jest.fn().mockResolvedValue(new Set()),
+    branchNames: jest.fn().mockResolvedValue(new Map([['erp-1', 'CN 1']])),
   };
 
   beforeEach(async () => {
@@ -120,5 +122,50 @@ describe('CaseListQueryService', () => {
       cumulative: 0,
     });
     expect(res.items).toEqual([]);
+  });
+
+  it('mọi cột tổng nằm trong giới hạn số khóa của util (không bị cắt âm thầm)', () => {
+    expect(parseSummaryKeys(CASE_SUMMARY_KEYS.join(','))).toEqual(
+      CASE_SUMMARY_KEYS,
+    );
+  });
+
+  it('đã thu/còn thu/còn trả lọc và sắp theo cấn trừ, giống số hiển thị', async () => {
+    await service.findPage({
+      sort: '-remainingPayable,outstandingAmount',
+      column_filters: JSON.stringify({ collectionProgress: ['PARTIAL'] }),
+    });
+    const sql = cap.calls.map((c) => c.sql).join('\n');
+    expect(sql).toContain(`st.settlement_type = 'RECEIPT'`);
+    expect(sql).toContain(`st.settlement_type = 'PAYMENT'`);
+    expect(sql).not.toContain('"c"."outstanding_amount", 0)');
+  });
+
+  it('có tổng phải thu KH/BH, còn trả; lọc được Thuế GTGT và tên chi nhánh', async () => {
+    const res = await service.findPage({
+      summaryKeys:
+        'customerReceivableAmount,insurerReceivableAmount,remainingPayable',
+      column_filters: JSON.stringify({
+        hasInvoice: ['YES'],
+        branchName: ['CN 1'],
+      }),
+    });
+    expect(res.summaries.customerReceivableAmount).not.toBeNull();
+    expect(res.summaries.insurerReceivableAmount).not.toBeNull();
+    expect(res.summaries.remainingPayable).not.toBeNull();
+    expect(cap.calls[0].sql).toContain(`'hasVatInvoice'`);
+    expect(cap.calls[0].sql).toContain('branches_management');
+    expect(cap.calls[0].params).toEqual(
+      expect.arrayContaining(['YES', 'CN 1']),
+    );
+  });
+
+  it('ô trống xếp cuối khi sắp giảm dần (phiếu chưa hoàn thành không có doanh thu, còn trả)', async () => {
+    await service.findPage({ sort: '-revenue' });
+    const ordered = cap.calls.filter((c) => c.sql.includes('ORDER BY'));
+    expect(ordered.length).toBeGreaterThan(0);
+    for (const { sql } of ordered) {
+      expect(sql).toContain('"c"."revenue" DESC NULLS LAST');
+    }
   });
 });

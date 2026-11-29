@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager, FindOptionsWhere, In } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
+import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import { KgaraCaseService } from '@/kgara-api-core/entities/kgara_case_service.entity';
 import { KgaraGrossProfit } from '@/kgara-api-core/entities/kgara_gross_profit.entity';
 import type { GarageCaseProjectorPort } from '@/kgara-api-core/hub/case-projector.port';
@@ -19,12 +20,13 @@ import {
   isLineDeleted,
   type OverrideMap,
 } from '../helpers/case-override.helper';
+import { indexKgaraRawLines } from '../helpers/kgara-case-line-quote.mapper';
 import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
-import { resolveKgaraCaseMoney } from '../helpers/kgara-case-money';
 import {
   kgaraCaseToCaseGarage,
   kgaraServiceToCaseService,
 } from '../helpers/kgara-case.mapper';
+import { resolveStoredAmounts } from '../rules/case-amounts.rules';
 
 const KGARA_SOURCE = 'KGARA';
 
@@ -60,14 +62,14 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
 
       const mapped = kgaraCaseToCaseGarage(v1);
       mapped.branchId = await this.resolveBranchId(m, v1);
-      // Doanh thu/chi phí/lợi nhuận theo quy tắc V1: lợi nhuận gộp trước, cột vụ việc sau.
-      const money = resolveKgaraCaseMoney(
+      const lines = await this.mapLines(m, v1);
+      const dataWarnings = await this.applyAmounts(
+        m,
         v1,
-        await this.findGrossProfit(m, v1),
+        mapped,
+        existing,
+        lines,
       );
-      mapped.revenue = String(money.revenue);
-      mapped.cost = String(money.cost);
-      mapped.profit = String(money.profit);
       // Xe tài khoản OJ luôn là phân loại OJ: ghi đè giá trị nguồn và bỏ override phân loại ở v2.
       const isOj = isOjAccount(v1.accountKey);
       let overrides = existing?.overrides ?? {};
@@ -86,6 +88,7 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
         const { id: _id, createdAt: _c, updatedAt: _u, ...fields } = patch;
         await m.update(CaseGarage, { id: caseId }, {
           ...fields,
+          dataWarnings,
           ...(isOj ? { overrides } : {}),
           sourceSnapshot: snapshot,
         } as never);
@@ -97,25 +100,72 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
       } else {
         await m.insert(CaseGarage, {
           ...mapped,
+          dataWarnings,
           sourceSnapshot: snapshot,
           overrides: {},
         } as never);
       }
-      await this.projectLines(m, v1);
+      await this.projectLines(m, v1.id, lines);
       return existing ? 'updated' : 'created';
     });
   }
 
-  /** Lợi nhuận gộp V1 của vụ việc, nối theo mã hồ sơ hoặc số chứng từ (cùng điều kiện với V1). */
+  /** Ghi số tiền theo quy tắc v2 vào `mapped`; trả về mã cảnh báo (không thuộc snapshot). */
+  private async applyAmounts(
+    m: EntityManager,
+    v1: KgaraCase,
+    mapped: Partial<CaseGarage>,
+    existing: CaseGarage | null,
+    lines: Partial<CaseLineGarage>[],
+  ): Promise<string[]> {
+    const overrides: OverrideMap = existing?.overrides ?? {};
+    const grossProfit = await this.findGrossProfit(m, v1);
+    const receipts = await m.find(KgaraCaseSettlement, {
+      where: { caseId: v1.id, settlementType: 'RECEIPT' },
+    });
+    const { amounts, dataWarnings } = resolveStoredAmounts({
+      status: (overrides.status ? existing?.status : mapped.status)!,
+      raw: v1.rawData as Record<string, unknown> | undefined,
+      grossProfit: grossProfit && {
+        revenue: grossProfit.doanhThu,
+        cost: grossProfit.chiPhi,
+        journalItems: (grossProfit.rawData as Record<string, unknown> | null)
+          ?.journal_items,
+      },
+      lines: lines
+        .filter((l) => !l.externalDeletedAt)
+        .map((l) => ({
+          productTypeCode: l.productTypeCode ?? null,
+          amountBeforeTax: l.amountBeforeTax,
+          costAllocationType: l.costAllocationType ?? null,
+        })),
+      receipts: receipts.reduce((sum, r) => sum + Number(r.amount || 0), 0),
+      overriddenTotal: overrides.totalAmountWithTax
+        ? existing?.totalAmountWithTax
+        : undefined,
+    });
+    Object.assign(mapped, amounts);
+    return dataWarnings;
+  }
+
+  /** Lãi gộp của vụ việc: theo mã hồ sơ, hoặc số chứng từ cùng đơn vị KGara; lấy dòng mới nhất. */
   private async findGrossProfit(
     m: EntityManager,
     v1: KgaraCase,
   ): Promise<KgaraGrossProfit | null> {
     const where: FindOptionsWhere<KgaraGrossProfit>[] = [];
     if (v1.hdPhieuDichVuId) where.push({ hdPhieuDichVuId: v1.hdPhieuDichVuId });
-    if (v1.soChungTu) where.push({ vuViecCode: v1.soChungTu });
+    if (v1.soChungTu) {
+      where.push({
+        vuViecCode: v1.soChungTu,
+        branchExternalId: v1.branchExternalId as string,
+      });
+    }
     if (where.length === 0) return null;
-    return m.findOne(KgaraGrossProfit, { where });
+    return m.findOne(KgaraGrossProfit, {
+      where,
+      order: { updatedAt: 'DESC' },
+    });
   }
 
   /** Liên kết chi nhánh KGara → chi nhánh ERP; chưa có liên kết thì để null, không đoán. */
@@ -135,27 +185,41 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
     return (exact ?? links[0])?.branchId ?? null;
   }
 
-  private async projectLines(m: EntityManager, v1: KgaraCase): Promise<void> {
+  /** Dòng V1 đã map sang v2, đánh số theo thứ tự tạo; bỏ dòng thiếu khóa. */
+  private async mapLines(
+    m: EntityManager,
+    v1: KgaraCase,
+  ): Promise<Partial<CaseLineGarage>[]> {
     const lines = await m.find(KgaraCaseService, {
       where: { hdPhieuDichVuId: v1.hdPhieuDichVuId, accountKey: v1.accountKey },
       order: { createdAt: 'ASC', id: 'ASC' },
     });
-    if (!lines.length) return;
-    const current = await m.find(CaseLineGarage, {
-      where: { caseId: v1.id },
-    });
-    const byExternal = new Map(
-      current.filter((l) => l.externalId).map((l) => [l.externalId, l]),
-    );
-    for (const [i, line] of lines.entries()) {
+    const rawLines = indexKgaraRawLines(v1.rawData);
+    return lines.flatMap((line, i) => {
       if (!line.hdPhieuDichVuChiTietId) {
         this.logger.warn(
           `Bỏ qua dòng ${line.id} của ${v1.id}: thiếu hd_phieu_dich_vu_chi_tiet_id.`,
         );
-        continue;
+        return [];
       }
-      const mapped = kgaraServiceToCaseService(line, v1.id, i + 1);
-      const found = byExternal.get(line.hdPhieuDichVuChiTietId);
+      return [kgaraServiceToCaseService(line, v1.id, i + 1, rawLines)];
+    });
+  }
+
+  private async projectLines(
+    m: EntityManager,
+    caseId: string,
+    lines: Partial<CaseLineGarage>[],
+  ): Promise<void> {
+    if (!lines.length) return;
+    const current = await m.find(CaseLineGarage, {
+      where: { caseId },
+    });
+    const byExternal = new Map(
+      current.filter((l) => l.externalId).map((l) => [l.externalId, l]),
+    );
+    for (const mapped of lines) {
+      const found = byExternal.get(mapped.externalId as string);
       const overrides: OverrideMap = found?.overrides ?? {};
       const { snapshot, patch } = applyProjection(
         mapped as Record<string, unknown>,

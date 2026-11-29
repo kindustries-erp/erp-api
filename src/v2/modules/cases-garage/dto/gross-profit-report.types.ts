@@ -18,9 +18,10 @@ export interface GrossProfitReportItem {
   caseCode: string | null;
   caseName: string | null;
   customerName: string | null;
-  revenue: number;
-  cost: number;
-  profit: number;
+  /** Null khi vụ việc chưa hoàn thành. */
+  revenue: number | null;
+  cost: number | null;
+  profit: number | null;
   /** Null khi chưa có vụ việc hoạt động cùng mã (dòng lợi nhuận gộp mồ côi). */
   case: GrossProfitCaseRef | null;
 }

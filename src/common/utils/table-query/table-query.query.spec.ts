@@ -43,6 +43,22 @@ describe('applyTableSort', () => {
     expect(qb.addOrderBy).toHaveBeenCalledWith('bp.name', 'ASC');
   });
 
+  it('nullsLast applies NULLS LAST to every sort key', () => {
+    const qb = createFakeQb();
+
+    applyTableSort(
+      qb,
+      '-code,name',
+      columns,
+      { sql: 'bp.createdAt', direction: 'DESC' },
+      undefined,
+      { nullsLast: true },
+    );
+
+    expect(qb.orderBy).toHaveBeenCalledWith('bp.code', 'DESC', 'NULLS LAST');
+    expect(qb.addOrderBy).toHaveBeenCalledWith('bp.name', 'ASC', 'NULLS LAST');
+  });
+
   it('accepts snake_case aliases from the client', () => {
     const qb = createFakeQb();
 

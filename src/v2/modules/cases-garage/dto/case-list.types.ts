@@ -12,6 +12,21 @@ export interface CaseListItem extends Omit<CaseResponse, 'services'> {
   margin: number | null;
   /** Tổng đã chi (cấn trừ PAYMENT). */
   paidOutAmount: number;
+  /** Còn phải trả và chi dư; null khi chưa ghi nhận chi phí (phiếu chưa hoàn thành). */
+  remainingPayable: number | null;
+  overPaidAmount: number | null;
+  /** Đã thu vượt tổng phải thu. */
+  overCollectedAmount: number;
+  /** Số ngày từ ngày hoàn thành (giờ Việt Nam); null khi chưa hoàn thành hoặc không còn phải thu. */
+  agingDays: number | null;
+  /** Mã cảnh báo đã lưu và cảnh báo tính lúc đọc. */
+  dataWarnings: string[];
+  /** Thuế GTGT và phải thu khách hàng/bảo hiểm; null khi chưa có dữ liệu báo giá. */
+  vatAmount: number | null;
+  customerReceivableAmount: number | null;
+  insurerReceivableAmount: number | null;
+  /** Tên chi nhánh ERP theo `branchId`; null khi chưa liên kết chi nhánh. */
+  branchName: string | null;
   linkedInvoiceCount: number;
   linkedInvoiceOutCount: number;
   linkedInvoiceInCount: number;

@@ -1,3 +1,4 @@
+import { types } from 'pg';
 import {
   convertValue,
   mapForward,
@@ -48,6 +49,25 @@ describe('vnLocalDateTimeToInstant', () => {
   it('giá trị không hợp lệ trả về null', () => {
     expect(vnLocalDateTimeToInstant(new Date('x'))).toBeNull();
     expect(vnLocalDateTimeToInstant(123)).toBeNull();
+  });
+});
+
+/** `main.ts` ép pg đọc `timestamp` naive theo UTC; script và test thì không. */
+describe('vnLocalDateTimeToInstant khi pg đọc timestamp naive theo UTC', () => {
+  const TIMESTAMP = types.builtins.TIMESTAMP;
+  const original = types.getTypeParser(TIMESTAMP);
+  beforeAll(() => {
+    types.setTypeParser(TIMESTAMP, (str: string) => new Date(str + 'Z'));
+  });
+  afterAll(() => {
+    types.setTypeParser(TIMESTAMP, original);
+  });
+
+  it('vẫn hiểu chữ số ngày giờ là giờ VN, bất kể TZ tiến trình', () => {
+    const parse = types.getTypeParser(TIMESTAMP) as (v: string) => Date;
+    expect(
+      vnLocalDateTimeToInstant(parse('2026-11-10 08:50:00'))?.toISOString(),
+    ).toBe('2026-11-10T01:50:00.000Z');
   });
 });
 

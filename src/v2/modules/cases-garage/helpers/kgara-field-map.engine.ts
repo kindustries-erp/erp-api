@@ -1,3 +1,5 @@
+import { types } from 'pg';
+
 /** Kiểu chuyển giá trị khi map giữa `kgara_*` (V1) và bảng v2. */
 export type FieldKind =
   | 'copy'
@@ -39,22 +41,49 @@ const NAIVE_TS_RE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?)?$/;
 
 /**
- * Giờ tường VN (chữ số ngày giờ) → instant UTC. `Date` đầu vào là kết quả pg parse chuỗi naive theo
- * múi giờ tiến trình, nên đọc bằng getter cục bộ để lấy lại đúng chữ số gốc.
+ * Cách bộ đọc `timestamp` naive hiện hành của pg dựng `Date`: theo UTC (API, do `main.ts` ghi đè
+ * type parser) hay theo giờ tiến trình (script, test). Hỏi lúc gọi vì parser được đặt sau import.
+ */
+function pgReadsNaiveAsUtc(): boolean {
+  const parse = types.getTypeParser(types.builtins.TIMESTAMP) as (
+    value: string,
+  ) => unknown;
+  const probe = parse('2000-06-15 12:00:00');
+  return probe instanceof Date && probe.getUTCHours() === 12;
+}
+
+/** Lấy lại đúng chữ số ngày giờ gốc từ `Date` mà pg dựng từ chuỗi naive. */
+function naiveDigits(date: Date): number[] {
+  return pgReadsNaiveAsUtc()
+    ? [
+        date.getUTCFullYear(),
+        date.getUTCMonth(),
+        date.getUTCDate(),
+        date.getUTCHours(),
+        date.getUTCMinutes(),
+        date.getUTCSeconds(),
+        date.getUTCMilliseconds(),
+      ]
+    : [
+        date.getFullYear(),
+        date.getMonth(),
+        date.getDate(),
+        date.getHours(),
+        date.getMinutes(),
+        date.getSeconds(),
+        date.getMilliseconds(),
+      ];
+}
+
+/**
+ * Giờ tường VN (chữ số ngày giờ) → instant UTC. `Date` đầu vào là kết quả pg đọc cột `timestamp`
+ * naive; chuỗi naive được đọc thẳng. Kết quả không phụ thuộc TZ tiến trình.
  */
 export function vnLocalDateTimeToInstant(value: unknown): Date | null {
   let parts: number[] | null = null;
   if (value instanceof Date) {
     if (Number.isNaN(value.getTime())) return null;
-    parts = [
-      value.getFullYear(),
-      value.getMonth(),
-      value.getDate(),
-      value.getHours(),
-      value.getMinutes(),
-      value.getSeconds(),
-      value.getMilliseconds(),
-    ];
+    parts = naiveDigits(value);
   } else if (typeof value === 'string') {
     const m = NAIVE_TS_RE.exec(value.trim());
     if (m) {

@@ -19,10 +19,7 @@ import type { CaseOrigin } from '../entities/case-garage.enums';
 import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
-import {
-  CaseListEnrichmentService,
-  grossProfitKey,
-} from './case-list-enrichment.service';
+import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
 export interface CaseListFilter {
   /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
@@ -86,6 +83,7 @@ export class CaseListQueryService {
       CASE_COLUMNS,
       { sql: '"c"."issued_at"', direction: 'DESC' },
       '"c"."id"',
+      { nullsLast: true },
     );
 
     const summaries = await applyListSummaries(qb, {
@@ -117,12 +115,12 @@ export class CaseListQueryService {
       .map((id) => byId.get(id))
       .filter((r): r is CaseGarage => !!r);
 
-    const [sums, links, cats, gp, ojInvoicedIds] = await Promise.all([
+    const [sums, links, cats, ojInvoicedIds, branches] = await Promise.all([
       this.enrichment.settlementSums(ids),
       this.enrichment.linkCounts(ids),
       this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
-      this.enrichment.grossProfitByCase(ordered),
       this.enrichment.ojInvoicedCaseIds(ordered),
+      this.enrichment.branchNames(ordered.map((r) => r.branchId)),
     ]);
     return {
       items: ordered.map((r) =>
@@ -130,8 +128,8 @@ export class CaseListQueryService {
           settlement: sums.get(r.id),
           links: links.get(r.id),
           category: r.categoryId ? (cats.get(r.categoryId) ?? null) : null,
-          grossProfit: gp.get(grossProfitKey(r.caseCode, r.branchExternalId)),
           ojInvoicedIds,
+          branchName: r.branchId ? branches.get(r.branchId) : null,
         }),
       ),
       pagination: buildPagination(page, pageSize, Number(count?.total) || 0),
