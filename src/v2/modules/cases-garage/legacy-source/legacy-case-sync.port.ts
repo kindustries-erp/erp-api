@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { DataSource, In } from 'typeorm';
+import { KgaraBranch } from '@/kgara-api-core/entities/kgara_branch.entity';
 import {
   KgaraBulkSyncService,
   type KgaraBulkSyncOptions,
@@ -10,6 +12,19 @@ import type { KgaraAccountKey } from '@/kgara-api-core/enums/kgara-account.enum'
 
 export type LegacySyncOptions = KgaraBulkSyncOptions;
 export type LegacySyncState = KgaraBulkSyncState;
+
+export interface LegacyBranchRef {
+  branchExternalId: string;
+  accountKey: string;
+}
+
+export interface LegacyBranchName extends LegacyBranchRef {
+  name: string | null;
+  code: string | null;
+}
+
+const branchKey = (ref: LegacyBranchRef) =>
+  `${ref.accountKey}:${ref.branchExternalId}`;
 
 /**
  * Cổng tạm sang bộ đồng bộ KGara của V1: gỡ khi V2 có bộ đồng bộ riêng. Tra service lúc chạy để
@@ -41,6 +56,26 @@ export class LegacyCaseSync {
         externalId,
         accountKey as KgaraAccountKey,
       );
+  }
+
+  /** Tên chi nhánh KGara. Một mã chi nhánh có thể thuộc nhiều tài khoản nên khớp cả hai. */
+  async branchNames(refs: LegacyBranchRef[]): Promise<LegacyBranchName[]> {
+    if (!refs.length) return [];
+    const wanted = new Set(refs.map((r) => branchKey(r)));
+    const rows = await this.moduleRef
+      .get(DataSource, { strict: false })
+      .getRepository(KgaraBranch)
+      .find({
+        where: { externalId: In(refs.map((r) => r.branchExternalId)) },
+      });
+    return rows
+      .map((row) => ({
+        branchExternalId: row.externalId,
+        accountKey: row.accountKey,
+        name: row.name,
+        code: row.code,
+      }))
+      .filter((row) => wanted.has(branchKey(row)));
   }
 
   private bulk(): KgaraBulkSyncService {

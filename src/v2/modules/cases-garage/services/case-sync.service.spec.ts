@@ -30,6 +30,7 @@ function setup(found: object = synced) {
     startAll: jest.fn().mockReturnValue({ status: 'running' }),
     status: jest.fn().mockReturnValue({ status: 'idle' }),
     syncDetail: jest.fn().mockResolvedValue(undefined),
+    branchNames: jest.fn().mockResolvedValue([]),
   };
   const service = new CaseSyncService(
     dataSource as never,
@@ -45,16 +46,48 @@ describe('CaseSyncService', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('đồng bộ hàng loạt và trạng thái đi qua cổng', () => {
+  it('đồng bộ hàng loạt và trạng thái đi qua cổng', async () => {
     const t = setup();
-    expect(t.service.start({ scope: 'all', from: '2026-01-01' })).toEqual({
-      status: 'running',
-    });
+    await expect(
+      t.service.start({ scope: 'all', from: '2026-01-01' }),
+    ).resolves.toEqual({ status: 'running', branches: [] });
     expect(t.legacy.startAll).toHaveBeenCalledWith({
       scope: 'all',
       from: '2026-01-01',
     });
-    expect(t.service.status()).toEqual({ status: 'idle' });
+    await expect(t.service.status()).resolves.toEqual({
+      status: 'idle',
+      branches: [],
+    });
+  });
+
+  it('trạng thái kèm tên các chi nhánh được nhắc tới', async () => {
+    const t = setup();
+    const current = { branchExternalId: 'DV1', accountKey: 'MAIN' };
+    const failed = { branchExternalId: 'DV2', accountKey: 'OJ' };
+    const done = { branchExternalId: 'DV3', accountKey: 'MAIN', ok: true };
+    t.legacy.status.mockReturnValue({
+      status: 'running',
+      currentBranch: current,
+      failedChunks: [failed],
+      results: [done],
+    });
+    const names = [{ ...current, name: 'CN 1', code: 'C1' }];
+    t.legacy.branchNames.mockResolvedValue(names);
+
+    const state = await t.service.status();
+
+    expect(t.legacy.branchNames).toHaveBeenCalledWith([current, failed, done]);
+    expect(state.branches).toEqual(names);
+  });
+
+  it('lỗi đọc tên chi nhánh không làm hỏng lệnh đồng bộ đã chạy', async () => {
+    const t = setup();
+    t.legacy.branchNames.mockRejectedValue(new Error('db'));
+    await expect(t.service.start({ scope: 'cases' })).resolves.toEqual({
+      status: 'running',
+      branches: [],
+    });
   });
 
   it('một phiếu: kiểm quyền chi nhánh, dùng nguồn đã lưu, trả phiếu đọc lại', async () => {
