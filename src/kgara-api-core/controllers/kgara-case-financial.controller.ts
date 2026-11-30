@@ -28,6 +28,11 @@ import { DocumentTraceabilityService } from '../../common/services/document-trac
 import { GarageSmartSettlementService } from '../services/garage-smart-settlement.service';
 import { KgaraCaseQueryService } from '../services/kgara-case-query.service';
 import { resolveStoredNetPayable } from '../utils/kgara-parser.util';
+import {
+  adjustRecordedCost,
+  adjustRecordedProfit,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { CoreRbacGuard } from '../../auth/guards/core-rbac.guard';
 import {
@@ -35,6 +40,11 @@ import {
   RequireAnyPermissions,
 } from '../../auth/decorators/require-permissions.decorator';
 import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import {
+  loadCasePaidExtras,
+  paidAdjustmentOf,
+} from '../helpers/kgara-case-paid.helper';
+import { loadCaseCommissionStatus } from '../helpers/kgara-case-commission-status.helper';
 
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('greenway')
@@ -252,9 +262,14 @@ export class KgaraCaseFinancialController {
     const isCompleted = c.tinhTrangDichVu === 3;
     const totalPayable = resolveStoredNetPayable(c);
     const targetRevenue = totalPayable;
-    const targetCost = Number(c.chiPhi ?? gp?.chiPhi ?? 0);
+    const commissions = getKgaraCommissions(c);
+    const recordedCost = Number(c.chiPhi ?? gp?.chiPhi ?? 0);
+    const targetCost = adjustRecordedCost(recordedCost, commissions);
     const expectedProfit = isCompleted
-      ? Number(c.loiNhuan ?? gp?.loiNhuan ?? targetRevenue - targetCost)
+      ? adjustRecordedProfit(
+          Number(c.loiNhuan ?? gp?.loiNhuan ?? targetRevenue - recordedCost),
+          commissions,
+        )
       : null;
 
     // Direct Settlements is the single source of truth for cashflow & payments
@@ -292,10 +307,22 @@ export class KgaraCaseFinancialController {
       ? totalCollected - targetRevenue
       : 0;
 
-    const totalPaid = directPaymentOnSystem + directPaymentOffSystem;
-    const remainingPayable = Math.max(0, targetCost - totalPaid);
+    const extras = (
+      await loadCasePaidExtras(this.settlementRepo.manager, [c.id])
+    ).get(c.id);
+    const commissionPaid = extras?.commissionPaid ?? 0;
+    const supplierExcess = extras?.supplierExcess ?? 0;
+    const totalPaid =
+      directPaymentOnSystem + directPaymentOffSystem + paidAdjustmentOf(extras);
+    // HH chung nằm trong chi phí nhưng tạm đứng ngoài công nợ phải trả
+    const remainingPayable = Math.max(0, recordedCost - totalPaid);
 
-    const realizedCashProfit = totalCollected - totalPaid;
+    // Tiền thực chi gồm cả phần chi vượt phần NCC
+    const realizedCashProfit = totalCollected - totalPaid - supplierExcess;
+    const commissionStatus = await loadCaseCommissionStatus(
+      this.settlementRepo.manager,
+      c,
+    );
     const kgaraPaidAmount = Number(c.tienDaThanhToan || 0);
     const reconciliationDiscrepancy = Math.abs(
       kgaraPaidAmount - totalCollected,
@@ -310,6 +337,9 @@ export class KgaraCaseFinancialController {
       isCompleted,
       targetRevenue,
       targetCost,
+      // Chi phí phải trả: `targetCost` trừ HH chung (HH chung tạm đứng ngoài công nợ phải trả)
+      payableCost: recordedCost,
+      commissionStatus,
       expectedProfit,
       breakdown: {
         receipts: {
@@ -323,6 +353,8 @@ export class KgaraCaseFinancialController {
         payments: {
           directPaymentOnSystem,
           directPaymentOffSystem,
+          commissionPaid,
+          supplierExcess,
           totalPaid,
           remainingPayable,
         },

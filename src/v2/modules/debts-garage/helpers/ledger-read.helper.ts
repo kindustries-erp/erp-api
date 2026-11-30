@@ -1,6 +1,7 @@
 import type { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { agingSumColumns } from './garage-debt-sql.helper';
 import { applyBranchScope } from '@/v2/core/branches-core';
+import { LEDGER_COUNTED_PAID_SQL } from './garage-debt-sql.helper';
 
 /*
  * Lớp đọc công nợ v2 từ sổ nợ `debts_garage`. Từ 2026-11-28 là nguồn đọc duy nhất (bỏ cờ
@@ -91,7 +92,10 @@ export function buildSupplierLedgerQuery(
       .addSelect('COUNT(DISTINCT d.case_id)::int', 'case_count')
       .addSelect(`COUNT(DISTINCT ${PLATE})::int`, 'vehicle_count')
       .addSelect('COALESCE(SUM(d.original_amount), 0)::numeric', 'cost_amount')
-      .addSelect('COALESCE(SUM(d.settled_amount), 0)::numeric', 'paid_amount')
+      .addSelect(
+        `COALESCE(SUM(${LEDGER_COUNTED_PAID_SQL}), 0)::numeric`,
+        'paid_amount',
+      )
       .addSelect(
         'COALESCE(SUM(d.balance_amount), 0)::numeric',
         'balance_amount',

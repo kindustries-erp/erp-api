@@ -1,4 +1,8 @@
 import { normalizedPlateSql } from '@/common/utils/license-plate';
+import {
+  OUTSTANDING_SQL,
+  PAID_SQL,
+} from '../../cases-garage/helpers/case-query.money';
 import { CaseDashboardKpiQueryService } from './case-dashboard-kpi-query.service';
 
 type FakeQb = {
@@ -171,5 +175,20 @@ describe('CaseDashboardKpiQueryService (KPI V2 đếm XE)', () => {
 
     const monthQb = queries[0];
     expect(monthQb.params[0]).toEqual(range(1));
+  });
+
+  it('đã thu, còn thu dùng cùng biểu thức với danh sách phiếu, không cộng cột đang lưu', async () => {
+    await service.getPeriodKpis({
+      month: range(1),
+      week: range(2),
+      day: range(3),
+    });
+    const select = (alias: string) =>
+      queries[0].selects.find((s) => s.alias === alias)?.expr;
+    expect(select('paidAmount')).toContain(PAID_SQL);
+    expect(select('outstandingAmount')).toContain(OUTSTANDING_SQL);
+    const all = queries[0].selects.map((s) => s.expr).join('\n');
+    expect(all).not.toContain('c.paid_amount');
+    expect(all).not.toContain('c.outstanding_amount');
   });
 });

@@ -12,9 +12,14 @@ import { toDebtLedgerRow } from '../helpers/debt-ledger-row.mapper';
 import { applyBranchScope } from '@/v2/core/branches-core';
 
 /** Loại đối tượng nợ được gán tay (khách hàng lấy theo vụ việc, không gán). */
-const ASSIGNABLE_PARTY_TYPES = ['INSURER', 'SUPPLIER'];
+const ASSIGNABLE_PARTY_TYPES = [
+  'INSURER',
+  'SUPPLIER',
+  'COMMISSION_BROKER',
+  'COMMISSION_ASSESSOR',
+];
 
-/** Gán hãng bảo hiểm / NCC cho dòng nợ. Không đụng số tiền; khóa dòng để không ghi chồng với phân bổ. */
+/** Gán hãng bảo hiểm / NCC / người nhận hoa hồng cho dòng nợ. Không đụng số tiền; khóa dòng để không ghi chồng với phân bổ. */
 @Injectable()
 export class DebtPartyService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -34,7 +39,9 @@ export class DebtPartyService {
       const debt = await qb.getOne();
       if (!debt) throw new NotFoundException('Không có khoản nợ');
       if (!ASSIGNABLE_PARTY_TYPES.includes(debt.partyType)) {
-        throw new ConflictException('Chỉ gán được hãng bảo hiểm hoặc NCC');
+        throw new ConflictException(
+          'Chỉ gán được hãng bảo hiểm, NCC hoặc người nhận hoa hồng',
+        );
       }
       if (debt.status === 'VOID') {
         throw new ConflictException('Khoản nợ đã hủy');

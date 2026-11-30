@@ -1,3 +1,7 @@
+import {
+  DASHBOARD_COST_SQL,
+  DASHBOARD_PROFIT_SQL,
+} from '../helpers/kgara-case-money-sql.helper';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -32,8 +36,8 @@ export class GarageCustomerStatsService {
         MAX(c.khach_hang_name) as "customerName",
         MAX(c.bien_so_xe) as "latestLicensePlate",
         SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0)) as "totalRevenue",
-        SUM(COALESCE(gp.chi_phi, c.chi_phi, 0)) as "totalCost",
-        SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0)) as "totalProfit",
+        SUM(${DASHBOARD_COST_SQL}) as "totalCost",
+        SUM(${DASHBOARD_PROFIT_SQL}) as "totalProfit",
         SUM(COALESCE(c.tien_da_thanh_toan, 0)) as "paidAmount",
         SUM(COALESCE(c.tien_con_phai_thanh_toan, 0)) as "receivableAmount",
         COUNT(c.id) as "caseCount",

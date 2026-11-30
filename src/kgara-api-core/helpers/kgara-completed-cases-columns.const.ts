@@ -1,3 +1,4 @@
+import { COMMISSION_EXCEL_COLUMNS } from './kgara-excel-commission.helper';
 import type { ExcelReportColumnDef } from './kgara-excel-layout.helper';
 
 /**
@@ -48,6 +49,14 @@ export const COMPLETED_CASES_COLUMNS: ExcelReportColumnDef[] = [
     style: { numFmt: '#,##0.00' },
   },
   {
+    header: 'HH chung chưa phân bên (VNĐ)',
+    key: 'phaiThuChuaPhanBen',
+    width: 28,
+    isSum: true,
+    align: 'right',
+    style: { numFmt: '#,##0.00' },
+  },
+  {
     header: 'Phải thu (VNĐ)',
     key: 'phaiThu',
     width: 22,
@@ -93,6 +102,7 @@ export const COMPLETED_CASES_COLUMNS: ExcelReportColumnDef[] = [
     align: 'right',
     style: { numFmt: '#,##0.00' },
   },
+  ...COMMISSION_EXCEL_COLUMNS,
   {
     header: 'Phải trả (VNĐ)',
     key: 'phaiTra',
@@ -189,7 +199,7 @@ export const COMPLETED_CASES_COLUMNS: ExcelReportColumnDef[] = [
 ];
 
 /**
- * Cột tùy chọn, chỉ xuất khi người dùng chọn (không nằm trong mặc định 31 cột).
+ * Cột tùy chọn, chỉ xuất khi người dùng chọn (không nằm trong mặc định).
  * Khớp các cột "Tất cả cột" của bảng garage-cases.
  */
 export const COMPLETED_CASES_OPTIONAL_COLUMNS: ExcelReportColumnDef[] = [
@@ -238,7 +248,7 @@ export const COMPLETED_CASES_OPTIONAL_COLUMNS: ExcelReportColumnDef[] = [
   },
 ];
 
-/** Toàn bộ cột có thể xuất: mặc định 31 cột + cột tùy chọn. */
+/** Toàn bộ cột có thể xuất: mặc định + cột tùy chọn. */
 export const COMPLETED_CASES_ALL_COLUMNS: ExcelReportColumnDef[] = [
   ...COMPLETED_CASES_COLUMNS,
   ...COMPLETED_CASES_OPTIONAL_COLUMNS,

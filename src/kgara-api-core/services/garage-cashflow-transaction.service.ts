@@ -36,6 +36,7 @@ import { resolveCaseReceiptPayer } from '../helpers/kgara-case-receipt-payer.hel
 import { resolveVoucherQrFields } from '../helpers/garage-cashflow-qr-account.helper';
 import { toLegacyPaymentMethod } from '../helpers/garage-cashflow-catalog';
 import { assertGarageVoucherRules } from '../helpers/garage-cashflow-voucher-rules';
+import { assertGarageCommissionCase } from '../helpers/garage-commission-voucher.guard';
 import { defaultGaragePartnerName } from '../helpers/garage-cashflow-partner';
 import type { ReceiptPayerType } from '../helpers/kgara-receipt-payer-resolver.helper';
 
@@ -99,6 +100,10 @@ export class GarageCashflowTransactionService {
         paymentStatus = dto.paymentStatus || 'PAID';
       }
       assertGarageVoucherRules({ ...dto, paymentStatus });
+      await assertGarageCommissionCase(queryRunner.manager, {
+        ...dto,
+        paymentStatus,
+      });
 
       const qrFields = await resolveVoucherQrFields(queryRunner.manager, dto);
       const newVoucher = queryRunner.manager.create(KgaraCashflowVoucher, {
@@ -261,6 +266,11 @@ export class GarageCashflowTransactionService {
         }
       }
       assertGarageVoucherRules(existingVoucher, beforeSnapshot);
+      await assertGarageCommissionCase(
+        queryRunner.manager,
+        existingVoucher,
+        beforeSnapshot,
+      );
       if (
         newCaseId &&
         dto.licensePlate === undefined &&

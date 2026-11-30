@@ -5,6 +5,7 @@ import {
   CaseStatus,
   DEFAULT_CASE_ACCOUNT_KEY,
 } from './case-garage.enums';
+import type { CaseQuoteDetail } from './case-quote-detail.type';
 import type { CaseLineGarage } from './case-line-garage.entity';
 
 /**
@@ -141,6 +142,54 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
 
   @Column({ type: 'varchar', length: 100, name: 'status_name', nullable: true })
   statusName: string | null;
+
+  // ── Tiền và đầu phiếu báo giá (chiếu từ KGara) ────────────────────────────
+  /** Thuế GTGT của phiếu. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'vat_amount',
+    nullable: true,
+  })
+  vatAmount: string | null;
+
+  /** Phần khách hàng phải trả. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'customer_receivable_amount',
+    nullable: true,
+  })
+  customerReceivableAmount: string | null;
+
+  /** Phần bảo hiểm phải trả. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'insurer_receivable_amount',
+    nullable: true,
+  })
+  insurerReceivableAmount: string | null;
+
+  /** Hoa hồng chung (KGara `TienFeedback`), đã cộng vào chi phí và trừ khỏi lãi. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'kgara_commission_amount',
+    default: 0,
+  })
+  kgaraCommissionAmount: string;
+
+  @Column({ type: 'jsonb', name: 'quote_detail', nullable: true })
+  quoteDetail: CaseQuoteDetail | null;
+
+  /** Mã cảnh báo dữ liệu do quy tắc tính của V2 ghi. */
+  @Column({ type: 'jsonb', name: 'data_warnings', default: () => "'[]'" })
+  dataWarnings: string[];
 
   // ── Quy tắc báo cáo ───────────────────────────────────────────────────────
   /** User chủ động chọn "Chưa phân loại": sync không tự gán lại. */

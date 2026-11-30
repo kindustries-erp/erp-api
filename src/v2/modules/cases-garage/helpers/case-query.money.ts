@@ -1,0 +1,64 @@
+/**
+ * Biểu thức SQL của các số tiền DẪN XUẤT, cùng quy tắc với `rules/` để lọc, sắp xếp
+ * và dòng tổng khớp số đang hiển thị. Alias `c` = cases_garage.
+ */
+import {
+  LEGACY_PAID_ADJUSTMENT_SQL,
+  LEGACY_SUPPLIER_EXCESS_SQL,
+} from '../legacy-source/legacy-case-commission.sql';
+import {
+  LEGACY_DUPLICATE_RECEIPT_SQL,
+  legacyHasPaymentOfSql,
+  legacySettledSumSql,
+} from '../legacy-source/legacy-case.sql';
+import { CaseReadWarning } from '../rules/case-settlement.rules';
+import { casePayableCostSql } from './case-payable.sql';
+
+/** Doanh thu, chi phí, lãi chỉ đọc cột đã tính bằng `rules/` (trống khi chưa hoàn thành). */
+export const REVENUE_SQL = '"c"."revenue"';
+export const COST_SQL = '"c"."cost"';
+export const PROFIT_SQL = '"c"."profit"';
+
+/** Cùng một thang số để gợi ý giá trị cột không tách "0" và "0.00". */
+const money = (sql: string) => `CAST(${sql} AS numeric(18,2))`;
+const excess = (a: string, b: string) => money(`GREATEST(${a} - ${b}, 0)`);
+
+/** Còn thu chỉ có ở phiếu hoàn thành. */
+const whenCompleted = (sql: string) =>
+  `CASE WHEN "c"."status" = 'COMPLETED' THEN ${sql} END`;
+
+const TOTAL_SQL = 'COALESCE("c"."total_amount_with_tax", 0)';
+
+/** Đã thu chỉ tính tổng cấn trừ RECEIPT trên ERP. */
+export const PAID_SQL = money(`COALESCE(${legacySettledSumSql('RECEIPT')}, 0)`);
+export const OUTSTANDING_SQL = whenCompleted(excess(TOTAL_SQL, PAID_SQL));
+export const OVER_COLLECTED_SQL = excess(PAID_SQL, TOTAL_SQL);
+/** Đã trả: cấn trừ PAYMENT, cộng hoa hồng trả ngoài các cấn trừ đó, trừ chi vượt phần NCC. */
+export const PAID_OUT_SQL = money(
+  `COALESCE(${legacySettledSumSql('PAYMENT')}, 0) + ${LEGACY_PAID_ADJUSTMENT_SQL}`,
+);
+
+/** Còn trả, chi dư để trống khi chưa ghi nhận chi phí. */
+const whenCosted = (sql: string) =>
+  `CASE WHEN ${COST_SQL} IS NOT NULL THEN ${sql} END`;
+/** Số phải trả: chi phí trừ HH chung (tạm không vào công nợ). */
+export const PAYABLE_SQL = casePayableCostSql('"c"');
+export const REMAINING_PAYABLE_SQL = whenCosted(
+  excess(PAYABLE_SQL, PAID_OUT_SQL),
+);
+export const OVER_PAID_SQL = whenCosted(excess(PAID_OUT_SQL, PAYABLE_SQL));
+/** Tiền đã chi nhiều hơn số phải trả, kể cả phần chi vượt phần NCC không tính vào "đã chi". */
+const OVER_SPENT_SQL = `COALESCE(${OVER_PAID_SQL}, 0) + ${LEGACY_SUPPLIER_EXCESS_SQL}`;
+
+export const READ_WARNING_SQL: Record<CaseReadWarning, string> = {
+  [CaseReadWarning.SUSPECT_DUPLICATE_RECEIPT]: LEGACY_DUPLICATE_RECEIPT_SQL,
+  [CaseReadWarning.SUSPECT_PAYMENT_EQUALS_RECEIVABLE]: `(${OVER_SPENT_SQL} > 0 AND ${TOTAL_SQL} > 0 AND ${legacyHasPaymentOfSql(TOTAL_SQL)})`,
+};
+
+/** Số cảnh báo của phiếu: cảnh báo đã lưu cộng cảnh báo tính lúc đọc. */
+export const WARNING_COUNT_SQL = [
+  'jsonb_array_length("c"."data_warnings")',
+  ...Object.values(READ_WARNING_SQL).map(
+    (sql) => `CASE WHEN ${sql} THEN 1 ELSE 0 END`,
+  ),
+].join(' + ');

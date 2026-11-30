@@ -3,13 +3,21 @@ import type {
   TableSummaryColumn,
 } from '@/common/utils/table-query';
 import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
+import {
+  COST_SQL,
+  OUTSTANDING_SQL,
+  OVER_COLLECTED_SQL,
+  OVER_PAID_SQL,
+  PAYABLE_SQL,
+  PAID_OUT_SQL,
+  PAID_SQL,
+  PROFIT_SQL,
+  REMAINING_PAYABLE_SQL,
+  REVENUE_SQL,
+  WARNING_COUNT_SQL,
+} from './case-query.money';
+import { caseStatusNameSql } from './case-status-label.helper';
 
-/** Lãi gộp KGara khớp theo mã chứng từ + chi nhánh (subquery 1 dòng, không nhân dòng của danh sách). */
-const gp = (col: string) =>
-  `(SELECT g.${col} FROM kgara_gross_profit g WHERE g.vu_viec_code = "c"."case_code" AND g.branch_external_id = "c"."branch_external_id" ORDER BY g.updated_at DESC LIMIT 1)`;
-const REVENUE = `COALESCE("c"."revenue", ${gp('doanh_thu')})`;
-const COST = `COALESCE("c"."cost", ${gp('chi_phi')})`;
-const PROFIT = `COALESCE("c"."profit", ${gp('loi_nhuan')}, CASE WHEN ${REVENUE} IS NOT NULL THEN ${REVENUE} - COALESCE(${COST}, 0) END)`;
 const t = (sql: string) => ({ sql, type: 'text' as const });
 const n = (sql: string) => ({ sql, type: 'number' as const });
 const d = (sql: string) => ({ sql, type: 'date' as const });
@@ -34,15 +42,16 @@ export const CASE_COLUMNS: TableColumnMap = {
   customerCode: t(col('customer_code')),
   customerName: t(col('customer_name')),
   voucherCustomerName: t(col('voucher_customer_name')),
+  // TRIM để phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
   customer: t(
-    `CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", ''))`,
+    `TRIM(CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", '')))`,
   ),
   customerSourceName: t(col('customer_source_name')),
   customerSourceCode: t(col('customer_source_code')),
   payerCode: t(col('payer_code')),
   payerName: t(col('payer_name')),
   status: t(col('status')),
-  statusName: t(col('status_name')),
+  statusName: t(caseStatusNameSql('c')),
   kgaraStatusCode: n(col('kgara_status_code')),
   categoryId: t(col('category_id')),
   categoryCode: t('"cat"."code"'),
@@ -58,13 +67,30 @@ export const CASE_COLUMNS: TableColumnMap = {
   createdAt: d(col('created_at')),
   updatedAt: d(col('updated_at')),
   totalAmountWithTax: n(col('total_amount_with_tax')),
-  paidAmount: n(col('paid_amount')),
-  outstandingAmount: n(col('outstanding_amount')),
-  revenue: n(REVENUE),
-  cost: n(COST),
-  profit: n(PROFIT),
+  paidAmount: n(PAID_SQL),
+  outstandingAmount: n(OUTSTANDING_SQL),
+  paidOutAmount: n(PAID_OUT_SQL),
+  remainingPayable: n(REMAINING_PAYABLE_SQL),
+  overCollectedAmount: n(OVER_COLLECTED_SQL),
+  overPaidAmount: n(OVER_PAID_SQL),
+  warningCount: n(`(${WARNING_COUNT_SQL})`),
+  revenue: n(REVENUE_SQL),
+  cost: n(COST_SQL),
+  /** Cột "Tổng phải trả" của web: chi phí trừ HH chung (tạm không vào công nợ). */
+  costProgress: n(PAYABLE_SQL),
+  profit: n(PROFIT_SQL),
   margin: n(
-    `CASE WHEN COALESCE(${REVENUE}, 0) > 0 THEN ROUND((${PROFIT} / ${REVENUE} * 100)::numeric, 1) END`,
+    `CASE WHEN ${REVENUE_SQL} > 0 THEN ROUND((${PROFIT_SQL} / ${REVENUE_SQL} * 100)::numeric, 1) END`,
+  ),
+  vatAmount: n(col('vat_amount')),
+  customerReceivableAmount: n(col('customer_receivable_amount')),
+  insurerReceivableAmount: n(col('insurer_receivable_amount')),
+  /** "Thuế GTGT" của V1: đã tạo hóa đơn thuế hoặc phiếu có tiền thuế. */
+  hasInvoice: t(
+    `CASE WHEN "c"."quote_detail" ->> 'hasVatInvoice' = 'true' THEN 'YES' ELSE 'NO' END`,
+  ),
+  branchName: t(
+    '(SELECT bm.name FROM branches_management bm WHERE bm.id = "c"."branch_id")',
   ),
 };
 
@@ -72,10 +98,14 @@ export const CASE_COLUMNS: TableColumnMap = {
 export const CASE_SUMMARY_KEYS = [
   'revenue',
   'cost',
+  'costProgress',
   'profit',
   'totalAmountWithTax',
   'paidAmount',
   'outstandingAmount',
+  'remainingPayable',
+  'customerReceivableAmount',
+  'insurerReceivableAmount',
 ];
 
 const s = (c: string) => `"s"."${c}"`;
@@ -103,7 +133,7 @@ export const SERVICE_COLUMNS: TableColumnMap = {
   licensePlate: t(col('license_plate')),
   customerName: t(col('customer_name')),
   customerCode: t(col('customer_code')),
-  statusName: t(col('status_name')),
+  statusName: t(caseStatusNameSql('c')),
   classification: t(col('classification')),
   branchExternalId: t(col('branch_external_id')),
   caseDate: d(vnDateSql('COALESCE("c"."received_at", "c"."issued_at")')),

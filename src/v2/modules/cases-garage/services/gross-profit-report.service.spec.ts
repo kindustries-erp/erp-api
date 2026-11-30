@@ -8,7 +8,15 @@ function makeService() {
   const query = jest.fn((sql: string, _params?: unknown[]) =>
     Promise.resolve(
       sql.includes('COUNT(*)')
-        ? [{ revenue: '300', cost: '100', profit: '200', cnt: 45 }]
+        ? [
+            {
+              revenue: '300',
+              cost: '100',
+              profit: '200',
+              general_commission: '9',
+              cnt: 45,
+            },
+          ]
         : [],
     ),
   );
@@ -37,6 +45,22 @@ describe('GrossProfitReportService', () => {
     expect(params).toEqual(['b1', '2026-07-01']);
   });
 
+  it('tổng và dòng dùng số v2 của vụ việc; dòng mồ côi trừ chiết khấu khỏi sổ', async () => {
+    const { service, query } = makeService();
+    await service.getReport({});
+    expect(query.mock.calls).toHaveLength(2);
+    for (const [sql] of query.mock.calls) {
+      expect(sql).toContain(
+        'CASE WHEN c.id IS NULL THEN gp.doanh_thu - d.amount ELSE c.revenue END',
+      );
+      expect(sql).toContain(
+        'CASE WHEN c.id IS NULL THEN gp.chi_phi - d.amount ELSE c.cost END',
+      );
+      expect(sql).toContain("trim(j->>'TaiKhoanNoCode') = '521'");
+      expect(sql).toContain('c."kgara_commission_amount"');
+    }
+  });
+
   it('không chọn chi nhánh thì lấy mọi dòng lãi gộp', async () => {
     const { service, query } = makeService();
     await service.getReport({ from: '2026-07-01' });
@@ -59,6 +83,7 @@ describe('GrossProfitReportService', () => {
       revenue: 300,
       cost: 100,
       profit: 200,
+      generalCommission: 9,
       rowCount: 45,
     });
     expect(res.pagination).toMatchObject({ page: 2, pageSize: 200, total: 45 });
@@ -75,15 +100,26 @@ describe('toItem', () => {
     created_at: new Date('2026-08-01T00:00:00Z'),
     updated_at: new Date('2026-08-02T00:00:00Z'),
     vu_viec_code: 'PS1',
-    doanh_thu: '1000',
-    chi_phi: '400.5',
-    loi_nhuan: '599.5',
+    revenue: '1000',
+    cost: '400.5',
+    profit: '599.5',
   };
 
   it('dòng mồ côi có case = null', () => {
     const item = toItem({ ...base, case_id: null });
     expect(item.case).toBeNull();
     expect(item).toMatchObject({ revenue: 1000, cost: 400.5, profit: 599.5 });
+  });
+
+  it('vụ việc chưa hoàn thành thì để trống, không đổi thành 0', () => {
+    const item = toItem({
+      ...base,
+      case_id: 'c1',
+      revenue: null,
+      cost: null,
+      profit: null,
+    });
+    expect(item).toMatchObject({ revenue: null, cost: null, profit: null });
   });
 
   it('dòng khớp có thông tin vụ việc', () => {

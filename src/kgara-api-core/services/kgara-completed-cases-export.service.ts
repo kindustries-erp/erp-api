@@ -28,6 +28,7 @@ import {
   buildSheet2PnlTracking,
 } from '../helpers/kgara-completed-cases-sheet.builder';
 import { buildItemizedSheets } from '../helpers/kgara-itemized-sheets.builder';
+import { attachCasePaidAdjustment } from '../helpers/kgara-case-paid.helper';
 
 export interface CompletedCasesExportParams {
   branchId?: string;
@@ -80,6 +81,7 @@ export class KgaraCompletedCasesExportService {
       await attachOjHasInvoice(this.linkedInvoiceRepo.manager, cases);
     const caseDbIds = cases.map((c) => c.id).filter(Boolean);
     const hdIds = cases.map((c) => c.hdPhieuDichVuId).filter(Boolean);
+    await attachCasePaidAdjustment(this.settlementRepo.manager, cases);
 
     const [
       branchNameMap,

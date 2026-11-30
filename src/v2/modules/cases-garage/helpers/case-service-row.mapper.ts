@@ -2,6 +2,7 @@ import { toMoney } from '@/v2/core/debts-core';
 import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
 import type { CaseServiceRow } from '../dto/case-service-row.types';
 import type { CaseOrigin } from '../entities/case-garage.enums';
+import { caseStatusNameSql } from './case-status-label.helper';
 
 type Raw = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -36,7 +37,7 @@ export const CASE_SERVICE_SELECT: string[] = [
   'c.customer_code AS "customerCode"',
   'c.customer_name AS "customerName"',
   'c.kgara_status_code AS "kgaraStatusCode"',
-  'c.status_name AS "statusName"',
+  `${caseStatusNameSql('c')} AS "statusName"`,
   'c.classification AS "classification"',
   'c.branch_external_id AS "branchExternalId"',
   'COALESCE(b.name, b.code, c.branch_external_id) AS "branchName"',

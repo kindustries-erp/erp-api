@@ -3,6 +3,17 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
+import {
+  DASHBOARD_COST_SQL,
+  DASHBOARD_PROFIT_SQL,
+} from '../helpers/kgara-case-money-sql.helper';
+import {
+  costPaidRate,
+  addCostBuckets,
+  emptyCostBuckets,
+  loadCommissionBuckets,
+  unpaidCost,
+} from '../helpers/garage-dashboard-payable.helper';
 import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
 import { format, subMonths } from 'date-fns';
 import {
@@ -41,11 +52,8 @@ export class GarageDashboardStatsService {
         'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
         'revenue',
       )
-      .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-      .addSelect(
-        'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-        'profit',
-      )
+      .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+      .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
       .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
       .addSelect(
         'SUM(CASE WHEN (c.exclude_from_debt IS NOT TRUE) THEN COALESCE(c.tien_con_phai_thanh_toan, 0) ELSE 0 END)',
@@ -64,7 +72,7 @@ export class GarageDashboardStatsService {
         'excludedDebtCaseCount',
       )
       .addSelect(
-        'SUM(CASE WHEN c.exclude_from_debt = true THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)',
+        `SUM(CASE WHEN c.exclude_from_debt = true THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'excludedDebtCost',
       )
       .addSelect('COUNT(c.id)', 'caseCount')
@@ -101,11 +109,11 @@ export class GarageDashboardStatsService {
         'revenueNoInvoice',
       )
       .addSelect(
-        "SUM(CASE WHEN (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costWithInvoice',
       )
       .addSelect(
-        "SUM(CASE WHEN NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costNoInvoice',
       )
       .addSelect(
@@ -142,15 +150,15 @@ export class GarageDashboardStatsService {
         'revenueSuaChuaChung',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costSuaChuaChung',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costWithInvoiceSuaChuaChung',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costNoInvoiceSuaChuaChung',
       )
       .addSelect(
@@ -183,15 +191,15 @@ export class GarageDashboardStatsService {
         'revenueKyGuiNoiBo',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costKyGuiNoiBo',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costWithInvoiceKyGuiNoiBo',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costNoInvoiceKyGuiNoiBo',
       )
       .addSelect(
@@ -224,15 +232,15 @@ export class GarageDashboardStatsService {
         'revenueOj',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costOj',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costWithInvoiceOj',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costNoInvoiceOj',
       )
       .addSelect(
@@ -265,15 +273,15 @@ export class GarageDashboardStatsService {
         'revenueOther',
       )
       .addSelect(
-        "SUM(CASE WHEN c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI') THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI') THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costOther',
       )
       .addSelect(
-        "SUM(CASE WHEN (c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI')) AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN (c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI')) AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costWithInvoiceOther',
       )
       .addSelect(
-        "SUM(CASE WHEN (c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI')) AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN (c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI')) AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'costNoInvoiceOther',
       )
       .addSelect(
@@ -297,6 +305,8 @@ export class GarageDashboardStatsService {
         dateTo: effectiveDateTo,
       });
     }
+
+    const commissionByMonth = await loadCommissionBuckets(qb);
 
     qb.groupBy("TO_CHAR(c.ngay_hoan_thanh_cong_viec, 'YYYY-MM')");
     qb.orderBy('month', 'ASC');
@@ -429,29 +439,14 @@ export class GarageDashboardStatsService {
           ? Math.min(100, Math.round((paid / totalBilled) * 1000) / 10)
           : 0;
 
-      const paidCostInfo = paidCostMap[r.month] || {
-        total: 0,
-        withInvoice: 0,
-        noInvoice: 0,
-        suaChuaChung: 0,
-        suaChuaChungWithInvoice: 0,
-        suaChuaChungNoInvoice: 0,
-        kyGuiNoiBo: 0,
-        kyGuiNoiBoWithInvoice: 0,
-        kyGuiNoiBoNoInvoice: 0,
-        oj: 0,
-        ojWithInvoice: 0,
-        ojNoInvoice: 0,
-        other: 0,
-        otherWithInvoice: 0,
-        otherNoInvoice: 0,
-      };
+      const paidCostInfo = addCostBuckets(
+        paidCostMap[r.month],
+        commissionByMonth.paid[r.month],
+      );
       const paidCost = paidCostInfo.total;
-      const payableCost = Math.max(0, cost - paidCost);
-      const costPaymentRate =
-        cost > 0
-          ? Math.min(100, Math.round((paidCost / cost) * 1000) / 10)
-          : 100;
+      const general = commissionByMonth.general[r.month] ?? emptyCostBuckets();
+      const payableCost = unpaidCost(cost, general.total, paidCost);
+      const costPaymentRate = costPaidRate(cost, general.total, paidCost);
 
       // Invoice / Non-invoice breakdowns for Receivables
       const tienCoThueWithInvoice = Number(r.tienCoThueWithInvoice) || 0;
@@ -496,28 +491,26 @@ export class GarageDashboardStatsService {
       const costNoInvoice = Number(r.costNoInvoice) || 0;
       const paidCostWithInvoice = paidCostInfo.withInvoice;
       const paidCostNoInvoice = paidCostInfo.noInvoice;
-      const payableCostWithInvoice = Math.max(
-        0,
-        costWithInvoice - paidCostWithInvoice,
+      const payableCostWithInvoice = unpaidCost(
+        costWithInvoice,
+        general.withInvoice,
+        paidCostWithInvoice,
       );
-      const payableCostNoInvoice = Math.max(
-        0,
-        costNoInvoice - paidCostNoInvoice,
+      const payableCostNoInvoice = unpaidCost(
+        costNoInvoice,
+        general.noInvoice,
+        paidCostNoInvoice,
       );
-      const costRateWithInvoice =
-        costWithInvoice > 0
-          ? Math.min(
-              100,
-              Math.round((paidCostWithInvoice / costWithInvoice) * 1000) / 10,
-            )
-          : 100;
-      const costRateNoInvoice =
-        costNoInvoice > 0
-          ? Math.min(
-              100,
-              Math.round((paidCostNoInvoice / costNoInvoice) * 1000) / 10,
-            )
-          : 100;
+      const costRateWithInvoice = costPaidRate(
+        costWithInvoice,
+        general.withInvoice,
+        paidCostWithInvoice,
+      );
+      const costRateNoInvoice = costPaidRate(
+        costNoInvoice,
+        general.noInvoice,
+        paidCostNoInvoice,
+      );
 
       // ── Classification Breakdowns ──
       // 1. Sửa chữa chung
@@ -547,25 +540,26 @@ export class GarageDashboardStatsService {
       const paidCostSuaChuaChung = paidCostInfo.suaChuaChung;
       const paidCostWithInvoiceScc = paidCostInfo.suaChuaChungWithInvoice || 0;
       const paidCostNoInvoiceScc = paidCostInfo.suaChuaChungNoInvoice || 0;
-      const payableCostSuaChuaChung = Math.max(
-        0,
-        costSuaChuaChung - paidCostSuaChuaChung,
+      const payableCostSuaChuaChung = unpaidCost(
+        costSuaChuaChung,
+        general.suaChuaChung,
+        paidCostSuaChuaChung,
       );
-      const payableCostWithInvoiceScc = Math.max(
-        0,
-        costWithInvoiceScc - paidCostWithInvoiceScc,
+      const payableCostWithInvoiceScc = unpaidCost(
+        costWithInvoiceScc,
+        general.suaChuaChungWithInvoice,
+        paidCostWithInvoiceScc,
       );
-      const payableCostNoInvoiceScc = Math.max(
-        0,
-        costNoInvoiceScc - paidCostNoInvoiceScc,
+      const payableCostNoInvoiceScc = unpaidCost(
+        costNoInvoiceScc,
+        general.suaChuaChungNoInvoice,
+        paidCostNoInvoiceScc,
       );
-      const costRateSuaChuaChung =
-        costSuaChuaChung > 0
-          ? Math.min(
-              100,
-              Math.round((paidCostSuaChuaChung / costSuaChuaChung) * 1000) / 10,
-            )
-          : 100;
+      const costRateSuaChuaChung = costPaidRate(
+        costSuaChuaChung,
+        general.suaChuaChung,
+        paidCostSuaChuaChung,
+      );
 
       // 2. Ký gửi / Nội bộ
       const tcKyGuiNoiBo = Number(r.tienCoThueKyGuiNoiBo) || 0;
@@ -593,25 +587,26 @@ export class GarageDashboardStatsService {
       const paidCostKyGuiNoiBo = paidCostInfo.kyGuiNoiBo;
       const paidCostWithInvoiceKgNb = paidCostInfo.kyGuiNoiBoWithInvoice || 0;
       const paidCostNoInvoiceKgNb = paidCostInfo.kyGuiNoiBoNoInvoice || 0;
-      const payableCostKyGuiNoiBo = Math.max(
-        0,
-        costKyGuiNoiBo - paidCostKyGuiNoiBo,
+      const payableCostKyGuiNoiBo = unpaidCost(
+        costKyGuiNoiBo,
+        general.kyGuiNoiBo,
+        paidCostKyGuiNoiBo,
       );
-      const payableCostWithInvoiceKgNb = Math.max(
-        0,
-        costWithInvoiceKgNb - paidCostWithInvoiceKgNb,
+      const payableCostWithInvoiceKgNb = unpaidCost(
+        costWithInvoiceKgNb,
+        general.kyGuiNoiBoWithInvoice,
+        paidCostWithInvoiceKgNb,
       );
-      const payableCostNoInvoiceKgNb = Math.max(
-        0,
-        costNoInvoiceKgNb - paidCostNoInvoiceKgNb,
+      const payableCostNoInvoiceKgNb = unpaidCost(
+        costNoInvoiceKgNb,
+        general.kyGuiNoiBoNoInvoice,
+        paidCostNoInvoiceKgNb,
       );
-      const costRateKyGuiNoiBo =
-        costKyGuiNoiBo > 0
-          ? Math.min(
-              100,
-              Math.round((paidCostKyGuiNoiBo / costKyGuiNoiBo) * 1000) / 10,
-            )
-          : 100;
+      const costRateKyGuiNoiBo = costPaidRate(
+        costKyGuiNoiBo,
+        general.kyGuiNoiBo,
+        paidCostKyGuiNoiBo,
+      );
 
       // 3. OJ Ngoài
       const tcOj = Number(r.tienCoThueOj) || 0;
@@ -631,19 +626,18 @@ export class GarageDashboardStatsService {
       const paidCostOj = paidCostInfo.oj;
       const paidCostWithInvoiceOj = paidCostInfo.ojWithInvoice || 0;
       const paidCostNoInvoiceOj = paidCostInfo.ojNoInvoice || 0;
-      const payableCostOj = Math.max(0, costOj - paidCostOj);
-      const payableCostWithInvoiceOj = Math.max(
-        0,
-        costWithInvoiceOj - paidCostWithInvoiceOj,
+      const payableCostOj = unpaidCost(costOj, general.oj, paidCostOj);
+      const payableCostWithInvoiceOj = unpaidCost(
+        costWithInvoiceOj,
+        general.ojWithInvoice,
+        paidCostWithInvoiceOj,
       );
-      const payableCostNoInvoiceOj = Math.max(
-        0,
-        costNoInvoiceOj - paidCostNoInvoiceOj,
+      const payableCostNoInvoiceOj = unpaidCost(
+        costNoInvoiceOj,
+        general.ojNoInvoice,
+        paidCostNoInvoiceOj,
       );
-      const costRateOj =
-        costOj > 0
-          ? Math.min(100, Math.round((paidCostOj / costOj) * 1000) / 10)
-          : 100;
+      const costRateOj = costPaidRate(costOj, general.oj, paidCostOj);
 
       // 4. Khác / Chưa phân loại
       const tcOther = Number(r.tienCoThueOther) || 0;
@@ -668,19 +662,26 @@ export class GarageDashboardStatsService {
       const paidCostOther = paidCostInfo.other;
       const paidCostWithInvoiceOther = paidCostInfo.otherWithInvoice || 0;
       const paidCostNoInvoiceOther = paidCostInfo.otherNoInvoice || 0;
-      const payableCostOther = Math.max(0, costOther - paidCostOther);
-      const payableCostWithInvoiceOther = Math.max(
-        0,
-        costWithInvoiceOther - paidCostWithInvoiceOther,
+      const payableCostOther = unpaidCost(
+        costOther,
+        general.other,
+        paidCostOther,
       );
-      const payableCostNoInvoiceOther = Math.max(
-        0,
-        costNoInvoiceOther - paidCostNoInvoiceOther,
+      const payableCostWithInvoiceOther = unpaidCost(
+        costWithInvoiceOther,
+        general.otherWithInvoice,
+        paidCostWithInvoiceOther,
       );
-      const costRateOther =
-        costOther > 0
-          ? Math.min(100, Math.round((paidCostOther / costOther) * 1000) / 10)
-          : 100;
+      const payableCostNoInvoiceOther = unpaidCost(
+        costNoInvoiceOther,
+        general.otherNoInvoice,
+        paidCostNoInvoiceOther,
+      );
+      const costRateOther = costPaidRate(
+        costOther,
+        general.other,
+        paidCostOther,
+      );
 
       return {
         label: r.month,
@@ -695,6 +696,7 @@ export class GarageDashboardStatsService {
         collectionRate,
         paidCost,
         payableCost,
+        generalCommissionCost: general.total,
         costPaymentRate,
         collectionRateDiff: 0,
         costPaymentRateDiff: 0,
@@ -863,11 +865,20 @@ export class GarageDashboardStatsService {
       (sum, t) => sum + t.paidCost,
       0,
     );
-    const totalPayableCost = Math.max(0, totalCost - totalPaidCost);
-    const overallCostPaymentRate =
-      totalCost > 0
-        ? Math.min(100, Math.round((totalPaidCost / totalCost) * 1000) / 10)
-        : 100;
+    const totalGeneralCommission = effectiveCollectionTrend.reduce(
+      (sum, t) => sum + t.generalCommissionCost,
+      0,
+    );
+    const totalPayableCost = unpaidCost(
+      totalCost,
+      totalGeneralCommission,
+      totalPaidCost,
+    );
+    const overallCostPaymentRate = costPaidRate(
+      totalCost,
+      totalGeneralCommission,
+      totalPaidCost,
+    );
 
     const costPaymentSummary = {
       totalCost,

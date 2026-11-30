@@ -1,0 +1,4 @@
+# D13: hai phiếu chi HH môi giới theo đơn đang ghi nhầm "5. HH Bán hàng". Chỉ chạy sau khi kế toán xác nhận.
+voucher_code,case_code,amount,to_content,from_content
+PC-GARA-261103-335,GR-PDV2610-0001,21875000,6.1. HH môi giới,5. HH Bán hàng
+PC-GARA-261125-699,GR-PDV2611-0022,2375800,6.1. HH môi giới,5. HH Bán hàng

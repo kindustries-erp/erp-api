@@ -1,5 +1,6 @@
 import * as ExcelJS from 'exceljs';
 
+import { COMMISSION_COLUMN_KEYS } from './kgara-excel-commission.helper';
 import {
   borderThin,
   type ExcelReportColumnDef,
@@ -22,6 +23,7 @@ export const COMPLETED_CASES_COLUMN_GROUPS: Record<
     keys: [
       'phaiThuBaoHiem',
       'phaiThuKhachHang',
+      'phaiThuChuaPhanBen',
       'phaiThu',
       'daThu',
       'conPhaiThu',
@@ -33,6 +35,7 @@ export const COMPLETED_CASES_COLUMN_GROUPS: Record<
     keys: [
       'chiPhiNhanCong',
       'chiPhiPhuTung',
+      ...COMMISSION_COLUMN_KEYS,
       'phaiTra',
       'daTra',
       'conPhaiTra',
@@ -56,7 +59,7 @@ export const CASE_PNL_COLUMN_GROUPS: Record<
   },
   cost: {
     palette: COMPLETED_CASES_COLUMN_GROUPS.payable.palette,
-    keys: ['giaVonPhuTung', 'chiPhiKhac', 'chiPhi'],
+    keys: ['giaVonPhuTung', 'chiPhiKhac', ...COMMISSION_COLUMN_KEYS, 'chiPhi'],
   },
   profit: {
     palette: COMPLETED_CASES_COLUMN_GROUPS.profit.palette,

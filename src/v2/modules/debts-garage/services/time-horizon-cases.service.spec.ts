@@ -8,14 +8,15 @@ function makeService() {
         { total: '300', paid: '100', balance: '200', cnt: 45 },
       ]);
     }
-    if (sql.includes('GROUP BY 1')) {
+    if (sql.includes('LIMIT 5')) {
       return Promise.resolve([
-        { code: 'KH1', name: 'An', balance: '50', cnt: 2 },
+        { account_key: 'OJ', code: 'KH1', name: 'An', balance: '50', cnt: 2 },
       ]);
     }
     return Promise.resolve([
       {
         id: 'c1',
+        accountKey: 'MAIN',
         soChungTu: 'PS1',
         totalAmount: '300',
         paidAmount: '100',
@@ -69,5 +70,23 @@ describe('TimeHorizonCasesService', () => {
     expect(String(dataCall?.[0])).toContain('ORDER BY "agingDays" DESC');
     expect(String(dataCall?.[0])).toContain('LIMIT 200');
     expect(String(dataCall?.[0])).not.toContain('DROP');
+  });
+
+  it('khách = (tài khoản KGara, mã khách) ở top và từng dòng', async () => {
+    const { service, query } = makeService();
+
+    const res = await service.findCases({ horizon: 'nextWeekDue' });
+
+    const top = query.mock.calls
+      .map(([sql]) => String(sql))
+      .find((s) => s.includes('LIMIT 5'));
+    expect(top).toContain(
+      "GROUP BY c.account_key, COALESCE(NULLIF(TRIM(c.khach_hang_code), ''), c.id::text)",
+    );
+    expect(res.extraData.summary.topPartners[0]).toMatchObject({
+      accountKey: 'OJ',
+      partnerCode: 'KH1',
+    });
+    expect(res.items[0].accountKey).toBe('MAIN');
   });
 });

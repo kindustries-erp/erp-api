@@ -42,6 +42,8 @@ export class CaseRevertService {
         CASE_DATE_KEYS,
       );
       await m.update(CaseGarage, { id }, { ...values, overrides } as never);
+      // Về giá trị nguồn có thể đổi status hoặc số tiền: snapshot cũ có thể tính theo status khác.
+      if (keys.length) await this.cases.refreshAmounts(m, current);
       // Về trạng thái KGara cũng là đổi status: đồng bộ công đoạn như đổi tay.
       const nextStatus = values.status as CaseStatus | undefined;
       if (nextStatus && nextStatus !== current.status) {

@@ -47,6 +47,7 @@ describe('KgaraCompletedCasesExportService', () => {
   };
 
   const mockSettlementRepo = {
+    manager: { query: jest.fn().mockResolvedValue([]) },
     createQueryBuilder: jest.fn().mockReturnValue({
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
@@ -191,60 +192,70 @@ describe('KgaraCompletedCasesExportService', () => {
     // Headers: cột W (23) là Thuế GTGT, đứng ngay trái Doanh thu (X)
     expect(sheet1?.getRow(4).getCell(11).value).toBe('Phải thu BH (VNĐ)');
     expect(sheet1?.getRow(4).getCell(12).value).toBe('Phải thu KH (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(13).value).toBe('Phải thu (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(14).value).toBe('Đã thu (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(15).value).toBe('Còn lại phải thu (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(16).value).toBe('Ghi chú thu');
-    expect(sheet1?.getRow(4).getCell(17).value).toBe('Chi phí nhân công (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(18).value).toBe('Chi phí phụ tùng (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(19).value).toBe('Phải trả (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(20).value).toBe('Đã trả (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(21).value).toBe('Còn lại phải trả (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(22).value).toBe('Ghi chú trả');
-    expect(sheet1?.getRow(4).getCell(23).value).toBe('Thuế GTGT (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(24).value).toBe('Doanh thu (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(25).value).toBe('Chi phí / Giá vốn (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(26).value).toBe('Lợi nhuận gộp (VNĐ)');
-    expect(sheet1?.getRow(4).getCell(27).value).toBe('Biên LN (%)');
+    expect(sheet1?.getRow(4).getCell(13).value).toBe(
+      'HH chung chưa phân bên (VNĐ)',
+    );
+    expect(sheet1?.getRow(4).getCell(14).value).toBe('Phải thu (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(15).value).toBe('Đã thu (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(16).value).toBe('Còn lại phải thu (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(17).value).toBe('Ghi chú thu');
+    expect(sheet1?.getRow(4).getCell(18).value).toBe('Chi phí nhân công (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(19).value).toBe('Chi phí phụ tùng (VNĐ)');
+    expect(
+      [20, 21, 22].map((col) => sheet1?.getRow(4).getCell(col).value),
+    ).toEqual([
+      'HH môi giới (VNĐ)',
+      'HH giám định viên (VNĐ)',
+      'HH chung, chưa vào phải trả (VNĐ)',
+    ]);
+    expect(sheet1?.getRow(4).getCell(23).value).toBe('Phải trả (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(24).value).toBe('Đã trả (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(25).value).toBe('Còn lại phải trả (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(26).value).toBe('Ghi chú trả');
+    expect(sheet1?.getRow(4).getCell(27).value).toBe('Thuế GTGT (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(28).value).toBe('Doanh thu (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(29).value).toBe('Chi phí / Giá vốn (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(30).value).toBe('Lợi nhuận gộp (VNĐ)');
+    expect(sheet1?.getRow(4).getCell(31).value).toBe('Biên LN (%)');
 
     // Row 5 Data & Formulas:
     const s1Row5 = sheet1?.getRow(5);
     expect(s1Row5?.getCell(11).value).toBe(0); // Phải thu BH
     expect(s1Row5?.getCell(12).value).toBe(20000000); // Phải thu KH
-    expect(s1Row5?.getCell(13).value).toEqual(
-      expect.objectContaining({ formula: 'SUM(K5:L5)', result: 20000000 }),
+    expect(s1Row5?.getCell(14).value).toEqual(
+      expect.objectContaining({ formula: 'SUM(K5:M5)', result: 20000000 }),
     ); // Phải thu
-    expect(s1Row5?.getCell(14).value).toBe(15000000); // Đã thu (RECEIPT)
-    expect(s1Row5?.getCell(15).value).toEqual(
-      expect.objectContaining({ formula: 'M5-N5', result: 5000000 }),
+    expect(s1Row5?.getCell(15).value).toBe(15000000); // Đã thu (RECEIPT)
+    expect(s1Row5?.getCell(16).value).toEqual(
+      expect.objectContaining({ formula: 'N5-O5', result: 5000000 }),
     );
     // Ô Ghi chú thu có background màu pastel nhạt FFFFFBEB
-    expect((s1Row5?.getCell(16).fill as any)?.fgColor?.argb).toBe('FFFFFBEB');
+    expect((s1Row5?.getCell(17).fill as any)?.fgColor?.argb).toBe('FFFFFBEB');
 
-    expect(s1Row5?.getCell(17).value).toBe(9000000); // Chi phí nhân công (12M - 3M phụ tùng)
-    expect(s1Row5?.getCell(18).value).toBe(3000000); // Chi phí phụ tùng (gvPt)
-    expect(s1Row5?.getCell(19).value).toEqual(
-      expect.objectContaining({ formula: 'SUM(Q5:R5)', result: 12000000 }),
+    expect(s1Row5?.getCell(18).value).toBe(9000000); // Chi phí nhân công (12M - 3M phụ tùng)
+    expect(s1Row5?.getCell(19).value).toBe(3000000); // Chi phí phụ tùng (gvPt)
+    expect(s1Row5?.getCell(23).value).toEqual(
+      expect.objectContaining({ formula: 'SUM(R5:U5)', result: 12000000 }),
     ); // Phải trả
-    expect(s1Row5?.getCell(20).value).toBe(10000000); // Đã trả (PAYMENT)
-    expect(s1Row5?.getCell(21).value).toEqual(
-      expect.objectContaining({ formula: 'S5-T5', result: 2000000 }),
+    expect(s1Row5?.getCell(24).value).toBe(10000000); // Đã trả (PAYMENT)
+    expect(s1Row5?.getCell(25).value).toEqual(
+      expect.objectContaining({ formula: 'W5-X5', result: 2000000 }),
     );
     // Ô Ghi chú trả có background màu pastel nhạt FFFFFBEB
-    expect((s1Row5?.getCell(22).fill as any)?.fgColor?.argb).toBe('FFFFFBEB');
+    expect((s1Row5?.getCell(26).fill as any)?.fgColor?.argb).toBe('FFFFFBEB');
 
-    expect(s1Row5?.getCell(26).value).toEqual(
-      expect.objectContaining({ formula: 'X5-Y5', result: 8000000 }),
+    expect(s1Row5?.getCell(30).value).toEqual(
+      expect.objectContaining({ formula: 'AB5-AC5', result: 8000000 }),
     );
-    expect(s1Row5?.getCell(27).value).toEqual(
+    expect(s1Row5?.getCell(31).value).toEqual(
       expect.objectContaining({
-        formula: 'IF(X5>0, Z5/X5, 0)',
+        formula: 'IF(AB5>0, AD5/AB5, 0)',
         result: 0.4,
       }),
     );
     // Sheet 1 Cột 26 (Biên LN): 40% thuộc Dải 4 (Khá / Tốt: 40% - 60%): màu xanh lá Green-200 FFBBF7D0
-    expect((s1Row5?.getCell(27).fill as any)?.fgColor?.argb).toBe('FFBBF7D0');
-    expect((s1Row5?.getCell(27).font as any)?.color?.argb).toBe('FF15803D');
+    expect((s1Row5?.getCell(31).fill as any)?.fgColor?.argb).toBe('FFBBF7D0');
+    expect((s1Row5?.getCell(31).font as any)?.color?.argb).toBe('FF15803D');
 
     // 2. Kiểm tra Sheet 2: Theo dõi lãi lỗ (Rename từ Theo dõi PnL)
     const sheet2 = workbook.getWorksheet('Theo dõi lãi lỗ');
@@ -259,31 +270,31 @@ describe('KgaraCompletedCasesExportService', () => {
     expect(sheet2?.getRow(4).getCell(13).value).toBe(
       'Chi phí thợ / Khác (VNĐ)',
     );
-    expect(sheet2?.getRow(4).getCell(14).value).toBe('Tổng Chi phí (VNĐ)');
-    expect(sheet2?.getRow(4).getCell(15).value).toBe('Lợi nhuận gộp (VNĐ)');
-    expect(sheet2?.getRow(4).getCell(16).value).toBe('Biên LN (%)');
-    expect(sheet2?.getRow(4).getCell(17).value).toBe('Chi nhánh'); // Cột 17 là Chi nhánh
+    expect(sheet2?.getRow(4).getCell(17).value).toBe('Tổng Chi phí (VNĐ)');
+    expect(sheet2?.getRow(4).getCell(18).value).toBe('Lợi nhuận gộp (VNĐ)');
+    expect(sheet2?.getRow(4).getCell(19).value).toBe('Biên LN (%)');
+    expect(sheet2?.getRow(4).getCell(20).value).toBe('Chi nhánh'); // Cột 20 là Chi nhánh
 
     // Row 5 Data & Formulas (công thức tham chiếu đúng vị trí cột sau khi chèn VAT):
     const s2Row5 = sheet2?.getRow(5);
     expect(s2Row5?.getCell(11).value).toEqual(
       expect.objectContaining({ formula: 'H5+I5', result: 20000000 }),
     );
-    expect(s2Row5?.getCell(14).value).toEqual(
-      expect.objectContaining({ formula: 'L5+M5', result: 12000000 }),
+    expect(s2Row5?.getCell(17).value).toEqual(
+      expect.objectContaining({ formula: 'L5+M5+N5+O5+P5', result: 12000000 }),
     );
-    expect(s2Row5?.getCell(15).value).toEqual(
-      expect.objectContaining({ formula: 'K5-N5', result: 8000000 }),
+    expect(s2Row5?.getCell(18).value).toEqual(
+      expect.objectContaining({ formula: 'K5-Q5', result: 8000000 }),
     );
-    expect(s2Row5?.getCell(16).value).toEqual(
+    expect(s2Row5?.getCell(19).value).toEqual(
       expect.objectContaining({
-        formula: 'IF(K5>0, O5/K5, 0)',
+        formula: 'IF(K5>0, R5/K5, 0)',
         result: 0.4,
       }),
     );
     // Biên LN 40% thuộc Dải 4 (Khá / Tốt: 40% - 60%): màu xanh lá Green-200 FFBBF7D0
-    expect((s2Row5?.getCell(16).fill as any)?.fgColor?.argb).toBe('FFBBF7D0');
-    expect((s2Row5?.getCell(16).font as any)?.color?.argb).toBe('FF15803D');
+    expect((s2Row5?.getCell(19).fill as any)?.fgColor?.argb).toBe('FFBBF7D0');
+    expect((s2Row5?.getCell(19).font as any)?.color?.argb).toBe('FF15803D');
 
     // 3. Kiểm tra Sheet 3: Chi tiết DV & Phụ tùng
     const sheet3 = workbook.getWorksheet('Chi tiết DV & Phụ tùng');
@@ -331,18 +342,18 @@ describe('KgaraCompletedCasesExportService', () => {
     const row5 = sheet2?.getRow(5);
 
     // Lợi nhuận gộp phải là 115M
-    expect(row5?.getCell(15).value).toEqual(
-      expect.objectContaining({ formula: 'K5-N5', result: 115000000 }),
+    expect(row5?.getCell(18).value).toEqual(
+      expect.objectContaining({ formula: 'K5-Q5', result: 115000000 }),
     );
     // Biên LN phải là 100% (1.0)
-    expect(row5?.getCell(16).value).toEqual(
-      expect.objectContaining({ formula: 'IF(K5>0, O5/K5, 0)', result: 1 }),
+    expect(row5?.getCell(19).value).toEqual(
+      expect.objectContaining({ formula: 'IF(K5>0, R5/K5, 0)', result: 1 }),
     );
     // Biên LN 100% thuộc Dải 6 (Xuất sắc / Siêu LN: >= 80%): màu tím phong lan FFE9D5FF, chữ tím FF6B21A8
-    expect((row5?.getCell(16).fill as any)?.fgColor?.argb).toBe('FFE9D5FF');
-    expect((row5?.getCell(16).font as any)?.color?.argb).toBe('FF6B21A8');
-    // Cột 17 là Chi nhánh
-    expect(sheet2?.getRow(4).getCell(17).value).toBe('Chi nhánh');
+    expect((row5?.getCell(19).fill as any)?.fgColor?.argb).toBe('FFE9D5FF');
+    expect((row5?.getCell(19).font as any)?.color?.argb).toBe('FF6B21A8');
+    // Cột 20 là Chi nhánh
+    expect(sheet2?.getRow(4).getCell(20).value).toBe('Chi nhánh');
 
     // Màu nhóm Sheet 2: Doanh thu (J) xanh lục, Chi phí (M) đỏ hồng, khác nhau
     // header dòng 4, thân bảng từ dòng 5 (palette dùng lại từ Sheet 1)
@@ -350,10 +361,10 @@ describe('KgaraCompletedCasesExportService', () => {
       'FF047857',
     );
     expect((row5?.getCell(11).fill as any)?.fgColor?.argb).toBe('FFECFDF5');
-    expect((sheet2?.getRow(4).getCell(14).fill as any)?.fgColor?.argb).toBe(
+    expect((sheet2?.getRow(4).getCell(17).fill as any)?.fgColor?.argb).toBe(
       'FFBE123C',
     );
-    expect((row5?.getCell(14).fill as any)?.fgColor?.argb).toBe('FFFFF1F2');
+    expect((row5?.getCell(17).fill as any)?.fgColor?.argb).toBe('FFFFF1F2');
     // Cột ngoài nhóm (Số phiếu) giữ màu header mặc định, không lấy màu nhóm
     expect((sheet2?.getRow(4).getCell(2).fill as any)?.fgColor?.argb).toBe(
       'FF334155',
@@ -542,7 +553,7 @@ describe('KgaraCompletedCasesExportService', () => {
 
       expect(dash.getCell('A7').value).toBe(1);
       expect(value('E7')).toMatchObject({
-        formula: "SUM('Bảng kê phiếu kết thúc'!X5:X5)",
+        formula: "SUM('Bảng kê phiếu kết thúc'!AB5:AB5)",
         result: 20000000,
       });
       expect(value('I7')).toMatchObject({ result: 12000000 });
@@ -550,7 +561,7 @@ describe('KgaraCompletedCasesExportService', () => {
       expect(value('A10').result).toBeCloseTo(0.4, 6);
 
       // Tổng Sheet 1 (hàng 1) bằng KPI Dashboard
-      expect((sheet1.getRow(1).getCell('X').value as any).result).toBe(
+      expect((sheet1.getRow(1).getCell('AB').value as any).result).toBe(
         value('E7').result,
       );
     });

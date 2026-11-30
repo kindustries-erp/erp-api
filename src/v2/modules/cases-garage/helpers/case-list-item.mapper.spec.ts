@@ -51,45 +51,193 @@ describe('toCaseListItem', () => {
     expect(item).not.toHaveProperty('services');
   });
 
-  it('không có cấn trừ: dùng số đã thu lưu, còn lại kẹp ở 0', () => {
-    expect(toCaseListItem(header())).toMatchObject({
-      paidAmount: 200,
-      outstandingAmount: 800,
+  it('HH chung: nằm trong chi phí, đứng ngoài phải trả, phần thu để riêng', () => {
+    const commission = {
+      cost: '590.00',
+      kgaraCommissionAmount: '90.00',
+      customerReceivableAmount: '110.00',
+      insurerReceivableAmount: '800.00',
+    };
+    expect(toCaseListItem(header(commission))).toMatchObject({
+      cost: 590,
+      generalCommissionAmount: 90,
+      unassignedCommissionAmount: 90,
+      payableAmount: 500,
+      remainingPayable: 500,
+      customerReceivableAmount: 110,
+      insurerReceivableAmount: 800,
     });
-    expect(toCaseListItem(header({ paidAmount: '1500.00' }))).toMatchObject({
-      outstandingAmount: 0,
+    // Chi phí đã sửa đè là số người dùng nhập: phải trả bằng đúng số đó.
+    expect(
+      toCaseListItem(header({ ...commission, overrides: { cost: true } })),
+    ).toMatchObject({ payableAmount: 590, remainingPayable: 590 });
+  });
+
+  const commissionSums = {
+    receipts: 0,
+    payments: 400,
+    commissionPaid: 100,
+    supplierExcess: 0,
+    duplicateReceipt: false,
+    paymentAmounts: [400],
+  };
+
+  it('đã trả gồm hoa hồng không có dòng cấn trừ', () => {
+    expect(
+      toCaseListItem(header({ cost: '500.00' }), {
+        settlement: commissionSums,
+      }),
+    ).toMatchObject({
+      commissionPaidAmount: 100,
+      paidOutAmount: 500,
+      remainingPayable: 0,
+      overPaidAmount: 0,
     });
   });
 
-  it('có RECEIPT thì lấy RECEIPT; chỉ PAYMENT thì giữ số đã lưu', () => {
-    const withReceipt = toCaseListItem(header(), {
-      settlement: { receipts: 600, payments: 50, hasReceipt: true },
-    });
-    expect(withReceipt).toMatchObject({
-      paidAmount: 600,
-      outstandingAmount: 400,
-      paidOutAmount: 50,
-    });
-    const onlyPayment = toCaseListItem(header(), {
-      settlement: { receipts: 0, payments: 50, hasReceipt: false },
-    });
-    expect(onlyPayment.paidAmount).toBe(200);
-  });
-
-  it('lãi gộp làm dự phòng; margin; category.code thay classification', () => {
-    const item = toCaseListItem(header({ classification: 'OJ' }), {
-      grossProfit: { revenue: '1000', cost: '400', profit: null },
-      category: { id: 'k1', code: 'SC', name: 'Sửa chữa' },
-      links: { total: 3, outCount: 2, inCount: 1 },
+  it('chi vượt phần NCC không tính là đã trả, không thành chi dư; vẫn xét cảnh báo nghi nhập nhầm', () => {
+    const item = toCaseListItem(header({ cost: '500.00' }), {
+      settlement: {
+        ...commissionSums,
+        payments: 1000,
+        commissionPaid: 0,
+        supplierExcess: 600,
+        paymentAmounts: [1000],
+      },
     });
     expect(item).toMatchObject({
-      revenue: 1000,
-      cost: 400,
-      profit: 600,
+      supplierExcessAmount: 600,
+      paidOutAmount: 400,
+      remainingPayable: 100,
+      overPaidAmount: 0,
+    });
+    expect(item.dataWarnings).toContain('SUSPECT_PAYMENT_EQUALS_RECEIVABLE');
+  });
+
+  const sums = (over: Record<string, unknown> = {}) => ({
+    receipts: 0,
+    payments: 0,
+    commissionPaid: 0,
+    supplierExcess: 0,
+    duplicateReceipt: false,
+    paymentAmounts: [],
+    ...over,
+  });
+
+  it('đã thu chỉ tính cấn trừ RECEIPT; không đọc số đã thu đang lưu', () => {
+    expect(toCaseListItem(header())).toMatchObject({
+      paidAmount: 0,
+      outstandingAmount: 1000,
+      overCollectedAmount: 0,
+    });
+    expect(
+      toCaseListItem(header(), { settlement: sums({ receipts: 1200 }) }),
+    ).toMatchObject({
+      paidAmount: 1200,
+      outstandingAmount: 0,
+      overCollectedAmount: 200,
+    });
+  });
+
+  it('doanh thu, chi phí, lãi chỉ lấy cột đã lưu; còn trả và chi dư trống khi chưa có chi phí', () => {
+    const item = toCaseListItem(header(), {
+      settlement: sums({ payments: 150, paymentAmounts: [150] }),
+    });
+    expect(item).toMatchObject({
+      revenue: null,
+      cost: null,
+      profit: null,
+      margin: null,
+      paidOutAmount: 150,
+      remainingPayable: null,
+      overPaidAmount: null,
+    });
+  });
+
+  it('còn phải trả và chi dư theo chi phí đã lưu', () => {
+    const settlement = sums({ payments: 150, paymentAmounts: [150] });
+    expect(
+      toCaseListItem(header({ cost: '400.00' }), { settlement }),
+    ).toMatchObject({ remainingPayable: 250, overPaidAmount: 0 });
+    expect(
+      toCaseListItem(header({ cost: '100.00' }), { settlement }),
+    ).toMatchObject({ remainingPayable: 0, overPaidAmount: 50 });
+  });
+
+  it('margin và category.code thay classification', () => {
+    const item = toCaseListItem(
+      header({
+        classification: 'OJ',
+        revenue: '1000.00',
+        cost: '400.00',
+        profit: '600.00',
+      }),
+      {
+        category: { id: 'k1', code: 'SC', name: 'Sửa chữa' },
+        links: { total: 3, outCount: 2, inCount: 1 },
+      },
+    );
+    expect(item).toMatchObject({
       margin: 60,
       classification: 'SC',
       linkedInvoiceCount: 3,
     });
-    expect(toCaseListItem(header()).margin).toBeNull();
+  });
+
+  it('dataWarnings gộp cảnh báo đã lưu và cảnh báo tính lúc đọc', () => {
+    const item = toCaseListItem(
+      header({ cost: '100.00', dataWarnings: ['COST_MISSING'] }),
+      {
+        settlement: sums({
+          payments: 1000,
+          paymentAmounts: [1000],
+          duplicateReceipt: true,
+        }),
+      },
+    );
+    expect(item.dataWarnings).toEqual([
+      'COST_MISSING',
+      'SUSPECT_DUPLICATE_RECEIPT',
+      'SUSPECT_PAYMENT_EQUALS_RECEIVABLE',
+    ]);
+    expect(toCaseListItem(header()).dataWarnings).toEqual([]);
+  });
+
+  it('trả 3 cột tiền báo giá và tên chi nhánh; chưa có thì null', () => {
+    expect(
+      toCaseListItem(
+        header({
+          vatAmount: '80.00',
+          customerReceivableAmount: '600.00',
+          insurerReceivableAmount: '0.00',
+        }),
+        { branchName: 'CN 1' },
+      ),
+    ).toMatchObject({
+      vatAmount: 80,
+      customerReceivableAmount: 600,
+      insurerReceivableAmount: 0,
+      branchName: 'CN 1',
+    });
+    expect(toCaseListItem(header())).toMatchObject({
+      vatAmount: null,
+      customerReceivableAmount: null,
+      insurerReceivableAmount: null,
+      branchName: null,
+    });
+  });
+
+  it('agingDays: tính theo ngày Việt Nam, chỉ khi hoàn thành và còn phải thu', () => {
+    const completedAt = new Date('2026-11-01T18:00:00Z'); // 02/11 giờ Việt Nam
+    const now = new Date('2026-11-05T01:00:00Z');
+    const aging = (over: Record<string, unknown>, receipts = 0) =>
+      toCaseListItem(header({ completedAt, ...over }), {
+        now,
+        settlement: sums({ receipts }),
+      }).agingDays;
+    expect(aging({})).toBe(3);
+    expect(aging({}, 1000)).toBeNull();
+    expect(aging({ status: 'CANCELLED' })).toBeNull();
+    expect(aging({ completedAt: null })).toBeNull();
   });
 });

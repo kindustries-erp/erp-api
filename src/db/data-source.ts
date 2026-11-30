@@ -40,6 +40,7 @@ import { ErpInvoiceItem } from '../erp-invoices-core/entities/erp_invoice_item.e
 import { ErpInvoiceVoucherNetOff } from '../erp-invoices-core/entities/erp_invoice_voucher_netoff.entity';
 import { ErpInvoiceAdjustmentNetOff } from '../erp-invoices-core/entities/erp_invoice_adjustment_netoff.entity';
 import { CompanyProfile } from '../company-profile/entities/company-profile.entity';
+import { CompanyProfileManagement } from '@/v2/modules/company-profile-management/entities/company-profile-management.entity';
 import { SysFile } from '../files/entities/sys-file.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpInventoryTrackingLot } from '../inventory-core/entities/erp_inventory_tracking_lot.entity';
@@ -105,6 +106,7 @@ import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entit
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
+import { CommissionSettlementGarage } from '@/v2/modules/debts-flow-garage/entities/commission-settlement-garage.entity';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { ApprovalSetting } from '@/v2/modules/approval-management/entities/approval-setting.entity';
 import { ProcurementRequest } from '@/v2/modules/procurement-requests-erp/entities/procurement-request.entity';
@@ -189,6 +191,7 @@ const entities = [
   ErpInvoiceVoucherNetOff,
   ErpInvoiceAdjustmentNetOff,
   CompanyProfile,
+  CompanyProfileManagement,
   SysFile,
   ErpInventoryTrackingSerial,
   ErpInventoryTrackingLot,
@@ -246,6 +249,7 @@ const entities = [
   DebtGarage,
   DebtAllocationGarage,
   CashflowVoucherGarage,
+  CommissionSettlementGarage,
   CaseGarage,
   CaseLineGarage,
   CaseProgressLogGarage,

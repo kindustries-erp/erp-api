@@ -22,6 +22,16 @@ export class AiGatewayHealthService {
       hasApiKey: !!this.settings.apiKey,
       tiers: { ...this.settings.tierModels },
     };
+    if (!this.settings.enabled) {
+      return {
+        ...base,
+        ok: false,
+        latencyMs: 0,
+        modelsCount: 0,
+        message:
+          '9router AI gateway hiện đang tạm tắt (NINE_ROUTER_ENABLED=false)',
+      };
+    }
     try {
       const data = await requestGatewayJson<{ data?: unknown[] }>({
         url: `${this.settings.baseUrl}/models`,

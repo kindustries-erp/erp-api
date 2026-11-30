@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   PAYMENT_BY_CASE_JOIN,
-  buildPayableExprs,
+  buildCasePayableExprs,
 } from '../../helpers/garage-payable-settlement.helper';
 import { KgaraCase } from '../../entities/kgara_case.entity';
 import { KgaraGrossProfit } from '../../entities/kgara_gross_profit.entity';
@@ -11,6 +11,9 @@ import { KGARA_STATUS_COMPLETED } from '../../helpers/kgara-completion-date.help
 import { GARAGE_AGING_BUCKET_RANGES } from '../../helpers/garage-aging-bucket.helper';
 
 /** Công nợ phải trả chỉ tính phiếu ERP đã Kết thúc (3), không lấy dòng lãi gộp chưa có phiếu. */
+/** Chi phí KGara ghi nhận: cũng là số phải trả (HH chung tạm đứng ngoài công nợ). */
+const RECORDED_COST_EXPR = 'COALESCE("gp"."chi_phi", "c"."chi_phi", 0)';
+
 const COMPLETED_CASE_CONDITIONS = [
   '"c"."id" IS NOT NULL',
   `"c"."tinh_trang_dich_vu" = ${KGARA_STATUS_COMPLETED}`,
@@ -131,9 +134,8 @@ export class KgaraSuppliersDebtQueryEngine {
 
     const dateExpr =
       'COALESCE("c"."ngay_hoan_thanh_cong_viec", ("gp"."raw_data"->>\'NgayKetThuc\')::timestamp, "c"."ngay_phat_sinh")';
-    const costExpr = 'COALESCE("gp"."chi_phi", "c"."chi_phi", 0)::numeric';
-    const { paidExpr, balanceExpr, hasPayableCondition } =
-      buildPayableExprs(costExpr);
+    const { costExpr, paidExpr, balanceExpr, hasPayableCondition } =
+      buildCasePayableExprs(RECORDED_COST_EXPR);
     const licensePlateExpr =
       'COALESCE(NULLIF(TRIM(COALESCE("c"."bien_so_xe", substring("gp"."vu_viec_name" from \'Biển số: ([^ ]+)\'))), \'\'), \'CHUA_CO_BKS\')';
 
@@ -818,8 +820,7 @@ export class KgaraSuppliersDebtQueryEngine {
 
     const dateExpr =
       'COALESCE("c"."ngay_hoan_thanh_cong_viec", ("gp"."raw_data"->>\'NgayKetThuc\')::timestamp, "c"."ngay_phat_sinh")';
-    const costExpr = 'COALESCE("gp"."chi_phi", "c"."chi_phi", 0)::numeric';
-    const { hasPayableCondition } = buildPayableExprs(costExpr);
+    const { hasPayableCondition } = buildCasePayableExprs(RECORDED_COST_EXPR);
     const licensePlateExpr =
       'COALESCE(NULLIF(TRIM(COALESCE("c"."bien_so_xe", substring("gp"."vu_viec_name" from \'Biển số: ([^ ]+)\'))), \'\'), \'CHUA_CO_BKS\')';
 

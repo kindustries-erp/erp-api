@@ -2,17 +2,20 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, IsNull, Repository } from 'typeorm';
 import { branchWhere } from '@/v2/core/branches-core';
+import type { CaseCustomAttributes } from '../dto/case-config.types';
 import type { CaseListItem } from '../dto/case-list.types';
 import { CaseGarage } from '../entities/case-garage.entity';
+import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { toCaseResponse } from '../helpers/case-response.mapper';
-import {
-  CaseListEnrichmentService,
-  grossProfitKey,
-} from './case-list-enrichment.service';
+import { CaseConfigQueryService } from './case-config-query.service';
+import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
 export type CaseDetail = CaseListItem & {
   services: ReturnType<typeof toCaseResponse>['services'];
+  customAttributes: CaseCustomAttributes;
+  /** Đầu phiếu báo giá từ KGara; null với phiếu nhập tay hoặc chưa có payload. */
+  quoteDetail: CaseQuoteDetail | null;
 };
 
 /**
@@ -25,6 +28,7 @@ export class CaseDetailQueryService {
     @InjectRepository(CaseGarage)
     private readonly cases: Repository<CaseGarage>,
     private readonly enrichment: CaseListEnrichmentService,
+    private readonly config: CaseConfigQueryService,
   ) {}
 
   findById(branchId: string | undefined, id: string): Promise<CaseDetail> {
@@ -49,20 +53,27 @@ export class CaseDetailQueryService {
       relations: ['services'],
     });
     if (!row) throw new NotFoundException('Không tìm thấy vụ việc.');
-    const [sums, links, cats, gp, ojInvoicedIds] = await Promise.all([
-      this.enrichment.settlementSums([row.id]),
-      this.enrichment.linkCounts([row.id]),
-      this.enrichment.categoryRefs([row.categoryId]),
-      this.enrichment.grossProfitByCase([row]),
-      this.enrichment.ojInvoicedCaseIds([row]),
-    ]);
+    const [sums, links, cats, ojInvoicedIds, branches, customAttributes] =
+      await Promise.all([
+        this.enrichment.settlementSums([row.id]),
+        this.enrichment.linkCounts([row.id]),
+        this.enrichment.categoryRefs([row.categoryId]),
+        this.enrichment.ojInvoicedCaseIds([row]),
+        this.enrichment.branchNames([row.branchId]),
+        this.config.customAttributes(row.id),
+      ]);
     const item = toCaseListItem(row, {
       settlement: sums.get(row.id),
       links: links.get(row.id),
       category: row.categoryId ? (cats.get(row.categoryId) ?? null) : null,
-      grossProfit: gp.get(grossProfitKey(row.caseCode, row.branchExternalId)),
       ojInvoicedIds,
+      branchName: row.branchId ? branches.get(row.branchId) : null,
     });
-    return { ...item, services: toCaseResponse(row).services };
+    return {
+      ...item,
+      services: toCaseResponse(row).services,
+      customAttributes,
+      quoteDetail: row.quoteDetail ?? null,
+    };
   }
 }

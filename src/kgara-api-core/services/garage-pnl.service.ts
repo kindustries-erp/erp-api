@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as ExcelJS from 'exceljs';
 import { KgaraCase } from '../entities/kgara_case.entity';
+import { DASHBOARD_COST_SQL } from '../helpers/kgara-case-money-sql.helper';
+import { commissionSql } from '../utils/kgara-commission.sql';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { KgaraOperatingExpense } from '../entities/kgara_operating_expense.entity';
 import { KgaraCashflowVoucher } from '../entities/kgara_cashflow_voucher.entity';
@@ -13,6 +15,8 @@ import {
   PAYMENT_CONTENT_DV_COMMISSION,
 } from '../helpers/garage-cashflow-payment-rules';
 import { GarageHubService } from '../hub/garage-hub.service';
+
+const GENERAL_COMMISSION_SQL = commissionSql('c', 'general');
 
 @Injectable()
 export class GaragePnlService {
@@ -51,7 +55,12 @@ export class GaragePnlService {
         'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
         'revenue',
       )
-      .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cogs')
+      .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cogs')
+      .addSelect(`SUM(${GENERAL_COMMISSION_SQL})`, 'generalCommissionCogs')
+      .addSelect(
+        `SUM(CASE WHEN COALESCE(cat.code, c.classification) IN ('OJ', 'OJ_NGOAI') THEN ${GENERAL_COMMISSION_SQL} ELSE 0 END)`,
+        'ojGeneralCommissionCogs',
+      )
       .addSelect('COUNT(c.id)', 'caseCount')
       // Mảng Ký gửi / Nội bộ (dựa vào category code hoặc classification)
       .addSelect(
@@ -59,7 +68,7 @@ export class GaragePnlService {
         'kyGuiRevenue',
       )
       .addSelect(
-        "SUM(CASE WHEN COALESCE(cat.code, c.classification) IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN COALESCE(cat.code, c.classification) IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'kyGuiCogs',
       )
       .addSelect(
@@ -72,7 +81,7 @@ export class GaragePnlService {
         'suaChuaChungRevenue',
       )
       .addSelect(
-        "SUM(CASE WHEN COALESCE(cat.code, c.classification) = 'SUA_CHUA_CHUNG' THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN COALESCE(cat.code, c.classification) = 'SUA_CHUA_CHUNG' THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'suaChuaChungCogs',
       )
       .addSelect(
@@ -85,7 +94,7 @@ export class GaragePnlService {
         'ojRevenue',
       )
       .addSelect(
-        "SUM(CASE WHEN COALESCE(cat.code, c.classification) IN ('OJ', 'OJ_NGOAI') THEN COALESCE(gp.chi_phi, c.chi_phi, 0) ELSE 0 END)",
+        `SUM(CASE WHEN COALESCE(cat.code, c.classification) IN ('OJ', 'OJ_NGOAI') THEN ${DASHBOARD_COST_SQL} ELSE 0 END)`,
         'ojCogs',
       )
       .addSelect(
@@ -104,6 +113,10 @@ export class GaragePnlService {
     const rawAgg = await qb.getRawOne();
     const revenue = Number(rawAgg?.revenue) || 0;
     const cogsDirect = Number(rawAgg?.cogs) || 0;
+    // HH chung đã nằm trong các số giá vốn ở trên, tách ra để hiện thành dòng riêng
+    const cogsGeneralCommission = Number(rawAgg?.generalCommissionCogs) || 0;
+    const ojCogsGeneralCommission =
+      Number(rawAgg?.ojGeneralCommissionCogs) || 0;
     const caseCount = Number(rawAgg?.caseCount) || 0;
 
     const kyGuiRevenue = Number(rawAgg?.kyGuiRevenue) || 0;
@@ -280,6 +293,7 @@ export class GaragePnlService {
       revenue,
       cogs,
       cogsDirect,
+      cogsGeneralCommission,
       cogsAdjustment: opexSummary.directCost,
       grossProfit,
       grossMarginRate: revenue > 0 ? (grossProfit / revenue) * 100 : 0,
@@ -400,6 +414,7 @@ export class GaragePnlService {
         revenueRatio: revenue > 0 ? (ojRevenue / revenue) * 100 : 0,
         cogs: ojCogs,
         cogsDirect: ojCogsDirect,
+        cogsGeneralCommission: ojCogsGeneralCommission,
         cogsAdjustmentTotal: ojDirectCostTotal,
         grossProfit: ojGrossProfit,
         grossMarginRate: ojRevenue > 0 ? (ojGrossProfit / ojRevenue) * 100 : 0,
@@ -1002,6 +1017,15 @@ export class GaragePnlService {
         isChild: true,
       },
     ];
+
+    if (report.cogsGeneralCommission > 0) {
+      rowsData.push({
+        category: '      2.1.2. Trong đó: HH chung (KGara)',
+        amount: report.cogsGeneralCommission,
+        ojAmount: report.oj?.cogsGeneralCommission || 0,
+        isChild: true,
+      });
+    }
 
     // Chi phí trực tiếp nhập tay (nếu có)
     if (report.cogsAdjustment && report.cogsAdjustment.items.length > 0) {

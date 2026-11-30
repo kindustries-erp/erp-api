@@ -5,7 +5,7 @@ import { PurchaseOrdersCoreService } from './purchase-orders-core.service';
 import { ErpPurchaseOrder } from './entities/erp_purchase_order.entity';
 import { ErpPurchaseOrderLine } from './entities/erp_purchase_order_line.entity';
 import { DocumentDependenciesCoreService } from '../document-dependencies-core/document-dependencies-core.service';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 
 describe('PurchaseOrdersCoreService - Items & Supplier Stats', () => {
   let service: PurchaseOrdersCoreService;
@@ -47,7 +47,7 @@ describe('PurchaseOrdersCoreService - Items & Supplier Stats', () => {
           useValue: mockDependencyService,
         },
         {
-          provide: CompanyProfileService,
+          provide: CompanyProfileManagementService,
           useValue: mockCompanyProfileService,
         },
       ],

@@ -15,6 +15,7 @@ export const COGS_GROUP_CATEGORIES = [
   'HOA_HONG_TRUC_TIEP',
   'CHI_PHI_TRUC_TIEP_KHAC',
   'VAT_TU_TIEU_HAO',
+  'CHI_NGOAI_PHIEU_DV',
 ];
 
 /** HHBH hiển thị ở mục 4.2 (Chi phí bán hàng) của P&L, nhưng thuộc nhóm Hoa hồng trên màn hình opex. */

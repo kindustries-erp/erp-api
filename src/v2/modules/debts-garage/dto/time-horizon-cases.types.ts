@@ -5,6 +5,8 @@ export interface TimeHorizonCaseItem {
   caseId: string | null;
   soChungTu: string | null;
   bienSoXe: string | null;
+  /** Tài khoản KGara; khách = (accountKey, customerCode). */
+  accountKey: string;
   customerCode: string | null;
   customerName: string | null;
   direction: 'OUT';
@@ -26,6 +28,7 @@ export interface TimeHorizonSummary {
   receivedAmount: number;
   receivableCount: number;
   topPartners: Array<{
+    accountKey: string;
     partnerCode: string;
     partnerName: string;
     partnerType: 'CUSTOMER';

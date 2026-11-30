@@ -4,6 +4,8 @@ import { DataSource } from 'typeorm';
 import type { GarageDebtsAnalyticsResponse } from '../dto/garage-debts-analytics.types';
 import {
   agingSumColumns,
+  CUSTOMER_GROUP_BY_SQL,
+  CUSTOMER_GROUP_CODE_SQL,
   dueWithinDaysColumn,
   GARAGE_DEBT_BASELINE_DATE,
   PAYABLE_EXPRS as P,
@@ -97,23 +99,24 @@ export class DebtsAnalyticsService {
         rec.params,
       ),
       this.ds.query<Row[]>(
-        `SELECT COALESCE(c.khach_hang_code,'UNKNOWN') AS partner_code,
+        `SELECT c.account_key, ${CUSTOMER_GROUP_CODE_SQL} AS partner_code,
           MAX(COALESCE(c.khach_hang_name,'Chưa xác định')) AS partner_name,
           COALESCE(SUM(c.tien_co_thue),0)::numeric AS total_amount, COALESCE(SUM(${RECEIVABLE_BAL}),0)::numeric AS balance_amount,
           COALESCE(SUM(CASE WHEN (CURRENT_DATE - DATE(${RECEIVABLE_DATE})) > 30 THEN ${RECEIVABLE_BAL} ELSE 0 END),0)::numeric AS overdue_amount,
           COALESCE(MAX(CURRENT_DATE - DATE(${RECEIVABLE_DATE})),0)::int AS max_aging_days, COUNT(c.id)::int AS case_count
          FROM kgara_cases c WHERE ${recWhere} AND ${RECEIVABLE_BAL} > 0
-         GROUP BY 1 ORDER BY balance_amount DESC LIMIT 5`,
+         GROUP BY ${CUSTOMER_GROUP_BY_SQL} ORDER BY balance_amount DESC LIMIT 5`,
         rec.params,
       ),
       this.ds.query<Row[]>(
         `SELECT COALESCE(c.khach_hang_code, gp.raw_data->>'MaKhachHang', gp.ten_khach_hang, 'UNKNOWN') AS partner_code,
           COALESCE(c.khach_hang_name, gp.ten_khach_hang, 'Chưa xác định') AS partner_name,
+          c.account_key,
           COALESCE(SUM(${P.cost}),0)::numeric AS total_amount, COALESCE(SUM(${P.balance}),0)::numeric AS balance_amount,
           COALESCE(SUM(CASE WHEN ${age} > 30 THEN ${P.balance} ELSE 0 END),0)::numeric AS overdue_amount,
           COALESCE(MAX(${age}),0)::int AS max_aging_days, COUNT(DISTINCT ${P.caseCode})::int AS case_count
          ${CASE_FROM_GP} WHERE ${payWhere}
-         GROUP BY 1, 2 ORDER BY balance_amount DESC LIMIT 5`,
+         GROUP BY 1, 2, 3 ORDER BY balance_amount DESC LIMIT 5`,
         pay.params,
       ),
     ]);

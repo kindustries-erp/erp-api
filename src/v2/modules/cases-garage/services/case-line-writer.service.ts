@@ -150,7 +150,7 @@ export class CaseLineWriter {
     await m.update(
       CaseGarage,
       { id: caseId },
-      computeCaseTotals(lines, header.paidAmount) as never,
+      computeCaseTotals(lines, header.status, header.paidAmount) as never,
     );
   }
 }

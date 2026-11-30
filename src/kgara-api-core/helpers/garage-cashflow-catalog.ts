@@ -3,7 +3,13 @@
  * Chuỗi nội dung và số thứ tự là dữ liệu đang lưu trong DB: không đổi tên, không đánh số lại.
  * Web giữ bản đối ứng, đổi danh mục thì sửa cả hai.
  */
-import type { GarageVoucherType } from './garage-cashflow-payment-rules';
+import {
+  GarageVoucherType,
+  PAYMENT_CONTENT_ASSESSOR_COMMISSION,
+  PAYMENT_CONTENT_BROKER_COMMISSION,
+  PAYMENT_CONTENT_GENERAL_COMMISSION,
+  PAYMENT_CONTENT_OUTSIDE_CASE,
+} from './garage-cashflow-payment-rules';
 
 export const GARAGE_RECEIPT_CONTENTS: readonly string[] = [
   '1. KH thanh toán',
@@ -18,11 +24,15 @@ export const GARAGE_PAYMENT_CONTENTS: readonly string[] = [
   '4. HHBH',
   '5. HH Bán hàng',
   '6. HH Xưởng',
+  PAYMENT_CONTENT_BROKER_COMMISSION,
+  PAYMENT_CONTENT_ASSESSOR_COMMISSION,
+  PAYMENT_CONTENT_GENERAL_COMMISSION,
   '7. Ứng trước',
   '8. Cấn trừ',
   '9. Phụ tùng / vật tư',
   '10. Vật tư tiêu hao',
   '11. Chi phí vận hành',
+  PAYMENT_CONTENT_OUTSIDE_CASE,
   '13. Khác',
 ];
 

@@ -22,6 +22,7 @@ import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
 import { KgaraCaseConfigService } from '../services/kgara-case-config.service';
 import { UpdateCaseConfigDto } from '../dto/update-case-config.dto';
 import { KgaraCaseLookupService } from '../services/kgara-case-lookup.service';
+import { presentCaseMoney } from '../helpers/kgara-case-money.presenter';
 
 @ApiTags('greenway_cases')
 @ApiBearerAuth()
@@ -227,7 +228,9 @@ export class KgaraCasesController {
   @Get('cases/by-code/:code')
   @RequirePermissions({ resource: ErpResource.GARAGE, action: ErpAction.READ })
   async getCaseByCode(@Param('code') code: string) {
-    return this.caseLookupService.findCaseByCodeOrId(code);
+    return presentCaseMoney(
+      await this.caseLookupService.findCaseByCodeOrId(code),
+    );
   }
 
   @Get('cases/by-code/:code/gross-profit')
@@ -239,13 +242,17 @@ export class KgaraCasesController {
   @Get('cases/external/:externalId')
   @RequirePermissions({ resource: ErpResource.GARAGE, action: ErpAction.READ })
   async getCaseByExternalId(@Param('externalId') externalId: string) {
-    return this.caseLookupService.findCaseByExternalId(externalId);
+    return presentCaseMoney(
+      await this.caseLookupService.findCaseByExternalId(externalId),
+    );
   }
 
   @Get('cases/:id')
   @RequirePermissions({ resource: ErpResource.GARAGE, action: ErpAction.READ })
   async getCaseById(@Param('id') id: string) {
-    return this.caseLookupService.findCaseByCodeOrId(id);
+    return presentCaseMoney(
+      await this.caseLookupService.findCaseByCodeOrId(id),
+    );
   }
 
   @Patch('cases/:id/erp-notes')

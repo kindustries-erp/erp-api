@@ -5,6 +5,7 @@ import { GarageDebtsFlowService } from '../services/garage-debts-flow.service';
 import { GarageVoucherAllocationService } from '../services/garage-voucher-allocation.service';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 import { LegacyKgaraMirrorService } from './legacy-kgara-mirror.service';
+import { LegacyAllocationSyncService } from './legacy-allocation-sync.service';
 import { toLegacyPaymentMethod } from './legacy-voucher.mapper';
 
 function setup() {
@@ -27,6 +28,7 @@ function setup() {
     vouchers,
     alloc,
     mirror,
+    new LegacyAllocationSyncService(projector as never, settlement),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,

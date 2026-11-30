@@ -1,0 +1,36 @@
+import { applyTableFilters } from '@/common/utils/table-query';
+import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from './case-query.columns';
+
+const blankSql = (column: string): string => {
+  const qb = { andWhere: jest.fn() };
+  applyTableFilters(
+    qb as never,
+    { columnFilters: { [column]: ['__BLANK__'] } },
+    CASE_COLUMNS,
+    'cf',
+  );
+  return String(qb.andWhere.mock.calls[0][0]);
+};
+
+describe('CASE_COLUMNS.customer', () => {
+  it('cắt khoảng trắng nối để phiếu thiếu cả tên lẫn mã là chuỗi rỗng', () => {
+    expect(CASE_COLUMNS.customer.sql).toMatch(/^TRIM\(CONCAT\(.+\)\)$/);
+  });
+
+  it('lọc (Trống) so biểu thức đã TRIM với chuỗi rỗng', () => {
+    const { sql } = CASE_COLUMNS.customer;
+    expect(blankSql('customer')).toBe(`(${sql} IS NULL OR ${sql} = '')`);
+  });
+});
+
+describe('CASE_COLUMNS.costProgress', () => {
+  it('là số phải trả (chi phí trừ HH chung), lọc, sắp và lấy tổng được', () => {
+    expect(CASE_COLUMNS.costProgress.sql).toContain('"c"."cost"');
+    expect(CASE_COLUMNS.costProgress.sql).toContain(
+      '"c"."kgara_commission_amount"',
+    );
+    expect(CASE_SUMMARY_KEYS).toEqual(
+      expect.arrayContaining(['cost', 'costProgress']),
+    );
+  });
+});
