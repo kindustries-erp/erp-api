@@ -24,8 +24,11 @@ describe('CASE_COLUMNS.customer', () => {
 });
 
 describe('CASE_COLUMNS.costProgress', () => {
-  it('là bí danh của chi phí, lọc, sắp và lấy tổng được', () => {
-    expect(CASE_COLUMNS.costProgress).toEqual(CASE_COLUMNS.cost);
+  it('là số phải trả (chi phí trừ HH chung), lọc, sắp và lấy tổng được', () => {
+    expect(CASE_COLUMNS.costProgress.sql).toContain('"c"."cost"');
+    expect(CASE_COLUMNS.costProgress.sql).toContain(
+      '"c"."kgara_commission_amount"',
+    );
     expect(CASE_SUMMARY_KEYS).toEqual(
       expect.arrayContaining(['cost', 'costProgress']),
     );

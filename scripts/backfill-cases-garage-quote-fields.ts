@@ -52,6 +52,7 @@ const MONEY_PROPS = [
   'revenue',
   'cost',
   'profit',
+  'kgaraCommissionAmount',
 ];
 
 const fmt = (n: number) => Math.round(n).toLocaleString('vi-VN');

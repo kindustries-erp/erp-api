@@ -51,9 +51,74 @@ describe('toCaseListItem', () => {
     expect(item).not.toHaveProperty('services');
   });
 
+  it('HH chung: nằm trong chi phí, đứng ngoài phải trả, phần thu để riêng', () => {
+    const commission = {
+      cost: '590.00',
+      kgaraCommissionAmount: '90.00',
+      customerReceivableAmount: '110.00',
+      insurerReceivableAmount: '800.00',
+    };
+    expect(toCaseListItem(header(commission))).toMatchObject({
+      cost: 590,
+      generalCommissionAmount: 90,
+      unassignedCommissionAmount: 90,
+      payableAmount: 500,
+      remainingPayable: 500,
+      customerReceivableAmount: 110,
+      insurerReceivableAmount: 800,
+    });
+    // Chi phí đã sửa đè là số người dùng nhập: phải trả bằng đúng số đó.
+    expect(
+      toCaseListItem(header({ ...commission, overrides: { cost: true } })),
+    ).toMatchObject({ payableAmount: 590, remainingPayable: 590 });
+  });
+
+  const commissionSums = {
+    receipts: 0,
+    payments: 400,
+    commissionPaid: 100,
+    supplierExcess: 0,
+    duplicateReceipt: false,
+    paymentAmounts: [400],
+  };
+
+  it('đã trả gồm hoa hồng không có dòng cấn trừ', () => {
+    expect(
+      toCaseListItem(header({ cost: '500.00' }), {
+        settlement: commissionSums,
+      }),
+    ).toMatchObject({
+      commissionPaidAmount: 100,
+      paidOutAmount: 500,
+      remainingPayable: 0,
+      overPaidAmount: 0,
+    });
+  });
+
+  it('chi vượt phần NCC không tính là đã trả, không thành chi dư; vẫn xét cảnh báo nghi nhập nhầm', () => {
+    const item = toCaseListItem(header({ cost: '500.00' }), {
+      settlement: {
+        ...commissionSums,
+        payments: 1000,
+        commissionPaid: 0,
+        supplierExcess: 600,
+        paymentAmounts: [1000],
+      },
+    });
+    expect(item).toMatchObject({
+      supplierExcessAmount: 600,
+      paidOutAmount: 400,
+      remainingPayable: 100,
+      overPaidAmount: 0,
+    });
+    expect(item.dataWarnings).toContain('SUSPECT_PAYMENT_EQUALS_RECEIVABLE');
+  });
+
   const sums = (over: Record<string, unknown> = {}) => ({
     receipts: 0,
     payments: 0,
+    commissionPaid: 0,
+    supplierExcess: 0,
     duplicateReceipt: false,
     paymentAmounts: [],
     ...over,

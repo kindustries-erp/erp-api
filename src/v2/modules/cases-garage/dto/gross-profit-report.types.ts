@@ -22,6 +22,8 @@ export interface GrossProfitReportItem {
   revenue: number | null;
   cost: number | null;
   profit: number | null;
+  /** HH chung (KGara) đã nằm trong `cost`. */
+  generalCommission: number;
   /** Null khi chưa có vụ việc hoạt động cùng mã (dòng lợi nhuận gộp mồ côi). */
   case: GrossProfitCaseRef | null;
 }
@@ -31,6 +33,12 @@ export interface GrossProfitReportResponse {
   items: GrossProfitReportItem[];
   pagination: PaginationMeta;
   extraData: {
-    totals: { revenue: number; cost: number; profit: number; rowCount: number };
+    totals: {
+      revenue: number;
+      cost: number;
+      profit: number;
+      generalCommission: number;
+      rowCount: number;
+    };
   };
 }

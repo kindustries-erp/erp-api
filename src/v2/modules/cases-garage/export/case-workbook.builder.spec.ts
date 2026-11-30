@@ -25,6 +25,7 @@ const line = (over: object) => ({
 
 function row(item: object, lines: object[] = []): CaseExportRow {
   const base = {
+    unassignedCommissionAmount: 0,
     id: 'c1',
     origin: CaseOrigin.KGARA_SYNC,
     accountKey: 'MAIN',
@@ -63,6 +64,7 @@ function row(item: object, lines: object[] = []): CaseExportRow {
     item: base,
     lines: lines as CaseExportRow['lines'],
     extra: {
+      commissionSource: null,
       journalItems: journal,
       sourceNote: 'ghi chú KGara',
       dataAsOf: null,
@@ -191,6 +193,56 @@ describe('buildCaseWorkbook', () => {
   it('không có phiếu nào vẫn ra file đủ sheet chính', async () => {
     const wb = await open([]);
     expect(wb.worksheets).toHaveLength(4);
+  });
+
+  it('3 loại hoa hồng: cột chi phí cộng đúng chi phí, BH + KH + chưa phân bên = phải thu', () => {
+    const base = row({
+      cost: 890,
+      customerReceivableAmount: 100,
+      insurerReceivableAmount: 810,
+      unassignedCommissionAmount: 90,
+    });
+    const r = {
+      ...base,
+      costSplit: splitCost(
+        890,
+        [
+          { TaiKhoanNoCode: '1541', ChiPhi: 300 },
+          { TaiKhoanNoCode: '1543', ChiPhi: 500 },
+        ],
+        90,
+        { assessor: 200, broker: 300 },
+      ),
+    };
+    const value = (key: string) =>
+      Number(
+        CASE_SHEET_DEFAULT_COLUMNS.find((c) => c.key === key)!.value(r, 0),
+      );
+    const total = (keys: string[]) => keys.reduce((s, k) => s + value(k), 0);
+
+    expect(value('costBrokerCommission')).toBe(300);
+    expect(value('costAssessorCommission')).toBe(200);
+    expect(value('costGeneralCommission')).toBe(90);
+    expect(value('costCommission')).toBe(0);
+    expect(
+      total([
+        'costParts',
+        'costOutsource',
+        'costBrokerCommission',
+        'costAssessorCommission',
+        'costCommission',
+        'costGeneralCommission',
+        'costOther',
+        'costUnreconciled',
+      ]),
+    ).toBe(value('cost'));
+    expect(
+      total([
+        'insurerReceivableAmount',
+        'customerReceivableAmount',
+        'unassignedCommissionAmount',
+      ]),
+    ).toBe(value('totalAmountWithTax'));
   });
 
   it('khóa cột không trùng', () => {

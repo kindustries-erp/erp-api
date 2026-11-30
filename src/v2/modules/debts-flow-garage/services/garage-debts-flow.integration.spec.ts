@@ -6,6 +6,7 @@ import {
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
 import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
+import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
 import {
   createInMemoryLedger,
   MISSING_BRANCH_ID,
@@ -37,6 +38,7 @@ function setup() {
     vouchers,
     alloc,
     mirror,
+    new LegacyAllocationSyncService(projector as never, settlement),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,

@@ -38,7 +38,10 @@ describe('CaseListEnrichmentService', () => {
       { caseId: 'c2', settlementType: 'KHAC', amount: '999' },
     ]);
     const svc = new CaseListEnrichmentService(
-      new LegacyCaseReader({ find } as never, {} as never),
+      new LegacyCaseReader(
+        { find, query: jest.fn().mockResolvedValue([]) } as never,
+        {} as never,
+      ),
       {} as never,
     );
 

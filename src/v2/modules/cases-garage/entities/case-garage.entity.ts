@@ -174,6 +174,16 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   })
   insurerReceivableAmount: string | null;
 
+  /** Hoa hồng chung (KGara `TienFeedback`), đã cộng vào chi phí và trừ khỏi lãi. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'kgara_commission_amount',
+    default: 0,
+  })
+  kgaraCommissionAmount: string;
+
   @Column({ type: 'jsonb', name: 'quote_detail', nullable: true })
   quoteDetail: CaseQuoteDetail | null;
 

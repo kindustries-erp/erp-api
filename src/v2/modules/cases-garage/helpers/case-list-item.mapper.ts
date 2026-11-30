@@ -2,6 +2,10 @@ import { ojHasInvoiceOf } from '../legacy-source/legacy-oj.rules';
 import type { CaseListItem } from '../dto/case-list.types';
 import type { CaseGarage } from '../entities/case-garage.entity';
 import {
+  generalCommissionInCost,
+  unassignedGeneralCommission,
+} from '../rules/case-commission.rules';
+import {
   debtAgeDays,
   marginPercent,
   resolveCollection,
@@ -45,7 +49,16 @@ export function toCaseListItem(
     base.totalAmountWithTax,
     x.settlement?.receipts ?? 0,
   );
-  const payable = resolvePayable(base.cost, x.settlement?.payments ?? 0);
+  const commissionPaid = x.settlement?.commissionPaid ?? 0;
+  const supplierExcess = x.settlement?.supplierExcess ?? 0;
+  const payable = resolvePayable(
+    base.cost,
+    (x.settlement?.payments ?? 0) + commissionPaid - supplierExcess,
+    generalCommissionInCost(c),
+  );
+  const generalCommission = Number(c.kgaraCommissionAmount) || 0;
+  const customerReceivable = num(c.customerReceivableAmount);
+  const insurerReceivable = num(c.insurerReceivableAmount);
   return {
     ...base,
     margin: marginPercent(base),
@@ -60,6 +73,16 @@ export function toCaseListItem(
       collection.outstanding ?? 0,
       x.now ?? new Date(),
     ),
+    generalCommissionAmount: generalCommission,
+    unassignedCommissionAmount: unassignedGeneralCommission({
+      customerDue: customerReceivable,
+      insurerDue: insurerReceivable,
+      totalWithTax: base.totalAmountWithTax,
+      general: generalCommission,
+    }),
+    payableAmount: payable.payableAmount,
+    commissionPaidAmount: commissionPaid,
+    supplierExcessAmount: supplierExcess,
     paidOutAmount: payable.paidOut,
     remainingPayable: payable.remainingPayable,
     overPaidAmount: payable.overPaid,
@@ -72,8 +95,8 @@ export function toCaseListItem(
       ),
     ],
     vatAmount: num(c.vatAmount),
-    customerReceivableAmount: num(c.customerReceivableAmount),
-    insurerReceivableAmount: num(c.insurerReceivableAmount),
+    customerReceivableAmount: customerReceivable,
+    insurerReceivableAmount: insurerReceivable,
     branchName: x.branchName ?? null,
     linkedInvoiceCount: x.links?.total ?? 0,
     linkedInvoiceOutCount: x.links?.outCount ?? 0,

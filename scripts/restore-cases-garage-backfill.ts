@@ -32,6 +32,7 @@ import {
 } from '../src/common/scripts/load-script-env';
 import {
   buildRestoreSql,
+  buildUnchangedColumnsSql,
   classifyRestoreRow,
   parseBackfillRecord,
   planRestoreGate,
@@ -71,6 +72,7 @@ async function matches(
 
 async function check(
   client: Client,
+  table: (typeof TABLES)[number]['table'],
   sql: string,
   row: RestoreRow,
 ): Promise<Checked> {
@@ -79,12 +81,22 @@ async function check(
     row.after && old !== null
       ? await matches(client, sql, row.id, row.after)
       : null;
+  const changedLater =
+    row.defaulted.length > 0 && old === false
+      ? (await matches(
+          client,
+          buildUnchangedColumnsSql(table, row.defaulted),
+          row.id,
+          row.old,
+        )) === false
+      : false;
   return {
     row,
     state: classifyRestoreRow({
       exists: old !== null,
       matchesOld: old === true,
       matchesAfter: row.after ? after === true : null,
+      changedLater,
     }),
   };
 }
@@ -156,7 +168,7 @@ async function run(
     const counts = emptyCounts();
     targets[key] = [];
     for (const row of record[key]) {
-      const { state } = await check(client, sql.matches, row);
+      const { state } = await check(client, table, sql.matches, row);
       counts[state] += 1;
       total[state] += 1;
       if (state === 'SAFE' || (state === 'UNVERIFIED' && allowUnverified)) {

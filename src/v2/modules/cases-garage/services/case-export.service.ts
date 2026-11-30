@@ -11,10 +11,15 @@ import {
   type LegacyCaseExportExtra,
 } from '../legacy-source/legacy-case-export.reader';
 import { splitCost, splitRevenue } from '../rules/case-export.rules';
+import {
+  commissionOutsidePayable,
+  getCaseCommissions,
+} from '../rules/case-commission.rules';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 import { CaseListQueryService } from './case-list-query.service';
 
 const NO_EXTRA: LegacyCaseExportExtra = {
+  commissionSource: null,
   journalItems: null,
   sourceNote: null,
   dataAsOf: null,
@@ -80,7 +85,12 @@ export class CaseExportService {
         item,
         lines: own,
         extra,
-        costSplit: splitCost(item.cost, extra.journalItems),
+        costSplit: splitCost(
+          item.cost,
+          extra.journalItems,
+          commissionOutsidePayable(item),
+          getCaseCommissions(item.status, extra.commissionSource),
+        ),
         revenueSplit: splitRevenue(item.revenue, own, extra.journalItems),
       };
     });

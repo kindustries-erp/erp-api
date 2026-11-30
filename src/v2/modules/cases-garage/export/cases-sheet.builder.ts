@@ -17,6 +17,7 @@ const GROUPS = [
     keys: [
       'insurerReceivableAmount',
       'customerReceivableAmount',
+      'unassignedCommissionAmount',
       'totalAmountWithTax',
       'paidAmount',
       'outstandingAmount',
@@ -29,7 +30,10 @@ const GROUPS = [
     keys: [
       'costParts',
       'costOutsource',
+      'costBrokerCommission',
+      'costAssessorCommission',
       'costCommission',
+      'costGeneralCommission',
       'costOther',
       'costUnreconciled',
       'payableAmount',

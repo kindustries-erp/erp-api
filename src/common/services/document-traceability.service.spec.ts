@@ -188,4 +188,36 @@ describe('DocumentTraceabilityService', () => {
     expect(poNode?.title).toBe('Chứng từ bảo mật');
     expect(poNode?.amount).toBeNull();
   });
+
+  it('vụ việc hoàn thành có HH chung: nút phiếu trả chi phí và lãi đã áp quy tắc', async () => {
+    mockDataSource.query.mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('FROM kgara_cases c\n') &&
+          sql.includes('c.so_chung_tu = $1')
+          ? [
+              {
+                id: 'case-uuid-1',
+                so_chung_tu: 'GR-HH',
+                tinh_trang_dich_vu: 3,
+                raw_data: { TienFeedback: 1000 },
+                chi_phi: null,
+                gp_chi_phi: '5000',
+                loi_nhuan: '2000',
+              },
+            ]
+          : [],
+      ),
+    );
+
+    const graph = await service.getGarageCaseTraceabilityGraph('GR-HH', {
+      id: 'user-1',
+    } as any);
+    const node = graph.nodes.find((n) => n.docType === 'GARAGE_CASE');
+
+    expect(node?.metadata).toMatchObject({
+      chiPhi: 6000,
+      loiNhuan: 1000,
+      kgaraCommissions: { general: 1000, assessor: 0, broker: 0 },
+    });
+  });
 });

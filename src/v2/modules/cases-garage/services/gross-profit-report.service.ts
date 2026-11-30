@@ -63,6 +63,7 @@ export class GrossProfitReportService {
           revenue: num(t.revenue),
           cost: num(t.cost),
           profit: num(t.profit),
+          generalCommission: num(t.general_commission),
           rowCount,
         },
       },
@@ -82,6 +83,7 @@ export function toItem(r: Row): GrossProfitReportItem {
     revenue: numOrNull(r.revenue),
     cost: numOrNull(r.cost),
     profit: numOrNull(r.profit),
+    generalCommission: num(r.general_commission),
     case:
       r.case_id == null
         ? null

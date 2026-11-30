@@ -8,7 +8,15 @@ function makeService() {
   const query = jest.fn((sql: string, _params?: unknown[]) =>
     Promise.resolve(
       sql.includes('COUNT(*)')
-        ? [{ revenue: '300', cost: '100', profit: '200', cnt: 45 }]
+        ? [
+            {
+              revenue: '300',
+              cost: '100',
+              profit: '200',
+              general_commission: '9',
+              cnt: 45,
+            },
+          ]
         : [],
     ),
   );
@@ -49,6 +57,7 @@ describe('GrossProfitReportService', () => {
         'CASE WHEN c.id IS NULL THEN gp.chi_phi - d.amount ELSE c.cost END',
       );
       expect(sql).toContain("trim(j->>'TaiKhoanNoCode') = '521'");
+      expect(sql).toContain('c."kgara_commission_amount"');
     }
   });
 
@@ -74,6 +83,7 @@ describe('GrossProfitReportService', () => {
       revenue: 300,
       cost: 100,
       profit: 200,
+      generalCommission: 9,
       rowCount: 45,
     });
     expect(res.pagination).toMatchObject({ page: 2, pageSize: 200, total: 45 });

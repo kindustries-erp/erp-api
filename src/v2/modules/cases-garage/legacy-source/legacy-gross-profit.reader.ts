@@ -1,4 +1,5 @@
 import type { DataSource } from 'typeorm';
+import { casePayableCostSql } from '../helpers/case-payable.sql';
 import { caseStatusNameSql } from '../helpers/case-status-label.helper';
 
 export interface LegacyGrossProfitQuery {
@@ -22,6 +23,8 @@ const LEDGER_DISCOUNT_JOIN = `
 const REVENUE_SQL = `CASE WHEN c.id IS NULL THEN gp.doanh_thu - d.amount ELSE c.revenue END`;
 const COST_SQL = `CASE WHEN c.id IS NULL THEN gp.chi_phi - d.amount ELSE c.cost END`;
 const PROFIT_SQL = `CASE WHEN c.id IS NULL THEN gp.loi_nhuan ELSE c.profit END`;
+/** HH chung đang nằm trong `COST_SQL`: chi phí trừ số phải trả. Dòng không có vụ việc thì 0. */
+const GENERAL_COMMISSION_SQL = `COALESCE(c.cost - ${casePayableCostSql('c')}, 0)`;
 
 /**
  * Đọc `kgara_gross_profit` (V1) nối vụ việc v2 đang hoạt động theo mã chứng từ + đơn vị KGara.
@@ -63,13 +66,15 @@ export async function readLegacyGrossProfit(
   const [totals, rows] = await Promise.all([
     ds.query<Row[]>(
       `SELECT COALESCE(SUM(${REVENUE_SQL}),0)::numeric AS revenue, COALESCE(SUM(${COST_SQL}),0)::numeric AS cost,
-          COALESCE(SUM(${PROFIT_SQL}),0)::numeric AS profit, COUNT(*)::int AS cnt
+          COALESCE(SUM(${PROFIT_SQL}),0)::numeric AS profit, COUNT(*)::int AS cnt,
+          COALESCE(SUM(${GENERAL_COMMISSION_SQL}),0)::numeric AS general_commission
          ${from} WHERE ${where}`,
       params,
     ),
     ds.query<Row[]>(
       `SELECT gp.id, gp.created_at, gp.updated_at, gp.vu_viec_code, gp.vu_viec_name, gp.ten_khach_hang,
           ${REVENUE_SQL} AS revenue, ${COST_SQL} AS cost, ${PROFIT_SQL} AS profit,
+          ${GENERAL_COMMISSION_SQL} AS general_commission,
           c.id AS case_id, c.case_code, c.license_plate, c.customer_name, c.issued_at,
           c.completed_at, ${caseStatusNameSql('c')} AS status_name
          ${from} WHERE ${where}

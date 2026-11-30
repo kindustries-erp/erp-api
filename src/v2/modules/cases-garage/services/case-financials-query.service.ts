@@ -7,6 +7,10 @@ import type {
 } from '../dto/case-financials.types';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
 import {
+  commissionOutsidePayable,
+  splitLedgerCommission,
+} from '../rules/case-commission.rules';
+import {
   resolveCostBreakdown,
   summarizeJournal,
 } from '../rules/case-money.rules';
@@ -42,6 +46,7 @@ export class CaseFinancialsQueryService {
         paid,
         outstanding: item.outstandingAmount,
         overCollected: item.overCollectedAmount,
+        unassignedCommission: item.unassignedCommissionAmount,
         ...resolvePayerSplit({
           status: item.status,
           totalWithTax: item.totalAmountWithTax,
@@ -52,7 +57,10 @@ export class CaseFinancialsQueryService {
       },
       payable: {
         cost: item.cost,
+        amount: item.payableAmount,
         paidOut: item.paidOutAmount,
+        commissionPaid: item.commissionPaidAmount,
+        supplierExcess: item.supplierExcessAmount,
         remaining: item.remainingPayable,
         overPaid: item.overPaidAmount,
       },
@@ -62,7 +70,9 @@ export class CaseFinancialsQueryService {
         profit: item.profit,
         margin: item.margin,
       },
-      cashBalance: round2(paid - item.paidOutAmount),
+      cashBalance: round2(
+        paid - item.paidOutAmount - item.supplierExcessAmount,
+      ),
       dataWarnings: item.dataWarnings,
     };
   }
@@ -74,6 +84,11 @@ export class CaseFinancialsQueryService {
     const item = await this.detail.findById(branchId, id);
     const journal =
       item.cost === null ? null : await this.legacy.journalItems(item.id);
+    const costBreakdown = resolveCostBreakdown(
+      item.cost,
+      journal,
+      commissionOutsidePayable(item),
+    );
     return {
       caseId: item.id,
       caseCode: item.caseCode,
@@ -83,7 +98,16 @@ export class CaseFinancialsQueryService {
       profit: item.profit,
       margin: item.margin,
       discount: summarizeJournal(journal)?.discount ?? null,
-      costBreakdown: resolveCostBreakdown(item.cost, journal),
+      costBreakdown,
+      commissionSplit:
+        costBreakdown &&
+        splitLedgerCommission(
+          item.quoteDetail && {
+            assessor: item.quoteDetail.insurerCommissionAmount,
+            broker: item.quoteDetail.brokerCommissionAmount,
+          },
+          costBreakdown.commission,
+        ),
       dataWarnings: item.dataWarnings,
     };
   }

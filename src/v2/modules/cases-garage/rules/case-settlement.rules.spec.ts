@@ -24,6 +24,8 @@ describe('summarizeSettlements', () => {
     ).toEqual({
       receipts: 300.3,
       payments: 50,
+      commissionPaid: 0,
+      supplierExcess: 0,
       duplicateReceipt: false,
       paymentAmounts: [50],
     });

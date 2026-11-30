@@ -3,9 +3,16 @@ import type { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import { KgaraGrossProfit } from '@/kgara-api-core/entities/kgara_gross_profit.entity';
 import { CaseStatus } from '../entities/case-garage.enums';
 import {
+  generalCommissionInCost,
+  getCaseCommissions,
+  type LedgerCommissionSplit,
+  resolveLedgerCommissionLines,
+} from '../rules/case-commission.rules';
+import {
   CaseGrossProfitSource,
   RawPayload,
   resolveSyncedResult,
+  summarizeJournal,
 } from '../rules/case-money.rules';
 
 type CaseGrossProfitKey = Pick<
@@ -42,29 +49,54 @@ export const toGrossProfitSource = (
     journalItems: (g.rawData as Record<string, unknown> | null)?.journal_items,
   };
 
-/** Chi phí và field đã sửa đè đang lưu trên `cases_garage`. */
+/** Chi phí, HH chung và field đã sửa đè đang lưu trên `cases_garage`. */
 export interface StoredCaseCost {
   cost: string | number | null;
+  kgara_commission_amount: string | number | null;
   overrides: Record<string, unknown> | null;
 }
 
+export interface LegacyCasePayable {
+  amount: number;
+  /** Phần của `amount` đứng tên người nhận hoa hồng; null thì cả số đứng tên NCC. */
+  commissionLines: LedgerCommissionSplit | null;
+}
+
 /**
- * Chi phí của phiếu đã hoàn thành, cùng số với danh sách phiếu V2: tính bằng `rules/` từ lãi gộp
- * (chiết khấu TK521 không phải chi phí). Tính lại thay vì đọc cột đã lưu để không phụ thuộc thứ tự
- * đồng bộ; riêng phiếu đã sửa đè chi phí hoặc trạng thái ở V2 thì lấy số đang lưu.
+ * Số phải trả của phiếu đã hoàn thành, cùng số với danh sách phiếu V2: tính bằng `rules/` từ lãi gộp
+ * (chiết khấu TK521 không phải chi phí; HH chung tạm không vào công nợ). Tính lại thay vì đọc cột đã
+ * lưu để không phụ thuộc thứ tự đồng bộ; riêng phiếu đã sửa đè chi phí hoặc trạng thái ở V2 thì lấy
+ * số đang lưu. Phiếu sửa đè chi phí không tách hoa hồng.
  */
-export async function resolveLegacyCaseCost(
+export async function resolveLegacyCasePayable(
   m: EntityManager,
   v1: CaseGrossProfitKey & Pick<KgaraCase, 'rawData'>,
   stored: StoredCaseCost | null | undefined,
-): Promise<number> {
-  if (stored?.overrides?.cost || stored?.overrides?.status) {
-    return Number(stored.cost ?? 0);
+): Promise<LegacyCasePayable> {
+  if (stored?.overrides?.cost) {
+    return {
+      amount: Math.max(0, Number(stored.cost ?? 0)),
+      commissionLines: null,
+    };
   }
-  const result = resolveSyncedResult(
-    CaseStatus.COMPLETED,
-    v1.rawData as RawPayload,
-    toGrossProfitSource(await findLegacyGrossProfit(m, v1)),
-  );
-  return result.cost ?? 0;
+  const raw = (v1.rawData ?? null) as RawPayload;
+  const commissions = getCaseCommissions(CaseStatus.COMPLETED, raw);
+  const source = toGrossProfitSource(await findLegacyGrossProfit(m, v1));
+  const amount = stored?.overrides?.status
+    ? Number(stored.cost ?? 0) -
+      generalCommissionInCost({
+        kgaraCommissionAmount: stored.kgara_commission_amount,
+        overrides: stored.overrides,
+      })
+    : (resolveSyncedResult(CaseStatus.COMPLETED, raw, source).cost ?? 0) -
+      commissions.general;
+  const payable = Math.max(0, amount);
+  return {
+    amount: payable,
+    commissionLines: resolveLedgerCommissionLines({
+      commissions,
+      account1543: summarizeJournal(source?.journalItems)?.commission ?? null,
+      payable,
+    }),
+  };
 }

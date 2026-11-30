@@ -47,12 +47,13 @@ describe('case quote backfill plan', () => {
       'UPDATE cases_garage SET vat_amount = $3, customer_receivable_amount = $4, ' +
         'insurer_receivable_amount = $5, quote_detail = $6, total_amount_with_tax = $7, ' +
         'paid_amount = $8, outstanding_amount = $9, revenue = $10, cost = $11, ' +
-        'profit = $12, data_warnings = $13, ' +
+        'profit = $12, kgara_commission_amount = $13, data_warnings = $14, ' +
         'source_snapshot = source_snapshot || $2::jsonb WHERE id = $1',
     );
     expect(params[2]).toBe('80.00');
     expect(typeof params[5]).toBe('string');
-    expect(params[12]).toBe('[]');
+    expect(params[12]).toBe('0.00');
+    expect(params[13]).toBe('[]');
     // Cảnh báo không vào snapshot.
     expect(Object.keys(JSON.parse(params[1] as string)).sort()).toEqual(
       Object.keys(CASE_QUOTE_COLUMNS)
@@ -69,7 +70,7 @@ describe('case quote backfill plan', () => {
       plan1({}, null),
     );
     expect(params.slice(2, 7)).toEqual([null, null, null, null, null]);
-    expect(params[12]).toBe('["NO_DETAIL"]');
+    expect(params[13]).toBe('["NO_DETAIL"]');
   });
 
   it('tổng đã sửa đè: không ghi cột tổng, còn thu theo số sửa', () => {

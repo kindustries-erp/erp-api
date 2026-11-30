@@ -8,6 +8,7 @@ import {
   OUTSTANDING_SQL,
   OVER_COLLECTED_SQL,
   OVER_PAID_SQL,
+  PAYABLE_SQL,
   PAID_OUT_SQL,
   PAID_SQL,
   PROFIT_SQL,
@@ -75,8 +76,8 @@ export const CASE_COLUMNS: TableColumnMap = {
   warningCount: n(`(${WARNING_COUNT_SQL})`),
   revenue: n(REVENUE_SQL),
   cost: n(COST_SQL),
-  /** Cột "Tổng phải trả" của web: cùng số với `cost`, khóa riêng vì bảng lấy tổng theo khóa cột. */
-  costProgress: n(COST_SQL),
+  /** Cột "Tổng phải trả" của web: chi phí trừ HH chung (tạm không vào công nợ). */
+  costProgress: n(PAYABLE_SQL),
   profit: n(PROFIT_SQL),
   margin: n(
     `CASE WHEN ${REVENUE_SQL} > 0 THEN ROUND((${PROFIT_SQL} / ${REVENUE_SQL} * 100)::numeric, 1) END`,

@@ -7,8 +7,8 @@ jest.mock('../export/case-workbook.builder', () => ({
 
 function setup() {
   const items = [
-    { id: 'a', revenue: 100, cost: 40 },
-    { id: 'b', revenue: null, cost: null },
+    { id: 'a', revenue: 100, cost: 40, payableAmount: 40 },
+    { id: 'b', revenue: null, cost: null, payableAmount: null },
   ];
   const list = {
     findAll: jest.fn().mockResolvedValue({ items, lines: new Map() }),

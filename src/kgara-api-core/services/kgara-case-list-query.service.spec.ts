@@ -14,6 +14,7 @@ describe('KgaraCaseListQueryService - Cumulative & Totals Calculation', () => {
   const mockTotalsRaw = {
     totalRevenue: '208517400',
     totalCost: '137189800',
+    totalPayable: '130000000',
     totalProfit: '71327600',
     totalReceivable: '1201871680',
     totalPaid: '0',
@@ -61,6 +62,7 @@ describe('KgaraCaseListQueryService - Cumulative & Totals Calculation', () => {
   };
 
   const mockSettlementRepo = {
+    manager: { query: jest.fn().mockResolvedValue([]) },
     createQueryBuilder: jest.fn().mockReturnValue({
       select: jest.fn().mockReturnThis(),
       addSelect: jest.fn().mockReturnThis(),
@@ -257,5 +259,47 @@ describe('KgaraCaseListQueryService - Cumulative & Totals Calculation', () => {
     expect(res.totals.cumulativeRevenue).toBe(208517400);
     expect(res.totals.cumulativeCost).toBe(81784900 + 55404900);
     expect(res.totals.cumulativeProfit).toBe(51660100 + 19667500);
+  });
+
+  it('trang giữa: lũy kế còn phải trả đã trừ số đã chi, sàn 0 theo từng vụ việc', async () => {
+    mockQueryBuilder.getManyAndCount.mockResolvedValue([[], 50]);
+    mockQueryBuilder.getRawMany.mockResolvedValue([
+      { payable: '1000', paidCost: '400' },
+      { payable: '500', paidCost: '900' }, // trả dư không bù vụ khác
+      { payable: '300', paidCost: '0' },
+    ]);
+
+    const res = await service.findCases({ page: 2, pageSize: 20 });
+
+    expect(res.totals.cumulativeRemainingPayable).toBe(900);
+    expect(res.totals.cumulativePayable).toBe(1800);
+    expect(res.totals.grandTotalPayable).toBe(130000000);
+  });
+
+  it('trang 1: đã chi gồm hoa hồng đã trả, còn phải trả sàn 0 theo từng vụ việc', async () => {
+    mockQueryBuilder.getManyAndCount.mockResolvedValue([
+      [
+        {
+          id: 'a',
+          soChungTu: 'A',
+          chiPhi: 1000,
+          tinhTrangDichVu: 3,
+          rawData: { TienFeedback: 200 },
+        },
+        { id: 'b', soChungTu: 'B', chiPhi: 500 },
+      ],
+      2,
+    ]);
+    mockSettlementRepo.manager.query.mockResolvedValueOnce([
+      { caseId: 'b', commissionPaid: '900', supplierExcess: '0' },
+    ]);
+
+    const res = await service.findCases({ page: 1, pageSize: 20 });
+
+    expect(res.data.map((row) => row.tienDaChi)).toEqual([0, 900]);
+    expect(res.totals.cumulativeRemainingPayable).toBe(1000);
+    // Chi phí hiển thị gồm HH chung (1200 + 500), tổng phải trả thì không
+    expect(res.totals.cumulativeCost).toBe(1700);
+    expect(res.totals.cumulativePayable).toBe(1500);
   });
 });

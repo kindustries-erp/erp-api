@@ -17,6 +17,7 @@ describe('LegacyCaseExportReader', () => {
                 sourceNote: 'ghi chú',
                 dataAsOf: null,
                 journalItems: [],
+                commissionSource: { TienHoaHongMoiGioi: 30 },
               },
             ],
       ),
@@ -30,6 +31,7 @@ describe('LegacyCaseExportReader', () => {
   it('gộp ghi chú, bút toán, số hóa đơn, dự thu và dự chi theo vụ việc', async () => {
     const out = await reader.read(['a', 'b']);
     expect(out.get('a')).toEqual({
+      commissionSource: { TienHoaHongMoiGioi: 30 },
       journalItems: [],
       sourceNote: 'ghi chú',
       dataAsOf: null,
@@ -39,6 +41,7 @@ describe('LegacyCaseExportReader', () => {
     });
     // Vụ việc không có dòng V1 (nhập tay) vẫn có bản ghi rỗng.
     expect(out.get('b')).toMatchObject({
+      commissionSource: null,
       journalItems: null,
       invoiceNos: null,
       expectedIn: 0,
@@ -46,6 +49,14 @@ describe('LegacyCaseExportReader', () => {
     for (const call of dataSource.query.mock.calls as unknown[][]) {
       expect(call[1]).toEqual([['a', 'b']]);
     }
+  });
+
+  it('chỉ lấy khóa hoa hồng của payload KGara, không lấy cả payload', async () => {
+    await reader.read(['a']);
+    const sql = String((dataSource.query.mock.calls as unknown[][])[0][0]);
+    expect(sql).toContain(
+      "jsonb_build_object('TienHoaHongMoiGioi', k.raw_data -> 'TienHoaHongMoiGioi', 'TienHoaHongBaoHiem', k.raw_data -> 'TienHoaHongBaoHiem')",
+    );
   });
 
   it('không có id thì không truy vấn', async () => {

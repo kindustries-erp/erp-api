@@ -1,17 +1,26 @@
 import type { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import type { DebtAllocationGarage } from '../../debts-garage/entities/debt-allocation-garage.entity';
 import type { DebtGarage } from '../../debts-garage/entities/debt-garage.entity';
+import { toMoney } from '@/v2/core/debts-core';
 import { planLegacyReceipts } from '../helpers/legacy-receipt.planner';
+import {
+  byPaidOrder,
+  type CommissionSource,
+} from './legacy-commission-plan.helper';
 
 export const LEGACY_KEY = 'legacy:';
 
-/** Một phần phân bổ LEGACY cần có: một settlement có thể chia thành nhiều phần (KH + BH). */
+/** Một phần phân bổ LEGACY cần có: một nguồn có thể chia thành nhiều phần (KH + BH). */
 export interface WantedLegacyAllocation {
-  settlement: KgaraCaseSettlement;
   debt: DebtGarage;
   amount: number;
-  /** Khóa idempotent đầy đủ: `legacy:<settlementId>:<debtId>:<amount>:<vòng>`. */
+  /** Khóa idempotent đầy đủ: `legacy:<nguồn>:<debtId>:<amount>:<vòng>`; nguồn là settlement hoặc hoa hồng. */
   key: string;
+  /** Phiếu thu chi sinh ra phần này (nếu có). */
+  voucherRef: string | null;
+  sourceId: string | null;
+  payerType: 'KH' | 'BH';
+  transDate: string | null;
 }
 
 /** Phần khóa không gồm số vòng, dùng để so phân bổ đang có với phần cần có. */
@@ -41,13 +50,17 @@ function coveredByNative(
  * Bộ phân bổ LEGACY cần có của MỘT vụ việc, tính lại từ đầu theo settlement V1 hiện có:
  * - RECEIPT: chia bằng `planLegacyReceipts` (bên trả trước, phần còn lại sang dòng phải thu khác,
  *   dư sau cùng vào dòng đầu). Sức chứa = nợ gốc trừ phân bổ NATIVE còn hiệu lực.
- * - PAYMENT: cả khoản vào dòng phải trả SUPPLIER (giữ quy tắc cũ).
- * Số vòng = số khóa LEGACY đã có của settlement, nên khóa mới không trùng khóa cũ (kể cả đã đảo).
+ * - PAYMENT: vào dòng phải trả SUPPLIER, trừ phần chuyển sang dòng hoa hồng (`movedFromRegular`,
+ *   rút từ lần chi mới nhất).
+ * - Hoa hồng: các phần đã tính ở `planCommissionAllocations`.
+ * Số vòng = số khóa LEGACY đã có của nguồn, nên khóa mới không trùng khóa cũ (kể cả đã đảo).
  */
 export function buildWantedLegacyAllocations(input: {
   settlements: KgaraCaseSettlement[];
   debts: DebtGarage[];
   allocations: DebtAllocationGarage[];
+  commissionParts?: CommissionSource[];
+  movedFromRegular?: number;
 }): WantedLegacyAllocation[] {
   const { debts, allocations } = input;
   const settlements = input.settlements.filter(
@@ -85,25 +98,92 @@ export function buildWantedLegacyAllocations(input: {
       })),
   });
 
-  const wanted: WantedLegacyAllocation[] = receiptPlan.map((p) => ({
-    settlement: byId.get(p.settlementId) as KgaraCaseSettlement,
-    debt: debtById.get(p.debtId) as DebtGarage,
-    amount: p.amount,
-    key: keyOf(p.settlementId, p.debtId, p.amount),
-  }));
+  const fromSettlement = (
+    s: KgaraCaseSettlement,
+    debt: DebtGarage,
+    amount: number,
+  ): WantedLegacyAllocation => ({
+    debt,
+    amount,
+    key: keyOf(s.id, debt.id, amount),
+    voucherRef: s.cashflowVoucherId ?? null,
+    sourceId: s.receiptNumber ?? null,
+    payerType: s.payerType === 'BH' ? 'BH' : 'KH',
+    transDate: s.transDate ?? null,
+  });
+
+  const wanted: WantedLegacyAllocation[] = receiptPlan.map((p) =>
+    fromSettlement(
+      byId.get(p.settlementId) as KgaraCaseSettlement,
+      debtById.get(p.debtId) as DebtGarage,
+      p.amount,
+    ),
+  );
 
   const supplier = debts.find(
     (d) => d.direction === 'PAYABLE' && d.partyType === 'SUPPLIER',
   );
-  for (const s of settlements) {
-    if (s.settlementType !== 'PAYMENT' || !supplier) continue;
-    const amount = Number(s.amount);
+  let moved = toMoney(input.movedFromRegular ?? 0);
+  const payments = settlements
+    .filter((s) => s.settlementType === 'PAYMENT')
+    .sort(byPaidOrder)
+    .reverse();
+  for (const s of payments) {
+    if (!supplier) break;
+    const take = toMoney(Math.min(moved, Number(s.amount)));
+    moved = toMoney(moved - take);
+    const amount = toMoney(Number(s.amount) - take);
+    if (amount > 0) wanted.push(fromSettlement(s, supplier, amount));
+  }
+  for (const part of input.commissionParts ?? []) {
     wanted.push({
-      settlement: s,
-      debt: supplier,
-      amount,
-      key: keyOf(s.id, supplier.id, amount),
+      debt: part.debt,
+      amount: part.amount,
+      key: keyOf(part.ref, part.debt.id, part.amount),
+      voucherRef: part.voucherRef,
+      sourceId: part.sourceId,
+      payerType: 'KH',
+      transDate: part.transDate,
     });
   }
   return wanted;
+}
+
+/**
+ * Tiền chi thường có thể chuyển sang dòng hoa hồng khi cần `needed`: ưu tiên phần LEGACY; thiếu thì
+ * trả về các phân bổ NATIVE của phiếu chi (mới nhất trước) phải đảo để chia lại theo settlement.
+ * Phân bổ thủ công không gắn phiếu được giữ nguyên.
+ */
+export function planRegularRelease(input: {
+  settlements: KgaraCaseSettlement[];
+  debts: DebtGarage[];
+  allocations: DebtAllocationGarage[];
+  needed: number;
+}): { movable: number; releaseIds: string[] } {
+  const payments = input.settlements
+    .filter((s) => s.settlementType === 'PAYMENT')
+    .sort(byPaidOrder)
+    .reverse();
+  const payableIds = new Set(
+    input.debts.filter((d) => d.direction === 'PAYABLE').map((d) => d.id),
+  );
+  let movable = payments
+    .filter((s) => !coveredByNative(s, input.allocations))
+    .reduce((sum, s) => sum + Number(s.amount), 0);
+  const releaseIds: string[] = [];
+  for (const s of payments) {
+    if (movable >= input.needed) break;
+    if (!s.cashflowVoucherId || !coveredByNative(s, input.allocations))
+      continue;
+    const natives = input.allocations.filter(
+      (a) =>
+        isLiveNative(a) &&
+        a.voucherId === s.cashflowVoucherId &&
+        payableIds.has(a.debtId),
+    );
+    if (natives.length === 0) continue;
+    releaseIds.push(...natives.map((a) => a.id));
+    movable += Number(s.amount);
+  }
+  return { movable: toMoney(movable), releaseIds };
 }

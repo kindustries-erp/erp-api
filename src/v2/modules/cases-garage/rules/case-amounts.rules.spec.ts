@@ -25,7 +25,20 @@ describe('resolveStoredAmounts', () => {
       revenue: '1000.00',
       cost: '0.00',
       profit: '1000.00',
+      kgaraCommissionAmount: '0.00',
     });
+  });
+
+  it('HH chung cộng vào chi phí, trừ khỏi lãi và lưu riêng', () => {
+    const raw = { ...base.raw, TienFeedback: 90 };
+    expect(resolveStoredAmounts({ ...base, raw }).amounts).toMatchObject({
+      cost: '90.00',
+      profit: '910.00',
+      kgaraCommissionAmount: '90.00',
+    });
+    expect(
+      resolveStoredAmounts({ ...base, raw, status: CaseStatus.QUOTED }).amounts,
+    ).toMatchObject({ cost: null, kgaraCommissionAmount: '0.00' });
   });
 
   it('phiếu chưa hoàn thành để trống doanh thu, chi phí, lãi', () => {

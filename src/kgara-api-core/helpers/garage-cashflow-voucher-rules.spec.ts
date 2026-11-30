@@ -203,3 +203,38 @@ describe('assertGarageVoucherRules', () => {
     });
   });
 });
+
+describe('phiếu chi hoa hồng theo đơn', () => {
+  const voucher = {
+    voucherType: 'PAYMENT',
+    paymentStatus: 'PAID',
+    paymentMethod: 'Chuyển khoản',
+    paymentContent: '6.1. HH môi giới',
+    amount: 1000,
+  };
+
+  it('bắt buộc gắn phiếu dịch vụ, ghi chú không thay được', () => {
+    expect(() =>
+      assertGarageVoucherRules({ ...voucher, note: 'trả gộp' }),
+    ).toThrow('bắt buộc gắn phiếu dịch vụ');
+  });
+
+  it('có phiếu dịch vụ thì hợp lệ', () => {
+    expect(() =>
+      assertGarageVoucherRules({ ...voucher, caseId: 'case-1' }),
+    ).not.toThrow();
+  });
+
+  it('chi ngoài phiếu dịch vụ cũng phải gắn phiếu', () => {
+    const outside = {
+      ...voucher,
+      paymentContent: '12. Chi ngoài phiếu dịch vụ',
+    };
+    expect(() =>
+      assertGarageVoucherRules({ ...outside, note: 'mua hộ' }),
+    ).toThrow('bắt buộc gắn phiếu dịch vụ');
+    expect(() =>
+      assertGarageVoucherRules({ ...outside, caseId: 'case-1' }),
+    ).not.toThrow();
+  });
+});

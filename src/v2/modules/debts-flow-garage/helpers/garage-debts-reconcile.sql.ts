@@ -1,6 +1,7 @@
-import { buildPayableExprs } from '@/kgara-api-core/helpers/garage-payable-settlement.helper';
+import { buildCasePayableExprs } from '@/kgara-api-core/helpers/garage-payable-settlement.helper';
 import {
   COMPLETED_CASE_CONDITIONS,
+  LEDGER_COUNTED_PAID_SQL,
   PAYABLE_EXPRS as P2,
   PAYMENT_BY_CASE_JOIN as PAY_JOIN_V2,
   SUPPLIER_CASE_CONDITIONS,
@@ -26,7 +27,7 @@ const V1_RECEIVABLE_CONDITIONS = [
 
 const V1_COST = 'COALESCE("gp"."chi_phi", "c"."chi_phi", 0)::numeric';
 const V1_DATE = `COALESCE("c"."ngay_hoan_thanh_cong_viec", ("gp"."raw_data"->>'NgayKetThuc')::timestamp, "c"."ngay_phat_sinh")`;
-const V1_PAY = buildPayableExprs(V1_COST);
+const V1_PAY = buildCasePayableExprs(V1_COST);
 
 /** Điều kiện vụ việc tính phải trả của V1 (bí danh `c`, `gp`, `pay`). */
 const V1_PAYABLE_CONDITIONS = [
@@ -82,7 +83,7 @@ WITH v1 AS (
   WHERE ${SUPPLIER_CASE_CONDITIONS.join(' AND ')} AND ${P2.hasPayable} AND ${P2.date} >= $1
 ), led AS (
   SELECT d.case_id::text AS case_id, SUM(d.original_amount)::numeric AS cost,
-         SUM(d.settled_amount)::numeric AS paid, SUM(d.balance_amount)::numeric AS bal
+         SUM(${LEDGER_COUNTED_PAID_SQL})::numeric AS paid, SUM(d.balance_amount)::numeric AS bal
   FROM debts_garage d WHERE ${LEDGER_LIVE} AND d.direction = 'PAYABLE'
   GROUP BY d.case_id
 ), ids AS (SELECT case_id FROM v1 UNION SELECT case_id FROM v2 UNION SELECT case_id FROM led)

@@ -50,7 +50,7 @@ function toQuoteDetail(raw: Raw): CaseQuoteDetail {
     deductibleAmount: num(raw.TienKhauTruBaoHiem),
     penaltyAmount: num(raw.TienChiPhiCheTai),
     afterPenaltyAmount: num(raw.TienSauCheTai),
-    generalCommissionAmount: num(raw.TienHoaHong),
+    generalCommissionAmount: num(raw.TienFeedback),
     insurerCommissionAmount: num(raw.TienHoaHongBaoHiem),
     assessorName: text(raw.GiamDinhVienName),
     brokerCommissionAmount: num(raw.TienHoaHongMoiGioi),

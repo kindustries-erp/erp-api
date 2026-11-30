@@ -7,6 +7,7 @@ import {
   assertGarageVoucherRules,
   type GarageVoucherRuleState,
 } from '@/kgara-api-core/helpers/garage-cashflow-voucher-rules';
+import { assertGarageCommissionCase } from '@/kgara-api-core/helpers/garage-commission-voucher.guard';
 import { defaultGaragePartnerName } from '@/kgara-api-core/helpers/garage-cashflow-partner';
 import { CaseGarage } from '../../cases-garage/entities/case-garage.entity';
 import type { CashflowVoucherGarageRow } from '../../cashflow-vouchers-garage/dto/cashflow-voucher-garage.types';
@@ -17,6 +18,7 @@ import type {
 import type { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../../cashflow-vouchers-garage/helpers/cashflow-voucher-garage.mapper';
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
+import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
 import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
 import {
   GARAGE_DEBTS_FLOW_EVENTS,
@@ -55,6 +57,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly allocations: GarageVoucherAllocationService,
     private readonly mirror: LegacyKgaraMirrorService,
+    private readonly sync: LegacyAllocationSyncService,
   ) {
     super();
   }
@@ -69,6 +72,10 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       const status =
         dto.status ?? (dto.voucherType === 'RECEIPT' ? 'PAID' : 'PENDING');
       assertGarageVoucherRules(toRuleState({ ...dto, status }));
+      await assertGarageCommissionCase(
+        manager,
+        toRuleState({ ...dto, status }),
+      );
       const kase = await this.findCase(manager, branchId, dto.caseId);
       if (!kase) await assertErpBranchExists(manager, branchId);
       const voucher = (await this.vouchers.create(manager, {
@@ -92,6 +99,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       })) as CashflowVoucherGarage;
       await this.allocations.applyForVoucher(manager, voucher, actorId);
       await this.mirror.mirrorVoucher(manager, voucher, { actorId });
+      await this.resyncPayable(manager, voucher, [voucher.caseId]);
       this.notify(emit, voucher.id, [voucher.caseId]);
       return toCashflowVoucherRow(voucher);
     });
@@ -118,6 +126,11 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         toRuleState(before),
       );
       if (dto.caseId) await this.findCase(manager, branchId, dto.caseId);
+      await assertGarageCommissionCase(
+        manager,
+        toRuleState({ ...before, ...patch }),
+        toRuleState(before),
+      );
       await this.allocations.reverseForVoucher(manager, id, actorId);
       const updated = (await this.vouchers.updateActive(
         manager,
@@ -130,6 +143,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         previousCaseId: oldCaseId,
         actorId,
       });
+      await this.resyncPayable(manager, updated, [oldCaseId, updated.caseId]);
       this.notify(emit, id, [oldCaseId, updated.caseId]);
       return toCashflowVoucherRow(updated);
     });
@@ -160,9 +174,25 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       )) as CashflowVoucherGarage;
       await this.allocations.syncForVoucher(manager, updated, actorId);
       await this.mirror.mirrorVoucher(manager, updated, { actorId });
+      await this.resyncPayable(manager, updated, [updated.caseId]);
       this.notify(emit, id, [updated.caseId]);
       return toCashflowVoucherRow(updated);
     });
+  }
+
+  /**
+   * Phiếu chi đổi phần hoa hồng của vụ việc (6.x trừ dòng hoa hồng, chi thường đổi số có thể chuyển
+   * sang dòng đó): tính lại sau khi đã ghi sang bảng V1, trong cùng transaction.
+   */
+  private async resyncPayable(
+    manager: EntityManager,
+    voucher: CashflowVoucherGarage,
+    caseIds: Array<string | null | undefined>,
+  ): Promise<void> {
+    if (voucher.voucherType !== 'PAYMENT') return;
+    for (const caseId of new Set(caseIds)) {
+      if (caseId) await this.sync.syncCase(manager, caseId);
+    }
   }
 
   /** Vụ việc v2; có chọn chi nhánh ERP thì phải cùng chi nhánh. */

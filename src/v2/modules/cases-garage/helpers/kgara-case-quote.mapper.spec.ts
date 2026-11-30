@@ -45,6 +45,25 @@ describe('kgaraRawToQuoteFields', () => {
     });
   });
 
+  it('3 loại hoa hồng đọc đúng khóa KGara; HH chung là TienFeedback', () => {
+    const { quoteDetail } = kgaraRawToQuoteFields({
+      TongTienThanhToan: 100,
+      TienFeedback: 90,
+      TienHoaHong: 999,
+      TienHoaHongBaoHiem: 20,
+      GiamDinhVienName: 'G',
+      TienHoaHongMoiGioi: '30',
+      NguoiMoiGioiName: 'M',
+    });
+    expect(quoteDetail).toMatchObject({
+      generalCommissionAmount: 90,
+      insurerCommissionAmount: 20,
+      assessorName: 'G',
+      brokerCommissionAmount: 30,
+      brokerName: 'M',
+    });
+  });
+
   it('"Có VAT" theo tiền thuế của phiếu, không theo cờ đã tạo hóa đơn', () => {
     const flag = (raw: Record<string, unknown>) =>
       kgaraRawToQuoteFields({ TongTienThanhToan: 100, ...raw }).quoteDetail

@@ -55,6 +55,45 @@ describe('buildCaseDebtOrigins', () => {
     expect(find(out, 'SUPPLIER').originalAmount).toBe(650.5);
   });
 
+  it('tách HH môi giới, giám định viên khỏi dòng NCC; tổng phải trả không đổi', () => {
+    const out = buildCaseDebtOrigins(base(), 400, {
+      assessor: 30,
+      broker: 100,
+    });
+    const payables = out.filter((o) => o.direction === 'PAYABLE');
+    expect(
+      payables.map((o) => [o.partyType, o.partyCode, o.originalAmount]),
+    ).toEqual([
+      ['SUPPLIER', 'NCC_CHUA_XAC_DINH', 270],
+      ['COMMISSION_BROKER', 'MG_CHUA_XAC_DINH', 100],
+      ['COMMISSION_ASSESSOR', 'GDV_CHUA_XAC_DINH', 30],
+    ]);
+  });
+
+  it('loại bằng 0 không tạo dòng; dòng NCC bằng 0 vẫn giữ', () => {
+    const out = buildCaseDebtOrigins(base(), 100, {
+      assessor: 0,
+      broker: 100,
+    });
+    expect(
+      out
+        .filter((o) => o.direction === 'PAYABLE')
+        .map((o) => [o.partyType, o.originalAmount]),
+    ).toEqual([
+      ['SUPPLIER', 0],
+      ['COMMISSION_BROKER', 100],
+    ]);
+  });
+
+  it('hoàn thành trước 07/2026 thì không tạo dòng hoa hồng', () => {
+    const old = base({
+      ngayHoanThanhCongViec: new Date('2026-06-30T00:00:00Z'),
+    });
+    expect(
+      buildCaseDebtOrigins(old, 400, { assessor: 30, broker: 100 }),
+    ).toEqual([]);
+  });
+
   it('vụ bảo hiểm tách hai dòng, tổng bằng số phải thu', () => {
     const out = buildCaseDebtOrigins(
       base({ rawData: { XeLamBaoHiem: true, TienBaoHiemDuyet: 300 } }),

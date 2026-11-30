@@ -4,6 +4,7 @@
  * không nhận cột V1 đã tính sẵn.
  */
 import { CaseStatus } from '../entities/case-garage.enums';
+import { getCaseCommissions } from './case-commission.rules';
 
 export type RawPayload = Record<string, unknown> | null | undefined;
 
@@ -118,7 +119,9 @@ export interface CaseCostBreakdown {
   commission: number;
   /** Bút toán chi phí ở tài khoản khác. */
   other: number;
-  /** Chi phí của phiếu trừ tổng các bút toán chi phí; khác 0 khi sổ không khớp hoặc đã sửa đè. */
+  /** HH chung nằm trong chi phí nhưng không có bút toán trên sổ. */
+  generalCommission: number;
+  /** Chi phí trừ bút toán chi phí và HH chung; khác 0 khi sổ không khớp hoặc đã sửa đè. */
   unreconciled: number;
 }
 
@@ -126,6 +129,7 @@ export interface CaseCostBreakdown {
 export function resolveCostBreakdown(
   cost: number | null,
   items: unknown,
+  generalCommission = 0,
 ): CaseCostBreakdown | null {
   const journal = summarizeJournal(items);
   if (cost === null || !journal) return null;
@@ -136,7 +140,8 @@ export function resolveCostBreakdown(
     outsource: round2(outsource),
     commission: round2(commission),
     other: round2(booked - parts - outsource - commission),
-    unreconciled: round2(cost - booked),
+    generalCommission: round2(generalCommission),
+    unreconciled: round2(cost - booked - generalCommission),
   };
 }
 
@@ -168,7 +173,10 @@ export function recognizeResult(
   };
 }
 
-/** Phiếu đồng bộ: chiết khấu (TK 521) giảm doanh thu và không phải chi phí. */
+/**
+ * Phiếu đồng bộ: chiết khấu (TK 521) giảm doanh thu và không phải chi phí; HH chung KGara chưa ghi
+ * vào chi phí nên cộng thêm.
+ */
 export function resolveSyncedResult(
   status: CaseStatus,
   raw: RawPayload,
@@ -179,10 +187,11 @@ export function resolveSyncedResult(
   const revenue =
     booked !== null ? booked - discount : toAmount(raw?.TongTienHang);
   const bookedCost = toAmount(grossProfit?.cost);
+  const recorded = bookedCost !== null ? bookedCost - discount : 0;
   return recognizeResult(
     status,
     revenue,
-    bookedCost !== null ? bookedCost - discount : 0,
+    recorded + getCaseCommissions(status, raw ?? null).general,
   );
 }
 
@@ -215,20 +224,26 @@ export function resolveCollection(
 }
 
 export interface CasePayable {
+  /** Số phải trả; để trống khi chưa ghi nhận chi phí. */
+  payableAmount: number | null;
   paidOut: number;
   /** Để trống khi chưa ghi nhận chi phí (phiếu chưa hoàn thành). */
   remainingPayable: number | null;
   overPaid: number | null;
 }
 
+/** `outsidePayable`: phần chi phí tạm không vào công nợ (HH chung). */
 export function resolvePayable(
   cost: number | null,
   payments: number,
+  outsidePayable = 0,
 ): CasePayable {
+  const amount = cost === null ? null : excess(cost, outsidePayable);
   return {
+    payableAmount: amount,
     paidOut: round2(payments),
-    remainingPayable: cost === null ? null : excess(cost, payments),
-    overPaid: cost === null ? null : excess(payments, cost),
+    remainingPayable: amount === null ? null : excess(amount, payments),
+    overPaid: amount === null ? null : excess(payments, amount),
   };
 }
 

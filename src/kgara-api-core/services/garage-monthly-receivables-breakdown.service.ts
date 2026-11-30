@@ -1,3 +1,7 @@
+import {
+  adjustRecordedCost,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
@@ -24,6 +28,10 @@ import type {
   ReceivablesInvoiceCategory,
   ReceivablesPartnerCategory,
 } from '../dto/garage-monthly-receivables-breakdown.dto';
+import {
+  loadCasePaidExtras,
+  paidAdjustmentOf,
+} from '../helpers/kgara-case-paid.helper';
 
 @Injectable()
 export class GarageMonthlyReceivablesBreakdownService {
@@ -392,6 +400,22 @@ export class GarageMonthlyReceivablesBreakdownService {
       settlementsMap.set(cId, cur);
     }
 
+    const paidExtras = await loadCasePaidExtras(
+      this.settlementRepo.manager,
+      caseIds,
+    );
+    for (const [cId, extras] of paidExtras) {
+      const cur = settlementsMap.get(cId) || {
+        kh: 0,
+        bh: 0,
+        total: 0,
+        paidCost: 0,
+        receipts: [],
+      };
+      cur.paidCost += paidAdjustmentOf(extras);
+      settlementsMap.set(cId, cur);
+    }
+
     // 3. Query linked OUT invoices
     const linkedInvoices = await this.linkedInvoiceRepo
       .createQueryBuilder('l')
@@ -633,11 +657,17 @@ export class GarageMonthlyReceivablesBreakdownService {
         };
 
         const gpCost = gpCostByCaseId.get(c.id);
+        const commissions = getKgaraCommissions(c);
         const caseCost =
-          Number(gpCost != null && gpCost > 0 ? gpCost : c.chiPhi || 0) *
-          shareBH;
+          adjustRecordedCost(
+            Number(gpCost != null && gpCost > 0 ? gpCost : c.chiPhi || 0),
+            commissions,
+          ) * shareBH;
         const casePaidCost = (setInfo?.paidCost || 0) * shareBH;
-        const caseRemainingCost = Math.max(0, caseCost - casePaidCost);
+        const caseRemainingCost = Math.max(
+          0,
+          caseCost - commissions.general * shareBH - casePaidCost,
+        );
 
         if (bhInvoice?.invoiceNo) existing.invoiceNos.add(bhInvoice.invoiceNo);
         if (vatWarning) existing.vatWarning = true;
@@ -752,11 +782,17 @@ export class GarageMonthlyReceivablesBreakdownService {
         };
 
         const gpCost = gpCostByCaseId.get(c.id);
+        const commissions = getKgaraCommissions(c);
         const caseCost =
-          Number(gpCost != null && gpCost > 0 ? gpCost : c.chiPhi || 0) *
-          shareKH;
+          adjustRecordedCost(
+            Number(gpCost != null && gpCost > 0 ? gpCost : c.chiPhi || 0),
+            commissions,
+          ) * shareKH;
         const casePaidCost = (setInfo?.paidCost || 0) * shareKH;
-        const caseRemainingCost = Math.max(0, caseCost - casePaidCost);
+        const caseRemainingCost = Math.max(
+          0,
+          caseCost - commissions.general * shareKH - casePaidCost,
+        );
 
         if (khInvoice?.invoiceNo) existing.invoiceNos.add(khInvoice.invoiceNo);
         if (vatWarning) existing.vatWarning = true;

@@ -42,6 +42,23 @@ describe('DebtsAnalyticsService', () => {
     }
   });
 
+  it('"đã chi" cộng HH môi giới, giám định viên cạnh cấn trừ PAYMENT', async () => {
+    const { service, query } = makeService();
+
+    await service.getAnalytics({});
+
+    const paidSql = query.mock.calls
+      .map(([sql]) => sql as string)
+      .filter((sql) => sql.includes('pay.paid'));
+    expect(paidSql).toHaveLength(3);
+    for (const sql of paidSql) {
+      expect(sql).toContain("settlement_type = 'PAYMENT'");
+      expect(sql).toContain('6.1. HH môi giới');
+      expect(sql).toContain('6.2. HH giám định viên');
+      expect(sql).not.toContain('6.3. HH chung');
+    }
+  });
+
   it('dateFrom trước mốc bị thay bằng mốc; dateTo chỉ có ngày thì lấy hết ngày', async () => {
     const { service, query } = makeService();
 

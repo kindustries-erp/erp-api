@@ -1,6 +1,7 @@
 import {
   buildBackfillRecord,
   buildRestoreSql,
+  buildUnchangedColumnsSql,
   classifyRestoreRow,
   parseBackfillRecord,
   planRestoreGate,
@@ -54,7 +55,7 @@ describe('buildBackfillRecord', () => {
       a: 1,
       vatAmount: null,
     });
-    expect(record.version).toBe(2);
+    expect(record.version).toBe(3);
     expect(record.database).toBe('erp_demo');
   });
 
@@ -87,7 +88,7 @@ describe('buildBackfillRecord', () => {
 });
 
 describe('parseBackfillRecord', () => {
-  it('đọc file bản 2', () => {
+  it('đọc file bản hiện hành', () => {
     const record = buildBackfillRecord(
       meta,
       {
@@ -101,6 +102,61 @@ describe('parseBackfillRecord', () => {
 
     expect(parsed.database).toBe('erp_demo');
     expect(parsed.cases[0].after?.revenue).toBe('10');
+    expect(parsed.cases[0].defaulted).toEqual([]);
+  });
+
+  const withoutCommission = (id: string, extra: object = {}) => {
+    const { kgara_commission_amount: _dropped, ...rest } = row(
+      CASE_QUOTE_COLUMNS,
+      id,
+      extra as Record<string, unknown>,
+    ) as Record<string, unknown>;
+    return rest as { id: string };
+  };
+
+  it('file ghi trước khi có cột HH chung: điền mặc định của migration cho cả giá trị cũ và sau', () => {
+    const parsed = parseBackfillRecord({
+      version: 2,
+      database: 'erp_demo',
+      cases: [{ ...withoutCommission(ID_A), after: withoutCommission(ID_A) }],
+      lines: [row(LINE_QUOTE_COLUMNS, ID_B)],
+    });
+
+    expect(parsed.cases[0].old.kgara_commission_amount).toBe('0.00');
+    expect(parsed.cases[0].after?.kgara_commission_amount).toBe('0.00');
+    expect(parsed.cases[0].defaulted).toEqual(['kgara_commission_amount']);
+    expect(parsed.lines[0].defaulted).toEqual([]);
+  });
+
+  it('file cũ đã có cột thì giữ số trong file; chỉ một phía có cột thì từ chối', () => {
+    const kept = parseBackfillRecord({
+      cases: [row(CASE_QUOTE_COLUMNS, ID_A, { kgara_commission_amount: '5' })],
+      lines: [],
+    });
+    expect(kept.cases[0].old.kgara_commission_amount).toBe('5');
+    expect(kept.cases[0].defaulted).toEqual([]);
+    expect(() =>
+      parseBackfillRecord({
+        version: 2,
+        cases: [
+          {
+            ...withoutCommission(ID_A),
+            after: row(CASE_QUOTE_COLUMNS, ID_A),
+          },
+        ],
+        lines: [],
+      }),
+    ).toThrow('kgara_commission_amount');
+  });
+
+  it('file bản hiện hành thiếu cột thì từ chối', () => {
+    expect(() =>
+      parseBackfillRecord({
+        version: 3,
+        cases: [withoutCommission(ID_A)],
+        lines: [],
+      }),
+    ).toThrow('kgara_commission_amount');
   });
 
   it('đọc file cũ: không có tên DB và giá trị sau khi ghi', () => {
@@ -147,8 +203,30 @@ describe('buildRestoreSql', () => {
   });
 });
 
+describe('buildUnchangedColumnsSql', () => {
+  it('chỉ so các cột được điền mặc định, ép kiểu theo cột', () => {
+    const sql = buildUnchangedColumnsSql('cases_garage', [
+      'kgara_commission_amount',
+    ]);
+
+    expect(sql).toContain(
+      'ROW(t.kgara_commission_amount) IS NOT DISTINCT FROM ROW(r.kgara_commission_amount)',
+    );
+    expect(sql).toContain('jsonb_populate_record(NULL::cases_garage');
+  });
+});
+
 describe('classifyRestoreRow', () => {
   it.each([
+    [
+      {
+        exists: true,
+        matchesOld: false,
+        matchesAfter: null,
+        changedLater: true,
+      },
+      'CONFLICT',
+    ],
     [{ exists: false, matchesOld: false, matchesAfter: false }, 'MISSING'],
     [{ exists: true, matchesOld: true, matchesAfter: false }, 'RESTORED'],
     [{ exists: true, matchesOld: false, matchesAfter: true }, 'SAFE'],

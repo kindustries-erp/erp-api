@@ -63,6 +63,8 @@ export interface V1DiffSources {
   receipts: number;
   /** Chiết khấu TK 521 trên bút toán lãi gộp. */
   discount: number;
+  /** HH chung của phiếu hoàn thành (KGara `TienFeedback`), nằm trong chi phí V2. */
+  generalCommission: number;
   /** Doanh thu, chi phí của dòng lãi gộp; không có dòng thì null. */
   ledger: { revenue: unknown; cost: unknown } | null;
   /** `TongTienHang` trên payload KGara. */
@@ -79,13 +81,15 @@ function resultCause(
   v1: MoneySet,
   src: V1DiffSources,
 ): string {
+  const added = field === 'cost' ? src.generalCommission : 0;
   const booked = src.ledger ? toAmount(src.ledger[field]) : null;
   if (booked === null) {
-    const expected = field === 'revenue' ? src.headerRevenue : 0;
+    const expected = field === 'revenue' ? src.headerRevenue : added;
     return same(v2[field], expected) ? 'NO_LEDGER' : UNEXPLAINED;
   }
-  if (!same(v2[field], booked - src.discount)) return UNEXPLAINED;
-  return src.discount > 0 && same(v1[field], booked)
+  if (!same(v2[field], booked - src.discount + added)) return UNEXPLAINED;
+  // V1 cũng cộng HH chung vào chi phí, nên chỗ lệch do chiết khấu là V1 = số sổ + HH chung.
+  return src.discount > 0 && same(v1[field], booked + added)
     ? 'DISCOUNT_TK521'
     : 'V1_DIFFERS_FROM_LEDGER';
 }

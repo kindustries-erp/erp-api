@@ -9,6 +9,7 @@ import {
   CaseSettlementSums,
   summarizeSettlements,
 } from '../rules/case-settlement.rules';
+import { LEGACY_PAID_EXTRAS_BY_CASE_SQL } from './legacy-case-commission.sql';
 
 /** Một dòng cấn trừ kèm thông tin giao dịch ngân hàng hoặc sổ quỹ đã gắn. */
 export interface CaseSettlementDetail {
@@ -126,11 +127,16 @@ export class LegacyCaseReader {
     private readonly links: Repository<KgaraCaseLinkedInvoice>,
   ) {}
 
-  /** Cấn trừ thu chi của từng vụ việc; vụ việc không có dòng nào thì không có khóa. */
+  /**
+   * Cấn trừ thu chi và hoa hồng đã trả của từng vụ việc; vụ việc không có gì cả thì không có khóa.
+   */
   async settlementSums(
     ids: string[],
   ): Promise<Map<string, CaseSettlementSums>> {
     if (!ids.length) return new Map();
+    const paidExtras: Promise<
+      { caseId: string; commissionPaid: string; supplierExcess: string }[]
+    > = this.settlements.query(LEGACY_PAID_EXTRAS_BY_CASE_SQL, [ids]);
     const rows = await this.settlements.find({
       select: {
         id: true,
@@ -148,9 +154,17 @@ export class LegacyCaseReader {
       list.push(r);
       byCase.set(r.caseId as string, list);
     }
-    return new Map(
+    const sums = new Map(
       [...byCase].map(([id, list]) => [id, summarizeSettlements(list)]),
     );
+    for (const row of await paidExtras) {
+      sums.set(row.caseId, {
+        ...(sums.get(row.caseId) ?? summarizeSettlements([])),
+        commissionPaid: Number(row.commissionPaid) || 0,
+        supplierExcess: Number(row.supplierExcess) || 0,
+      });
+    }
+    return sums;
   }
 
   /** Các dòng cấn trừ của một vụ việc, mới nhất trước. Người gọi phải kiểm quyền xem vụ việc trước. */

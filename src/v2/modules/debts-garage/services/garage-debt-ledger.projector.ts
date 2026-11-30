@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import {
-  resolveLegacyCaseCost,
+  resolveLegacyCasePayable,
   type StoredCaseCost,
 } from '@/v2/modules/cases-garage/legacy-source/legacy-case-cost';
 import {
@@ -28,12 +28,17 @@ export class GarageDebtLedgerProjector {
       .getRepository(KgaraCase)
       .findOne({ where: { id: caseId } });
     const stored = kgaraCase ? await this.v2CaseOf(manager, caseId) : null;
-    const built = kgaraCase
-      ? buildCaseDebtOrigins(
-          kgaraCase,
-          await resolveLegacyCaseCost(manager, kgaraCase, stored),
-        )
-      : [];
+    const payable = kgaraCase
+      ? await resolveLegacyCasePayable(manager, kgaraCase, stored)
+      : null;
+    const built =
+      kgaraCase && payable
+        ? buildCaseDebtOrigins(
+            kgaraCase,
+            payable.amount,
+            payable.commissionLines,
+          )
+        : [];
     const wanted = built.map((w) => ({
       ...w,
       branchId: stored?.branch_id ?? null,
@@ -61,14 +66,14 @@ export class GarageDebtLedgerProjector {
     return { upserted: wanted.length, voided };
   }
 
-  /** Vụ việc v2 cùng id với `kgara_cases`: chi nhánh ERP, chi phí và field sửa đè đang lưu. */
+  /** Vụ việc v2 cùng id với `kgara_cases`: chi nhánh ERP, chi phí, HH chung và field sửa đè đang lưu. */
   private async v2CaseOf(
     manager: EntityManager,
     caseId: string,
   ): Promise<(StoredCaseCost & { branch_id: string | null }) | null> {
     const rows: Array<StoredCaseCost & { branch_id: string | null }> =
       await manager.query(
-        `SELECT branch_id, cost, overrides FROM cases_garage WHERE id = $1 LIMIT 1`,
+        `SELECT branch_id, cost, kgara_commission_amount, overrides FROM cases_garage WHERE id = $1 LIMIT 1`,
         [caseId],
       );
     return rows[0] ?? null;

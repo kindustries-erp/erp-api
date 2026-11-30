@@ -20,12 +20,39 @@ describe('LegacyCaseReader', () => {
 
   it('settlementSums: chỉ đọc cột cần cho tổng và cảnh báo, rỗng thì không truy vấn', async () => {
     const find = jest.fn().mockResolvedValue([]);
-    expect((await reader({ find }).settlementSums([])).size).toBe(0);
+    const query = jest.fn().mockResolvedValue([]);
+    expect((await reader({ find, query }).settlementSums([])).size).toBe(0);
     expect(find).not.toHaveBeenCalled();
-    await reader({ find }).settlementSums(['c1']);
+    expect(query).not.toHaveBeenCalled();
+    await reader({ find, query }).settlementSums(['c1']);
     expect(Object.keys(find.mock.calls[0][0].select)).toEqual(
       expect.arrayContaining(['sourceChannel', 'bankTransactionId', 'amount']),
     );
+  });
+
+  it('settlementSums: gộp hoa hồng đã trả, kể cả vụ việc không có dòng cấn trừ', async () => {
+    const find = jest
+      .fn()
+      .mockResolvedValue([
+        { caseId: 'c1', settlementType: 'PAYMENT', amount: '400' },
+      ]);
+    const query = jest.fn().mockResolvedValue([
+      { caseId: 'c1', commissionPaid: '100.00', supplierExcess: '25' },
+      { caseId: 'c2', commissionPaid: '30', supplierExcess: '0' },
+    ]);
+    const sums = await reader({ find, query }).settlementSums([
+      'c1',
+      'c2',
+      'c3',
+    ]);
+    expect(query.mock.calls[0][1]).toEqual([['c1', 'c2', 'c3']]);
+    expect(sums.get('c1')).toMatchObject({
+      payments: 400,
+      commissionPaid: 100,
+      supplierExcess: 25,
+    });
+    expect(sums.get('c2')).toMatchObject({ payments: 0, commissionPaid: 30 });
+    expect(sums.has('c3')).toBe(false);
   });
 
   it('linkedInvoices: lọc theo vụ việc bằng tham số, giữ null khi mất hóa đơn', async () => {

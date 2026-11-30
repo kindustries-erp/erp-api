@@ -3,6 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
+import {
+  DASHBOARD_COST_SQL,
+  DASHBOARD_PROFIT_SQL,
+} from '../helpers/kgara-case-money-sql.helper';
 import { quotationStatusSql } from '../helpers/kgara-case-filter.helper';
 import { buildCheckpointStageSelects } from '../helpers/garage-checkpoint-stages.sql';
 import {
@@ -75,11 +79,8 @@ export class GarageCheckpointService {
           'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
           'revenue',
         )
-        .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-        .addSelect(
-          'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-          'profit',
-        )
+        .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+        .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
         .addSelect('SUM(COALESCE(c.tien_co_thue, 0))', 'tienCoThue')
         .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
         .addSelect('SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))', 'receivable')
@@ -114,11 +115,8 @@ export class GarageCheckpointService {
         'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
         'revenue',
       )
-      .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-      .addSelect(
-        'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-        'profit',
-      )
+      .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+      .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
       .addSelect('SUM(COALESCE(c.tien_co_thue, 0))', 'tienCoThue')
       .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
       .addSelect('SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))', 'receivable')
@@ -165,11 +163,8 @@ export class GarageCheckpointService {
           'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
           'revenue',
         )
-        .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-        .addSelect(
-          'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-          'profit',
-        )
+        .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+        .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
         .addSelect('SUM(COALESCE(c.tien_co_thue, 0))', 'tienCoThue')
         .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
         .addSelect('SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))', 'receivable')
@@ -210,11 +205,8 @@ export class GarageCheckpointService {
         'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
         'revenue',
       )
-      .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-      .addSelect(
-        'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-        'profit',
-      )
+      .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+      .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
       .addSelect('SUM(COALESCE(c.tien_co_thue, 0))', 'tienCoThue')
       .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
       .addSelect('SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))', 'receivable')
@@ -256,11 +248,8 @@ export class GarageCheckpointService {
           'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
           'revenue',
         )
-        .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-        .addSelect(
-          'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-          'profit',
-        )
+        .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+        .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
         .addSelect('SUM(COALESCE(c.tien_co_thue, 0))', 'tienCoThue')
         .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
         .addSelect('SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))', 'receivable')
@@ -295,11 +284,8 @@ export class GarageCheckpointService {
         'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
         'revenue',
       )
-      .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'cost')
-      .addSelect(
-        'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-        'profit',
-      )
+      .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
+      .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
       .addSelect('SUM(COALESCE(c.tien_co_thue, 0))', 'tienCoThue')
       .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
       .addSelect('SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))', 'receivable')
@@ -623,11 +609,8 @@ export class GarageCheckpointService {
         'SUM(COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0))',
         'totalRevenue',
       )
-      .addSelect('SUM(COALESCE(gp.chi_phi, c.chi_phi, 0))', 'totalCost')
-      .addSelect(
-        'SUM(COALESCE(gp.loi_nhuan, c.loi_nhuan, COALESCE(gp.doanh_thu, c.doanh_thu, c.tien_co_thue, 0) - COALESCE(gp.chi_phi, c.chi_phi, 0), 0))',
-        'totalProfit',
-      )
+      .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'totalCost')
+      .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'totalProfit')
       .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'totalPaid')
       .addSelect(
         'SUM(COALESCE(c.tien_con_phai_thanh_toan, 0))',

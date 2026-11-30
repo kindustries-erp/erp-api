@@ -78,6 +78,13 @@ export const CASE_SHEET_DEFAULT_COLUMNS: Column[] = [
     'Phải thu KH (VNĐ)',
     (r) => r.item.customerReceivableAmount,
   ),
+  // BH + KH + cột này = Phải thu.
+  money(
+    'unassignedCommissionAmount',
+    'HH chung chưa phân bên (VNĐ)',
+    (r) => r.item.unassignedCommissionAmount,
+    28,
+  ),
   money(
     'totalAmountWithTax',
     'Phải thu (VNĐ)',
@@ -104,14 +111,37 @@ export const CASE_SHEET_DEFAULT_COLUMNS: Column[] = [
     (r) => r.costSplit.outsource,
     22,
   ),
-  money('costCommission', 'Hoa hồng (VNĐ)', (r) => r.costSplit.commission),
+  money(
+    'costBrokerCommission',
+    'HH môi giới (VNĐ)',
+    (r) => r.costSplit.brokerCommission,
+    22,
+  ),
+  money(
+    'costAssessorCommission',
+    'HH giám định viên (VNĐ)',
+    (r) => r.costSplit.assessorCommission,
+    22,
+  ),
+  money(
+    'costCommission',
+    'HH chưa tách theo sổ (VNĐ)',
+    (r) => r.costSplit.commission,
+    24,
+  ),
+  money(
+    'costGeneralCommission',
+    'HH chung, chưa vào phải trả (VNĐ)',
+    (r) => r.costSplit.generalCommission,
+    32,
+  ),
   money('costOther', 'Chi phí khác (VNĐ)', (r) => r.costSplit.other),
   money(
     'costUnreconciled',
     'Chênh lệch sổ (VNĐ)',
     (r) => r.costSplit.unreconciled,
   ),
-  money('payableAmount', 'Phải trả (VNĐ)', (r) => r.item.cost, 22),
+  money('payableAmount', 'Phải trả (VNĐ)', (r) => r.item.payableAmount, 22),
   money('paidOutAmount', 'Đã trả (VNĐ)', (r) => r.item.paidOutAmount),
   money(
     'remainingPayable',

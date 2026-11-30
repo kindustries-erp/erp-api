@@ -27,6 +27,10 @@ export interface CaseSettlementRow {
 export interface CaseSettlementSums {
   receipts: number;
   payments: number;
+  /** Hoa hồng theo đơn đã trả mà cấn trừ PAYMENT không chứa; cổng đọc dữ liệu điền. */
+  commissionPaid: number;
+  /** Tiền chi thường vượt phần NCC, không tính là đã chi; cổng đọc dữ liệu điền. */
+  supplierExcess: number;
   duplicateReceipt: boolean;
   paymentAmounts: number[];
 }
@@ -58,6 +62,8 @@ export function summarizeSettlements(
   return {
     receipts: sum(receipts.map((r) => toAmount(r.amount) ?? 0)),
     payments: sum(paymentAmounts),
+    commissionPaid: 0,
+    supplierExcess: 0,
     duplicateReceipt: hasDuplicateReceipt(receipts),
     paymentAmounts,
   };
@@ -74,7 +80,7 @@ export function resolveReadWarnings(
     found.push(CaseReadWarning.SUSPECT_DUPLICATE_RECEIPT);
   }
   if (
-    (overPaid ?? 0) > 0 &&
+    (overPaid ?? 0) + sums.supplierExcess > 0 &&
     (totalWithTax ?? 0) > 0 &&
     sums.paymentAmounts.some((a) => !differs(a, totalWithTax as number))
   ) {

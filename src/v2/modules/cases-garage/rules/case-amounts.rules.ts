@@ -10,6 +10,7 @@ import {
   resolveSyncedResult,
   toAmount,
 } from './case-money.rules';
+import { getCaseCommissions } from './case-commission.rules';
 import {
   CaseDataWarning,
   CaseWarningLine,
@@ -36,6 +37,8 @@ export interface CaseStoredAmounts {
   revenue: string | null;
   cost: string | null;
   profit: string | null;
+  /** HH chung đã cộng vào `cost`. */
+  kgaraCommissionAmount: string;
 }
 
 const money = (v: number | null): string | null =>
@@ -64,6 +67,10 @@ export function resolveStoredAmounts(input: CaseAmountsInput): {
       revenue: money(result.revenue),
       cost: money(result.cost),
       profit: money(result.profit),
+      kgaraCommissionAmount: getCaseCommissions(
+        input.status,
+        input.raw ?? null,
+      ).general.toFixed(2),
     },
     dataWarnings: resolveDataWarnings(input),
   };

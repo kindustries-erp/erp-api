@@ -80,6 +80,45 @@ describe('resolveDataWarnings', () => {
     ]);
   });
 
+  describe('hoa hồng', () => {
+    const raw = {
+      ...clean.raw,
+      TienThanhToanKH: 100,
+      TienThanhToanBH: 950,
+      TienFeedback: 50,
+    };
+
+    it('phần chênh đúng bằng HH chung không phải lệch phần chia', () => {
+      expect(warn({ raw })).toEqual([]);
+      expect(warn({ raw: { ...raw, TienFeedback: 40 } })).toEqual([
+        CaseDataWarning.SPLIT_MISMATCH,
+      ]);
+    });
+
+    it('TK 1543 khác HH giám định viên cộng môi giới thì cảnh báo', () => {
+      expect(warn({ raw: { ...clean.raw, TienHoaHongMoiGioi: 70 } })).toEqual([
+        CaseDataWarning.COMMISSION_LEDGER_MISMATCH,
+      ]);
+    });
+
+    it('HH chung bằng HH môi giới thì cảnh báo trùng', () => {
+      expect(
+        warn({
+          raw: { ...raw, TienHoaHongMoiGioi: 50 },
+          grossProfit: {
+            revenue: 1100,
+            cost: 750,
+            journalItems: [
+              { TaiKhoanNoCode: '521', ChiPhi: 100 },
+              { TaiKhoanNoCode: '1541', ChiPhi: 600 },
+              { TaiKhoanNoCode: '1543', ChiPhi: 50 },
+            ],
+          },
+        }),
+      ).toEqual([CaseDataWarning.COMMISSION_DUPLICATE]);
+    });
+  });
+
   describe('thiếu chi phí hàng', () => {
     const noGoodsCost = {
       revenue: 1000,

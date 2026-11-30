@@ -12,6 +12,10 @@ const item = {
   customerReceivableAmount: 100,
   insurerReceivableAmount: 900,
   cost: null,
+  payableAmount: null,
+  unassignedCommissionAmount: 0,
+  commissionPaidAmount: 50,
+  supplierExcessAmount: 30,
   paidOutAmount: 200,
   remainingPayable: null,
   overPaidAmount: null,
@@ -55,11 +59,15 @@ describe('CaseFinancialsQueryService', () => {
     expect(res.receivable.payers.map((p) => p.collected)).toEqual([700, 0]);
     expect(res.payable).toEqual({
       cost: null,
+      amount: null,
       paidOut: 200,
+      commissionPaid: 50,
+      supplierExcess: 30,
       remaining: null,
       overPaid: null,
     });
-    expect(res.cashBalance).toBe(500);
+    // Thực thu 700, thực chi 200 tính đã trả cộng 30 chi vượt phần NCC
+    expect(res.cashBalance).toBe(470);
     expect(res.dataWarnings).toEqual(['SPLIT_MISMATCH']);
   });
 
@@ -101,6 +109,7 @@ describe('CaseFinancialsQueryService', () => {
       status: 'COMPLETED',
       revenue: 970,
       cost: 150,
+      payableAmount: 150,
       profit: 820,
       margin: 84.5,
     });
@@ -117,6 +126,36 @@ describe('CaseFinancialsQueryService', () => {
       profit: 820,
       discount: 30,
       costBreakdown: { parts: 150, other: 0, unreconciled: 0 },
+      commissionSplit: null,
+    });
+  });
+
+  it('grossProfit: tách TK 1543 thành giám định viên và môi giới khi sổ khớp phiếu', async () => {
+    const { service, legacy, detail } = makeService(true);
+    detail.findById.mockResolvedValue({
+      ...item,
+      status: 'COMPLETED',
+      revenue: 970,
+      cost: 590,
+      payableAmount: 500,
+      profit: 380,
+      quoteDetail: {
+        insurerCommissionAmount: 200,
+        brokerCommissionAmount: 300,
+      },
+    });
+    Object.assign(legacy, {
+      journalItems: jest
+        .fn()
+        .mockResolvedValue([{ TaiKhoanNoCode: '1543', ChiPhi: 500 }]),
+    });
+    await expect(service.grossProfit('b1', 'c1')).resolves.toMatchObject({
+      costBreakdown: {
+        commission: 500,
+        generalCommission: 90,
+        unreconciled: 0,
+      },
+      commissionSplit: { assessor: 200, broker: 300 },
     });
   });
 

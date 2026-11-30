@@ -10,7 +10,17 @@ export interface CaseListItem extends Omit<CaseResponse, 'services'> {
   category: { id: string; code: string | null; name: string | null } | null;
   /** Biên lợi nhuận (%), null khi chưa có doanh thu. */
   margin: number | null;
-  /** Tổng đã chi (cấn trừ PAYMENT). */
+  /** HH chung KGara (`TienFeedback`) của phiếu hoàn thành; đã cộng vào chi phí. */
+  generalCommissionAmount: number;
+  /** HH chung chưa biết khách hay bảo hiểm chịu: KH + BH + khoản này = tổng phải thu. */
+  unassignedCommissionAmount: number;
+  /** Số phải trả: chi phí trừ HH chung (tạm không vào công nợ); null khi chưa ghi nhận chi phí. */
+  payableAmount: number | null;
+  /** HH môi giới, giám định viên đã trả mà cấn trừ PAYMENT không chứa; đã nằm trong `paidOutAmount`. */
+  commissionPaidAmount: number;
+  /** Chi vượt phần NCC: tiền chi thường quá phần NCC của phiếu đã tách hoa hồng; không tính đã chi. */
+  supplierExcessAmount: number;
+  /** Tổng đã chi: cấn trừ PAYMENT cộng `commissionPaidAmount` trừ `supplierExcessAmount`. */
   paidOutAmount: number;
   /** Còn phải trả và chi dư; null khi chưa ghi nhận chi phí (phiếu chưa hoàn thành). */
   remainingPayable: number | null;

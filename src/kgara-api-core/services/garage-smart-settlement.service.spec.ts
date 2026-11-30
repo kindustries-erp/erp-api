@@ -78,6 +78,54 @@ describe('GarageSmartSettlementService', () => {
       chiPhi: 1000000,
     } as any;
 
+    it('chi: hoa hồng đã trả được trừ khỏi số còn phải chi, trả đủ thì không gợi ý', async () => {
+      mockCaseRepo.findOne.mockResolvedValueOnce(sampleCase);
+      mockSettlementRepo.find.mockResolvedValueOnce([
+        { settlementType: 'PAYMENT', amount: 700000 },
+      ]);
+      mockManagerQuery.mockResolvedValueOnce([
+        { caseId: 'case-123', commissionPaid: '300000', supplierExcess: '0' },
+      ]);
+
+      const suggestions = await service.getSuggestionsForCase(
+        'case-123',
+        'PAYMENT',
+      );
+
+      expect(suggestions).toEqual([]);
+      expect(mockManagerQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('chi: phiếu chưa có chi phí thì lấy từ bảng lãi gộp, gợi ý giao dịch khớp số còn phải chi', async () => {
+      mockCaseRepo.findOne.mockResolvedValueOnce({
+        ...sampleCase,
+        chiPhi: null,
+      });
+      mockManagerQuery
+        .mockResolvedValueOnce([{ cost: '1000000' }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            id: 'txn-out',
+            transDate: '2026-08-16T10:00:00Z',
+            description: 'Chi sua xe 51G12345',
+            debitAmount: '1000000',
+            creditAmount: '0',
+            sourceType: 'BANK',
+            remainingAmount: '1000000',
+          },
+        ]);
+
+      const suggestions = await service.getSuggestionsForCase(
+        'case-123',
+        'PAYMENT',
+      );
+
+      expect(suggestions).toHaveLength(1);
+      expect(suggestions[0].score.amountMatch).toBe(true);
+      expect(mockManagerQuery.mock.calls[2][1][0]).toBe(1000000);
+    });
+
     it('should rank PERFECT when amount, license plate, and customer match for RECEIPT', async () => {
       mockCaseRepo.findOne.mockResolvedValueOnce(sampleCase);
       mockManagerQuery.mockResolvedValueOnce([

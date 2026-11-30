@@ -16,6 +16,8 @@ export interface RestoreRow {
   old: Row;
   /** Giá trị ngay sau backfill; `null` với file cũ (không kiểm được dòng đã bị sửa sau đó). */
   after: Row | null;
+  /** Cột file không có vì được thêm sau lần backfill đó; đã điền giá trị mặc định vào `old`, `after`. */
+  defaulted: string[];
 }
 
 export interface ParsedBackfillRecord {
@@ -34,6 +36,15 @@ export type RestoreState =
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** Khóa chỉ để người đọc nhận ra dòng, không ghi lại vào DB. */
 const LABEL_KEYS = new Set(['id', 'case_code', 'after']);
+
+/** Bản file hiện hành: đủ mọi cột. Bản cũ hơn được thiếu các cột trong `LATER_COLUMN_DEFAULTS`. */
+const RECORD_VERSION = 3;
+
+/** Cột thêm vào bảng sau khi đã có file giá trị cũ, với giá trị mặc định của migration. */
+const LATER_COLUMN_DEFAULTS: Record<Table, Row> = {
+  cases_garage: { kgara_commission_amount: '0.00' },
+  case_lines_garage: {},
+};
 
 const restoredColumns = (columns: Record<string, string>): string[] => [
   ...Object.values(columns),
@@ -85,7 +96,7 @@ export function buildBackfillRecord(
   lines: RowSet,
 ) {
   return {
-    version: 2 as const,
+    version: RECORD_VERSION,
     database: meta.database,
     createdAt: meta.createdAt.toISOString(),
     cases: changedRows(CASE_QUOTE_COLUMNS, cases),
@@ -114,6 +125,7 @@ function parseRows(
   input: unknown,
   columns: Record<string, string>,
   name: string,
+  defaults: Row,
 ): RestoreRow[] {
   if (!Array.isArray(input)) throw new Error(`File thiếu mảng ${name}.`);
   const keys = restoredColumns(columns);
@@ -122,23 +134,45 @@ function parseRows(
     if (!isObject(item) || !UUID.test(String(item.id))) {
       throw new Error(`${where}: id không phải UUID.`);
     }
+    const after: unknown = item.after;
+    // Chỉ điền khi cả giá trị cũ lẫn giá trị sau đều không có cột: dòng ghi trước khi có cột.
+    const defaulted = Object.keys(defaults).filter(
+      (k) => !(k in item) && !(isObject(after) && k in after),
+    );
+    const filled = Object.fromEntries(defaulted.map((k) => [k, defaults[k]]));
+    const fill = (value: unknown): unknown =>
+      isObject(value) ? { ...value, ...filled } : value;
     return {
       id: String(item.id),
-      old: parseValues(item, keys, where),
+      old: parseValues(fill(item), keys, where),
       after:
-        item.after === undefined
+        after === undefined
           ? null
-          : parseValues(item.after, keys, `${where}.after`),
+          : parseValues(fill(after), keys, `${where}.after`),
+      defaulted,
     };
   });
 }
 
 export function parseBackfillRecord(input: unknown): ParsedBackfillRecord {
   if (!isObject(input)) throw new Error('File giá trị cũ không hợp lệ.');
+  const older = input.version !== RECORD_VERSION;
+  const defaultsOf = (table: Table): Row =>
+    older ? LATER_COLUMN_DEFAULTS[table] : {};
   return {
     database: typeof input.database === 'string' ? input.database : null,
-    cases: parseRows(input.cases, CASE_QUOTE_COLUMNS, 'cases'),
-    lines: parseRows(input.lines, LINE_QUOTE_COLUMNS, 'lines'),
+    cases: parseRows(
+      input.cases,
+      CASE_QUOTE_COLUMNS,
+      'cases',
+      defaultsOf('cases_garage'),
+    ),
+    lines: parseRows(
+      input.lines,
+      LINE_QUOTE_COLUMNS,
+      'lines',
+      defaultsOf('case_lines_garage'),
+    ),
   };
 }
 
@@ -159,13 +193,25 @@ export function buildRestoreSql(
   };
 }
 
+/** So riêng các cột thêm sau với giá trị mặc định đã điền; `$2` là `old` của dòng. */
+export function buildUnchangedColumnsSql(
+  table: Table,
+  columns: string[],
+): string {
+  const row = (alias: string) => columns.map((k) => `${alias}.${k}`).join(', ');
+  return `SELECT ROW(${row('t')}) IS NOT DISTINCT FROM ROW(${row('r')}) AS same FROM ${table} t, jsonb_populate_record(NULL::${table}, $2::jsonb) r WHERE t.id = $1`;
+}
+
 export function classifyRestoreRow(input: {
   exists: boolean;
   matchesOld: boolean;
   matchesAfter: boolean | null;
+  /** Cột thêm sau lần backfill đã khác mặc định: dòng đã được ghi lại sau đó. */
+  changedLater?: boolean;
 }): RestoreState {
   if (!input.exists) return 'MISSING';
   if (input.matchesOld) return 'RESTORED';
+  if (input.changedLater) return 'CONFLICT';
   if (input.matchesAfter === null) return 'UNVERIFIED';
   return input.matchesAfter ? 'SAFE' : 'CONFLICT';
 }

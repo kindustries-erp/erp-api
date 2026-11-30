@@ -36,23 +36,44 @@ function setup(found: unknown, gp: unknown = null) {
 }
 
 describe('GarageDebtLedgerProjector', () => {
-  it('upsert khoản đang hiệu lực và void khoản còn lại (INSURER)', async () => {
+  it('upsert khoản đang hiệu lực và void khoản còn lại (INSURER, hoa hồng)', async () => {
     const { projector, origins, manager } = setup(kase, {
       chiPhi: '620',
       rawData: { journal_items: [{ TaiKhoanNoCode: '521', ChiPhi: 120 }] },
     });
     const out = await projector.projectCase(manager, 'c1');
-    expect(out).toEqual({ upserted: 2, voided: 1 });
+    expect(out).toEqual({ upserted: 2, voided: 3 });
     const calls = origins.upsertOrigin.mock.calls.map((c) => c[1]);
     expect(calls.find((c) => c.partyType === 'SUPPLIER').originalAmount).toBe(
       500,
     );
-    expect(origins.voidOrigin).toHaveBeenCalledTimes(1);
+    expect(origins.voidOrigin.mock.calls.map((c) => c[1].partyType)).toEqual([
+      'INSURER',
+      'COMMISSION_BROKER',
+      'COMMISSION_ASSESSOR',
+    ]);
     expect(origins.voidOrigin.mock.calls[0][1]).toMatchObject({
       sourceType: 'CASE',
       sourceId: 'c1',
-      partyType: 'INSURER',
     });
+  });
+
+  it('TK 1543 khớp thì thêm dòng nợ môi giới và giảm dòng NCC', async () => {
+    const { projector, origins, manager } = setup(
+      { ...kase, rawData: { TienHoaHongMoiGioi: 100 } },
+      {
+        chiPhi: '620',
+        rawData: { journal_items: [{ TaiKhoanNoCode: '1543', ChiPhi: 100 }] },
+      },
+    );
+    await projector.projectCase(manager, 'c1');
+    const amounts = Object.fromEntries(
+      origins.upsertOrigin.mock.calls.map((c) => [
+        c[1].partyType,
+        c[1].originalAmount,
+      ]),
+    );
+    expect(amounts).toMatchObject({ SUPPLIER: 520, COMMISSION_BROKER: 100 });
   });
 
   it('nợ gốc mang chi nhánh ERP của vụ việc v2 cùng id', async () => {
@@ -82,10 +103,10 @@ describe('GarageDebtLedgerProjector', () => {
     );
   });
 
-  it('vụ việc bị xóa hoặc không còn: void cả ba khoản', async () => {
+  it('vụ việc bị xóa hoặc không còn: void mọi khoản', async () => {
     const { projector, origins, manager } = setup(null);
     const out = await projector.projectCase(manager, 'c1');
-    expect(out).toEqual({ upserted: 0, voided: 3 });
+    expect(out).toEqual({ upserted: 0, voided: 5 });
     expect(origins.upsertOrigin).not.toHaveBeenCalled();
   });
 

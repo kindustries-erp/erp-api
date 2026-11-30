@@ -4,6 +4,12 @@
  */
 import { CaseStatus } from '../entities/case-garage.enums';
 import {
+  getCaseCommissions,
+  hasDuplicateCommission,
+  ledgerCommissionDiffers,
+  unassignedGeneralCommission,
+} from './case-commission.rules';
+import {
   CaseGrossProfitSource,
   differs,
   hasKgaraDetail,
@@ -26,6 +32,10 @@ export enum CaseDataWarning {
   COST_MISMATCH = 'COST_MISMATCH',
   /** Có hàng nhưng chưa có chi phí hàng. */
   COST_MISSING = 'COST_MISSING',
+  /** HH chung bằng đúng HH giám định viên hoặc môi giới. */
+  COMMISSION_DUPLICATE = 'COMMISSION_DUPLICATE',
+  /** TK 1543 khác tổng HH giám định viên và môi giới. */
+  COMMISSION_LEDGER_MISMATCH = 'COMMISSION_LEDGER_MISMATCH',
 }
 
 export interface CaseWarningLine {
@@ -54,10 +64,18 @@ function headerWarnings(raw: RawPayload): CaseDataWarning[] {
   return found;
 }
 
-function splitWarnings(raw: RawPayload): CaseDataWarning[] {
+/** Phần chênh đúng bằng HH chung là "chưa phân bên", không phải lệch phần chia. */
+function splitWarnings({ status, raw }: CaseWarningInput): CaseDataWarning[] {
   const r = resolveReceivable(raw);
   if (r.totalWithTax === null) return [];
-  const split = (r.customerReceivable ?? 0) + (r.insurerReceivable ?? 0);
+  const unassigned = unassignedGeneralCommission({
+    customerDue: r.customerReceivable,
+    insurerDue: r.insurerReceivable,
+    totalWithTax: r.totalWithTax,
+    general: getCaseCommissions(status, raw ?? null).general,
+  });
+  const split =
+    (r.customerReceivable ?? 0) + (r.insurerReceivable ?? 0) + unassigned;
   return differs(split, r.totalWithTax) ? [CaseDataWarning.SPLIT_MISMATCH] : [];
 }
 
@@ -91,6 +109,15 @@ function resultWarnings(input: CaseWarningInput): CaseDataWarning[] {
     found.push(CaseDataWarning.COST_MISMATCH);
   }
 
+  const commissions = getCaseCommissions(input.status, raw ?? null);
+  if (hasDuplicateCommission(commissions)) {
+    found.push(CaseDataWarning.COMMISSION_DUPLICATE);
+  }
+  // Không có bút toán thì không có gì để đối chiếu.
+  if (journal && ledgerCommissionDiffers(commissions, journal.commission)) {
+    found.push(CaseDataWarning.COMMISSION_LEDGER_MISMATCH);
+  }
+
   // Phiếu chỉ có công thì không cần chi phí; có hàng thì phải có chi phí hàng.
   if (
     hasGoods(lines) &&
@@ -107,7 +134,7 @@ export function resolveDataWarnings(
 ): CaseDataWarning[] {
   return [
     ...headerWarnings(input.raw),
-    ...splitWarnings(input.raw),
+    ...splitWarnings(input),
     ...resultWarnings(input),
   ];
 }

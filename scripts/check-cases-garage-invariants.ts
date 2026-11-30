@@ -19,6 +19,11 @@
 import 'reflect-metadata';
 import { DataSource, type DataSourceOptions } from 'typeorm';
 import { resolveStoredNetPayable } from '../src/kgara-api-core/utils/kgara-parser.util';
+import {
+  adjustRecordedCost,
+  adjustRecordedProfit,
+  getKgaraCommissions,
+} from '../src/kgara-api-core/utils/kgara-commission.util';
 import { resolveScriptEnv } from '../src/common/scripts/load-script-env';
 import type { CaseListItem } from '../src/v2/modules/cases-garage/dto/case-list.types';
 import {
@@ -41,12 +46,17 @@ import {
   planStoredCase,
   type BackfillRow,
 } from '../src/v2/modules/cases-garage/legacy-source/legacy-case-backfill.source';
-import { summarizeJournal } from '../src/v2/modules/cases-garage/rules/case-money.rules';
+import { getCaseCommissions } from '../src/v2/modules/cases-garage/rules/case-commission.rules';
+import {
+  summarizeJournal,
+  toAmount,
+} from '../src/v2/modules/cases-garage/rules/case-money.rules';
+import type { CaseStatus } from '../src/v2/modules/cases-garage/entities/case-garage.enums';
 
 const SAMPLE_SIZE = 5;
 
 const V1_SCREEN_SQL = `
-SELECT k.id, k.raw_data, k.tien_co_thue, k.tien_da_thanh_toan,
+SELECT k.id, k.raw_data, k.tinh_trang_dich_vu, k.tien_co_thue, k.tien_da_thanh_toan,
   k.doanh_thu, k.chi_phi, k.loi_nhuan,
   gp.doanh_thu AS gp_revenue, gp.chi_phi AS gp_cost, gp.loi_nhuan AS gp_profit,
   r.amount AS receipts
@@ -70,13 +80,22 @@ function v1ScreenMoney(k: BackfillRow, src: BackfillRow) {
     k.receipts !== null
       ? Number(k.receipts)
       : Number(k.tien_da_thanh_toan) || 0;
+  const commissions = getKgaraCommissions({
+    tinhTrangDichVu: k.tinh_trang_dich_vu,
+    rawData: k.raw_data,
+  });
+  const recorded = (own: unknown, ledger: unknown): number | null =>
+    toAmount(own ?? (src.gp_found ? ledger : null));
   return {
     total,
     paid,
     outstanding: Math.max(0, total - paid),
     revenue: k.doanh_thu ?? (src.gp_found ? k.gp_revenue : null),
-    cost: k.chi_phi ?? (src.gp_found ? k.gp_cost : null),
-    profit: k.loi_nhuan ?? (src.gp_found ? k.gp_profit : null),
+    cost: adjustRecordedCost(recorded(k.chi_phi, k.gp_cost), commissions),
+    profit: adjustRecordedProfit(
+      recorded(k.loi_nhuan, k.gp_profit),
+      commissions,
+    ),
   };
 }
 
@@ -84,7 +103,7 @@ function v1ScreenMoney(k: BackfillRow, src: BackfillRow) {
 const SUMMARY_FIELDS: Record<string, (row: CaseListItem) => unknown> = {
   revenue: (r) => r.revenue,
   cost: (r) => r.cost,
-  costProgress: (r) => r.cost,
+  costProgress: (r) => r.payableAmount,
   profit: (r) => r.profit,
   totalAmountWithTax: (r) => r.totalAmountWithTax,
   paidAmount: (r) => r.paidAmount,
@@ -333,6 +352,10 @@ async function main(): Promise<number> {
           status: row.status,
           receipts: Number(src.v1_receipts),
           discount: summarizeJournal(src.gp_journal)?.discount ?? 0,
+          generalCommission: getCaseCommissions(
+            row.status as CaseStatus,
+            src.v1_raw,
+          ).general,
           ledger: src.gp_found
             ? { revenue: src.gp_revenue, cost: src.gp_cost }
             : null,

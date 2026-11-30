@@ -148,8 +148,22 @@ describe('thu và chi', () => {
     },
   );
 
+  it('HH chung đứng ngoài số phải trả', () => {
+    expect(resolvePayable(590, 600, 90)).toEqual({
+      payableAmount: 500,
+      paidOut: 600,
+      remainingPayable: 0,
+      overPaid: 100,
+    });
+    expect(resolvePayable(null, 100, 90)).toMatchObject({
+      payableAmount: null,
+      remainingPayable: null,
+    });
+  });
+
   it('chi thiếu, chi dư, chưa ghi nhận chi phí', () => {
     expect(resolvePayable(500, 200)).toEqual({
+      payableAmount: 500,
       paidOut: 200,
       remainingPayable: 300,
       overPaid: 0,
@@ -159,6 +173,7 @@ describe('thu và chi', () => {
       overPaid: 200,
     });
     expect(resolvePayable(null, 700)).toEqual({
+      payableAmount: null,
       paidOut: 700,
       remainingPayable: null,
       overPaid: null,
@@ -194,7 +209,12 @@ describe('resolveCostBreakdown', () => {
   ];
 
   it('tách theo tài khoản, chiết khấu không phải chi phí', () => {
+    expect(resolveCostBreakdown(265, items, 90)).toMatchObject({
+      generalCommission: 90,
+      unreconciled: 0,
+    });
     expect(resolveCostBreakdown(175, items)).toEqual({
+      generalCommission: 0,
       parts: 100,
       outsource: 50,
       commission: 20,

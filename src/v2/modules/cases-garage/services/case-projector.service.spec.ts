@@ -349,6 +349,23 @@ describe('CaseProjectorService', () => {
       });
     });
 
+    it('HH chung: cộng vào chi phí và lưu riêng ở cột hoa hồng', async () => {
+      const { svc, manager } = make({
+        v1: v1Case({
+          ...money,
+          rawData: { ...money.rawData, TienFeedback: 90 },
+        }),
+        grossProfit,
+      });
+      await svc.project('c1');
+      expect(manager.insert.mock.calls[0][1]).toMatchObject({
+        cost: '690.00',
+        profit: '310.00',
+        kgaraCommissionAmount: '90.00',
+        sourceSnapshot: { kgaraCommissionAmount: '90.00' },
+      });
+    });
+
     it('status sửa đè ở v2 quyết định có ghi nhận hay không; cảnh báo không vào snapshot', async () => {
       const { svc, manager } = make({
         v1: v1Case(money),

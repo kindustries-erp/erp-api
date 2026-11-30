@@ -25,6 +25,7 @@ export const CASE_QUOTE_COLUMNS: Record<string, string> = {
   revenue: 'revenue',
   cost: 'cost',
   profit: 'profit',
+  kgaraCommissionAmount: 'kgara_commission_amount',
   dataWarnings: 'data_warnings',
 };
 

@@ -21,11 +21,44 @@ describe('splitCost', () => {
     expect(out).toEqual({
       parts: 600,
       outsource: 200,
+      brokerCommission: 0,
+      assessorCommission: 0,
       commission: 50,
       other: 30,
+      generalCommission: 0,
       unreconciled: 20,
     });
     expect(sum(out)).toBe(900);
+  });
+
+  it('TK 1543 khớp số trên phiếu thì tách môi giới, giám định viên', () => {
+    const out = splitCost(900, journal, 0, { assessor: 20, broker: 30 });
+    expect(out).toMatchObject({
+      brokerCommission: 30,
+      assessorCommission: 20,
+      commission: 0,
+    });
+    expect(sum(out)).toBe(900);
+  });
+
+  it('sổ lệch số trên phiếu thì giữ ở cột chưa tách', () => {
+    const out = splitCost(900, journal, 0, { assessor: 20, broker: 90 });
+    expect(out).toMatchObject({
+      brokerCommission: 0,
+      assessorCommission: 0,
+      commission: 50,
+    });
+    expect(sum(out)).toBe(900);
+  });
+
+  it('HH chung là một phần riêng, không rơi vào chênh lệch sổ', () => {
+    const out = splitCost(990, journal, 90);
+    expect(out).toMatchObject({ generalCommission: 90, unreconciled: 20 });
+    expect(sum(out)).toBe(990);
+    expect(splitCost(590, null, 90)).toMatchObject({
+      generalCommission: 90,
+      unreconciled: 500,
+    });
   });
 
   it('có chi phí nhưng không có bút toán thì nằm ở chênh lệch sổ', () => {
@@ -36,7 +69,7 @@ describe('splitCost', () => {
 
   it('chưa ghi nhận chi phí thì trống', () => {
     expect(Object.values(splitCost(null, journal))).toEqual(
-      Array(5).fill(null),
+      Array(8).fill(null),
     );
   });
 });

@@ -2,8 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { GarageCaseLedgerHandler } from '@/kgara-api-core/hub/handlers/garage-case-ledger.handler';
+import { CASE_PAYABLE_COMMISSIONS } from '../rules/case-commission.rules';
 
 export interface LegacyCaseExportExtra {
+  /** Payload KGara chỉ gồm khóa hoa hồng; `rules/` đọc để tách chi phí. */
+  commissionSource: Record<string, unknown> | null;
   /** Bút toán lãi gộp; null khi không có. */
   journalItems: unknown;
   /** Ghi chú trên phiếu KGara. */
@@ -20,10 +23,15 @@ export interface LegacyCaseExportExtra {
 
 const CHUNK = 2000;
 
+const COMMISSION_KEYS_SQL = CASE_PAYABLE_COMMISSIONS.map(
+  (c) => `'${c.rawKey}', k.raw_data -> '${c.rawKey}'`,
+).join(', ');
+
 /** Cùng cách chọn dòng lãi gộp với projector và drawer. */
 const CASE_SQL = `
 SELECT k.id, k.raw_data->>'GhiChu' AS "sourceNote", k.data_as_of AS "dataAsOf",
-  g.items AS "journalItems"
+  g.items AS "journalItems",
+  jsonb_build_object(${COMMISSION_KEYS_SQL}) AS "commissionSource"
 FROM kgara_cases k
 LEFT JOIN LATERAL (
   SELECT p.raw_data->'journal_items' AS items
@@ -47,6 +55,7 @@ interface CaseRow {
   sourceNote: string | null;
   dataAsOf: Date | null;
   journalItems: unknown;
+  commissionSource: Record<string, unknown> | null;
 }
 
 /** Số liệu chỉ file xuất cần, đọc theo lô. Người gọi phải lọc quyền xem trước khi đưa id vào. */
@@ -73,6 +82,7 @@ export class LegacyCaseExportReader {
       for (const id of chunk) {
         const row = caseById.get(id);
         result.set(id, {
+          commissionSource: row?.commissionSource ?? null,
           journalItems: row?.journalItems ?? null,
           sourceNote: row?.sourceNote ?? null,
           dataAsOf: row?.dataAsOf ?? null,

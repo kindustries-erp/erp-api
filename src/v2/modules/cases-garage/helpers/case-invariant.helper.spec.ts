@@ -30,6 +30,7 @@ const sources: V1DiffSources = {
   status: 'COMPLETED',
   receipts: 250,
   discount: 100,
+  generalCommission: 0,
   ledger: { revenue: 900, cost: 400 },
   headerRevenue: 800,
 };
@@ -103,6 +104,21 @@ describe('classifyV1Differences', () => {
     expect(
       classifyV1Differences(money(), money({ profit: 900 }), sources),
     ).toEqual([{ field: 'profit', cause: 'V1_PROFIT_NOT_REVENUE_MINUS_COST' }]);
+  });
+
+  it('HH chung có ở cả V1 và V2: chỉ còn lệch do chiết khấu', () => {
+    const src = { ...sources, generalCommission: 50 };
+    const v2 = money({ cost: 350, profit: 450 });
+    const v1 = money({ revenue: 900, cost: 450, profit: 450 });
+
+    expect(classifyV1Differences(v2, v1, src)).toEqual([
+      { field: 'revenue', cause: 'DISCOUNT_TK521' },
+      { field: 'cost', cause: 'DISCOUNT_TK521' },
+    ]);
+    // Chi phí V2 thiếu phần HH chung thì không giải thích được.
+    expect(classifyV1Differences(money({ cost: 300 }), v1, src)).toContainEqual(
+      { field: 'cost', cause: UNEXPLAINED },
+    );
   });
 
   it('không có lãi gộp thì doanh thu theo đầu phiếu, chi phí 0', () => {

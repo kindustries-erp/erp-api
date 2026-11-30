@@ -20,20 +20,12 @@ Module **Garage Cashflow** quản lý luồng tiền thu/chi đặc thù của x
 - `case_id` (uuid, FK -> `kgara_cases`, nullable) - Tham chiếu Phiếu dịch vụ liên quan
 - `license_plate` (varchar 50, nullable) - Biển số xe gắn với phiếu (auto sync từ `kgara_cases.bien_so_xe` hoặc nhập tay)
 - `payment_method` (varchar 50, nullable) - Phương thức thanh toán thuần túy (Tiền mặt, Chuyển khoản, Chuyển khoản khác, Thẻ tín dụng, Khác)
-- `payment_content` (varchar 100, nullable) - Nội dung thanh toán / mục đích thu chi. Chuẩn hóa 13 options có số thứ tự từ 1 đến 13:
-  1. `1. KH thanh toán`
-  2. `2. Tất toán`
-  3. `3. BH thanh toán`
-  4. `4. HHBH`
-  5. `5. HH Bán hàng`
-  6. `6. HH Xưởng` (Hoa hồng cho DV xưởng, tính từ 10% Lợi nhuận ròng P&L)
-  7. `7. Ứng trước`
-  8. `8. Cấn trừ`
-  9. `9. Phụ tùng / vật tư`
-  10. `10. Vật tư tiêu hao` (ghi nhận tự động vào garage-opex nhóm Giá vốn)
-  11. `11. Chi phí vận hành`
-  12. `12. Hoàn ứng`
-  13. `13. Khác`
+- `payment_content` (varchar 100, nullable) - Nội dung thanh toán / mục đích thu chi. Danh mục chuẩn ở `kgara-api-core/helpers/garage-cashflow-catalog.ts` (số thứ tự là dữ liệu đang lưu, không đánh lại).
+  - **Phiếu thu**: `1. KH thanh toán`, `2. Tất toán`, `3. BH thanh toán`, `8. Cấn trừ`, `12. Hoàn ứng`, `13. Khác`.
+  - **Phiếu chi**: `4. HHBH`, `5. HH Bán hàng`, `6. HH Xưởng` (hoa hồng DV xưởng, 10% lợi nhuận ròng P&L), `6.1. HH môi giới`, `6.2. HH giám định viên`, `6.3. HH chung` (hoa hồng theo đơn từ KGara), `7. Ứng trước`, `8. Cấn trừ`, `9. Phụ tùng / vật tư`, `10. Vật tư tiêu hao`, `11. Chi phí vận hành`, `12. Chi ngoài phiếu dịch vụ`, `13. Khác`.
+    - "Chi vượt phần NCC" (D15): ở phiếu dịch vụ đã tách dòng hoa hồng trên `debts_garage`, tiền chi thường quá phần NCC không tính là đã chi, còn phải trả. V1: `supplierExcessSql` (`utils/kgara-commission.sql.ts`), mọi màn đọc qua `helpers/kgara-case-paid.helper.ts` / `buildCasePayableExprs`; API trả `chiVuotNcc` (danh sách phiếu, công nợ theo khách) và `breakdown.payments.supplierExcess` (tóm tắt tài chính). V2: `LEGACY_SUPPLIER_EXCESS_SQL`; `supplierExcessAmount`, `payable.supplierExcess`. Số tiền thực chi (sổ quỹ, lãi tiền mặt) vẫn gồm khoản này. Sửa một bản phải sửa bản kia, bộ ca `kgara-supplier-excess.cases.ts`.
+  - `6.1`, `6.2`, `6.3`, `12` bắt buộc gắn phiếu dịch vụ (`CASE_LINKED_PAYMENT_CONTENTS`). `6.x` còn bị chặn nếu phiếu không có khoản đó trên KGara.
+  - `10` và `12` (cùng `4. HHBH`) không sinh settlement, được ghi vào garage-opex (`OPEX_ROUTED_PAYMENT_CONTENTS`) khi Đã duyệt hoặc Đã chi; `10`, `12` thuộc Giá vốn. `12. Chi ngoài phiếu dịch vụ` (2026-11-30) dùng cho khoản chi cho một phiếu nhưng không nằm trong chi phí phiếu: không đổi chi phí, lãi, đã chi, còn phải trả của phiếu.
   *(Đã chạy migration `20261018150000-RenameHhThuongToHhXuong` đổi nhãn 6. HH Thưởng thành 6. HH Xưởng trong DB).*
 - `is_auto_commission` (boolean, default false) - Đánh dấu phiếu hoa hồng sinh tự động từ P&L report.
 - `pnl_period_year` (smallint, nullable) - Năm kỳ P&L nguồn.
@@ -45,7 +37,7 @@ Module **Garage Cashflow** quản lý luồng tiền thu/chi đặc thù của x
     - `PENDING`: "Chờ duyệt" (mặc định khi tạo mới phiếu chi hoặc khi P&L bơm tự động)
     - `APPROVED`: "Đã duyệt"
     - `PAID`: "Đã chi" (chỉ khi Đã chi mới tạo settlement trừ công nợ nếu không thuộc nhóm OPEX hoặc nhóm Hoa hồng).
-    - **Quy tắc Settlements Guard**: Mọi nội dung thanh toán thuộc nhóm Hoa hồng (`4. HHBH`, `5. HH Bán hàng`, `6. HH Xưởng`), dù có gắn `case_id` để theo dõi, khi sang `PAID` **TUYỆT ĐỐI KHÔNG cấn trừ vào phiếu dịch vụ / không sinh settlement**.
+    - **Quy tắc Settlements Guard**: Mọi nội dung thanh toán thuộc nhóm Hoa hồng (`4. HHBH`, `5. HH Bán hàng`, `6. HH Xưởng`, `6.1`, `6.2`, `6.3`), dù có gắn `case_id` để theo dõi, khi sang `PAID` **TUYỆT ĐỐI KHÔNG cấn trừ vào phiếu dịch vụ / không sinh settlement**.
     - **Quy tắc Delta Lock**: Phiếu hoa hồng đã `PAID` không bao giờ bị sửa `amount`. Khi P&L thay đổi tạo chênh lệch, hệ thống tự động tách phiếu mới ở trạng thái `PENDING` cho phần `delta`.
   - **Phiếu thu (RECEIPT)**:
     - `EXPECTED`: "Dự thu" (tiền chưa vào quỹ/tài khoản, **KHÔNG** tạo bản ghi cấn trừ `kgara_case_settlements` và không trừ công nợ của Case). Hỗ trợ tự sinh tự động từ `GarageCaseForecastService` khi phiếu dịch vụ hoàn thành (`newStatus === 3`).
