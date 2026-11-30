@@ -4,7 +4,8 @@
  * Tính lại cho xe KGARA_SYNC theo quy tắc v2 (`rules/`): field báo giá, bộ số tiền, `data_warnings`
  * của `cases_garage` và field báo giá của `case_lines_garage`; gộp khóa tương ứng vào `source_snapshot`.
  * Giữ override; không đổi `updated_at`. Idempotent. Mặc định DRY-RUN trong phiên chỉ đọc.
- * Khi `--apply`, giá trị cũ được ghi ra `backups/` trước khi COMMIT.
+ * Khi `--apply`, giá trị cũ và giá trị mới của mọi dòng đổi (cả dòng chỉ đổi `source_snapshot`)
+ * được ghi ra `backups/` trước khi COMMIT. Khôi phục: `scripts/restore-cases-garage-backfill.ts`.
  *
  * Env: BẮT BUỘC chỉ định tường minh: <.env.xxx> | --env=<file> | --target=<tenant>-<stage> | ENV_FILE
  *
@@ -31,6 +32,7 @@ import {
   planLineQuoteBackfill,
   type QuoteBackfillPlan,
 } from '../src/v2/modules/cases-garage/helpers/case-quote-backfill.plan';
+import { buildBackfillRecord } from '../src/v2/modules/cases-garage/helpers/case-backfill-restore.plan';
 import {
   BACKFILL_CASES_SQL,
   BACKFILL_LINES_SQL,
@@ -106,7 +108,7 @@ async function main() {
         ? 'BEGIN ISOLATION LEVEL SERIALIZABLE'
         : 'BEGIN TRANSACTION READ ONLY',
     );
-    await run(client, guard.allowed);
+    await run(client, guard.allowed, db);
     await client.query(guard.allowed ? 'COMMIT' : 'ROLLBACK');
     console.log(
       guard.allowed
@@ -121,7 +123,20 @@ async function main() {
   }
 }
 
-async function run(client: Client, write: boolean): Promise<void> {
+const readBack = async (
+  client: Client,
+  table: string,
+  columns: Record<string, string>,
+  ids: string[],
+): Promise<Row[]> =>
+  (
+    await client.query(
+      `SELECT id, ${Object.values(columns).join(', ')}, source_snapshot FROM ${table} WHERE id = ANY($1::uuid[])`,
+      [ids],
+    )
+  ).rows;
+
+async function run(client: Client, write: boolean, db: string): Promise<void> {
   const cases: Row[] = (await client.query(BACKFILL_CASES_SQL)).rows;
   const lines: Row[] = (await client.query(BACKFILL_LINES_SQL)).rows;
   const linesByCase = new Map<string, Row[]>();
@@ -138,8 +153,8 @@ async function run(client: Client, write: boolean): Promise<void> {
     ReturnType<typeof indexKgaraRawLines>
   >();
   const updates: { sql: string; params: unknown[] }[] = [];
-  const oldCases: Row[] = [];
-  const oldLines: Row[] = [];
+  let changedCases = 0;
+  let changedLines = 0;
 
   for (const row of cases) {
     rawLinesByCase.set(row.id, indexKgaraRawLines(row.v1_raw));
@@ -164,16 +179,7 @@ async function run(client: Client, write: boolean): Promise<void> {
         warnings.set(code, (warnings.get(code) ?? 0) + 1);
       }
     }
-    if (changed.length) {
-      oldCases.push({
-        id: row.id,
-        case_code: row.case_code,
-        source_snapshot: row.source_snapshot,
-        ...Object.fromEntries(
-          Object.values(CASE_QUOTE_COLUMNS).map((c) => [c, row[c]]),
-        ),
-      });
-    }
+    if (changed.length) changedCases += 1;
     updates.push(
       buildQuoteBackfillUpdate(
         'cases_garage',
@@ -184,21 +190,14 @@ async function run(client: Client, write: boolean): Promise<void> {
     );
   }
 
-  for (const row of lines.filter((l) => l.external_id)) {
+  const syncLines = lines.filter((l) => l.external_id);
+  for (const row of syncLines) {
     const plan = planLineQuoteBackfill(
       rawLinesByCase.get(row.case_id) ?? indexKgaraRawLines(null),
       row.external_id,
       row.overrides ?? {},
     );
-    if (changedProps(LINE_QUOTE_COLUMNS, row, plan).length) {
-      oldLines.push({
-        id: row.id,
-        source_snapshot: row.source_snapshot,
-        ...Object.fromEntries(
-          Object.values(LINE_QUOTE_COLUMNS).map((c) => [c, row[c]]),
-        ),
-      });
-    }
+    if (changedProps(LINE_QUOTE_COLUMNS, row, plan).length) changedLines += 1;
     updates.push(
       buildQuoteBackfillUpdate(
         'case_lines_garage',
@@ -212,24 +211,44 @@ async function run(client: Client, write: boolean): Promise<void> {
   report(
     new Map([...stats].filter(([, s]) => s.changed > 0)),
     warnings,
-    oldCases.length,
+    changedCases,
     cases.length,
   );
-  console.log(`Dòng hạng mục có cột đổi: ${oldLines.length}.`);
+  console.log(`Dòng hạng mục có cột đổi: ${changedLines}.`);
 
   if (!write) return;
   for (const q of updates) await client.query(q.sql, q.params);
+  const backfillRecord = buildBackfillRecord(
+    { database: db, createdAt: new Date() },
+    {
+      before: cases,
+      after: await readBack(
+        client,
+        'cases_garage',
+        CASE_QUOTE_COLUMNS,
+        cases.map((r) => r.id),
+      ),
+    },
+    {
+      before: syncLines,
+      after: await readBack(
+        client,
+        'case_lines_garage',
+        LINE_QUOTE_COLUMNS,
+        syncLines.map((r) => r.id),
+      ),
+    },
+  );
   const dir = path.resolve(process.cwd(), 'backups');
   fs.mkdirSync(dir, { recursive: true });
-  const record = path.join(
+  const file = path.join(
     dir,
-    `cases-garage-backfill-old-values-${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
+    `cases-garage-backfill-old-values-${backfillRecord.createdAt.replace(/[:.]/g, '-')}.json`,
   );
-  fs.writeFileSync(
-    record,
-    JSON.stringify({ cases: oldCases, lines: oldLines }, null, 2),
+  fs.writeFileSync(file, JSON.stringify(backfillRecord, null, 2));
+  console.log(
+    `Giá trị cũ (${backfillRecord.cases.length} phiếu, ${backfillRecord.lines.length} dòng, gồm cả dòng chỉ đổi snapshot): ${file}`,
   );
-  console.log(`Giá trị cũ: ${record}`);
 }
 
 main().catch((err) => {

@@ -37,5 +37,6 @@ yarn-error.log*
 !/scripts/backfill-cases-garage-quote-fields.ts
 !/scripts/check-cases-garage-invariants.ts
 !/scripts/create-legacy-kgara-opening-receipts.ts
+!/scripts/restore-cases-garage-backfill.ts
 backups/
 scratch/
