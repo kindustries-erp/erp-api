@@ -9,6 +9,7 @@ import {
   overriddenFields,
   sourceValues,
 } from './case-override.helper';
+import { caseStatusName } from './case-status-label.helper';
 
 const num = (v: string | number | null | undefined): number | null =>
   v == null || v === '' ? null : Number(v);
@@ -77,7 +78,7 @@ export function toCaseResponse(c: CaseGarage): CaseResponse {
     payerName: c.payerName ?? null,
     status: c.status,
     kgaraStatusCode: c.kgaraStatusCode ?? null,
-    statusName: c.statusName ?? null,
+    statusName: caseStatusName(c.statusName, c.status),
     issuedAt: iso(c.issuedAt),
     receivedAt: iso(c.receivedAt),
     startedAt: iso(c.startedAt),

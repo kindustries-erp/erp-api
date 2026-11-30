@@ -35,6 +35,7 @@ yarn-error.log*
 !/scripts/seed-admin-full.ts
 !/scripts/analyze-cases-garage-money.ts
 !/scripts/backfill-cases-garage-quote-fields.ts
+!/scripts/check-cases-garage-invariants.ts
 !/scripts/create-legacy-kgara-opening-receipts.ts
 backups/
 scratch/

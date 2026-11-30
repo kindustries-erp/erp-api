@@ -1,5 +1,6 @@
 import { toVnWall } from '@/v2/core/base-core/helpers/vn-time.util';
 import type { CaseListItem } from '../dto/case-list.types';
+import { caseStatusName } from '../helpers/case-status-label.helper';
 
 /**
  * Ô ngày kiểu ngày thật (lọc, pivot được). ExcelJS ghi theo thành phần UTC nên đưa giờ tường VN
@@ -41,4 +42,4 @@ export function classificationLabel(
 
 export const statusLabel = (
   c: Pick<CaseListItem, 'statusName' | 'status'>,
-): string => c.statusName?.trim() || c.status;
+): string => caseStatusName(c.statusName, c.status) ?? c.status;

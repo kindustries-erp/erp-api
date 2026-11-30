@@ -15,6 +15,7 @@ import {
   REVENUE_SQL,
   WARNING_COUNT_SQL,
 } from './case-query.money';
+import { caseStatusNameSql } from './case-status-label.helper';
 
 const t = (sql: string) => ({ sql, type: 'text' as const });
 const n = (sql: string) => ({ sql, type: 'number' as const });
@@ -49,7 +50,7 @@ export const CASE_COLUMNS: TableColumnMap = {
   payerCode: t(col('payer_code')),
   payerName: t(col('payer_name')),
   status: t(col('status')),
-  statusName: t(col('status_name')),
+  statusName: t(caseStatusNameSql('c')),
   kgaraStatusCode: n(col('kgara_status_code')),
   categoryId: t(col('category_id')),
   categoryCode: t('"cat"."code"'),
@@ -131,7 +132,7 @@ export const SERVICE_COLUMNS: TableColumnMap = {
   licensePlate: t(col('license_plate')),
   customerName: t(col('customer_name')),
   customerCode: t(col('customer_code')),
-  statusName: t(col('status_name')),
+  statusName: t(caseStatusNameSql('c')),
   classification: t(col('classification')),
   branchExternalId: t(col('branch_external_id')),
   caseDate: d(vnDateSql('COALESCE("c"."received_at", "c"."issued_at")')),

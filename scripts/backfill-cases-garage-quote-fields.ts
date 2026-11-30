@@ -28,10 +28,14 @@ import {
   changedProps,
   CASE_QUOTE_COLUMNS,
   LINE_QUOTE_COLUMNS,
-  planCaseQuoteBackfill,
   planLineQuoteBackfill,
   type QuoteBackfillPlan,
 } from '../src/v2/modules/cases-garage/helpers/case-quote-backfill.plan';
+import {
+  BACKFILL_CASES_SQL,
+  BACKFILL_LINES_SQL,
+  planStoredCase,
+} from '../src/v2/modules/cases-garage/legacy-source/legacy-case-backfill.source';
 import { indexKgaraRawLines } from '../src/v2/modules/cases-garage/helpers/kgara-case-line-quote.mapper';
 
 type Row = Record<string, any>;
@@ -47,26 +51,6 @@ const MONEY_PROPS = [
   'cost',
   'profit',
 ];
-
-const SELECT_CASES = `
-SELECT g.*, k.raw_data AS v1_raw, gp.doanh_thu AS gp_revenue, gp.chi_phi AS gp_cost,
-  gp.journal_items AS gp_journal, gp.found AS gp_found,
-  (SELECT COALESCE(sum(s.amount), 0) FROM kgara_case_settlements s
-    WHERE s.case_id = g.id AND s.settlement_type = 'RECEIPT') AS v1_receipts
-FROM cases_garage g
-JOIN kgara_cases k ON k.id = g.id
-LEFT JOIN LATERAL (
-  SELECT p.doanh_thu, p.chi_phi, p.raw_data->'journal_items' AS journal_items, true AS found
-  FROM kgara_gross_profit p
-  WHERE p.hd_phieu_dich_vu_id = k.hd_phieu_dich_vu_id
-     OR (p.vu_viec_code = k.so_chung_tu AND p.branch_external_id = k.branch_external_id)
-  ORDER BY p.updated_at DESC LIMIT 1) gp ON true
-WHERE g.origin = 'KGARA_SYNC' ORDER BY g.id`;
-
-const SELECT_LINES = `
-SELECT l.*
-FROM case_lines_garage l JOIN cases_garage g ON g.id = l.case_id
-WHERE g.origin = 'KGARA_SYNC' ORDER BY l.id`;
 
 const fmt = (n: number) => Math.round(n).toLocaleString('vi-VN');
 
@@ -138,8 +122,8 @@ async function main() {
 }
 
 async function run(client: Client, write: boolean): Promise<void> {
-  const cases: Row[] = (await client.query(SELECT_CASES)).rows;
-  const lines: Row[] = (await client.query(SELECT_LINES)).rows;
+  const cases: Row[] = (await client.query(BACKFILL_CASES_SQL)).rows;
+  const lines: Row[] = (await client.query(BACKFILL_LINES_SQL)).rows;
   const linesByCase = new Map<string, Row[]>();
   for (const line of lines) {
     const list = linesByCase.get(line.case_id) ?? [];
@@ -159,29 +143,7 @@ async function run(client: Client, write: boolean): Promise<void> {
 
   for (const row of cases) {
     rawLinesByCase.set(row.id, indexKgaraRawLines(row.v1_raw));
-    const plan = planCaseQuoteBackfill(
-      {
-        status: row.status,
-        raw: row.v1_raw,
-        grossProfit: row.gp_found
-          ? {
-              revenue: row.gp_revenue,
-              cost: row.gp_cost,
-              journalItems: row.gp_journal,
-            }
-          : null,
-        lines: (linesByCase.get(row.id) ?? [])
-          .filter((l) => l.external_id && !l.external_deleted_at)
-          .map((l) => ({
-            productTypeCode: l.product_type_code,
-            amountBeforeTax: l.amount_before_tax,
-            costAllocationType: l.cost_allocation_type,
-          })),
-        receipts: Number(row.v1_receipts),
-      },
-      row.total_amount_with_tax,
-      row.overrides ?? {},
-    );
+    const plan = planStoredCase(row, linesByCase.get(row.id) ?? []);
     const changed = changedProps(CASE_QUOTE_COLUMNS, row, plan);
     for (const prop of changed) {
       const s = stats.get(prop) ?? { changed: 0, before: 0, after: 0 };

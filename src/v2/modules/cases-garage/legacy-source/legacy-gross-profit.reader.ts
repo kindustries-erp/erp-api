@@ -1,4 +1,5 @@
 import type { DataSource } from 'typeorm';
+import { caseStatusNameSql } from '../helpers/case-status-label.helper';
 
 export interface LegacyGrossProfitQuery {
   branchId?: string;
@@ -70,7 +71,7 @@ export async function readLegacyGrossProfit(
       `SELECT gp.id, gp.created_at, gp.updated_at, gp.vu_viec_code, gp.vu_viec_name, gp.ten_khach_hang,
           ${REVENUE_SQL} AS revenue, ${COST_SQL} AS cost, ${PROFIT_SQL} AS profit,
           c.id AS case_id, c.case_code, c.license_plate, c.customer_name, c.issued_at,
-          c.completed_at, c.status_name
+          c.completed_at, ${caseStatusNameSql('c')} AS status_name
          ${from} WHERE ${where}
          ORDER BY c.issued_at DESC NULLS LAST, gp.updated_at DESC, gp.id ASC
          LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
