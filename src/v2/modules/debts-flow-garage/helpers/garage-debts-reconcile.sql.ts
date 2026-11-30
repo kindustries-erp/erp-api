@@ -97,3 +97,19 @@ LEFT JOIN v2 ON v2.case_id = ids.case_id
 LEFT JOIN led ON led.case_id = ids.case_id
 LEFT JOIN kgara_cases k ON k.id::text = ids.case_id
 ORDER BY k.so_chung_tu`;
+
+/**
+ * Số nguồn để giải thích lệch V1 ↔ v2 cho các vụ `$1::uuid[]`: bút toán lãi gộp (cùng khóa nối với V1:
+ * số chứng từ, dòng mới nhất), chi phí sửa đè ở v2, sổ nợ có dòng hoa hồng còn hiệu lực.
+ */
+export const RECONCILE_CASE_SOURCES_SQL = `
+SELECT k.id::text AS case_id,
+       (SELECT gp.raw_data->'journal_items' FROM kgara_gross_profit gp
+         WHERE gp.vu_viec_code = k.so_chung_tu ORDER BY gp.updated_at DESC LIMIT 1) AS journal_items,
+       COALESCE(cg.overrides ? 'cost', false) AS cost_override,
+       EXISTS (SELECT 1 FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'PAYABLE'
+               AND d.party_type IN ('COMMISSION_BROKER', 'COMMISSION_ASSESSOR')
+               AND d.status <> 'VOID' AND d.is_deleted = false) AS commission_lines
+FROM kgara_cases k
+LEFT JOIN cases_garage cg ON cg.id = k.id
+WHERE k.id = ANY($1::uuid[])`;
