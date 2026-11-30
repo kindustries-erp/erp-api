@@ -74,5 +74,6 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `scheduler-jobs` | Module v2 điều phối job định kỳ (cron) với một cổng ENABLE_CRON duy nhất, chống chạy chồng, cô lập lỗi và đo trạng thái |
 | `settings-accounts` | Module tri thức Quản lý Hệ thống Tài khoản Kế toán (Settings Accounts / Chart of Accounts) trong erp-api (accounting-core) |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |
+| `user-preferences` | Module V2 quản lý cấu hình giao diện người dùng (GET/PATCH /api/v2/user-preferences) lưu trong core_user_preferences.ui_configs (fontSize sm… |
 | `vinfast-parts-dashboard` | Module tri thức Báo cáo & Dashboard Phân tích Phụ tùng VinFast trong erp-api (reports-core) |
 | `vinfast-parts-stock` | Module tri thức Quản lý Tồn kho Phụ tùng VinFast (Stock, FIFO Ledger, Sync, Background Export) trong erp-api |
