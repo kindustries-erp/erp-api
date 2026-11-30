@@ -1,6 +1,6 @@
 ---
 name: cases-garage
-description: Module vụ việc garage v2 (api/v2/cases-garage), CRUD trên bảng cases_garage + case_lines_garage, xe NATIVE nhập tay và xe KGARA_SYNC chiếu từ V1 (kgara_cases) với cơ chế sửa đè (override) chỉ ở V2, theo dõi tiến độ xe, tiến độ xưởng (status nhỏ, nhật ký case_progress_logs_garage, quyền garage_workshop), từ điển tên V1 sang V2, projector/backfill. Đọc trước khi sửa vụ việc garage, projector hoặc field-map.
+description: Module vụ việc garage v2 (api/v2/cases-garage), CRUD trên bảng cases_garage + case_lines_garage, xe NATIVE nhập tay và xe KGARA_SYNC chiếu từ V1 (kgara_cases) với cơ chế sửa đè (override) chỉ ở V2, theo dõi tiến độ xe, tiến độ xưởng (status nhỏ, nhật ký case_progress_logs_garage, quyền garage_workshop), từ điển tên V1 sang V2, projector/backfill, quy tắc tiền V2 (rules/, cảnh báo dữ liệu), một cửa đọc V1 (legacy-source/), ghi cấu hình ERP, đồng bộ KGara, xuất Excel, drawer tài chính và chứng từ. Đọc trước khi sửa vụ việc garage, số tiền phiếu, projector hoặc field-map.
 ---
 
 # cases-garage (api/v2/cases-garage)
@@ -9,13 +9,13 @@ Vị trí: `src/v2/modules/cases-garage`. Entity `CaseGarage` (header, `cases_ga
 
 ## 1. Nguồn gốc (`origin`)
 - `NATIVE`: nhập tay ở v2, sửa mọi field, xóa mềm được. Tổng tiền tính từ dòng trong cùng transaction; `paidAmount` = 0 cho tới khi nối thu chi/cấn trừ.
-- `KGARA_SYNC`: chiếu từ `kgara_cases`, cùng UUID với `kgara_cases.id`. Sửa được hầu hết field qua cơ chế override (mục 4); khóa định danh (`caseCode`, `origin`, `externalId`, `accountKey`, `branchExternalId`) và tiền suy ra từ công nợ (`paidAmount`, `outstandingAmount`) bị 400; không sửa dòng `services` kèm header (dùng route dòng); xóa xe sync 409 (`CaseOriginGuard`). Không bao giờ ghi ngược `kgara_*`.
+- `KGARA_SYNC`: chiếu từ `kgara_cases`, cùng UUID với `kgara_cases.id`. Sửa được hầu hết field qua cơ chế override (mục 4); khóa định danh (`caseCode`, `origin`, `externalId`, `accountKey`, `branchExternalId`) và tiền suy ra từ công nợ (`paidAmount`, `outstandingAmount`) bị 400; không sửa dòng `services` kèm header (dùng route dòng); xóa xe sync 409 (`CaseOriginGuard`). Sửa đè không ghi ngược `kgara_*`; ngoại lệ duy nhất là 6 field ERP đi qua mirror một chiều (mục 2, "Cấu hình ERP").
 
 ## 2. Route (route tĩnh trước `:id`)
-Đọc (`GARAGE:READ`): `GET /`, `column-options`, `services`, `gross-profit-report`, `by-code/:code`, `:id`. Query: `page`, `pageSize` ≤ 200, `search`, `sort`, `column_filters`, `column_*`, `date_ranges`, `summary_keys`, `origin`.
+Đọc (`GARAGE:READ`): `GET /`, `progress`, `column-options`, `services`, `gross-profit-report`, `by-code/:code`, `:id`. Query: `page`, `pageSize` ≤ 200, `search`, `sort`, `column_filters`, `column_*`, `date_ranges`, `summary_keys`, `origin`.
 Chỉ đọc cho drawer (`GARAGE:READ`): `GET config-options` (`CasesGarageConfigController`, khai báo trước route `:id`); `GET :id/financial-summary`, `:id/settlements`, `:id/gross-profit`, `:id/linked-invoices`, `:id/traceability-graph` (`CasesGarageFinancialsController`; sơ đồ từ chối khi thiếu user id). Chi tiết trả thêm `customAttributes`, `quoteDetail` (danh sách không có `quoteDetail`).
 Tab Khách hàng (`GARAGE:READ`): `GET :id/customer-cases` (`CaseCustomerQueryService`), nhận tham số bảng như `GET /`; trả `{ items, pagination, summaries, extraData: { customer, debt } }`. Khách = **(`accountKey`, `customerCode`)** của phiếu đang mở, không gộp chỉ theo mã (MAIN và OJ trùng mã cho khách khác nhau); không có mã thì chỉ chính phiếu đó. Bảng gồm mọi phiếu; thẻ `debt` chỉ phiếu hoàn thành không bị `excludeFromDebt`/`excludeFromReports`, mọi thời gian, không chịu bộ lọc bảng. `customerScope` chỉ do server đặt. Quy tắc: `money-rules.md` mục 2.9.
-Ghi (`CasesGarageCommandsController`): `GET next-code`, `POST /` (CREATE), `PATCH :id` (UPDATE), `PATCH :id/status`, `DELETE :id` (DELETE), `POST :id/services`, `PUT :id/services/:lineId`, `PATCH :id/services/:lineId/parts-cost`, `DELETE :id/services/:lineId`, `PATCH :id/progress` (UPDATE), `POST :id/revert` và `POST :id/services/:lineId/revert` (về giá trị KGara; body `fields?`, bỏ trống = tất cả).
+Ghi (`CasesGarageCommandsController`): `GET next-code`, `POST /` (CREATE), `PATCH :id` (UPDATE), `PATCH :id/config` (UPDATE), `PATCH :id/status`, `DELETE :id` (DELETE), `POST :id/services`, `PUT :id/services/:lineId`, `PATCH :id/services/:lineId/parts-cost`, `DELETE :id/services/:lineId`, `PATCH :id/progress` (UPDATE), `POST :id/revert` và `POST :id/services/:lineId/revert` (về giá trị KGara; body `fields?`, bỏ trống = tất cả).
 Xuất Excel (2026-11-29, KINDU-2319): `CaseExportService.build(branchId, ExportCasesDto)` → `{ buffer, caseCount }`; route xuất nền xem đoạn dưới. Dòng và số tiền lấy từ `CaseListQueryService.findAll` (cùng lọc, sắp xếp, cách tính với `findPage`); **không tính lại số đã có trên bảng**. `mode` = `by-current-filter` (tham số như list) hoặc `by-period` (`export/case-export.filter.ts`; mặc định phiếu hoàn thành theo ngày hoàn thành, giờ VN). Sheet: Dashboard, bảng kê (chọn cột bằng `selectedColumns`, khóa ở `export/cases-sheet.columns.ts`), lãi lỗ, chi tiết hạng mục tách công/OJ. Quy tắc riêng (`rules/case-export.rules.ts`, money-rules 2.11): chi phí tách theo bút toán, doanh thu = dịch vụ + phụ tùng − chiết khấu + chênh lệch; dự thu/dự chi, ghi chú KGara, số hóa đơn đọc qua `legacy-source/legacy-case-export.reader.ts`. Chỉ dùng chung `v2/core/xlsx-core`.
 
 Route xuất nền (KINDU-2320, quyền GARAGE READ): gốc `api/v2/cases-garage/export/excel`: `POST background` (body `ExportCasesDto`, chi nhánh theo `@ErpBranchId`, trống là mọi chi nhánh), `GET background/history`, `GET background/:jobId/download`, SSE `progress`. `CaseExportJobsService` bọc `v2/core/export-jobs-core`: file của ai người đó tải, tái dùng 10 phút khi cùng chi nhánh và điều kiện; job nằm trong RAM (mất khi restart, không chia sẻ giữa replica). Runner trả `error.message` cho client nên lỗi không phải `HttpException` chỉ ghi log, trả câu chung.
@@ -52,7 +52,7 @@ Bản đã duyệt: `erp-web/.agents/plans/cases-garage-v2-tab-cases/money-rules
 - Cảnh báo lưu ở `data_warnings` (`NO_DETAIL`, `HEADER_STALE`, `SPLIT_MISMATCH`, `REVENUE_MISMATCH`, `COST_MISMATCH`, `COST_MISSING`); cảnh báo phụ thuộc thu chi tính lúc đọc (`rules/case-settlement.rules.ts`). Lọc `column_filters.dataWarnings` (mã, `ANY`, `NONE`), sắp `warningCount`.
 - Đã thu từng bên theo `payer_type` đã ghi (`BH` là bảo hiểm, còn lại là khách), không bù giữa hai bên; `checkPayer` chỉ báo ở chi tiết tài chính.
 - Tab Tổng quan (`cases-dashboard-garage`) dùng chung `PAID_SQL`, `OUTSTANDING_SQL`.
-- Chỉ `legacy-source/` được đọc `kgara_*` hoặc import `kgara-api-core` (ngoại lệ: module, projector, `kgara-case.mapper`); `legacy-boundary.spec.ts` chặn.
+- Chỉ `legacy-source/` được đọc `kgara_*` hoặc import `kgara-api-core` (ngoại lệ: module, projector, `kgara-case.mapper`); `legacy-source/legacy-boundary.spec.ts` chặn. Trong cửa này: SQL lọc/sắp (`legacy-case.sql.ts`, `legacy-case.joins.ts`), đọc cấn trừ và hóa đơn (`legacy-case.reader.ts`), lãi gộp (`legacy-case-cost.ts`, `legacy-gross-profit.reader.ts`), xuất file (`legacy-case-export.reader.ts`), backfill (`legacy-case-backfill.source.ts`), đồng bộ, OJ, mirror. Ngoài cửa này chỉ gọi các file đó, không viết SQL `kgara_*` mới.
 - Cấn trừ đầu kỳ cho phiếu cũ trước 2026-07-01: `scripts/create-legacy-kgara-opening-receipts.ts` (một lần). Backfill field báo giá, số tiền, cảnh báo: `scripts/backfill-cases-garage-quote-fields.ts`. Cả hai dry-run mặc định, bắt buộc chỉ định file env.
 - Migration: `20261129090000` (cột báo giá và dòng), `20261129133000` (`data_warnings`).
 - Số km KGara là chuỗi có dấu phẩy hàng nghìn; parse ở `helpers/kgara-case-quote.mapper.ts`.
@@ -69,9 +69,20 @@ Dòng: `noi_dung_chi_tiet`→`description`, `san_pham_code/name`, `loai_san_pham
 - V2 `cases_garage.voucher_customer_name` (`voucherCustomerName`) chiếu từ V1 `tenKhachHang`, sửa đè được (nằm trong `CASE_OVERRIDABLE_KEYS`). Có trong response chi tiết/list, `workshop/candidates`, item tiến độ, drill-down dashboard (`cases-dashboard-garage`, cả item theo xe), tìm kiếm list/services/progress/candidates.
 - Migration `20261126100000-add-voucher-customer-name-garage`: thêm 2 cột, backfill từ `raw_data.TenKhachHang`, trả `khach_hang_name` về NULL ở phiếu từng bị gộp (KGara không trả `KhachHangName`), cập nhật `customer_name` V2 khi chưa override.
 
-## 6. Chưa làm / follow-up
-- Thêm, sửa, xóa cấn trừ, thu chi, công nợ, đồng bộ KGara vẫn do V1 ghi; V2 chỉ đọc qua `legacy-source/`. Sơ đồ chứng từ dùng service chung, chưa kiểm chi nhánh cho nút liên quan. Backfill production: xem plan web `cases-garage-v2-tab-cases/production-backfill-runbook.md`.
-- **Web follow-up (breaking đã báo)**: tên field response đổi từ tiếng Việt sang EN (`soChungTu`→`caseCode`, `bienSoXe`→`licensePlate`...); `phaiThuKhachHang`/`phaiThuBaoHiem` đã bỏ. Web chưa gọi `api/v2/cases-garage`; type `GarageCaseVehicleFields` (`erp-web/src/v2/core/garage-cases/vehicle/`) còn dùng tên V1, phải sửa khi nối Web.
+## 6. Phụ thuộc V1 còn lại và follow-up
+Chưa tắt được V1. V2 đã tự tính số tiền; những phần sau vẫn do V1 sở hữu:
+- Thêm, sửa, xóa cấn trừ, thu chi, gắn hóa đơn, công nợ: V1 ghi, V2 chỉ đọc.
+- Đồng bộ KGara: `legacy-source/legacy-case-sync.port.ts` gọi bộ đồng bộ V1.
+- Sơ đồ chứng từ: service chung `document-traceability.service.ts`, chưa kiểm chi nhánh cho nút liên quan.
+- Luật công nợ OJ: `legacy-source/legacy-oj.rules.ts` bọc luật của V1.
+- Nguồn dữ liệu: projector đọc `kgara_cases` (payload `raw_data` bị V1 gộp nông, có chèn khóa ERP).
+- Mirror cấu hình ERP sang `kgara_cases` (`legacy-case-config.mirror.ts`): gỡ khi không còn nơi đọc cột V1.
+- Web V2 chưa có xuất báo cáo kỳ của tab Tổng quan như V1.
+- `debts-garage/helpers/garage-debt-sql.helper.ts` (PAYABLE) vẫn đọc cột `cases_garage.cost`.
+
+Follow-up:
+- Backfill production: xem plan web `cases-garage-v2-tab-cases/production-backfill-runbook.md`.
+- Web V2 đã gọi `api/v2/cases-garage` (`erp-web/src/v2/modules/cases-garage`, skill web `garage-cases` mục 11). Type xe dùng chung `GarageCaseVehicleFields` (`erp-web/src/v2/core/cases-garage/vehicle/`) và type kanban, sơ đồ còn giữ tên kiểu V1; bảng V2 đổi tên bằng adapter trong `GarageCasesTable.vehicle-columns.tsx`.
 - Smoke Kanban: `E2E_SYNC_BRANCH=<id chi nhánh ERP có xe KGARA_SYNC> bun run test:smoke:cases-garage-kanban` (xe sync QUOTED→INTAKE→revert, NATIVE bị chặn lùi, đổi công đoạn; luôn hoàn trạng thái).
 - Smoke phạm vi chi nhánh + OJ: `E2E_ERP_BRANCH_IDS=<A>,<B> bun run test:smoke:garage-v2-branch-scope` (24 kiểm tra, cả debts/cashflow V2). A phải có xe, B có thể không có xe (ví dụ A = PQ khi mọi xe KGara ở Phổ Quang).
 - Smoke: `bun run test:smoke:cases-garage` (mặc định không chi nhánh; `E2E_ERP_BRANCH_ID` + `E2E_ERP_OTHER_BRANCH_ID` để kiểm cách ly; `E2E_SYNC_BRANCH=<id chi nhánh ERP có xe KGARA_SYNC>` để chạy override/revert trên xe sync, tự trả lại nguyên trạng; xóa mềm cuối chạy). Công đoạn phải thuộc status cha (`case-progress-stage.map.ts`).
