@@ -53,6 +53,7 @@ export function planStoredCase(
           costAllocationType: l.cost_allocation_type,
         })),
       receipts: Number(row.v1_receipts),
+      completedAt: row.completed_at ?? null,
     },
     row.total_amount_with_tax,
     row.overrides ?? {},

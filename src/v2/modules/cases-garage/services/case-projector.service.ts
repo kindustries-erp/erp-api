@@ -72,6 +72,9 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
         (existing?.overrides?.status ? existing.status : mapped.status)!,
         existing,
         lines,
+        existing?.overrides?.completedAt
+          ? existing.completedAt
+          : (mapped.completedAt ?? null),
       );
       Object.assign(mapped, amounts);
       // Xe tài khoản OJ luôn là phân loại OJ: ghi đè giá trị nguồn và bỏ override phân loại ở v2.
@@ -133,6 +136,7 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
       existing.status,
       existing,
       await this.mapLines(m, v1),
+      existing.completedAt,
     );
     const { snapshot, patch } = applyProjection(
       { ...amounts } as Record<string, unknown>,
@@ -152,6 +156,7 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
     status: CaseStatus,
     existing: CaseGarage | null,
     lines: Partial<CaseLineGarage>[],
+    completedAt: Date | null,
   ) {
     const overrides: OverrideMap = existing?.overrides ?? {};
     const grossProfit = await findLegacyGrossProfit(m, v1);
@@ -173,6 +178,7 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
       overriddenTotal: overrides.totalAmountWithTax
         ? existing?.totalAmountWithTax
         : undefined,
+      completedAt,
     });
   }
 

@@ -18,6 +18,9 @@ export const COMMISSION_AMOUNT_PATTERN = '^[0-9]+(\\.[0-9]+)?$';
 const AMOUNT_PATTERN = new RegExp(COMMISSION_AMOUNT_PATTERN);
 const TOLERANCE = 1;
 
+/** Mốc theo dõi công nợ garage (giờ Việt Nam): phiếu hoàn thành trước mốc coi như đã xong. */
+export const CASE_DEBT_BASELINE_DATE = '2026-07-01';
+
 /**
  * Loại hoa hồng nằm trong công nợ phải trả: khóa KGara, nội dung phiếu chi và loại của khoản ghi nhận
  * từ dữ liệu cũ. HH chung tạm không có ở đây.
