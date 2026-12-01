@@ -23,6 +23,9 @@ export class UiConfigsResponseDto {
 
   @ApiProperty({ required: false, type: ThemeColorsConfigDto })
   themeColors?: ThemeColorsConfigDto;
+
+  @ApiProperty({ example: 'system' })
+  timezone: string;
 }
 
 export class UserPreferencesResponseDto {

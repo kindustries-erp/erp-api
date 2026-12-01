@@ -51,6 +51,7 @@ describe('UserPreferencesService (Facade)', () => {
         fontSize: UserFontSizePreset.LG,
         loadingVariant: UserLoadingVariant.SUPERCAR_ROAD,
         topProgressBarEnabled: true,
+        timezone: 'system',
       },
     });
   });

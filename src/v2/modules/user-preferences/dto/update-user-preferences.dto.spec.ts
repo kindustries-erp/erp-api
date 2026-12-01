@@ -33,6 +33,11 @@ describe('UpdateUserPreferencesDto', () => {
     });
     expect(await validate(xxxlDto)).toHaveLength(0);
 
+    const xl6Dto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { fontSize: UserFontSizePreset.XL6 },
+    });
+    expect(await validate(xl6Dto)).toHaveLength(0);
+
     const colorDto = plainToInstance(UpdateUserPreferencesDto, {
       uiConfigs: {
         themeColors: {
@@ -76,5 +81,23 @@ describe('UpdateUserPreferencesDto', () => {
     });
     const errors = await validate(dto);
     expect(errors.length).toBeGreaterThan(0);
+  });
+
+  it('accepts "system" or valid IANA timezone and rejects invalid timezone', async () => {
+    const systemDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { timezone: 'system' },
+    });
+    expect(await validate(systemDto)).toHaveLength(0);
+
+    const ianaDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { timezone: 'Asia/Ho_Chi_Minh' },
+    });
+    expect(await validate(ianaDto)).toHaveLength(0);
+
+    const invalidDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { timezone: 'Invalid/Timezone_Name' },
+    });
+    const invalidErrors = await validate(invalidDto);
+    expect(invalidErrors.length).toBeGreaterThan(0);
   });
 });

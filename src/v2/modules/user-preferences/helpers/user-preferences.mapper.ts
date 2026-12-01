@@ -1,5 +1,7 @@
 import type { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import {
+  isValidTimezoneSetting,
+  SYSTEM_TIMEZONE,
   type ThemeColorPairDto,
   type ThemeColorsConfigDto,
   type UiConfigsDto,
@@ -59,6 +61,10 @@ function resolveLoadingVariant(value: unknown): UserLoadingVariant {
     : UserLoadingVariant.SUPERCAR_ROAD;
 }
 
+function resolveTimezone(value: unknown): string {
+  return isValidTimezoneSetting(value) ? value.trim() : SYSTEM_TIMEZONE;
+}
+
 export function normalizeUiConfigs(
   raw: Record<string, unknown> | null | undefined,
 ): UiConfigsResponseDto {
@@ -70,6 +76,7 @@ export function normalizeUiConfigs(
       typeof source.topProgressBarEnabled === 'boolean'
         ? source.topProgressBarEnabled
         : true,
+    timezone: resolveTimezone(source.timezone),
   };
   if (typeof source.sidebarCollapsed === 'boolean') {
     result.sidebarCollapsed = source.sidebarCollapsed;

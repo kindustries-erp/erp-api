@@ -13,27 +13,31 @@ describe('user-preferences.mapper', () => {
         fontSize: 'invalid',
         loadingVariant: 123,
         topProgressBarEnabled: 'nope',
+        timezone: 'Mars/Olympus',
       }),
     ).toEqual({
       fontSize: UserFontSizePreset.MD,
       loadingVariant: UserLoadingVariant.SUPERCAR_ROAD,
       topProgressBarEnabled: true,
+      timezone: 'system',
     });
   });
 
-  it('preserves valid uiConfigs values including xs, xxxl and sidebarCollapsed', () => {
+  it('preserves valid uiConfigs values including xs, xxxl, timezone and sidebarCollapsed', () => {
     expect(
       normalizeUiConfigs({
         fontSize: UserFontSizePreset.XS,
         loadingVariant: UserLoadingVariant.GRID,
         topProgressBarEnabled: false,
         sidebarCollapsed: true,
+        timezone: 'Asia/Tokyo',
       }),
     ).toEqual({
       fontSize: UserFontSizePreset.XS,
       loadingVariant: UserLoadingVariant.GRID,
       topProgressBarEnabled: false,
       sidebarCollapsed: true,
+      timezone: 'Asia/Tokyo',
     });
 
     expect(
@@ -84,6 +88,7 @@ describe('user-preferences.mapper', () => {
         fontSize: UserFontSizePreset.LG,
         loadingVariant: UserLoadingVariant.SUPERCAR_ROAD,
         topProgressBarEnabled: false,
+        timezone: 'system',
       },
     });
   });
