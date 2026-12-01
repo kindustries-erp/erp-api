@@ -248,6 +248,7 @@ Resource RBAC: `garage`
 2. **2. Chi phí giá vốn ($C_{COGS}$)**:
    $$C_{COGS} = \sum \text{COALESCE}(gp.\text{chi\_phi}, c.\text{chi\_phi}, 0) + \sum \text{DirectCosts}_{\text{nhập tay}}$$
    với $\text{DirectCosts}$ là các khoản OPEX có `category_key IN ('HOA_HONG_TRUC_TIEP', 'CHI_PHI_TRUC_TIEP_KHAC')`.
+   - Hoa hồng KGara (2026-11-30): chi phí phiếu đã gồm HH chung (`TienFeedback`, quy tắc `kgara-commission`); API trả thêm `cogsGeneralCommission` (cả phần `oj`), Excel P&L có dòng "2.1.2. Trong đó: HH chung (KGara)". Phiếu chi `4. HHBH` giữ nguyên; phiếu `6.1`/`6.2`/`6.3` không vào chi phí P&L (đã nằm trong chi phí phiếu).
 3. **3. Lợi nhuận gộp ($GP$) & Phân loại Phiếu dịch vụ (`c.classification`)**:
    - $GP = R - C_{COGS}, \quad \text{Gross Margin} = \frac{GP}{R} \times 100\%$
    - **Lợi nhuận gộp Ký gửi ($GP_{kg}$)**: Doanh thu - Chi phí của các phiếu có `c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO')` hoàn thành trong kỳ.

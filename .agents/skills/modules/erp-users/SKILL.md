@@ -20,7 +20,7 @@ Endpoint: `GET /` (list `{ items, pagination }`), `GET /column-options`, `GET /:
 Khác V1 (có chủ đích):
 - Mọi thao tác ghi chạy trong MỘT transaction, khóa hàng `pessimistic_write` (tài khoản và nhân viên): hai request đồng thời không liên kết một nhân viên cho hai tài khoản. Vi phạm unique do đua request trả 409.
 - Audit đúng một dòng cho mỗi thao tác (`CREATE_USER`, `UPDATE_USER`, `ACTIVATE_USER`, `DEACTIVATE_USER`, `RESET_PASSWORD`, `LINK_EMPLOYEE`, `UNLINK_EMPLOYEE`), ghi sau commit. Lỗi ghi audit chỉ được log, không trả 500.
-- Email chuẩn hóa chữ thường, kiểm trùng trên `users_management` (nguồn chính). DTO chặt (`@IsEmail`, `@IsIn` status, `@IsUUID`, `ParseUUIDPipe`, mật khẩu 8-72 ký tự).
+- Email chuẩn hóa chữ thường, kiểm trùng trên `users_management` (nguồn chính). DTO chặt (`@IsEmail`, `@IsIn` status, `@IsUUID`, `ParseUUIDPipe`, mật khẩu 8-72 ký tự và từ chối chuỗi chỉ có khoảng trắng ở `ResetPasswordDto`).
 - Admin không tự vô hiệu hóa chính mình. Vô hiệu hóa hoặc reset mật khẩu thu hồi mọi phiên (`core_refresh_tokens` và `auth_sessions`).
 - JSON filter sai định dạng trả 400 (V1 bỏ qua im lặng và trả toàn bộ).
 

@@ -1088,3 +1088,13 @@ Nhằm tinh gọn tối đa thanh công cụ (Toolbar) và đồng bộ trải n
   - Phiếu GN đơn giá 0: mã đúng là `GN-PDV2610-*`/`GN-PDV2611-*` (tài khoản OJ), 31 phiếu, 39 dòng, đa số là dòng công. ERP phản chiếu đúng KGara, không phải lỗi code; chờ vận hành rà trên KGara.
 - **Bảng sao lưu `_mig_kgara_branch_pq_backup`, `_mig_kgara_branch_snapshot_backup`** (migration `KgaraBranchToPhoQuang20261126110000`, `KgaraBranchSnapshotToPhoQuang20261126120000`): lưu `branch_id` GR/GN cũ để `down()` hoàn lại khi chuyển xe KGara sang chi nhánh ERP Phổ Quang. Quyết định 2026-11-26: **giữ**, không đặt lịch xóa; chỉ xóa khi user yêu cầu (backup DB trước).
 
+
+## Hoa hồng KGara theo đơn ở V1 (plan `garage-kgara-commission`, 2026-11-30)
+- **Tính lúc đọc**: quy tắc ở `utils/kgara-commission.util.ts` (hàm thuần) và `utils/kgara-commission.sql.ts` (bản SQL cùng quy tắc). Không ghi đè cột tiền `kgara_*`; chỉ phiếu hoàn thành có hoa hồng.
+  - HH chung (`TienFeedback`) chưa nằm trong chi phí KGara: `adjustRecordedCost` / `caseCostSql` cộng vào chi phí, `adjustRecordedProfit` / `caseProfitSql` trừ khỏi lãi.
+  - HH giám định viên (`TienHoaHongBaoHiem`), môi giới (`TienHoaHongMoiGioi`) đã nằm trong chi phí.
+  - Phải thu giữ số KH/BH của KGara; HH chung "chưa phân bên" (`unassignedGeneralCommissionSql`). **Tạm**: HH chung không vào công nợ phải trả (`PAYABLE_COMMISSION_KINDS` chỉ có môi giới, giám định viên).
+  - Đã chi từng loại: phiếu chi `6.1`/`6.2`/`6.3` đã chi gắn phiếu dịch vụ + khoản `commission_settlements_garage` (`OUTSIDE`), chặn trên bằng số hoa hồng (`allocateCommissionPaid`, `commissionPaidSql`). Chi vượt phần NCC (D15): `supplierExcessSql`.
+- **Chặn sót**: `utils/kgara-commission.scan.spec.ts` quét mọi file đọc chi phí/lãi ghi nhận; file mới phải import quy tắc, hoặc nằm trong `RECORDED_ON_PURPOSE`. Danh sách `PENDING` phải rỗng.
+- **Đổi quy tắc**: sửa cả util và SQL, rồi chạy `KGARA_PARITY_DATABASE_URL=<DB test> bunx jest kgara-commission.parity` (bộ ca ở `kgara-commission.cases.ts`, V2 dùng chung bộ ca).
+- Drawer, danh sách, dashboard, công nợ, Excel và P&L đều đi qua quy tắc này; bản đồ điểm đọc ở `erp-web/.agents/plans/garage-kgara-commission/sites.md`.

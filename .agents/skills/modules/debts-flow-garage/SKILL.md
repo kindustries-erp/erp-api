@@ -38,3 +38,4 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 ## 4. Kiểm thử và giới hạn
 - Integration spec dùng DB giả (`testing/in-memory-ledger.testing.ts`): kiểm rollback, idempotent, parity V1; KHÔNG kiểm khóa dòng/đồng thời thật (cần smoke Phase 3.1.3).
 - Chưa có test riêng cho hook `sync-case`.
+- Trạng thái chạy chuỗi hoa hồng KGara: `erp_greenway_staging` đã chạy reclassify, cases, split (2026-11-30) và ledger, verify PASS (2026-12-01); còn `import` khi kế toán gửi danh sách kiểm. Production chưa chạy (runbook ở 4.4.2, duyệt riêng).
