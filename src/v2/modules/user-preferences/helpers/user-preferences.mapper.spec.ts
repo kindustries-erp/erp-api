@@ -21,7 +21,7 @@ describe('user-preferences.mapper', () => {
     });
   });
 
-  it('preserves valid uiConfigs values including xs and sidebarCollapsed', () => {
+  it('preserves valid uiConfigs values including xs, xxxl and sidebarCollapsed', () => {
     expect(
       normalizeUiConfigs({
         fontSize: UserFontSizePreset.XS,
@@ -35,6 +35,12 @@ describe('user-preferences.mapper', () => {
       topProgressBarEnabled: false,
       sidebarCollapsed: true,
     });
+
+    expect(
+      normalizeUiConfigs({
+        fontSize: UserFontSizePreset.XXXL,
+      }).fontSize,
+    ).toBe(UserFontSizePreset.XXXL);
   });
 
   it('merges patch into existing uiConfigs without dropping unrelated keys', () => {

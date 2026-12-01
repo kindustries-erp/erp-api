@@ -37,7 +37,7 @@ src/v2/modules/user-preferences/
 
 - **Auth**: Yêu cầu `JwtAuthGuard` (`@Req() req` lấy `req.user.id`). Không có token trả `401`.
 - **GET `/api/v2/user-preferences`**: Trả `{ message, data: { uiConfigs: { fontSize, loadingVariant, topProgressBarEnabled } } }`. Giá trị mặc định khi chưa cấu hình: `fontSize: 'md'`, `loadingVariant: 'spinner'`, `topProgressBarEnabled: true`.
-- **PATCH `/api/v2/user-preferences`**: Nhận `{ uiConfigs: Partial<UiConfigsDto> }` (`fontSize`: `'sm' | 'md' | 'lg' | 'xl'`, `loadingVariant`: `'spinner' | 'pulse' | 'dots' | 'ring' | 'bars' | 'orbit' | 'wave'`, `topProgressBarEnabled`: `boolean`). Hợp nhất (shallow merge) vào `ui_configs` hiện có và trả DTO chuẩn hóa. Giá trị ngoài enum trả `400`.
+- **PATCH `/api/v2/user-preferences`**: Nhận `{ uiConfigs: Partial<UiConfigsDto> }` (`fontSize`: `'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'xxxl'` tương ứng `11px..17px`, `loadingVariant`: `'spinner' | 'pulse' | 'dots' | 'ring' | 'bars' | 'orbit' | 'wave'`, `topProgressBarEnabled`: `boolean`). Hợp nhất (shallow merge) vào `ui_configs` hiện có và trả DTO chuẩn hóa. Giá trị ngoài enum trả `400`.
 
 ## 3. Kiểm thử
 

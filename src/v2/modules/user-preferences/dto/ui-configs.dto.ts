@@ -7,6 +7,8 @@ export enum UserFontSizePreset {
   MD = 'md',
   LG = 'lg',
   XL = 'xl',
+  XXL = 'xxl',
+  XXXL = 'xxxl',
 }
 
 export enum UserLoadingVariant {
@@ -22,7 +24,7 @@ export enum UserLoadingVariant {
 export class UiConfigsDto {
   @ApiPropertyOptional({
     description:
-      'Cỡ chữ toàn ứng dụng (xs: 11px, sm: 12px, md: 13px, lg: 14px, xl: 15px)',
+      'Cỡ chữ toàn ứng dụng (xs: 11px, sm: 12px, md: 13px, lg: 14px, xl: 15px, xxl: 16px, xxxl: 17px)',
     enum: UserFontSizePreset,
     example: UserFontSizePreset.MD,
   })

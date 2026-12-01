@@ -22,6 +22,16 @@ describe('UpdateUserPreferencesDto', () => {
       uiConfigs: { fontSize: UserFontSizePreset.XS },
     });
     expect(await validate(xsDto)).toHaveLength(0);
+
+    const xxlDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { fontSize: UserFontSizePreset.XXL },
+    });
+    expect(await validate(xxlDto)).toHaveLength(0);
+
+    const xxxlDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { fontSize: UserFontSizePreset.XXXL },
+    });
+    expect(await validate(xxxlDto)).toHaveLength(0);
   });
 
   it('rejects invalid fontSize and loadingVariant enums', async () => {
