@@ -166,12 +166,19 @@ describe('toEmployeeManagementEntityFields với null', () => {
     });
   });
 
-  it('null ở cột bắt buộc (họ tên, mã, trạng thái) bị bỏ qua', () => {
+  it('null ở cột bắt buộc (họ tên, trạng thái) bị bỏ qua', () => {
     const fields = toEmployeeManagementEntityFields({
       fullName: null as never,
-      employeeCode: null as never,
       status: null as never,
     });
     expect(fields).toEqual({});
+  });
+
+  it('không ghi mã nhân viên dù client cố gửi (mã do hệ thống cấp, không sửa được)', () => {
+    const fields = toEmployeeManagementEntityFields({
+      fullName: 'A',
+      employeeCode: 'NV-999',
+    } as never);
+    expect(fields).not.toHaveProperty('employeeCode');
   });
 });

@@ -75,7 +75,6 @@ export function toEmployeeManagementEntityFields(
   dto: Partial<CreateEmployeeManagementDto>,
 ): Partial<EmployeeManagement> {
   const fields: Partial<EmployeeManagement> = {
-    employeeCode: required(dto.employeeCode),
     fullName: required(dto.fullName),
     email: dto.email,
     phone: dto.phone,

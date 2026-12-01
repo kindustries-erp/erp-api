@@ -18,7 +18,6 @@ if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
 const V2 = `${BASE}/api/v2/employees`;
 const results = [];
 const tag = Date.now();
-const CODE = `SME${tag}`;
 // CCCD không được là chuỗi con của mã `SME<tag>`, để kiểm tra search không dò theo CCCD.
 const NATIONAL_ID = `0${String(tag).split('').reverse().join('')}`.slice(0, 12);
 
@@ -95,7 +94,6 @@ const created = await call(
   'POST',
   '',
   {
-    employeeCode: CODE,
     fullName: `Smoke Employee ${tag}`,
     jobTitle: 'Kỹ thuật viên',
     department: 'BODY_PAINT',
@@ -106,7 +104,10 @@ const created = await call(
   [201],
 );
 const id = created.data?.data?.id;
+// Mã do hệ thống cấp (NV-xxx), client không gửi và không sửa được
+const CODE = created.data?.data?.employeeCode;
 check('tạo trả id', !!id);
+check('mã do hệ thống tự sinh dạng NV-<số>', /^NV-\d{3,6}$/.test(CODE ?? ''));
 check(
   'CCCD chỉ trả bản che',
   created.data?.data?.nationalIdMasked &&
@@ -133,7 +134,14 @@ check(
   catalog.data?.departments?.length === 11 &&
     catalog.data?.employmentTypes?.length === 3,
 );
-await call(T, 'POST', '', { employeeCode: CODE, fullName: 'Trùng mã' }, [409]);
+await call(
+  T,
+  'POST',
+  '',
+  { employeeCode: 'NV-999', fullName: 'Tự nhập mã' },
+  [400],
+);
+await call(T, 'PATCH', `/${id}`, { employeeCode: 'NV-999' }, [400]);
 await call(
   T,
   'POST',
@@ -198,7 +206,6 @@ if (bank) {
     'POST',
     '',
     {
-      employeeCode: `${CODE}-BK`,
       fullName: `Smoke Ngân Hàng ${tag}`,
       bankId: bank.id,
       bankAccountNumber: '0071 000 123',
@@ -256,13 +263,13 @@ if (twoBranches.length === 2) {
     'POST',
     '',
     {
-      employeeCode: `${CODE}-MB`,
       fullName: `Smoke Nhiều Chi Nhánh ${tag}`,
       branchIds: twoBranches.map((b) => b.id),
     },
     [201],
   );
   const multiId = multi.data?.data?.id;
+  const multiCode = multi.data?.data?.employeeCode;
   check(
     'tạo nhân viên 2 chi nhánh: trả branchIds + branches',
     multi.data?.data?.branchIds?.length === 2 &&
@@ -273,7 +280,7 @@ if (twoBranches.length === 2) {
     const byBranch = await call(
       T,
       'GET',
-      `?search=${CODE}-MB&branchId=${b.id}`,
+      `?search=${multiCode}&branchId=${b.id}`,
       undefined,
       [200],
     );
@@ -352,17 +359,22 @@ const on = await call(
 check('đi làm lại xóa leaveDate', on.data?.data?.leaveDate == null);
 await call(T, 'POST', `/${id}/status`, { status: 'LAC' }, [400]);
 
-// ---------- E. Xóa mềm, dùng lại mã ----------
+// ---------- E. Xóa mềm, không cấp lại mã đã dùng ----------
 await call(T, 'DELETE', `/${id}`, undefined, [200]);
 await call(T, 'GET', `/${id}`, undefined, [404]);
-const reuse = await call(
+const after = await call(
   T,
   'POST',
   '',
-  { employeeCode: CODE, fullName: 'Dùng lại mã' },
+  { fullName: `Smoke Sau Xóa ${tag}` },
   [201],
 );
-await call(T, 'DELETE', `/${reuse.data?.data?.id}`, undefined, [200]);
+const seq = (code) => Number(/(\d+)$/.exec(code ?? '')?.[1] ?? NaN);
+check(
+  'mã mới lớn hơn mã đã xóa mềm (không cấp lại)',
+  seq(after.data?.data?.employeeCode) > seq(CODE),
+);
+await call(T, 'DELETE', `/${after.data?.data?.id}`, undefined, [200]);
 
 // ---------- Báo cáo ----------
 console.table(results);

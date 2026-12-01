@@ -6,10 +6,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, QueryFailedError } from 'typeorm';
 
-import {
-  assertValidExtraData,
-  mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
+import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
 import {
   AbstractXlsxImportService,
   ImportParsedRow,
@@ -17,8 +14,12 @@ import {
 } from '@/v2/core/xlsx-core';
 
 import { EmployeeManagement } from '../entities/employee-management.entity';
-import { nextEmployeeCode } from '../helpers/employee-code.helper';
+import {
+  EMPLOYEE_CODE_LOCK_KEY,
+  nextEmployeeCode,
+} from '../helpers/employee-code.helper';
 import { getEmployeeCatalog } from '../helpers/employee-org.catalog';
+import { fillEmptyEmployeeFields } from './employee-import.fill';
 import { BranchCodeMap, planEmployeeRow } from './employee-import.mapper';
 import {
   ExistingEmployeeRef,
@@ -37,14 +38,15 @@ export interface EmployeeImportCtx {
 
 export interface EmployeeImportResult {
   created: number;
+  /** Nhân viên đã có được điền thêm ô trống */
   updated: number;
+  /** Nhân viên đã có, không có ô trống nào để điền */
+  unchanged: number;
 }
 
 const PG_UNIQUE_VIOLATION = '23505';
 const PG_FK_VIOLATION = '23503';
 const SAVE_CHUNK = 100;
-/** Khóa tư vấn tuần tự hóa các lần import (sinh mã NV-xxx không đụng nhau). */
-const IMPORT_LOCK_KEY = 'employees_management_import';
 
 interface BranchRow {
   id: string;
@@ -54,7 +56,8 @@ interface BranchRow {
 
 /**
  * Import nhân viên từ Excel/CSV trên lõi `xlsx-core`.
- * Dòng mới sinh mã `NV-xxx`; dòng khớp nhân viên đã có (CCCD, rồi mã) thì cập nhật ô có giá trị.
+ * Dòng mới luôn sinh mã `NV-xxx` (bỏ qua mã trong file); dòng khớp nhân viên đã có (CCCD, rồi mã) chỉ điền ô đang trống,
+ * không ghi đè giá trị trong DB (`fillEmptyEmployeeFields`).
  */
 @Injectable()
 export class EmployeeImportService extends AbstractXlsxImportService<
@@ -142,7 +145,7 @@ export class EmployeeImportService extends AbstractXlsxImportService<
     ctx: EmployeeImportCtx,
   ): Promise<EmployeeImportResult> {
     await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      IMPORT_LOCK_KEY,
+      EMPLOYEE_CODE_LOCK_KEY,
     ]);
     const repo = manager.getRepository(EmployeeManagement);
     // Đọc lại trong transaction: dữ liệu có thể đã đổi từ lúc xem trước
@@ -183,19 +186,29 @@ export class EmployeeImportService extends AbstractXlsxImportService<
     const toSave: EmployeeManagement[] = [];
     let created = 0;
     let updated = 0;
+    let unchanged = 0;
 
     for (const { row, plan } of plans) {
       const target = matches.get(row.rowNumber)?.target;
       const entity = target ? targetById.get(target.id) : undefined;
       if (entity) {
-        Object.assign(entity, plan.fields);
-        entity.extraData = mergeExtraData(entity.extraData, plan.extraData);
-        assertValidExtraData(entity.extraData);
-        toSave.push(entity);
-        updated++;
+        const changed = fillEmptyEmployeeFields(
+          entity,
+          plan.fields,
+          plan.extraData,
+          ctx.now,
+        );
+        if (changed) {
+          assertValidExtraData(entity.extraData);
+          toSave.push(entity);
+          updated++;
+        } else {
+          unchanged++;
+        }
         continue;
       }
-      const employeeCode = row.data.employeeCode ?? nextEmployeeCode(codes);
+      // Nhân viên mới luôn nhận mã hệ thống; cột "Mã nhân viên" trong file chỉ dùng để khớp người đã có
+      const employeeCode = nextEmployeeCode(codes);
       codes.push(employeeCode);
       assertValidExtraData(plan.extraData);
       toSave.push(
@@ -209,9 +222,11 @@ export class EmployeeImportService extends AbstractXlsxImportService<
       created++;
     }
 
-    await repo.save(toSave, { chunk: SAVE_CHUNK });
-    this.logger.log(`Import nhân viên: tạo ${created}, cập nhật ${updated}`);
-    return { created, updated };
+    if (toSave.length) await repo.save(toSave, { chunk: SAVE_CHUNK });
+    this.logger.log(
+      `Import nhân viên: tạo ${created}, điền thêm ${updated}, giữ nguyên ${unchanged}`,
+    );
+    return { created, updated, unchanged };
   }
 
   /**

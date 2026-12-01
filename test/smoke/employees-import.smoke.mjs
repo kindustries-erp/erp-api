@@ -3,7 +3,8 @@
 //   E2E_API_URL    (mặc định suy từ PORT trong erp-api/.env, xem e2e-ports.mjs)
 //   E2E_TAO_EMAIL  (mặc định ai-test-tao@example.com)
 //   E2E_PASSWORD   (BẮT BUỘC)
-// File import do script tự sinh (dữ liệu giả), mã `SMI<tag>-n`; cuối bài xóa mềm.
+// File import do script tự sinh (dữ liệu giả), tên chứa `<tag>`; cột mã `SMI<tag>-n` trong file bị bỏ qua khi tạo mới
+// (mã do hệ thống cấp NV-xxx), chỉ dùng để khớp người đã có. Cuối bài xóa mềm.
 // KHÔNG chạy trên DB production.
 // Chạy: bun run test:smoke:employees-import
 import ExcelJS from 'exceljs';
@@ -145,9 +146,9 @@ await step(
 );
 
 // ---------- B. Dry-run không ghi ----------
-const rows = (jobTitle) => [
+const rows = (jobTitle, codes = [CODE_A, CODE_B]) => [
   [
-    CODE_A,
+    codes[0],
     `Smoke Import A ${tag}`,
     CCCD_A,
     '01/05/1990',
@@ -163,7 +164,7 @@ const rows = (jobTitle) => [
     'Thử việc',
   ],
   [
-    CODE_B,
+    codes[1],
     `Smoke Import B ${tag}`,
     '[CẦN BỔ SUNG: CCCD]',
     null,
@@ -207,7 +208,7 @@ check(
   dry.data?.rows?.map((r) => r.employmentTypeLabel).join(',') ===
     'Thử việc,Học việc',
 );
-const afterDry = await send('GET', `?search=SMI${tag}`, T);
+const afterDry = await send('GET', `?search=${tag}`, T);
 check('dry-run không ghi DB', afterDry.data?.pagination?.total === 0);
 
 // ---------- C. Import thật ----------
@@ -220,9 +221,17 @@ check(
   'import: tạo 2',
   real.data?.result?.created === 2 && real.data?.result?.updated === 0,
 );
-const listed = await send('GET', `?search=SMI${tag}`, T);
-const a = listed.data?.items?.find((e) => e.employeeCode === CODE_A);
-const b = listed.data?.items?.find((e) => e.employeeCode === CODE_B);
+const listed = await send('GET', `?search=${tag}`, T);
+const a = listed.data?.items?.find(
+  (e) => e.fullName === `Smoke Import A ${tag}`,
+);
+const b = listed.data?.items?.find(
+  (e) => e.fullName === `Smoke Import B ${tag}`,
+);
+check(
+  'nhân viên mới nhận mã hệ thống NV-<số>, bỏ qua mã trong file',
+  [a, b].every((e) => /^NV-\d{3,6}$/.test(e?.employeeCode ?? '')),
+);
 check(
   'A: chi nhánh theo mã, ACTIVE, extraData.gender',
   a?.branches?.[0]?.code === branchCode &&
@@ -272,31 +281,36 @@ check(
   b?.startDate === '2025-08-30T17:00:00.000Z',
 );
 
-// ---------- D. Import lại → cập nhật ----------
+// ---------- D. Import lại → không ghi đè dữ liệu đã có ----------
 const again = await step(
   'POST /import (lần 2)',
   [200],
   send('POST', '/import', T, {
-    file: await buildFile(rows('Trưởng nhóm')),
+    // File xuất lại có mã hệ thống: khớp theo mã (B không có CCCD) và CCCD
+    file: await buildFile(
+      rows('Trưởng nhóm', [a?.employeeCode, b?.employeeCode]),
+    ),
     fileName: 'nhan-su.xlsx',
   }),
 );
 check(
-  'import lại: cập nhật 2, không tạo mới',
-  again.data?.result?.updated === 2 && again.data?.result?.created === 0,
+  'import lại: không tạo mới, không ghi đè (giữ nguyên 2)',
+  again.data?.result?.created === 0 &&
+    again.data?.result?.updated === 0 &&
+    again.data?.result?.unchanged === 2,
 );
-const relisted = await send('GET', `?search=SMI${tag}`, T);
+const relisted = await send('GET', `?search=${tag}`, T);
 check(
-  'import lại: giữ mã, đổi chức vụ',
+  'import lại: giữ mã, giữ chức vụ cũ trong DB',
   relisted.data?.pagination?.total === 2 &&
-    relisted.data.items.every((e) => e.jobTitle === 'Trưởng nhóm'),
+    relisted.data.items.every((e) => e.jobTitle === 'HỌC VIỆC KTV'),
 );
 
 // ---------- E. File có lỗi → 400, không ghi ----------
 const bad = await buildFile([
   [
     `SMI${tag}-9`,
-    'Smoke Tương Lai',
+    `Smoke Tương Lai ${tag}`,
     null,
     '01/01/2099',
     null,
@@ -312,7 +326,11 @@ const badRes = await step(
   send('POST', '/import', T, { file: bad, fileName: 'loi.xlsx' }),
 );
 check('file lỗi: trả errors theo dòng', badRes.data?.errors?.[0]?.row === 4);
-const afterBad = await send('GET', `?search=SMI${tag}-9`, T);
+const afterBad = await send(
+  'GET',
+  `?search=${encodeURIComponent(`Smoke Tương Lai ${tag}`)}`,
+  T,
+);
 check('file lỗi: không ghi', afterBad.data?.pagination?.total === 0);
 
 // ---------- F. Sửa trên giao diện: vá CCCD dòng trùng, bỏ qua dòng ----------
@@ -408,14 +426,15 @@ const fixed = await step(
   }),
 );
 check('ghi: tạo 2 (dòng bỏ qua không ghi)', fixed.data?.result?.created === 2);
-const fixedList = await send('GET', `?search=SMI${tag}`, T);
+const fixedList = await send('GET', `?search=${tag}`, T);
 check(
   'dòng vá mang CCCD mới, dòng bỏ qua không có',
   fixedList.data?.items?.some(
     (e) =>
-      e.employeeCode === `SMI${tag}-5` &&
+      e.fullName === `Smoke Dup E ${tag}` &&
       e.nationalIdMasked?.endsWith(CCCD_E.slice(-4)),
-  ) && !fixedList.data?.items?.some((e) => e.employeeCode === `SMI${tag}-6`),
+  ) &&
+    !fixedList.data?.items?.some((e) => e.fullName === `Smoke Skip F ${tag}`),
 );
 
 // ---------- Dọn dẹp ----------
@@ -428,5 +447,5 @@ const failed = results.filter((r) => !r.pass);
 console.log(
   `\nSmoke employees-import: ${results.length - failed.length}/${results.length} PASS`,
 );
-console.log(`Dữ liệu test đã xóa mềm: mã SMI${tag}-*`);
+console.log(`Dữ liệu test đã xóa mềm: tên chứa ${tag}`);
 process.exitCode = failed.length ? 1 : 0;

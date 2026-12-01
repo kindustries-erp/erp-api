@@ -9,9 +9,18 @@ function build(existing: Existing = null) {
   const qb = {
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
+    select: jest.fn().mockReturnThis(),
     getOne: jest.fn().mockResolvedValue(existing),
+    // Mã đã có (kể cả xóa mềm và mã test khác dạng): mã kế tiếp là NV-008
+    getRawMany: jest
+      .fn()
+      .mockResolvedValue([{ code: 'NV-007' }, { code: 'E2E1796119240634' }]),
   };
-  const repo = {
+  const lockQuery = jest.fn().mockResolvedValue([]);
+  const repo: Record<string, unknown> & {
+    create: jest.Mock;
+    save: jest.Mock;
+  } = {
     createQueryBuilder: jest.fn(() => qb),
     create: jest.fn((v: object) => ({ ...v })),
     save: jest.fn((v: EmployeeManagement) => Promise.resolve(v)),
@@ -30,10 +39,14 @@ function build(existing: Existing = null) {
       }),
     },
   };
+  const txManager = { query: lockQuery, getRepository: () => repo };
+  (repo.manager as Record<string, unknown>).transaction = jest.fn(
+    (cb: (m: typeof txManager) => unknown) => cb(txManager),
+  );
   const service = new EmployeeCommandService(
     repo as unknown as Repository<EmployeeManagement>,
   );
-  return { service, repo, qb };
+  return { service, repo, qb, lockQuery };
 }
 
 const dbError = (code: string) =>
@@ -52,22 +65,17 @@ const entity = (over: Partial<EmployeeManagement> = {}) =>
   }) as EmployeeManagement;
 
 describe('EmployeeCommandService', () => {
-  it('assertCodeAvailable trả 409 khi mã đã có (bỏ qua bản ghi xóa mềm)', async () => {
-    const { service, qb } = build({ id: 'other' });
-    await expect(service.assertCodeAvailable('NV-001')).rejects.toBeInstanceOf(
-      ConflictException,
+  it('create tự cấp mã kế tiếp trong transaction có khóa, bỏ qua mã client gửi', async () => {
+    const { service, lockQuery } = build();
+    const saved = await service.create({
+      fullName: 'A',
+      employeeCode: 'HACK-1',
+    } as never);
+    expect(lockQuery).toHaveBeenCalledWith(
+      'SELECT pg_advisory_xact_lock(hashtext($1))',
+      ['employees_management_import'],
     );
-    expect(qb.andWhere).toHaveBeenCalledWith('e.isDeleted = :isDeleted', {
-      isDeleted: false,
-    });
-  });
-
-  it('assertCodeAvailable loại trừ chính bản ghi khi sửa', async () => {
-    const { service, qb } = build();
-    await service.assertCodeAvailable('NV-001', 'e1');
-    expect(qb.andWhere).toHaveBeenCalledWith('e.id != :excludeId', {
-      excludeId: 'e1',
-    });
+    expect(saved.employeeCode).toBe('NV-008');
   });
 
   it('assertNationalIdAvailable trả 409 khi CCCD đã thuộc nhân viên khác', async () => {
@@ -97,7 +105,6 @@ describe('EmployeeCommandService', () => {
     await expect(
       service.create({
         fullName: 'A',
-        employeeCode: 'NV-001',
         birthDate: '2999-01-01T00:00:00.000Z',
       }),
     ).rejects.toBeInstanceOf(BadRequestException);

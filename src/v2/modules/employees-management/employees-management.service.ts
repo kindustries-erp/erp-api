@@ -10,10 +10,7 @@ import { UpdateEmployeeManagementDto } from './dto/update-employee-management.dt
 import { UpdateEmployeeStatusDto } from './dto/update-employee-status.dto';
 import { QueryEmployeeManagementDto } from './dto/query-employee-management.dto';
 import { toEmployeeManagementResponse } from './helpers/employee-management.mapper';
-import {
-  nextEmployeeCode,
-  normalizeEmployeeCode,
-} from './helpers/employee-code.helper';
+import { nextEmployeeCode } from './helpers/employee-code.helper';
 import { EmployeeCommandService } from './services/employee-command.service';
 import { EmployeeQueryService } from './services/employee-query.service';
 
@@ -64,7 +61,7 @@ export class EmployeesManagementService {
     );
   }
 
-  /** Mã kế tiếp (NV-001...), dùng để điền sẵn khi tạo mới. */
+  /** Mã dự kiến kế tiếp (NV-001...), chỉ để tham khảo; mã thật cấp lúc tạo. */
   async getNextCode(): Promise<{ nextCode: string }> {
     return { nextCode: nextEmployeeCode(await this.query.findAllCodes()) };
   }
@@ -84,30 +81,23 @@ export class EmployeesManagementService {
     return { message: 'Lấy thông tin thành công', data: { nationalId: value } };
   }
 
+  /** Mã nhân viên do command tự sinh trong transaction có khóa, client không gửi mã. */
   async create(dto: CreateEmployeeManagementDto) {
-    const employeeCode = dto.employeeCode?.trim()
-      ? normalizeEmployeeCode(dto.employeeCode)
-      : nextEmployeeCode(await this.query.findAllCodes());
-    await this.command.assertCodeAvailable(employeeCode);
     if (dto.nationalId)
       await this.command.assertNationalIdAvailable(dto.nationalId);
 
-    const created = await this.command.create({ ...dto, employeeCode });
+    const created = await this.command.create(dto);
     const entity = await this.requireById(created.id);
     return { message: 'Tạo thành công', data: await this.toResponse(entity) };
   }
 
   async update(id: string, dto: UpdateEmployeeManagementDto) {
     const entity = await this.requireById(id);
-    const employeeCode = dto.employeeCode?.trim()
-      ? normalizeEmployeeCode(dto.employeeCode)
-      : undefined;
-    if (employeeCode) await this.command.assertCodeAvailable(employeeCode, id);
     if (dto.nationalId) {
       await this.command.assertNationalIdAvailable(dto.nationalId, id);
     }
 
-    await this.command.update(entity, { ...dto, employeeCode });
+    await this.command.update(entity, dto);
     const reloaded = await this.requireById(id);
     return {
       message: 'Cập nhật thành công',

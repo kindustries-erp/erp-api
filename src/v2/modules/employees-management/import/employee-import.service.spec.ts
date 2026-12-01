@@ -161,13 +161,15 @@ describe('EmployeeImportService', () => {
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it('chạy thật: khóa, sinh mã nối tiếp, cập nhật theo CCCD và gộp extra_data', async () => {
+  it('chạy thật: khóa, sinh mã nối tiếp, khớp CCCD chỉ điền ô trống', async () => {
     const { dataSource, manager, saved, e1 } = fakeDataSource();
     const service = new EmployeeImportService(dataSource);
     const res = await service.run(await fileOf(GOOD_ROWS), {
       ctx: { now: NOW },
     });
-    expect(res).toMatchObject({ result: { created: 2, updated: 1 } });
+    expect(res).toMatchObject({
+      result: { created: 2, updated: 1, unchanged: 0 },
+    });
     expect(manager.query).toHaveBeenCalledWith(
       'SELECT pg_advisory_xact_lock(hashtext($1))',
       ['employees_management_import'],
@@ -185,15 +187,20 @@ describe('EmployeeImportService', () => {
       isDeleted: false,
       extraData: expect.objectContaining({ gender: 'Nam' }),
     });
-    // bản ghi cũ: giữ mã, cập nhật ô có giá trị, giữ key extra_data cũ
+    // bản ghi cũ: không ghi đè giá trị trong DB, chỉ điền ô trống (chi nhánh, khóa extra_data mới)
     expect(e1).toMatchObject({
       employeeCode: 'NV-001',
-      fullName: 'Tên Đã Có',
-      jobTitle: 'Trưởng nhóm',
+      fullName: 'Tên cũ',
+      jobTitle: 'Cũ',
       branchIds: ['b-lvl'],
-      status: 'INACTIVE',
-      extraData: expect.objectContaining({ keep: 1, gender: 'Nữ' }),
+      status: 'ACTIVE',
+      extraData: expect.objectContaining({
+        keep: 1,
+        gender: 'Nữ',
+        statusText: 'Đã nghỉ (01/05/2026)',
+      }),
     });
+    expect(e1).not.toHaveProperty('leaveDate');
     expect(list[2]).toMatchObject({
       branchIds: ['b-lvl', 'b-dt'],
       extraData: expect.objectContaining({

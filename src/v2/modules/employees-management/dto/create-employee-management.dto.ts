@@ -30,14 +30,11 @@ export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
 /** CCCD 12 số hoặc CMND 9 số. */
 export const NATIONAL_ID_PATTERN = /^(\d{9}|\d{12})$/;
 
-/** DTO tạo nhân viên. Không có `userId`: liên kết tài khoản chỉ đi qua users-management. */
+/**
+ * DTO tạo nhân viên. Không có `userId`: liên kết tài khoản chỉ đi qua users-management.
+ * Không có `employeeCode`: mã do hệ thống tự sinh khi tạo (NV-001...) và không sửa được; gửi lên sẽ bị 400.
+ */
 export class CreateEmployeeManagementDto {
-  @ApiPropertyOptional({ description: 'Bỏ trống thì tự sinh (NV-001...)' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(50)
-  employeeCode?: string;
-
   @ApiProperty()
   @IsNotEmpty()
   @IsString()

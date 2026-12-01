@@ -30,7 +30,6 @@ function build() {
     findColumnOptions: jest.fn(),
   };
   const command = {
-    assertCodeAvailable: jest.fn().mockResolvedValue(undefined),
     assertNationalIdAvailable: jest.fn().mockResolvedValue(undefined),
     create: jest.fn(),
     update: jest.fn(),
@@ -64,30 +63,23 @@ describe('EmployeesManagementService', () => {
     expect(res.items[0]).not.toHaveProperty('nationalId');
   });
 
-  it('create không nhập mã thì tự sinh NV-001 và kiểm tra trùng', async () => {
+  it('create giao DTO cho command (mã do command cấp) và trả mã đã sinh', async () => {
     const { service, query, command } = build();
     command.create.mockResolvedValue(row());
     query.findById.mockResolvedValue(row());
-    await service.create({ fullName: 'A' });
-    expect(command.assertCodeAvailable).toHaveBeenCalledWith('NV-001');
-    expect(command.create).toHaveBeenCalledWith(
-      expect.objectContaining({ employeeCode: 'NV-001' }),
-    );
+    const res = await service.create({ fullName: 'A' });
+    expect(command.create).toHaveBeenCalledWith({ fullName: 'A' });
+    expect(res.data.employeeCode).toBe('NV-001');
   });
 
-  it('create chuẩn hóa mã nhập, kiểm tra trùng CCCD và truyền lỗi 409 lên', async () => {
+  it('create kiểm tra trùng CCCD và truyền lỗi 409 lên', async () => {
     const { service, command } = build();
     command.assertNationalIdAvailable.mockRejectedValue(
       new ConflictException('CCCD'),
     );
     await expect(
-      service.create({
-        fullName: 'A',
-        employeeCode: ' nv-9 ',
-        nationalId: '001234567890',
-      }),
+      service.create({ fullName: 'A', nationalId: '001234567890' }),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(command.assertCodeAvailable).toHaveBeenCalledWith('NV-9');
     expect(command.create).not.toHaveBeenCalled();
   });
 
@@ -114,15 +106,11 @@ describe('EmployeesManagementService', () => {
     await expect(service.remove('x')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('update loại trừ chính bản ghi khi kiểm tra trùng mã và CCCD', async () => {
+  it('update loại trừ chính bản ghi khi kiểm tra trùng CCCD', async () => {
     const { service, query, command } = build();
     query.findById.mockResolvedValue(row());
     command.update.mockResolvedValue(row());
-    await service.update('e1', {
-      employeeCode: 'nv-2',
-      nationalId: '123456789',
-    });
-    expect(command.assertCodeAvailable).toHaveBeenCalledWith('NV-2', 'e1');
+    await service.update('e1', { nationalId: '123456789' });
     expect(command.assertNationalIdAvailable).toHaveBeenCalledWith(
       '123456789',
       'e1',
