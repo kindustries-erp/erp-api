@@ -1,14 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import { UserFontSizePreset, UserLoadingVariant } from '../dto/ui-configs.dto';
 import { UserPreferencesCommandService } from './user-preferences-command.service';
 import { UserPreferencesQueryService } from './user-preferences-query.service';
 
 describe('UserPreferencesCommandService', () => {
   let service: UserPreferencesCommandService;
-  let repo: jest.Mocked<Repository<CoreUserPreference>>;
+  let repo: jest.Mocked<Repository<UserPreference>>;
   let query: jest.Mocked<UserPreferencesQueryService>;
 
   beforeEach(async () => {
@@ -19,7 +19,7 @@ describe('UserPreferencesCommandService', () => {
       providers: [
         UserPreferencesCommandService,
         {
-          provide: getRepositoryToken(CoreUserPreference),
+          provide: getRepositoryToken(UserPreference),
           useValue: mockRepo,
         },
         {
@@ -30,7 +30,7 @@ describe('UserPreferencesCommandService', () => {
     }).compile();
 
     service = module.get(UserPreferencesCommandService);
-    repo = module.get(getRepositoryToken(CoreUserPreference));
+    repo = module.get(getRepositoryToken(UserPreference));
     query = module.get(UserPreferencesQueryService);
   });
 
@@ -44,7 +44,7 @@ describe('UserPreferencesCommandService', () => {
       uiConfigs: { sidebarCollapsed: true },
       createdAt: new Date(),
       updatedAt: new Date(),
-    } as CoreUserPreference;
+    } as UserPreference;
     query.getOrCreateForUser.mockResolvedValueOnce(current);
 
     const saved = await service.updateForUser('u1', {

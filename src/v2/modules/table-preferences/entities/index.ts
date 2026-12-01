@@ -1,1 +1,1 @@
-export * from './core-user-table-preference.entity';
+export * from './table-preference.entity';

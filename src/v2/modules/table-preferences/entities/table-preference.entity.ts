@@ -6,4 +6,4 @@ import { BaseTablePreferenceEntity } from '@/v2/core/table-preferences-core';
 @Index('UQ_table_preferences_user_table', ['userId', 'tableId'], {
   unique: true,
 })
-export class CoreUserTablePreference extends BaseTablePreferenceEntity {}
+export class TablePreference extends BaseTablePreferenceEntity {}

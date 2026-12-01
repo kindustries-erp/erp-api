@@ -32,6 +32,28 @@ describe('UpdateUserPreferencesDto', () => {
       uiConfigs: { fontSize: UserFontSizePreset.XXXL },
     });
     expect(await validate(xxxlDto)).toHaveLength(0);
+
+    const colorDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: {
+        themeColors: {
+          light: { primary: '#14b8a6', secondary: '#64748b' },
+          dark: { primary: '#2dd4bf', secondary: '#94a3b8' },
+        },
+      },
+    });
+    expect(await validate(colorDto)).toHaveLength(0);
+  });
+
+  it('rejects invalid hex colors in themeColors', async () => {
+    const dto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: {
+        themeColors: {
+          light: { primary: 'red' },
+        },
+      },
+    });
+    const errors = await validate(dto);
+    expect(errors.length).toBeGreaterThan(0);
   });
 
   it('rejects invalid fontSize and loadingVariant enums', async () => {

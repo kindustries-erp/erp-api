@@ -1,4 +1,4 @@
-import type { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import type { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import { UserFontSizePreset, UserLoadingVariant } from '../dto/ui-configs.dto';
 import {
   mergeUiConfigs,
@@ -39,8 +39,18 @@ describe('user-preferences.mapper', () => {
     expect(
       normalizeUiConfigs({
         fontSize: UserFontSizePreset.XXXL,
-      }).fontSize,
-    ).toBe(UserFontSizePreset.XXXL);
+        themeColors: {
+          light: { primary: '#14B8A6', secondary: 'invalid' },
+          dark: { primary: '#2DD4BF' },
+        },
+      }),
+    ).toMatchObject({
+      fontSize: UserFontSizePreset.XXXL,
+      themeColors: {
+        light: { primary: '#14b8a6' },
+        dark: { primary: '#2dd4bf' },
+      },
+    });
   });
 
   it('merges patch into existing uiConfigs without dropping unrelated keys', () => {
@@ -55,7 +65,7 @@ describe('user-preferences.mapper', () => {
     });
   });
 
-  it('maps CoreUserPreference entity to UserPreferencesResponseDto', () => {
+  it('maps UserPreference entity to UserPreferencesResponseDto', () => {
     const entity = {
       id: 'pref-1',
       userId: 'user-1',
@@ -65,7 +75,7 @@ describe('user-preferences.mapper', () => {
       uiConfigs: { fontSize: 'lg', topProgressBarEnabled: false },
       createdAt: new Date(),
       updatedAt: new Date(),
-    } as CoreUserPreference;
+    } as UserPreference;
 
     expect(toUserPreferencesResponse(entity)).toEqual({
       theme: 'midnight',

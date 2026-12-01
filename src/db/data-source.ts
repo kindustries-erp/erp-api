@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { isPgSslDisabled, resolvePgConnection } from './pg-connection.helper';
 import { CoreUser } from '../users/entities/core-user.entity';
-import { CoreUserPreference } from '../users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from '@/v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from '@/v2/modules/table-preferences/entities/table-preference.entity';
 import { NotificationInbox } from '@/v2/modules/notifications-inbox/entities/notification-inbox.entity';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentSettings } from '@/v2/modules/file-attachments-management/entities/file-attachment-settings.entity';
@@ -151,8 +151,8 @@ const entities = [
   GarageProcurementOrderLine,
   GarageProcurementOrderAcceptance,
   CoreUser,
-  CoreUserPreference,
-  CoreUserTablePreference,
+  UserPreference,
+  TablePreference,
   CoreRefreshToken,
   RbacRole,
   RbacPermission,

@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
-import { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 
 /** Đọc hoặc khởi tạo bản ghi tùy chọn cá nhân của user hiện tại. */
 @Injectable()
 export class UserPreferencesQueryService {
   constructor(
-    @InjectRepository(CoreUserPreference)
-    private readonly repo: Repository<CoreUserPreference>,
+    @InjectRepository(UserPreference)
+    private readonly repo: Repository<UserPreference>,
   ) {}
 
-  async getOrCreateForUser(userId: string): Promise<CoreUserPreference> {
+  async getOrCreateForUser(userId: string): Promise<UserPreference> {
     const existing = await this.repo.findOne({ where: { userId } });
     if (existing) return existing;
 
