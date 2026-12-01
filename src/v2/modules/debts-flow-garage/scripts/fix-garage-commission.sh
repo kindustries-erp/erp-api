@@ -18,13 +18,14 @@
 # ledger      | dựng lại sổ nợ (--expect-cases/payable)    | ledger-restore --file=<json>
 # ledger-restore, cases-restore | khôi phục                |
 # verify      | không: hoa hồng + bất biến cases-garage + đối soát sổ nợ
+# source-check| không: so mốc (--save-baseline= / --baseline=) + báo giá, ngày so dữ liệu gốc KGara
 #
 # Mặc định DRY-RUN. Ghi cần --apply VÀ --confirm=<tên DB> ở MỌI DB (kể cả staging), kèm --expect-* lấy từ
 # dry-run. File env là bắt buộc; không dùng .env trần.
 set -euo pipefail
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -52,6 +53,7 @@ case "$STEP" in
     run "$DIR/fix-garage-commission-$STEP.ts" "$ENV_FILE" "$@" ;;
   cases)          run scripts/backfill-cases-garage-quote-fields.ts "$ENV_FILE" "$@" ;;
   cases-restore)  run scripts/restore-cases-garage-backfill.ts "$ENV_FILE" "$@" ;;
+  source-check)   run scripts/check-cases-garage-source.ts "$ENV_FILE" "$@" ;;
   verify)
     if has_flag --apply "$@"; then echo "❌ verify chỉ đọc, không nhận --apply." >&2; exit 2; fi
     status=0
