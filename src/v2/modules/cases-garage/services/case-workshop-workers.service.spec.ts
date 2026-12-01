@@ -25,9 +25,9 @@ describe('CaseWorkshopWorkersService', () => {
     const { svc, qb } = make();
     const res = await svc.list('b1', ' an ');
     const branchCall = qb.andWhere.mock.calls.find((c) =>
-      String(c[0]).includes('e.branch_id ='),
+      String(c[0]).includes('ANY(e.branch_ids)'),
     );
-    expect(String(branchCall?.[0])).toContain('e.branch_id IS NULL');
+    expect(String(branchCall?.[0])).toContain('cardinality(e.branch_ids) = 0');
     expect(branchCall?.[1]).toEqual({ branchId: 'b1' });
     expect(sqls(qb)).toContain(`e.status = 'ACTIVE'`);
     const searchCall = qb.andWhere.mock.calls.find((c) =>

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
+import { worksAtBranch } from '@/v2/modules/employees-management/helpers/employee-branch.rules';
 import type { UpdateCaseProgressDto } from '../dto/case-progress.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
@@ -42,11 +43,7 @@ export class CaseProgressCommandService {
         if (!emp) {
           throw new BadRequestException('Người phụ trách không tồn tại.');
         }
-        if (
-          current.branchId &&
-          emp.branchId &&
-          emp.branchId !== current.branchId
-        ) {
+        if (!worksAtBranch(emp, current.branchId)) {
           throw new BadRequestException(
             'Người phụ trách thuộc chi nhánh khác.',
           );

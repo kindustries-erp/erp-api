@@ -10,8 +10,7 @@ import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
 const ADMIN_EMAIL = process.env.E2E_TAO_EMAIL ?? 'ai-test-tao@example.com';
-const ADMIN_PASSWORD =
-  process.env.E2E_PASSWORD;
+const ADMIN_PASSWORD = process.env.E2E_PASSWORD;
 if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
   console.error('Thiếu E2E_PASSWORD.');
   process.exit(2);
@@ -99,7 +98,8 @@ const created = await call(
     employeeCode: CODE,
     fullName: `Smoke Employee ${tag}`,
     jobTitle: 'Kỹ thuật viên',
-    department: 'Xưởng',
+    department: 'BODY_PAINT',
+    employmentType: 'PROBATION',
     birthDate: birth,
     nationalId: NATIONAL_ID,
   },
@@ -113,6 +113,26 @@ check(
     !JSON.stringify(created.data).includes(NATIONAL_ID),
 );
 check('birthDate giữ nguyên mốc ISO', created.data?.data?.birthDate === birth);
+check(
+  'phòng ban, hình thức lưu mã và trả nhãn',
+  created.data?.data?.department === 'BODY_PAINT' &&
+    created.data?.data?.departmentLabel === 'Xưởng Đồng – Sơn' &&
+    created.data?.data?.employmentTypeLabel === 'Thử việc',
+);
+await call(T, 'POST', '', { fullName: 'Phòng lạ', department: 'Xưởng' }, [400]);
+await call(
+  T,
+  'POST',
+  '',
+  { fullName: 'Hình thức lạ', employmentType: 'Cộng tác' },
+  [400],
+);
+const catalog = await call(T, 'GET', '/catalog', undefined, [200]);
+check(
+  'catalog: 11 phòng ban, 3 hình thức',
+  catalog.data?.departments?.length === 11 &&
+    catalog.data?.employmentTypes?.length === 3,
+);
 await call(T, 'POST', '', { employeeCode: CODE, fullName: 'Trùng mã' }, [409]);
 await call(
   T,
@@ -128,10 +148,155 @@ await call(
   '',
   {
     fullName: 'Chi nhánh lạ',
-    branchId: '00000000-0000-4000-8000-000000000000',
+    branchIds: ['00000000-0000-4000-8000-000000000000'],
   },
   [400],
 );
+await call(
+  T,
+  'POST',
+  '',
+  { fullName: 'Kiểu cũ', branchId: '00000000-0000-4000-8000-000000000000' },
+  [400],
+);
+
+// ---------- B3. Tài khoản ngân hàng nhận lương ----------
+const bankList = await raw(
+  `${BASE}/api/v2/banks-management?page=1&pageSize=5`,
+  'GET',
+  T,
+);
+const bank = (bankList.data?.items ?? [])[0];
+if (bank) {
+  await call(
+    T,
+    'POST',
+    '',
+    { fullName: 'Thiếu ngân hàng', bankAccountNumber: '0071000' },
+    [400],
+  );
+  await call(
+    T,
+    'POST',
+    '',
+    { fullName: 'Thiếu số TK', bankId: bank.id },
+    [400],
+  );
+  await call(
+    T,
+    'POST',
+    '',
+    {
+      fullName: 'Ngân hàng lạ',
+      bankId: '00000000-0000-4000-8000-000000000000',
+      bankAccountNumber: '0071000',
+    },
+    [400],
+  );
+  const withBank = await call(
+    T,
+    'POST',
+    '',
+    {
+      employeeCode: `${CODE}-BK`,
+      fullName: `Smoke Ngân Hàng ${tag}`,
+      bankId: bank.id,
+      bankAccountNumber: '0071 000 123',
+      bankAccountName: 'Nguyễn Văn Bé',
+      bankBranch: 'CN Tân Bình',
+    },
+    [201],
+  );
+  const bk = withBank.data?.data;
+  check(
+    'tạo nhân viên kèm tài khoản: trả bank, số và tên chuẩn hóa',
+    bk?.bank?.id === bank.id &&
+      bk?.bankAccountNumber === '0071000123' &&
+      bk?.bankAccountName === 'NGUYEN VAN BE',
+  );
+  const changed = await call(
+    T,
+    'PATCH',
+    `/${bk?.id}`,
+    { bankAccountNumber: '999888777' },
+    [200],
+  );
+  check(
+    'PATCH đổi số TK, giữ ngân hàng',
+    changed.data?.data?.bankAccountNumber === '999888777' &&
+      changed.data?.data?.bank?.id === bank.id,
+  );
+  await call(T, 'PATCH', `/${bk?.id}`, { bankAccountNumber: null }, [400]);
+  const cleared = await call(
+    T,
+    'PATCH',
+    `/${bk?.id}`,
+    { bankId: null, bankAccountNumber: null },
+    [200],
+  );
+  check(
+    'PATCH xóa cả ngân hàng và số TK',
+    cleared.data?.data?.bank === null && !cleared.data?.data?.bankAccountNumber,
+  );
+  await call(T, 'DELETE', `/${bk?.id}`, undefined, [200]);
+} else {
+  check('cần danh mục ngân hàng để kiểm tra tài khoản', false);
+}
+
+// ---------- B2. Làm nhiều chi nhánh (branch_ids) ----------
+const branchList = await raw(
+  `${BASE}/api/v2/branches?page=1&pageSize=5`,
+  'GET',
+  T,
+);
+const twoBranches = (branchList.data?.items ?? []).slice(0, 2);
+if (twoBranches.length === 2) {
+  const multi = await call(
+    T,
+    'POST',
+    '',
+    {
+      employeeCode: `${CODE}-MB`,
+      fullName: `Smoke Nhiều Chi Nhánh ${tag}`,
+      branchIds: twoBranches.map((b) => b.id),
+    },
+    [201],
+  );
+  const multiId = multi.data?.data?.id;
+  check(
+    'tạo nhân viên 2 chi nhánh: trả branchIds + branches',
+    multi.data?.data?.branchIds?.length === 2 &&
+      multi.data?.data?.branches?.map((b) => b.id).join() ===
+        twoBranches.map((b) => b.id).join(),
+  );
+  for (const b of twoBranches) {
+    const byBranch = await call(
+      T,
+      'GET',
+      `?search=${CODE}-MB&branchId=${b.id}`,
+      undefined,
+      [200],
+    );
+    check(
+      `lọc chi nhánh ${b.code} ra nhân viên làm nhiều nơi`,
+      byBranch.data?.pagination?.total === 1,
+    );
+  }
+  const cleared = await call(
+    T,
+    'PATCH',
+    `/${multiId}`,
+    { branchIds: [] },
+    [200],
+  );
+  check(
+    'PATCH branchIds [] xóa hết chi nhánh',
+    cleared.data?.data?.branches?.length === 0,
+  );
+  await call(T, 'DELETE', `/${multiId}`, undefined, [200]);
+} else {
+  check('cần ít nhất 2 chi nhánh để kiểm tra nhiều chi nhánh', false);
+}
 await call(
   T,
   'POST',
@@ -164,7 +329,7 @@ const upd = await call(
   T,
   'PATCH',
   `/${id}`,
-  { jobTitle: null, department: 'Kho', extraData: { smoke: tag } },
+  { jobTitle: null, department: 'WAREHOUSE', extraData: { smoke: tag } },
   [200],
 );
 check('null xóa chức danh', upd.data?.data?.jobTitle == null);

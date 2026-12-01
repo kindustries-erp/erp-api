@@ -25,6 +25,8 @@ function build() {
     findById: jest.fn(),
     findNationalId: jest.fn(),
     findLinkedUsers: jest.fn().mockResolvedValue(new Map()),
+    findBranches: jest.fn().mockResolvedValue(new Map()),
+    findBanks: jest.fn().mockResolvedValue(new Map()),
     findColumnOptions: jest.fn(),
   };
   const command = {

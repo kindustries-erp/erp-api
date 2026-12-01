@@ -30,11 +30,15 @@ export class EmployeesManagementService {
     const linked = await this.query.findLinkedUsers(
       page.items.map((item) => item.userId ?? ''),
     );
+    const branches = await this.query.findBranches(page.items);
+    const banks = await this.query.findBanks(page.items);
     return toPaginatedResult(
       page.items.map((item) =>
         toEmployeeManagementResponse(
           item,
           linked.get(item.userId ?? '') ?? null,
+          branches,
+          banks,
         ),
       ),
       page.page,
@@ -89,7 +93,6 @@ export class EmployeesManagementService {
       await this.command.assertNationalIdAvailable(dto.nationalId);
 
     const created = await this.command.create({ ...dto, employeeCode });
-    // Nạp lại để response có thông tin chi nhánh
     const entity = await this.requireById(created.id);
     return { message: 'Tạo thành công', data: await this.toResponse(entity) };
   }
@@ -137,9 +140,13 @@ export class EmployeesManagementService {
     const linked = await this.query.findLinkedUsers(
       entity.userId ? [entity.userId] : [],
     );
+    const branches = await this.query.findBranches([entity]);
+    const banks = await this.query.findBanks([entity]);
     return toEmployeeManagementResponse(
       entity,
       entity.userId ? (linked.get(entity.userId) ?? null) : null,
+      branches,
+      banks,
     );
   }
 

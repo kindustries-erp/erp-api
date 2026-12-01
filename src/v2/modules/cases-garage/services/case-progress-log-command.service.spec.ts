@@ -68,7 +68,7 @@ const callsFor = (manager: { update: jest.Mock }, entity: unknown) =>
 describe('CaseProgressLogCommandService.create', () => {
   it('STAGE: đóng công đoạn đang mở, mở dòng mới, cập nhật progressStage và người phụ trách', async () => {
     const { svc, manager, cases } = make({
-      employee: { id: E1, branchId: 'b1', fullName: 'Thợ A' },
+      employee: { id: E1, branchIds: ['b1'], fullName: 'Thợ A' },
       openStage: {
         id: 'l-open',
         startedAt: new Date('2026-11-24T08:00:00.000Z'),
@@ -179,7 +179,7 @@ describe('CaseProgressLogCommandService.create', () => {
 
   it('NOTE: bắt buộc nội dung, tên người làm nhập tay giữ nguyên, không đổi progressStage', async () => {
     const { svc, manager } = make({
-      employee: { id: E1, branchId: 'b1', fullName: 'Thợ A' },
+      employee: { id: E1, branchIds: ['b1'], fullName: 'Thợ A' },
     });
     const item = await svc.create(
       'B1',
@@ -224,7 +224,7 @@ describe('CaseProgressLogCommandService.create', () => {
         NOW,
       ),
     ).rejects.toBeInstanceOf(BadRequestException);
-    const other = make({ employee: { id: E1, branchId: 'b2' } });
+    const other = make({ employee: { id: E1, branchIds: ['b2'] } });
     await expect(
       other.svc.create(
         'B1',
@@ -357,7 +357,7 @@ describe('CaseProgressLogCommandService.update / remove', () => {
   it('đổi người làm: chọn nhân viên mới lấy tên nguồn; chỉ sửa tên thì giữ id', async () => {
     const a = make({
       log: { ...closed, workerId: E1, workerName: 'Cũ' },
-      employee: { id: E1, branchId: 'b1', fullName: 'Thợ A' },
+      employee: { id: E1, branchIds: ['b1'], fullName: 'Thợ A' },
     });
     const byId = await a.svc.update(
       'B1',
@@ -369,7 +369,7 @@ describe('CaseProgressLogCommandService.update / remove', () => {
     expect(byId.workerName).toBe('Thợ A');
     const b = make({
       log: { ...closed, workerId: E1, workerName: 'Thợ A' },
-      employee: { id: E1, branchId: 'b1', fullName: 'Thợ A' },
+      employee: { id: E1, branchIds: ['b1'], fullName: 'Thợ A' },
     });
     const byName = await b.svc.update(
       'B1',

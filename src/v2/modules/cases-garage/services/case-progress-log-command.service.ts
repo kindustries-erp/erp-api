@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
+import { worksAtBranch } from '@/v2/modules/employees-management/helpers/employee-branch.rules';
 import type {
   CaseProgressLogItem,
   CreateCaseProgressLogDto,
@@ -199,7 +200,7 @@ export class CaseProgressLogCommandService {
       where: { id: input.workerId, isDeleted: false },
     });
     if (!emp) throw new BadRequestException('Người làm không tồn tại.');
-    if (current.branchId && emp.branchId && emp.branchId !== current.branchId) {
+    if (!worksAtBranch(emp, current.branchId)) {
       throw new BadRequestException('Người làm thuộc chi nhánh khác.');
     }
     return { workerId: emp.id, workerName: name ?? emp.fullName ?? null };
