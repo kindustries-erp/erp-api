@@ -154,9 +154,18 @@ describe('FileAttachmentQueryService', () => {
     expect(map.get('CALENDAR_EVENT:evt-1')).toBe('Họp giao ban');
   });
 
-  it('findAll với search lọc đa trường (fileName, mimeType, uploader, ownerLabel)', async () => {
+  it('findAll với search lọc đa trường chuẩn hóa không dấu và underscore (fileName, mimeType, uploader, ownerLabel)', async () => {
     const { service, qb } = setup();
-    await service.findAll({ search: 'pdf;hoa don' });
+    await service.findAll({ search: 'pdf;Hóa_đơn' });
     expect(qb.andWhere).toHaveBeenCalledTimes(1);
+    const bracket = qb.andWhere.mock.calls[0][0];
+    const sqb = { where: jest.fn(), orWhere: jest.fn() };
+    bracket.whereFactory(sqb);
+    expect(sqb.where).toHaveBeenCalledWith(expect.any(String), {
+      global_search_0: '%pdf%',
+    });
+    expect(sqb.orWhere).toHaveBeenCalledWith(expect.any(String), {
+      global_search_1: '%hoa don%',
+    });
   });
 });

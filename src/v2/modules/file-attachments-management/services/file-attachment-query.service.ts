@@ -1,13 +1,13 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
-  Brackets,
   DataSource,
   In,
   LessThan,
   Repository,
   SelectQueryBuilder,
 } from 'typeorm';
+import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
 import {
   applyDateBounds,
   applyTableFilters,
@@ -142,21 +142,17 @@ export class FileAttachmentQueryService {
     }
     const keyword = query.search?.trim();
     if (keyword) {
-      const keywords = keyword
-        .split(';')
-        .map((k) => k.trim())
-        .filter((k) => k.length > 0);
-      if (keywords.length > 0) {
-        qb.andWhere(
-          new Brackets((sqb) => {
-            keywords.forEach((kw, index) => {
-              const paramName = `global_search_${index}`;
-              const expr = `(f.fileName ILIKE :${paramName} OR COALESCE(f.mimeType, '') ILIKE :${paramName} OR COALESCE(${UPLOADER_RAW_SQL}, '') ILIKE :${paramName} OR COALESCE(${OWNER_LABEL_SQL}, '') ILIKE :${paramName})`;
-              sqb.orWhere(expr, { [paramName]: `%${kw}%` });
-            });
-          }),
-        );
-      }
+      applyMultiKeywordMultiFieldFilter(
+        qb,
+        [
+          'f.fileName',
+          "COALESCE(f.mimeType, '')",
+          `COALESCE(${UPLOADER_RAW_SQL}, '')`,
+          `COALESCE(${OWNER_LABEL_SQL}, '')`,
+        ],
+        keyword,
+        'global_search',
+      );
     }
 
     applyTableFilters(

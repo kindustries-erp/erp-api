@@ -1,4 +1,5 @@
 import { Brackets } from 'typeorm';
+import { normalizeSqlTextExpr } from '../query-builder.util';
 import { applyTableFilters, TableColumnMap } from './index';
 
 /** Fake query builder: ghi lại mọi điều kiện đã thêm để kiểm tra SQL. */
@@ -56,14 +57,14 @@ describe('applyTableFilters', () => {
     expect(qb.andWhere).not.toHaveBeenCalled();
   });
 
-  it('applies text operators with ILIKE and exact comparisons', () => {
+  it('applies text operators with normalized Vietnamese/underscore comparisons', () => {
     const qb = createFakeQb();
 
     applyTableFilters(
       qb,
       {
         columnOperators: {
-          code: { operator: 'starts_with', value: 'KH' },
+          code: { operator: 'starts_with', value: 'KH_Mới' },
           status: { operator: 'not_equals', value: 'ACTIVE' },
         },
       },
@@ -71,10 +72,16 @@ describe('applyTableFilters', () => {
       'p',
     );
 
-    expect(whereSqls(qb)).toEqual([
-      'bp.code ILIKE :p_operator_0',
-      'LOWER(bp.status) <> LOWER(:p_operator_1)',
-    ]);
+    expect(qb.andWhere).toHaveBeenNthCalledWith(
+      1,
+      `${normalizeSqlTextExpr('bp.code')} LIKE :p_operator_0 ESCAPE '\\'`,
+      { p_operator_0: 'kh moi%' },
+    );
+    expect(qb.andWhere).toHaveBeenNthCalledWith(
+      2,
+      `${normalizeSqlTextExpr('bp.status')} <> :p_operator_1`,
+      { p_operator_1: 'active' },
+    );
   });
 
   it('applies number operators as typed comparisons', () => {
@@ -235,7 +242,9 @@ describe('applyTableFilters', () => {
     );
 
     const [condition] = qb.andWhere.mock.calls[0];
-    expect(expandBrackets(condition)).toEqual(['bp.code ILIKE :p_select_0_0']);
+    expect(expandBrackets(condition)).toEqual([
+      `${normalizeSqlTextExpr('bp.code')} LIKE :p_select_0_0 ESCAPE '\\'`,
+    ]);
   });
 
   it('skips the column named in exceptColumn (cascading options)', () => {
@@ -265,8 +274,10 @@ describe('applyTableFilters', () => {
     const [amountCond] = qb.andWhere.mock.calls[0];
     const [codeCond] = qb.andWhere.mock.calls[1];
     expect(expandBrackets(amountCond)).toEqual([
-      'CAST(bp.amount AS TEXT) ILIKE :p_search_0_0',
+      `${normalizeSqlTextExpr('CAST(bp.amount AS TEXT)')} LIKE :p_search_0_0 ESCAPE '\\'`,
     ]);
-    expect(expandBrackets(codeCond)).toEqual(['bp.code ILIKE :p_search_1_0']);
+    expect(expandBrackets(codeCond)).toEqual([
+      `${normalizeSqlTextExpr('bp.code')} LIKE :p_search_1_0 ESCAPE '\\'`,
+    ]);
   });
 });
