@@ -210,6 +210,32 @@ describe('GarageDebtsAnalyticsService', () => {
     expect(res.summary.topPartners).toHaveLength(1);
   });
 
+  describe('alias bảng lãi gộp', () => {
+    /** "đã chi" và chi phí ghi nhận đọc `"gp"."chi_phi"`: câu nào có alias này phải join kgara_gross_profit. */
+    const JOIN_GP = '"kgara_gross_profit" "gp"';
+
+    it('getDebtsAnalytics: câu SQL nào dùng "gp". đều có join kgara_gross_profit (lỗi 500 missing FROM-clause entry for table gp)', async () => {
+      mockCaseRepo.manager.query
+        .mockResolvedValueOnce([{}])
+        .mockResolvedValueOnce([{}])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await service.getDebtsAnalytics();
+
+      const calls = mockCaseRepo.manager.query.mock.calls.map(
+        (c: any[]) => c[0] as string,
+      );
+      const usingGp = calls.filter((sql: string) => sql.includes('"gp".'));
+      // phải trả, trend (đã chi), top nhà cung cấp
+      expect(usingGp.length).toBeGreaterThanOrEqual(3);
+      for (const sql of usingGp) {
+        expect(sql).toContain(JOIN_GP);
+      }
+    });
+  });
+
   describe('chỉ tính phiếu hoàn thành (tình trạng 3)', () => {
     const STATUS_CONDITION = '"c"."tinh_trang_dich_vu" = 3';
 
