@@ -8,11 +8,21 @@ import type { TableColumnMap } from '@/common/utils/table-query';
 import {
   AbstractCashflowVoucherQueryService,
   type CashflowVoucherListQuery,
+  type CashflowVoucherListResult,
 } from '@/v2/core/cashflow-vouchers-core';
+import { CASE_VOUCHER_ROWS_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-warning.sql';
+import type {
+  CaseVoucherCase,
+  CaseVoucherRow,
+} from '@/v2/modules/cases-garage/rules/case-voucher-warning.rules';
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { GARAGE_VOUCHER_STATUSES } from '../dto/create-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper';
+import {
+  attachVoucherWarnings,
+  VOUCHER_WARNING_CASES_SQL,
+} from '../helpers/cashflow-voucher-garage.warnings';
 
 export interface CashflowVoucherGarageListQuery extends CashflowVoucherListQuery {
   /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
@@ -102,6 +112,40 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     return toCashflowVoucherRow(entity);
   }
 
+  async findPage(
+    query: CashflowVoucherListQuery,
+  ): Promise<CashflowVoucherListResult<CashflowVoucherGarageRow>> {
+    const page = await super.findPage(query);
+    return { ...page, items: await this.withWarnings(page.items) };
+  }
+
+  /** Cảnh báo nghi nhập sai theo mọi phiếu (chưa xóa mềm) của các phiếu DV trong trang: hai truy vấn gộp. */
+  private async withWarnings(
+    rows: CashflowVoucherGarageRow[],
+  ): Promise<CashflowVoucherGarageRow[]> {
+    const caseIds = [
+      ...new Set(rows.map((r) => r.caseId).filter((id): id is string => !!id)),
+    ];
+    if (!caseIds.length) return rows;
+    const db = this.vouchers.manager;
+    const [cases, vouchers]: [
+      (CaseVoucherCase & { id: string })[],
+      (CaseVoucherRow & { caseId: string })[],
+    ] = await Promise.all([
+      db.query(VOUCHER_WARNING_CASES_SQL, [caseIds]),
+      db.query(CASE_VOUCHER_ROWS_SQL, [caseIds]),
+    ]);
+    const byCase = new Map<string, CaseVoucherRow[]>();
+    for (const { caseId, ...v } of vouchers) {
+      byCase.set(caseId, [...(byCase.get(caseId) ?? []), v]);
+    }
+    return attachVoucherWarnings(
+      rows,
+      new Map(cases.map(({ id, ...c }) => [id, c])),
+      byCase,
+    );
+  }
+
   async findOne(
     branchId: string | undefined,
     id: string,
@@ -110,6 +154,7 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
       where: { id, ...branchWhere(branchId), isDeleted: false },
     });
     if (!row) throw new NotFoundException('Không có phiếu thu chi');
-    return toCashflowVoucherRow(row);
+    const [item] = await this.withWarnings([toCashflowVoucherRow(row)]);
+    return item;
   }
 }

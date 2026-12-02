@@ -4,6 +4,8 @@ import { In, Repository } from 'typeorm';
 import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.entity';
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import type { CaseCategoryRef } from '../helpers/case-list-item.mapper';
+import { CASE_VOUCHER_ROWS_SQL } from '../helpers/case-voucher-warning.sql';
+import type { CaseVoucherRow } from '../rules/case-voucher-warning.rules';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
 
 /** Số liệu phụ của một trang vụ việc: tổng cấn trừ (RECEIPT/PAYMENT) và hóa đơn liên kết, mỗi loại một truy vấn gộp. */
@@ -44,6 +46,18 @@ export class CaseListEnrichmentService {
       where: { id: In(uniq) },
     });
     return new Map(rows.map((b) => [b.id, b.name]));
+  }
+
+  /** Phiếu thu chi (chưa xóa mềm) theo id vụ việc, một truy vấn gộp; dùng cho cảnh báo phiếu thu chi. */
+  async voucherRows(ids: string[]): Promise<Map<string, CaseVoucherRow[]>> {
+    const map = new Map<string, CaseVoucherRow[]>();
+    if (!ids.length) return map;
+    const rows: (CaseVoucherRow & { caseId: string })[] =
+      await this.categories.manager.query(CASE_VOUCHER_ROWS_SQL, [ids]);
+    for (const { caseId, ...v } of rows) {
+      map.set(caseId, [...(map.get(caseId) ?? []), v]);
+    }
+    return map;
   }
 
   settlementSums(ids: string[]) {

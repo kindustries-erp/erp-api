@@ -18,6 +18,8 @@ export interface CashflowVoucherGarageRow {
   createdBy: string | null;
   isAutoExpected: boolean;
   createdAt: string;
+  /** Mã cảnh báo nghi nhập sai (`SUSPECT_VOUCHER_*`), tính lúc đọc theo mọi phiếu của cùng phiếu DV. */
+  warnings: string[];
 }
 
 /** Số tổng của kỳ lọc (phiếu đã hủy không tính). */
