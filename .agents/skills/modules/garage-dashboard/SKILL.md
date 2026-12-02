@@ -234,7 +234,7 @@ Resource RBAC: `garage`
 | `GET` | `/pnl-trend` | `{ resource: 'garage', action: 'read' }` | `year`, `month`, `count` (mặc định 12, kẹp 1..24) | P&L nhiều tháng cũ→mới cho 2 chart web: `PnlTrendPoint[]` `{year, month, label, revenue, cogs, grossProfit, grossMarginRatio (null khi DT=0), ratios{cogs,nhanSu,matBang,vatTu,baoTri,khauHao,khac}}`; cùng nguồn `loadPnlMonthly` + `bucketOpex` với sheet Excel (`toPnlTrendPoint` trong `garage-pnl-month.helper.ts`, `GarageDashboardService.getPnlTrend`) |
 | `GET` | `/pnl-report/export` | `{ resource: 'garage', action: 'read' }`| `year`, `month` | Xuất file Excel Báo cáo P&L theo tháng |
 | `GET` | `/monthly-receivables-breakdown` | `{ resource: 'garage', action: 'read' }` | `month`, `branch_id` | Phân rã chi tiết Phải thu & Đã thu theo tháng: Thu KH, Thu BH, Từng Công ty Bảo hiểm & Cảnh báo VAT chưa xuất HĐ |
-| `GET` | `/debts-analytics` | `{ resource: 'garage', action: 'read' }` | `date_from`, `date_to`, `branch_id` | Phân tích tổng hợp công nợ KH vs NCC, mốc thời gian & dự báo IFRS 9 |
+| `GET` | `/debts-analytics` | `{ resource: 'garage', action: 'read' }` | `date_from`, `date_to`, `branch_id` | Phân tích tổng hợp công nợ KH vs NCC, mốc thời gian & dự báo IFRS 9. `summary` có thêm `overCollected`/`overCollectedCount`, `overPaid`/`overPaidCount` (tổng phần dư theo phiếu và số phiếu dư; còn thu, còn trả không bù phần dư nên `tổng − đã thu + thu dư = còn thu`) |
 | `GET` | `/time-horizons/:horizon/cases` | `{ resource: 'garage', action: 'read' }` | `horizon`, `date_from`, `date_to`, `branch_id`, pagination | Danh sách vụ việc chi tiết theo mốc thời gian cho Drawer |
 
 ---
@@ -338,3 +338,7 @@ Một xe có thể có nhiều lệnh, nên mọi con số "xe" của dashboard 
 - **QC**: smoke `bun run test:smoke:garage-dashboard` (đọc `/overview` và `GET /`) kiểm số hàng drill-down = số xe của thẻ cùng giai đoạn (V1 4 giai đoạn, V2 3 giai đoạn), mỗi khóa xe một hàng, Σ `caseCount` = Σ lệnh lồng, và tìm biển không dấu gạch ra đúng xe.
 - Excel dashboard: Sheet 1 giữ mỗi dòng một lệnh; KPI "SỐ XE (N lệnh)" đếm xe distinct (xem 2.6.2).
 
+## Thanh tiến độ thu, chi (`/stats`: `collectionSummary`, `costPaymentSummary`) (2026-12)
+
+- Cùng phạm vi với thẻ `/debts-analytics`: vụ `exclude_from_debt = true` không vào đã thu (`DEBT_TRACKED_PAID_SQL`), đã chi (`costSettlementsQb` lọc `DEBT_TRACKED_SQL`), phải trả và tổng chi phí của thanh (`debtTrackedCost = chi phí − excludedDebtCost`), helper `helpers/garage-dashboard-payable.helper.ts`.
+- Cột `trend[].cost` vẫn là chi phí đủ (dùng cho lãi gộp, cột "Không theo dõi công nợ" hiển thị riêng); chỉ `payableCost`, `costPaymentRate` theo tháng và tổng của thanh bỏ phần không tính công nợ.

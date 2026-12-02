@@ -107,6 +107,20 @@ export async function loadCommissionBuckets<T extends ObjectLiteral>(
   };
 }
 
+/** Vụ việc có theo dõi công nợ (alias "c" = kgara_cases). Vụ "không tính công nợ" không vào đã thu, đã chi, phải trả. */
+export const DEBT_TRACKED_SQL = '(c.exclude_from_debt IS NOT TRUE)';
+
+/** Đã thu theo tháng, chỉ vụ có theo dõi công nợ (cùng phạm vi với tổng phải thu `tienCoThue`). */
+export const DEBT_TRACKED_PAID_SQL = `SUM(CASE WHEN ${DEBT_TRACKED_SQL} THEN COALESCE(c.tien_da_thanh_toan, 0) ELSE 0 END)`;
+
+/** Chi phí thuộc công nợ = chi phí − chi phí của vụ không tính công nợ. */
+export function debtTrackedCost(
+  cost: number,
+  excludedDebtCost: number,
+): number {
+  return Math.max(0, cost - excludedDebtCost);
+}
+
 export function unpaidCost(
   cost: number,
   general: number,

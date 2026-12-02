@@ -92,10 +92,17 @@ export class GetGarageTimeHorizonCasesQueryDto {
 export interface GarageDebtsAnalyticsSummary {
   totalReceivable: number;
   paidReceivable: number;
+  /** Còn phải thu = tổng từng phiếu max(0, phải thu − đã thu); phiếu thu dư không bù sang phiếu khác. */
   remainingReceivable: number;
+  /** Tổng phần thu dư (đã thu − phải thu > 0) và số phiếu thu dư. Còn thu − thu dư = số ròng. */
+  overCollected: number;
+  overCollectedCount: number;
   totalPayable: number;
   paidPayable: number;
   remainingPayable: number;
+  /** Tổng phần trả dư (đã chi − chi phí > 0) và số phiếu trả dư. */
+  overPaid: number;
+  overPaidCount: number;
   netBalance: number;
   collectionRate: number;
   paymentRate: number;
