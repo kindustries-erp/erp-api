@@ -32,10 +32,12 @@ import {
 } from '../helpers/kgara-case-money-sql.helper';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import {
+  KGARA_CASE_NUMERIC_COLUMNS,
   getCaseColumnSelectExpr,
   applyCaseOptionFilters,
   applyCaseListFilters,
 } from '../helpers/kgara-case-filter.helper';
+import { applyNumberSearchFilter } from '@/common/utils/table-query';
 import {
   applyCaseListDefaultOrder,
   applyCaseListSorts,
@@ -710,12 +712,16 @@ export class KgaraCaseListQueryService {
     applyCaseOptionFilters(query, column, filtersStr);
 
     if (search) {
-      applyMultiKeywordFilter(
-        query,
-        `CAST(${selectExpr} AS TEXT)`,
-        search,
-        'opt_search',
-      );
+      if (KGARA_CASE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(query, selectExpr, search, 'opt_search');
+      } else {
+        applyMultiKeywordFilter(
+          query,
+          `CAST(${selectExpr} AS TEXT)`,
+          search,
+          'opt_search',
+        );
+      }
     }
 
     query.orderBy('value', 'ASC');

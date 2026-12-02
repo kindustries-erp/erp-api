@@ -13,6 +13,7 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
 import { toInvoiceDto } from '../../helpers/invoice-mapper.helper';
 import type { ErpInvoiceQuery } from '../../erp-invoices-core.service';
 import {
@@ -184,23 +185,23 @@ export class InvoiceListQueryService {
             'search_partner',
           );
         }
+      } else if (
+        [
+          'preVatAmount',
+          'vatRate',
+          'vatAmount',
+          'discountAmount',
+          'totalAmount',
+        ].includes(column)
+      ) {
+        applyNumberSearchFilter(qb, selectField, search, 'search');
       } else {
-        let searchField = `CAST(${selectField} AS TEXT)`;
-        let searchKeyword = search;
-
-        if (
-          [
-            'preVatAmount',
-            'vatAmount',
-            'discountAmount',
-            'totalAmount',
-          ].includes(column)
-        ) {
-          searchField = `REPLACE(REPLACE(CAST(${selectField} AS TEXT), '.', ''), ',', '')`;
-          searchKeyword = search.replace(/[,.]/g, '');
-        }
-
-        applyMultiKeywordFilter(qb, searchField, searchKeyword, 'search');
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${selectField} AS TEXT)`,
+          search,
+          'search',
+        );
       }
     }
 

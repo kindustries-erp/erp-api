@@ -139,10 +139,17 @@ describe('PurchaseOrdersCoreService - Items & Supplier Stats', () => {
         .fn()
         .mockReturnValue(mockQb);
 
-      const result = await service.getColumnOptions('totalAmount');
+      const result = await service.getColumnOptions(
+        'totalAmount',
+        '1.500.000 đ',
+      );
       expect(result).toBeDefined();
       expect(result.items).toEqual(['1000000', '5000000']);
       expect(result.total).toBe(2);
+      expect(mockQb.andHaving).toHaveBeenCalledWith(
+        expect.stringContaining('akw_num_0'),
+        { akw_num_0: 1500000, akw_like_0: '%1500000%' },
+      );
     });
   });
 

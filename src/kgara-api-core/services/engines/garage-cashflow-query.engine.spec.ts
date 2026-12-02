@@ -312,4 +312,109 @@ describe('GarageCashflowQueryEngine', () => {
       expect(clause).toContain("voucher.payment_status = 'PAID'");
     });
   });
+
+  describe('column-options & column_search cho cột tiền (thu / chi)', () => {
+    it('getColumnOptions cho thu/chi dùng applyNumberSearchFilter hỗ trợ 1.500.000, số gõ dở và -1.500.000 đ', async () => {
+      await engine.getColumnOptions(
+        'thu',
+        '1.500.000',
+        1,
+        20,
+        undefined,
+        'vouchers',
+      );
+      const bracketsThu = qb.andWhere.mock.calls.find(
+        ([sql]: [unknown]) => typeof (sql as any)?.whereFactory === 'function',
+      )?.[0];
+      expect(bracketsThu).toBeDefined();
+
+      const nestedThu: any = {
+        calls: [] as Array<[string, Record<string, unknown>]>,
+        where(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+        orWhere(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+      };
+      bracketsThu.whereFactory(nestedThu);
+      expect(nestedThu.calls[0][1]).toEqual({
+        search_num_0: 1500000,
+        search_like_0: '%1500000%',
+      });
+
+      qb.andWhere.mockClear();
+      await engine.getColumnOptions(
+        'chi',
+        '-1.500.000 đ',
+        1,
+        20,
+        undefined,
+        'forecast',
+      );
+      const bracketsChi = qb.andWhere.mock.calls.find(
+        ([sql]: [unknown]) => typeof (sql as any)?.whereFactory === 'function',
+      )?.[0];
+      const nestedChi: any = {
+        calls: [] as Array<[string, Record<string, unknown>]>,
+        where(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+        orWhere(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+      };
+      bracketsChi.whereFactory(nestedChi);
+      expect(nestedChi.calls[0][1]).toEqual({
+        search_num_0: 1500000,
+        search_like_0: '%1500000%',
+      });
+    });
+
+    it('listVouchers áp dụng column_search cho thu (RECEIPT) và chi (PAYMENT) với số đa định dạng', async () => {
+      await engine.listVouchers({
+        column_search: JSON.stringify({
+          thu: '1.500.000; 10,5',
+          chi: '-250.000',
+        }),
+      });
+
+      const thuCall = qb.andWhere.mock.calls.find(([sql]: [unknown]) =>
+        String(sql).includes("voucher.voucher_type = 'RECEIPT' AND"),
+      );
+      const chiCall = qb.andWhere.mock.calls.find(([sql]: [unknown]) =>
+        String(sql).includes("voucher.voucher_type = 'PAYMENT' AND"),
+      );
+      expect(thuCall?.[1]).toEqual({
+        sthu_num_0: 1500000,
+        sthu_like_0: '%1500000%',
+        sthu_num_1: 10.5,
+        sthu_like_1: '%10.5%',
+      });
+      expect(chiCall?.[1]).toEqual({
+        schi_num_0: 250000,
+        schi_like_0: '%250000%',
+      });
+    });
+
+    it('applyAmountColumnFilter parse được khoảng có dấu phân cách hàng ngàn và thập phân', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({
+          thu: ['1.000.000..2,500,000.5'],
+        }),
+      });
+
+      const rangeCall = qb.andWhere.mock.calls.find(([sql]: [unknown]) =>
+        String(sql).includes('fthuFrom'),
+      );
+      expect(rangeCall?.[1]).toEqual({
+        fthuFrom: 1000000,
+        fthuTo: 2500000.5,
+      });
+    });
+  });
 });

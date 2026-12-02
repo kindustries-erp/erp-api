@@ -5,7 +5,9 @@ import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraCaseService } from '../entities/kgara_case_service.entity';
 import { KgaraBranch } from '../entities/kgara_branch.entity';
 import { applyMultiKeywordFilter } from '../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '@/common/utils/table-query';
 import {
+  KGARA_CASE_SERVICE_NUMERIC_COLUMNS,
   getCaseServiceColumnSelectExpr,
   applyCaseServiceFilters,
   applySingleCaseServiceColumnFilter,
@@ -496,12 +498,16 @@ export class KgaraCaseServicesQueryService {
     }
 
     if (search && search.trim()) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${colExpr} AS TEXT)`,
-        search.trim(),
-        'col_opt_search',
-      );
+      if (KGARA_CASE_SERVICE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(qb, colExpr, search.trim(), 'col_opt_search');
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${colExpr} AS TEXT)`,
+          search.trim(),
+          'col_opt_search',
+        );
+      }
     }
 
     qb.select(`DISTINCT CAST(${colExpr} AS TEXT)`, 'val').andWhere(

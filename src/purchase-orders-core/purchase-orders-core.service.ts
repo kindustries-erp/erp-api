@@ -10,6 +10,10 @@ import { format } from 'date-fns';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import {
+  buildNumberSearchCondition,
+  parseFiniteNumber,
+} from '@/common/utils/table-query';
+import {
   DataSource,
   DeepPartial,
   ILike,
@@ -317,28 +321,13 @@ export class PurchaseOrdersCoreService {
       qb.groupBy('po.id');
       qb.having('SUM(line.qtyOrdered) IS NOT NULL');
       if (search) {
-        const kws = String(search)
-          .split(';')
-          .map((k) => k.trim())
-          .filter(Boolean);
-        if (kws.length > 0) {
-          const orConds: string[] = [];
-          const params: Record<string, any> = {};
-          kws.forEach((kw, i) => {
-            const pName = `qkw_${i}`;
-            if (kw.startsWith('"') && kw.endsWith('"') && kw.length >= 2) {
-              params[pName] = kw.slice(1, -1);
-              orConds.push(
-                `CAST(ROUND(SUM(line.qtyOrdered), 0) AS TEXT) = :${pName}`,
-              );
-            } else {
-              params[pName] = `%${kw}%`;
-              orConds.push(
-                `CAST(ROUND(SUM(line.qtyOrdered), 0) AS TEXT) ILIKE :${pName}`,
-              );
-            }
-          });
-          qb.andHaving(`(${orConds.join(' OR ')})`, params);
+        const built = buildNumberSearchCondition(
+          'ROUND(SUM(line.qtyOrdered), 0)',
+          String(search),
+          'qkw',
+        );
+        if (built) {
+          qb.andHaving(built.clause, built.params);
         }
       }
       qb.orderBy('val', 'ASC');
@@ -404,28 +393,13 @@ export class PurchaseOrdersCoreService {
         'SUM(COALESCE(line.amount, line.qtyOrdered * line.unitPrice, 0)) IS NOT NULL',
       );
       if (search) {
-        const kws = String(search)
-          .split(';')
-          .map((k) => k.trim())
-          .filter(Boolean);
-        if (kws.length > 0) {
-          const orConds: string[] = [];
-          const params: Record<string, any> = {};
-          kws.forEach((kw, i) => {
-            const pName = `akw_${i}`;
-            if (kw.startsWith('"') && kw.endsWith('"') && kw.length >= 2) {
-              params[pName] = kw.slice(1, -1);
-              orConds.push(
-                `CAST(ROUND(SUM(COALESCE(line.amount, line.qtyOrdered * line.unitPrice, 0)), 0) AS TEXT) = :${pName}`,
-              );
-            } else {
-              params[pName] = `%${kw}%`;
-              orConds.push(
-                `CAST(ROUND(SUM(COALESCE(line.amount, line.qtyOrdered * line.unitPrice, 0)), 0) AS TEXT) ILIKE :${pName}`,
-              );
-            }
-          });
-          qb.andHaving(`(${orConds.join(' OR ')})`, params);
+        const built = buildNumberSearchCondition(
+          'ROUND(SUM(COALESCE(line.amount, line.qtyOrdered * line.unitPrice, 0)), 0)',
+          String(search),
+          'akw',
+        );
+        if (built) {
+          qb.andHaving(built.clause, built.params);
         }
       }
       qb.orderBy('val', 'ASC');
@@ -707,8 +681,8 @@ export class PurchaseOrdersCoreService {
                 else if (key === 'title') where.title = buildCond();
                 else if (key === 'remarks') where.remarks = buildCond();
                 else if (key === 'totalQty') {
-                  const num = Number(searchStr);
-                  if (!Number.isNaN(num)) {
+                  const num = parseFiniteNumber(searchStr);
+                  if (num !== null) {
                     const matching = await this.lineRepository
                       .createQueryBuilder('line')
                       .select('line.purchaseOrderId', 'id')

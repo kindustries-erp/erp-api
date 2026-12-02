@@ -265,5 +265,41 @@ describe('kgara-case-filter.helper', () => {
       applyCaseServiceFilters(qb, filters);
       expect(qb.andWhere).toHaveBeenCalled();
     });
+
+    it('should apply numeric __ALL_MATCHING__ search with formatted amounts on cases and services', () => {
+      const qbCase: any = { andWhere: jest.fn() };
+      applyCaseListFilters(
+        qbCase,
+        JSON.stringify({ doanhThu: ['__ALL_MATCHING__', '1.500.000 đ'] }),
+      );
+      const caseBracket = qbCase.andWhere.mock.calls[0][0];
+      expect(caseBracket).toBeInstanceOf(Brackets);
+      const caseSqb: any = { where: jest.fn(), orWhere: jest.fn() };
+      caseBracket.whereFactory(caseSqb);
+      expect(caseSqb.where).toHaveBeenCalledWith(
+        expect.stringContaining('= :list_doanhThu_search_num_0'),
+        expect.objectContaining({
+          list_doanhThu_search_num_0: 1500000,
+          list_doanhThu_search_like_0: '%1500000%',
+        }),
+      );
+
+      const qbSrv: any = { andWhere: jest.fn() };
+      applyCaseServiceFilters(
+        qbSrv,
+        JSON.stringify({ donGia: ['__ALL_MATCHING__', '250,5'] }),
+      );
+      const srvBracket = qbSrv.andWhere.mock.calls[0][0];
+      expect(srvBracket).toBeInstanceOf(Brackets);
+      const srvSqb: any = { where: jest.fn(), orWhere: jest.fn() };
+      srvBracket.whereFactory(srvSqb);
+      expect(srvSqb.where).toHaveBeenCalledWith(
+        expect.stringContaining('= :list_donGia_search_num_0'),
+        expect.objectContaining({
+          list_donGia_search_num_0: 250.5,
+          list_donGia_search_like_0: '%250.5%',
+        }),
+      );
+    });
   });
 });

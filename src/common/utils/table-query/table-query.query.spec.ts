@@ -136,6 +136,32 @@ describe('findTableColumnOptions', () => {
     expect(result.pagination.next).toBeNull();
     expect(result.pagination.previous).toBeNull();
   });
+
+  it('supports formatted number search on numeric columns', async () => {
+    const qb = createFakeQb();
+    qb.getRawOne.mockResolvedValue({ total: '1' });
+    qb.getRawMany.mockResolvedValue([{ value: '1250000' }]);
+
+    await findTableColumnOptions(
+      qb,
+      { sql: 'bp.amount', type: 'number' },
+      '1.250.000',
+      1,
+      20,
+    );
+
+    expect(qb.andWhere).toHaveBeenCalledTimes(2);
+    const bracket = qb.andWhere.mock.calls[1][0];
+    const sqb = { where: jest.fn(), orWhere: jest.fn() };
+    bracket.whereFactory(sqb);
+    expect(sqb.where).toHaveBeenCalledWith(
+      `(bp.amount = :col_opt_search_num_0 OR CAST(bp.amount AS TEXT) LIKE :col_opt_search_like_0 ESCAPE '\\')`,
+      {
+        col_opt_search_num_0: 1250000,
+        col_opt_search_like_0: '%1250000%',
+      },
+    );
+  });
 });
 
 describe('applyTableSort tie-breaker', () => {
