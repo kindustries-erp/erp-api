@@ -3,6 +3,8 @@ import {
   createSqlCapture,
   type SqlCapture,
 } from '@/common/testing/sql-capture.testing';
+import { AbstractCashflowVoucherQueryService } from '@/v2/core/cashflow-vouchers-core';
+import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { CashflowVoucherGarageQueryService } from './cashflow-voucher-garage-query.service';
 
@@ -81,5 +83,57 @@ describe('CashflowVoucherGarageQueryService', () => {
       NotFoundException,
     );
     expect(cap.calls[0].params).toEqual(expect.arrayContaining(['v1', 'b1']));
+  });
+  describe('cảnh báo theo phiếu', () => {
+    const item = (id: string, caseId: string | null) =>
+      ({ id, caseId, warnings: [] }) as unknown as CashflowVoucherGarageRow;
+    const pageOf = (items: CashflowVoucherGarageRow[]) =>
+      jest
+        .spyOn(AbstractCashflowVoucherQueryService.prototype, 'findPage')
+        .mockResolvedValue({
+          items,
+          pagination: { page: 1, pageSize: 20, total: items.length },
+        } as never);
+    afterEach(() => jest.restoreAllMocks());
+
+    it('trang không có phiếu gắn phiếu DV thì không truy vấn thêm', async () => {
+      pageOf([item('v1', null)]);
+      const res = await service.findPage({});
+      expect(cap.calls).toHaveLength(0);
+      expect(res.items[0].warnings).toEqual([]);
+    });
+
+    it('đọc phiếu DV và mọi phiếu của chúng bằng 2 truy vấn theo mảng id, gắn mã vào dòng', async () => {
+      pageOf([item('v1', 'c1'), item('v2', 'c1')]);
+      cap.respond((sql) =>
+        sql.includes('"cases_garage"')
+          ? [{ id: 'c1', status: 'CANCELLED', totalWithTax: '1000' }]
+          : [
+              {
+                id: 'v1',
+                caseId: 'c1',
+                voucherType: 'RECEIPT',
+                status: 'PAID',
+                amount: '10',
+                transDate: '2026-11-30',
+              },
+              {
+                id: 'v2',
+                caseId: 'c1',
+                voucherType: 'RECEIPT',
+                status: 'CANCELLED',
+                amount: '10',
+                transDate: '2026-11-30',
+              },
+            ],
+      );
+      const res = await service.findPage({});
+      expect(cap.calls).toHaveLength(2);
+      for (const { params } of cap.calls) expect(params).toEqual([['c1']]);
+      expect(res.items.map((r) => r.warnings)).toEqual([
+        ['SUSPECT_VOUCHER_ON_CANCELLED_CASE'],
+        [],
+      ]);
+    });
   });
 });

@@ -203,6 +203,26 @@ describe('toCaseListItem', () => {
     expect(toCaseListItem(header()).dataWarnings).toEqual([]);
   });
 
+  it('dataWarnings thêm cảnh báo phiếu thu chi sau cảnh báo cấn trừ', () => {
+    const receipt = {
+      voucherType: 'RECEIPT',
+      status: 'PAID',
+      amount: '600',
+      transDate: '2026-11-30',
+    };
+    const item = toCaseListItem(header({ dataWarnings: ['COST_MISSING'] }), {
+      vouchers: [
+        { ...receipt, id: 'v1' },
+        { ...receipt, id: 'v2' },
+      ],
+    });
+    expect(item.dataWarnings).toEqual([
+      'COST_MISSING',
+      'SUSPECT_VOUCHER_DUPLICATE',
+      'SUSPECT_VOUCHER_RECEIPT_OVER',
+    ]);
+  });
+
   it('trả 3 cột tiền báo giá và tên chi nhánh; chưa có thì null', () => {
     expect(
       toCaseListItem(
