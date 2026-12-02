@@ -15,7 +15,21 @@ import {
   COMPLETED_CASE_SERVICES_COLUMNS,
   type ExcelReportColumnDef,
 } from './kgara-excel-style.helper';
+import {
+  getCaseReceivableDues,
+  getCaseUnassignedDue,
+} from './kgara-case-dues.helper';
 import { resolveCaseVatAmount } from './kgara-case-financial-parser.helper';
+import {
+  COMMISSION_COLUMN_KEYS,
+  commissionCellValues,
+  splitCaseCost,
+  sumCellsFormula,
+} from './kgara-excel-commission.helper';
+import {
+  adjustRecordedCost,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
 import { KgaraCostEnricherHelper } from './kgara-cost-enricher.helper';
 import { vehicleKey } from '@/common/utils/vehicle-count-sql';
 
@@ -242,14 +256,18 @@ export function buildSheet1CompletedCases(
     if (refs.some((r) => r === null)) return result;
     return { formula: build(refs as string[]), result };
   };
-  /** Cộng hai cột: dùng SUM(a:b) khi hai cột liền nhau, ngược lại ghép `a+b`. */
-  const sumBuild =
-    (first: string, second: string) =>
-    (refs: string[]): string => {
-      const i = columns.findIndex((c) => c.key === first);
-      const adjacent = columns[i + 1]?.key === second;
-      return adjacent ? `SUM(${refs[0]}:${refs[1]})` : `${refs[0]}+${refs[1]}`;
-    };
+  /** Ô tổng của các cột thành phần. */
+  const sumOfCells = (
+    keys: string[],
+    rowNo: number,
+    result: number,
+  ): ExcelJS.CellFormulaValue | number =>
+    formulaOrValue(
+      keys,
+      rowNo,
+      (refs) => sumCellsFormula(columns, keys, refs),
+      result,
+    );
   const marginFormula = (rowNo: number): string | null => {
     const rev = cellRef('doanhThu', rowNo);
     const profit = cellRef('loiNhuan', rowNo);
@@ -261,11 +279,15 @@ export function buildSheet1CompletedCases(
   const sums: Record<string, number> = {
     phaiThuBaoHiem: 0,
     phaiThuKhachHang: 0,
+    phaiThuChuaPhanBen: 0,
     phaiThu: 0,
     daThu: 0,
     conPhaiThu: 0,
     chiPhiNhanCong: 0,
     chiPhiPhuTung: 0,
+    hhMoiGioi: 0,
+    hhGiamDinh: 0,
+    hhChung: 0,
     phaiTra: 0,
     daTra: 0,
     conPhaiTra: 0,
@@ -286,10 +308,13 @@ export function buildSheet1CompletedCases(
       (Number(gp?.doanhThu) > 0 ? Number(gp?.doanhThu) : 0) ||
       Number(c.tienCoThue) ||
       0;
-    const cost =
+    const commissions = getKgaraCommissions(c);
+    const cost = adjustRecordedCost(
       (Number(c.chiPhi) > 0 ? Number(c.chiPhi) : 0) ||
-      (Number(gp?.chiPhi) > 0 ? Number(gp?.chiPhi) : 0) ||
-      0;
+        (Number(gp?.chiPhi) > 0 ? Number(gp?.chiPhi) : 0) ||
+        0,
+      commissions,
+    );
     const profit = rev - cost;
     const margin = rev > 0 ? (profit / rev) * 100 : 0;
 
@@ -302,36 +327,17 @@ export function buildSheet1CompletedCases(
       : Number(c.tienDaThanhToan) || 0;
     const conPhaiThu = phaiThu - daThu;
 
-    const raw = c.rawData;
-    const phaiThuBaoHiem = (() => {
-      if (raw?.TienThanhToanBH != null && !isNaN(Number(raw.TienThanhToanBH))) {
-        return Number(raw.TienThanhToanBH);
-      }
-      if (
-        raw?.XeLamBaoHiem === true &&
-        raw?.TienBaoHiemDuyet != null &&
-        !isNaN(Number(raw.TienBaoHiemDuyet)) &&
-        Number(raw.TienBaoHiemDuyet) > 0
-      ) {
-        return Number(raw.TienBaoHiemDuyet);
-      }
-      return 0;
-    })();
+    const { dueKH: phaiThuKhachHang, dueBH: phaiThuBaoHiem } =
+      getCaseReceivableDues(c.rawData, phaiThu);
+    const phaiThuChuaPhanBen = getCaseUnassignedDue(c, phaiThu);
 
-    const phaiThuKhachHang = (() => {
-      if (raw?.TienThanhToanKH != null && !isNaN(Number(raw.TienThanhToanKH))) {
-        return Number(raw.TienThanhToanKH);
-      }
-      if (!raw?.XeLamBaoHiem) {
-        return phaiThu;
-      }
-      return Math.max(0, phaiThu - phaiThuBaoHiem);
-    })();
-
-    const phaiTra = cost;
-    const daTra = hasSettlement
-      ? setInfo.payments
-      : Number(c.tienDaChi ?? c.rawData?.TienDaChi ?? 0);
+    // HH chung nằm trong chi phí nhưng tạm đứng ngoài công nợ phải trả
+    const phaiTra = cost - commissions.general;
+    const daTra =
+      (hasSettlement
+        ? setInfo.payments
+        : Number(c.tienDaChi ?? c.rawData?.TienDaChi ?? 0)) +
+      (Number(c.paidAdjustment) || 0);
     const conPhaiTra = phaiTra - daTra;
 
     const lines = c.hdPhieuDichVuId
@@ -358,7 +364,9 @@ export function buildSheet1CompletedCases(
       }
     }
     const chiPhiPhuTung = gvPt;
-    const chiPhiNhanCong = Math.max(0, phaiTra - gvPt);
+    const breakdown = splitCaseCost(cost, gvPt, commissions);
+    const chiPhiNhanCong = breakdown.other;
+    const hoaHong = commissionCellValues(commissions);
 
     const ledger = caseLedgerMap[c.id];
     const duThu = ledger?.expectedIn ?? 0;
@@ -370,11 +378,13 @@ export function buildSheet1CompletedCases(
 
     sums.phaiThuBaoHiem += phaiThuBaoHiem;
     sums.phaiThuKhachHang += phaiThuKhachHang;
+    sums.phaiThuChuaPhanBen += phaiThuChuaPhanBen;
     sums.phaiThu += phaiThu;
     sums.daThu += daThu;
     sums.conPhaiThu += conPhaiThu;
     sums.chiPhiNhanCong += chiPhiNhanCong;
     sums.chiPhiPhuTung += chiPhiPhuTung;
+    for (const key of COMMISSION_COLUMN_KEYS) sums[key] += hoaHong[key];
     sums.phaiTra += phaiTra;
     sums.daTra += daTra;
     sums.conPhaiTra += conPhaiTra;
@@ -424,10 +434,13 @@ export function buildSheet1CompletedCases(
       ngayHoanThanhCongViec: toExcelWallClockDate(c.ngayHoanThanhCongViec),
       phaiThuBaoHiem,
       phaiThuKhachHang,
-      phaiThu: formulaOrValue(
-        ['phaiThuBaoHiem', 'phaiThuKhachHang'],
+      phaiThuChuaPhanBen,
+      // Có phần chưa phân bên mà cột đó không xuất thì ô tổng ghi giá trị, không đặt công thức thiếu
+      phaiThu: sumOfCells(
+        phaiThuChuaPhanBen || hasColumn('phaiThuChuaPhanBen')
+          ? ['phaiThuBaoHiem', 'phaiThuKhachHang', 'phaiThuChuaPhanBen']
+          : ['phaiThuBaoHiem', 'phaiThuKhachHang'],
         rowIdx,
-        sumBuild('phaiThuBaoHiem', 'phaiThuKhachHang'),
         phaiThu,
       ),
       daThu,
@@ -440,12 +453,14 @@ export function buildSheet1CompletedCases(
       ghiChuThu,
       chiPhiNhanCong,
       chiPhiPhuTung,
-      phaiTra: formulaOrValue(
-        ['chiPhiNhanCong', 'chiPhiPhuTung'],
-        rowIdx,
-        sumBuild('chiPhiNhanCong', 'chiPhiPhuTung'),
-        phaiTra,
-      ),
+      ...hoaHong,
+      phaiTra: breakdown.reconciles
+        ? sumOfCells(
+            ['chiPhiNhanCong', 'chiPhiPhuTung', 'hhMoiGioi', 'hhGiamDinh'],
+            rowIdx,
+            phaiTra,
+          )
+        : phaiTra,
       daTra,
       conPhaiTra: formulaOrValue(
         ['phaiTra', 'daTra'],
@@ -576,6 +591,9 @@ export function buildSheet2PnlTracking(
     doanhThu: 0,
     giaVonPhuTung: 0,
     chiPhiKhac: 0,
+    hhMoiGioi: 0,
+    hhGiamDinh: 0,
+    hhChung: 0,
     chiPhi: 0,
     loiNhuan: 0,
   };
@@ -624,8 +642,11 @@ export function buildSheet2PnlTracking(
 
     const rev = rawRev > 0 ? rawRev : dtDv + dtPt > 0 ? dtDv + dtPt : 0;
     if (dtDv === 0 && dtPt === 0 && rev > 0) dtDv = rev;
-    const cpKhac = Math.max(0, rawCost - gvPt);
-    const cost = rawCost > 0 ? rawCost : gvPt;
+    const commissions = getKgaraCommissions(c);
+    const cost = adjustRecordedCost(rawCost > 0 ? rawCost : gvPt, commissions);
+    const breakdown = splitCaseCost(cost, gvPt, commissions);
+    const cpKhac = breakdown.other;
+    const hoaHong = commissionCellValues(commissions);
     const profit = rev - cost;
     const margin = rev > 0 ? (profit / rev) * 100 : 0;
     // Ưu tiên VAT của hóa đơn đầu ra liên kết; không có thì dùng nguồn dự phòng (giống Sheet 1).
@@ -638,6 +659,7 @@ export function buildSheet2PnlTracking(
     sums.doanhThu += rev;
     sums.giaVonPhuTung += gvPt;
     sums.chiPhiKhac += cpKhac;
+    for (const key of COMMISSION_COLUMN_KEYS) sums[key] += hoaHong[key];
     sums.chiPhi += cost;
     sums.loiNhuan += profit;
 
@@ -662,10 +684,15 @@ export function buildSheet2PnlTracking(
       },
       giaVonPhuTung: gvPt,
       chiPhiKhac: cpKhac,
-      chiPhi: {
-        formula: `${letter('giaVonPhuTung')}${rowIdx}+${letter('chiPhiKhac')}${rowIdx}`,
-        result: cost,
-      },
+      ...hoaHong,
+      chiPhi: breakdown.reconciles
+        ? {
+            formula: ['giaVonPhuTung', 'chiPhiKhac', ...COMMISSION_COLUMN_KEYS]
+              .map((key) => `${letter(key)}${rowIdx}`)
+              .join('+'),
+            result: cost,
+          }
+        : cost,
       loiNhuan: {
         formula: `${letter('doanhThu')}${rowIdx}-${letter('chiPhi')}${rowIdx}`,
         result: profit,

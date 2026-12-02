@@ -259,6 +259,15 @@ describe('GarageOpexService', () => {
       expect(summary.opex.total).toBe(0);
     });
 
+    it('CHI_NGOAI_PHIEU_DV vào directCost (Giá vốn)', async () => {
+      opexRepo.find.mockResolvedValue([
+        { ...sourced, categoryKey: 'CHI_NGOAI_PHIEU_DV', amount: 450000 },
+      ]);
+      const summary = await service.getSummaryByPeriod(2026, 10);
+      expect(summary.directCost.total).toBe(450000);
+      expect(summary.opex.total).toBe(0);
+    });
+
     it('VAT_TU_TIEU_HAO vào directCost (Giá vốn)', async () => {
       opexRepo.find.mockResolvedValue([
         { ...sourced, categoryKey: 'VAT_TU_TIEU_HAO', amount: 300000 },

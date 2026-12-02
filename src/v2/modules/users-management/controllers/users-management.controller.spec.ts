@@ -1,5 +1,11 @@
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
+import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
+import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ResetPasswordDto } from '../dto/reset-password.dto';
 import type { UserRequest } from '../helpers/audit-context';
 import type { UsersManagementService } from '../users-management.service';
 import { UsersManagementController } from './users-management.controller';
@@ -98,5 +104,22 @@ describe('UsersManagementController', () => {
       dto,
       expect.anything(),
     );
+  });
+
+  it('gắn đủ JwtAuthGuard và CoreRbacGuard ở cấp controller (401/403)', () => {
+    expect(
+      Reflect.getMetadata(GUARDS_METADATA, UsersManagementController),
+    ).toEqual([JwtAuthGuard, CoreRbacGuard]);
+  });
+
+  it('ResetPasswordDto từ chối mật khẩu chỉ gồm khoảng trắng', async () => {
+    const dto = plainToInstance(ResetPasswordDto, { newPassword: '        ' });
+    const errors = await validate(dto);
+    expect(errors.length).toBeGreaterThan(0);
+
+    const validDto = plainToInstance(ResetPasswordDto, {
+      newPassword: 'ValidPass#99',
+    });
+    expect(await validate(validDto)).toHaveLength(0);
   });
 });

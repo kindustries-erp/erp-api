@@ -23,11 +23,15 @@ describe('garage-cashflow-catalog', () => {
       '4. HHBH',
       '5. HH Bán hàng',
       '6. HH Xưởng',
+      '6.1. HH môi giới',
+      '6.2. HH giám định viên',
+      '6.3. HH chung',
       '7. Ứng trước',
       '8. Cấn trừ',
       '9. Phụ tùng / vật tư',
       '10. Vật tư tiêu hao',
       '11. Chi phí vận hành',
+      '12. Chi ngoài phiếu dịch vụ',
       '13. Khác',
     ]);
   });

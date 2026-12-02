@@ -1,10 +1,12 @@
 import * as ExcelJS from 'exceljs';
 import {
   buildSheet1CompletedCases,
+  buildSheet2PnlTracking,
   resolveCompletedCasesColumns,
   SHEET1_NAME,
 } from './kgara-completed-cases-sheet.builder';
 import {
+  CASE_PNL_COLUMNS,
   COMPLETED_CASES_COLUMNS,
   COMPLETED_CASES_EXPORT_COLUMN_KEYS,
 } from './kgara-excel-style.helper';
@@ -100,6 +102,25 @@ describe('buildSheet1CompletedCases với selectedColumns', () => {
   });
 });
 
+describe('cột đã trả của Sheet 1', () => {
+  it('đã trả = settlement PAYMENT + hoa hồng đã trả, còn phải trả trừ cả hai', () => {
+    const workbook = new ExcelJS.Workbook();
+    const { sums } = buildSheet1CompletedCases(
+      workbook,
+      [{ ...sampleCase, paidAdjustment: 1000000 }],
+      {},
+      {},
+      { 'case-1': { receipts: 0, payments: 4000000, hasReceipt: false } },
+      undefined,
+      {},
+      ['phaiTra', 'daTra', 'conPhaiTra'],
+    );
+
+    expect(sums.daTra).toBe(5000000);
+    expect(sums.conPhaiTra).toBe(7000000);
+  });
+});
+
 describe('tên khách trên phiếu ở Sheet 1', () => {
   it('xuất tên danh mục và tên trên phiếu ở hai cột riêng', () => {
     const workbook = new ExcelJS.Workbook();
@@ -149,9 +170,9 @@ describe('cột tùy chọn của Sheet 1', () => {
     };
   };
 
-  it('không chọn thì chỉ có 31 cột mặc định, Thuế GTGT đứng ngay trái Doanh thu', () => {
+  it('không chọn thì chỉ có 35 cột mặc định, Thuế GTGT đứng ngay trái Doanh thu', () => {
     const keys = resolveCompletedCasesColumns().map((c) => c.key);
-    expect(keys).toHaveLength(31);
+    expect(keys).toHaveLength(35);
     expect(keys.indexOf('tenKhachHang')).toBe(
       keys.indexOf('khachHangName') + 1,
     );
@@ -390,5 +411,118 @@ describe('Sheet 1: phân biệt OJ và OJ có gắn hóa đơn', () => {
 
   it('phiếu chưa phân loại vẫn mang nhãn mặc định cũ', () => {
     expect(labelOf({ classification: null }).cell).toBe('Sửa chữa chung');
+  });
+});
+
+describe('cột hoa hồng của Sheet 1 và Sheet 2', () => {
+  const completedCase = {
+    id: 'case-hh',
+    soChungTu: 'GR-HH',
+    tinhTrangDichVu: 3,
+    doanhThu: 10000,
+    chiPhi: 5000,
+    tienCoThue: 10000,
+    rawData: {
+      TienFeedback: 1000,
+      TienHoaHongBaoHiem: 200,
+      TienHoaHongMoiGioi: 300,
+    },
+  };
+  const valueOf = (sheet: ExcelJS.Worksheet, key: string) => {
+    const cell = sheet.getRow(5).getCell(key).value as
+      | number
+      | { result: number };
+    return typeof cell === 'number' ? cell : cell.result;
+  };
+  const keys = ['hhMoiGioi', 'hhGiamDinh', 'hhChung'];
+
+  it('Sheet 1: HH chung vào chi phí và lãi, không vào phải trả; nhân công đã tách 3 khoản', () => {
+    const workbook = new ExcelJS.Workbook();
+    const { sums } = buildSheet1CompletedCases(
+      workbook,
+      [completedCase],
+      {},
+      {},
+      {},
+    );
+    const sheet = workbook.getWorksheet(SHEET1_NAME)!;
+    sheet.columns.forEach((column, i) => {
+      column.key = COMPLETED_CASES_COLUMNS[i].key;
+    });
+
+    expect(keys.map((key) => valueOf(sheet, key))).toEqual([300, 200, 1000]);
+    expect(valueOf(sheet, 'chiPhiNhanCong')).toBe(4500);
+    expect(valueOf(sheet, 'phaiTra')).toBe(5000);
+    expect(sheet.getRow(5).getCell('phaiTra').value).toMatchObject({
+      formula: expect.any(String),
+    });
+    expect(valueOf(sheet, 'chiPhi')).toBe(6000);
+    expect(valueOf(sheet, 'loiNhuan')).toBe(4000);
+    expect(sums).toMatchObject({ hhChung: 1000, chiPhi: 6000 });
+  });
+
+  describe('phần phải thu chưa phân bên', () => {
+    const insured = {
+      ...completedCase,
+      rawData: {
+        XeLamBaoHiem: true,
+        TienThanhToanKH: 0,
+        TienThanhToanBH: 9000,
+        TienFeedback: 1000,
+      },
+    };
+    const cellsOf = (selected?: string[]) => {
+      const workbook = new ExcelJS.Workbook();
+      const { columns } = buildSheet1CompletedCases(
+        workbook,
+        [insured],
+        {},
+        {},
+        {},
+        undefined,
+        {},
+        selected,
+      );
+      const sheet = workbook.getWorksheet(SHEET1_NAME)!;
+      sheet.columns.forEach((column, i) => {
+        column.key = columns[i].key;
+      });
+      return (key: string) => sheet.getRow(5).getCell(key).value;
+    };
+
+    it('KH, BH giữ số KGara; ô Phải thu cộng cả cột chưa phân bên', () => {
+      const cell = cellsOf();
+
+      expect(cell('phaiThuKhachHang')).toBe(0);
+      expect(cell('phaiThuBaoHiem')).toBe(9000);
+      expect(cell('phaiThuChuaPhanBen')).toBe(1000);
+      expect(cell('phaiThu')).toMatchObject({
+        formula: expect.stringMatching(/^SUM\(/),
+        result: 10000,
+      });
+    });
+
+    it('không xuất cột chưa phân bên thì ô Phải thu ghi đúng tổng phiếu', () => {
+      const cell = cellsOf(['phaiThuBaoHiem', 'phaiThuKhachHang', 'phaiThu']);
+
+      expect(cell('phaiThu')).toBe(10000);
+    });
+  });
+
+  it('Sheet 2: tổng chi phí gồm HH chung và vẫn cộng được từ các cột', () => {
+    const workbook = new ExcelJS.Workbook();
+    buildSheet2PnlTracking(workbook, [completedCase], {}, new Map());
+    const sheet = workbook.getWorksheet('Theo dõi lãi lỗ')!;
+    sheet.columns.forEach((column, i) => {
+      column.key = CASE_PNL_COLUMNS[i].key;
+    });
+
+    expect(keys.map((key) => valueOf(sheet, key))).toEqual([300, 200, 1000]);
+    expect(valueOf(sheet, 'chiPhiKhac')).toBe(4500);
+    expect(sheet.getRow(5).getCell('chiPhi').value).toMatchObject({
+      result: 6000,
+      formula: expect.any(String),
+    });
+    expect(valueOf(sheet, 'loiNhuan')).toBe(4000);
   });
 });

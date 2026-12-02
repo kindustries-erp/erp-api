@@ -118,6 +118,7 @@ export function createInMemoryLedger() {
 
   const manager = {
     getRepository: (e: unknown) => repo(e),
+    findOne: (e: unknown, options: { where?: Row }) => repo(e).findOne(options),
     delete: (e: unknown, where: Row) => repo(e).delete(where),
     // Chỉ dùng cho kiểm chi nhánh ERP tồn tại: mọi id có thật, trừ `MISSING_BRANCH_ID`.
     query: async (_sql: string, params: unknown[] = []) =>
@@ -146,6 +147,11 @@ export function createInMemoryLedger() {
     cases: () => tables.get(KgaraCase) as Row[],
     v1Vouchers: () => tables.get(KgaraCashflowVoucher) as Row[],
     v1Settlements: () => tables.get(KgaraCaseSettlement) as Row[],
+    v2Cases: () => tables.get(CaseGarage) as Row[],
+    rows: (entity: unknown) => {
+      if (!tables.has(entity)) tables.set(entity, []);
+      return tables.get(entity) as Row[];
+    },
     seedDebt: (over: Row): Row => {
       const original = Number(over.originalAmount ?? 1000);
       const row = {

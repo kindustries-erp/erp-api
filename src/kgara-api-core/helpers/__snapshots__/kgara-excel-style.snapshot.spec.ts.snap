@@ -133,6 +133,36 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
     },
     {
       "align": "right",
+      "header": "HH môi giới (VNĐ)",
+      "isSum": true,
+      "key": "hhMoiGioi",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH giám định viên (VNĐ)",
+      "isSum": true,
+      "key": "hhGiamDinh",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH chung, chưa vào phải trả (VNĐ)",
+      "isSum": true,
+      "key": "hhChung",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
       "header": "Tổng Chi phí (VNĐ)",
       "isSum": true,
       "key": "chiPhi",
@@ -172,6 +202,9 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
       "keys": [
         "giaVonPhuTung",
         "chiPhiKhac",
+        "hhMoiGioi",
+        "hhGiamDinh",
+        "hhChung",
         "chiPhi",
       ],
       "palette": {
@@ -489,6 +522,16 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
     },
     {
       "align": "right",
+      "header": "HH chung chưa phân bên (VNĐ)",
+      "isSum": true,
+      "key": "phaiThuChuaPhanBen",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 28,
+    },
+    {
+      "align": "right",
       "header": "Phải thu (VNĐ)",
       "isSum": true,
       "key": "phaiThu",
@@ -538,6 +581,36 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
       "header": "Chi phí phụ tùng (VNĐ)",
       "isSum": true,
       "key": "chiPhiPhuTung",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH môi giới (VNĐ)",
+      "isSum": true,
+      "key": "hhMoiGioi",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH giám định viên (VNĐ)",
+      "isSum": true,
+      "key": "hhGiamDinh",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH chung, chưa vào phải trả (VNĐ)",
+      "isSum": true,
+      "key": "hhChung",
       "style": {
         "numFmt": "#,##0.00",
       },
@@ -816,6 +889,16 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
     },
     {
       "align": "right",
+      "header": "HH chung chưa phân bên (VNĐ)",
+      "isSum": true,
+      "key": "phaiThuChuaPhanBen",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 28,
+    },
+    {
+      "align": "right",
       "header": "Phải thu (VNĐ)",
       "isSum": true,
       "key": "phaiThu",
@@ -865,6 +948,36 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
       "header": "Chi phí phụ tùng (VNĐ)",
       "isSum": true,
       "key": "chiPhiPhuTung",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH môi giới (VNĐ)",
+      "isSum": true,
+      "key": "hhMoiGioi",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH giám định viên (VNĐ)",
+      "isSum": true,
+      "key": "hhGiamDinh",
+      "style": {
+        "numFmt": "#,##0.00",
+      },
+      "width": 22,
+    },
+    {
+      "align": "right",
+      "header": "HH chung, chưa vào phải trả (VNĐ)",
+      "isSum": true,
+      "key": "hhChung",
       "style": {
         "numFmt": "#,##0.00",
       },
@@ -993,6 +1106,9 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
       "keys": [
         "chiPhiNhanCong",
         "chiPhiPhuTung",
+        "hhMoiGioi",
+        "hhGiamDinh",
+        "hhChung",
         "phaiTra",
         "daTra",
         "conPhaiTra",
@@ -1022,6 +1138,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
       "keys": [
         "phaiThuBaoHiem",
         "phaiThuKhachHang",
+        "phaiThuChuaPhanBen",
         "phaiThu",
         "daThu",
         "conPhaiThu",
@@ -1047,12 +1164,16 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên hằng
     "ngayHoanThanhCongViec",
     "phaiThuBaoHiem",
     "phaiThuKhachHang",
+    "phaiThuChuaPhanBen",
     "phaiThu",
     "daThu",
     "conPhaiThu",
     "ghiChuThu",
     "chiPhiNhanCong",
     "chiPhiPhuTung",
+    "hhMoiGioi",
+    "hhGiamDinh",
+    "hhChung",
     "phaiTra",
     "daTra",
     "conPhaiTra",
@@ -1376,7 +1497,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
       "row": 4,
     },
     "to": {
-      "column": 17,
+      "column": 20,
       "row": 5,
     },
   },
@@ -1432,6 +1553,18 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
     {
       "key": "chiPhiKhac",
       "width": 24,
+    },
+    {
+      "key": "hhMoiGioi",
+      "width": 22,
+    },
+    {
+      "key": "hhGiamDinh",
+      "width": 22,
+    },
+    {
+      "key": "hhChung",
+      "width": 22,
     },
     {
       "key": "chiPhi",
@@ -2184,7 +2317,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
           "colNo": 15,
           "fill": {
             "fgColor": {
-              "argb": "FFEDE9FE",
+              "argb": "FFFFE4E6",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -2200,6 +2333,162 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
           "numFmt": "#,##0.00",
           "value": {
             "formula": "SUM(O5:O5)",
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 16,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(P5:P5)",
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 17,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(Q5:Q5)",
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 18,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEDE9FE",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(R5:R5)",
           },
         },
         {
@@ -2230,7 +2519,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
               "style": "thin",
             },
           },
-          "colNo": 16,
+          "colNo": 19,
           "fill": {
             "fgColor": {
               "argb": "FFEDE9FE",
@@ -2277,7 +2566,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
               "style": "thin",
             },
           },
-          "colNo": 17,
+          "colNo": 20,
           "fill": {
             "fgColor": {
               "argb": "FFF1F5F9",
@@ -3033,7 +3322,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
           "colNo": 15,
           "fill": {
             "fgColor": {
-              "argb": "FFEDE9FE",
+              "argb": "FFFFE4E6",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -3049,6 +3338,162 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
           "numFmt": "#,##0.00",
           "value": {
             "formula": "SUBTOTAL(9,O5:O5)",
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 16,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,P5:P5)",
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 17,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,Q5:Q5)",
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 18,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEDE9FE",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,R5:R5)",
           },
         },
         {
@@ -3079,7 +3524,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
               "style": "thin",
             },
           },
-          "colNo": 16,
+          "colNo": 19,
           "fill": {
             "fgColor": {
               "argb": "FFEDE9FE",
@@ -3126,7 +3571,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
               "style": "thin",
             },
           },
-          "colNo": 17,
+          "colNo": 20,
           "fill": {
             "fgColor": {
               "argb": "FFEFF6FF",
@@ -3868,7 +4313,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Tổng Chi phí (VNĐ)",
+          "value": "HH môi giới (VNĐ)",
         },
         {
           "alignment": {
@@ -3903,6 +4348,159 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
             },
           },
           "colNo": 15,
+          "fill": {
+            "fgColor": {
+              "argb": "FFBE123C",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "HH giám định viên (VNĐ)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 16,
+          "fill": {
+            "fgColor": {
+              "argb": "FFBE123C",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "HH chung, chưa vào phải trả (VNĐ)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 17,
+          "fill": {
+            "fgColor": {
+              "argb": "FFBE123C",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "Tổng Chi phí (VNĐ)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 18,
           "fill": {
             "fgColor": {
               "argb": "FF6D28D9",
@@ -3953,7 +4551,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
               "style": "thin",
             },
           },
-          "colNo": 16,
+          "colNo": 19,
           "fill": {
             "fgColor": {
               "argb": "FF6D28D9",
@@ -4004,7 +4602,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
               "style": "thin",
             },
           },
-          "colNo": 17,
+          "colNo": 20,
           "fill": {
             "fgColor": {
               "argb": "FF334155",
@@ -4195,12 +4793,57 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "chiPhi",
+          "value": "hhMoiGioi",
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 15,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFF1F2",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "hhGiamDinh",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 16,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFF1F2",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "hhChung",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 17,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFF1F2",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "chiPhi",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 18,
           "fill": {
             "fgColor": {
               "argb": "FFF5F3FF",
@@ -4215,7 +4858,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
         {
           "alignment": undefined,
           "border": undefined,
-          "colNo": 16,
+          "colNo": 19,
           "fill": {
             "fgColor": {
               "argb": "FFF5F3FF",
@@ -4230,7 +4873,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên layout
         {
           "alignment": undefined,
           "border": undefined,
-          "colNo": 17,
+          "colNo": 20,
           "fill": undefined,
           "font": undefined,
           "numFmt": undefined,
@@ -4258,7 +4901,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
       "row": 4,
     },
     "to": {
-      "column": 31,
+      "column": 35,
       "row": 6,
     },
   },
@@ -4312,6 +4955,10 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
       "width": 20,
     },
     {
+      "key": "phaiThuChuaPhanBen",
+      "width": 28,
+    },
+    {
       "key": "phaiThu",
       "width": 22,
     },
@@ -4333,6 +4980,18 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
     },
     {
       "key": "chiPhiPhuTung",
+      "width": 22,
+    },
+    {
+      "key": "hhMoiGioi",
+      "width": 22,
+    },
+    {
+      "key": "hhGiamDinh",
+      "width": 22,
+    },
+    {
+      "key": "hhChung",
       "width": 22,
     },
     {
@@ -5130,7 +5789,10 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -5173,14 +5835,14 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(P5:P6)",
+            "result": 9000,
+          },
         },
         {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
+          "alignment": undefined,
           "border": {
             "bottom": {
               "color": {
@@ -5210,7 +5872,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 17,
           "fill": {
             "fgColor": {
-              "argb": "FFFFE4E6",
+              "argb": "FFD1FAE5",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -5223,11 +5885,8 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUM(Q5:Q6)",
-            "result": 9000,
-          },
+          "numFmt": undefined,
+          "value": null,
         },
         {
           "alignment": {
@@ -5442,7 +6101,10 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -5470,6 +6132,215 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             },
           },
           "colNo": 22,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(V5:V6)",
+            "result": 16500,
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 23,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(W5:W6)",
+            "result": 18000,
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 24,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(X5:X6)",
+            "result": 19500,
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 25,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(Y5:Y6)",
+            "result": 21000,
+          },
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 26,
           "fill": {
             "fgColor": {
               "argb": "FFFFE4E6",
@@ -5519,215 +6390,6 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 23,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF0F172A",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUM(W5:W6)",
-            "result": 16500,
-          },
-        },
-        {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-          },
-          "colNo": 24,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF0F172A",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUM(X5:X6)",
-            "result": 18000,
-          },
-        },
-        {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-          },
-          "colNo": 25,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF0F172A",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUM(Y5:Y6)",
-            "result": 19500,
-          },
-        },
-        {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-          },
-          "colNo": 26,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF0F172A",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUM(Z5:Z6)",
-            "result": 21000,
-          },
-        },
-        {
-          "alignment": undefined,
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-          },
           "colNo": 27,
           "fill": {
             "fgColor": {
@@ -5744,11 +6406,17 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(AA5:AA6)",
+            "result": 22500,
+          },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -5778,7 +6446,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 28,
           "fill": {
             "fgColor": {
-              "argb": "FFF1F5F9",
+              "argb": "FFEDE9FE",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -5791,11 +6459,17 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(AB5:AB6)",
+            "result": 24000,
+          },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -5825,7 +6499,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 29,
           "fill": {
             "fgColor": {
-              "argb": "FFF1F5F9",
+              "argb": "FFEDE9FE",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -5838,8 +6512,11 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(AC5:AC6)",
+            "result": 25500,
+          },
         },
         {
           "alignment": {
@@ -5875,7 +6552,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 30,
           "fill": {
             "fgColor": {
-              "argb": "FFF1F5F9",
+              "argb": "FFEDE9FE",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -5891,7 +6568,201 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "numFmt": "#,##0.00",
           "value": {
             "formula": "SUM(AD5:AD6)",
-            "result": 22500,
+            "result": 27000,
+          },
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 31,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEDE9FE",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": undefined,
+          "value": null,
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 32,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF1F5F9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": undefined,
+          "value": null,
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 33,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF1F5F9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": undefined,
+          "value": null,
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 34,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF1F5F9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF0F172A",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUM(AH5:AH6)",
+            "result": 28500,
           },
         },
         {
@@ -5925,7 +6796,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 31,
+          "colNo": 35,
           "fill": {
             "fgColor": {
               "argb": "FFF1F5F9",
@@ -5943,8 +6814,8 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "numFmt": "#,##0.00",
           "value": {
-            "formula": "SUM(AE5:AE6)",
-            "result": 24000,
+            "formula": "SUM(AI5:AI6)",
+            "result": 30000,
           },
         },
       ],
@@ -6692,7 +7563,10 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -6735,14 +7609,14 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,P5:P6)",
+            "result": 9000,
+          },
         },
         {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
+          "alignment": undefined,
           "border": {
             "bottom": {
               "color": {
@@ -6772,7 +7646,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 17,
           "fill": {
             "fgColor": {
-              "argb": "FFFFE4E6",
+              "argb": "FFD1FAE5",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -6785,11 +7659,8 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUBTOTAL(9,Q5:Q6)",
-            "result": 9000,
-          },
+          "numFmt": undefined,
+          "value": null,
         },
         {
           "alignment": {
@@ -7004,7 +7875,10 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -7032,6 +7906,215 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             },
           },
           "colNo": 22,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,V5:V6)",
+            "result": 16500,
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 23,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,W5:W6)",
+            "result": 18000,
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 24,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,X5:X6)",
+            "result": 19500,
+          },
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 25,
+          "fill": {
+            "fgColor": {
+              "argb": "FFFFE4E6",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,Y5:Y6)",
+            "result": 21000,
+          },
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 26,
           "fill": {
             "fgColor": {
               "argb": "FFFFE4E6",
@@ -7081,215 +8164,6 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 23,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF1E40AF",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUBTOTAL(9,W5:W6)",
-            "result": 16500,
-          },
-        },
-        {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FF0F172A",
-              },
-              "style": "double",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FF94A3B8",
-              },
-              "style": "thin",
-            },
-          },
-          "colNo": 24,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF1E40AF",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUBTOTAL(9,X5:X6)",
-            "result": 18000,
-          },
-        },
-        {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FF0F172A",
-              },
-              "style": "double",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FF94A3B8",
-              },
-              "style": "thin",
-            },
-          },
-          "colNo": 25,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF1E40AF",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUBTOTAL(9,Y5:Y6)",
-            "result": 19500,
-          },
-        },
-        {
-          "alignment": {
-            "horizontal": "right",
-            "vertical": "middle",
-          },
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FF0F172A",
-              },
-              "style": "double",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FF94A3B8",
-              },
-              "style": "thin",
-            },
-          },
-          "colNo": 26,
-          "fill": {
-            "fgColor": {
-              "argb": "FFEDE9FE",
-            },
-            "pattern": "solid",
-            "type": "pattern",
-          },
-          "font": {
-            "bold": true,
-            "color": {
-              "argb": "FF1E40AF",
-            },
-            "name": "Calibri",
-            "size": 10.5,
-          },
-          "numFmt": "#,##0.00",
-          "value": {
-            "formula": "SUBTOTAL(9,Z5:Z6)",
-            "result": 21000,
-          },
-        },
-        {
-          "alignment": undefined,
-          "border": {
-            "bottom": {
-              "color": {
-                "argb": "FF0F172A",
-              },
-              "style": "double",
-            },
-            "left": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "right": {
-              "color": {
-                "argb": "FFE2E8F0",
-              },
-              "style": "thin",
-            },
-            "top": {
-              "color": {
-                "argb": "FF94A3B8",
-              },
-              "style": "thin",
-            },
-          },
           "colNo": 27,
           "fill": {
             "fgColor": {
@@ -7306,11 +8180,17 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,AA5:AA6)",
+            "result": 22500,
+          },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -7340,7 +8220,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 28,
           "fill": {
             "fgColor": {
-              "argb": "FFEFF6FF",
+              "argb": "FFEDE9FE",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -7353,11 +8233,17 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,AB5:AB6)",
+            "result": 24000,
+          },
         },
         {
-          "alignment": undefined,
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
           "border": {
             "bottom": {
               "color": {
@@ -7387,7 +8273,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 29,
           "fill": {
             "fgColor": {
-              "argb": "FFEFF6FF",
+              "argb": "FFEDE9FE",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -7400,8 +8286,11 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "name": "Calibri",
             "size": 10.5,
           },
-          "numFmt": undefined,
-          "value": null,
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,AC5:AC6)",
+            "result": 25500,
+          },
         },
         {
           "alignment": {
@@ -7437,7 +8326,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 30,
           "fill": {
             "fgColor": {
-              "argb": "FFEFF6FF",
+              "argb": "FFEDE9FE",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -7453,7 +8342,201 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "numFmt": "#,##0.00",
           "value": {
             "formula": "SUBTOTAL(9,AD5:AD6)",
-            "result": 22500,
+            "result": 27000,
+          },
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 31,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEDE9FE",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": undefined,
+          "value": null,
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 32,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEFF6FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": undefined,
+          "value": null,
+        },
+        {
+          "alignment": undefined,
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 33,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEFF6FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": undefined,
+          "value": null,
+        },
+        {
+          "alignment": {
+            "horizontal": "right",
+            "vertical": "middle",
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FF0F172A",
+              },
+              "style": "double",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FF94A3B8",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 34,
+          "fill": {
+            "fgColor": {
+              "argb": "FFEFF6FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FF1E40AF",
+            },
+            "name": "Calibri",
+            "size": 10.5,
+          },
+          "numFmt": "#,##0.00",
+          "value": {
+            "formula": "SUBTOTAL(9,AH5:AH6)",
+            "result": 28500,
           },
         },
         {
@@ -7487,7 +8570,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 31,
+          "colNo": 35,
           "fill": {
             "fgColor": {
               "argb": "FFEFF6FF",
@@ -7505,8 +8588,8 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "numFmt": "#,##0.00",
           "value": {
-            "formula": "SUBTOTAL(9,AE5:AE6)",
-            "result": 24000,
+            "formula": "SUBTOTAL(9,AI5:AI6)",
+            "result": 30000,
           },
         },
       ],
@@ -8181,7 +9264,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Phải thu (VNĐ)",
+          "value": "HH chung chưa phân bên (VNĐ)",
         },
         {
           "alignment": {
@@ -8232,7 +9315,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Đã thu (VNĐ)",
+          "value": "Phải thu (VNĐ)",
         },
         {
           "alignment": {
@@ -8283,7 +9366,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Còn lại phải thu (VNĐ)",
+          "value": "Đã thu (VNĐ)",
         },
         {
           "alignment": {
@@ -8334,7 +9417,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Ghi chú thu",
+          "value": "Còn lại phải thu (VNĐ)",
         },
         {
           "alignment": {
@@ -8371,7 +9454,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 17,
           "fill": {
             "fgColor": {
-              "argb": "FFBE123C",
+              "argb": "FF047857",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -8385,7 +9468,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Chi phí nhân công (VNĐ)",
+          "value": "Ghi chú thu",
         },
         {
           "alignment": {
@@ -8436,7 +9519,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Chi phí phụ tùng (VNĐ)",
+          "value": "Chi phí nhân công (VNĐ)",
         },
         {
           "alignment": {
@@ -8487,7 +9570,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Phải trả (VNĐ)",
+          "value": "Chi phí phụ tùng (VNĐ)",
         },
         {
           "alignment": {
@@ -8538,7 +9621,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Đã trả (VNĐ)",
+          "value": "HH môi giới (VNĐ)",
         },
         {
           "alignment": {
@@ -8589,7 +9672,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Còn lại phải trả (VNĐ)",
+          "value": "HH giám định viên (VNĐ)",
         },
         {
           "alignment": {
@@ -8640,7 +9723,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Ghi chú trả",
+          "value": "HH chung, chưa vào phải trả (VNĐ)",
         },
         {
           "alignment": {
@@ -8677,7 +9760,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 23,
           "fill": {
             "fgColor": {
-              "argb": "FF6D28D9",
+              "argb": "FFBE123C",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -8691,7 +9774,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Thuế GTGT (VNĐ)",
+          "value": "Phải trả (VNĐ)",
         },
         {
           "alignment": {
@@ -8728,7 +9811,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 24,
           "fill": {
             "fgColor": {
-              "argb": "FF6D28D9",
+              "argb": "FFBE123C",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -8742,7 +9825,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Doanh thu (VNĐ)",
+          "value": "Đã trả (VNĐ)",
         },
         {
           "alignment": {
@@ -8779,7 +9862,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 25,
           "fill": {
             "fgColor": {
-              "argb": "FF6D28D9",
+              "argb": "FFBE123C",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -8793,7 +9876,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Chi phí / Giá vốn (VNĐ)",
+          "value": "Còn lại phải trả (VNĐ)",
         },
         {
           "alignment": {
@@ -8830,7 +9913,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 26,
           "fill": {
             "fgColor": {
-              "argb": "FF6D28D9",
+              "argb": "FFBE123C",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -8844,7 +9927,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Lợi nhuận gộp (VNĐ)",
+          "value": "Ghi chú trả",
         },
         {
           "alignment": {
@@ -8895,7 +9978,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             "size": 11,
           },
           "numFmt": undefined,
-          "value": "Biên LN (%)",
+          "value": "Thuế GTGT (VNĐ)",
         },
         {
           "alignment": {
@@ -8930,6 +10013,210 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
             },
           },
           "colNo": 28,
+          "fill": {
+            "fgColor": {
+              "argb": "FF6D28D9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "Doanh thu (VNĐ)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 29,
+          "fill": {
+            "fgColor": {
+              "argb": "FF6D28D9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "Chi phí / Giá vốn (VNĐ)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 30,
+          "fill": {
+            "fgColor": {
+              "argb": "FF6D28D9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "Lợi nhuận gộp (VNĐ)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 31,
+          "fill": {
+            "fgColor": {
+              "argb": "FF6D28D9",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "color": {
+              "argb": "FFFFFFFF",
+            },
+            "name": "Calibri",
+            "size": 11,
+          },
+          "numFmt": undefined,
+          "value": "Biên LN (%)",
+        },
+        {
+          "alignment": {
+            "horizontal": "center",
+            "vertical": "middle",
+            "wrapText": true,
+          },
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "FFE2E8F0",
+              },
+              "style": "thin",
+            },
+          },
+          "colNo": 32,
           "fill": {
             "fgColor": {
               "argb": "FF334155",
@@ -8980,7 +10267,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 29,
+          "colNo": 33,
           "fill": {
             "fgColor": {
               "argb": "FF334155",
@@ -9031,7 +10318,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 30,
+          "colNo": 34,
           "fill": {
             "fgColor": {
               "argb": "FF334155",
@@ -9082,7 +10369,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
               "style": "thin",
             },
           },
-          "colNo": 31,
+          "colNo": 35,
           "fill": {
             "fgColor": {
               "argb": "FF334155",
@@ -9572,7 +10859,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "ghiChuThu",
+          "value": 16000,
         },
         {
           "alignment": undefined,
@@ -9580,14 +10867,14 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 17,
           "fill": {
             "fgColor": {
-              "argb": "FFFFF1F2",
+              "argb": "FFECFDF5",
             },
             "pattern": "solid",
             "type": "pattern",
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": 17000,
+          "value": "ghiChuThu",
         },
         {
           "alignment": undefined,
@@ -9662,7 +10949,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "ghiChuTra",
+          "value": 22000,
         },
         {
           "alignment": undefined,
@@ -9670,7 +10957,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 23,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -9685,7 +10972,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 24,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -9700,7 +10987,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 25,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -9715,14 +11002,14 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 26,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": 26000,
+          "value": "ghiChuTra",
         },
         {
           "alignment": undefined,
@@ -9737,31 +11024,49 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "margin",
+          "value": 27000,
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 28,
-          "fill": undefined,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
           "font": undefined,
           "numFmt": undefined,
-          "value": "linkedInvoices",
+          "value": 28000,
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 29,
-          "fill": undefined,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
           "font": undefined,
           "numFmt": undefined,
-          "value": "branchName",
+          "value": 29000,
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 30,
-          "fill": undefined,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
           "font": undefined,
           "numFmt": undefined,
           "value": 30000,
@@ -9770,10 +11075,52 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "alignment": undefined,
           "border": undefined,
           "colNo": 31,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "margin",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 32,
           "fill": undefined,
           "font": undefined,
           "numFmt": undefined,
-          "value": 31000,
+          "value": "linkedInvoices",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 33,
+          "fill": undefined,
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "branchName",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 34,
+          "fill": undefined,
+          "font": undefined,
+          "numFmt": undefined,
+          "value": 34000,
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 35,
+          "fill": undefined,
+          "font": undefined,
+          "numFmt": undefined,
+          "value": 35000,
         },
       ],
       "height": undefined,
@@ -9972,7 +11319,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "ghiChuThu",
+          "value": 8000,
         },
         {
           "alignment": undefined,
@@ -9980,14 +11327,14 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 17,
           "fill": {
             "fgColor": {
-              "argb": "FFFFF1F2",
+              "argb": "FFECFDF5",
             },
             "pattern": "solid",
             "type": "pattern",
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": 8500,
+          "value": "ghiChuThu",
         },
         {
           "alignment": undefined,
@@ -10062,7 +11409,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "ghiChuTra",
+          "value": 11000,
         },
         {
           "alignment": undefined,
@@ -10070,7 +11417,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 23,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -10085,7 +11432,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 24,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -10100,7 +11447,7 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 25,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
@@ -10115,14 +11462,14 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "colNo": 26,
           "fill": {
             "fgColor": {
-              "argb": "FFF5F3FF",
+              "argb": "FFFFF1F2",
             },
             "pattern": "solid",
             "type": "pattern",
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": 13000,
+          "value": "ghiChuTra",
         },
         {
           "alignment": undefined,
@@ -10137,31 +11484,49 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           },
           "font": undefined,
           "numFmt": undefined,
-          "value": "margin",
+          "value": 13500,
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 28,
-          "fill": undefined,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
           "font": undefined,
           "numFmt": undefined,
-          "value": "linkedInvoices",
+          "value": 14000,
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 29,
-          "fill": undefined,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
           "font": undefined,
           "numFmt": undefined,
-          "value": "branchName",
+          "value": 14500,
         },
         {
           "alignment": undefined,
           "border": undefined,
           "colNo": 30,
-          "fill": undefined,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
           "font": undefined,
           "numFmt": undefined,
           "value": 15000,
@@ -10170,10 +11535,52 @@ exports[`kgara-excel-style.helper (snapshot khóa hành vi) giữ nguyên style 
           "alignment": undefined,
           "border": undefined,
           "colNo": 31,
+          "fill": {
+            "fgColor": {
+              "argb": "FFF5F3FF",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "margin",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 32,
           "fill": undefined,
           "font": undefined,
           "numFmt": undefined,
-          "value": 15500,
+          "value": "linkedInvoices",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 33,
+          "fill": undefined,
+          "font": undefined,
+          "numFmt": undefined,
+          "value": "branchName",
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 34,
+          "fill": undefined,
+          "font": undefined,
+          "numFmt": undefined,
+          "value": 17000,
+        },
+        {
+          "alignment": undefined,
+          "border": undefined,
+          "colNo": 35,
+          "fill": undefined,
+          "font": undefined,
+          "numFmt": undefined,
+          "value": 17500,
         },
       ],
       "height": undefined,

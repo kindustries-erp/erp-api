@@ -50,10 +50,23 @@ describe('kgaraCaseToCaseGarage', () => {
       payerCode: 'BH1',
       status: CaseStatus.IN_PROGRESS,
       kgaraStatusCode: 2,
-      totalAmountWithTax: '1500000.50',
       internalNotes: 'ghi chú',
     });
     expect(r).not.toHaveProperty('rawData');
+    // Tiền của phiếu do `rules/` tính, không chép cột V1.
+    expect(r).not.toHaveProperty('totalAmountWithTax');
+  });
+
+  it('mang theo tiền và đầu phiếu báo giá từ raw_data cho projector ghi', () => {
+    const r = kgaraCaseToCaseGarage(
+      v1({
+        rawData: { TongTienThanhToan: 1320, TienThue: 120, SoKM: 5 } as never,
+      }),
+    );
+    expect(r.vatAmount).toBe('120.00');
+    expect(r.customerReceivableAmount).toBe('1320.00');
+    expect(r.insurerReceivableAmount).toBe('0.00');
+    expect(r.quoteDetail).toMatchObject({ odometerKm: 5 });
   });
 
   it('tên danh mục và tên trên phiếu map riêng, không gộp', () => {

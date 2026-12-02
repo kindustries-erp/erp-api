@@ -1,4 +1,6 @@
 import { DEFAULT_AGING_BUCKETS } from '@/v2/core/debts-core';
+import { casePayableCostSql } from '@/v2/modules/cases-garage/helpers/case-payable.sql';
+import { LEGACY_PAID_ADJUSTMENT_SQL } from '@/v2/modules/cases-garage/legacy-source/legacy-case-commission.sql';
 
 /** Mốc bắt đầu theo dõi công nợ garage: từ 07/2026. Khớp V1 (`GARAGE_DEBT_BASELINE_DATE`). */
 export const GARAGE_DEBT_BASELINE_DATE = '2026-07-01';
@@ -48,9 +50,22 @@ export const SUPPLIER_CASE_CONDITIONS: ReadonlyArray<string> = [
   'c.exclude_from_debt IS NOT TRUE',
 ];
 
+/**
+ * Khóa gộp khách: (tài khoản KGara, mã khách). Cùng mã ở hai tài khoản là hai khách khác nhau.
+ * Phiếu không có mã khách đứng riêng, không gộp với nhau. Bí danh bảng `c`.
+ */
+export const CUSTOMER_GROUP_BY_SQL =
+  "c.account_key, COALESCE(NULLIF(TRIM(c.khach_hang_code), ''), c.id::text)";
+
+/** Mã khách để hiển thị trong truy vấn đã gộp theo `CUSTOMER_GROUP_BY_SQL`. */
+export const CUSTOMER_GROUP_CODE_SQL =
+  "COALESCE(MAX(NULLIF(TRIM(c.khach_hang_code), '')), 'UNKNOWN')";
+
 /** Biểu thức phải trả. Còn phải trả của MỘT vụ việc = max(0, chi phí - đã chi), không bù sang vụ khác. */
 export const PAYABLE_EXPRS = (() => {
-  const cost = 'COALESCE(gp.chi_phi, c.chi_phi, 0)::numeric';
+  // Cùng số phải trả với danh sách phiếu V2 (chiết khấu TK521 không phải chi phí, HH chung tạm không
+  // vào công nợ). `c.id` = `cases_garage.id`.
+  const cost = `COALESCE((SELECT ${casePayableCostSql('cg')} FROM cases_garage cg WHERE cg.id = c.id), 0)::numeric`;
   const paid = 'COALESCE(pay.paid, 0)::numeric';
   return {
     cost,
@@ -65,12 +80,21 @@ export const PAYABLE_EXPRS = (() => {
   };
 })();
 
-/** Join gộp tổng PAYMENT theo vụ việc (bí danh `pay`); gộp trước để không nhân dòng. Cần bí danh `c`. */
+/**
+ * Join gộp "đã chi" theo vụ việc (bí danh `pay`): cấn trừ PAYMENT cộng HH môi giới, giám định viên đã
+ * trả, trừ chi vượt phần NCC, cùng số với danh sách phiếu V2. Gộp trước để không nhân dòng. Cần bí danh `c`; trong vế hoa hồng
+ * `"c"` là `cases_garage`.
+ */
 export const PAYMENT_BY_CASE_JOIN = `LEFT JOIN (
-  SELECT case_id, SUM(amount)::numeric AS paid
-  FROM kgara_case_settlements
-  WHERE settlement_type = 'PAYMENT' AND case_id IS NOT NULL
-  GROUP BY case_id
+  SELECT x.case_id, SUM(x.amount)::numeric AS paid
+  FROM (
+    SELECT case_id, amount
+    FROM kgara_case_settlements
+    WHERE settlement_type = 'PAYMENT' AND case_id IS NOT NULL
+    UNION ALL
+    SELECT "c"."id", ${LEGACY_PAID_ADJUSTMENT_SQL} FROM cases_garage "c"
+  ) x
+  GROUP BY x.case_id
 ) pay ON pay.case_id = c.id`;
 
 /** Cột `SUM(...)` số dư còn nợ của khoản có tuổi nợ <= `days` ngày. */
@@ -82,3 +106,9 @@ export function dueWithinDaysColumn(
 ): string {
   return `COALESCE(SUM(CASE WHEN COALESCE(${balanceSql}, 0) > 0 AND (CURRENT_DATE - DATE(${dateSql})) <= ${Math.trunc(days)} THEN ${balanceSql} ELSE 0 END), 0)::numeric AS ${alias}`;
 }
+
+/**
+ * Số "đã chi" được tính của một dòng sổ nợ phải trả (bí danh `d`): dòng NCC của phiếu đã tách hoa hồng
+ * chỉ tính tới số phải trả của dòng; phần phân bổ vượt là "chi vượt phần NCC".
+ */
+export const LEDGER_COUNTED_PAID_SQL = `(d.settled_amount - CASE WHEN d.direction = 'PAYABLE' AND d.party_type = 'SUPPLIER' AND d.settled_amount > d.original_amount AND EXISTS (SELECT 1 FROM debts_garage cl WHERE cl.case_id = d.case_id AND cl.direction = 'PAYABLE' AND cl.party_type IN ('COMMISSION_BROKER', 'COMMISSION_ASSESSOR') AND cl.status <> 'VOID' AND cl.is_deleted = false) THEN d.settled_amount - d.original_amount ELSE 0 END)`;

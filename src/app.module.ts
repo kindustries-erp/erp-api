@@ -6,8 +6,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { CoreUser } from './users/entities/core-user.entity';
-import { CoreUserPreference } from './users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from './v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from './v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from './v2/modules/table-preferences/entities/table-preference.entity';
 import { NotificationInbox } from './v2/modules/notifications-inbox/entities/notification-inbox.entity';
 import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
@@ -27,6 +27,7 @@ import { ProductionCoreModule } from './production-core/production-core.module';
 import { BranchesManagementModule } from './v2/modules/branches-management/branches-management.module';
 import { BanksManagementModule } from './v2/modules/banks-management/banks-management.module';
 import { TablePreferencesModule } from './v2/modules/table-preferences/table-preferences.module';
+import { UserPreferencesModule } from './v2/modules/user-preferences/user-preferences.module';
 import { NotificationsInboxModule } from './v2/modules/notifications-inbox/notifications-inbox.module';
 import { FileAttachmentsModule } from './v2/modules/file-attachments-management/file-attachments-management.module';
 import { SchedulerJobsModule } from './v2/modules/scheduler-jobs/scheduler-jobs.module';
@@ -85,6 +86,7 @@ import { CasesGarageModule } from './v2/modules/cases-garage/cases-garage.module
 import { CasesDashboardGarageModule } from './v2/modules/cases-dashboard-garage/cases-dashboard-garage.module'; // api-v2-module:cases-dashboard-garage:app-imports
 import { UsersManagementModule } from './v2/modules/users-management/users-management.module'; // api-v2-module:users-management:app-imports
 import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.module'; // api-v2-module:auth-sessions:app-imports
+import { CompanyProfileManagementModule } from './v2/modules/company-profile-management/company-profile-management.module'; // api-v2-module:company-profile-management:app-imports
 import {
   isPgSslDisabled,
   resolvePgConnection,
@@ -113,8 +115,8 @@ import {
             url: resolvePgConnection(databaseUrl, dbSsl).url,
             entities: [
               CoreUser,
-              CoreUserPreference,
-              CoreUserTablePreference,
+              UserPreference,
+              TablePreference,
               NotificationInbox,
               RbacRole,
               RbacPermission,
@@ -138,8 +140,8 @@ import {
           database: configService.get<string>('DB_DATABASE', 'erp_core'),
           entities: [
             CoreUser,
-            CoreUserPreference,
-            CoreUserTablePreference,
+            UserPreference,
+            TablePreference,
             NotificationInbox,
             RbacRole,
             RbacPermission,
@@ -178,6 +180,7 @@ import {
     BranchesManagementModule,
     BanksManagementModule,
     TablePreferencesModule,
+    UserPreferencesModule,
     SchedulerJobsModule,
     NotificationsInboxModule, // api-v2-module:notifications-inbox:module
     FileAttachmentsModule, // api-v2-module:file-attachments:module
@@ -229,6 +232,7 @@ import {
     CasesDashboardGarageModule, // api-v2-module:cases-dashboard-garage:app-modules
     UsersManagementModule, // api-v2-module:users-management:app-modules
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
+    CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
     // plop:api-v2-modules
   ],
   controllers: [AppController],

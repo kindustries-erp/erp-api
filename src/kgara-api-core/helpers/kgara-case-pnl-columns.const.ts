@@ -1,7 +1,8 @@
+import { COMMISSION_EXCEL_COLUMNS } from './kgara-excel-commission.helper';
 import type { ExcelReportColumnDef } from './kgara-excel-layout.helper';
 
 /**
- * Định nghĩa cột chuẩn cho Sheet 2: Theo dõi lãi lỗ (16 cột)
+ * Định nghĩa cột chuẩn cho Sheet 2: Theo dõi lãi lỗ
  */
 export const CASE_PNL_COLUMNS: ExcelReportColumnDef[] = [
   { header: 'STT', key: 'index', width: 8, align: 'center' },
@@ -65,6 +66,7 @@ export const CASE_PNL_COLUMNS: ExcelReportColumnDef[] = [
     align: 'right',
     style: { numFmt: '#,##0.00' },
   },
+  ...COMMISSION_EXCEL_COLUMNS,
   {
     header: 'Tổng Chi phí (VNĐ)',
     key: 'chiPhi',

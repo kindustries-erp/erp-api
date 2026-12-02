@@ -7,6 +7,7 @@ import type {
   GrossProfitReportItem,
   GrossProfitReportResponse,
 } from '../dto/gross-profit-report.types';
+import { readLegacyGrossProfit } from '../legacy-source/legacy-gross-profit.reader';
 
 export interface GrossProfitReportFilter {
   /** Chi nhánh ERP (không bắt buộc), lọc theo `branch_id` của vụ việc khớp. */
@@ -21,11 +22,13 @@ export interface GrossProfitReportFilter {
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => toMoney(v as string | number | null);
+const numOrNull = (v: unknown) => (v == null ? null : num(v));
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 
 /**
- * Báo cáo lợi nhuận gộp theo vụ việc v2. Đi từ `kgara_gross_profit`, nối vụ việc theo mã chứng từ
+ * Báo cáo lợi nhuận gộp theo vụ việc v2. Số theo quy tắc v2 (chiết khấu giảm doanh thu, chỉ phiếu
+ * hoàn thành mới ghi nhận), nên khớp tab Phiếu dịch vụ. Đi từ `kgara_gross_profit`, nối vụ việc theo mã chứng từ
  * (`vu_viec_code = case_code`) và CHỈ với vụ việc đang hoạt động: `hd_phieu_dich_vu_id` của hai bảng
  * thuộc hai không gian ID khác nhau nên không dùng để nối, còn mã chỉ duy nhất khi bỏ vụ việc đã xóa.
  * Phân trang và tổng bằng SQL (V1 kéo toàn bộ về rồi cộng bằng JS).
@@ -43,51 +46,12 @@ export class GrossProfitReportService {
       Math.max(1, Math.floor(f.pageSize ?? 20) || 20),
     );
 
-    const params: unknown[] = [];
-    const conds = ['true'];
-    if (f.branchId) {
-      params.push(f.branchId);
-      conds.push(`c.branch_id = $${params.length}`);
-    }
-    if (f.from) {
-      params.push(f.from);
-      conds.push(`gp.report_from >= $${params.length}`);
-    }
-    if (f.to) {
-      params.push(f.to);
-      conds.push(`gp.report_to <= $${params.length}`);
-    }
-    const where = conds.join(' AND ');
-    // Một vụ việc cho mỗi dòng lãi gộp (LATERAL): mã trùng không nhân dòng cả rows lẫn totals.
-    const from = `FROM kgara_gross_profit gp
-      LEFT JOIN LATERAL (
-        SELECT c2.* FROM cases_garage c2
-        WHERE c2.case_code = gp.vu_viec_code
-          AND c2.branch_external_id = gp.branch_external_id
-          AND c2.is_deleted = false
-          AND c2.external_deleted_at IS NULL
-        ORDER BY c2.updated_at DESC, c2.id ASC
-        LIMIT 1
-      ) c ON true`;
-
-    const [totals, rows] = await Promise.all([
-      this.ds.query<Row[]>(
-        `SELECT COALESCE(SUM(gp.doanh_thu),0)::numeric AS revenue, COALESCE(SUM(gp.chi_phi),0)::numeric AS cost,
-          COALESCE(SUM(gp.loi_nhuan),0)::numeric AS profit, COUNT(*)::int AS cnt
-         ${from} WHERE ${where}`,
-        params,
-      ),
-      this.ds.query<Row[]>(
-        `SELECT gp.id, gp.created_at, gp.updated_at, gp.vu_viec_code, gp.vu_viec_name, gp.ten_khach_hang,
-          gp.doanh_thu, gp.chi_phi, gp.loi_nhuan,
-          c.id AS case_id, c.case_code, c.license_plate, c.customer_name, c.issued_at,
-          c.completed_at, c.status_name
-         ${from} WHERE ${where}
-         ORDER BY c.issued_at DESC NULLS LAST, gp.updated_at DESC, gp.id ASC
-         LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-        params,
-      ),
-    ]);
+    const { totals, rows } = await readLegacyGrossProfit(
+      this.ds,
+      f,
+      page,
+      pageSize,
+    );
 
     const t = totals[0] ?? {};
     const rowCount = Number(t.cnt) || 0;
@@ -99,6 +63,7 @@ export class GrossProfitReportService {
           revenue: num(t.revenue),
           cost: num(t.cost),
           profit: num(t.profit),
+          generalCommission: num(t.general_commission),
           rowCount,
         },
       },
@@ -115,9 +80,10 @@ export function toItem(r: Row): GrossProfitReportItem {
     caseCode: str(r.vu_viec_code),
     caseName: str(r.vu_viec_name),
     customerName: str(r.ten_khach_hang),
-    revenue: num(r.doanh_thu),
-    cost: num(r.chi_phi),
-    profit: num(r.loi_nhuan),
+    revenue: numOrNull(r.revenue),
+    cost: numOrNull(r.cost),
+    profit: numOrNull(r.profit),
+    generalCommission: num(r.general_commission),
     case:
       r.case_id == null
         ? null

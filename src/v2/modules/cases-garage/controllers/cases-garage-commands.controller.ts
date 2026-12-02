@@ -18,7 +18,9 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
+import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
 import { CasesGarageService } from '../cases-garage.service';
+import { UpdateCaseConfigDto } from '../dto/case-config-write.dto';
 import {
   CaseServiceLineDto,
   UpdateServicePartsCostDto,
@@ -35,6 +37,12 @@ const perm = (action: ErpAction) => ({ resource: ErpResource.GARAGE, action });
 
 interface RequestWithUser {
   user?: { sub?: string };
+}
+
+/** Interceptor audit v2 đọc hai ảnh chụp này từ request. */
+interface AuditedRequest {
+  beforeSnapshot?: Record<string, unknown>;
+  afterSnapshot?: Record<string, unknown>;
 }
 
 /**
@@ -67,16 +75,45 @@ export class CasesGarageCommandsController {
   }
 
   @RequirePermissions(perm(ErpAction.UPDATE))
+  @AuditLog({ module: 'cases-garage', entityType: 'GARAGE_CASE' })
   @ApiOperation({
-    summary: 'Sửa vụ việc (xe sync: sửa đè ở v2, không ghi ngược KGara)',
+    summary:
+      'Sửa vụ việc. Xe sync: field KGara sửa đè ở v2; field ERP ghi cả sang V1',
   })
   @Patch(':id')
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCaseDto,
     @ErpBranchId() branch: string | undefined,
+    @Req() req: AuditedRequest,
   ) {
-    return this.service.update(branch, id, dto);
+    // Chỉ gắn ảnh chụp trước; ảnh sau để interceptor lấy cả body.
+    return this.service.update(branch, id, dto, (change) => {
+      req.beforeSnapshot = change.before;
+    });
+  }
+
+  @RequirePermissions(perm(ErpAction.UPDATE))
+  @AuditLog({
+    module: 'cases-garage',
+    actionType: 'UPDATE_CONFIG',
+    entityType: 'GARAGE_CASE',
+  })
+  @ApiOperation({
+    summary:
+      'Cấu hình ERP: phân loại, cờ loại trừ, ghi chú, thuộc tính tùy chỉnh',
+  })
+  @Patch(':id/config')
+  updateConfig(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateCaseConfigDto,
+    @ErpBranchId() branch: string | undefined,
+    @Req() req: AuditedRequest,
+  ) {
+    return this.service.updateConfig(branch, id, dto, (change) => {
+      req.beforeSnapshot = change.before;
+      req.afterSnapshot = change.after;
+    });
   }
 
   @RequirePermissions(perm(ErpAction.UPDATE))

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   PAYMENT_BY_CASE_JOIN,
-  buildPayableExprs,
+  buildCasePayableExprs,
 } from '../helpers/garage-payable-settlement.helper';
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraPayable } from '../entities/kgara_payable.entity';
@@ -105,9 +105,8 @@ export class GarageDebtsAnalyticsService {
     const payableParams: any[] = [effectiveFrom];
     const dateExpr =
       'COALESCE("c"."ngay_hoan_thanh_cong_viec", ("gp"."raw_data"->>\'NgayKetThuc\')::timestamp, "c"."ngay_phat_sinh")';
-    const costExpr = 'COALESCE("gp"."chi_phi", "c"."chi_phi", 0)::numeric';
-    const { paidExpr, balanceExpr, hasPayableCondition } =
-      buildPayableExprs(costExpr);
+    const { costExpr, paidExpr, balanceExpr, hasPayableCondition } =
+      buildCasePayableExprs('COALESCE("gp"."chi_phi", "c"."chi_phi", 0)');
 
     let payableWhere = `
       "c"."id" IS NOT NULL

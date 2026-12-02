@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { KgaraApiCoreModule } from '@/kgara-api-core/kgara-api-core.module';
 import { CashflowVouchersGarageModule } from '../cashflow-vouchers-garage/cashflow-vouchers-garage.module';
 import { DebtsGarageModule } from '../debts-garage/debts-garage.module';
 import { CashflowVoucherCommandsController } from './controllers/cashflow-voucher-commands.controller';
 import { DebtAllocationsController } from './controllers/debt-allocations.controller';
+import { CommissionSettlementGarage } from './entities/commission-settlement-garage.entity';
 import { GARAGE_LEDGER_PROJECTOR } from '@/kgara-api-core/hub/ledger-projector.port';
 import { LegacyKgaraMirrorService } from './legacy/legacy-kgara-mirror.service';
 import { LegacyAllocationSyncService } from './legacy/legacy-allocation-sync.service';
@@ -20,6 +22,7 @@ import { GarageVoucherAllocationService } from './services/garage-voucher-alloca
  */
 @Module({
   imports: [
+    TypeOrmModule.forFeature([CommissionSettlementGarage]),
     KgaraApiCoreModule,
     CashflowVouchersGarageModule,
     DebtsGarageModule,

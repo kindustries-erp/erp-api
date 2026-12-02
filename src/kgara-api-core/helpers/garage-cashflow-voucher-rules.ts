@@ -12,6 +12,7 @@ import {
   requiresCase,
 } from './garage-cashflow-catalog';
 import {
+  CASE_LINKED_PAYMENT_CONTENTS,
   PAYMENT_CONTENT_CONSUMABLES_LEGACY,
   PAYMENT_CONTENT_DV_COMMISSION_LEGACY,
 } from './garage-cashflow-payment-rules';
@@ -115,6 +116,16 @@ export function assertGarageVoucherRules(
   ) {
     throw new BadRequestException(
       `Phương thức thanh toán "${method}" không hợp lệ.`,
+    );
+  }
+
+  if (
+    changed('voucherType', 'paymentContent', 'caseId') &&
+    CASE_LINKED_PAYMENT_CONTENTS.includes(text(next.paymentContent)) &&
+    !next.caseId
+  ) {
+    throw new BadRequestException(
+      `Nội dung "${text(next.paymentContent)}" bắt buộc gắn phiếu dịch vụ.`,
     );
   }
 

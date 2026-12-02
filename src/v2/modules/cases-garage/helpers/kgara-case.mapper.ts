@@ -7,6 +7,11 @@ import {
   KGARA_CASE_FIELD_MAP,
   KGARA_CASE_RAW_PROGRESS_MAP,
 } from './kgara-case.field-map';
+import { kgaraRawToQuoteFields } from './kgara-case-quote.mapper';
+import {
+  indexKgaraRawLines,
+  kgaraRawLineToQuoteFields,
+} from './kgara-case-line-quote.mapper';
 import { KGARA_CASE_SERVICE_FIELD_MAP } from './kgara-case-service.field-map';
 import { mapForward } from './kgara-field-map.engine';
 import { kgaraCodeToStatus } from './kgara-status.map';
@@ -21,6 +26,7 @@ export function kgaraCaseToCaseGarage(v1: KgaraCase): Partial<CaseGarage> {
   return {
     ...mapped,
     ...mapForward(KGARA_CASE_RAW_PROGRESS_MAP, raw),
+    ...kgaraRawToQuoteFields(v1.rawData),
     id: v1.id,
     origin: CaseOrigin.KGARA_SYNC,
     status: kgaraCodeToStatus(v1.tinhTrangDichVu),
@@ -32,6 +38,7 @@ export function kgaraServiceToCaseService(
   v1: KgaraCaseService,
   caseId: string,
   lineNumber: number,
+  rawLines: ReturnType<typeof indexKgaraRawLines> = new Map(),
 ): Partial<CaseLineGarage> {
   const mapped = mapForward(
     KGARA_CASE_SERVICE_FIELD_MAP,
@@ -39,6 +46,7 @@ export function kgaraServiceToCaseService(
   );
   return {
     ...mapped,
+    ...kgaraRawLineToQuoteFields(rawLines, v1.hdPhieuDichVuChiTietId),
     caseId,
     lineNumber,
   } as Partial<CaseLineGarage>;

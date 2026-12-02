@@ -55,6 +55,16 @@ describe('DebtPartyService', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['SUPPLIER', 'COMMISSION_BROKER', 'COMMISSION_ASSESSOR'])(
+    'gán được đối tượng cho dòng %s',
+    async (partyType) => {
+      const { service } = setup(debt({ direction: 'PAYABLE', partyType }));
+      await expect(
+        service.assignParty('b1', 'd1', { partyCode: 'X' }),
+      ).resolves.toMatchObject({ partyType, partyCode: 'X' });
+    },
+  );
+
   it('không có dòng (hoặc khác chi nhánh) thì 404', async () => {
     const { service } = setup(null);
     await expect(

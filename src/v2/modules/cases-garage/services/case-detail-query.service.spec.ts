@@ -10,23 +10,28 @@ function makeService(row: unknown) {
     settlementSums: jest.fn().mockResolvedValue(new Map()),
     linkCounts: jest.fn().mockResolvedValue(new Map()),
     categoryRefs: jest.fn().mockResolvedValue(new Map()),
-    grossProfitByCase: jest.fn().mockResolvedValue(new Map()),
     ojInvoicedCaseIds: jest.fn().mockResolvedValue(new Set()),
+    branchNames: jest.fn().mockResolvedValue(new Map([['erp-1', 'CN 1']])),
+  };
+  const config = {
+    customAttributes: jest.fn().mockResolvedValue({ d1: 'đỏ' }),
   };
   const service = new CaseDetailQueryService(
     repo as unknown as Repository<CaseGarage>,
     enrichment as unknown as CaseListEnrichmentService,
+    config as never,
   );
-  return { service, repo, enrichment };
+  return { service, repo, enrichment, config };
 }
 
 describe('CaseDetailQueryService', () => {
   it('không có vụ việc (khác chi nhánh, đã xóa) thì NotFound', async () => {
-    const { service, enrichment } = makeService(null);
+    const { service, enrichment, config } = makeService(null);
     await expect(service.findById('b1', 'x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
     expect(enrichment.settlementSums).not.toHaveBeenCalled();
+    expect(config.customAttributes).not.toHaveBeenCalled();
   });
 
   it('có chọn chi nhánh ERP thì ràng buộc branchId, chưa xóa mềm và chưa bị KGara xóa', async () => {
@@ -84,5 +89,55 @@ describe('CaseDetailQueryService', () => {
     });
     expect(item.services?.map((s) => s.id)).toEqual(['s1']);
     expect(item).not.toHaveProperty('rawData');
+  });
+
+  it('trả customAttributes của đúng vụ việc', async () => {
+    const { service, config } = makeService({
+      id: 'c1',
+      origin: 'NATIVE',
+      caseCode: 'PS1',
+      services: [],
+    });
+    const detail = await service.findById(undefined, 'c1');
+    expect(detail.customAttributes).toEqual({ d1: 'đỏ' });
+    expect(config.customAttributes).toHaveBeenCalledWith('c1');
+  });
+
+  it('trả quoteDetail và field báo giá của dòng; thiếu thì null', async () => {
+    const row = {
+      id: 'c1',
+      origin: 'KGARA_SYNC',
+      caseCode: 'PS1',
+      quoteDetail: { customerPhone: '0900', hasVatInvoice: true },
+      services: [
+        {
+          id: 's1',
+          lineNumber: 1,
+          printGroupName: 'Phụ tùng',
+          isInsurance: false,
+          insuranceApprovedAmount: '0.00',
+          totalCost: '120.50',
+          costAllocationType: 'MANUAL_ERP',
+        },
+        { id: 's2', lineNumber: 2 },
+      ],
+    };
+    const detail = await makeService(row).service.findById(undefined, 'c1');
+    expect(detail.quoteDetail).toEqual(row.quoteDetail);
+    expect(detail.services?.[0]).toMatchObject({
+      printGroupName: 'Phụ tùng',
+      isInsurance: false,
+      insuranceApprovedAmount: 0,
+      totalCost: 120.5,
+      costAllocationType: 'MANUAL_ERP',
+    });
+    expect(detail.services?.[1]).toMatchObject({
+      isInsurance: null,
+      totalCost: null,
+    });
+    const empty = makeService({ ...row, quoteDetail: undefined });
+    await expect(
+      empty.service.findById(undefined, 'c1'),
+    ).resolves.toMatchObject({ quoteDetail: null });
   });
 });

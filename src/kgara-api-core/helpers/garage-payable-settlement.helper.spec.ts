@@ -1,5 +1,6 @@
 import {
   PAYMENT_BY_CASE_JOIN,
+  buildCasePayableExprs,
   buildPayableExprs,
 } from './garage-payable-settlement.helper';
 
@@ -22,5 +23,20 @@ describe('garage-payable-settlement.helper', () => {
     const { hasPayableCondition, paidExpr } = buildPayableExprs(cost);
     expect(hasPayableCondition).toBe(`(${cost} > 0)`);
     expect(hasPayableCondition).not.toContain(paidExpr);
+  });
+
+  it('màn công nợ V1: phải trả không gồm HH chung, đã chi cộng phiếu 6.1, 6.2, trả dư không âm', () => {
+    const exprs = buildCasePayableExprs('"c"."chi_phi"');
+
+    expect(exprs.costExpr).toBe('("c"."chi_phi")::numeric');
+    expect(exprs.paidExpr).not.toContain('TienFeedback');
+    expect(exprs.paidExpr).not.toContain('6.3. HH chung');
+    expect(exprs.paidExpr).toContain('"pay"."paid"');
+    expect(exprs.paidExpr).toContain('"kgara_cashflow_vouchers"');
+    expect(exprs.paidExpr).toContain('"commission_settlements_garage"');
+    expect(exprs.balanceExpr).toBe(
+      `GREATEST(${exprs.costExpr} - ${exprs.paidExpr}, 0)`,
+    );
+    expect(exprs.hasPayableCondition).toBe(`(${exprs.costExpr} > 0)`);
   });
 });

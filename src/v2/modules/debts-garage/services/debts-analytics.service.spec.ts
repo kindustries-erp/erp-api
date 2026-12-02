@@ -42,6 +42,23 @@ describe('DebtsAnalyticsService', () => {
     }
   });
 
+  it('"đã chi" cộng HH môi giới, giám định viên cạnh cấn trừ PAYMENT', async () => {
+    const { service, query } = makeService();
+
+    await service.getAnalytics({});
+
+    const paidSql = query.mock.calls
+      .map(([sql]) => sql as string)
+      .filter((sql) => sql.includes('pay.paid'));
+    expect(paidSql).toHaveLength(3);
+    for (const sql of paidSql) {
+      expect(sql).toContain("settlement_type = 'PAYMENT'");
+      expect(sql).toContain('6.1. HH môi giới');
+      expect(sql).toContain('6.2. HH giám định viên');
+      expect(sql).not.toContain('6.3. HH chung');
+    }
+  });
+
   it('dateFrom trước mốc bị thay bằng mốc; dateTo chỉ có ngày thì lấy hết ngày', async () => {
     const { service, query } = makeService();
 
@@ -72,5 +89,44 @@ describe('DebtsAnalyticsService', () => {
     expect(query.mock.calls[0][1]).toEqual(['2026-10-01', 'b1']);
     expect(res).toEqual(expect.any(Object));
     expect(Object.keys(res).length).toBeGreaterThan(0);
+  });
+
+  it('top khách gộp theo (tài khoản KGara, mã khách), phiếu không mã đứng riêng', async () => {
+    const { service, query } = makeService();
+
+    await service.getAnalytics({});
+
+    const sqls = query.mock.calls.map(([sql]) => sql as string);
+    const [customers, suppliers] = sqls.filter((s) => s.includes('LIMIT 5'));
+    expect(customers).toContain(
+      "GROUP BY c.account_key, COALESCE(NULLIF(TRIM(c.khach_hang_code), ''), c.id::text)",
+    );
+    expect(customers).toContain('SELECT c.account_key,');
+    expect(suppliers).toContain('c.account_key,');
+    expect(suppliers).toContain('GROUP BY 1, 2, 3');
+  });
+
+  it('trả accountKey cho từng đối tác trong top', async () => {
+    const { service, query } = makeService();
+    query.mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('LIMIT 5')
+          ? ['MAIN', 'OJ'].map((account_key) => ({
+              account_key,
+              partner_code: 'KHA-1',
+              partner_name: account_key,
+            }))
+          : [],
+      ),
+    );
+
+    const res = await service.getAnalytics({});
+
+    expect(
+      res.topReceivableCustomers.map((p) => [p.accountKey, p.partnerCode]),
+    ).toEqual([
+      ['MAIN', 'KHA-1'],
+      ['OJ', 'KHA-1'],
+    ]);
   });
 });

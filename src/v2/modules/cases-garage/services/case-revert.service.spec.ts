@@ -17,10 +17,12 @@ const make = (
   const cases = {
     findOwned: jest.fn().mockResolvedValue(header),
     reload: jest.fn().mockResolvedValue({ id: 'c1' }),
+    refreshAmounts: jest.fn(),
   };
   return {
     svc: new CaseRevertService(ds as never, cases as never, {} as never),
     manager,
+    cases,
   };
 };
 
@@ -118,5 +120,30 @@ describe('CaseRevertService', () => {
       { id: 'c1' },
       { progressStage: null },
     );
+  });
+});
+
+describe('CaseRevertService: tính lại tiền', () => {
+  const header = {
+    id: 'c1',
+    origin: 'KGARA_SYNC',
+    status: 'COMPLETED',
+    sourceSnapshot: { status: 'IN_PROGRESS' },
+    overrides: { status: true },
+  };
+
+  it('về trạng thái nguồn: tính lại sau khi ghi, cùng transaction', async () => {
+    const { svc, manager, cases } = make(header);
+    await svc.revertCase('B1', 'c1', ['status']);
+    expect(cases.refreshAmounts).toHaveBeenCalledWith(manager, header);
+    expect(manager.update.mock.invocationCallOrder[0]).toBeLessThan(
+      cases.refreshAmounts.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('không có gì để khôi phục thì không tính lại', async () => {
+    const { svc, cases } = make({ ...header, overrides: {} });
+    await svc.revertCase('B1', 'c1');
+    expect(cases.refreshAmounts).not.toHaveBeenCalled();
   });
 });

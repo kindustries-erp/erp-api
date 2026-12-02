@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { isPgSslDisabled, resolvePgConnection } from './pg-connection.helper';
 import { CoreUser } from '../users/entities/core-user.entity';
-import { CoreUserPreference } from '../users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from '@/v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from '@/v2/modules/table-preferences/entities/table-preference.entity';
 import { NotificationInbox } from '@/v2/modules/notifications-inbox/entities/notification-inbox.entity';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentSettings } from '@/v2/modules/file-attachments-management/entities/file-attachment-settings.entity';
@@ -40,6 +40,7 @@ import { ErpInvoiceItem } from '../erp-invoices-core/entities/erp_invoice_item.e
 import { ErpInvoiceVoucherNetOff } from '../erp-invoices-core/entities/erp_invoice_voucher_netoff.entity';
 import { ErpInvoiceAdjustmentNetOff } from '../erp-invoices-core/entities/erp_invoice_adjustment_netoff.entity';
 import { CompanyProfile } from '../company-profile/entities/company-profile.entity';
+import { CompanyProfileManagement } from '@/v2/modules/company-profile-management/entities/company-profile-management.entity';
 import { SysFile } from '../files/entities/sys-file.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpInventoryTrackingLot } from '../inventory-core/entities/erp_inventory_tracking_lot.entity';
@@ -105,6 +106,7 @@ import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entit
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
+import { CommissionSettlementGarage } from '@/v2/modules/debts-flow-garage/entities/commission-settlement-garage.entity';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { ApprovalSetting } from '@/v2/modules/approval-management/entities/approval-setting.entity';
 import { ProcurementRequest } from '@/v2/modules/procurement-requests-erp/entities/procurement-request.entity';
@@ -149,8 +151,8 @@ const entities = [
   GarageProcurementOrderLine,
   GarageProcurementOrderAcceptance,
   CoreUser,
-  CoreUserPreference,
-  CoreUserTablePreference,
+  UserPreference,
+  TablePreference,
   CoreRefreshToken,
   RbacRole,
   RbacPermission,
@@ -189,6 +191,7 @@ const entities = [
   ErpInvoiceVoucherNetOff,
   ErpInvoiceAdjustmentNetOff,
   CompanyProfile,
+  CompanyProfileManagement,
   SysFile,
   ErpInventoryTrackingSerial,
   ErpInventoryTrackingLot,
@@ -246,6 +249,7 @@ const entities = [
   DebtGarage,
   DebtAllocationGarage,
   CashflowVoucherGarage,
+  CommissionSettlementGarage,
   CaseGarage,
   CaseLineGarage,
   CaseProgressLogGarage,

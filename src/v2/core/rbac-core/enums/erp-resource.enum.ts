@@ -49,5 +49,6 @@ export enum ErpResource {
   AI_HUB_GATEWAY = 'ai_hub_gateway', // api-v2-module:ai-hub-gateway:rbac-resource
   AI_HUB_GARAGE = 'ai_hub_garage', // api-v2-module:ai-hub-garage:rbac-resource
   BANKS = 'banks',
+  COMPANY_PROFILE = 'company_profile',
   // plop:api-v2-resources
 }

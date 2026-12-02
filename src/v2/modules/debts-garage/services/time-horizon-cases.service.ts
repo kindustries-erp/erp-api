@@ -8,6 +8,8 @@ import type {
   TimeHorizonCasesResponse,
 } from '../dto/time-horizon-cases.types';
 import {
+  CUSTOMER_GROUP_BY_SQL,
+  CUSTOMER_GROUP_CODE_SQL,
   GARAGE_DEBT_BASELINE_DATE,
   SUPPLIER_CASE_CONDITIONS,
 } from '../helpers/garage-debt-sql.helper';
@@ -105,7 +107,7 @@ export class TimeHorizonCasesService {
       ),
       this.ds.query<Row[]>(
         `SELECT c.id, c.hd_phieu_dich_vu_id AS "caseId", c.so_chung_tu AS "soChungTu", c.bien_so_xe AS "bienSoXe",
-          c.khach_hang_code AS "customerCode", c.khach_hang_name AS "customerName",
+          c.account_key AS "accountKey", c.khach_hang_code AS "customerCode", c.khach_hang_name AS "customerName",
           COALESCE(c.tien_co_thue,0)::numeric AS "totalAmount", COALESCE(c.tien_da_thanh_toan,0)::numeric AS "paidAmount",
           COALESCE(c.tien_con_phai_thanh_toan,0)::numeric AS "balanceAmount",
           TO_CHAR(c.ngay_hoan_thanh_cong_viec, 'YYYY-MM-DD"T"HH24:MI:SS') AS "completionDate",
@@ -116,10 +118,10 @@ export class TimeHorizonCasesService {
         params,
       ),
       this.ds.query<Row[]>(
-        `SELECT COALESCE(c.khach_hang_code,'UNKNOWN') AS code, MAX(COALESCE(c.khach_hang_name,'Khách hàng')) AS name,
+        `SELECT c.account_key, ${CUSTOMER_GROUP_CODE_SQL} AS code, MAX(COALESCE(c.khach_hang_name,'Khách hàng')) AS name,
           COALESCE(SUM(c.tien_con_phai_thanh_toan),0)::numeric AS balance, COUNT(c.id)::int AS cnt
          FROM kgara_cases c WHERE ${where} AND c.tien_con_phai_thanh_toan > 0
-         GROUP BY 1 ORDER BY balance DESC LIMIT 5`,
+         GROUP BY ${CUSTOMER_GROUP_BY_SQL} ORDER BY balance DESC LIMIT 5`,
         params,
       ),
     ]);
@@ -139,6 +141,7 @@ export class TimeHorizonCasesService {
           receivedAmount: num(s.paid),
           receivableCount: total,
           topPartners: top.map((r) => ({
+            accountKey: String(r.account_key),
             partnerCode: String(r.code),
             partnerName: String(r.name),
             partnerType: 'CUSTOMER' as const,
@@ -161,6 +164,7 @@ function toItem(r: Row): TimeHorizonCaseItem {
     caseId: str(r.caseId),
     soChungTu: str(r.soChungTu),
     bienSoXe: str(r.bienSoXe),
+    accountKey: String(r.accountKey),
     customerCode: str(r.customerCode),
     customerName: str(r.customerName),
     direction: 'OUT',

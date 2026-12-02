@@ -39,6 +39,7 @@ describe('AuthProfileService', () => {
           .mockResolvedValue([
             { resource: 'r', action: 'a', conditions: null },
           ]),
+        getUserRoleNames: jest.fn().mockResolvedValue(['Admin']),
       } as never,
       {
         getUserPreferences: jest.fn().mockResolvedValue({
@@ -55,6 +56,7 @@ describe('AuthProfileService', () => {
   it('profile gộp user, nhân viên, quyền, preferences và không lộ passwordHash', async () => {
     const res = await service.profile('u1');
     expect(res.employee?.employeeCode).toBe('NV1');
+    expect(res.roleName).toBe('Admin');
     expect(res.permissions).toEqual([
       { resource: 'r', action: 'a', conditions: null },
     ]);
@@ -70,8 +72,8 @@ describe('AuthProfileService', () => {
 
   it('updateProfile trả dữ liệu camelCase; user mất thì 401', async () => {
     users.updateOwnProfile.mockResolvedValueOnce({
-      user: u,
-      employee: { fullName: 'B', phone: null, notes: 'n' },
+      user: { ...u, fullName: 'B', phone: null, department: 'IT', notes: 'n' },
+      employee: null,
     });
     await expect(
       service.updateProfile('u1', { fullName: 'B' }),
@@ -80,6 +82,7 @@ describe('AuthProfileService', () => {
       email: 'a@x.com',
       fullName: 'B',
       phone: null,
+      department: 'IT',
       notes: 'n',
     });
     users.updateOwnProfile.mockResolvedValueOnce(null);

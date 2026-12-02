@@ -184,4 +184,19 @@ describe('AiGatewayClient', () => {
     );
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it('báo 503 ngay khi NINE_ROUTER_ENABLED=false mà không gọi fetch', async () => {
+    const disabledConfig = {
+      get: (key: string) =>
+        key === 'NINE_ROUTER_ENABLED' ? 'false' : env[key],
+    } as unknown as ConfigService;
+    const disabledClient = new TestClient(disabledConfig, {
+      record: jest.fn().mockResolvedValue(undefined),
+    } as any);
+
+    await expect(disabledClient.complete(request)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

@@ -2,6 +2,11 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { RbacAccessService, ErpResource, ErpAction } from '@/v2/core/rbac-core';
 import {
+  adjustRecordedCost,
+  adjustRecordedProfit,
+  getKgaraCommissions,
+} from '@/kgara-api-core/utils/kgara-commission.util';
+import {
   TraceabilityGraphDto,
   TraceabilityNodeDto,
   TraceabilityEdgeDto,
@@ -403,7 +408,7 @@ export class DocumentTraceabilityService {
       `SELECT c.id, c.so_chung_tu, c.bien_so_xe, c.khach_hang_name, c.khach_hang_code, 
               c.tien_co_thue, c.tien_da_thanh_toan, c.tien_con_phai_thanh_toan,
               c.doanh_thu, c.chi_phi, c.loi_nhuan, c.tinh_trang_dich_vu, c.ten_tinh_trang_dich_vu,
-              c.ngay_phat_sinh, c.hd_phieu_dich_vu_id,
+              c.ngay_phat_sinh, c.hd_phieu_dich_vu_id, c.raw_data,
               gp.id as gross_profit_id, gp.doanh_thu as gp_doanh_thu, gp.chi_phi as gp_chi_phi, gp.loi_nhuan as gp_loi_nhuan
        FROM kgara_cases c
        LEFT JOIN kgara_gross_profit gp ON (gp.hd_phieu_dich_vu_id = c.hd_phieu_dich_vu_id OR gp.vu_viec_code = c.so_chung_tu)
@@ -414,6 +419,10 @@ export class DocumentTraceabilityService {
     );
     if (!rows || rows.length === 0) return null;
     const r = rows[0];
+    const kgaraCommissions = getKgaraCommissions({
+      tinhTrangDichVu: r.tinh_trang_dich_vu,
+      rawData: r.raw_data,
+    });
     const amount = Number(r.doanh_thu ?? r.gp_doanh_thu ?? r.tien_co_thue ?? 0);
     const status =
       r.ten_tinh_trang_dich_vu ||
@@ -459,18 +468,23 @@ export class DocumentTraceabilityService {
             : r.gp_doanh_thu != null
               ? Number(r.gp_doanh_thu)
               : null,
-        chiPhi:
+        chiPhi: adjustRecordedCost(
           r.chi_phi != null
             ? Number(r.chi_phi)
             : r.gp_chi_phi != null
               ? Number(r.gp_chi_phi)
               : null,
-        loiNhuan:
+          kgaraCommissions,
+        ),
+        loiNhuan: adjustRecordedProfit(
           r.loi_nhuan != null
             ? Number(r.loi_nhuan)
             : r.gp_loi_nhuan != null
               ? Number(r.gp_loi_nhuan)
               : null,
+          kgaraCommissions,
+        ),
+        kgaraCommissions,
       },
     };
   }

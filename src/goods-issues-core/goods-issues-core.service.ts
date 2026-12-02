@@ -26,7 +26,7 @@ import { ErpProductionOrder } from '../production-core/entities/erp_production_o
 import { ErpProductionOrderMaterial } from '../production-core/entities/erp_production_order_material.entity';
 import { ErpSerialLifecycle } from '../inventory-core/entities/erp_serial_lifecycle.entity';
 import * as ExcelJS from 'exceljs';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import { format } from 'date-fns';
 import { EntityCustomFieldsHelper } from '../module-config/helpers/entity-custom-fields.helper';
 import { SystemOperationsCoreService } from '../system-operations-core/system-operations-core.service';
@@ -64,7 +64,7 @@ export class GoodsIssuesCoreService {
     private readonly repository: Repository<ErpGoodsIssue>,
     @InjectRepository(ErpGoodsIssueLine)
     private readonly lineRepository: Repository<ErpGoodsIssueLine>,
-    private readonly companyProfileService: CompanyProfileService,
+    private readonly companyProfileService: CompanyProfileManagementService,
     private readonly systemOperationsService: SystemOperationsCoreService,
     private readonly systemSerialService: InventorySystemSerialService,
   ) {}
@@ -1103,7 +1103,7 @@ export class GoodsIssuesCoreService {
     // Row 1: Company + Form
     sheet.mergeCells('A1:E1');
     sheet.getCell('A1').value = (
-      companyProfile?.company_name || 'Đơn vị: ............................'
+      companyProfile?.companyName || 'Đơn vị: ............................'
     ).toUpperCase();
     sheet.getCell('A1').font = { ...defaultFont, bold: true };
     sheet.getCell('A1').alignment = {

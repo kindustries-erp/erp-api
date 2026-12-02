@@ -248,6 +248,7 @@ Resource RBAC: `garage`
 2. **2. Chi phí giá vốn ($C_{COGS}$)**:
    $$C_{COGS} = \sum \text{COALESCE}(gp.\text{chi\_phi}, c.\text{chi\_phi}, 0) + \sum \text{DirectCosts}_{\text{nhập tay}}$$
    với $\text{DirectCosts}$ là các khoản OPEX có `category_key IN ('HOA_HONG_TRUC_TIEP', 'CHI_PHI_TRUC_TIEP_KHAC')`.
+   - Hoa hồng KGara (2026-11-30): chi phí phiếu đã gồm HH chung (`TienFeedback`, quy tắc `kgara-commission`); API trả thêm `cogsGeneralCommission` (cả phần `oj`), Excel P&L có dòng "2.1.2. Trong đó: HH chung (KGara)". Phiếu chi `4. HHBH` giữ nguyên; phiếu `6.1`/`6.2`/`6.3` không vào chi phí P&L (đã nằm trong chi phí phiếu).
 3. **3. Lợi nhuận gộp ($GP$) & Phân loại Phiếu dịch vụ (`c.classification`)**:
    - $GP = R - C_{COGS}, \quad \text{Gross Margin} = \frac{GP}{R} \times 100\%$
    - **Lợi nhuận gộp Ký gửi ($GP_{kg}$)**: Doanh thu - Chi phí của các phiếu có `c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO')` hoàn thành trong kỳ.
@@ -321,6 +322,11 @@ Một xe có thể có nhiều lệnh, nên mọi con số "xe" của dashboard 
 - **Module V2 `cases-dashboard-garage`** (`src/v2/modules/cases-dashboard-garage/`, route `api/v2/cases-dashboard-garage`, RBAC `ErpResource.GARAGE` READ, đọc `cases_garage`, không bảng mới) chỉ còn **2 endpoint** (đã gom từ 4: `period-kpis`, `funnel`, `cases`, `vehicles` đã bỏ, trả 404): `GET /overview?date&date_from&date_to` trả `{period, funnel}` (KPI tháng/tuần/ngày + dự thu, và phễu toàn kỳ/theo tháng/theo phân loại, facade chạy `Promise.all`), và `GET /?date_from&date_to&stage&classification&page&pageSize` (list chuẩn v2, mỗi dòng MỘT XE kèm `cases[]`). **Ngoại lệ list chuẩn**: `GET /` không trả `summaries`/`extraData` vì không có cột số cần tổng toàn bảng; tổng nằm ở `/overview`. Giai đoạn lấy từ `CaseStatus`, không ILIKE như V1. Bao gồm cả xe `NATIVE`, nên số xe V2 có thể lớn hơn V1 đúng bằng số xe NATIVE.
   - `totalVehicles` = xe trong cửa sổ ngày (như `totalIntake` của V1), bỏ lệnh hủy. `totalCases` và tiền = lệnh hoàn thành trong kỳ (như `totalCount` của V1).
 - **Smoke đối chiếu V1 và V2** (chỉ đọc): `bun run test:smoke:garage-dashboard` (KPI kỳ, giai đoạn, phễu tháng). Chênh lệch số xe/tiền do NATIVE được ghi KỲ VỌNG; V2 nhỏ hơn V1 là LỖI.
+
+### 8.0. Excel báo cáo kỳ V2 (đợt 2, 2026-12-01, KINDU-2626, 2646–2650)
+- Route (`GARAGE:READ`, `CasesDashboardGarageExportController`): gốc `api/v2/cases-dashboard-garage/export/period`: `POST background` (body `{from, to, reportSections[]}`, mục: `overview`, `pnl`, `receivables`, `payables`, `overdue`, `cashflow`; chi nhánh qua `@ErpBranchId`, trống = mọi chi nhánh; `@AuditLog`), `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Job dùng `export-jobs-core`, tái dùng 10 phút khi cùng điều kiện.
+- Tên sheet, tên cột giữ như V1; workbook dựng bằng bộ dựng V1 `buildGaragePeriodReport` qua `legacy-source/legacy-period-workbook.port.ts`, chỉ thay nguồn số. Nguồn: lãi lỗ từ `cases_garage` (doanh thu, giá vốn trừ TK521; lãi gộp = V1) + chi phí vận hành, tài chính, hoa hồng qua `legacy-opex-summary.port.ts` (toàn công ty); phải thu, phải trả, nợ quá hạn từ sổ nợ `debts_garage` (từ 2026-07-01); thu chi đọc phiếu V1 qua `legacy-period-vouchers.reader.ts` (chuyển sang `cashflow_vouchers_garage` khi production đã nạp bù). Số đo và chênh lệch: web plan `cases-garage-v2-batch-2/period-report.md`.
+- Service: `period-pnl-query`, `period-debt-query`, `period-cashflow-query`, `period-report-builder` (chỉ tải nguồn của mục được chọn), `period-report-jobs`.
 
 ### 8.1. Drill-down theo XE (2026-11-20, Phase 5)
 

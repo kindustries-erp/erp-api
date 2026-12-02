@@ -33,9 +33,12 @@ describe('kgara-case-filter.helper', () => {
       expect(getCaseColumnSelectExpr('doanhThu')).toBe(
         'COALESCE("case"."doanh_thu", "gp"."doanh_thu")',
       );
-      expect(getCaseColumnSelectExpr('chiPhi')).toBe(
+      // Chi phí ghi nhận cộng HH chung (quy tắc hoa hồng).
+      expect(getCaseColumnSelectExpr('chiPhi')).toContain(
         'COALESCE("case"."chi_phi", "gp"."chi_phi")',
       );
+      expect(getCaseColumnSelectExpr('chiPhi')).toContain('TienFeedback');
+      expect(getCaseColumnSelectExpr('loiNhuan')).toContain('TienFeedback');
       expect(getCaseColumnSelectExpr('doanhThu')).not.toContain('tien_co_thue');
       expect(getCaseColumnSelectExpr('loiNhuan')).not.toContain('tien_co_thue');
       expect(getCaseColumnSelectExpr('margin')).not.toContain('tien_co_thue');

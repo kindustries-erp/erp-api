@@ -23,7 +23,7 @@ import { ErpProductionOrderMaterial } from '../production-core/entities/erp_prod
 import { DocumentDependenciesCoreService } from '../document-dependencies-core/document-dependencies-core.service';
 import { Logger } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
@@ -43,7 +43,7 @@ export class GoodsReceiptsCoreService {
     @InjectRepository(ErpGoodsReceiptLine)
     private readonly lineRepository: Repository<ErpGoodsReceiptLine>,
     private readonly dependencyService: DocumentDependenciesCoreService,
-    private readonly companyProfileService: CompanyProfileService,
+    private readonly companyProfileService: CompanyProfileManagementService,
     private readonly systemOperationsService: SystemOperationsCoreService,
     private readonly systemSerialService: InventorySystemSerialService,
   ) {}
@@ -1157,7 +1157,7 @@ export class GoodsReceiptsCoreService {
     // Row 1: Company + Form
     sheet.mergeCells('A1:E1');
     sheet.getCell('A1').value = (
-      companyProfile?.company_name || 'Đơn vị: ............................'
+      companyProfile?.companyName || 'Đơn vị: ............................'
     ).toUpperCase();
     sheet.getCell('A1').font = { ...defaultFont, bold: true };
     sheet.getCell('A1').alignment = {

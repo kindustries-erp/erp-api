@@ -17,6 +17,7 @@ import { extractNetPayableAmount } from '../utils/kgara-parser.util';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
 import { KgaraCaseFinancialParserHelper } from '../helpers/kgara-case-financial-parser.helper';
+import { presentGrossProfitMoney } from '../helpers/kgara-case-money.presenter';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -192,7 +193,7 @@ export class KgaraCaseLookupService {
           targetCase.loiNhuan ?? targetCase.rawData?.LoiNhuan ?? rev - cost,
         );
         const margin = rev > 0 ? Number(((profit / rev) * 100).toFixed(1)) : 0;
-        return {
+        const view = {
           id: null,
           DoanhThu: rev,
           ChiPhi: cost,
@@ -211,6 +212,7 @@ export class KgaraCaseLookupService {
           },
           ...(targetCase.rawData as object),
         };
+        return presentGrossProfitMoney(view, targetCase);
       }
       return {
         id: null,
@@ -245,7 +247,9 @@ export class KgaraCaseLookupService {
     const margin =
       netRevenue > 0 ? Number(((profit / netRevenue) * 100).toFixed(1)) : 0;
 
-    return {
+    targetCase ??= await this.findCaseOfGrossProfit(grossProfit);
+
+    const view = {
       id: grossProfit.id,
       createdAt: grossProfit.createdAt,
       updatedAt: grossProfit.updatedAt,
@@ -262,6 +266,23 @@ export class KgaraCaseLookupService {
       BienLoiNhuan: margin,
       costBreakdown,
     };
+    return presentGrossProfitMoney(view, targetCase);
+  }
+
+  private findCaseOfGrossProfit(
+    grossProfit: KgaraGrossProfit,
+  ): Promise<KgaraCase | null> {
+    const where = [
+      ...(grossProfit.hdPhieuDichVuId
+        ? [{ hdPhieuDichVuId: grossProfit.hdPhieuDichVuId }]
+        : []),
+      ...(grossProfit.vuViecCode
+        ? [{ soChungTu: grossProfit.vuViecCode }]
+        : []),
+    ];
+    return where.length
+      ? this.caseRepo.findOne({ where })
+      : Promise.resolve(null);
   }
 
   /**

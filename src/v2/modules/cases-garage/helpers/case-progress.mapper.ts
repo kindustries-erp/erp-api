@@ -2,6 +2,7 @@ import type { CaseProgressItem } from '../dto/case-progress.dto';
 import type { CaseGarage } from '../entities/case-garage.entity';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { overriddenFields } from './case-override.helper';
+import { caseStatusName } from './case-status-label.helper';
 
 const iso = (v: Date | null | undefined) => (v ? v.toISOString() : null);
 const FINISHED: ReadonlySet<CaseStatus> = new Set([
@@ -62,7 +63,7 @@ export function toCaseProgressItem(
     expectedCompletionAt: iso(c.expectedCompletionAt),
     status: c.status,
     origin: c.origin,
-    statusName: c.statusName ?? null,
+    statusName: caseStatusName(c.statusName, c.status),
     completedAt: iso(c.completedAt),
     workshopTrackedAt: iso(c.workshopTrackedAt),
     elapsedMinutes: computeElapsedMinutes(c, now),

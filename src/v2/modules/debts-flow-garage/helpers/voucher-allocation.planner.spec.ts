@@ -77,4 +77,24 @@ describe('planVoucherAllocation', () => {
     const plan = receipt('KH', 0.3, [cus(0.1), ins(0.2)]);
     expect(plan.map((p) => p.amount)).toEqual([0.1, 0.2]);
   });
+
+  it('phiếu chi chỉ vào dòng NCC, kể cả khi trả vượt; không có dòng NCC thì không phân bổ', () => {
+    const broker: AllocationCandidate = {
+      id: 'broker',
+      direction: 'PAYABLE',
+      partyType: 'COMMISSION_BROKER',
+      balance: 50,
+    };
+    const pay = (candidates: AllocationCandidate[]) =>
+      planVoucherAllocation({
+        voucherType: 'PAYMENT',
+        payerType: 'KH',
+        amount: 80,
+        candidates,
+      });
+    expect(pay([broker, sup(30)])).toEqual([
+      { debtId: 'sup', amount: 80, allowOverpay: true },
+    ]);
+    expect(pay([broker])).toEqual([]);
+  });
 });

@@ -13,8 +13,23 @@ import {
   findOjInvoicedCaseIds,
   ojHasInvoiceOf,
 } from '../helpers/kgara-oj-debt-rule.helper';
+import {
+  getCaseReceivableDues,
+  getCaseUnassignedDue,
+} from '../helpers/kgara-case-dues.helper';
+import { CASE_DUE_UNASSIGNED_SQL } from '../helpers/kgara-case-dues-sql.helper';
 import { KgaraSuppliersDebtQueryEngine } from './engines/kgara-suppliers-debt-query.engine';
 import { resolveStoredNetPayable } from '../utils/kgara-parser.util';
+import {
+  adjustRecordedCost,
+  adjustRecordedProfit,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
+import {
+  CASE_COST_SQL,
+  CASE_PAYABLE_SQL,
+  CASE_PROFIT_SQL,
+} from '../helpers/kgara-case-money-sql.helper';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import {
   getCaseColumnSelectExpr,
@@ -29,6 +44,12 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../common/utils/query-builder.util';
+import { unpaidCost } from '../helpers/garage-dashboard-payable.helper';
+import {
+  casePaidCostSql,
+  loadCasePaidExtras,
+  paidAdjustmentOf,
+} from '../helpers/kgara-case-paid.helper';
 
 export interface FindCasesParams {
   branchId?: string;
@@ -225,6 +246,11 @@ export class KgaraCaseListQueryService {
       }
     }
 
+    const paidExtras = await loadCasePaidExtras(
+      this.settlementRepo.manager,
+      caseIds,
+    );
+
     const ojInvoicedIds = await findOjInvoicedCaseIds(
       this.linkedInvoiceRepo.manager,
       data,
@@ -233,8 +259,15 @@ export class KgaraCaseListQueryService {
     const enrichedData = data.map((item) => {
       const gp = (item as any).grossProfit;
       const doanhThu = item.doanhThu ?? (gp ? Number(gp.doanhThu) : null);
-      const chiPhi = item.chiPhi ?? (gp ? Number(gp.chiPhi) : null);
-      const loiNhuan = item.loiNhuan ?? (gp ? Number(gp.loiNhuan) : null);
+      const kgaraCommissions = getKgaraCommissions(item);
+      const chiPhi = adjustRecordedCost(
+        item.chiPhi ?? (gp ? Number(gp.chiPhi) : null),
+        kgaraCommissions,
+      );
+      const loiNhuan = adjustRecordedProfit(
+        item.loiNhuan ?? (gp ? Number(gp.loiNhuan) : null),
+        kgaraCommissions,
+      );
       const margin =
         doanhThu && Number(doanhThu) > 0 && loiNhuan != null
           ? (Number(loiNhuan) / Number(doanhThu)) * 100
@@ -247,40 +280,13 @@ export class KgaraCaseListQueryService {
         ? setInfo.receipts
         : Number(item.tienDaThanhToan) || 0;
       const remainingBal = Math.max(0, targetRev - totalPaid);
-      const paidCost = setInfo ? setInfo.payments : 0;
+      const extras = paidExtras.get(item.id);
+      const paidCost = (setInfo?.payments ?? 0) + paidAdjustmentOf(extras);
       const linkInfo = linkedInvoiceCounts[item.id];
 
-      const raw = item.rawData;
-      const phaiThuBaoHiem = (() => {
-        if (
-          raw?.TienThanhToanBH != null &&
-          !isNaN(Number(raw.TienThanhToanBH))
-        ) {
-          return Number(raw.TienThanhToanBH);
-        }
-        if (
-          raw?.XeLamBaoHiem === true &&
-          raw?.TienBaoHiemDuyet != null &&
-          !isNaN(Number(raw.TienBaoHiemDuyet)) &&
-          Number(raw.TienBaoHiemDuyet) > 0
-        ) {
-          return Number(raw.TienBaoHiemDuyet);
-        }
-        return 0;
-      })();
-
-      const phaiThuKhachHang = (() => {
-        if (
-          raw?.TienThanhToanKH != null &&
-          !isNaN(Number(raw.TienThanhToanKH))
-        ) {
-          return Number(raw.TienThanhToanKH);
-        }
-        if (!raw?.XeLamBaoHiem) {
-          return targetRev;
-        }
-        return Math.max(0, targetRev - phaiThuBaoHiem);
-      })();
+      const { dueKH: phaiThuKhachHang, dueBH: phaiThuBaoHiem } =
+        getCaseReceivableDues(item.rawData, targetRev);
+      const phaiThuChuaPhanBen = getCaseUnassignedDue(item, targetRev);
 
       return {
         ...item,
@@ -288,12 +294,15 @@ export class KgaraCaseListQueryService {
         chiPhi,
         loiNhuan,
         margin,
+        kgaraCommissions,
         tienCoThue: targetRev,
         tienDaThanhToan: totalPaid,
         tienConPhaiThanhToan: remainingBal,
         phaiThuKhachHang,
         phaiThuBaoHiem,
+        phaiThuChuaPhanBen,
         tienDaChi: paidCost,
+        chiVuotNcc: extras?.supplierExcess ?? 0,
         linkedInvoiceCount: linkInfo?.total || 0,
         linkedInvoiceOutCount: linkInfo?.outCount || 0,
         linkedInvoiceInCount: linkInfo?.inCount || 0,
@@ -310,10 +319,13 @@ export class KgaraCaseListQueryService {
     let grandTotalReceivable = 0;
     let grandTotalPhaiThuKhachHang = 0;
     let grandTotalPhaiThuBaoHiem = 0;
+    let grandTotalPhaiThuChuaPhanBen = 0;
     let grandTotalPaid = 0;
     let grandTotalBalance = 0;
     let grandTotalPaidCost = 0;
     let grandTotalRemainingPayable = 0;
+    // Tổng phải trả: chi phí không gồm HH chung, cùng biểu thức với lọc và sắp cột "Tổng phải trả"
+    let grandTotalPayable = 0;
 
     let cumulativeRevenue = 0;
     let cumulativeCost = 0;
@@ -321,10 +333,12 @@ export class KgaraCaseListQueryService {
     let cumulativeReceivable = 0;
     let cumulativePhaiThuKhachHang = 0;
     let cumulativePhaiThuBaoHiem = 0;
+    let cumulativePhaiThuChuaPhanBen = 0;
     let cumulativePaid = 0;
     let cumulativeBalance = 0;
     let cumulativePaidCost = 0;
     let cumulativeRemainingPayable = 0;
+    let cumulativePayable = 0;
 
     try {
       const totalsQb = baseQuery.clone();
@@ -342,14 +356,9 @@ export class KgaraCaseListQueryService {
           'COALESCE(SUM(COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0)), 0)',
           'totalRevenue',
         )
-        .addSelect(
-          'COALESCE(SUM(COALESCE("case"."chi_phi", "gp"."chi_phi", 0)), 0)',
-          'totalCost',
-        )
-        .addSelect(
-          'COALESCE(SUM(COALESCE("case"."loi_nhuan", "gp"."loi_nhuan", CASE WHEN "case"."doanh_thu" IS NOT NULL OR "gp"."doanh_thu" IS NOT NULL THEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) - COALESCE("case"."chi_phi", "gp"."chi_phi", 0) ELSE 0 END)), 0)',
-          'totalProfit',
-        )
+        .addSelect(`COALESCE(SUM(${CASE_COST_SQL}), 0)`, 'totalCost')
+        .addSelect(`COALESCE(SUM(${CASE_PAYABLE_SQL}), 0)`, 'totalPayable')
+        .addSelect(`COALESCE(SUM(${CASE_PROFIT_SQL}), 0)`, 'totalProfit')
         .addSelect(
           'COALESCE(SUM(COALESCE("case"."tien_co_thue", 0)), 0)',
           'totalReceivable',
@@ -369,17 +378,24 @@ export class KgaraCaseListQueryService {
         .addSelect(
           `COALESCE(SUM(${getCaseColumnSelectExpr('phaiThuBaoHiem')}), 0)`,
           'totalPhaiThuBaoHiem',
+        )
+        .addSelect(
+          `COALESCE(SUM(${CASE_DUE_UNASSIGNED_SQL}), 0)`,
+          'totalPhaiThuChuaPhanBen',
         );
 
       const totalsRaw = await totalsQb.getRawOne();
       grandTotalRevenue = parseFloat(totalsRaw?.totalRevenue || '0') || 0;
       grandTotalCost = parseFloat(totalsRaw?.totalCost || '0') || 0;
       grandTotalProfit = parseFloat(totalsRaw?.totalProfit || '0') || 0;
+      grandTotalPayable = parseFloat(totalsRaw?.totalPayable || '0') || 0;
       grandTotalReceivable = parseFloat(totalsRaw?.totalReceivable || '0') || 0;
       grandTotalPhaiThuKhachHang =
         parseFloat(totalsRaw?.totalPhaiThuKhachHang || '0') || 0;
       grandTotalPhaiThuBaoHiem =
         parseFloat(totalsRaw?.totalPhaiThuBaoHiem || '0') || 0;
+      grandTotalPhaiThuChuaPhanBen =
+        parseFloat(totalsRaw?.totalPhaiThuChuaPhanBen || '0') || 0;
       grandTotalPaid = parseFloat(totalsRaw?.totalPaid || '0') || 0;
       grandTotalBalance = parseFloat(totalsRaw?.totalBalance || '0') || 0;
       // Còn phải trả dùng cùng phạm vi và công thức sàn 0 theo vụ việc với Dashboard công nợ NCC.
@@ -402,6 +418,14 @@ export class KgaraCaseListQueryService {
           (acc, curr) => acc + (Number(curr.chiPhi) || 0),
           0,
         );
+        cumulativePayable = enrichedData.reduce(
+          (acc, curr) =>
+            acc +
+            (curr.chiPhi == null
+              ? 0
+              : Number(curr.chiPhi) - curr.kgaraCommissions.general),
+          0,
+        );
         cumulativeProfit = enrichedData.reduce(
           (acc, curr) => acc + (Number(curr.loiNhuan) || 0),
           0,
@@ -418,6 +442,10 @@ export class KgaraCaseListQueryService {
           (acc, curr) => acc + (Number(curr.phaiThuBaoHiem) || 0),
           0,
         );
+        cumulativePhaiThuChuaPhanBen = enrichedData.reduce(
+          (acc, curr) => acc + (Number(curr.phaiThuChuaPhanBen) || 0),
+          0,
+        );
         cumulativePaid = enrichedData.reduce(
           (acc, curr) => acc + (Number(curr.tienDaThanhToan) || 0),
           0,
@@ -430,9 +458,16 @@ export class KgaraCaseListQueryService {
           (acc, curr) => acc + (Number(curr.tienDaChi) || 0),
           0,
         );
-        cumulativeRemainingPayable = Math.max(
+        // Sàn 0 theo từng vụ việc, cùng công thức với tổng: trả dư không bù vụ khác
+        cumulativeRemainingPayable = enrichedData.reduce(
+          (acc, curr) =>
+            acc +
+            unpaidCost(
+              Number(curr.chiPhi ?? 0),
+              curr.chiPhi == null ? 0 : curr.kgaraCommissions.general,
+              Number(curr.tienDaChi) || 0,
+            ),
           0,
-          cumulativeCost - cumulativePaidCost,
         );
       } else if (currentPage >= totalPages && totalPages > 0) {
         cumulativeRevenue = grandTotalRevenue;
@@ -441,10 +476,12 @@ export class KgaraCaseListQueryService {
         cumulativeReceivable = grandTotalReceivable;
         cumulativePhaiThuKhachHang = grandTotalPhaiThuKhachHang;
         cumulativePhaiThuBaoHiem = grandTotalPhaiThuBaoHiem;
+        cumulativePhaiThuChuaPhanBen = grandTotalPhaiThuChuaPhanBen;
         cumulativePaid = grandTotalPaid;
         cumulativeBalance = grandTotalBalance;
         cumulativePaidCost = grandTotalPaidCost;
         cumulativeRemainingPayable = grandTotalRemainingPayable;
+        cumulativePayable = grandTotalPayable;
       } else {
         const cumQb = baseQuery.clone();
         if (cumQb.expressionMap) {
@@ -452,11 +489,8 @@ export class KgaraCaseListQueryService {
         }
         cumQb
           .select('COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0)', 'rev')
-          .addSelect('COALESCE("case"."chi_phi", "gp"."chi_phi", 0)', 'cost')
-          .addSelect(
-            'COALESCE("case"."loi_nhuan", "gp"."loi_nhuan", CASE WHEN "case"."doanh_thu" IS NOT NULL OR "gp"."doanh_thu" IS NOT NULL THEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) - COALESCE("case"."chi_phi", "gp"."chi_phi", 0) ELSE 0 END)',
-            'profit',
-          )
+          .addSelect(`COALESCE(${CASE_COST_SQL}, 0)`, 'cost')
+          .addSelect(`COALESCE(${CASE_PROFIT_SQL}, 0)`, 'profit')
           .addSelect('COALESCE("case"."tien_co_thue", 0)', 'receivable')
           .addSelect(
             getCaseColumnSelectExpr('phaiThuKhachHang') || '0',
@@ -466,6 +500,9 @@ export class KgaraCaseListQueryService {
             getCaseColumnSelectExpr('phaiThuBaoHiem') || '0',
             'phaiThuBaoHiem',
           )
+          .addSelect(CASE_DUE_UNASSIGNED_SQL, 'phaiThuChuaPhanBen')
+          .addSelect(`COALESCE(${CASE_PAYABLE_SQL}, 0)`, 'payable')
+          .addSelect(casePaidCostSql('case'), 'paidCost')
           .addSelect('COALESCE("case"."tien_da_thanh_toan", 0)', 'paid')
           .addSelect(
             'COALESCE("case"."tien_con_phai_thanh_toan", 0)',
@@ -475,6 +512,8 @@ export class KgaraCaseListQueryService {
           .limit(currentPage * take);
         cumQb.skip?.(undefined);
         cumQb.take?.(undefined);
+        // Cột tính dùng để sắp xếp đã bị xóa cùng danh sách select: chọn lại cho đúng thứ tự.
+        if (sorts) applyCaseListSorts(cumQb, sorts);
 
         const cumRows = await cumQb.getRawMany();
         for (const r of cumRows) {
@@ -484,13 +523,18 @@ export class KgaraCaseListQueryService {
           cumulativeReceivable += Number(r.receivable || 0);
           cumulativePhaiThuKhachHang += Number(r.phaiThuKhachHang || 0);
           cumulativePhaiThuBaoHiem += Number(r.phaiThuBaoHiem || 0);
+          cumulativePhaiThuChuaPhanBen += Number(r.phaiThuChuaPhanBen || 0);
+          const rowPaidCost = Number(r.paidCost || 0);
+          cumulativePaidCost += rowPaidCost;
+          cumulativePayable += Number(r.payable || 0);
+          cumulativeRemainingPayable += unpaidCost(
+            Number(r.payable || 0),
+            0,
+            rowPaidCost,
+          );
           cumulativePaid += Number(r.paid || 0);
           cumulativeBalance += Number(r.balance || 0);
         }
-        cumulativeRemainingPayable = Math.max(
-          0,
-          cumulativeCost - cumulativePaidCost,
-        );
       }
     } catch (err) {
       this.logger.error('Failed to calculate case query totals', err);
@@ -516,18 +560,22 @@ export class KgaraCaseListQueryService {
         grandTotalReceivable,
         grandTotalPhaiThuKhachHang,
         grandTotalPhaiThuBaoHiem,
+        grandTotalPhaiThuChuaPhanBen,
         grandTotalPaid,
         grandTotalBalance,
         grandTotalRemainingPayable,
+        grandTotalPayable,
         cumulativeRevenue,
         cumulativeCost,
         cumulativeProfit,
         cumulativeReceivable,
         cumulativePhaiThuKhachHang,
         cumulativePhaiThuBaoHiem,
+        cumulativePhaiThuChuaPhanBen,
         cumulativePaid,
         cumulativeBalance,
         cumulativeRemainingPayable,
+        cumulativePayable,
       },
     };
   }
@@ -556,6 +604,11 @@ export class KgaraCaseListQueryService {
     if (column === 'caseCode' || column === 'soChungTu') {
       const query = this.caseRepo
         .createQueryBuilder('case')
+        .leftJoin(
+          KgaraGrossProfit,
+          'gp',
+          'gp.hdPhieuDichVuId = case.hdPhieuDichVuId OR gp.vuViecCode = case.soChungTu',
+        )
         .select('"case"."so_chung_tu"', 'value')
         .addSelect('MAX("case"."bien_so_xe")', 'extra');
 
