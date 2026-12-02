@@ -1,7 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, Repository, SelectQueryBuilder } from 'typeorm';
-import { applyMultiKeywordFilter } from '@/common/utils/query-builder.util';
+import {
+  Brackets,
+  DataSource,
+  In,
+  LessThan,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import {
   applyDateBounds,
   applyTableFilters,
@@ -13,9 +19,15 @@ import {
   type TableColumnMap,
   type TableOptionsPage,
 } from '@/common/utils/table-query';
-import type { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 import { FileAttachment } from '../entities/file-attachment.entity';
 import type { QueryFileAttachmentDto } from '../dto/query-file-attachment.dto';
+
+export const UPLOADER_RAW_SQL =
+  "(SELECT COALESCE(NULLIF(TRIM(cu.full_name), ''), cu.email) FROM users_management cu WHERE cu.id = f.created_by)";
+export const UPLOADER_DISPLAY_SQL = `COALESCE(${UPLOADER_RAW_SQL}, '__SYSTEM__')`;
+export const OWNER_LABEL_SQL = `CASE f.owner_type WHEN 'INVOICE' THEN (SELECT CONCAT_WS('-', NULLIF(TRIM(i.serial_no), ''), NULLIF(TRIM(i.invoice_no), '')) FROM erp_invoices i WHERE i.id = f.owner_id) WHEN 'CALENDAR_EVENT' THEN (SELECT ce.title FROM calendar_events_management ce WHERE ce.id = f.owner_id) ELSE NULL END`;
 
 /** Cột lọc, sắp xếp (whitelist). */
 const TABLE_COLUMNS: TableColumnMap = {
@@ -23,14 +35,16 @@ const TABLE_COLUMNS: TableColumnMap = {
   file_name: { sql: 'f.fileName', type: 'text' },
   ownerType: { sql: 'f.ownerType', type: 'status' },
   owner_type: { sql: 'f.ownerType', type: 'status' },
+  ownerLabel: { sql: OWNER_LABEL_SQL, type: 'text' },
+  owner_label: { sql: OWNER_LABEL_SQL, type: 'text' },
   category: { sql: 'f.category', type: 'status' },
   origin: { sql: 'f.origin', type: 'status' },
   mimeType: { sql: 'f.mimeType', type: 'text' },
   mime_type: { sql: 'f.mimeType', type: 'text' },
   fileSize: { sql: 'f.fileSize', type: 'number' },
   file_size: { sql: 'f.fileSize', type: 'number' },
-  createdBy: { sql: 'f.createdBy', type: 'status' },
-  created_by: { sql: 'f.createdBy', type: 'status' },
+  createdBy: { sql: UPLOADER_DISPLAY_SQL, type: 'text' },
+  created_by: { sql: UPLOADER_DISPLAY_SQL, type: 'text' },
   createdAt: { sql: 'f.createdAt', type: 'date' },
   created_at: { sql: 'f.createdAt', type: 'date' },
   deletedAt: { sql: 'f.deletedAt', type: 'date' },
@@ -50,6 +64,11 @@ export class FileAttachmentQueryService {
   constructor(
     @InjectRepository(FileAttachment)
     private readonly repo: Repository<FileAttachment>,
+    @Optional()
+    @InjectRepository(UsersManagement)
+    private readonly usersRepo?: Repository<UsersManagement>,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
   /** File chưa xóa của một chứng từ, mới nhất trước. */
@@ -123,7 +142,21 @@ export class FileAttachmentQueryService {
     }
     const keyword = query.search?.trim();
     if (keyword) {
-      applyMultiKeywordFilter(qb, 'f.fileName', keyword, 'global_search');
+      const keywords = keyword
+        .split(';')
+        .map((k) => k.trim())
+        .filter((k) => k.length > 0);
+      if (keywords.length > 0) {
+        qb.andWhere(
+          new Brackets((sqb) => {
+            keywords.forEach((kw, index) => {
+              const paramName = `global_search_${index}`;
+              const expr = `(f.fileName ILIKE :${paramName} OR COALESCE(f.mimeType, '') ILIKE :${paramName} OR COALESCE(${UPLOADER_RAW_SQL}, '') ILIKE :${paramName} OR COALESCE(${OWNER_LABEL_SQL}, '') ILIKE :${paramName})`;
+              sqb.orWhere(expr, { [paramName]: `%${kw}%` });
+            });
+          }),
+        );
+      }
     }
 
     applyTableFilters(
@@ -174,6 +207,74 @@ export class FileAttachmentQueryService {
       column,
     );
     return findTableColumnOptions(qb, def, search, page, pageSize);
+  }
+
+  async resolveUploaderNames(
+    userIds: (string | null | undefined)[],
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const ids = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
+    if (ids.length === 0 || !this.usersRepo) return map;
+    const users = await this.usersRepo.find({
+      select: { id: true, fullName: true, email: true },
+      where: { id: In(ids) },
+    });
+    for (const u of users) {
+      const display = u.fullName?.trim() || u.email;
+      if (display) map.set(u.id, display);
+    }
+    return map;
+  }
+
+  async resolveOwnerLabels(
+    rows: Pick<FileAttachment, 'ownerType' | 'ownerId'>[],
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    if (!this.dataSource || rows.length === 0) return map;
+
+    const invoiceIds = [
+      ...new Set(
+        rows
+          .filter((r) => r.ownerType === FileOwnerType.INVOICE)
+          .map((r) => r.ownerId),
+      ),
+    ];
+    if (invoiceIds.length > 0) {
+      const invoices = (await this.dataSource.query(
+        'SELECT id, serial_no, invoice_no FROM erp_invoices WHERE id = ANY($1::uuid[])',
+        [invoiceIds],
+      )) as {
+        id: string;
+        serial_no: string | null;
+        invoice_no: string | null;
+      }[];
+      for (const inv of invoices) {
+        const label = [inv.serial_no?.trim(), inv.invoice_no?.trim()]
+          .filter(Boolean)
+          .join('-');
+        if (label) map.set(`${FileOwnerType.INVOICE}:${inv.id}`, label);
+      }
+    }
+
+    const eventIds = [
+      ...new Set(
+        rows
+          .filter((r) => r.ownerType === FileOwnerType.CALENDAR_EVENT)
+          .map((r) => r.ownerId),
+      ),
+    ];
+    if (eventIds.length > 0) {
+      const events = (await this.dataSource.query(
+        'SELECT id, title FROM calendar_events_management WHERE id = ANY($1::uuid[])',
+        [eventIds],
+      )) as { id: string; title: string | null }[];
+      for (const evt of events) {
+        const label = evt.title?.trim();
+        if (label) map.set(`${FileOwnerType.CALENDAR_EVENT}:${evt.id}`, label);
+      }
+    }
+
+    return map;
   }
 
   private baseQuery(deletedOnly: boolean): SelectQueryBuilder<FileAttachment> {

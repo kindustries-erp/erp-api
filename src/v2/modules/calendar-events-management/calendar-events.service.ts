@@ -29,6 +29,12 @@ export class CalendarEventsService {
     );
   }
 
+  async detail(id: string): Promise<CalendarEventResponseDto> {
+    const { event, attachmentCount } =
+      await this.queryService.findByIdOrThrow(id);
+    return toCalendarEventResponseDto(event, attachmentCount);
+  }
+
   async create(
     actor: CalendarActor,
     dto: CreateCalendarEventDto,

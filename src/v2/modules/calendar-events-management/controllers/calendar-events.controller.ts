@@ -57,6 +57,15 @@ export class CalendarEventsController {
     };
   }
 
+  @Get(':id')
+  @ApiOperation({ summary: 'Chi tiết sự kiện lịch theo ID' })
+  async detail(@Param('id', ParseUUIDPipe) id: string) {
+    return {
+      message: 'OK',
+      data: await this.service.detail(id),
+    };
+  }
+
   @Post()
   @UseGuards(CoreRbacGuard)
   @RequirePermissions({

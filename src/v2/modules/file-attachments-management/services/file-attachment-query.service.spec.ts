@@ -112,4 +112,51 @@ describe('FileAttachmentQueryService', () => {
     expect(out.items).toEqual([]);
     expect(repo.createQueryBuilder).not.toHaveBeenCalled();
   });
+
+  it('resolveUploaderNames tra cứu tên hoặc email từ usersRepo', async () => {
+    const repo = { createQueryBuilder: jest.fn() };
+    const usersRepo = {
+      find: jest.fn().mockResolvedValue([
+        { id: 'u1', fullName: 'Nguyễn Văn A', email: 'a@example.com' },
+        { id: 'u2', fullName: '  ', email: 'b@example.com' },
+      ]),
+    };
+    const service = new FileAttachmentQueryService(
+      repo as never,
+      usersRepo as never,
+    );
+    const map = await service.resolveUploaderNames(['u1', 'u2', null, 'u1']);
+    expect(map.get('u1')).toBe('Nguyễn Văn A');
+    expect(map.get('u2')).toBe('b@example.com');
+    expect(map.size).toBe(2);
+  });
+
+  it('resolveOwnerLabels tra cứu nhãn hóa đơn và sự kiện lịch', async () => {
+    const repo = { createQueryBuilder: jest.fn() };
+    const dataSource = {
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([
+          { id: 'inv-1', serial_no: 'C26T', invoice_no: '0001' },
+        ])
+        .mockResolvedValueOnce([{ id: 'evt-1', title: 'Họp giao ban' }]),
+    };
+    const service = new FileAttachmentQueryService(
+      repo as never,
+      undefined,
+      dataSource as never,
+    );
+    const map = await service.resolveOwnerLabels([
+      { ownerType: FileOwnerType.INVOICE, ownerId: 'inv-1' },
+      { ownerType: FileOwnerType.CALENDAR_EVENT, ownerId: 'evt-1' },
+    ]);
+    expect(map.get('INVOICE:inv-1')).toBe('C26T-0001');
+    expect(map.get('CALENDAR_EVENT:evt-1')).toBe('Họp giao ban');
+  });
+
+  it('findAll với search lọc đa trường (fileName, mimeType, uploader, ownerLabel)', async () => {
+    const { service, qb } = setup();
+    await service.findAll({ search: 'pdf;hoa don' });
+    expect(qb.andWhere).toHaveBeenCalledTimes(1);
+  });
 });
