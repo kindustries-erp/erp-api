@@ -19,6 +19,26 @@ export class EmployeeBranchDto {
   name: string;
 }
 
+export class EmployeeBankDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty({ example: 'VCB' })
+  code: string;
+
+  @ApiProperty({ example: 'Vietcombank' })
+  shortName: string;
+
+  @ApiProperty()
+  name: string;
+
+  @ApiProperty({ example: '970436' })
+  bin: string;
+
+  @ApiPropertyOptional()
+  logoUrl?: string | null;
+}
+
 /** Hình dạng dữ liệu trả ra API. Không trả entity; CCCD chỉ trả bản che. */
 export class EmployeeManagementResponseDto {
   @ApiProperty()
@@ -60,14 +80,41 @@ export class EmployeeManagementResponseDto {
   @ApiPropertyOptional()
   jobTitle?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Mã phòng ban' })
   department?: string;
 
-  @ApiPropertyOptional()
-  branchId?: string;
+  @ApiPropertyOptional({ description: 'Tên phòng ban (mã lạ giữ nguyên)' })
+  departmentLabel?: string;
 
-  @ApiPropertyOptional({ type: () => EmployeeBranchDto })
-  branch?: EmployeeBranchDto | null;
+  @ApiPropertyOptional({ description: 'Mã hình thức làm việc' })
+  employmentType?: string;
+
+  @ApiPropertyOptional({ description: 'Tên hình thức làm việc' })
+  employmentTypeLabel?: string;
+
+  @ApiProperty({ type: [String], description: 'Các chi nhánh làm việc' })
+  branchIds: string[];
+
+  @ApiProperty({
+    type: () => [EmployeeBranchDto],
+    description: 'Chi nhánh (chưa xóa) theo thứ tự của branchIds',
+  })
+  branches: EmployeeBranchDto[];
+
+  @ApiPropertyOptional({ description: 'Ngân hàng nhận lương' })
+  bankId?: string;
+
+  @ApiPropertyOptional({ type: () => EmployeeBankDto, nullable: true })
+  bank: EmployeeBankDto | null;
+
+  @ApiPropertyOptional()
+  bankAccountNumber?: string;
+
+  @ApiPropertyOptional({ description: 'Tên chủ tài khoản (HOA, không dấu)' })
+  bankAccountName?: string;
+
+  @ApiPropertyOptional()
+  bankBranch?: string;
 
   @ApiPropertyOptional({ description: 'CCCD đã che, ví dụ ********1234' })
   nationalIdMasked?: string;

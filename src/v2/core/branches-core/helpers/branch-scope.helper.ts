@@ -37,3 +37,46 @@ export async function assertErpBranchExists(
     throw new BadRequestException('Chi nhánh không tồn tại.');
   }
 }
+
+/** Chi nhánh rút gọn để hiển thị (mã, tên). */
+export interface BranchSummaryRow {
+  id: string;
+  code: string;
+  name: string;
+}
+
+/**
+ * Nạp các chi nhánh chưa xóa theo danh sách id (một query cho cả trang dữ liệu).
+ * Dùng cho bản ghi lưu nhiều chi nhánh dạng mảng `branch_ids` (không có quan hệ ORM).
+ */
+export async function findBranchSummaries(
+  m: Pick<EntityManager, 'query'>,
+  branchIds: string[],
+): Promise<Map<string, BranchSummaryRow>> {
+  const ids = [...new Set(branchIds.filter(Boolean))];
+  if (!ids.length) return new Map();
+  const rows: BranchSummaryRow[] = await m.query(
+    'SELECT id, code, name FROM branches_management WHERE id = ANY($1::uuid[]) AND is_deleted = false',
+    [ids],
+  );
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/**
+ * Trước khi ghi mảng `branch_ids`: mọi chi nhánh phải tồn tại và chưa xóa, nếu không trả 400
+ * (cột mảng không có FK). Mảng rỗng hoặc không gửi thì bỏ qua.
+ */
+export async function assertBranchIdsExist(
+  m: Pick<EntityManager, 'query'>,
+  branchIds?: string[] | null,
+): Promise<void> {
+  const ids = [...new Set((branchIds ?? []).filter(Boolean))];
+  if (!ids.length) return;
+  const found = await findBranchSummaries(m, ids);
+  const missing = ids.filter((id) => !found.has(id));
+  if (missing.length) {
+    throw new BadRequestException(
+      `Chi nhánh không tồn tại hoặc đã xóa (${missing.length})`,
+    );
+  }
+}
