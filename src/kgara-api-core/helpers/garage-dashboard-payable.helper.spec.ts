@@ -3,6 +3,9 @@ import {
   bucketCommissionAmounts,
   costPaidRate,
   unpaidCost,
+  debtTrackedCost,
+  DEBT_TRACKED_PAID_SQL,
+  DEBT_TRACKED_SQL,
 } from './garage-dashboard-payable.helper';
 
 describe('phải trả trên dashboard', () => {
@@ -59,5 +62,16 @@ describe('phải trả trên dashboard', () => {
     expect(unpaidCost(1000, 100, 950)).toBe(0);
     expect(costPaidRate(1000, 100, 450)).toBe(50);
     expect(costPaidRate(100, 100, 0)).toBe(100);
+  });
+
+  it('vụ không tính công nợ không vào đã thu, chi phí thuộc công nợ', () => {
+    expect(DEBT_TRACKED_SQL).toBe('(c.exclude_from_debt IS NOT TRUE)');
+    expect(DEBT_TRACKED_PAID_SQL).toBe(
+      'SUM(CASE WHEN (c.exclude_from_debt IS NOT TRUE) THEN COALESCE(c.tien_da_thanh_toan, 0) ELSE 0 END)',
+    );
+    expect(debtTrackedCost(1000, 300)).toBe(700);
+    expect(debtTrackedCost(100, 300)).toBe(0);
+    // Ví dụ production: thanh phải trả tính trên phần thuộc công nợ.
+    expect(costPaidRate(debtTrackedCost(1000, 200), 0, 400)).toBe(50);
   });
 });

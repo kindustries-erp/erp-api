@@ -10,6 +10,9 @@ import {
 import {
   costPaidRate,
   addCostBuckets,
+  debtTrackedCost,
+  DEBT_TRACKED_PAID_SQL,
+  DEBT_TRACKED_SQL,
   emptyCostBuckets,
   loadCommissionBuckets,
   unpaidCost,
@@ -54,7 +57,7 @@ export class GarageDashboardStatsService {
       )
       .addSelect(`SUM(${DASHBOARD_COST_SQL})`, 'cost')
       .addSelect(`SUM(${DASHBOARD_PROFIT_SQL})`, 'profit')
-      .addSelect('SUM(COALESCE(c.tien_da_thanh_toan, 0))', 'paid')
+      .addSelect(DEBT_TRACKED_PAID_SQL, 'paid')
       .addSelect(
         'SUM(CASE WHEN (c.exclude_from_debt IS NOT TRUE) THEN COALESCE(c.tien_con_phai_thanh_toan, 0) ELSE 0 END)',
         'receivable',
@@ -376,6 +379,7 @@ export class GarageDashboardStatsService {
         'paidCostNoInvoiceOther',
       )
       .where("s.settlement_type = 'PAYMENT'")
+      .andWhere(DEBT_TRACKED_SQL)
       .andWhere('c.kgara_deleted_at IS NULL')
       .andWhere('(c.exclude_from_reports IS NOT TRUE)')
       .andWhere('c.ngay_hoan_thanh_cong_viec IS NOT NULL');
@@ -445,8 +449,10 @@ export class GarageDashboardStatsService {
       );
       const paidCost = paidCostInfo.total;
       const general = commissionByMonth.general[r.month] ?? emptyCostBuckets();
-      const payableCost = unpaidCost(cost, general.total, paidCost);
-      const costPaymentRate = costPaidRate(cost, general.total, paidCost);
+      // Phải trả, tỷ lệ chi chỉ tính vụ có theo dõi công nợ; cột chi phí vẫn đủ (cho lãi gộp).
+      const debtCost = debtTrackedCost(cost, Number(r.excludedDebtCost) || 0);
+      const payableCost = unpaidCost(debtCost, general.total, paidCost);
+      const costPaymentRate = costPaidRate(debtCost, general.total, paidCost);
 
       // Invoice / Non-invoice breakdowns for Receivables
       const tienCoThueWithInvoice = Number(r.tienCoThueWithInvoice) || 0;
@@ -857,8 +863,9 @@ export class GarageDashboardStatsService {
     };
 
     // 1.3 Tổng quan Tiến độ trả tiền Nhà cung cấp / Chi phí (Cost Payment Summary - Chỉ tính từ tháng 07/2026)
+    // Tổng chi phí của thanh tiến độ = chi phí thuộc công nợ (bỏ vụ không tính công nợ), cùng phạm vi đã chi.
     const totalCost = effectiveCollectionTrend.reduce(
-      (sum, t) => sum + t.cost,
+      (sum, t) => sum + debtTrackedCost(t.cost, t.excludedDebtCost || 0),
       0,
     );
     const totalPaidCost = effectiveCollectionTrend.reduce(

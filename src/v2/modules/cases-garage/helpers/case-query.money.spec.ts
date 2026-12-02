@@ -44,6 +44,21 @@ describe('case-query.money', () => {
     );
   });
 
+  it('chi bằng phải thu: lọc ứng viên rẻ sau hàng rào OFFSET 0 rồi mới tính chi vượt', () => {
+    const sql =
+      READ_WARNING_SQL[CaseReadWarning.SUSPECT_PAYMENT_EQUALS_RECEIVABLE];
+    const fence = sql.indexOf('OFFSET 0');
+    const candidate = sql.indexOf(
+      'COALESCE("c"."total_amount_with_tax", 0) > 0',
+    );
+    expect(sql.startsWith('("c"."id" IN (SELECT')).toBe(true);
+    expect(sql).toContain('FROM "cases_garage" "c"');
+    expect(candidate).toBeGreaterThan(-1);
+    expect(candidate).toBeLessThan(fence);
+    // Phần chi vượt (đắt) chỉ nằm sau hàng rào.
+    expect(sql.indexOf(OVER_PAID_SQL)).toBeGreaterThan(fence);
+  });
+
   it('còn thu chỉ có ở phiếu hoàn thành; thu dư không phụ thuộc trạng thái', () => {
     expect(OUTSTANDING_SQL).toMatch(
       /^CASE WHEN "c"."status" = 'COMPLETED' THEN .* END$/,
