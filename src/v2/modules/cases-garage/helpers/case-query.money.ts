@@ -60,9 +60,17 @@ export const OVER_PAID_SQL = whenCosted(excess(PAID_OUT_SQL, PAYABLE_SQL));
 /** Tiền đã chi nhiều hơn số phải trả, kể cả phần chi vượt phần NCC không tính vào "đã chi". */
 const OVER_SPENT_SQL = `COALESCE(${OVER_PAID_SQL}, 0) + ${LEGACY_SUPPLIER_EXCESS_SQL}`;
 
+/**
+ * Chi bằng phải thu: `OVER_SPENT_SQL` rất đắt (subquery hoa hồng theo từng phiếu), nên lọc ứng viên rẻ trước
+ * (tổng > 0 và có phiếu chi bằng tổng), rồi mới tính chi vượt trên số ít phiếu còn lại.
+ * `OFFSET 0` chặn planner gộp subquery vào truy vấn ngoài; bỏ đi thì Postgres lại tính `OVER_SPENT_SQL` cho mọi phiếu
+ * (sắp xếp theo số cảnh báo trên production từ ~1,3s còn ~0,1s). Kết quả giống hệt dạng `A AND B AND C`.
+ */
+const PAYMENT_EQUALS_RECEIVABLE_SQL = `"c"."id" IN (SELECT "x"."id" FROM (SELECT "c".* FROM "cases_garage" "c" WHERE ${TOTAL_SQL} > 0 AND ${legacyHasPaymentOfSql(TOTAL_SQL)} OFFSET 0) "c" CROSS JOIN LATERAL (SELECT "c"."id") "x" WHERE (${OVER_SPENT_SQL}) > 0)`;
+
 export const READ_WARNING_SQL: Record<CaseReadWarning, string> = {
   [CaseReadWarning.SUSPECT_DUPLICATE_RECEIPT]: LEGACY_DUPLICATE_RECEIPT_SQL,
-  [CaseReadWarning.SUSPECT_PAYMENT_EQUALS_RECEIVABLE]: `(${OVER_SPENT_SQL} > 0 AND ${TOTAL_SQL} > 0 AND ${legacyHasPaymentOfSql(TOTAL_SQL)})`,
+  [CaseReadWarning.SUSPECT_PAYMENT_EQUALS_RECEIVABLE]: `(${PAYMENT_EQUALS_RECEIVABLE_SQL})`,
 };
 
 /** Mọi cảnh báo tính lúc đọc theo mã: từ cấn trừ và từ phiếu thu chi. */

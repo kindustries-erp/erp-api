@@ -58,6 +58,8 @@ describe('GarageDebtsAnalyticsService', () => {
           totalReceivable: '100000000',
           paidReceivable: '60000000',
           remainingReceivable: '40000000',
+          overCollected: '3000000',
+          overCollectedCount: 2,
           aging0To30: '20000000',
           aging31To60: '10000000',
           aging61To90: '5000000',
@@ -71,6 +73,8 @@ describe('GarageDebtsAnalyticsService', () => {
           totalPayable: '50000000',
           paidPayable: '30000000',
           remainingPayable: '20000000',
+          overPaid: '1500000',
+          overPaidCount: 1,
           aging0To30: '10000000',
           aging31To60: '5000000',
           aging61To90: '3000000',
@@ -118,6 +122,16 @@ describe('GarageDebtsAnalyticsService', () => {
     expect(res.summary.paidPayable).toBe(30000000);
     expect(res.summary.remainingPayable).toBe(20000000);
     expect(res.summary.netBalance).toBe(20000000); // 40M - 20M
+    expect(res.summary.overCollected).toBe(3000000);
+    expect(res.summary.overCollectedCount).toBe(2);
+    expect(res.summary.overPaid).toBe(1500000);
+    expect(res.summary.overPaidCount).toBe(1);
+    const [recSql] = mockCaseRepo.manager.query.mock.calls[0];
+    expect(recSql).toContain('as "overCollected"');
+    expect(recSql).toContain('COUNT(*) FILTER (WHERE');
+    const [paySql] = mockCaseRepo.manager.query.mock.calls[1];
+    expect(paySql).toContain('as "overPaid"');
+    expect(paySql).toContain('as "overPaidCount"');
 
     expect(res.agingComparison).toHaveLength(4);
     expect(res.agingComparison[0].receivableAmount).toBe(20000000);
