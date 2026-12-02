@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -17,6 +18,10 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import {
+  buildAuditContext,
+  type UserRequest,
+} from '@/v2/modules/users-management/helpers/audit-context';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
@@ -135,21 +140,26 @@ export class EmployeeManagementController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEmployeeManagementDto,
+    @Req() request: UserRequest,
   ) {
-    return this.service.update(id, dto);
+    return this.service.update(id, dto, buildAuditContext(request));
   }
 
   @RequirePermissions({
     resource: ErpResource.EMPLOYEES,
     action: ErpAction.UPDATE,
   })
-  @ApiOperation({ summary: 'Đổi trạng thái ACTIVE/INACTIVE' })
+  @ApiOperation({
+    summary:
+      'Đổi trạng thái ACTIVE/INACTIVE; INACTIVE khóa tài khoản liên kết và thu hồi phiên đăng nhập',
+  })
   @Post(':id/status')
   updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEmployeeStatusDto,
+    @Req() request: UserRequest,
   ) {
-    return this.service.updateStatus(id, dto);
+    return this.service.updateStatus(id, dto, buildAuditContext(request));
   }
 
   @RequirePermissions({

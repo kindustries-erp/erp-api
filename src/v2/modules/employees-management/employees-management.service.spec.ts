@@ -1,4 +1,10 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { UserAuditContext } from '@/v2/modules/users-management/helpers/audit-context';
+import type { UsersManagementService } from '@/v2/modules/users-management/users-management.service';
 import { EmployeeManagement } from './entities/employee-management.entity';
 import { EmployeeCommandService } from './services/employee-command.service';
 import { EmployeeQueryService } from './services/employee-query.service';
@@ -18,6 +24,8 @@ const row = (over: Partial<EmployeeManagement> = {}): EmployeeManagement =>
     ...over,
   }) as EmployeeManagement;
 
+const ctx = { actorUserId: 'admin' } as UserAuditContext;
+
 function build() {
   const query = {
     findAll: jest.fn(),
@@ -36,11 +44,13 @@ function build() {
     setStatus: jest.fn(),
     softDelete: jest.fn(),
   };
+  const users = { deactivateForEmployee: jest.fn().mockResolvedValue(null) };
   const service = new EmployeesManagementService(
     query as unknown as EmployeeQueryService,
     command as unknown as EmployeeCommandService,
+    users as unknown as UsersManagementService,
   );
-  return { service, query, command };
+  return { service, query, command, users };
 }
 
 describe('EmployeesManagementService', () => {
@@ -97,11 +107,11 @@ describe('EmployeesManagementService', () => {
     await expect(service.findOne('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    await expect(service.update('x', {})).rejects.toBeInstanceOf(
+    await expect(service.update('x', {}, ctx)).rejects.toBeInstanceOf(
       NotFoundException,
     );
     await expect(
-      service.updateStatus('x', { status: 'INACTIVE' }),
+      service.updateStatus('x', { status: 'INACTIVE' }, ctx),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.remove('x')).rejects.toBeInstanceOf(NotFoundException);
   });
@@ -110,7 +120,7 @@ describe('EmployeesManagementService', () => {
     const { service, query, command } = build();
     query.findById.mockResolvedValue(row());
     command.update.mockResolvedValue(row());
-    await service.update('e1', { nationalId: '123456789' });
+    await service.update('e1', { nationalId: '123456789' }, ctx);
     expect(command.assertNationalIdAvailable).toHaveBeenCalledWith(
       '123456789',
       'e1',
@@ -145,5 +155,61 @@ describe('EmployeesManagementService', () => {
     await expect(service.getNationalId('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('nhân viên nghỉ việc khóa tài khoản liên kết', () => {
+    it('đổi trạng thái sang INACTIVE thì khóa tài khoản liên kết', async () => {
+      const { service, query, command, users } = build();
+      const entity = row({ userId: 'u1' });
+      query.findById.mockResolvedValue(entity);
+      command.setStatus.mockImplementation((e: EmployeeManagement) => {
+        e.status = 'INACTIVE';
+        return Promise.resolve(e);
+      });
+      await service.updateStatus('e1', { status: 'INACTIVE' }, ctx);
+      expect(users.deactivateForEmployee).toHaveBeenCalledWith('e1', ctx);
+    });
+
+    it('form sửa chuyển sang INACTIVE cũng khóa tài khoản', async () => {
+      const { service, query, command, users } = build();
+      query.findById.mockResolvedValue(row({ userId: 'u1' }));
+      command.update.mockImplementation(
+        (e: EmployeeManagement, dto: { status?: string }) => {
+          Object.assign(e, dto);
+          return Promise.resolve(e);
+        },
+      );
+      await service.update('e1', { status: 'INACTIVE' }, ctx);
+      expect(users.deactivateForEmployee).toHaveBeenCalledWith('e1', ctx);
+    });
+
+    it('đi làm lại không tự mở tài khoản; chưa liên kết thì không gọi', async () => {
+      const { service, query, command, users } = build();
+      query.findById.mockResolvedValue(
+        row({ userId: 'u1', status: 'INACTIVE' }),
+      );
+      command.setStatus.mockImplementation((e: EmployeeManagement) => {
+        e.status = 'ACTIVE';
+        return Promise.resolve(e);
+      });
+      await service.updateStatus('e1', { status: 'ACTIVE' }, ctx);
+      query.findById.mockResolvedValue(row({ userId: null }));
+      command.setStatus.mockImplementation((e: EmployeeManagement) => {
+        e.status = 'INACTIVE';
+        return Promise.resolve(e);
+      });
+      await service.updateStatus('e1', { status: 'INACTIVE' }, ctx);
+      expect(users.deactivateForEmployee).not.toHaveBeenCalled();
+    });
+
+    it('không cho tự chuyển chính mình sang nghỉ việc', async () => {
+      const { service, query, command, users } = build();
+      query.findById.mockResolvedValue(row({ userId: 'admin' }));
+      await expect(
+        service.updateStatus('e1', { status: 'INACTIVE' }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(command.setStatus).not.toHaveBeenCalled();
+      expect(users.deactivateForEmployee).not.toHaveBeenCalled();
+    });
   });
 });
