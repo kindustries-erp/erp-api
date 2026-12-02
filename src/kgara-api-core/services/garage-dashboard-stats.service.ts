@@ -9,13 +9,11 @@ import {
 } from '../helpers/kgara-case-money-sql.helper';
 import {
   costPaidRate,
-  addCostBuckets,
-  debtTrackedCost,
   DEBT_TRACKED_PAID_SQL,
-  DEBT_TRACKED_SQL,
   emptyCostBuckets,
   loadCommissionBuckets,
-  unpaidCost,
+  loadDebtPayableBuckets,
+  summarizeDebtPayable,
 } from '../helpers/garage-dashboard-payable.helper';
 import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
 import { format, subMonths } from 'date-fns';
@@ -310,120 +308,12 @@ export class GarageDashboardStatsService {
     }
 
     const commissionByMonth = await loadCommissionBuckets(qb);
+    const debtPayable = await loadDebtPayableBuckets(qb);
 
     qb.groupBy("TO_CHAR(c.ngay_hoan_thanh_cong_viec, 'YYYY-MM')");
     qb.orderBy('month', 'ASC');
 
     const result = await qb.getRawMany();
-
-    // 1.1 Truy vấn dòng tiền chi trả chi phí (settlement_type = 'PAYMENT') theo tháng
-    const costSettlementsQb = this.settlementRepo
-      .createQueryBuilder('s')
-      .innerJoin(KgaraCase, 'c', 'c.id = s.case_id')
-      .select("TO_CHAR(c.ngay_hoan_thanh_cong_viec, 'YYYY-MM')", 'month')
-      .addSelect('SUM(s.amount)', 'totalPaidCost')
-      .addSelect(
-        "SUM(CASE WHEN (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostWithInvoice',
-      )
-      .addSelect(
-        "SUM(CASE WHEN NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostNoInvoice',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' THEN s.amount ELSE 0 END)",
-        'paidCostSuaChuaChung',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostWithInvoiceSuaChuaChung',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification = 'SUA_CHUA_CHUNG' AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostNoInvoiceSuaChuaChung',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') THEN s.amount ELSE 0 END)",
-        'paidCostKyGuiNoiBo',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostWithInvoiceKyGuiNoiBo',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO') AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostNoInvoiceKyGuiNoiBo',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') THEN s.amount ELSE 0 END)",
-        'paidCostOj',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostWithInvoiceOj',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IN ('OJ', 'OJ_NGOAI') AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostNoInvoiceOj',
-      )
-      .addSelect(
-        "SUM(CASE WHEN c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI') THEN s.amount ELSE 0 END)",
-        'paidCostOther',
-      )
-      .addSelect(
-        "SUM(CASE WHEN (c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI')) AND (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostWithInvoiceOther',
-      )
-      .addSelect(
-        "SUM(CASE WHEN (c.classification IS NULL OR c.classification NOT IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO', 'SUA_CHUA_CHUNG', 'OJ', 'OJ_NGOAI')) AND NOT (c.raw_data->>'TienThueKH' IS NOT NULL AND (c.raw_data->>'TienThueKH') ~ '^[0-9.]+$' AND (c.raw_data->>'TienThueKH')::numeric > 0) THEN s.amount ELSE 0 END)",
-        'paidCostNoInvoiceOther',
-      )
-      .where("s.settlement_type = 'PAYMENT'")
-      .andWhere(DEBT_TRACKED_SQL)
-      .andWhere('c.kgara_deleted_at IS NULL')
-      .andWhere('(c.exclude_from_reports IS NOT TRUE)')
-      .andWhere('c.ngay_hoan_thanh_cong_viec IS NOT NULL');
-
-    if (dateFrom) {
-      costSettlementsQb.andWhere('c.ngay_hoan_thanh_cong_viec >= :dateFrom', {
-        dateFrom,
-      });
-    }
-    if (dateTo) {
-      const effectiveDateTo =
-        dateTo.length === 10 ? `${dateTo} 23:59:59.999` : dateTo;
-      costSettlementsQb.andWhere('c.ngay_hoan_thanh_cong_viec <= :dateTo', {
-        dateTo: effectiveDateTo,
-      });
-    }
-
-    costSettlementsQb.groupBy(
-      "TO_CHAR(c.ngay_hoan_thanh_cong_viec, 'YYYY-MM')",
-    );
-    const rawPaidCost = await costSettlementsQb.getRawMany();
-    const paidCostMap = Object.fromEntries(
-      rawPaidCost.map((r) => [
-        r.month,
-        {
-          total: Number(r.totalPaidCost) || 0,
-          withInvoice: Number(r.paidCostWithInvoice) || 0,
-          noInvoice: Number(r.paidCostNoInvoice) || 0,
-          suaChuaChung: Number(r.paidCostSuaChuaChung) || 0,
-          suaChuaChungWithInvoice:
-            Number(r.paidCostWithInvoiceSuaChuaChung) || 0,
-          suaChuaChungNoInvoice: Number(r.paidCostNoInvoiceSuaChuaChung) || 0,
-          kyGuiNoiBo: Number(r.paidCostKyGuiNoiBo) || 0,
-          kyGuiNoiBoWithInvoice: Number(r.paidCostWithInvoiceKyGuiNoiBo) || 0,
-          kyGuiNoiBoNoInvoice: Number(r.paidCostNoInvoiceKyGuiNoiBo) || 0,
-          oj: Number(r.paidCostOj) || 0,
-          ojWithInvoice: Number(r.paidCostWithInvoiceOj) || 0,
-          ojNoInvoice: Number(r.paidCostNoInvoiceOj) || 0,
-          other: Number(r.paidCostOther) || 0,
-          otherWithInvoice: Number(r.paidCostWithInvoiceOther) || 0,
-          otherNoInvoice: Number(r.paidCostNoInvoiceOther) || 0,
-        },
-      ]),
-    );
 
     const trend = result.map((r) => {
       const rev = Number(r.revenue) || 0;
@@ -443,16 +333,15 @@ export class GarageDashboardStatsService {
           ? Math.min(100, Math.round((paid / totalBilled) * 1000) / 10)
           : 0;
 
-      const paidCostInfo = addCostBuckets(
-        paidCostMap[r.month],
-        commissionByMonth.paid[r.month],
-      );
-      const paidCost = paidCostInfo.total;
+      // Phải trả theo từng phiếu, cùng công thức thẻ /debts-analytics; cột `cost` vẫn là chi phí đủ (cho lãi gộp).
       const general = commissionByMonth.general[r.month] ?? emptyCostBuckets();
-      // Phải trả, tỷ lệ chi chỉ tính vụ có theo dõi công nợ; cột chi phí vẫn đủ (cho lãi gộp).
-      const debtCost = debtTrackedCost(cost, Number(r.excludedDebtCost) || 0);
-      const payableCost = unpaidCost(debtCost, general.total, paidCost);
-      const costPaymentRate = costPaidRate(debtCost, general.total, paidCost);
+      const payableInfo = debtPayable.payable[r.month] ?? emptyCostBuckets();
+      const paidCostInfo = debtPayable.paid[r.month] ?? emptyCostBuckets();
+      const balanceInfo = debtPayable.balance[r.month] ?? emptyCostBuckets();
+      const paidCost = paidCostInfo.total;
+      const payableTotal = payableInfo.total;
+      const payableCost = balanceInfo.total;
+      const costPaymentRate = costPaidRate(payableTotal, 0, paidCost);
 
       // Invoice / Non-invoice breakdowns for Receivables
       const tienCoThueWithInvoice = Number(r.tienCoThueWithInvoice) || 0;
@@ -497,25 +386,17 @@ export class GarageDashboardStatsService {
       const costNoInvoice = Number(r.costNoInvoice) || 0;
       const paidCostWithInvoice = paidCostInfo.withInvoice;
       const paidCostNoInvoice = paidCostInfo.noInvoice;
-      const payableCostWithInvoice = unpaidCost(
-        costWithInvoice,
-        general.withInvoice,
-        paidCostWithInvoice,
-      );
-      const payableCostNoInvoice = unpaidCost(
-        costNoInvoice,
-        general.noInvoice,
-        paidCostNoInvoice,
-      );
+      const payableCostWithInvoice = balanceInfo.withInvoice;
+      const payableCostNoInvoice = balanceInfo.noInvoice;
       const costRateWithInvoice = costPaidRate(
-        costWithInvoice,
-        general.withInvoice,
-        paidCostWithInvoice,
+        payableInfo.withInvoice,
+        0,
+        paidCostInfo.withInvoice,
       );
       const costRateNoInvoice = costPaidRate(
-        costNoInvoice,
-        general.noInvoice,
-        paidCostNoInvoice,
+        payableInfo.noInvoice,
+        0,
+        paidCostInfo.noInvoice,
       );
 
       // ── Classification Breakdowns ──
@@ -546,25 +427,13 @@ export class GarageDashboardStatsService {
       const paidCostSuaChuaChung = paidCostInfo.suaChuaChung;
       const paidCostWithInvoiceScc = paidCostInfo.suaChuaChungWithInvoice || 0;
       const paidCostNoInvoiceScc = paidCostInfo.suaChuaChungNoInvoice || 0;
-      const payableCostSuaChuaChung = unpaidCost(
-        costSuaChuaChung,
-        general.suaChuaChung,
-        paidCostSuaChuaChung,
-      );
-      const payableCostWithInvoiceScc = unpaidCost(
-        costWithInvoiceScc,
-        general.suaChuaChungWithInvoice,
-        paidCostWithInvoiceScc,
-      );
-      const payableCostNoInvoiceScc = unpaidCost(
-        costNoInvoiceScc,
-        general.suaChuaChungNoInvoice,
-        paidCostNoInvoiceScc,
-      );
+      const payableCostSuaChuaChung = balanceInfo.suaChuaChung;
+      const payableCostWithInvoiceScc = balanceInfo.suaChuaChungWithInvoice;
+      const payableCostNoInvoiceScc = balanceInfo.suaChuaChungNoInvoice;
       const costRateSuaChuaChung = costPaidRate(
-        costSuaChuaChung,
-        general.suaChuaChung,
-        paidCostSuaChuaChung,
+        payableInfo.suaChuaChung,
+        0,
+        paidCostInfo.suaChuaChung,
       );
 
       // 2. Ký gửi / Nội bộ
@@ -593,25 +462,13 @@ export class GarageDashboardStatsService {
       const paidCostKyGuiNoiBo = paidCostInfo.kyGuiNoiBo;
       const paidCostWithInvoiceKgNb = paidCostInfo.kyGuiNoiBoWithInvoice || 0;
       const paidCostNoInvoiceKgNb = paidCostInfo.kyGuiNoiBoNoInvoice || 0;
-      const payableCostKyGuiNoiBo = unpaidCost(
-        costKyGuiNoiBo,
-        general.kyGuiNoiBo,
-        paidCostKyGuiNoiBo,
-      );
-      const payableCostWithInvoiceKgNb = unpaidCost(
-        costWithInvoiceKgNb,
-        general.kyGuiNoiBoWithInvoice,
-        paidCostWithInvoiceKgNb,
-      );
-      const payableCostNoInvoiceKgNb = unpaidCost(
-        costNoInvoiceKgNb,
-        general.kyGuiNoiBoNoInvoice,
-        paidCostNoInvoiceKgNb,
-      );
+      const payableCostKyGuiNoiBo = balanceInfo.kyGuiNoiBo;
+      const payableCostWithInvoiceKgNb = balanceInfo.kyGuiNoiBoWithInvoice;
+      const payableCostNoInvoiceKgNb = balanceInfo.kyGuiNoiBoNoInvoice;
       const costRateKyGuiNoiBo = costPaidRate(
-        costKyGuiNoiBo,
-        general.kyGuiNoiBo,
-        paidCostKyGuiNoiBo,
+        payableInfo.kyGuiNoiBo,
+        0,
+        paidCostInfo.kyGuiNoiBo,
       );
 
       // 3. OJ Ngoài
@@ -632,18 +489,10 @@ export class GarageDashboardStatsService {
       const paidCostOj = paidCostInfo.oj;
       const paidCostWithInvoiceOj = paidCostInfo.ojWithInvoice || 0;
       const paidCostNoInvoiceOj = paidCostInfo.ojNoInvoice || 0;
-      const payableCostOj = unpaidCost(costOj, general.oj, paidCostOj);
-      const payableCostWithInvoiceOj = unpaidCost(
-        costWithInvoiceOj,
-        general.ojWithInvoice,
-        paidCostWithInvoiceOj,
-      );
-      const payableCostNoInvoiceOj = unpaidCost(
-        costNoInvoiceOj,
-        general.ojNoInvoice,
-        paidCostNoInvoiceOj,
-      );
-      const costRateOj = costPaidRate(costOj, general.oj, paidCostOj);
+      const payableCostOj = balanceInfo.oj;
+      const payableCostWithInvoiceOj = balanceInfo.ojWithInvoice;
+      const payableCostNoInvoiceOj = balanceInfo.ojNoInvoice;
+      const costRateOj = costPaidRate(payableInfo.oj, 0, paidCostInfo.oj);
 
       // 4. Khác / Chưa phân loại
       const tcOther = Number(r.tienCoThueOther) || 0;
@@ -668,25 +517,13 @@ export class GarageDashboardStatsService {
       const paidCostOther = paidCostInfo.other;
       const paidCostWithInvoiceOther = paidCostInfo.otherWithInvoice || 0;
       const paidCostNoInvoiceOther = paidCostInfo.otherNoInvoice || 0;
-      const payableCostOther = unpaidCost(
-        costOther,
-        general.other,
-        paidCostOther,
-      );
-      const payableCostWithInvoiceOther = unpaidCost(
-        costWithInvoiceOther,
-        general.otherWithInvoice,
-        paidCostWithInvoiceOther,
-      );
-      const payableCostNoInvoiceOther = unpaidCost(
-        costNoInvoiceOther,
-        general.otherNoInvoice,
-        paidCostNoInvoiceOther,
-      );
+      const payableCostOther = balanceInfo.other;
+      const payableCostWithInvoiceOther = balanceInfo.otherWithInvoice;
+      const payableCostNoInvoiceOther = balanceInfo.otherNoInvoice;
       const costRateOther = costPaidRate(
-        costOther,
-        general.other,
-        paidCostOther,
+        payableInfo.other,
+        0,
+        paidCostInfo.other,
       );
 
       return {
@@ -702,6 +539,13 @@ export class GarageDashboardStatsService {
         collectionRate,
         paidCost,
         payableCost,
+        payableTotal,
+        payableTotalWithInvoice: payableInfo.withInvoice,
+        payableTotalNoInvoice: payableInfo.noInvoice,
+        payableTotalSuaChuaChung: payableInfo.suaChuaChung,
+        payableTotalKyGuiNoiBo: payableInfo.kyGuiNoiBo,
+        payableTotalOj: payableInfo.oj,
+        payableTotalOther: payableInfo.other,
         generalCommissionCost: general.total,
         costPaymentRate,
         collectionRateDiff: 0,
@@ -863,36 +707,11 @@ export class GarageDashboardStatsService {
     };
 
     // 1.3 Tổng quan Tiến độ trả tiền Nhà cung cấp / Chi phí (Cost Payment Summary - Chỉ tính từ tháng 07/2026)
-    // Tổng chi phí của thanh tiến độ = chi phí thuộc công nợ (bỏ vụ không tính công nợ), cùng phạm vi đã chi.
-    const totalCost = effectiveCollectionTrend.reduce(
-      (sum, t) => sum + debtTrackedCost(t.cost, t.excludedDebtCost || 0),
-      0,
-    );
-    const totalPaidCost = effectiveCollectionTrend.reduce(
-      (sum, t) => sum + t.paidCost,
-      0,
-    );
-    const totalGeneralCommission = effectiveCollectionTrend.reduce(
-      (sum, t) => sum + t.generalCommissionCost,
-      0,
-    );
-    const totalPayableCost = unpaidCost(
-      totalCost,
-      totalGeneralCommission,
-      totalPaidCost,
-    );
-    const overallCostPaymentRate = costPaidRate(
-      totalCost,
-      totalGeneralCommission,
-      totalPaidCost,
-    );
-
+    // Cùng số với thẻ phải trả của /debts-analytics: cộng các tháng đã tính theo từng phiếu.
+    const payableSummary = summarizeDebtPayable(effectiveCollectionTrend);
     const costPaymentSummary = {
-      totalCost,
-      totalPaidCost,
-      totalPayableCost,
+      ...payableSummary,
       totalExcludedDebtCost,
-      paymentRate: overallCostPaymentRate,
       baselineMonth: '2026-07',
     };
 
