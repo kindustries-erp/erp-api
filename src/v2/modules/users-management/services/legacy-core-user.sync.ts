@@ -2,6 +2,7 @@ import { IsNull } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { CoreRefreshToken } from '@/auth/entities/core-refresh-token.entity';
 import { CoreUser } from '@/users/entities/core-user.entity';
+import { userStatusCache } from '@/v2/core/users-core';
 import { UsersManagement } from '../entities/users-management.entity';
 
 /**
@@ -38,6 +39,7 @@ export async function revokeAllUserSessions(
   manager: EntityManager,
   userId: string,
 ): Promise<void> {
+  userStatusCache.invalidate(userId);
   await manager
     .getRepository(CoreRefreshToken)
     .update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });

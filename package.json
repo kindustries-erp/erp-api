@@ -51,6 +51,7 @@
     "test:smoke:save-and-act": "node test/smoke/save-and-act.smoke.mjs",
     "test:smoke:users": "node test/smoke/users-management.smoke.mjs",
     "test:smoke:employees": "node test/smoke/employees-management.smoke.mjs",
+    "test:smoke:employee-leave": "node test/smoke/employee-leave-locks-user.smoke.mjs",
     "test:smoke:employees-import": "node test/smoke/employees-import.smoke.mjs",
     "test:smoke:cases-garage": "node test/smoke/cases-garage-v2.smoke.mjs",
     "test:smoke:auth-sessions": "node test/smoke/auth-sessions.smoke.mjs",

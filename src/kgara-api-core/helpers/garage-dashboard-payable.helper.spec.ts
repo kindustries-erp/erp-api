@@ -3,9 +3,10 @@ import {
   bucketCommissionAmounts,
   costPaidRate,
   unpaidCost,
-  debtTrackedCost,
+  summarizeDebtPayable,
   DEBT_TRACKED_PAID_SQL,
   DEBT_TRACKED_SQL,
+  loadDebtPayableBuckets,
 } from './garage-dashboard-payable.helper';
 
 describe('phải trả trên dashboard', () => {
@@ -69,9 +70,81 @@ describe('phải trả trên dashboard', () => {
     expect(DEBT_TRACKED_PAID_SQL).toBe(
       'SUM(CASE WHEN (c.exclude_from_debt IS NOT TRUE) THEN COALESCE(c.tien_da_thanh_toan, 0) ELSE 0 END)',
     );
-    expect(debtTrackedCost(1000, 300)).toBe(700);
-    expect(debtTrackedCost(100, 300)).toBe(0);
-    // Ví dụ production: thanh phải trả tính trên phần thuộc công nợ.
-    expect(costPaidRate(debtTrackedCost(1000, 200), 0, 400)).toBe(50);
+  });
+
+  it('phải trả theo phiếu: lọc công nợ, chi phí > 0, cộng đã chi qua join gộp, gom theo tháng', async () => {
+    const calls: Record<string, unknown[][]> = {};
+    const qb: Record<string, jest.Mock> = {};
+    for (const m of [
+      'clone',
+      'leftJoin',
+      'andWhere',
+      'select',
+      'addSelect',
+      'groupBy',
+      'addGroupBy',
+    ]) {
+      qb[m] = jest.fn((...args: unknown[]) => {
+        (calls[m] ??= []).push(args);
+        return qb;
+      });
+    }
+    qb.getRawMany = jest.fn().mockResolvedValue([
+      {
+        month: '2026-10',
+        group: 'oj',
+        hasInvoice: true,
+        payable: '1000',
+        paid: '1200',
+        balance: '0',
+      },
+      {
+        month: '2026-10',
+        group: 'other',
+        hasInvoice: false,
+        payable: '500',
+        paid: '100',
+        balance: '400',
+      },
+    ]);
+
+    const res = await loadDebtPayableBuckets(qb as never);
+
+    expect(calls.andWhere.map((a) => a[0])).toEqual([
+      DEBT_TRACKED_SQL,
+      '((COALESCE(gp.chi_phi, c.chi_phi, 0))::numeric > 0)',
+    ]);
+    expect(calls.leftJoin[0][1]).toBe('pay');
+    const selects = calls.addSelect.map((a) => a[1]);
+    expect(selects).toEqual([
+      'group',
+      'hasInvoice',
+      'payable',
+      'paid',
+      'balance',
+    ]);
+    // Trả dư 200 của phiếu OJ không bù vào nợ 400 của phiếu khác.
+    expect(res.payable['2026-10'].total).toBe(1500);
+    expect(res.paid['2026-10'].total).toBe(1300);
+    expect(res.balance['2026-10']).toMatchObject({
+      total: 400,
+      other: 400,
+      oj: 0,
+    });
+  });
+
+  it('tổng thanh phải trả = cộng các tháng, tỷ lệ như thẻ', () => {
+    expect(
+      summarizeDebtPayable([
+        { payableTotal: 1000, paidCost: 300, payableCost: 750 },
+        { payableTotal: 536, paidCost: 300, payableCost: 236 },
+      ]),
+    ).toEqual({
+      totalCost: 1536,
+      totalPaidCost: 600,
+      totalPayableCost: 986,
+      paymentRate: 39.1,
+    });
+    expect(summarizeDebtPayable([]).paymentRate).toBe(0);
   });
 });

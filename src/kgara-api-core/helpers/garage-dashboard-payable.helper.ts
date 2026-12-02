@@ -8,6 +8,7 @@ import {
   paidAdjustmentSql,
 } from '../utils/kgara-commission.sql';
 import { DASHBOARD_RECORDED_COST } from './kgara-case-money-sql.helper';
+import { buildCasePayableExprs } from './garage-payable-settlement.helper';
 
 const GROUPS = ['suaChuaChung', 'kyGuiNoiBo', 'oj', 'other'] as const;
 type Group = (typeof GROUPS)[number];
@@ -66,9 +67,18 @@ export function emptyCostBuckets(): DashboardCostBuckets {
   return buckets as DashboardCostBuckets;
 }
 
-export function bucketCommissionAmounts(
-  rows: readonly CommissionAmountRow[],
-  field: 'general' | 'commissionPaid',
+type BucketKey = Pick<CommissionAmountRow, 'month' | 'group' | 'hasInvoice'>;
+
+/** Dòng phải trả theo phiếu đã gộp theo tháng, nhóm, có/không hóa đơn. */
+interface DebtPayableRow extends BucketKey {
+  payable: string | number | null;
+  paid: string | number | null;
+  balance: string | number | null;
+}
+
+export function bucketCommissionAmounts<R extends BucketKey>(
+  rows: readonly R[],
+  field: keyof R & string,
 ): Record<string, DashboardCostBuckets> {
   const byMonth: Record<string, DashboardCostBuckets> = {};
   for (const row of rows) {
@@ -113,12 +123,57 @@ export const DEBT_TRACKED_SQL = '(c.exclude_from_debt IS NOT TRUE)';
 /** Đã thu theo tháng, chỉ vụ có theo dõi công nợ (cùng phạm vi với tổng phải thu `tienCoThue`). */
 export const DEBT_TRACKED_PAID_SQL = `SUM(CASE WHEN ${DEBT_TRACKED_SQL} THEN COALESCE(c.tien_da_thanh_toan, 0) ELSE 0 END)`;
 
-/** Chi phí thuộc công nợ = chi phí − chi phí của vụ không tính công nợ. */
-export function debtTrackedCost(
-  cost: number,
-  excludedDebtCost: number,
-): number {
-  return Math.max(0, cost - excludedDebtCost);
+export interface DebtPayableBuckets {
+  /** Phải trả = chi phí ghi nhận (chưa gồm HH chung). */
+  payable: Record<string, DashboardCostBuckets>;
+  /** Đã trả = cấn trừ PAYMENT + hoa hồng đã trả, trừ chi vượt phần NCC. */
+  paid: Record<string, DashboardCostBuckets>;
+  /** Còn phải trả = cộng từng phiếu max(0, phải trả − đã trả); trả dư không bù sang phiếu khác. */
+  balance: Record<string, DashboardCostBuckets>;
+}
+
+/**
+ * Phải trả theo tháng, nhóm, hóa đơn, cùng công thức thẻ `/debts-analytics` (`buildCasePayableExprs`):
+ * chỉ phiếu có theo dõi công nợ và chi phí ghi nhận > 0, tính từng phiếu rồi mới cộng.
+ * `scopedQuery` là truy vấn dashboard chưa group (alias "c", đã join "gp").
+ */
+export async function loadDebtPayableBuckets<T extends ObjectLiteral>(
+  scopedQuery: SelectQueryBuilder<T>,
+): Promise<DebtPayableBuckets> {
+  const { costExpr, paidExpr, balanceExpr, hasPayableCondition } =
+    buildCasePayableExprs(DASHBOARD_RECORDED_COST);
+  const rows: DebtPayableRow[] = await scopedQuery
+    .clone()
+    .leftJoin(
+      (sub) =>
+        sub
+          .select('"s"."case_id"', 'case_id')
+          .addSelect('SUM("s"."amount")::numeric', 'paid')
+          .from('kgara_case_settlements', 's')
+          .where(
+            `"s"."settlement_type" = 'PAYMENT' AND "s"."case_id" IS NOT NULL`,
+          )
+          .groupBy('"s"."case_id"'),
+      'pay',
+      '"pay"."case_id" = c.id',
+    )
+    .andWhere(DEBT_TRACKED_SQL)
+    .andWhere(hasPayableCondition)
+    .select(MONTH_SQL, 'month')
+    .addSelect(GROUP_SQL, 'group')
+    .addSelect(HAS_INVOICE_SQL, 'hasInvoice')
+    .addSelect(`SUM(${costExpr})`, 'payable')
+    .addSelect(`SUM(${paidExpr})`, 'paid')
+    .addSelect(`SUM(${balanceExpr})`, 'balance')
+    .groupBy(MONTH_SQL)
+    .addGroupBy(GROUP_SQL)
+    .addGroupBy(HAS_INVOICE_SQL)
+    .getRawMany();
+  return {
+    payable: bucketCommissionAmounts(rows, 'payable'),
+    paid: bucketCommissionAmounts(rows, 'paid'),
+    balance: bucketCommissionAmounts(rows, 'balance'),
+  };
 }
 
 export function unpaidCost(
@@ -139,4 +194,30 @@ export function costPaidRate(
   return payable > 0
     ? Math.min(100, Math.round((paid / payable) * 1000) / 10)
     : 100;
+}
+
+/** Tổng thanh tiến độ phải trả từ các tháng (phải trả, đã trả, còn trả theo phiếu); tỷ lệ như thẻ `/debts-analytics`. */
+export function summarizeDebtPayable(
+  months: readonly {
+    payableTotal: number;
+    paidCost: number;
+    payableCost: number;
+  }[],
+): {
+  totalCost: number;
+  totalPaidCost: number;
+  totalPayableCost: number;
+  paymentRate: number;
+} {
+  const sum = (pick: (m: (typeof months)[number]) => number) =>
+    months.reduce((acc, m) => acc + pick(m), 0);
+  const totalCost = sum((m) => m.payableTotal);
+  const totalPaidCost = sum((m) => m.paidCost);
+  return {
+    totalCost,
+    totalPaidCost,
+    totalPayableCost: sum((m) => m.payableCost),
+    paymentRate:
+      totalCost > 0 ? Math.round((totalPaidCost / totalCost) * 1000) / 10 : 0,
+  };
 }

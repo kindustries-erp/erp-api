@@ -1,8 +1,11 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { UserAuditContext } from '@/v2/modules/users-management/helpers/audit-context';
+import { UsersManagementService } from '@/v2/modules/users-management/users-management.service';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 import { EmployeeManagement } from './entities/employee-management.entity';
 import { CreateEmployeeManagementDto } from './dto/create-employee-management.dto';
@@ -20,6 +23,7 @@ export class EmployeesManagementService {
   constructor(
     private readonly query: EmployeeQueryService,
     private readonly command: EmployeeCommandService,
+    private readonly users: UsersManagementService,
   ) {}
 
   async findAll(dto: QueryEmployeeManagementDto) {
@@ -91,13 +95,19 @@ export class EmployeesManagementService {
     return { message: 'Tạo thành công', data: await this.toResponse(entity) };
   }
 
-  async update(id: string, dto: UpdateEmployeeManagementDto) {
+  async update(
+    id: string,
+    dto: UpdateEmployeeManagementDto,
+    ctx: UserAuditContext,
+  ) {
     const entity = await this.requireById(id);
+    this.assertNotLeavingSelf(entity, dto.status, ctx);
     if (dto.nationalId) {
       await this.command.assertNationalIdAvailable(dto.nationalId, id);
     }
 
     await this.command.update(entity, dto);
+    await this.lockAccountIfLeft(entity, ctx);
     const reloaded = await this.requireById(id);
     return {
       message: 'Cập nhật thành công',
@@ -105,9 +115,15 @@ export class EmployeesManagementService {
     };
   }
 
-  async updateStatus(id: string, dto: UpdateEmployeeStatusDto) {
+  async updateStatus(
+    id: string,
+    dto: UpdateEmployeeStatusDto,
+    ctx: UserAuditContext,
+  ) {
     const entity = await this.requireById(id);
+    this.assertNotLeavingSelf(entity, dto.status, ctx);
     await this.command.setStatus(entity, dto.status);
+    await this.lockAccountIfLeft(entity, ctx);
     const reloaded = await this.requireById(id);
     return {
       message: 'Cập nhật trạng thái thành công',
@@ -124,6 +140,37 @@ export class EmployeesManagementService {
     }
     const saved = await this.command.softDelete(entity);
     return { message: 'Xóa thành công', data: await this.toResponse(saved) };
+  }
+
+  /** Người đang đăng nhập không tự chuyển mình sang nghỉ việc (tài khoản đang dùng sẽ bị khóa). */
+  private assertNotLeavingSelf(
+    entity: EmployeeManagement,
+    status: string | undefined,
+    ctx: UserAuditContext,
+  ): void {
+    if (
+      status === 'INACTIVE' &&
+      entity.status !== 'INACTIVE' &&
+      entity.userId &&
+      entity.userId === ctx.actorUserId
+    ) {
+      throw new BadRequestException(
+        'Không thể chuyển chính mình sang nghỉ việc vì tài khoản đang dùng sẽ bị khóa',
+      );
+    }
+  }
+
+  /**
+   * Nhân viên đang nghỉ việc thì tài khoản liên kết phải bị khóa. Xét theo trạng thái sau khi lưu (không theo
+   * lần đổi), nên gọi lại sau một lần lỗi vẫn khóa được. Đi làm lại không tự mở tài khoản.
+   */
+  private async lockAccountIfLeft(
+    entity: EmployeeManagement,
+    ctx: UserAuditContext,
+  ): Promise<void> {
+    if (entity.status === 'INACTIVE' && entity.userId) {
+      await this.users.deactivateForEmployee(entity.id, ctx);
+    }
   }
 
   private async toResponse(entity: EmployeeManagement) {

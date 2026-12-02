@@ -7,7 +7,7 @@ import type { DataSource } from 'typeorm';
 import { CoreRefreshToken } from '@/auth/entities/core-refresh-token.entity';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import { CoreUser } from '@/users/entities/core-user.entity';
-import { verifyPassword } from '@/v2/core/users-core';
+import { userStatusCache, verifyPassword } from '@/v2/core/users-core';
 import { UsersManagement } from '../entities/users-management.entity';
 import type { UserAuditContext } from '../helpers/audit-context';
 import { UsersManagementCommandService } from './users-management-command.service';
@@ -86,7 +86,10 @@ describe('UsersManagementCommandService', () => {
     links = { apply: jest.fn().mockResolvedValue(null) };
     audit = { write: jest.fn().mockResolvedValue(undefined) };
     service = new UsersManagementCommandService(
-      { transaction } as unknown as DataSource,
+      {
+        transaction,
+        getRepository: (entity: unknown) => repos.get(entity),
+      } as unknown as DataSource,
       links as unknown as UsersEmployeeLinkService,
       audit as unknown as UsersAuditWriter,
     );
@@ -262,5 +265,55 @@ describe('UsersManagementCommandService', () => {
       ConflictException,
     );
     expect(audit.write).not.toHaveBeenCalled();
+  });
+
+  describe('khóa tài khoản theo nhân viên nghỉ việc', () => {
+    it('deactivateForEmployee khóa tài khoản ACTIVE, thu hồi phiên và ghi audit', async () => {
+      const user = makeUser({ employeeId: 'e1' });
+      userRepo.findOne.mockResolvedValue(user);
+      userStatusCache.set('u1', 'ACTIVE');
+      const res = await service.deactivateForEmployee('e1', ctx());
+      expect(res?.status).toBe('INACTIVE');
+      expect(tokenRepo.update).toHaveBeenCalled();
+      expect(userStatusCache.get('u1')).toBeUndefined();
+      expect(audit.write).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          actionType: 'DEACTIVATE_USER',
+          message: 'Tự khóa do nhân viên liên kết nghỉ việc',
+        }),
+      );
+    });
+
+    it('deactivateForEmployee bỏ qua khi không có tài khoản hoặc đã khóa', async () => {
+      userRepo.findOne.mockResolvedValue(null);
+      await expect(service.deactivateForEmployee('e1', ctx())).resolves.toBe(
+        null,
+      );
+      userRepo.findOne.mockResolvedValue(makeUser({ status: 'INACTIVE' }));
+      await expect(service.deactivateForEmployee('e1', ctx())).resolves.toBe(
+        null,
+      );
+      expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it('không kích hoạt lại tài khoản khi nhân viên liên kết còn nghỉ việc', async () => {
+      userRepo.findOne.mockResolvedValue(
+        makeUser({ status: 'INACTIVE', employeeId: 'e1' }),
+      );
+      employeeRepo.findOne.mockResolvedValue({ id: 'e1', status: 'INACTIVE' });
+      await expect(service.activate('u1', ctx())).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    });
+
+    it('nhân viên đã đi làm lại thì admin kích hoạt được', async () => {
+      userRepo.findOne.mockResolvedValue(
+        makeUser({ status: 'INACTIVE', employeeId: 'e1' }),
+      );
+      employeeRepo.findOne.mockResolvedValue({ id: 'e1', status: 'ACTIVE' });
+      const res = await service.activate('u1', ctx());
+      expect(res.status).toBe('ACTIVE');
+    });
   });
 });

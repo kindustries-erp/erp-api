@@ -340,5 +340,7 @@ Một xe có thể có nhiều lệnh, nên mọi con số "xe" của dashboard 
 
 ## Thanh tiến độ thu, chi (`/stats`: `collectionSummary`, `costPaymentSummary`) (2026-12)
 
-- Cùng phạm vi với thẻ `/debts-analytics`: vụ `exclude_from_debt = true` không vào đã thu (`DEBT_TRACKED_PAID_SQL`), đã chi (`costSettlementsQb` lọc `DEBT_TRACKED_SQL`), phải trả và tổng chi phí của thanh (`debtTrackedCost = chi phí − excludedDebtCost`), helper `helpers/garage-dashboard-payable.helper.ts`.
-- Cột `trend[].cost` vẫn là chi phí đủ (dùng cho lãi gộp, cột "Không theo dõi công nợ" hiển thị riêng); chỉ `payableCost`, `costPaymentRate` theo tháng và tổng của thanh bỏ phần không tính công nợ.
+- Cùng số với thẻ `/debts-analytics`. Phải thu: vụ `exclude_from_debt = true` không vào đã thu (`DEBT_TRACKED_PAID_SQL`).
+- Phải trả tính theo từng phiếu bằng `loadDebtPayableBuckets` (`helpers/garage-dashboard-payable.helper.ts`), cùng `buildCasePayableExprs(DASHBOARD_RECORDED_COST)` với thẻ: chỉ phiếu theo dõi công nợ có chi phí ghi nhận > 0; phải trả = chi phí ghi nhận (chưa HH chung); đã trả = cấn trừ PAYMENT + hoa hồng đã trả − chi vượt phần NCC; còn trả = cộng từng phiếu max(0, …), trả dư không bù phiếu khác. Gom theo tháng × nhóm × hóa đơn.
+- Mỗi tháng trả `payableTotal` (+ `WithInvoice`/`NoInvoice`, theo 4 phân loại); `paidCost`, `payableCost`, `costPaymentRate` và các cột chia đều từ helper này. `costPaymentSummary` = `summarizeDebtPayable` (tỷ lệ như thẻ). Đối chiếu production 2026-12-02: 1.536.178.876 / 599.995.253 / 941.826.983 / 39,1%, khớp thẻ.
+- Cột `trend[].cost` vẫn là chi phí đủ (gồm HH chung, cả vụ không tính công nợ) cho lãi gộp; không dùng làm tổng phải trả.
