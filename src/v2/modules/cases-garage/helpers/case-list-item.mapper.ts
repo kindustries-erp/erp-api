@@ -15,6 +15,10 @@ import {
   CaseSettlementSums,
   resolveReadWarnings,
 } from '../rules/case-settlement.rules';
+import {
+  type CaseVoucherRow,
+  resolveVoucherWarnings,
+} from '../rules/case-voucher-warning.rules';
 import type { CaseLinkCounts } from './case-list.mapper';
 import { toCaseResponse } from './case-response.mapper';
 
@@ -29,6 +33,8 @@ export interface CaseListExtras {
   links?: CaseLinkCounts;
   category?: CaseCategoryRef | null;
   branchName?: string | null;
+  /** Phiếu thu chi (chưa xóa mềm) của vụ việc, cho cảnh báo phiếu thu chi. */
+  vouchers?: readonly CaseVoucherRow[];
   /** Id phiếu OJ đã gắn hóa đơn đầu ra còn hiệu lực. */
   ojInvoicedIds?: ReadonlySet<string>;
   /** Thời điểm tính tuổi nợ; mặc định là lúc gọi. */
@@ -93,6 +99,10 @@ export function toCaseListItem(
         base.totalAmountWithTax,
         payable.overPaid,
       ),
+      ...resolveVoucherWarnings(
+        { status: c.status, totalWithTax: base.totalAmountWithTax },
+        x.vouchers ?? [],
+      ).caseWarnings,
     ],
     vatAmount: num(c.vatAmount),
     customerReceivableAmount: customerReceivable,

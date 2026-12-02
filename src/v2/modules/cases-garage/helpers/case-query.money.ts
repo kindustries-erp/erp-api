@@ -14,6 +14,7 @@ import {
 import { VN_TIME_ZONE } from '@/v2/core/base-core/helpers/vn-time.util';
 import { CaseReadWarning } from '../rules/case-settlement.rules';
 import { casePayableCostSql } from './case-payable.sql';
+import { VOUCHER_WARNING_SQL } from './case-voucher-warning.sql';
 
 /** Doanh thu, chi phí, lãi chỉ đọc cột đã tính bằng `rules/` (trống khi chưa hoàn thành). */
 export const REVENUE_SQL = '"c"."revenue"';
@@ -64,10 +65,16 @@ export const READ_WARNING_SQL: Record<CaseReadWarning, string> = {
   [CaseReadWarning.SUSPECT_PAYMENT_EQUALS_RECEIVABLE]: `(${OVER_SPENT_SQL} > 0 AND ${TOTAL_SQL} > 0 AND ${legacyHasPaymentOfSql(TOTAL_SQL)})`,
 };
 
+/** Mọi cảnh báo tính lúc đọc theo mã: từ cấn trừ và từ phiếu thu chi. */
+export const COMPUTED_WARNING_SQL: Readonly<Record<string, string>> = {
+  ...READ_WARNING_SQL,
+  ...VOUCHER_WARNING_SQL,
+};
+
 /** Số cảnh báo của phiếu: cảnh báo đã lưu cộng cảnh báo tính lúc đọc. */
 export const WARNING_COUNT_SQL = [
   'jsonb_array_length("c"."data_warnings")',
-  ...Object.values(READ_WARNING_SQL).map(
+  ...Object.values(COMPUTED_WARNING_SQL).map(
     (sql) => `CASE WHEN ${sql} THEN 1 ELSE 0 END`,
   ),
 ].join(' + ');

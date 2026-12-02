@@ -12,6 +12,7 @@ function makeService(row: unknown) {
     categoryRefs: jest.fn().mockResolvedValue(new Map()),
     ojInvoicedCaseIds: jest.fn().mockResolvedValue(new Set()),
     branchNames: jest.fn().mockResolvedValue(new Map([['erp-1', 'CN 1']])),
+    voucherRows: jest.fn().mockResolvedValue(new Map()),
   };
   const config = {
     customAttributes: jest.fn().mockResolvedValue({ d1: 'đỏ' }),

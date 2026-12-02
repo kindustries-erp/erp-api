@@ -17,6 +17,7 @@ describe('CaseListQueryService', () => {
     categoryRefs: jest.fn().mockResolvedValue(new Map()),
     ojInvoicedCaseIds: jest.fn().mockResolvedValue(new Set()),
     branchNames: jest.fn().mockResolvedValue(new Map([['erp-1', 'CN 1']])),
+    voucherRows: jest.fn().mockResolvedValue(new Map()),
   };
 
   beforeEach(async () => {

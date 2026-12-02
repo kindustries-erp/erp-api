@@ -172,13 +172,15 @@ export class CaseListQueryService {
       .map((id) => byId.get(id))
       .filter((r): r is CaseGarage => !!r);
 
-    const [sums, links, cats, ojInvoicedIds, branches] = await Promise.all([
-      this.enrichment.settlementSums(ids),
-      this.enrichment.linkCounts(ids),
-      this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
-      this.enrichment.ojInvoicedCaseIds(ordered),
-      this.enrichment.branchNames(ordered.map((r) => r.branchId)),
-    ]);
+    const [sums, links, cats, ojInvoicedIds, branches, vouchers] =
+      await Promise.all([
+        this.enrichment.settlementSums(ids),
+        this.enrichment.linkCounts(ids),
+        this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
+        this.enrichment.ojInvoicedCaseIds(ordered),
+        this.enrichment.branchNames(ordered.map((r) => r.branchId)),
+        this.enrichment.voucherRows(ids),
+      ]);
     const lines = new Map<string, CaseServiceResponse[]>();
     if (withLines) {
       for (const r of ordered) {
@@ -193,6 +195,7 @@ export class CaseListQueryService {
           category: r.categoryId ? (cats.get(r.categoryId) ?? null) : null,
           ojInvoicedIds,
           branchName: r.branchId ? branches.get(r.branchId) : null,
+          vouchers: vouchers.get(r.id),
         }),
       ),
       lines,

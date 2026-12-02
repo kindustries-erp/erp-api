@@ -2,11 +2,10 @@ import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { LEGACY_HAS_LINKED_INVOICE_SQL as LINKED } from '../legacy-source/legacy-case.sql';
 import { CaseDataWarning } from '../rules/case-warnings.rules';
-import type { CaseReadWarning } from '../rules/case-settlement.rules';
 import {
+  COMPUTED_WARNING_SQL,
   OUTSTANDING_SQL,
   PAID_SQL,
-  READ_WARNING_SQL,
   WARNING_COUNT_SQL,
 } from './case-query.money';
 
@@ -31,8 +30,8 @@ function applyWarningFilter(qb: Qb, values: string[]): void {
     else if (STORED_WARNINGS.includes(value)) {
       cond.push(`jsonb_exists("c"."data_warnings", :warning${i})`);
       params[`warning${i}`] = value;
-    } else if (Object.hasOwn(READ_WARNING_SQL, value)) {
-      cond.push(READ_WARNING_SQL[value as CaseReadWarning]);
+    } else if (Object.hasOwn(COMPUTED_WARNING_SQL, value)) {
+      cond.push(COMPUTED_WARNING_SQL[value]);
     }
   });
   if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`, params);

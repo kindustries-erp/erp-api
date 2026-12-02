@@ -102,4 +102,40 @@ describe('CaseListEnrichmentService', () => {
     expect(cap.calls).toHaveLength(1);
     expect(set.has('c2')).toBe(true);
   });
+  it('voucherRows: rỗng không truy vấn; một truy vấn theo mảng id, gộp theo vụ việc', async () => {
+    expect((await service.voucherRows([])).size).toBe(0);
+    expect(cap.calls).toHaveLength(0);
+    cap.respond(() => [
+      {
+        id: 'v1',
+        caseId: 'c1',
+        voucherType: 'RECEIPT',
+        status: 'PAID',
+        amount: '10',
+        transDate: '2026-11-30',
+      },
+      {
+        id: 'v2',
+        caseId: 'c1',
+        voucherType: 'PAYMENT',
+        status: 'PAID',
+        amount: '5',
+        transDate: '2026-11-30',
+      },
+      {
+        id: 'v3',
+        caseId: 'c2',
+        voucherType: 'RECEIPT',
+        status: 'EXPECTED',
+        amount: '7',
+        transDate: '2026-12-01',
+      },
+    ]);
+    const map = await service.voucherRows(['c1', 'c2']);
+    expect(cap.calls).toHaveLength(1);
+    expect(cap.calls[0].sql).toContain('cashflow_vouchers_garage');
+    expect(cap.calls[0].params).toEqual([['c1', 'c2']]);
+    expect(map.get('c1')?.map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(map.get('c2')?.[0]).not.toHaveProperty('caseId');
+  });
 });

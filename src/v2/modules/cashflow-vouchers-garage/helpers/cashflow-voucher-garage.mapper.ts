@@ -25,5 +25,6 @@ export function toCashflowVoucherRow(
     createdBy: v.createdBy ?? null,
     isAutoExpected: v.isAutoExpected,
     createdAt: new Date(v.createdAt).toISOString(),
+    warnings: [],
   };
 }

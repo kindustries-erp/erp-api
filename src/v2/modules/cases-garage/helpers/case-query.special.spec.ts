@@ -28,6 +28,19 @@ describe('applyCaseSpecialFilters: cảnh báo', () => {
     expect(run(['NONE'])[0][0]).toMatch(/= 0\)$/);
   });
 
+  it('mã cảnh báo phiếu thu chi lọc bằng SQL trên cashflow_vouchers_garage, nối OR với mã khác', () => {
+    const [[sql, params]] = run([
+      'SUSPECT_VOUCHER_RECEIPT_OVER',
+      'COST_MISSING',
+    ]);
+    expect(sql).toContain('"cashflow_vouchers_garage" "v"');
+    expect(sql).toContain(' OR jsonb_exists("c"."data_warnings", :warning1)');
+    expect(params).toEqual({ warning1: 'COST_MISSING' });
+    expect(run(['SUSPECT_VOUCHER_ON_CANCELLED_CASE'])[0][0]).toContain(
+      `"c"."status" = 'CANCELLED'`,
+    );
+  });
+
   it('mã lạ (kể cả tên thuộc tính có sẵn) không vào SQL', () => {
     expect(run(["x' OR 1=1 --", 'toString'])).toHaveLength(0);
   });

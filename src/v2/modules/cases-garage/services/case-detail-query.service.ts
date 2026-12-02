@@ -53,21 +53,30 @@ export class CaseDetailQueryService {
       relations: ['services'],
     });
     if (!row) throw new NotFoundException('Không tìm thấy vụ việc.');
-    const [sums, links, cats, ojInvoicedIds, branches, customAttributes] =
-      await Promise.all([
-        this.enrichment.settlementSums([row.id]),
-        this.enrichment.linkCounts([row.id]),
-        this.enrichment.categoryRefs([row.categoryId]),
-        this.enrichment.ojInvoicedCaseIds([row]),
-        this.enrichment.branchNames([row.branchId]),
-        this.config.customAttributes(row.id),
-      ]);
+    const [
+      sums,
+      links,
+      cats,
+      ojInvoicedIds,
+      branches,
+      customAttributes,
+      vouchers,
+    ] = await Promise.all([
+      this.enrichment.settlementSums([row.id]),
+      this.enrichment.linkCounts([row.id]),
+      this.enrichment.categoryRefs([row.categoryId]),
+      this.enrichment.ojInvoicedCaseIds([row]),
+      this.enrichment.branchNames([row.branchId]),
+      this.config.customAttributes(row.id),
+      this.enrichment.voucherRows([row.id]),
+    ]);
     const item = toCaseListItem(row, {
       settlement: sums.get(row.id),
       links: links.get(row.id),
       category: row.categoryId ? (cats.get(row.categoryId) ?? null) : null,
       ojInvoicedIds,
       branchName: row.branchId ? branches.get(row.branchId) : null,
+      vouchers: vouchers.get(row.id),
     });
     return {
       ...item,
