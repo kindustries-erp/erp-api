@@ -38,6 +38,9 @@ Kiểm thử: `bunx jest src/v2/modules/users-management src/v2/core/users-core`
 
 ---
 
+- **Khóa theo nhân viên (2026-12-02)**: `deactivateForEmployee(employeeId, ctx)` (command + facade) do module nhân viên gọi khi nhân viên nghỉ việc. `activate` (và `update` sang ACTIVE) trả 400 khi nhân viên liên kết còn `INACTIVE`. Mọi đổi trạng thái và `revokeAllUserSessions` xóa mục `userStatusCache` (users-core) để `JwtStrategy` chặn ngay.
+- **Hồ sơ hiệu lực** (`resolveEffectiveUserProfile`): field có dấu ghi đè (`overrides`) hoặc chưa liên kết nhân viên dùng giá trị của tài khoản; field không ghi đè lấy theo nhân viên, tài khoản chỉ dự phòng khi nhân viên trống (sửa 2026-12-02, trước đó luôn ưu tiên tài khoản). Liên kết nhân viên không xóa dấu ghi đè cũ (quyết định của user).
+
 ## 1. Tổng quan Nghiệp vụ
 
 Module `erp-users` (bao gồm `src/users` và `src/users-admin`) là trung tâm quản lý danh tính, tài khoản và cấu hình người dùng nội bộ của hệ sinh thái ERP:

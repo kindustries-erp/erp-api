@@ -15,7 +15,9 @@ import {
 import {
   hashPassword,
   normalizeEmail,
+  USER_STATUS_ACTIVE,
   USER_STATUS_INACTIVE,
+  userStatusCache,
 } from '@/v2/core/users-core';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { ResetPasswordDto } from '../dto/reset-password.dto';
@@ -114,6 +116,33 @@ export class UsersManagementCommandService {
     );
   }
 
+  /**
+   * Nhân viên nghỉ việc: khóa tài khoản đang liên kết (nếu còn ACTIVE) và thu hồi phiên đăng nhập.
+   * Gọi lặp lại an toàn; không tự mở lại khi nhân viên đi làm lại.
+   */
+  async deactivateForEmployee(
+    employeeId: string,
+    ctx: UserAuditContext,
+  ): Promise<UserResponseDto | null> {
+    const user = await this.dataSource
+      .getRepository(UsersManagement)
+      .findOne({ where: { employeeId, isDeleted: false } });
+    if (!user || user.status !== USER_STATUS_ACTIVE) return null;
+    return this.mutate(
+      user.id,
+      ctx,
+      'DEACTIVATE_USER',
+      (manager, locked) =>
+        this.applyUpdate(
+          manager,
+          locked,
+          { status: USER_STATUS_INACTIVE },
+          ctx,
+        ),
+      'Tự khóa do nhân viên liên kết nghỉ việc',
+    );
+  }
+
   linkEmployee(id: string, employeeId: string, ctx: UserAuditContext) {
     return this.mutate(id, ctx, 'LINK_EMPLOYEE', (manager, user) =>
       this.applyUpdate(manager, user, { employeeId }, ctx),
@@ -160,7 +189,11 @@ export class UsersManagementCommandService {
         }
         await revokeAllUserSessions(manager, user.id);
       }
+      if (dto.status === USER_STATUS_ACTIVE) {
+        await this.assertEmployeeWorking(manager, user);
+      }
       user.status = dto.status;
+      userStatusCache.invalidate(user.id);
     }
     if (dto.employeeId !== undefined) {
       await this.links.apply(manager, user, dto.employeeId);
@@ -200,6 +233,8 @@ export class UsersManagementCommandService {
         return { before, after };
       }),
     );
+    // Xóa lại sau khi commit: request chen giữa lúc chưa commit có thể đã nạp trạng thái cũ vào cache
+    userStatusCache.invalidate(id);
 
     await this.audit.write(ctx, {
       actionType,
@@ -209,6 +244,19 @@ export class UsersManagementCommandService {
       message,
     });
     return after;
+  }
+
+  /** Không kích hoạt lại tài khoản khi nhân viên liên kết vẫn đang nghỉ việc. */
+  private async assertEmployeeWorking(
+    manager: EntityManager,
+    user: UsersManagement,
+  ): Promise<void> {
+    const employee = await this.loadEmployee(manager, user.employeeId);
+    if (employee && employee.status !== 'ACTIVE') {
+      throw new BadRequestException(
+        'Nhân viên liên kết đã nghỉ việc, hãy chuyển nhân viên về Đang làm trước',
+      );
+    }
   }
 
   private loadEmployee(

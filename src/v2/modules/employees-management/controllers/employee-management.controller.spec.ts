@@ -158,9 +158,11 @@ describe('EmployeeManagementController', () => {
       .post(`/api/v2/employees/${ID}/status`)
       .send({ status: 'INACTIVE' })
       .expect(201);
-    expect(service.updateStatus).toHaveBeenCalledWith(ID, {
-      status: 'INACTIVE',
-    });
+    expect(service.updateStatus).toHaveBeenCalledWith(
+      ID,
+      { status: 'INACTIVE' },
+      expect.objectContaining({ httpMethod: 'POST' }),
+    );
   });
 
   it('mỗi route gắn đúng quyền employees (CCCD đầy đủ cần UPDATE)', () => {

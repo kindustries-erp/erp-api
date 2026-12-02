@@ -67,11 +67,13 @@ export function resolveEffectiveUserProfile(
   overriddenFields: string[];
 } {
   const overrides = (user.overrides ?? {}) as OverrideMap;
+  // Field đã sửa riêng (có dấu ghi đè) hoặc chưa liên kết nhân viên: dùng giá trị của tài khoản.
+  // Field chưa sửa riêng: lấy theo nhân viên (nguồn), tài khoản chỉ là dự phòng khi nhân viên để trống.
   const pick = (key: keyof UserProfileFields): string | null => {
     if (hasOverride(overrides, key) || !employee) {
       return user[key] ?? employee?.[key] ?? null;
     }
-    return user[key] ?? employee[key] ?? null;
+    return employee[key] ?? user[key] ?? null;
   };
   return {
     fullName: pick('fullName'),
