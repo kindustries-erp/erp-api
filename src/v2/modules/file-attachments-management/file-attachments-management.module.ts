@@ -7,6 +7,7 @@ import {
   STORAGE_POLICY_PROVIDER,
 } from '@/v2/core/file-attachments-core';
 import { AuditLogsV2Module } from '@/v2/modules/audit-logs/audit-logs-v2.module';
+import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 import { FileAttachmentsController } from './controllers/file-attachments.controller';
 import { FileAttachmentSettings } from './entities/file-attachment-settings.entity';
 import { FileAttachment } from './entities/file-attachment.entity';
@@ -32,7 +33,11 @@ import { LegacyFileRegistrarService } from './services/legacy-file-registrar.ser
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([FileAttachment, FileAttachmentSettings]),
+    TypeOrmModule.forFeature([
+      FileAttachment,
+      FileAttachmentSettings,
+      UsersManagement,
+    ]),
     R2Module,
     AuditLogsV2Module,
   ],

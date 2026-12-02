@@ -19,6 +19,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `bom-core` | Module tri thức Định mức vật tư (BOM - Bill of Materials) trong erp-api |
 | `branches-core` | Contract hiện hành của chi nhánh ERP trong kiến trúc API v2 core + management module |
 | `business-partners-core` | Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phía API erp-api (src/v2/core/business-partners-core & src/v2/modules/business-partners-… |
+| `calendar-events-management` | Module Backend V2 Lịch sự kiện toàn công ty (`calendar_events`, `/api/v2/calendar-events` + `/api/v2/calendar-events/:id/attachments`), tích… |
 | `cases-core` | Lõi đa ngành `src/v2/core/cases-core` (BaseCaseEntity, BaseCaseLineEntity) cho vụ việc/phiếu dịch vụ, chỉ abstract, không bảng |
 | `cases-garage` | Module vụ việc garage v2 (api/v2/cases-garage), CRUD trên bảng cases_garage + case_lines_garage, xe NATIVE nhập tay và xe KGARA_SYNC chiếu t… |
 | `cashflow-dashboard` | Module tri thức Báo cáo, Phân tích & Dự báo Dòng tiền (Cashflow Dashboard & Forecast) trong ERP (dashboard-core & bank-transactions-core) |
@@ -77,3 +78,4 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `user-preferences` | Module V2 quản lý cấu hình giao diện người dùng (GET/PATCH /api/v2/user-preferences) lưu trong core_user_preferences.ui_configs (fontSize sm… |
 | `vinfast-parts-dashboard` | Module tri thức Báo cáo & Dashboard Phân tích Phụ tùng VinFast trong erp-api (reports-core) |
 | `vinfast-parts-stock` | Module tri thức Quản lý Tồn kho Phụ tùng VinFast (Stock, FIFO Ledger, Sync, Background Export) trong erp-api |
+| `xlsx-core` | Lõi base-only src/v2/core/xlsx-core cho Excel - helper chart/dashboard khi export và bộ import dùng chung (schema cột, dò header, ép kiểu VN… |
