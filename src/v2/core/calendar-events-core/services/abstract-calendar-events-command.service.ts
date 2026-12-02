@@ -1,31 +1,26 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { NotFoundException } from '@nestjs/common';
+import type { Repository } from 'typeorm';
 import { FileOwnerType } from '@/v2/core/file-attachments-core';
-import { CreateCalendarEventDto } from '../dto/create-calendar-event.dto';
-import { UpdateCalendarEventDto } from '../dto/update-calendar-event.dto';
-import { CalendarEvent } from '../entities/calendar-event.entity';
+import type {
+  CalendarActor,
+  CreateCalendarEventInput,
+  UpdateCalendarEventInput,
+} from '../contracts/calendar-event.contract';
+import type { BaseCalendarEventEntity } from '../entities/base-calendar-event.entity';
 import { CalendarEventColor } from '../enums/calendar-event-color.enum';
 
-export interface CalendarActor {
-  userId: string;
-  userName?: string | null;
-}
-
 /**
- * Service ghi dữ liệu cho sự kiện lịch toàn công ty (create, update, softDelete).
+ * Logic ghi sự kiện lịch dùng chung (create, update, softDelete đồng bộ `file_attachments`).
  */
-@Injectable()
-export class CalendarEventsCommandService {
-  constructor(
-    @InjectRepository(CalendarEvent)
-    private readonly repo: Repository<CalendarEvent>,
-  ) {}
+export abstract class AbstractCalendarEventsCommandService<
+  TEntity extends BaseCalendarEventEntity,
+> {
+  protected constructor(protected readonly repo: Repository<TEntity>) {}
 
   async create(
     actor: CalendarActor,
-    dto: CreateCalendarEventDto,
-  ): Promise<CalendarEvent> {
+    dto: CreateCalendarEventInput,
+  ): Promise<TEntity> {
     const entity = this.repo.create({
       createdBy: actor.userId,
       createdByName: actor.userName ?? null,
@@ -37,16 +32,13 @@ export class CalendarEventsCommandService {
       colorToken: dto.colorToken ?? CalendarEventColor.TEAL,
       isCompleted: dto.isCompleted ?? false,
       isDeleted: false,
-    });
+    } as never) as unknown as TEntity;
     return this.repo.save(entity);
   }
 
-  async update(
-    id: string,
-    dto: UpdateCalendarEventDto,
-  ): Promise<CalendarEvent> {
+  async update(id: string, dto: UpdateCalendarEventInput): Promise<TEntity> {
     const existing = await this.repo.findOne({
-      where: { id, isDeleted: false },
+      where: { id, isDeleted: false } as never,
     });
     if (!existing) {
       throw new NotFoundException('Không tìm thấy sự kiện lịch');
@@ -67,15 +59,11 @@ export class CalendarEventsCommandService {
     return this.repo.save(existing);
   }
 
-  /**
-   * Xóa mềm sự kiện và đồng bộ xóa mềm toàn bộ file đính kèm thuộc sự kiện đó
-   * để xuất hiện trong mục "Đã xóa" trên `/file-attachments` V2.
-   */
   async softDelete(id: string, actorUserId: string): Promise<{ id: string }> {
     return this.repo.manager.transaction(async (manager) => {
-      const eventRepo = manager.getRepository(CalendarEvent);
+      const eventRepo = manager.getRepository(this.repo.target);
       const existing = await eventRepo.findOne({
-        where: { id, isDeleted: false },
+        where: { id, isDeleted: false } as never,
       });
       if (!existing) {
         throw new NotFoundException('Không tìm thấy sự kiện lịch');

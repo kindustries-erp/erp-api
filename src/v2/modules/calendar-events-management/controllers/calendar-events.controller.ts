@@ -34,10 +34,10 @@ interface RequestWithUser {
  * Controller sự kiện lịch toàn công ty (V2).
  * Mọi user đã đăng nhập đều xem được lịch; tạo/sửa/xóa kiểm soát qua RBAC `CALENDAR_EVENTS`.
  */
-@ApiTags('calendar-events')
+@ApiTags('calendar-events-management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
-@Controller('api/v2/calendar-events')
+@Controller('api/v2/calendar-events-management')
 export class CalendarEventsController {
   constructor(private readonly service: CalendarEventsService) {}
 

@@ -1,13 +1,12 @@
-import { CalendarEventResponseDto } from '../dto/calendar-event-response.dto';
-import { CalendarEvent } from '../entities/calendar-event.entity';
+import type { CalendarEventContract } from '../contracts/calendar-event.contract';
+import type { BaseCalendarEventEntity } from '../entities/base-calendar-event.entity';
 
 /**
- * Map entity `CalendarEvent` sang `CalendarEventResponseDto`, không lộ entity ra ngoài module.
+ * Map entity kế thừa `BaseCalendarEventEntity` sang contract DTO response.
  */
-export function toCalendarEventResponseDto(
-  row: CalendarEvent,
-  attachmentCount = 0,
-): CalendarEventResponseDto {
+export function toCalendarEventResponse<
+  TEntity extends BaseCalendarEventEntity,
+>(row: TEntity, attachmentCount = 0): CalendarEventContract {
   return {
     id: row.id,
     createdBy: row.createdBy,

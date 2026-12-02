@@ -1,15 +1,12 @@
-import { Column, Entity, Index } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { Column } from 'typeorm';
+import { CoreSoftDeletableEntity } from '../../base-core/entities/core-soft-deletable.entity';
 import { CalendarEventColor } from '../enums/calendar-event-color.enum';
 
 /**
- * Sự kiện lịch dùng chung toàn công ty (bảng `calendar_events`).
+ * Lõi base cho sự kiện lịch (base-only, không gắn `@Entity`).
+ * Kế thừa `CoreSoftDeletableEntity`: `id`, `extra_data`, `created_at`/`updated_at`, `is_deleted`.
  */
-@Entity({ name: 'calendar_events' })
-@Index('IDX_calendar_events_start_at_active', ['startAt'], {
-  where: '"is_deleted" = false',
-})
-export class CalendarEvent extends CoreSoftDeletableEntity {
+export abstract class BaseCalendarEventEntity extends CoreSoftDeletableEntity {
   @Column({ type: 'uuid', name: 'created_by' })
   createdBy: string;
 

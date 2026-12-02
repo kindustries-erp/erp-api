@@ -1,28 +1,27 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { NotFoundException } from '@nestjs/common';
+import type { Repository } from 'typeorm';
 import { FileOwnerType } from '@/v2/core/file-attachments-core';
-import { QueryCalendarEventsDto } from '../dto/query-calendar-events.dto';
-import { CalendarEvent } from '../entities/calendar-event.entity';
+import type { CalendarEventQueryInput } from '../contracts/calendar-event.contract';
+import type { BaseCalendarEventEntity } from '../entities/base-calendar-event.entity';
 
-export interface CalendarEventWithAttachmentCount {
-  event: CalendarEvent;
+export interface CalendarEventWithAttachmentCount<
+  TEntity extends BaseCalendarEventEntity,
+> {
+  event: TEntity;
   attachmentCount: number;
 }
 
 /**
- * Service chỉ đọc cho sự kiện lịch toàn công ty (`isDeleted = false`).
+ * Logic đọc sự kiện lịch dùng chung (`isDeleted = false`, đếm số tệp đính kèm từ `file_attachments`).
  */
-@Injectable()
-export class CalendarEventsQueryService {
-  constructor(
-    @InjectRepository(CalendarEvent)
-    private readonly repo: Repository<CalendarEvent>,
-  ) {}
+export abstract class AbstractCalendarEventsQueryService<
+  TEntity extends BaseCalendarEventEntity,
+> {
+  protected constructor(protected readonly repo: Repository<TEntity>) {}
 
   async list(
-    query: QueryCalendarEventsDto,
-  ): Promise<CalendarEventWithAttachmentCount[]> {
+    query: CalendarEventQueryInput,
+  ): Promise<Array<CalendarEventWithAttachmentCount<TEntity>>> {
     const qb = this.repo
       .createQueryBuilder('e')
       .where('e.isDeleted = :isDeleted', { isDeleted: false })
@@ -39,17 +38,20 @@ export class CalendarEventsQueryService {
     const events = await qb.getMany();
     if (events.length === 0) return [];
 
-    const ids = events.map((e) => e.id);
-    const countMap = await this.countAttachmentsByEventIds(ids);
+    const countMap = await this.countAttachmentsByEventIds(
+      events.map((e) => e.id),
+    );
     return events.map((event) => ({
       event,
       attachmentCount: countMap.get(event.id) ?? 0,
     }));
   }
 
-  async findByIdOrThrow(id: string): Promise<CalendarEventWithAttachmentCount> {
+  async findByIdOrThrow(
+    id: string,
+  ): Promise<CalendarEventWithAttachmentCount<TEntity>> {
     const event = await this.repo.findOne({
-      where: { id, isDeleted: false },
+      where: { id, isDeleted: false } as never,
     });
     if (!event) {
       throw new NotFoundException('Không tìm thấy sự kiện lịch');

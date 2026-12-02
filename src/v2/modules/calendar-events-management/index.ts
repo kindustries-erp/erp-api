@@ -5,4 +5,4 @@ export * from './dto/create-calendar-event.dto';
 export * from './dto/query-calendar-events.dto';
 export * from './dto/update-calendar-event.dto';
 export * from './entities/calendar-event.entity';
-export * from './enums/calendar-event-color.enum';
+export { CalendarEventColor } from '@/v2/core/calendar-events-core';

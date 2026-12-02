@@ -8,7 +8,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { CalendarEventColor } from '../enums/calendar-event-color.enum';
+import { CalendarEventColor } from '@/v2/core/calendar-events-core';
 
 export class CreateCalendarEventDto {
   @ApiProperty({ maxLength: 200 })

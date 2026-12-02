@@ -62,10 +62,10 @@ const uploadFileFilter = (
  * Tệp đính kèm của sự kiện lịch (owner `CALENDAR_EVENT`).
  * Mọi user đăng nhập đều xem/tải được; upload & xóa kiểm soát qua `CALENDAR_EVENTS:UPDATE`.
  */
-@ApiTags('calendar-events')
+@ApiTags('calendar-events-management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
-@Controller('api/v2/calendar-events/:id/attachments')
+@Controller('api/v2/calendar-events-management/:id/attachments')
 export class CalendarEventAttachmentsController {
   constructor(private readonly files: FileAttachmentsService) {}
 

@@ -28,7 +28,7 @@ import { BranchesManagementModule } from './v2/modules/branches-management/branc
 import { BanksManagementModule } from './v2/modules/banks-management/banks-management.module';
 import { TablePreferencesModule } from './v2/modules/table-preferences/table-preferences.module';
 import { UserPreferencesModule } from './v2/modules/user-preferences/user-preferences.module';
-import { CalendarEventsModule } from './v2/modules/calendar-events/calendar-events.module';
+import { CalendarEventsModule } from './v2/modules/calendar-events-management/calendar-events.module';
 import { NotificationsInboxModule } from './v2/modules/notifications-inbox/notifications-inbox.module';
 import { FileAttachmentsModule } from './v2/modules/file-attachments-management/file-attachments-management.module';
 import { SchedulerJobsModule } from './v2/modules/scheduler-jobs/scheduler-jobs.module';

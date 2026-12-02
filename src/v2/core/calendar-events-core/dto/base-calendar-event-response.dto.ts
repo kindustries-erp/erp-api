@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { CalendarEventContract } from '../contracts/calendar-event.contract';
 import { CalendarEventColor } from '../enums/calendar-event-color.enum';
 
-export class CalendarEventResponseDto {
+export class BaseCalendarEventResponseDto implements CalendarEventContract {
   @ApiProperty()
   id: string;
 
