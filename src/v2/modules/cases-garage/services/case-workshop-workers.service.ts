@@ -31,9 +31,11 @@ export class CaseWorkshopWorkersService {
       .where('e.is_deleted = false')
       .andWhere(`e.status = 'ACTIVE'`);
     if (branchId) {
-      qb.andWhere('(e.branch_id = :branchId OR e.branch_id IS NULL)', {
-        branchId: branchId,
-      });
+      // Thợ làm ở chi nhánh này (một trong nhiều nơi) hoặc chưa gán chi nhánh nào
+      qb.andWhere(
+        '(:branchId = ANY(e.branch_ids) OR cardinality(e.branch_ids) = 0)',
+        { branchId: branchId },
+      );
     }
     const q = search?.trim();
     if (q) {

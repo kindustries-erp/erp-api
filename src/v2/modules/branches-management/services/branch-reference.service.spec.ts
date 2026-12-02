@@ -46,4 +46,20 @@ describe('BranchReferenceService', () => {
       .find((q: string) => q.includes('employees_management'));
     expect(sql).toContain('is_deleted = false');
   });
+
+  it('nhân viên khớp theo mảng branch_ids (làm nhiều chi nhánh), bảng khác theo branch_id', async () => {
+    dataSource.query.mockResolvedValue([{ count: '0' }]);
+    await service.findReferences('b1');
+    const sqls = dataSource.query.mock.calls.map(
+      (c: unknown[]) => c[0] as string,
+    );
+    const employees = sqls.find((q: string) =>
+      q.includes('employees_management'),
+    );
+    expect(employees).toContain('$1 = ANY(branch_ids)');
+    expect(employees).not.toContain('branch_id = $1');
+    expect(sqls.find((q: string) => q.includes('debts_garage'))).toContain(
+      'branch_id = $1',
+    );
+  });
 });

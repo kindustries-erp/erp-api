@@ -166,6 +166,7 @@ export class GarageDebtsAnalyticsService {
         COALESCE(SUM("c"."tien_da_thanh_toan"), 0)::numeric as "cashIn",
         COALESCE(SUM(${paidExpr}), 0)::numeric as "cashOut"
       FROM "kgara_cases" "c"
+      LEFT JOIN "kgara_gross_profit" "gp" ON "gp"."vu_viec_code" = "c"."so_chung_tu"
       ${PAYMENT_BY_CASE_JOIN}
       WHERE ${caseWhere}
       GROUP BY TO_CHAR("c"."ngay_hoan_thanh_cong_viec", 'YYYY-MM')

@@ -9,8 +9,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
@@ -132,6 +134,22 @@ export class FileAttachmentsController {
     @Query('inline') inline?: string,
   ) {
     return this.files.downloadUrl(id, inline === 'true');
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Stream nội dung tệp qua API proxy (tránh CORS)' })
+  @Get(':id/content')
+  async content(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { buffer, fileName, mimeType } = await this.files.downloadContent(id);
+    res.set({
+      'Content-Type': mimeType,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      'Content-Length': buffer.length,
+    });
+    res.send(buffer);
   }
 
   @RequirePermissions(DELETE)
