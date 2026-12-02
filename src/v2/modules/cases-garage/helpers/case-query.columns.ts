@@ -4,6 +4,7 @@ import type {
 } from '@/common/utils/table-query';
 import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
 import {
+  AGING_DAYS_SQL,
   COST_SQL,
   OUTSTANDING_SQL,
   OVER_COLLECTED_SQL,
@@ -69,6 +70,7 @@ export const CASE_COLUMNS: TableColumnMap = {
   totalAmountWithTax: n(col('total_amount_with_tax')),
   paidAmount: n(PAID_SQL),
   outstandingAmount: n(OUTSTANDING_SQL),
+  agingDays: n(AGING_DAYS_SQL),
   paidOutAmount: n(PAID_OUT_SQL),
   remainingPayable: n(REMAINING_PAYABLE_SQL),
   overCollectedAmount: n(OVER_COLLECTED_SQL),

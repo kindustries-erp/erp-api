@@ -15,6 +15,7 @@ import { CasesGarageService } from './cases-garage.service';
 import { CasesGarageCommandsController } from './controllers/cases-garage-commands.controller';
 import { CasesGarageController } from './controllers/cases-garage.controller';
 import { CasesGarageFinancialsController } from './controllers/cases-garage-financials.controller';
+import { CasesGarageLinkedInvoicesController } from './controllers/cases-garage-linked-invoices.controller';
 import { CasesGarageConfigController } from './controllers/cases-garage-config.controller';
 import { CasesGarageSyncController } from './controllers/cases-garage-sync.controller';
 import { CaseSyncService } from './services/case-sync.service';
@@ -24,6 +25,7 @@ import { CasesGarageExportController } from './controllers/cases-garage-export.c
 import { LegacyCaseExportReader } from './legacy-source/legacy-case-export.reader';
 import { LegacyCaseSync } from './legacy-source/legacy-case-sync.port';
 import { CaseConfigCommandService } from './services/case-config-command.service';
+import { CaseLinkedInvoiceCommandService } from './services/case-linked-invoice-command.service';
 import { CaseConfigQueryService } from './services/case-config-query.service';
 import { CaseDocumentsQueryService } from './services/case-documents-query.service';
 import { CaseFinancialsQueryService } from './services/case-financials-query.service';
@@ -74,6 +76,7 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
     CasesGarageWorkshopController,
     CasesGarageCommandsController,
     CasesGarageFinancialsController,
+    CasesGarageLinkedInvoicesController,
     CasesGarageConfigController,
     CasesGarageSyncController,
     CasesGarageExportController,
@@ -90,6 +93,7 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
     CaseListQueryService,
     CaseColumnOptionsService,
     CaseConfigCommandService,
+    CaseLinkedInvoiceCommandService,
     CaseConfigQueryService,
     CaseDetailQueryService,
     CaseCustomerQueryService,
