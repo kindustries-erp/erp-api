@@ -142,6 +142,16 @@ describe('FileAttachmentsService (facade)', () => {
     expect(out.data.url).toBe('https://s');
   });
 
+  it('downloadContentForOwner khóa theo owner và tải buffer qua gateway', async () => {
+    const { service, query, gateway } = setup();
+    gateway.downloadBuffer.mockResolvedValueOnce(Buffer.from('docx-bytes'));
+    const out = await service.downloadContentForOwner('INVOICE', 'inv-1', 'a1');
+    expect(query.getForOwner).toHaveBeenCalledWith('INVOICE', 'inv-1', 'a1');
+    expect(gateway.downloadBuffer).toHaveBeenCalledWith('files/invoice/k');
+    expect(out.fileName).toBe('a.pdf');
+    expect(out.buffer.toString()).toBe('docx-bytes');
+  });
+
   it('purgeOne thành công trả kết quả của file', async () => {
     const { service, purge } = setup();
     purge.purge.mockResolvedValue({

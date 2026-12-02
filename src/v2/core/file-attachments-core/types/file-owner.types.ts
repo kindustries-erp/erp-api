@@ -1,6 +1,7 @@
 /** Loại chứng từ sở hữu file. Thêm owner mới (vd. Garage PR) chỉ cần thêm giá trị ở đây và đăng ký owner policy. */
 export const FileOwnerType = {
   INVOICE: 'INVOICE',
+  CALENDAR_EVENT: 'CALENDAR_EVENT',
 } as const;
 export type FileOwnerType = (typeof FileOwnerType)[keyof typeof FileOwnerType];
 

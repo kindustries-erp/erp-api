@@ -108,6 +108,22 @@ export class FileAttachmentsService {
     };
   }
 
+  /** Tải nội dung bytes trực tiếp qua API proxy (tránh CORS khi trình duyệt parse DOCX/XLSX/Text). */
+  async downloadContentForOwner(
+    ownerType: FileOwnerType,
+    ownerId: string,
+    attachmentId: string,
+  ) {
+    await this.owners.get(ownerType).assertExists(ownerId);
+    const row = await this.query.getForOwner(ownerType, ownerId, attachmentId);
+    const buffer = await this.gateway.downloadBuffer(row.fileKey);
+    return {
+      buffer,
+      fileName: row.fileName,
+      mimeType: row.mimeType ?? 'application/octet-stream',
+    };
+  }
+
   /** Gói tất cả file chưa xóa của owner thành một zip (tên trùng được đánh số). */
   async zipForOwner(ownerType: FileOwnerType, ownerId: string) {
     await this.owners.get(ownerType).assertExists(ownerId);
@@ -198,6 +214,17 @@ export class FileAttachmentsService {
         row.fileName,
         inline,
       ),
+    };
+  }
+
+  /** Tải nội dung bytes trực tiếp theo id (trang /file-attachments, tránh CORS khi preview). */
+  async downloadContent(id: string) {
+    const row = await this.query.getById(id);
+    const buffer = await this.gateway.downloadBuffer(row.fileKey);
+    return {
+      buffer,
+      fileName: row.fileName,
+      mimeType: row.mimeType ?? 'application/octet-stream',
     };
   }
 
