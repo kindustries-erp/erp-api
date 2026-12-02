@@ -6,8 +6,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { CoreUser } from './users/entities/core-user.entity';
-import { CoreUserPreference } from './users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from './v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from './v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from './v2/modules/table-preferences/entities/table-preference.entity';
 import { NotificationInbox } from './v2/modules/notifications-inbox/entities/notification-inbox.entity';
 import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
@@ -115,8 +115,8 @@ import {
             url: resolvePgConnection(databaseUrl, dbSsl).url,
             entities: [
               CoreUser,
-              CoreUserPreference,
-              CoreUserTablePreference,
+              UserPreference,
+              TablePreference,
               NotificationInbox,
               RbacRole,
               RbacPermission,
@@ -140,8 +140,8 @@ import {
           database: configService.get<string>('DB_DATABASE', 'erp_core'),
           entities: [
             CoreUser,
-            CoreUserPreference,
-            CoreUserTablePreference,
+            UserPreference,
+            TablePreference,
             NotificationInbox,
             RbacRole,
             RbacPermission,

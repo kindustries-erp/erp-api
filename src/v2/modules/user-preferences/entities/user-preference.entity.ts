@@ -7,12 +7,12 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-@Entity({ name: 'core_user_preferences' })
-export class CoreUserPreference {
+@Entity({ name: 'user_preferences' })
+export class UserPreference {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Index({ unique: true })
+  @Index('UQ_user_preferences_user_id', { unique: true })
   @Column({ type: 'uuid', name: 'user_id' })
   userId: string;
 

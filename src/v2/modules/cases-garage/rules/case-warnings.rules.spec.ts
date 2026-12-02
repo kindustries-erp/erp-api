@@ -156,4 +156,38 @@ describe('resolveDataWarnings', () => {
       ).toEqual([]);
     });
   });
+  describe('khoản xưởng hỗ trợ khách (HH chung từ mốc công nợ)', () => {
+    const raw = { ...clean.raw, TienFeedback: 100 };
+    const support = [CaseDataWarning.SUPPORT_PENDING];
+    const only = (patch: Partial<CaseWarningInput>) =>
+      warn({ raw, ...patch }).filter((w) => w === support[0]);
+
+    it('hoàn thành đúng ngày mốc (giờ Việt Nam) thì gắn cờ', () => {
+      // 30/06 17:00 UTC = 01/07 00:00 giờ Việt Nam.
+      expect(only({ completedAt: '2026-06-30T17:00:00.000Z' })).toEqual(
+        support,
+      );
+      expect(only({ completedAt: new Date('2026-10-23T03:00:00Z') })).toEqual(
+        support,
+      );
+    });
+
+    it('hoàn thành trước mốc, không có ngày hoặc ngày hỏng thì không gắn', () => {
+      expect(only({ completedAt: '2026-06-30T16:59:59.000Z' })).toEqual([]);
+      expect(only({ completedAt: null })).toEqual([]);
+      expect(only({})).toEqual([]);
+      expect(only({ completedAt: 'không phải ngày' })).toEqual([]);
+    });
+
+    it('không có HH chung hoặc phiếu chưa hoàn thành thì không gắn', () => {
+      const at = '2026-10-23T03:00:00Z';
+      expect(only({ raw: clean.raw, completedAt: at })).toEqual([]);
+      expect(
+        only({ raw: { ...raw, TienFeedback: 'abc' }, completedAt: at }),
+      ).toEqual([]);
+      expect(only({ status: CaseStatus.IN_PROGRESS, completedAt: at })).toEqual(
+        [],
+      );
+    });
+  });
 });

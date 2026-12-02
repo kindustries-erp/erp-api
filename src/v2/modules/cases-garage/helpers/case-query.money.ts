@@ -11,6 +11,7 @@ import {
   legacyHasPaymentOfSql,
   legacySettledSumSql,
 } from '../legacy-source/legacy-case.sql';
+import { VN_TIME_ZONE } from '@/v2/core/base-core/helpers/vn-time.util';
 import { CaseReadWarning } from '../rules/case-settlement.rules';
 import { casePayableCostSql } from './case-payable.sql';
 
@@ -33,6 +34,14 @@ const TOTAL_SQL = 'COALESCE("c"."total_amount_with_tax", 0)';
 export const PAID_SQL = money(`COALESCE(${legacySettledSumSql('RECEIPT')}, 0)`);
 export const OUTSTANDING_SQL = whenCompleted(excess(TOTAL_SQL, PAID_SQL));
 export const OVER_COLLECTED_SQL = excess(PAID_SQL, TOTAL_SQL);
+/** Ngày lịch theo giờ Việt Nam của một biểu thức `timestamptz`. */
+const vnDay = (expr: string) =>
+  `((${expr}) AT TIME ZONE '${VN_TIME_ZONE}')::date`;
+/**
+ * Tuổi nợ như `debtAgeDays`: số ngày lịch (giờ VN) từ ngày hoàn thành tới hôm nay, chỉ khi phiếu
+ * hoàn thành và còn phải thu; còn lại để trống.
+ */
+export const AGING_DAYS_SQL = `CASE WHEN "c"."completed_at" IS NOT NULL AND ${OUTSTANDING_SQL} > 0 THEN GREATEST(${vnDay('now()')} - ${vnDay('"c"."completed_at"')}, 0) END`;
 /** Đã trả: cấn trừ PAYMENT, cộng hoa hồng trả ngoài các cấn trừ đó, trừ chi vượt phần NCC. */
 export const PAID_OUT_SQL = money(
   `COALESCE(${legacySettledSumSql('PAYMENT')}, 0) + ${LEGACY_PAID_ADJUSTMENT_SQL}`,

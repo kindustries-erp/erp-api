@@ -28,6 +28,8 @@ export interface CaseAmountsInput {
   receipts: number;
   /** Tổng phải thu đã sửa đè ở v2; có thì còn phải thu tính theo số này. */
   overriddenTotal?: unknown;
+  /** Ngày hoàn thành đang hiệu lực ở v2. */
+  completedAt?: Date | string | null;
 }
 
 export interface CaseStoredAmounts {

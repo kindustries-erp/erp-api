@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import type { UpdateUserPreferencesDto } from '../dto/update-user-preferences.dto';
 import { mergeUiConfigs } from '../helpers/user-preferences.mapper';
 import { UserPreferencesQueryService } from './user-preferences-query.service';
@@ -10,15 +10,15 @@ import { UserPreferencesQueryService } from './user-preferences-query.service';
 @Injectable()
 export class UserPreferencesCommandService {
   constructor(
-    @InjectRepository(CoreUserPreference)
-    private readonly repo: Repository<CoreUserPreference>,
+    @InjectRepository(UserPreference)
+    private readonly repo: Repository<UserPreference>,
     private readonly query: UserPreferencesQueryService,
   ) {}
 
   async updateForUser(
     userId: string,
     dto: UpdateUserPreferencesDto,
-  ): Promise<CoreUserPreference> {
+  ): Promise<UserPreference> {
     const pref = await this.query.getOrCreateForUser(userId);
 
     if (dto.theme !== undefined) {

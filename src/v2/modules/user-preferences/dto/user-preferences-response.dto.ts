@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserFontSizePreset, UserLoadingVariant } from './ui-configs.dto';
+import {
+  ThemeColorsConfigDto,
+  UserFontSizePreset,
+  UserLoadingVariant,
+} from './ui-configs.dto';
 
 export class UiConfigsResponseDto {
   @ApiProperty({ enum: UserFontSizePreset, example: UserFontSizePreset.MD })
@@ -16,6 +20,12 @@ export class UiConfigsResponseDto {
 
   @ApiProperty({ required: false, example: false })
   sidebarCollapsed?: boolean;
+
+  @ApiProperty({ required: false, type: ThemeColorsConfigDto })
+  themeColors?: ThemeColorsConfigDto;
+
+  @ApiProperty({ example: 'system' })
+  timezone: string;
 }
 
 export class UserPreferencesResponseDto {

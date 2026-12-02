@@ -4,6 +4,7 @@
  */
 import { CaseStatus } from '../entities/case-garage.enums';
 import {
+  CASE_DEBT_BASELINE_DATE,
   getCaseCommissions,
   hasDuplicateCommission,
   ledgerCommissionDiffers,
@@ -36,6 +37,11 @@ export enum CaseDataWarning {
   COMMISSION_DUPLICATE = 'COMMISSION_DUPLICATE',
   /** TK 1543 khác tổng HH giám định viên và môi giới. */
   COMMISSION_LEDGER_MISMATCH = 'COMMISSION_LEDGER_MISMATCH',
+  /**
+   * Hoàn thành từ mốc công nợ mà có HH chung: khoản xưởng hỗ trợ khách, khách không trả nhưng hóa đơn
+   * đã gồm khoản này. Cờ tạm để quay lại xử lý; không đổi số tiền.
+   */
+  SUPPORT_PENDING = 'SUPPORT_PENDING',
 }
 
 export interface CaseWarningLine {
@@ -50,6 +56,8 @@ export interface CaseWarningInput {
   grossProfit: CaseGrossProfitSource | null | undefined;
   /** Dòng hạng mục còn hiệu lực. */
   lines: readonly CaseWarningLine[];
+  /** Ngày hoàn thành; dùng cho cảnh báo theo mốc công nợ. */
+  completedAt?: Date | string | null;
 }
 
 function headerWarnings(raw: RawPayload): CaseDataWarning[] {
@@ -129,6 +137,24 @@ function resultWarnings(input: CaseWarningInput): CaseDataWarning[] {
   return found;
 }
 
+/** Ngày (giờ Việt Nam) dạng `YYYY-MM-DD`; không đọc được thì null. */
+function vnDate(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const t = new Date(value).getTime();
+  if (Number.isNaN(t)) return null;
+  return new Date(t + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function supportWarnings(input: CaseWarningInput): CaseDataWarning[] {
+  if (getCaseCommissions(input.status, input.raw ?? null).general <= 0) {
+    return [];
+  }
+  const day = vnDate(input.completedAt);
+  return day && day >= CASE_DEBT_BASELINE_DATE
+    ? [CaseDataWarning.SUPPORT_PENDING]
+    : [];
+}
+
 export function resolveDataWarnings(
   input: CaseWarningInput,
 ): CaseDataWarning[] {
@@ -136,5 +162,6 @@ export function resolveDataWarnings(
     ...headerWarnings(input.raw),
     ...splitWarnings(input),
     ...resultWarnings(input),
+    ...supportWarnings(input),
   ];
 }

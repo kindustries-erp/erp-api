@@ -1,5 +1,9 @@
-import type { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import type { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import {
+  isValidTimezoneSetting,
+  SYSTEM_TIMEZONE,
+  type ThemeColorPairDto,
+  type ThemeColorsConfigDto,
   type UiConfigsDto,
   UserFontSizePreset,
   UserLoadingVariant,
@@ -13,6 +17,37 @@ const VALID_FONT_SIZES = new Set<string>(Object.values(UserFontSizePreset));
 const VALID_LOADING_VARIANTS = new Set<string>(
   Object.values(UserLoadingVariant),
 );
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+
+function resolveHexColor(value: unknown): string | undefined {
+  return typeof value === 'string' && HEX_COLOR_REGEX.test(value)
+    ? value.toLowerCase()
+    : undefined;
+}
+
+function resolveColorPair(raw: unknown): ThemeColorPairDto | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as Record<string, unknown>;
+  const primary = resolveHexColor(src.primary);
+  const secondary = resolveHexColor(src.secondary);
+  if (!primary && !secondary) return undefined;
+  return {
+    ...(primary ? { primary } : {}),
+    ...(secondary ? { secondary } : {}),
+  };
+}
+
+function resolveThemeColors(raw: unknown): ThemeColorsConfigDto | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const src = raw as Record<string, unknown>;
+  const light = resolveColorPair(src.light);
+  const dark = resolveColorPair(src.dark);
+  if (!light && !dark) return undefined;
+  return {
+    ...(light ? { light } : {}),
+    ...(dark ? { dark } : {}),
+  };
+}
 
 function resolveFontSize(value: unknown): UserFontSizePreset {
   return typeof value === 'string' && VALID_FONT_SIZES.has(value)
@@ -26,6 +61,10 @@ function resolveLoadingVariant(value: unknown): UserLoadingVariant {
     : UserLoadingVariant.SUPERCAR_ROAD;
 }
 
+function resolveTimezone(value: unknown): string {
+  return isValidTimezoneSetting(value) ? value.trim() : SYSTEM_TIMEZONE;
+}
+
 export function normalizeUiConfigs(
   raw: Record<string, unknown> | null | undefined,
 ): UiConfigsResponseDto {
@@ -37,9 +76,14 @@ export function normalizeUiConfigs(
       typeof source.topProgressBarEnabled === 'boolean'
         ? source.topProgressBarEnabled
         : true,
+    timezone: resolveTimezone(source.timezone),
   };
   if (typeof source.sidebarCollapsed === 'boolean') {
     result.sidebarCollapsed = source.sidebarCollapsed;
+  }
+  const themeColors = resolveThemeColors(source.themeColors);
+  if (themeColors) {
+    result.themeColors = themeColors;
   }
   return result;
 }
@@ -59,7 +103,7 @@ export function mergeUiConfigs(
 }
 
 export function toUserPreferencesResponse(
-  entity: CoreUserPreference,
+  entity: UserPreference,
 ): UserPreferencesResponseDto {
   return {
     theme: entity.theme || 'classic',

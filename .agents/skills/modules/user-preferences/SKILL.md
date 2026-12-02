@@ -36,8 +36,8 @@ src/v2/modules/user-preferences/
 ## 2. API Contract (`/api/v2/user-preferences`)
 
 - **Auth**: Yêu cầu `JwtAuthGuard` (`@Req() req` lấy `req.user.id`). Không có token trả `401`.
-- **GET `/api/v2/user-preferences`**: Trả `{ message, data: { uiConfigs: { fontSize, loadingVariant, topProgressBarEnabled } } }`. Giá trị mặc định khi chưa cấu hình: `fontSize: 'md'`, `loadingVariant: 'spinner'`, `topProgressBarEnabled: true`.
-- **PATCH `/api/v2/user-preferences`**: Nhận `{ uiConfigs: Partial<UiConfigsDto> }` (`fontSize`: `'sm' | 'md' | 'lg' | 'xl'`, `loadingVariant`: `'spinner' | 'pulse' | 'dots' | 'ring' | 'bars' | 'orbit' | 'wave'`, `topProgressBarEnabled`: `boolean`). Hợp nhất (shallow merge) vào `ui_configs` hiện có và trả DTO chuẩn hóa. Giá trị ngoài enum trả `400`.
+- **GET `/api/v2/user-preferences`**: Trả `{ message, data: { theme, language, uiConfigs: { fontSize, loadingVariant, topProgressBarEnabled, timezone, themeColors?, sidebarCollapsed? } } }`. Giá trị mặc định khi chưa cấu hình: `fontSize: 'md'`, `loadingVariant: 'supercar-road'`, `topProgressBarEnabled: true`, `timezone: 'system'`.
+- **PATCH `/api/v2/user-preferences`**: Nhận `{ theme?, language?, uiConfigs: Partial<UiConfigsDto> }` (`fontSize`: `'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'xxxl' | '4xl' | '5xl' | '6xl'` tương ứng `11px..20px`, `loadingVariant`: 7 biến thể `UserLoadingVariant`, `topProgressBarEnabled`: `boolean`, `timezone`: `'system'` hoặc tên IANA timezone hợp lệ, `themeColors`: `{ light?, dark? }`). Hợp nhất (shallow merge) vào `ui_configs` hiện có và trả DTO chuẩn hóa. Giá trị ngoài enum hoặc timezone không hợp lệ trả `400`.
 
 ## 3. Kiểm thử
 

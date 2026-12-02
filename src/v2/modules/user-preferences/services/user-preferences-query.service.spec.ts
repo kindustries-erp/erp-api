@@ -1,17 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
-import { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import { UserPreferencesQueryService } from './user-preferences-query.service';
 
 describe('UserPreferencesQueryService', () => {
   let service: UserPreferencesQueryService;
-  let repo: jest.Mocked<Repository<CoreUserPreference>>;
+  let repo: jest.Mocked<Repository<UserPreference>>;
 
   beforeEach(async () => {
     const mockRepo = {
       findOne: jest.fn(),
-      create: jest.fn((v) => v as CoreUserPreference),
+      create: jest.fn((v) => v as UserPreference),
       save: jest.fn(),
     };
 
@@ -19,14 +19,14 @@ describe('UserPreferencesQueryService', () => {
       providers: [
         UserPreferencesQueryService,
         {
-          provide: getRepositoryToken(CoreUserPreference),
+          provide: getRepositoryToken(UserPreference),
           useValue: mockRepo,
         },
       ],
     }).compile();
 
     service = module.get(UserPreferencesQueryService);
-    repo = module.get(getRepositoryToken(CoreUserPreference));
+    repo = module.get(getRepositoryToken(UserPreference));
   });
 
   it('returns existing preference without creating a new row', async () => {
@@ -34,7 +34,7 @@ describe('UserPreferencesQueryService', () => {
       id: '1',
       userId: 'u1',
       theme: 'midnight',
-    } as CoreUserPreference;
+    } as UserPreference;
     repo.findOne.mockResolvedValueOnce(existing);
 
     const result = await service.getOrCreateForUser('u1');
@@ -50,7 +50,7 @@ describe('UserPreferencesQueryService', () => {
       language: 'vi',
       tableConfigs: {},
       uiConfigs: {},
-    } as CoreUserPreference;
+    } as UserPreference;
     repo.findOne.mockResolvedValueOnce(null);
     repo.save.mockResolvedValueOnce(created);
 
@@ -60,7 +60,7 @@ describe('UserPreferencesQueryService', () => {
   });
 
   it('recovers from 23505 unique constraint race by re-fetching', async () => {
-    const raced = { id: '3', userId: 'u3' } as CoreUserPreference;
+    const raced = { id: '3', userId: 'u3' } as UserPreference;
     repo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(raced);
     const err = new QueryFailedError('INSERT', [], {
       code: '23505',

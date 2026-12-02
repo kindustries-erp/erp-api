@@ -2,8 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import { CoreUserPreference } from '../users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from '@/v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from '@/v2/modules/table-preferences/entities/table-preference.entity';
 import { UpdateUserPreferenceDto } from './dto/update-user-preference.dto';
 import { UpdateTablePreferenceDto } from './dto/table-preference.dto';
 import {
@@ -15,10 +15,10 @@ import { MASTER_CHANGELOG_RELEASES } from './data/changelog-data';
 @Injectable()
 export class AppConfigService {
   constructor(
-    @InjectRepository(CoreUserPreference)
-    private readonly preferenceRepo: Repository<CoreUserPreference>,
-    @InjectRepository(CoreUserTablePreference)
-    private readonly tablePreferenceRepo: Repository<CoreUserTablePreference>,
+    @InjectRepository(UserPreference)
+    private readonly preferenceRepo: Repository<UserPreference>,
+    @InjectRepository(TablePreference)
+    private readonly tablePreferenceRepo: Repository<TablePreference>,
     private readonly configService: ConfigService,
   ) {}
 
@@ -35,7 +35,7 @@ export class AppConfigService {
     };
   }
 
-  async getUserPreferences(userId: string): Promise<CoreUserPreference> {
+  async getUserPreferences(userId: string): Promise<UserPreference> {
     try {
       let pref = await this.preferenceRepo.findOne({ where: { userId } });
       if (!pref) {
@@ -59,14 +59,14 @@ export class AppConfigService {
         uiConfigs: {},
         createdAt: new Date(),
         updatedAt: new Date(),
-      } as CoreUserPreference;
+      } as UserPreference;
     }
   }
 
   async updateUserPreferences(
     userId: string,
     dto: UpdateUserPreferenceDto,
-  ): Promise<CoreUserPreference> {
+  ): Promise<UserPreference> {
     try {
       const pref = await this.getUserPreferences(userId);
 
@@ -103,7 +103,7 @@ export class AppConfigService {
         uiConfigs: dto.uiConfigs || {},
         createdAt: new Date(),
         updatedAt: new Date(),
-      } as CoreUserPreference;
+      } as UserPreference;
     }
   }
 
@@ -111,7 +111,7 @@ export class AppConfigService {
   async getTablePreferences(userId: string) {
     const rows = await this.tablePreferenceRepo.find({ where: { userId } });
     return rows.reduce<
-      Record<string, Pick<CoreUserTablePreference, 'columns' | 'views'>>
+      Record<string, Pick<TablePreference, 'columns' | 'views'>>
     >((acc, row) => {
       acc[row.tableId] = { columns: row.columns, views: row.views };
       return acc;

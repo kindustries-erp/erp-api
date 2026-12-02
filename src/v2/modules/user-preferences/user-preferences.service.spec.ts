@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import type { CoreUserPreference } from '@/users/entities/core-user-preference.entity';
+import type { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
 import { UserFontSizePreset, UserLoadingVariant } from './dto/ui-configs.dto';
 import { UserPreferencesCommandService } from './services/user-preferences-command.service';
 import { UserPreferencesQueryService } from './services/user-preferences-query.service';
@@ -40,7 +40,7 @@ describe('UserPreferencesService (Facade)', () => {
       uiConfigs: { fontSize: 'lg' },
       createdAt: new Date(),
       updatedAt: new Date(),
-    } as CoreUserPreference);
+    } as UserPreference);
 
     const res = await service.getForUser('u1');
     expect(query.getOrCreateForUser).toHaveBeenCalledWith('u1');
@@ -51,6 +51,7 @@ describe('UserPreferencesService (Facade)', () => {
         fontSize: UserFontSizePreset.LG,
         loadingVariant: UserLoadingVariant.SUPERCAR_ROAD,
         topProgressBarEnabled: true,
+        timezone: 'system',
       },
     });
   });
@@ -69,7 +70,7 @@ describe('UserPreferencesService (Facade)', () => {
       },
       createdAt: new Date(),
       updatedAt: new Date(),
-    } as CoreUserPreference);
+    } as UserPreference);
 
     const res = await service.updateForUser('u1', {
       uiConfigs: { fontSize: UserFontSizePreset.XL },
