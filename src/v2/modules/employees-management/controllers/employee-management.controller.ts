@@ -28,6 +28,7 @@ import {
   UpdateEmployeeManagementDto,
   UpdateEmployeeStatusDto,
 } from '../dto';
+import { getEmployeeCatalog } from '../helpers/employee-org.catalog';
 import { EmployeesManagementService } from '../employees-management.service';
 
 @ApiTags('employees')
@@ -48,7 +49,7 @@ export class EmployeeManagementController {
     return this.service.findAll(query);
   }
 
-  // Đặt trước `:id` để `column-options` và `next-code` không bị hiểu thành id
+  // Đặt trước `:id` để `column-options`, `catalog` và `next-code` không bị hiểu thành id
   @RequirePermissions({
     resource: ErpResource.EMPLOYEES,
     action: ErpAction.READ,
@@ -70,6 +71,18 @@ export class EmployeeManagementController {
       Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
       filters,
     );
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.EMPLOYEES,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({
+    summary: 'Danh mục phòng ban và hình thức làm việc (cố định trong code)',
+  })
+  @Get('catalog')
+  getCatalog() {
+    return getEmployeeCatalog();
   }
 
   @RequirePermissions({

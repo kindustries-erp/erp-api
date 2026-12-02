@@ -44,7 +44,7 @@ describe('CaseProgressCommandService', () => {
         branchId: 'b1',
         status: CaseStatus.IN_PROGRESS,
       },
-      { id: E1, branchId: 'b1' },
+      { id: E1, branchIds: ['b1'] },
     );
     await svc.update(
       'B1',
@@ -97,7 +97,7 @@ describe('CaseProgressCommandService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
     const b = make(
       { id: 'c1', origin: CaseOrigin.NATIVE, branchId: 'b1' },
-      { id: E1, branchId: 'b2' },
+      { id: E1, branchIds: ['b2'] },
     );
     await expect(
       b.svc.update('B1', 'c1', { assigneeId: E1 } as never, 'u'),

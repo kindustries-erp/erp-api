@@ -21,6 +21,12 @@ import {
   emptyOptionsPage,
   TableOptionsPage,
 } from '@/common/utils/table-query';
+import {
+  applyBranchIdsFilter,
+  NO_BRANCH_FILTER,
+} from '@/common/utils/branch-ids-filter.util';
+import { BranchSummaryRow, findBranchSummaries } from '@/v2/core/branches-core';
+import { BankSummaryRow, findBankSummaries } from '@/v2/core/banks-core';
 import { parseStrictJsonParam } from '../helpers/strict-json.helper';
 
 /** Cột lọc, sắp xếp (whitelist). Không có `nationalId`: CCCD không đưa vào lọc/tìm kiếm. */
@@ -38,9 +44,11 @@ const TABLE_COLUMNS: TableColumnMap = {
   notes: { sql: 'e.notes', type: 'text' },
   jobTitle: { sql: 'e.jobTitle', type: 'text' },
   job_title: { sql: 'e.jobTitle', type: 'text' },
-  department: { sql: 'e.department', type: 'text' },
-  branchId: { sql: 'e.branchId', type: 'status' },
-  branch_id: { sql: 'e.branchId', type: 'status' },
+  department: { sql: 'e.department', type: 'status' },
+  employmentType: { sql: 'e.employmentType', type: 'status' },
+  employment_type: { sql: 'e.employmentType', type: 'status' },
+  bankId: { sql: 'e.bankId', type: 'status' },
+  bank_id: { sql: 'e.bankId', type: 'status' },
   birthDate: { sql: 'e.birthDate', type: 'date' },
   birth_date: { sql: 'e.birthDate', type: 'date' },
   startDate: { sql: 'e.startDate', type: 'date' },
@@ -48,6 +56,38 @@ const TABLE_COLUMNS: TableColumnMap = {
   leaveDate: { sql: 'e.leaveDate', type: 'date' },
   leave_date: { sql: 'e.leaveDate', type: 'date' },
 };
+
+/**
+ * Key lọc chi nhánh trên bảng (cột mảng `branch_ids` nên không qua engine `TABLE_COLUMNS`):
+ * nhân viên làm ở BẤT KỲ chi nhánh nào được chọn; `__BLANK__` = chưa gán chi nhánh.
+ */
+const BRANCH_FILTER_KEYS = ['branchIds', 'branch_ids', 'branchId', 'branch_id'];
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Tách giá trị lọc chi nhánh khỏi payload; bỏ giá trị không phải UUID để không lỗi ép kiểu SQL. */
+function takeBranchFilter(payload: TableFilterPayload): {
+  payload: TableFilterPayload;
+  branchValues: string[];
+} {
+  const columnFilters = { ...(payload.columnFilters ?? {}) };
+  const branchValues: string[] = [];
+  for (const key of BRANCH_FILTER_KEYS) {
+    const values = columnFilters[key];
+    if (Array.isArray(values)) {
+      branchValues.push(
+        ...values.filter(
+          (v) => v === NO_BRANCH_FILTER || UUID_PATTERN.test(String(v)),
+        ),
+      );
+    }
+    delete columnFilters[key];
+  }
+  return {
+    payload: { ...payload, columnFilters },
+    branchValues: [...new Set(branchValues)],
+  };
+}
 
 /** Chưa có cột số nào được phép tổng. */
 const SUMMARY_COLUMNS: { key: string; sql: string }[] = [];
@@ -87,7 +127,7 @@ export class EmployeeQueryService {
       qb.andWhere('e.status = :status', { status: query.status });
     }
     if (query.branchId) {
-      qb.andWhere('e.branchId = :branchId', { branchId: query.branchId });
+      qb.andWhere(':branchId = ANY(e.branchIds)', { branchId: query.branchId });
     }
 
     const keyword = query.search?.trim();
@@ -100,7 +140,11 @@ export class EmployeeQueryService {
       );
     }
 
-    applyTableFilters(qb, this.readFilters(query), TABLE_COLUMNS, 'filter');
+    const { payload, branchValues } = takeBranchFilter(this.readFilters(query));
+    if (branchValues.length) {
+      applyBranchIdsFilter(qb, branchValues, 'filterBranchIds', 'e.branchIds');
+    }
+    applyTableFilters(qb, payload, TABLE_COLUMNS, 'filter');
     applyDateBounds(
       qb,
       'e.createdAt',
@@ -153,13 +197,11 @@ export class EmployeeQueryService {
     const qb = this.repo
       .createQueryBuilder('e')
       .where('e.isDeleted = :isDeleted', { isDeleted: false });
-    applyTableFilters(
-      qb,
-      this.toPayload(filters),
-      TABLE_COLUMNS,
-      'col_opt',
-      column,
-    );
+    const { payload, branchValues } = takeBranchFilter(this.toPayload(filters));
+    if (branchValues.length) {
+      applyBranchIdsFilter(qb, branchValues, 'colOptBranchIds', 'e.branchIds');
+    }
+    applyTableFilters(qb, payload, TABLE_COLUMNS, 'col_opt', column);
     return findTableColumnOptions(qb, def, search, page, pageSize);
   }
 
@@ -194,10 +236,29 @@ export class EmployeeQueryService {
     );
   }
 
+  /** Ngân hàng nhận lương của các nhân viên trong trang, một query cho cả trang. */
+  findBanks(
+    employees: Pick<EmployeeManagement, 'bankId'>[],
+  ): Promise<Map<string, BankSummaryRow>> {
+    return findBankSummaries(
+      this.repo.manager,
+      employees.map((e) => e.bankId),
+    );
+  }
+
+  /** Chi nhánh (chưa xóa) của các nhân viên trong trang, một query cho cả trang. */
+  findBranches(
+    employees: Pick<EmployeeManagement, 'branchIds'>[],
+  ): Promise<Map<string, BranchSummaryRow>> {
+    return findBranchSummaries(
+      this.repo.manager,
+      employees.flatMap((e) => e.branchIds ?? []),
+    );
+  }
+
   private baseQuery() {
     return this.repo
       .createQueryBuilder('e')
-      .leftJoinAndSelect('e.branch', 'b')
       .where('e.isDeleted = :isDeleted', { isDeleted: false });
   }
 
