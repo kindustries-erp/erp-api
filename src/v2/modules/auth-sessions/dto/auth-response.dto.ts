@@ -36,6 +36,9 @@ export interface ProfileEmployeeDto {
   email: string | null;
   phone: string | null;
   department: string | null;
+  /** Nhãn phòng ban theo danh mục (cột `department` lưu mã) */
+  departmentLabel: string | null;
+  jobTitle: string | null;
   notes: string | null;
   status: string;
   userId: string | null;

@@ -44,4 +44,29 @@ describe('auth.mapper', () => {
       userId: null,
     });
   });
+
+  it('toProfileEmployee trả chức danh và nhãn phòng ban theo danh mục', () => {
+    const res = toProfileEmployee({
+      id: 'e1',
+      employeeCode: 'NV1',
+      fullName: 'An',
+      status: 'ACTIVE',
+      department: 'BOARD',
+      jobTitle: 'Kế toán',
+    } as never);
+    expect(res.department).toBe('BOARD');
+    expect(res.departmentLabel).toBe('Ban Giám đốc');
+    expect(res.jobTitle).toBe('Kế toán');
+  });
+
+  it('toProfileEmployee: mã phòng ban ngoài danh mục giữ nguyên, thiếu thì null', () => {
+    expect(
+      toProfileEmployee({ id: 'e', department: 'OLD-X' } as never)
+        .departmentLabel,
+    ).toBe('OLD-X');
+    expect(toProfileEmployee({ id: 'e' } as never)).toMatchObject({
+      departmentLabel: null,
+      jobTitle: null,
+    });
+  });
 });

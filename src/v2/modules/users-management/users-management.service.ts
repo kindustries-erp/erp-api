@@ -86,6 +86,11 @@ export class UsersManagementService {
     };
   }
 
+  /** Nhân viên nghỉ việc: khóa tài khoản liên kết (module nhân viên gọi, không qua kiểm tra hiển thị tài khoản test). */
+  deactivateForEmployee(employeeId: string, ctx: UserAuditContext) {
+    return this.command.deactivateForEmployee(employeeId, ctx);
+  }
+
   async resetPassword(
     id: string,
     dto: ResetPasswordDto,
