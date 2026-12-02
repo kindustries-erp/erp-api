@@ -1,5 +1,10 @@
 import { Brackets, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
-import { applyMultiKeywordFilter } from '../query-builder.util';
+import {
+  applyMultiKeywordFilter,
+  escapeSqlLike,
+  normalizeSearchKeyword,
+  normalizeSqlTextExpr,
+} from '../query-builder.util';
 import {
   isOperatorAllowed,
   parseFiniteNumber,
@@ -86,27 +91,38 @@ const applyTextOperator = <T extends ObjectLiteral>(
   filter: TableOperatorFilter,
   param: string,
 ) => {
-  const value = filter.value?.trim() ?? '';
-  if (!value) return;
+  const normalized = normalizeSearchKeyword(filter.value ?? '');
+  if (!normalized) return;
+
+  const expr = normalizeSqlTextExpr(def.sql);
+  const escaped = escapeSqlLike(normalized);
 
   switch (filter.operator) {
     case 'contains':
-      qb.andWhere(`${def.sql} ILIKE :${param}`, { [param]: `%${value}%` });
+      qb.andWhere(`${expr} LIKE :${param} ESCAPE '\\'`, {
+        [param]: `%${escaped}%`,
+      });
       return;
     case 'not_contains':
-      qb.andWhere(`${def.sql} NOT ILIKE :${param}`, { [param]: `%${value}%` });
+      qb.andWhere(`${expr} NOT LIKE :${param} ESCAPE '\\'`, {
+        [param]: `%${escaped}%`,
+      });
       return;
     case 'starts_with':
-      qb.andWhere(`${def.sql} ILIKE :${param}`, { [param]: `${value}%` });
+      qb.andWhere(`${expr} LIKE :${param} ESCAPE '\\'`, {
+        [param]: `${escaped}%`,
+      });
       return;
     case 'ends_with':
-      qb.andWhere(`${def.sql} ILIKE :${param}`, { [param]: `%${value}` });
+      qb.andWhere(`${expr} LIKE :${param} ESCAPE '\\'`, {
+        [param]: `%${escaped}`,
+      });
       return;
     case 'equals':
-      qb.andWhere(`LOWER(${def.sql}) = LOWER(:${param})`, { [param]: value });
+      qb.andWhere(`${expr} = :${param}`, { [param]: normalized });
       return;
     case 'not_equals':
-      qb.andWhere(`LOWER(${def.sql}) <> LOWER(:${param})`, { [param]: value });
+      qb.andWhere(`${expr} <> :${param}`, { [param]: normalized });
       return;
     default:
       return;

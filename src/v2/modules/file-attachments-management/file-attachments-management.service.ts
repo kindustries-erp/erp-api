@@ -68,7 +68,7 @@ export class FileAttachmentsService {
     const [defaultCategory] = owner.allowedCategories();
     const policy = await this.policies.resolve(ownerType, defaultCategory);
     return toPagedList(
-      rows.map(toFileAttachmentResponse),
+      await this.mapWithExtras(rows),
       1,
       Math.max(1, rows.length),
       rows.length,
@@ -86,7 +86,7 @@ export class FileAttachmentsService {
     const rows = await this.command.upload(input);
     return {
       message: 'Đã tải tài liệu lên',
-      data: rows.map(toFileAttachmentResponse),
+      data: await this.mapWithExtras(rows),
     };
   }
 
@@ -179,7 +179,7 @@ export class FileAttachmentsService {
   async list(query: QueryFileAttachmentDto) {
     const page = await this.query.findAll(query);
     return toPagedList(
-      page.items.map(toFileAttachmentResponse),
+      await this.mapWithExtras(page.items),
       page.page,
       page.pageSize,
       page.total,
@@ -199,10 +199,31 @@ export class FileAttachmentsService {
   async detail(
     id: string,
   ): Promise<{ message: string; data: FileAttachmentResponseDto }> {
+    const row = await this.query.getById(id);
+    const [data] = await this.mapWithExtras([row]);
     return {
       message: 'OK',
-      data: toFileAttachmentResponse(await this.query.getById(id)),
+      data,
     };
+  }
+
+  private async mapWithExtras(
+    rows: Awaited<ReturnType<FileAttachmentQueryService['listByOwner']>>,
+  ): Promise<FileAttachmentResponseDto[]> {
+    if (rows.length === 0) return [];
+    const [uploaders, owners] = await Promise.all([
+      this.query.resolveUploaderNames?.(rows.map((r) => r.createdBy)) ??
+        new Map<string, string>(),
+      this.query.resolveOwnerLabels?.(rows) ?? new Map<string, string>(),
+    ]);
+    return rows.map((row) =>
+      toFileAttachmentResponse(row, {
+        createdByName: row.createdBy
+          ? (uploaders.get(row.createdBy) ?? null)
+          : null,
+        ownerLabel: owners.get(`${row.ownerType}:${row.ownerId}`) ?? null,
+      }),
+    );
   }
 
   async downloadUrl(id: string, inline: boolean) {

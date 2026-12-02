@@ -20,6 +20,12 @@ describe('CalendarEvents Controllers RBAC & Guards', () => {
     );
     expect(listGuards).toBeUndefined();
 
+    const detailGuards = Reflect.getMetadata(
+      GUARDS_METADATA,
+      CalendarEventsController.prototype.detail,
+    );
+    expect(detailGuards).toBeUndefined();
+
     const createPerms = Reflect.getMetadata(
       RBAC_PERMISSIONS_KEY,
       CalendarEventsController.prototype.create,
