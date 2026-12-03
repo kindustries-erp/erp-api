@@ -10,6 +10,11 @@ import {
 } from '../../dto/garage-cashflow.dto';
 import { applyMultiKeywordFilter } from '../../../common/utils/query-builder.util';
 import {
+  applyNumberSearchFilter,
+  buildNumberSearchCondition,
+  parseFiniteNumber,
+} from '../../../common/utils/table-query';
+import {
   applyPartnerNameFilter,
   GARAGE_PARTNER_NAME_SQL,
 } from '../../helpers/garage-cashflow-partner';
@@ -63,7 +68,7 @@ const BLANK_FILTER_VALUE = '__BLANK__';
  * - __BLANK__: phiếu thuộc loại còn lại (Tiền vào trống = phiếu chi)
  * Các điều kiện kết hợp bằng OR.
  */
-function applyAmountColumnFilter(
+export function applyAmountColumnFilter(
   qb: SelectQueryBuilder<KgaraCashflowVoucher>,
   voucherType: 'RECEIPT' | 'PAYMENT',
   values: string[],
@@ -79,25 +84,54 @@ function applyAmountColumnFilter(
   if (rangeValue !== undefined) {
     const [from, to] = rangeValue.split('..');
     const parts = [typeSql];
-    if (from) {
+    const fromNum = parseFiniteNumber(from);
+    const toNum = parseFiniteNumber(to);
+    if (fromNum !== null) {
       parts.push(`voucher.amount >= :${paramPrefix}From`);
-      params[`${paramPrefix}From`] = Number(from);
+      params[`${paramPrefix}From`] = fromNum;
     }
-    if (to) {
+    if (toNum !== null) {
       parts.push(`voucher.amount <= :${paramPrefix}To`);
-      params[`${paramPrefix}To`] = Number(to);
+      params[`${paramPrefix}To`] = toNum;
     }
     clauses.push(`(${parts.join(' AND ')})`);
   } else if (numeric.length > 0) {
-    clauses.push(
-      `(${typeSql} AND voucher.amount IN (:...${paramPrefix}Amounts))`,
-    );
-    params[`${paramPrefix}Amounts`] = numeric.map(Number);
+    const parsedAmounts = numeric
+      .map((item) => parseFiniteNumber(item))
+      .filter((n): n is number => n !== null);
+    if (parsedAmounts.length > 0) {
+      clauses.push(
+        `(${typeSql} AND voucher.amount IN (:...${paramPrefix}Amounts))`,
+      );
+      params[`${paramPrefix}Amounts`] = parsedAmounts;
+    } else {
+      clauses.push('1 = 0');
+    }
   }
 
   if (values.includes(BLANK_FILTER_VALUE)) clauses.push(otherTypeSql);
   if (clauses.length === 0) return;
   qb.andWhere(`(${clauses.join(' OR ')})`, params);
+}
+
+/** Tìm kiếm số đa định dạng trên cột Tiền vào (RECEIPT) / Tiền ra (PAYMENT). */
+export function applyAmountColumnSearch(
+  qb: SelectQueryBuilder<KgaraCashflowVoucher>,
+  voucherType: 'RECEIPT' | 'PAYMENT',
+  searchStr: string,
+  paramPrefix: string,
+): void {
+  const built = buildNumberSearchCondition(
+    'voucher.amount',
+    searchStr,
+    paramPrefix,
+    { unsignedAmount: voucherType === 'PAYMENT' },
+  );
+  if (!built) return;
+  qb.andWhere(
+    `(voucher.voucher_type = '${voucherType}' AND ${built.clause})`,
+    built.params,
+  );
 }
 
 const OVERDUE_TARGET = { alias: 'voucher', statusColumn: 'payment_status' };
@@ -360,12 +394,18 @@ export class GarageCashflowQueryEngine {
     }
 
     if (search) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${selectField} AS TEXT)`,
-        search,
-        'search',
-      );
+      if (column === 'thu' || column === 'chi') {
+        applyNumberSearchFilter(qb, selectField, search, 'search', {
+          unsignedAmount: column === 'chi',
+        });
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${selectField} AS TEXT)`,
+          search,
+          'search',
+        );
+      }
     }
 
     qb.orderBy('value', 'ASC');
@@ -601,6 +641,10 @@ export class GarageCashflowQueryEngine {
             );
           if (col === 'note')
             applyMultiKeywordFilter(qb, 'voucher.note', searchStr, 'snote');
+          if (col === 'thu')
+            applyAmountColumnSearch(qb, 'RECEIPT', searchStr, 'sthu');
+          if (col === 'chi')
+            applyAmountColumnSearch(qb, 'PAYMENT', searchStr, 'schi');
           if (col === 'caseCode')
             applyMultiKeywordFilter(
               qb,

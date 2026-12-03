@@ -5,6 +5,17 @@ import { ErpBankTransaction } from '../entities/erp_bank_transaction.entity';
 import { BankTransactionFilterDto } from '../dto/bank-transaction-filter.dto';
 import { TransactionAccountingService } from './transaction-accounting.service';
 import { applyMultiKeywordFilter } from '../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../common/utils/table-query';
+
+const TXN_NUMERIC_COLUMNS = new Set([
+  'thu',
+  'creditAmount',
+  'chi',
+  'debitAmount',
+  'balance',
+  'netOffAmount',
+  'remainingAmount',
+]);
 import {
   applyBranchIdsFilter,
   resolveFilterBranchIds,
@@ -311,6 +322,14 @@ export class TransactionQueryService {
                     searchKeyword,
                     `all_match_${col}`,
                   );
+                } else if (TXN_NUMERIC_COLUMNS.has(col)) {
+                  applyNumberSearchFilter(
+                    qb,
+                    filterField,
+                    searchKeyword,
+                    `all_match_${col}`,
+                    { unsignedAmount: col === 'chi' || col === 'debitAmount' },
+                  );
                 } else {
                   applyMultiKeywordFilter(
                     qb,
@@ -477,24 +496,10 @@ export class TransactionQueryService {
                 val,
                 `search_${col}`,
               );
-            } else if (
-              [
-                'thu',
-                'creditAmount',
-                'chi',
-                'debitAmount',
-                'balance',
-                'netOffAmount',
-                'remainingAmount',
-              ].includes(col)
-            ) {
-              const cleanVal = val.replace(/[,.]/g, '');
-              applyMultiKeywordFilter(
-                qb,
-                `REPLACE(REPLACE(CAST(${searchField} AS TEXT), '.', ''), ',', '')`,
-                cleanVal,
-                `search_${col}`,
-              );
+            } else if (TXN_NUMERIC_COLUMNS.has(col)) {
+              applyNumberSearchFilter(qb, searchField, val, `search_${col}`, {
+                unsignedAmount: col === 'chi' || col === 'debitAmount',
+              });
             } else {
               applyMultiKeywordFilter(
                 qb,
@@ -934,6 +939,14 @@ export class TransactionQueryService {
                     searchKeyword,
                     `all_match_opts_${col}`,
                   );
+                } else if (TXN_NUMERIC_COLUMNS.has(col)) {
+                  applyNumberSearchFilter(
+                    qb,
+                    filterField,
+                    searchKeyword,
+                    `all_match_opts_${col}`,
+                    { unsignedAmount: col === 'chi' || col === 'debitAmount' },
+                  );
                 } else {
                   applyMultiKeywordFilter(
                     qb,
@@ -989,12 +1002,18 @@ export class TransactionQueryService {
     }
 
     if (search) {
-      applyMultiKeywordFilter(
-        qb,
-        column === 'transDate' ? labelField : `CAST(${labelField} AS TEXT)`,
-        search,
-        'col_search',
-      );
+      if (TXN_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(qb, labelField, search, 'col_search', {
+          unsignedAmount: column === 'chi' || column === 'debitAmount',
+        });
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          column === 'transDate' ? labelField : `CAST(${labelField} AS TEXT)`,
+          search,
+          'col_search',
+        );
+      }
     }
 
     qb.orderBy('value', 'ASC');

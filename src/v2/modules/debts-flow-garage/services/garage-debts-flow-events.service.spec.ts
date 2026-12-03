@@ -23,4 +23,36 @@ describe('GarageDebtsFlowEventsService', () => {
     await svc.publish(event({ caseIds: 'x' }));
     expect(hub.handleCaseReceiptChanged).not.toHaveBeenCalled();
   });
+  it('phiếu đổi: chiếu opex V2 theo phiếu (sau commit); sự kiện khác thì không', async () => {
+    const hub = { handleCaseReceiptChanged: jest.fn() };
+    const projector = { projectByVoucher: jest.fn().mockResolvedValue({}) };
+    const moduleRef = { get: jest.fn(() => projector) };
+    const svc = new GarageDebtsFlowEventsService(
+      hub as never,
+      moduleRef as never,
+    );
+    await svc.publish(event());
+    expect(moduleRef.get).toHaveBeenCalledWith('GARAGE_OPEX_PROJECTOR', {
+      strict: false,
+    });
+    expect(projector.projectByVoucher).toHaveBeenCalledWith('v1');
+
+    projector.projectByVoucher.mockClear();
+    await svc.publish({ ...event(), type: 'GARAGE_ALLOCATION_CHANGED' });
+    expect(projector.projectByVoucher).not.toHaveBeenCalled();
+  });
+
+  it('cổng opex lỗi không chặn đặt lại dự thu', async () => {
+    const hub = { handleCaseReceiptChanged: jest.fn().mockResolvedValue({}) };
+    const moduleRef = {
+      get: () => ({
+        projectByVoucher: () => Promise.reject(new Error('down')),
+      }),
+    };
+    await new GarageDebtsFlowEventsService(
+      hub as never,
+      moduleRef as never,
+    ).publish(event({ caseIds: ['a'] }));
+    expect(hub.handleCaseReceiptChanged).toHaveBeenCalledWith('a');
+  });
 });

@@ -7,6 +7,7 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
 import { parseVatRateForDisplay } from '../../helpers/invoice-mapper.helper';
 import {
   _applyItemColumnSearch,
@@ -624,28 +625,23 @@ export class InvoiceItemsQueryService {
             'itemOptPartnerSearch',
           );
         }
+      } else if (
+        [
+          'quantity',
+          'unitPrice',
+          'preVatAmount',
+          'vatRate',
+          'vatAmount',
+          'discountAmount',
+          'totalAmount',
+        ].includes(column)
+      ) {
+        applyNumberSearchFilter(qb, selectField, search, 'itemOptSearch');
       } else {
-        let searchField = `CAST(${selectField} AS TEXT)`;
-        let searchKeyword = search;
-
-        if (
-          [
-            'quantity',
-            'unitPrice',
-            'preVatAmount',
-            'vatAmount',
-            'discountAmount',
-            'totalAmount',
-          ].includes(column)
-        ) {
-          searchField = `REPLACE(REPLACE(CAST(${selectField} AS TEXT), '.', ''), ',', '')`;
-          searchKeyword = search.replace(/[,.]/g, '');
-        }
-
         applyMultiKeywordFilter(
           qb,
-          searchField,
-          searchKeyword,
+          `CAST(${selectField} AS TEXT)`,
+          search,
           'itemOptSearch',
         );
       }

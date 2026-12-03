@@ -1,4 +1,8 @@
 import { SelectQueryBuilder } from 'typeorm';
+import {
+  applyNumberSearchFilter,
+  parseFiniteNumber,
+} from '@/common/utils/table-query';
 import { KgaraOperatingExpense } from '../entities/kgara_operating_expense.entity';
 import { ListGarageOpexQueryDto } from '../dto/garage-opex.dto';
 
@@ -144,6 +148,15 @@ export function applyOpexListFilters(
         if (values[0] === '__ALL_MATCHING__') {
           const searchVal = (values[1] || '').trim();
           if (!searchVal) continue;
+          if (col === 'amount') {
+            applyNumberSearchFilter(
+              qb,
+              'opex.amount',
+              searchVal,
+              'allMatch_amount',
+            );
+            continue;
+          }
           const searchFieldMap: Record<string, string> = {
             categoryKey: 'opex.category_key',
             categoryName: 'opex.category_name',
@@ -177,7 +190,9 @@ export function applyOpexListFilters(
             });
           }
         } else if (col === 'amount') {
-          const numAmounts = values.map(Number).filter((n) => !Number.isNaN(n));
+          const numAmounts = values
+            .map((v) => parseFiniteNumber(v))
+            .filter((n): n is number => n !== null);
           if (numAmounts.length > 0) {
             qb.andWhere('opex.amount IN (:...numAmounts)', { numAmounts });
           }
@@ -246,12 +261,16 @@ export function applyOpexListFilters(
       const colFieldMap: Record<string, string> = {
         categoryKey: 'opex.category_key',
         categoryName: 'opex.category_name',
-        amount: 'CAST(opex.amount AS TEXT)',
         note: 'opex.note',
         recurrenceType: 'opex.recurrence_type',
       };
       for (const [col, val] of Object.entries(searches)) {
-        if (!val || !val.trim() || !colFieldMap[col]) continue;
+        if (!val || !val.trim()) continue;
+        if (col === 'amount') {
+          applyNumberSearchFilter(qb, 'opex.amount', val, 'cSearch_amount');
+          continue;
+        }
+        if (!colFieldMap[col]) continue;
         qb.andWhere(`${colFieldMap[col]} ILIKE :cSearch_${col}`, {
           [`cSearch_${col}`]: `%${val.trim()}%`,
         });
@@ -340,7 +359,7 @@ export function buildOpexColumnOptionsQuery(
     period: `LPAD(opex.period_month::text, 2, '0') || '/' || opex.period_year::text`,
     recurrenceType: 'opex.recurrence_type',
     recurrenceUntil: `LPAD(opex.recurrence_until_month::text, 2, '0') || '/' || opex.recurrence_until_year::text`,
-    amount: 'opex.amount::text',
+    amount: 'opex.amount',
     note: 'opex.note',
   };
   const distinctField = distinctFieldMap[columnKey] || 'opex.category_name';
@@ -349,9 +368,13 @@ export function buildOpexColumnOptionsQuery(
   qb.select(`DISTINCT (${distinctField})`, fieldAlias);
 
   if (search && search.trim()) {
-    qb.andWhere(`${distinctField} ILIKE :search`, {
-      search: `%${search.trim()}%`,
-    });
+    if (columnKey === 'amount') {
+      applyNumberSearchFilter(qb, 'opex.amount', search.trim(), 'search');
+    } else {
+      qb.andWhere(`${distinctField} ILIKE :search`, {
+        search: `%${search.trim()}%`,
+      });
+    }
   }
 
   qb.orderBy(fieldAlias, 'ASC');

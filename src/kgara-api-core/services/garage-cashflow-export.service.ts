@@ -10,6 +10,10 @@ import {
   GARAGE_PARTNER_NAME_SQL,
 } from '../helpers/garage-cashflow-partner';
 import { applyGarageOverdueFilter } from '../helpers/garage-cashflow-overdue.helper';
+import {
+  applyAmountColumnFilter,
+  applyAmountColumnSearch,
+} from './engines/garage-cashflow-query.engine';
 import type { ExportProgressReporter } from '@/v2/core/export-jobs-core';
 
 @Injectable()
@@ -154,6 +158,7 @@ export class GarageCashflowExportService {
         Object.entries(filters).forEach(([col, vals]) => {
           const arr = vals as string[];
           if (!arr || arr.length === 0) return;
+          if (arr[0] === '__ALL_MATCHING__') return;
 
           if (col === 'voucherType') {
             qb.andWhere('voucher.voucher_type IN (:...cfTypes)', {
@@ -178,39 +183,9 @@ export class GarageCashflowExportService {
                 cfcTo: range[1] + ' 23:59:59',
               });
           } else if (col === 'thu') {
-            qb.andWhere("voucher.voucher_type = 'RECEIPT'");
-            if (arr[0]?.includes('..')) {
-              const [f, t] = arr[0].split('..');
-              if (f)
-                qb.andWhere('voucher.amount >= :cfthuFrom', {
-                  cfthuFrom: Number(f),
-                });
-              if (t)
-                qb.andWhere('voucher.amount <= :cfthuTo', {
-                  cfthuTo: Number(t),
-                });
-            } else {
-              qb.andWhere('voucher.amount IN (:...cfthu)', {
-                cfthu: arr.map(Number),
-              });
-            }
+            applyAmountColumnFilter(qb, 'RECEIPT', arr, 'cfthu');
           } else if (col === 'chi') {
-            qb.andWhere("voucher.voucher_type = 'PAYMENT'");
-            if (arr[0]?.includes('..')) {
-              const [f, t] = arr[0].split('..');
-              if (f)
-                qb.andWhere('voucher.amount >= :cfchiFrom', {
-                  cfchiFrom: Number(f),
-                });
-              if (t)
-                qb.andWhere('voucher.amount <= :cfchiTo', {
-                  cfchiTo: Number(t),
-                });
-            } else {
-              qb.andWhere('voucher.amount IN (:...cfchi)', {
-                cfchi: arr.map(Number),
-              });
-            }
+            applyAmountColumnFilter(qb, 'PAYMENT', arr, 'cfchi');
           } else if (col === 'caseCode') {
             const hasBlank = arr.includes('__BLANK__');
             const nonBlank = arr.filter((v) => v !== '__BLANK__');
@@ -292,7 +267,11 @@ export class GarageCashflowExportService {
                 ? String(val)
                 : '';
           if (!str) return;
-          if (col === 'voucherCode') {
+          if (col === 'thu') {
+            applyAmountColumnSearch(qb, 'RECEIPT', str, 'sc_thu');
+          } else if (col === 'chi') {
+            applyAmountColumnSearch(qb, 'PAYMENT', str, 'sc_chi');
+          } else if (col === 'voucherCode') {
             applyMultiKeywordFilter(qb, 'voucher.voucher_code', str, 'sc_vc');
           } else if (col === 'partnerName') {
             applyMultiKeywordFilter(qb, GARAGE_PARTNER_NAME_SQL, str, 'sc_pn');

@@ -4,6 +4,20 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
+
+const INVOICE_NUMERIC_SEARCH_SQL: Record<string, [string, string]> = {
+  preVatAmount: ['inv.pre_vat_amount', 'preVatSearch'],
+  vatRate: ['inv.vat_rate', 'vatRateSearch'],
+  vatAmount: ['inv.vat_amount', 'vatSearch'],
+  discountAmount: ['inv.discount_amount', 'discountSearch'],
+  totalAmount: ['inv.total_amount', 'totalSearch'],
+  netOffAmount: ['COALESCE(netoff_agg.net_off_sum, 0)', 'netOffSearch'],
+  remainingAmount: [
+    '(inv.total_amount - COALESCE(netoff_agg.net_off_sum, 0))',
+    'remainingSearch',
+  ],
+};
 
 export function getExcelColumnLetter(colIndex: number): string {
   let letter = '';
@@ -282,55 +296,9 @@ export function _applyColumnSearch(
       }
     } else if (key === 'description') {
       applyMultiKeywordFilter(qb, 'inv.description', val, 'descSearch');
-    } else if (key === 'preVatAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.pre_vat_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'preVatSearch',
-      );
-    } else if (key === 'vatRate') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.vat_rate AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'vatRateSearch',
-      );
-    } else if (key === 'vatAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.vat_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'vatSearch',
-      );
-    } else if (key === 'discountAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.discount_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'discountSearch',
-      );
-    } else if (key === 'totalAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.total_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'totalSearch',
-      );
-    } else if (key === 'netOffAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(COALESCE(netoff_agg.net_off_sum, 0) AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'netOffSearch',
-      );
-    } else if (key === 'remainingAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST((inv.total_amount - COALESCE(netoff_agg.net_off_sum, 0)) AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'remainingSearch',
-      );
+    } else if (INVOICE_NUMERIC_SEARCH_SQL[key]) {
+      const [sqlExpr, paramPrefix] = INVOICE_NUMERIC_SEARCH_SQL[key];
+      applyNumberSearchFilter(qb, sqlExpr, val, paramPrefix);
     } else if (key === 'settlementOrder') {
       applyMultiKeywordFilter(
         qb,

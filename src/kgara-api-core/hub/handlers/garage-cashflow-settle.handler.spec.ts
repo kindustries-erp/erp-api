@@ -88,4 +88,35 @@ describe('GarageCashflowSettleHandler', () => {
     expect(result.isCommissionProtected).toBe(true);
     expect(result.syncedToOpex).toBe(false);
   });
+  it('tự mở transaction thì chiếu opex V2 theo phiếu sau commit; có customManager thì để bên gọi chiếu', async () => {
+    jest
+      .spyOn(opexSyncHelper, 'syncOpexFromVoucher')
+      .mockResolvedValue(undefined);
+    const projector = {
+      projectByVoucher: jest.fn().mockResolvedValue(undefined),
+    };
+    const hooked = new GarageCashflowSettleHandler(
+      mockDataSource as DataSource,
+      { get: jest.fn(() => projector) } as never,
+    );
+    const voucher = {
+      id: 'v-9',
+      voucherCode: 'PC-GARA-009',
+      voucherType: 'PAYMENT',
+      paymentStatus: 'PAID',
+      paymentContent: '10. Vật tư tiêu hao',
+      amount: 1,
+      transDate: '2026-10-18',
+    } as KgaraCashflowVoucher;
+
+    await hooked.handleCashflowSettled({ voucher });
+    expect(projector.projectByVoucher).toHaveBeenCalledWith('v-9');
+
+    projector.projectByVoucher.mockClear();
+    await hooked.handleCashflowSettled(
+      { voucher },
+      mockManager as EntityManager,
+    );
+    expect(projector.projectByVoucher).not.toHaveBeenCalled();
+  });
 });

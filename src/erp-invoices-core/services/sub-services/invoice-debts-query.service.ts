@@ -20,6 +20,8 @@ import {
 } from '../../helpers/invoice-branch-filter.helper';
 import { buildInvoicePartnerSqlParts } from '../../../common/utils/invoice-partner-key.util';
 import { buildUnallocatedByTaxSql } from './invoice-debts-unallocated.helper';
+import { escapeSqlLike } from '../../../common/utils/query-builder.util';
+import { parseNumberSearchKeywords } from '../../../common/utils/table-query';
 
 @Injectable()
 export class InvoiceDebtsQueryService {
@@ -651,35 +653,60 @@ export class InvoiceDebtsQueryService {
 
     baseQuery += ` GROUP BY ${rawPartnerNameExpr}, ${partnerTaxExpr}`;
 
-    let colExpr = `p."${column_key}"`;
-    if (
+    const isNumericColumn =
       column_key === 'invoiceCount' ||
       column_key === 'totalAmount' ||
       column_key === 'paidAmount' ||
-      column_key === 'balanceAmount'
-    ) {
-      colExpr = `CAST(p."${column_key}" AS TEXT)`;
-    }
+      column_key === 'balanceAmount';
+    const rawColExpr = `p."${column_key}"`;
+    const colExpr = isNumericColumn
+      ? `CAST(${rawColExpr} AS TEXT)`
+      : rawColExpr;
 
     let query = `
       SELECT DISTINCT ${colExpr} as val
       FROM (${baseQuery}) p
       WHERE ${colExpr} IS NOT NULL AND ${colExpr} != ''
     `;
+    const queryParams: unknown[] = [];
 
     if (search && search.trim()) {
-      const s = search.trim().replace(/'/g, "''");
-      query += ` AND ${colExpr} ILIKE '%${s}%'`;
+      if (isNumericColumn) {
+        const keywords = parseNumberSearchKeywords(search);
+        if (keywords.length > 0) {
+          const orClauses = keywords.map((kw) => {
+            if (kw.parsed !== null) {
+              queryParams.push(kw.parsed);
+              const numIdx = queryParams.length;
+              if (kw.isExact) return `${rawColExpr} = $${numIdx}`;
+              queryParams.push(`%${escapeSqlLike(String(kw.parsed))}%`);
+              const likeIdx = queryParams.length;
+              return `(${rawColExpr} = $${numIdx} OR ${colExpr} LIKE $${likeIdx} ESCAPE '\\')`;
+            }
+            const patternSource = kw.partialDigits ?? kw.cleaned;
+            queryParams.push(
+              kw.isExact
+                ? escapeSqlLike(patternSource)
+                : `%${escapeSqlLike(patternSource)}%`,
+            );
+            return `${colExpr} LIKE $${queryParams.length} ESCAPE '\\'`;
+          });
+          query += ` AND (${orClauses.join(' OR ')})`;
+        }
+      } else {
+        queryParams.push(`%${escapeSqlLike(search.trim())}%`);
+        query += ` AND ${colExpr} ILIKE $${queryParams.length} ESCAPE '\\'`;
+      }
     }
 
     const countSql = `SELECT COUNT(*) as count FROM (${query}) as t`;
-    const countRes = await this.invoiceRepo.query(countSql);
+    const countRes = await this.invoiceRepo.query(countSql, queryParams);
     const total = parseInt(countRes[0]?.count || '0', 10);
 
     const safePageSize = Math.max(1, Math.min(100, pageSize));
     const offset = (Math.max(1, page) - 1) * safePageSize;
     const dataSql = `${query} ORDER BY val ASC LIMIT ${safePageSize} OFFSET ${offset}`;
-    const rawData = await this.invoiceRepo.query(dataSql);
+    const rawData = await this.invoiceRepo.query(dataSql, queryParams);
 
     const items: ColumnOptionItem[] = rawData.map((r: any) => ({
       label: String(r.val),

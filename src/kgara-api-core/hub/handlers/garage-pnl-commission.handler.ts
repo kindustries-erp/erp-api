@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { KgaraOperatingExpense } from '../../entities/kgara_operating_expense.entity';
@@ -11,6 +12,7 @@ import {
   PAYMENT_CONTENT_SALE_COMMISSION,
   PAYMENT_CONTENT_DV_COMMISSION,
 } from '../../helpers/garage-cashflow-payment-rules';
+import { notifyOpexProjector } from '../opex-projector.port';
 
 @Injectable()
 export class GaragePnlCommissionHandler {
@@ -21,6 +23,8 @@ export class GaragePnlCommissionHandler {
     private readonly opexRepo: Repository<KgaraOperatingExpense>,
     @InjectRepository(KgaraCashflowVoucher)
     private readonly voucherRepo: Repository<KgaraCashflowVoucher>,
+    @Optional()
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
   /**
@@ -84,8 +88,11 @@ export class GaragePnlCommissionHandler {
         opex.amount = item.amount;
         opex.note = opexNote;
       }
-      await this.opexRepo.save(opex);
+      const savedOpex = await this.opexRepo.save(opex);
       syncedOpex++;
+      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
+        p.projectIds([savedOpex.id]),
+      );
 
       // 2. Đồng bộ vào bảng kgara_cashflow_vouchers
       const existingVouchers = await this.voucherRepo.find({
