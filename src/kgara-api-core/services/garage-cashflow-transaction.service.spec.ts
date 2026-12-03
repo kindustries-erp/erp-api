@@ -121,10 +121,38 @@ describe('GarageCashflowTransactionService - chiếu sang sổ nợ v2 sau commi
       projectVoucher: jest.fn().mockResolvedValue(undefined),
       removeVoucher: jest.fn().mockResolvedValue(undefined),
       projectCase: jest.fn().mockResolvedValue(undefined),
+      projectByVoucher: jest.fn().mockResolvedValue(undefined),
       ...over,
     };
     return { projector, moduleRef: { get: jest.fn(() => projector) } };
   };
+
+  it('tạo và xóa phiếu: chiếu opex V2 theo phiếu qua GARAGE_OPEX_PROJECTOR', async () => {
+    const { projector, moduleRef } = projectorOf();
+    const h = buildHarness({}, undefined, moduleRef);
+    await h.service.createVoucher({ ...receiptDto });
+    expect(moduleRef.get).toHaveBeenCalledWith('GARAGE_OPEX_PROJECTOR', {
+      strict: false,
+    });
+    expect(projector.projectByVoucher).toHaveBeenCalledWith('generated-id');
+
+    const del = projectorOf();
+    const h2 = buildHarness(
+      {
+        voucher: {
+          id: 'v1',
+          voucherType: 'PAYMENT',
+          voucherCode: 'PC-1',
+          amount: 1,
+          caseId: 'case-9',
+        },
+      },
+      undefined,
+      del.moduleRef,
+    );
+    await h2.service.deleteVoucher('v1');
+    expect(del.projector.projectByVoucher).toHaveBeenCalledWith('v1');
+  });
 
   it('tạo phiếu: chiếu phiếu vừa lưu, sau commit', async () => {
     const { projector, moduleRef } = projectorOf();

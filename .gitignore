@@ -39,5 +39,6 @@ yarn-error.log*
 !/scripts/check-cases-garage-source.ts
 !/scripts/create-legacy-kgara-opening-receipts.ts
 !/scripts/restore-cases-garage-backfill.ts
+!/scripts/backfill-operating-expenses-garage.ts
 backups/
 scratch/

@@ -32,6 +32,7 @@ import {
 } from '../helpers/garage-cashflow-opex-sync.helper';
 import { GarageHubService } from '../hub/garage-hub.service';
 import { notifyLedgerProjector } from '../hub/ledger-projector.port';
+import { notifyOpexProjector } from '../hub/opex-projector.port';
 import { resolveCaseReceiptPayer } from '../helpers/kgara-case-receipt-payer.helper';
 import { resolveVoucherQrFields } from '../helpers/garage-cashflow-qr-account.helper';
 import { toLegacyPaymentMethod } from '../helpers/garage-cashflow-catalog';
@@ -172,6 +173,9 @@ export class GarageCashflowTransactionService {
       await this.syncReceiptForecast([dto.caseId]);
       await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
         p.projectVoucher(savedVoucher.id),
+      );
+      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
+        p.projectByVoucher(savedVoucher.id),
       );
 
       if (this.auditCoreService) {
@@ -401,6 +405,9 @@ export class GarageCashflowTransactionService {
         if (oldCaseId && oldCaseId !== newCaseId)
           await p.projectCase(oldCaseId);
       });
+      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
+        p.projectByVoucher(updatedVoucher.id),
+      );
 
       if (this.auditCoreService) {
         this.auditCoreService.recordAction({
@@ -478,6 +485,9 @@ export class GarageCashflowTransactionService {
       await this.syncReceiptForecast([relatedCaseId]);
       await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
         p.removeVoucher(id, existingVoucher.caseId ?? relatedCaseId),
+      );
+      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
+        p.projectByVoucher(id),
       );
 
       if (this.auditCoreService) {
