@@ -36,6 +36,7 @@ export class R2Service {
   constructor(private readonly config: ConfigService) {
     const bucket = this.config.get<string>('R2_BUCKET_NAME');
     const endpoint = resolveS3Endpoint(this.config);
+    const region = this.config.get<string>('R2_REGION') || 'auto';
     const accessKeyId = this.config.get<string>('R2_ACCESS_KEY_ID');
     const secretAccessKey = this.config.get<string>('R2_SECRET_ACCESS_KEY');
 
@@ -48,7 +49,7 @@ export class R2Service {
 
     this.bucket = bucket;
     this.client = new S3Client({
-      region: 'auto',
+      region,
       endpoint,
       forcePathStyle: Boolean(this.config.get('R2_ENDPOINT')),
       credentials: {
