@@ -1,9 +1,24 @@
-import { Entity, Index } from 'typeorm';
+import { Column, Entity, Index } from 'typeorm';
 import { BaseItemEntity } from '@/v2/core/items-core';
+
+/** Dữ liệu gốc lưu kèm khi nạp danh mục từ file (chỉ chứa trường có giá trị). */
+export interface GarageItemRawData {
+  /** Mã của các dòng trùng hoàn toàn đã gộp vào mã này (nguồn: ExtendData.mergedMaSo). */
+  mergedCodes?: string[];
+  /** Giá nhập (nguồn: GiaNhap). */
+  purchasePrice?: number;
+  /** Giá bán 1 (nguồn: GiaBan1). */
+  salePrice?: number;
+  /** Hãng xe (nguồn: TenHangXe). */
+  vehicleBrand?: string;
+  /** Ghi chú (nguồn: GhiChu). */
+  note?: string;
+}
 
 /**
  * Danh mục mã hàng của garage. Mã duy nhất trong các dòng chưa xóa mềm.
- * Nhóm hàng (`itemType`) theo tiền tố mã: VF, PT, VT, DV, CK, CCDC, HC.
+ * Loại hàng (`itemType`) theo tiền tố mã: VF, PT, VT, DV, CK, CCDC, HC.
+ * Nhóm sản phẩm (`itemGroup`) là mã nhóm nghiệp vụ, vd DV-SCC, DV-S, GCN-TN, VT-PT, VTTH-SCC.
  */
 @Entity('items_garage')
 @Index('UQ_items_garage_item_code', ['itemCode'], {
@@ -11,4 +26,16 @@ import { BaseItemEntity } from '@/v2/core/items-core';
   where: '"is_deleted" = false',
 })
 @Index('IDX_items_garage_name_normalized', ['nameNormalized'])
-export class GarageItem extends BaseItemEntity {}
+@Index('IDX_items_garage_item_group', ['itemGroup'])
+export class GarageItem extends BaseItemEntity {
+  @Column({
+    type: 'varchar',
+    length: 32,
+    name: 'item_group',
+    nullable: true,
+  })
+  itemGroup?: string | null;
+
+  @Column({ type: 'jsonb', name: 'raw_data', nullable: true })
+  rawData?: GarageItemRawData | null;
+}
