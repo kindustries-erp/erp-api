@@ -137,16 +137,16 @@ describe('CashflowVoucherGarageQueryService', () => {
     });
   });
 
-  it('summary Thu / Chi tách riêng theo loại phiếu', async () => {
+  it('summary Thu / Chi tách riêng theo loại phiếu, bỏ phiếu đã hủy', async () => {
     await service.findPage({
       summary_keys: 'receiptAmount,paymentAmount',
     });
     const sql = cap.calls.map((c) => c.sql).join('\n');
     expect(sql).toMatch(
-      /SUM\(CASE WHEN "v"\."voucher_type" = 'RECEIPT' THEN "v"\."amount" ELSE 0 END\), 0\) AS "receiptAmount"/,
+      /SUM\(CASE WHEN "v"\."voucher_type" = 'RECEIPT' AND "v"\."status" <> 'CANCELLED' THEN "v"\."amount" ELSE 0 END\), 0\) AS "receiptAmount"/,
     );
     expect(sql).toMatch(
-      /SUM\(CASE WHEN "v"\."voucher_type" = 'PAYMENT' THEN "v"\."amount" ELSE 0 END\), 0\) AS "paymentAmount"/,
+      /SUM\(CASE WHEN "v"\."voucher_type" = 'PAYMENT' AND "v"\."status" <> 'CANCELLED' THEN "v"\."amount" ELSE 0 END\), 0\) AS "paymentAmount"/,
     );
   });
 });

@@ -21,7 +21,7 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 - Hủy = `CANCELLED`, không xóa cứng. Không ghi trực tiếp từ module này khi phiếu ảnh hưởng công nợ: dùng `debts-flow-garage`.
 - Test: jest `src/v2/modules/cashflow-vouchers-garage`.
 - Smoke (CÓ GHI DB, chỉ DB test): `test/smoke/garage-cashflow-v2.smoke.mjs` - đọc, tạo phiếu thu gắn phiếu DV → phân bổ → sửa số tiền → V1 mirror → hủy (công nợ trở lại), luồng trạng thái phiếu chi, xuất Excel. Phiếu thử được hủy (soft).
-- `summary_keys`: `amount`, `receiptAmount`, `paymentAmount` (Thu/Chi tách theo `voucher_type`); tính trên mọi dòng khớp bộ lọc, gồm cả phiếu đã hủy nếu bộ lọc không loại.
+- `summary_keys`: `amount`, `receiptAmount`, `paymentAmount` (Thu/Chi tách theo `voucher_type`, bỏ phiếu `CANCELLED` để khớp dashboard; anh chốt 2026-12-04); `amount` vẫn cộng mọi dòng khớp bộ lọc.
 
 - List nhận `overdueBucket` (`NOT_DUE`, `D1_30`, `D31_90`, `D90_PLUS`), dùng chung `applyGarageOverdueFilter` với v1 (cột trạng thái `status`). Phân trang bằng `pageSize`.
 - Mỗi dòng (list, `GET :id`) có `warnings: string[]`: mã `SUSPECT_VOUCHER_*` tính lúc đọc theo mọi phiếu của cùng phiếu DV, dùng chung hàm thuần `cases-garage/rules/case-voucher-warning.rules.ts` (`helpers/cashflow-voucher-garage.warnings.ts`; thêm 2 truy vấn gộp khi trang có phiếu gắn phiếu DV). Không sửa dữ liệu.
