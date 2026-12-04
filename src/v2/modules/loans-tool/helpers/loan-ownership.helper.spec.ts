@@ -1,51 +1,52 @@
 import { ForbiddenException } from '@nestjs/common';
-import { assertLoanOwnership, isLoanSuperAdmin } from './loan-ownership.helper';
+import {
+  assertLoanOwnership,
+  requireAuthenticatedUserId,
+} from './loan-ownership.helper';
 import { LoanEntity } from '../entities';
 
 describe('loan-ownership.helper', () => {
-  describe('isLoanSuperAdmin', () => {
-    it('trả về false nếu không có userId', async () => {
-      const mockRbac: any = { hasAnyPermission: jest.fn() };
-      const res = await isLoanSuperAdmin(mockRbac, undefined);
-      expect(res).toBe(false);
-      expect(mockRbac.hasAnyPermission).not.toHaveBeenCalled();
+  describe('requireAuthenticatedUserId', () => {
+    it('trả về userId hợp lệ sau khi trim', () => {
+      expect(requireAuthenticatedUserId(' user-1 ')).toBe('user-1');
     });
 
-    it('gọi rbacCoreService.hasAnyPermission với các quyền quản trị tối cao', async () => {
-      const mockRbac: any = {
-        hasAnyPermission: jest.fn().mockResolvedValue(true),
-      };
-      const res = await isLoanSuperAdmin(mockRbac, 'user-admin-1');
-      expect(res).toBe(true);
-      expect(mockRbac.hasAnyPermission).toHaveBeenCalledWith(
-        'user-admin-1',
-        expect.arrayContaining([
-          expect.objectContaining({ resource: '*' }),
-          expect.objectContaining({ resource: 'admin_users' }),
-          expect.objectContaining({ resource: 'loans' }),
-        ]),
+    it('ném ForbiddenException nếu thiếu userId hoặc rỗng', () => {
+      expect(() => requireAuthenticatedUserId(undefined)).toThrow(
+        ForbiddenException,
+      );
+      expect(() => requireAuthenticatedUserId('')).toThrow(ForbiddenException);
+      expect(() => requireAuthenticatedUserId('   ')).toThrow(
+        ForbiddenException,
       );
     });
   });
 
   describe('assertLoanOwnership', () => {
-    const loan = {
+    const ownedLoan = {
       id: 'loan-1',
       createdBy: 'user-owner',
     } as LoanEntity;
 
-    it('không ném lỗi nếu là super admin', () => {
-      expect(() => assertLoanOwnership(loan, 'user-other', true)).not.toThrow();
-    });
-
     it('không ném lỗi nếu đúng chủ sở hữu', () => {
-      expect(() =>
-        assertLoanOwnership(loan, 'user-owner', false),
-      ).not.toThrow();
+      expect(() => assertLoanOwnership(ownedLoan, 'user-owner')).not.toThrow();
     });
 
-    it('ném ForbiddenException nếu không phải chủ sở hữu và không phải admin', () => {
-      expect(() => assertLoanOwnership(loan, 'user-other', false)).toThrow(
+    it('ném ForbiddenException nếu khác chủ sở hữu (kể cả admin)', () => {
+      expect(() => assertLoanOwnership(ownedLoan, 'user-admin')).toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('ném ForbiddenException nếu thiếu userId', () => {
+      expect(() => assertLoanOwnership(ownedLoan, undefined)).toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('ném ForbiddenException nếu bản ghi không có createdBy (null/empty)', () => {
+      const orphanLoan = { id: 'loan-2', createdBy: null } as LoanEntity;
+      expect(() => assertLoanOwnership(orphanLoan, 'user-owner')).toThrow(
         ForbiddenException,
       );
     });

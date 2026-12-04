@@ -44,6 +44,7 @@ export enum ErpResource {
   GARAGE_STOCK_ADJUSTMENTS = 'garage_stock_adjustments', // api-v2-module:inventory-movements-garage-adjustments:rbac-resource
   GARAGE_STOCK_VOUCHERS = 'garage_stock_vouchers', // api-v2-module:inventory-movements-garage-vouchers:rbac-resource
   GARAGE_STOCK_LEDGER = 'garage_stock_ledger', // api-v2-module:inventory-movements-garage-ledger:rbac-resource
+  /** @deprecated Chuyển sang nhóm CÁ NHÂN (mặc định mở cho mọi user, không qua RBAC). */
   LOANS = 'loans', // api-v2-module:loans:rbac-resource
   GARAGE_ITEMS = 'garage_items', // api-v2-module:items-garage:rbac-resource
   AI_HUB_GATEWAY = 'ai_hub_gateway', // api-v2-module:ai-hub-gateway:rbac-resource

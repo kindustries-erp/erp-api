@@ -1,33 +1,25 @@
 import { ForbiddenException } from '@nestjs/common';
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
 import { LoanEntity } from '../entities';
 
 /**
- * Kiểm tra xem người dùng có quyền quản trị cấp cao trên module khoản vay hoặc hệ thống không.
+ * Bắt buộc xác định danh tính người dùng sở hữu dữ liệu cá nhân.
+ * Không cho phép bỏ trống userId để tránh truy vấn/thao tác vượt phạm vi.
  */
-export async function isLoanSuperAdmin(
-  rbacAccessService: RbacAccessService,
-  userId?: string,
-): Promise<boolean> {
-  if (!userId) return false;
-  return rbacAccessService.hasAnyPermission(userId, [
-    { resource: ErpResource.SUPER_ADMIN, action: ErpAction.ALL },
-    { resource: ErpResource.ADMIN_USERS, action: ErpAction.MANAGE },
-    { resource: ErpResource.LOANS, action: ErpAction.MANAGE },
-  ]);
+export function requireAuthenticatedUserId(userId?: string): string {
+  const normalized = userId?.trim();
+  if (!normalized) {
+    throw new ForbiddenException('Không xác định được danh tính người dùng');
+  }
+  return normalized;
 }
 
 /**
- * Kiểm tra quyền sở hữu đối với khoản vay cụ thể (Row-level ownership).
- * Ném ForbiddenException nếu khoản vay thuộc về người khác và không có quyền Super Admin.
+ * Kiểm tra quyền sở hữu tuyệt đối đối với khoản vay cá nhân (Row-level ownership).
+ * Kể cả Admin cũng không được xem/thao tác khoản vay của người khác hoặc bản ghi không có chủ sở hữu.
  */
-export function assertLoanOwnership(
-  loan: LoanEntity,
-  userId?: string,
-  isSuperAdmin = false,
-): void {
-  if (isSuperAdmin) return;
-  if (userId && loan.createdBy && loan.createdBy !== userId) {
+export function assertLoanOwnership(loan: LoanEntity, userId?: string): void {
+  const ownerId = requireAuthenticatedUserId(userId);
+  if (!loan.createdBy || loan.createdBy !== ownerId) {
     throw new ForbiddenException(
       'Bạn không có quyền thao tác trên khoản vay của người khác',
     );

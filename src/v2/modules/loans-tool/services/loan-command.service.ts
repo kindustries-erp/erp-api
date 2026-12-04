@@ -15,20 +15,16 @@ import {
 import { LoanResponseDto } from '../dto/loan-response.dto';
 import { LoanMapper } from '../helpers/loan.mapper';
 import { LoanStatus } from '@/v2/core/loans-core';
-import { RbacAccessService } from '@/v2/core/rbac-core';
 import {
   assertLoanOwnership,
   generateLoanCode,
-  isLoanSuperAdmin,
+  requireAuthenticatedUserId,
   resolveFirstPaymentDate,
 } from '../helpers/loan-ownership.helper';
 
 @Injectable()
 export class LoanCommandService {
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly rbac: RbacAccessService,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   /** Mỗi kỳ của một khoản vay chỉ được có một thanh toán (gọi sau khi đã khóa khoản vay). */
   private async assertPeriodAvailable(
@@ -47,6 +43,7 @@ export class LoanCommandService {
   }
 
   async create(dto: CreateLoanDto, userId?: string): Promise<LoanResponseDto> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const repo = this.dataSource.getRepository(LoanEntity);
 
     const loan = repo.create({
@@ -68,7 +65,7 @@ export class LoanCommandService {
       remainingPrincipal: String(dto.principalAmount),
       status: dto.status || LoanStatus.ACTIVE,
       notes: dto.notes || null,
-      createdBy: userId || null,
+      createdBy: ownerId,
     });
 
     const saved = await repo.save(loan);
@@ -79,6 +76,7 @@ export class LoanCommandService {
     dtos: CreateLoanDto[],
     userId?: string,
   ): Promise<LoanResponseDto[]> {
+    const ownerId = requireAuthenticatedUserId(userId);
     return this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(LoanEntity);
       const results: LoanResponseDto[] = [];
@@ -104,7 +102,7 @@ export class LoanCommandService {
           remainingPrincipal: String(dto.principalAmount),
           status: dto.status || LoanStatus.ACTIVE,
           notes: dto.notes || null,
-          createdBy: userId || null,
+          createdBy: ownerId,
         });
 
         const saved = await repo.save(loan);
@@ -120,6 +118,7 @@ export class LoanCommandService {
     dto: UpdateLoanDto,
     userId?: string,
   ): Promise<LoanResponseDto> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const repo = this.dataSource.getRepository(LoanEntity);
     const loan = await repo.findOne({ where: { id, isDeleted: false } });
 
@@ -127,8 +126,7 @@ export class LoanCommandService {
       throw new NotFoundException(`Loan with ID "${id}" not found`);
     }
 
-    const isSuperAdmin = await isLoanSuperAdmin(this.rbac, userId);
-    assertLoanOwnership(loan, userId, isSuperAdmin);
+    assertLoanOwnership(loan, ownerId);
 
     if (dto.loanCode !== undefined && dto.loanCode.trim()) {
       loan.loanCode = dto.loanCode.trim();
@@ -176,6 +174,7 @@ export class LoanCommandService {
   }
 
   async remove(id: string, userId?: string): Promise<void> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const repo = this.dataSource.getRepository(LoanEntity);
     const loan = await repo.findOne({ where: { id, isDeleted: false } });
 
@@ -183,8 +182,7 @@ export class LoanCommandService {
       throw new NotFoundException(`Loan with ID "${id}" not found`);
     }
 
-    const isSuperAdmin = await isLoanSuperAdmin(this.rbac, userId);
-    assertLoanOwnership(loan, userId, isSuperAdmin);
+    assertLoanOwnership(loan, ownerId);
 
     loan.isDeleted = true;
     await repo.save(loan);
@@ -192,6 +190,7 @@ export class LoanCommandService {
 
   /** Xóa cứng khoản vay đã xóa mềm. Chặn 409 nếu chưa xóa mềm hoặc còn lịch sử thanh toán. */
   async hardDelete(id: string, userId?: string): Promise<void> {
+    const ownerId = requireAuthenticatedUserId(userId);
     await this.dataSource.transaction(async (manager) => {
       const loan = await manager.findOne(LoanEntity, {
         where: { id },
@@ -202,8 +201,7 @@ export class LoanCommandService {
         throw new NotFoundException(`Loan with ID "${id}" not found`);
       }
 
-      const isSuperAdmin = await isLoanSuperAdmin(this.rbac, userId);
-      assertLoanOwnership(loan, userId, isSuperAdmin);
+      assertLoanOwnership(loan, ownerId);
 
       if (!loan.isDeleted) {
         throw new ConflictException(
@@ -229,6 +227,7 @@ export class LoanCommandService {
     dto: RecordPaymentDto,
     userId?: string,
   ): Promise<LoanResponseDto> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const qr = this.dataSource.createQueryRunner();
     await qr.connect();
     await qr.startTransaction();
@@ -243,8 +242,7 @@ export class LoanCommandService {
         throw new NotFoundException(`Loan with ID "${loanId}" not found`);
       }
 
-      const isSuperAdmin = await isLoanSuperAdmin(this.rbac, userId);
-      assertLoanOwnership(loan, userId, isSuperAdmin);
+      assertLoanOwnership(loan, ownerId);
 
       const totalPaid = dto.principalPaid + dto.interestPaid;
       if (totalPaid <= 0) {
@@ -264,7 +262,7 @@ export class LoanCommandService {
         totalPaid: String(totalPaid),
         paymentRef: dto.paymentRef || null,
         notes: dto.notes || null,
-        createdBy: userId || null,
+        createdBy: ownerId,
       });
 
       await qr.manager.save(payment);
@@ -303,6 +301,7 @@ export class LoanCommandService {
     dto: UpdatePaymentDto,
     userId?: string,
   ): Promise<LoanResponseDto> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const qr = this.dataSource.createQueryRunner();
     await qr.connect();
     await qr.startTransaction();
@@ -317,8 +316,7 @@ export class LoanCommandService {
         throw new NotFoundException(`Loan with ID "${loanId}" not found`);
       }
 
-      const isSuperAdmin = await isLoanSuperAdmin(this.rbac, userId);
-      assertLoanOwnership(loan, userId, isSuperAdmin);
+      assertLoanOwnership(loan, ownerId);
 
       const payment = await qr.manager.findOne(LoanPaymentEntity, {
         where: { id: paymentId, loanId },
@@ -415,6 +413,7 @@ export class LoanCommandService {
     paymentId: string,
     userId?: string,
   ): Promise<LoanResponseDto> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const qr = this.dataSource.createQueryRunner();
     await qr.connect();
     await qr.startTransaction();
@@ -429,8 +428,7 @@ export class LoanCommandService {
         throw new NotFoundException(`Loan with ID "${loanId}" not found`);
       }
 
-      const isSuperAdmin = await isLoanSuperAdmin(this.rbac, userId);
-      assertLoanOwnership(loan, userId, isSuperAdmin);
+      assertLoanOwnership(loan, ownerId);
 
       const payment = await qr.manager.findOne(LoanPaymentEntity, {
         where: { id: paymentId, loanId },
