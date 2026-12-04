@@ -35,6 +35,12 @@ const row = (
   createdBy: null,
   isAutoExpected: false,
   createdAt: '2026-11-20T03:00:00.000Z',
+  qrCompanyAccountId: null,
+  qrBankBin: null,
+  qrBankCode: null,
+  qrAccountNumber: null,
+  qrAccountName: null,
+  qrTransferContent: null,
   warnings: [],
   ...over,
 });

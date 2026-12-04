@@ -18,6 +18,13 @@ export interface CashflowVoucherGarageRow {
   createdBy: string | null;
   isAutoExpected: boolean;
   createdAt: string;
+  /** Thông tin chuyển khoản dựng VietQR (null khi chưa nhập). */
+  qrCompanyAccountId: string | null;
+  qrBankBin: string | null;
+  qrBankCode: string | null;
+  qrAccountNumber: string | null;
+  qrAccountName: string | null;
+  qrTransferContent: string | null;
   /** Mã cảnh báo nghi nhập sai (`SUSPECT_VOUCHER_*`), tính lúc đọc theo mọi phiếu của cùng phiếu DV. */
   warnings: string[];
 }

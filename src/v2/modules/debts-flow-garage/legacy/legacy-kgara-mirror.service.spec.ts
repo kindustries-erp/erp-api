@@ -22,6 +22,9 @@ function setup() {
     settlement,
     projector as never,
   );
+  const partners = {
+    upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
+  };
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
@@ -29,6 +32,8 @@ function setup() {
     alloc,
     mirror,
     new LegacyAllocationSyncService(projector as never, settlement),
+
+    partners as never,
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,

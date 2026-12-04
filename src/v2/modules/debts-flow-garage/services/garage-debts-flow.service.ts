@@ -9,6 +9,7 @@ import {
 } from '@/kgara-api-core/helpers/garage-cashflow-voucher-rules';
 import { assertGarageCommissionCase } from '@/kgara-api-core/helpers/garage-commission-voucher.guard';
 import { defaultGaragePartnerName } from '@/kgara-api-core/helpers/garage-cashflow-partner';
+import { resolveVoucherQrFields } from '@/kgara-api-core/helpers/garage-cashflow-qr-account.helper';
 import { CaseGarage } from '../../cases-garage/entities/case-garage.entity';
 import type { CashflowVoucherGarageRow } from '../../cashflow-vouchers-garage/dto/cashflow-voucher-garage.types';
 import type {
@@ -17,6 +18,7 @@ import type {
 } from '../../cashflow-vouchers-garage/dto/create-cashflow-voucher-garage.dto';
 import type { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../../cashflow-vouchers-garage/helpers/cashflow-voucher-garage.mapper';
+import { CashflowPartnerGarageService } from '../../cashflow-vouchers-garage/services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
 import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
 import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
@@ -45,6 +47,10 @@ const toRuleState = (v: {
   note: v.note,
 });
 
+/** Đối tượng + tài khoản nhận của phiếu, để biết lần sửa có đổi đối tượng không. */
+const partnerSignature = (v: CashflowVoucherGarage): string =>
+  `${v.partnerName ?? ''}|${v.qrAccountNumber ?? ''}|${v.qrBankBin ?? ''}`;
+
 /**
  * Orchestrator thu chi garage: mỗi lệnh là MỘT transaction gồm ghi phiếu + áp/đảo phân bổ công nợ.
  * Lỗi ở bước nào thì rollback cả hai. Thứ tự khóa cố định: phiếu rồi tới các khoản nợ (theo id).
@@ -58,6 +64,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     private readonly allocations: GarageVoucherAllocationService,
     private readonly mirror: LegacyKgaraMirrorService,
     private readonly sync: LegacyAllocationSyncService,
+    private readonly partners: CashflowPartnerGarageService,
   ) {
     super();
   }
@@ -78,8 +85,11 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       );
       const kase = await this.findCase(manager, branchId, dto.caseId);
       if (!kase) await assertErpBranchExists(manager, branchId);
+      // Tài khoản công ty (nếu chọn) ghi đè ngân hàng/số TK/tên TK bằng dữ liệu server.
+      const qr = await resolveVoucherQrFields(manager, dto);
       const voucher = (await this.vouchers.create(manager, {
         ...dto,
+        ...qr,
         // Chi nhánh ERP theo vụ việc (nếu có), không thì chi nhánh đang chọn; UUID KGara chỉ theo vụ việc.
         branchId: kase?.branchId ?? branchId ?? null,
         branchExternalId: kase?.branchExternalId ?? null,
@@ -100,6 +110,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       await this.allocations.applyForVoucher(manager, voucher, actorId);
       await this.mirror.mirrorVoucher(manager, voucher, { actorId });
       await this.resyncPayable(manager, voucher, [voucher.caseId]);
+      await this.partners.upsertFromVoucher(manager, voucher);
       this.notify(emit, voucher.id, [voucher.caseId]);
       return toCashflowVoucherRow(voucher);
     });
@@ -118,8 +129,12 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         branchId,
       )) as CashflowVoucherGarage;
       const oldCaseId = before.caseId;
+      const partnerBefore = partnerSignature(before);
       const patch = Object.fromEntries(
-        Object.entries(dto).filter(([, v]) => v !== undefined),
+        Object.entries({
+          ...dto,
+          ...(await resolveVoucherQrFields(manager, dto)),
+        }).filter(([, v]) => v !== undefined),
       );
       assertGarageVoucherRules(
         toRuleState({ ...before, ...patch }),
@@ -144,6 +159,9 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         actorId,
       });
       await this.resyncPayable(manager, updated, [oldCaseId, updated.caseId]);
+      // Danh bạ chỉ ghi khi đổi đối tượng hoặc tài khoản nhận (sửa số tiền không tính là một lần dùng).
+      if (partnerSignature(updated) !== partnerBefore)
+        await this.partners.upsertFromVoucher(manager, updated);
       this.notify(emit, id, [oldCaseId, updated.caseId]);
       return toCashflowVoucherRow(updated);
     });

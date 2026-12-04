@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CashflowVouchersGarageExportController } from './controllers/cashflow-vouchers-garage-export.controller';
 import { CashflowVouchersGarageController } from './controllers/cashflow-vouchers-garage.controller';
+import { CashflowPartnerGarage } from './entities/cashflow-partner-garage.entity';
 import { CashflowVoucherGarage } from './entities/cashflow-voucher-garage.entity';
+import { CashflowPartnerGarageService } from './services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageAllocationService } from './services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageCommandService } from './services/cashflow-voucher-garage-command.service';
 import { CashflowVoucherGarageExportService } from './services/cashflow-voucher-garage-export.service';
@@ -11,12 +13,14 @@ import { CashflowVoucherGarageQueryService } from './services/cashflow-voucher-g
 import { GarageVoucherCodeService } from './services/garage-voucher-code.service';
 
 /**
- * Phiếu thu chi garage v2: đọc (list, column-options, dashboard, duplicate-check, chi tiết, phân bổ của phiếu, xuất Excel nền) và
+ * Phiếu thu chi garage v2: đọc (list, gợi ý đối tượng `partners`, column-options, dashboard, duplicate-check, chi tiết, phân bổ của phiếu, xuất Excel nền) và
  * lệnh ghi dòng phiếu cho orchestrator `debts-flow-garage`. Route `api/v2/cashflow-vouchers-garage`,
  * quyền `GARAGE_CASHFLOW`. Đăng ký vào `app.module.ts` ở task 2.6.1.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([CashflowVoucherGarage])],
+  imports: [
+    TypeOrmModule.forFeature([CashflowVoucherGarage, CashflowPartnerGarage]),
+  ],
   controllers: [
     CashflowVouchersGarageExportController,
     CashflowVouchersGarageController,
@@ -28,10 +32,12 @@ import { GarageVoucherCodeService } from './services/garage-voucher-code.service
     CashflowVoucherGarageInsightService,
     CashflowVoucherGarageAllocationService,
     CashflowVoucherGarageExportService,
+    CashflowPartnerGarageService,
   ],
   exports: [
     CashflowVoucherGarageCommandService,
     CashflowVoucherGarageQueryService,
+    CashflowPartnerGarageService,
   ],
 })
 export class CashflowVouchersGarageModule {}

@@ -71,3 +71,34 @@ describe('UpdateCashflowVoucherGarageDto', () => {
     ).toEqual(expect.arrayContaining(['voucherType', 'voucherCode', 'status']));
   });
 });
+
+describe('Thông tin chuyển khoản qr* trên phiếu V2', () => {
+  const qr = {
+    qrBankBin: '970436',
+    qrBankCode: 'VCB',
+    qrAccountNumber: '0123456789',
+    qrAccountName: 'NGUYEN VAN A',
+    qrTransferContent: 'PC-1',
+  };
+
+  it('Create và Update nhận đủ field qr*, chuỗi rỗng thành null', () => {
+    expect(errs(CreateCashflowVoucherGarageDto, { ...ok, ...qr })).toEqual([]);
+    expect(errs(UpdateCashflowVoucherGarageDto, qr)).toEqual([]);
+    const dto = plainToInstance(UpdateCashflowVoucherGarageDto, {
+      qrAccountNumber: '  ',
+    });
+    expect(dto.qrAccountNumber).toBeNull();
+  });
+
+  it('từ chối BIN sai, số tài khoản có ký tự lạ, id tài khoản công ty không phải UUID', () => {
+    for (const bad of [
+      { qrBankBin: '97A436' },
+      { qrAccountNumber: '0123-456' },
+      { qrCompanyAccountId: 'abc' },
+    ]) {
+      expect(
+        errs(CreateCashflowVoucherGarageDto, { ...ok, ...bad }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+});

@@ -35,6 +35,9 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     handleCashflowSettled: jest.fn().mockResolvedValue({}),
   } as never);
   const sync = new LegacyAllocationSyncService(projector as never, settlement);
+  const partners = {
+    upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
+  };
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
@@ -42,6 +45,8 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     alloc,
     mirror,
     sync,
+
+    partners as never,
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,

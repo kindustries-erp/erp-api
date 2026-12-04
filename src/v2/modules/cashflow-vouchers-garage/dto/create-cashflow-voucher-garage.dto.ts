@@ -16,6 +16,8 @@ import {
   MaxLength,
 } from 'class-validator';
 
+import { GarageCashflowQrFieldsDto } from '@/kgara-api-core/dto/garage-cashflow-qr.dto';
+
 export const GARAGE_VOUCHER_TYPES = ['RECEIPT', 'PAYMENT'] as const;
 export const GARAGE_VOUCHER_STATUSES = [
   'EXPECTED',
@@ -26,8 +28,11 @@ export const GARAGE_VOUCHER_STATUSES = [
 ] as const;
 export const GARAGE_PAYER_TYPES = ['KH', 'BH'] as const;
 
-/** Tạo phiếu thu chi garage. Mọi trường đều whitelist; không nhận `branch`, `source`, `createdBy` từ client. */
-export class CreateCashflowVoucherGarageDto {
+/**
+ * Tạo phiếu thu chi garage. Mọi trường đều whitelist; không nhận `branch`, `source`, `createdBy` từ client.
+ * Thông tin chuyển khoản `qr*` dùng chung kiểm tra với phiếu V1 (`GarageCashflowQrFieldsDto`).
+ */
+export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
   @ApiProperty({ enum: GARAGE_VOUCHER_TYPES })
   @IsIn(GARAGE_VOUCHER_TYPES)
   voucherType: 'RECEIPT' | 'PAYMENT';

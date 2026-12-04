@@ -149,4 +149,59 @@ describe('CashflowVoucherGarageQueryService', () => {
       /SUM\(CASE WHEN "v"\."voucher_type" = 'PAYMENT' AND "v"\."status" <> 'CANCELLED' THEN "v"\."amount" ELSE 0 END\), 0\) AS "paymentAmount"/,
     );
   });
+  it('summary signedAmount = thu − chi, bỏ phiếu đã hủy', async () => {
+    await service.findPage({ summary_keys: 'signedAmount' });
+    const sql = cap.calls.map((c) => c.sql).join('\n');
+    expect(sql).toMatch(
+      /SUM\(CASE WHEN "v"\."status" = 'CANCELLED' THEN 0 WHEN "v"\."voucher_type" = 'PAYMENT' THEN 0 - "v"\."amount" ELSE "v"\."amount" END\), 0\) AS "signedAmount"/,
+    );
+  });
+
+  it('lọc cột Loại 4 giá trị và sort theo số tiền có dấu', async () => {
+    await service.findPage({
+      column_filters: JSON.stringify({ cashflowKind: ['EXPECTED_PAYMENT'] }),
+      sort: '-signedAmount',
+    });
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(
+      `(CASE WHEN "v"."status" = 'EXPECTED' THEN 'EXPECTED_' || "v"."voucher_type" ELSE "v"."voucher_type" END)`,
+    );
+    expect(params).toEqual(expect.arrayContaining(['EXPECTED_PAYMENT']));
+    expect(sql).toMatch(
+      /ORDER BY \(CASE WHEN "v"\."voucher_type" = 'PAYMENT' THEN 0 - "v"\."amount" ELSE "v"\."amount" END\) DESC/,
+    );
+  });
+  it('lọc Quá hạn qua column_filters.overdueBucket, giá trị lạ bị bỏ qua', async () => {
+    await service.findPage({
+      column_filters: JSON.stringify({ overdueBucket: ['D1_30', 'BOGUS'] }),
+    });
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(
+      `("v"."voucher_type" = 'RECEIPT' AND "v"."status" = 'EXPECTED')`,
+    );
+    expect(sql).toMatch(
+      /"v"\."trans_date" >= \$\d+ AND "v"\."trans_date" <= \$\d+/,
+    );
+    expect(params).not.toContain('BOGUS');
+    cap.calls.length = 0;
+    await service.findPage({
+      column_filters: JSON.stringify({ overdueBucket: ['BOGUS'] }),
+    });
+    expect(cap.calls[0].sql).not.toContain("'EXPECTED')");
+  });
+  it('xuất Excel (findForExport) áp cùng lọc Loại và Quá hạn', async () => {
+    await service.findForExport(
+      {
+        column_filters: JSON.stringify({
+          cashflowKind: ['EXPECTED_RECEIPT'],
+          overdueBucket: ['D90_PLUS'],
+        }),
+      },
+      100,
+    );
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(`'EXPECTED_' || "v"."voucher_type"`);
+    expect(sql).toContain(`"v"."status" = 'EXPECTED')`);
+    expect(params).toEqual(expect.arrayContaining(['EXPECTED_RECEIPT']));
+  });
 });

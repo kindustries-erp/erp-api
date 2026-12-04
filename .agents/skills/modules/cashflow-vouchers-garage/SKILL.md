@@ -1,6 +1,6 @@
 ---
 name: cashflow-vouchers-garage
-description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi), column-options, dashboard, kiểm tra trùng, phân bổ của phiếu, xuất Excel nền; kế thừa cashflow-vouchers-core. Đọc trước khi sửa thu chi garage v2. Ghi nằm ở debts-flow-garage.
+description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi và thu − chi, cột tính cashflowKind/signedAmount), column-options, dashboard, kiểm tra trùng, phân bổ của phiếu, xuất Excel nền, 6 cột QR chuyển khoản, danh bạ đối tượng cashflow_partners_garage (GET partners); kế thừa cashflow-vouchers-core. Đọc trước khi sửa thu chi garage v2. Ghi nằm ở debts-flow-garage.
 ---
 
 # cashflow-vouchers-garage (src/v2/modules/cashflow-vouchers-garage)
@@ -8,7 +8,7 @@ description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) 
 Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `BaseCashflowVoucherEntity`). Chi nhánh: header `x-erp-branch-id` (id `branches_management`, decorator `@ErpBranchId()` ở `@/v2/core/branches-core`) KHÔNG bắt buộc: không gửi = mọi chi nhánh; gửi thì lọc `branch_id` (helper `applyBranchScope`/`branchWhere`); sai UUID = 400. Đăng ký ở `app.module.ts`.
 
 ## 1. Route (đọc, quyền `GARAGE_CASHFLOW:READ`)
-`GET /` (list), `GET column-options`, `GET dashboard`, `GET duplicate-check`, `GET :id/allocations`, `GET :id`. Xuất Excel nền (controller riêng `export/excel`): `POST background`, `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Route ghi (POST/PATCH/status/cancel) do `debts-flow-garage` cung cấp trên cùng prefix.
+`GET /` (list), `GET column-options`, `GET partners` (khai báo trước `:id`), `GET dashboard`, `GET duplicate-check`, `GET :id/allocations`, `GET :id`. Xuất Excel nền (controller riêng `export/excel`): `POST background`, `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Route ghi (POST/PATCH/status/cancel) do `debts-flow-garage` cung cấp trên cùng prefix.
 
 ## 2. Thành phần
 - `GarageVoucherCodeService`: mã `PT|PC-GARA-yymmdd-NNN`.
@@ -21,7 +21,15 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 - Hủy = `CANCELLED`, không xóa cứng. Không ghi trực tiếp từ module này khi phiếu ảnh hưởng công nợ: dùng `debts-flow-garage`.
 - Test: jest `src/v2/modules/cashflow-vouchers-garage`.
 - Smoke (CÓ GHI DB, chỉ DB test): `test/smoke/garage-cashflow-v2.smoke.mjs` - đọc, tạo phiếu thu gắn phiếu DV → phân bổ → sửa số tiền → V1 mirror → hủy (công nợ trở lại), luồng trạng thái phiếu chi, xuất Excel. Phiếu thử được hủy (soft).
-- `summary_keys`: `amount`, `receiptAmount`, `paymentAmount` (Thu/Chi tách theo `voucher_type`, bỏ phiếu `CANCELLED` để khớp dashboard; anh chốt 2026-12-04); `amount` vẫn cộng mọi dòng khớp bộ lọc.
+- `summary_keys`: `amount`, `receiptAmount`, `paymentAmount` (Thu/Chi tách theo `voucher_type`, bỏ phiếu `CANCELLED` để khớp dashboard; anh chốt 2026-12-04); `amount` vẫn cộng mọi dòng khớp bộ lọc. `signedAmount` = thu − chi, bỏ phiếu `CANCELLED` (dòng tổng của bảng gộp web, KINDU-3043).
+- Cột tính trong `COLUMNS` (SQL cố định): `cashflowKind` (`RECEIPT`/`PAYMENT`/`EXPECTED_RECEIPT`/`EXPECTED_PAYMENT`, dự = `status=EXPECTED`) và `signedAmount` (chi âm) dùng được cho `column_filters`, `column_operators`, `sort`, column-options; xuất Excel dùng chung `createListQuery` nên nhận cùng bộ lọc.
 
-- List nhận `overdueBucket` (`NOT_DUE`, `D1_30`, `D31_90`, `D90_PLUS`), dùng chung `applyGarageOverdueFilter` với v1 (cột trạng thái `status`). Phân trang bằng `pageSize`.
+- List nhận `overdueBucket` (`NOT_DUE`, `D1_30`, `D31_90`, `D90_PLUS`) qua tham số rời hoặc `column_filters.overdueBucket` (nhiều giá trị, giá trị lạ bị bỏ), dùng chung `applyGarageOverdueFilter` với v1 (cột trạng thái `status`). Phân trang bằng `pageSize`.
 - Mỗi dòng (list, `GET :id`) có `warnings: string[]`: mã `SUSPECT_VOUCHER_*` tính lúc đọc theo mọi phiếu của cùng phiếu DV, dùng chung hàm thuần `cases-garage/rules/case-voucher-warning.rules.ts` (`helpers/cashflow-voucher-garage.warnings.ts`; thêm 2 truy vấn gộp khi trang có phiếu gắn phiếu DV). Không sửa dữ liệu.
+
+## 4. QR chuyển khoản và danh bạ đối tượng (KINDU-3057, 2026-12-04)
+- 6 cột `qr_company_account_id`, `qr_bank_bin`, `qr_bank_code`, `qr_account_number`, `qr_account_name`, `qr_transfer_content` (migration `20261204200000`, chép từ `kgara_cashflow_vouchers` cùng id khi V2 còn trống). Chỉ khai báo ở entity garage, không ở entity gốc. Create/Update DTO kế thừa `GarageCashflowQrFieldsDto`; mapper trả `qr*` (rỗng = `null`). Ghi qua `resolveVoucherQrFields` (chọn tài khoản công ty thì server ghi đè ngân hàng/số TK/tên TK); mirror sang V1 ở `legacy-voucher.mapper.ts`.
+- Danh bạ `cashflow_partners_garage` (migration `20261204200100`, backfill từ phiếu cũ bằng `helpers/cashflow-partner-key.helper.ts`; file migration chỉ được export class vì runner nạp mọi export). Khóa duy nhất `(name_key, account_number) WHERE is_deleted = false`; `name_key` = tên bỏ dấu, chữ thường (`normalizeVietnamese`, DB không có `unaccent`); `account_number` rỗng `''` khi chỉ có tên. Phiếu thu chỉ ghi tên + bên trả; phiếu chi ghi kèm tài khoản nhận.
+- `CashflowPartnerGarageService.upsertFromVoucher` chạy trong transaction của phiếu, bọc SAVEPOINT: lỗi danh bạ không làm hỏng việc lưu phiếu. `ON CONFLICT ... use_count + 1, last_used_at`. Gọi khi tạo phiếu; khi sửa chỉ gọi nếu đổi đối tượng, số TK hoặc BIN.
+- `GET partners?search=&limit=` (READ, `limit` 1-20, mặc định 10, `search` tối đa 100 ký tự): khớp `name_key LIKE %key%` hoặc số TK bắt đầu bằng chữ gõ; xếp khớp đầu số TK trước, rồi `use_count`, `last_used_at`. Trả mảng thẳng `CashflowPartnerGarageRow[]`. Danh bạ dùng chung mọi chi nhánh.
+
