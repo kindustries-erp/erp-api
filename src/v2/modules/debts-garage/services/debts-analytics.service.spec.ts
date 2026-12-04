@@ -1,132 +1,149 @@
-import type { DataSource } from 'typeorm';
+import { BadRequestException } from '@nestjs/common';
+import {
+  createSqlCapture,
+  SqlCapture,
+} from '@/common/testing/sql-capture.testing';
 import { GARAGE_DEBT_BASELINE_DATE } from '../helpers/garage-debt-sql.helper';
+import { mergeMonthlyCash } from '../helpers/ledger-analytics.helper';
 import { DebtsAnalyticsService } from './debts-analytics.service';
 
-function makeService() {
-  const query = jest.fn((_sql: string, _params?: unknown[]) =>
-    Promise.resolve([] as Record<string, unknown>[]),
-  );
-  const service = new DebtsAnalyticsService({ query } as unknown as DataSource);
-  return { service, query };
-}
+describe('DebtsAnalyticsService (đọc sổ nợ)', () => {
+  let cap: SqlCapture;
+  let service: DebtsAnalyticsService;
 
-describe('DebtsAnalyticsService', () => {
-  it('chạy 5 truy vấn, tất cả lọc chi nhánh bằng tham số và bỏ phiếu loại khỏi công nợ', async () => {
-    const { service, query } = makeService();
-
-    await service.getAnalytics({ branchId: 'b1' });
-
-    expect(query).toHaveBeenCalledTimes(5);
-    for (const [sql, params] of query.mock.calls) {
-      expect(params).toEqual([GARAGE_DEBT_BASELINE_DATE, 'b1']);
-      expect(sql).toContain('= $2');
-      expect(sql).toContain('c.kgara_deleted_at IS NULL');
-      expect(sql).toContain('c.exclude_from_debt IS NOT TRUE');
-      expect(sql).not.toContain('b1');
-    }
+  beforeEach(async () => {
+    cap = await createSqlCapture();
+    service = new DebtsAnalyticsService(cap.dataSource);
   });
 
-  it('lãi gộp nối LATERAL LIMIT 1 để không nhân dòng khi mã vụ việc trùng', async () => {
-    const { service, query } = makeService();
+  it('6 truy vấn đều đọc debts_garage, không đọc kgara_*, lọc chi nhánh bằng tham số, kẹp mốc', async () => {
+    await service.getAnalytics({ branchId: 'b1', dateFrom: '2020-01-01' });
 
-    await service.getAnalytics({ branchId: 'b1' });
-
-    const withGp = query.mock.calls
-      .map(([sql]) => sql as string)
-      .filter((sql) => sql.includes('kgara_gross_profit'));
-    expect(withGp.length).toBeGreaterThan(0);
-    for (const sql of withGp) {
-      expect(sql).toContain('LEFT JOIN LATERAL');
-      expect(sql).toContain('LIMIT 1');
-      expect(sql).not.toMatch(/LEFT JOIN kgara_gross_profit gp/);
+    expect(cap.calls).toHaveLength(6);
+    for (const { sql, params } of cap.calls) {
+      expect(sql).toContain('FROM "debts_garage" "d"');
+      expect(sql).not.toContain('kgara_');
+      expect(sql).toContain("d.status <> 'VOID'");
+      expect(sql).toContain('d.excluded = false');
+      expect(sql).not.toContain("'b1'");
+      expect(params).toEqual(
+        expect.arrayContaining(['b1', GARAGE_DEBT_BASELINE_DATE]),
+      );
+      expect(params).not.toContain('2020-01-01');
     }
+    const dirs = cap.calls.map((c) =>
+      c.params.find((p) => p === 'RECEIVABLE' || p === 'PAYABLE'),
+    );
+    expect(dirs.filter((d) => d === 'RECEIVABLE')).toHaveLength(3);
+    expect(dirs.filter((d) => d === 'PAYABLE')).toHaveLength(3);
   });
 
-  it('"đã chi" cộng HH môi giới, giám định viên cạnh cấn trừ PAYMENT', async () => {
-    const { service, query } = makeService();
-
-    await service.getAnalytics({});
-
-    const paidSql = query.mock.calls
-      .map(([sql]) => sql as string)
-      .filter((sql) => sql.includes('pay.paid'));
-    expect(paidSql).toHaveLength(3);
-    for (const sql of paidSql) {
-      expect(sql).toContain("settlement_type = 'PAYMENT'");
-      expect(sql).toContain('6.1. HH môi giới');
-      expect(sql).toContain('6.2. HH giám định viên');
-      expect(sql).not.toContain('6.3. HH chung');
-    }
-  });
-
-  it('dateFrom trước mốc bị thay bằng mốc; dateTo chỉ có ngày thì lấy hết ngày', async () => {
-    const { service, query } = makeService();
-
+  it('dateTo cắt về ngày; ngày sai định dạng thì 400', async () => {
     await service.getAnalytics({
-      branchId: 'b1',
-      dateFrom: '2020-01-01',
-      dateTo: '2026-09-30',
+      dateFrom: '2026-10-01',
+      dateTo: '2026-10-31',
     });
+    for (const { params } of cap.calls) {
+      expect(params).toEqual(
+        expect.arrayContaining(['2026-10-01', '2026-10-31']),
+      );
+    }
+    await expect(
+      service.getAnalytics({ dateTo: '31/10/2026' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 
-    for (const [sql, params] of query.mock.calls) {
-      expect(params).toEqual([
-        GARAGE_DEBT_BASELINE_DATE,
-        'b1',
-        '2026-09-30 23:59:59.999',
-      ]);
-      expect(sql).toContain('<= $3');
+  it('top mặc định gộp theo xe; groupBy=customer gộp theo (tài khoản, mã khách)', async () => {
+    await service.getAnalytics({});
+    const tops = cap.calls.filter((c) => /LIMIT 5$/.test(c.sql));
+    expect(tops).toHaveLength(2);
+    for (const t of tops) {
+      expect(t.sql).toContain(
+        "GROUP BY COALESCE(NULLIF(UPPER(TRIM(d.license_plate)), '')",
+      );
+      expect(t.sql).toContain('g.balance_amount > 0');
+    }
+
+    cap.calls.length = 0;
+    await service.getAnalytics({ groupBy: 'customer' });
+    const byCustomer = cap.calls.filter((c) => /LIMIT 5$/.test(c.sql));
+    for (const t of byCustomer) {
+      expect(t.sql).toContain(
+        "GROUP BY COALESCE(cg.account_key, '') || '|' ||",
+      );
     }
   });
 
-  it('dateFrom sau mốc được giữ; không có dữ liệu vẫn trả cấu trúc đầy đủ', async () => {
-    const { service, query } = makeService();
-
-    const res = await service.getAnalytics({
-      branchId: 'b1',
-      dateFrom: '2026-10-01',
+  it('ghép tổng, tuổi nợ, top: còn nợ khớp, quá hạn = >30 ngày, mã khách bỏ tiền tố tài khoản', async () => {
+    cap.respond((sql, params) => {
+      const rec = params.includes('RECEIVABLE');
+      if (/LIMIT 5$/.test(sql))
+        return [
+          {
+            group_by: 'customer',
+            group_key: rec ? 'OJ|KH1' : 'MAIN|KH2',
+            group_label: 'An',
+            account_key: rec ? 'OJ' : 'MAIN',
+            balance_amount: '300',
+            aging_31_60: '100',
+            aging_over_90: '50',
+            case_count: 2,
+          },
+        ];
+      if (sql.includes('"month"'))
+        return [{ month: '2026-08', paid: rec ? '500' : '200' }];
+      return [
+        {
+          total: rec ? '1000' : '800',
+          paid: rec ? '400' : '200',
+          remaining: rec ? '600' : '600',
+          aging_0_30: rec ? '600' : '600',
+          due_week: '100',
+        },
+      ];
     });
 
-    expect(query.mock.calls[0][1]).toEqual(['2026-10-01', 'b1']);
-    expect(res).toEqual(expect.any(Object));
-    expect(Object.keys(res).length).toBeGreaterThan(0);
+    const res = await service.getAnalytics({ groupBy: 'customer' });
+
+    expect(res.summary).toMatchObject({
+      totalReceivable: 1000,
+      remainingReceivable: 600,
+      remainingPayable: 600,
+      netBalance: 0,
+      collectionRate: 40,
+    });
+    expect(res.cashTrend).toEqual([
+      { label: '2026-08', cashIn: 500, cashOut: 200, netCash: 300 },
+    ]);
+    expect(res.topReceivableCustomers[0]).toMatchObject({
+      groupBy: 'customer',
+      groupKey: 'OJ|KH1',
+      accountKey: 'OJ',
+      partnerCode: 'KH1',
+      overdueAmount: 150,
+      caseCount: 2,
+    });
+    expect(res.topPayableSuppliers[0].partnerCode).toBe('KH2');
   });
+});
 
-  it('top khách gộp theo (tài khoản KGara, mã khách), phiếu không mã đứng riêng', async () => {
-    const { service, query } = makeService();
-
-    await service.getAnalytics({});
-
-    const sqls = query.mock.calls.map(([sql]) => sql as string);
-    const [customers, suppliers] = sqls.filter((s) => s.includes('LIMIT 5'));
-    expect(customers).toContain(
-      "GROUP BY c.account_key, COALESCE(NULLIF(TRIM(c.khach_hang_code), ''), c.id::text)",
-    );
-    expect(customers).toContain('SELECT c.account_key,');
-    expect(suppliers).toContain('c.account_key,');
-    expect(suppliers).toContain('GROUP BY 1, 2, 3');
-  });
-
-  it('trả accountKey cho từng đối tác trong top', async () => {
-    const { service, query } = makeService();
-    query.mockImplementation((sql: string) =>
-      Promise.resolve(
-        sql.includes('LIMIT 5')
-          ? ['MAIN', 'OJ'].map((account_key) => ({
-              account_key,
-              partner_code: 'KHA-1',
-              partner_name: account_key,
-            }))
-          : [],
-      ),
-    );
-
-    const res = await service.getAnalytics({});
-
+describe('mergeMonthlyCash', () => {
+  it('ghép theo tháng, tháng chỉ có một chiều thì chiều kia = 0, sắp tăng dần', () => {
     expect(
-      res.topReceivableCustomers.map((p) => [p.accountKey, p.partnerCode]),
+      mergeMonthlyCash(
+        [
+          { month: '2026-09', paid: '5' },
+          { month: '2026-07', paid: '1' },
+        ],
+        [
+          { month: '2026-08', paid: '2' },
+          { month: '2026-09', paid: '3' },
+        ],
+      ),
     ).toEqual([
-      ['MAIN', 'KHA-1'],
-      ['OJ', 'KHA-1'],
+      { month: '2026-07', cash_in: '1', cash_out: 0 },
+      { month: '2026-08', cash_in: 0, cash_out: '2' },
+      { month: '2026-09', cash_in: '5', cash_out: '3' },
     ]);
   });
 });

@@ -33,6 +33,11 @@ export interface GarageForecastHorizons {
 }
 
 export interface GarageTopDebtPartner {
+  /** Cách gộp của dòng (V2, đọc sổ nợ); mở chi tiết bằng `groupBy` + `groupKey`. */
+  groupBy?: 'vehicle' | 'customer' | 'party';
+  groupKey?: string;
+  /** Biển số của nhóm (V2). */
+  licensePlates?: string[];
   /** Tài khoản KGara; cùng mã ở hai tài khoản là hai đối tác khác nhau. */
   accountKey: string;
   partnerCode: string;

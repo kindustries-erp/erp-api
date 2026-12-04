@@ -62,6 +62,15 @@ export class FilesController {
     if (contentType) res.setHeader('Content-Type', contentType);
     if (contentLength) res.setHeader('Content-Length', contentLength);
 
-    (stream as any).pipe(res);
+    const readable = stream as NodeJS.ReadableStream;
+    readable.on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).json({ message: 'Không thể tải file' });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    });
+
+    readable.pipe(res);
   }
 }

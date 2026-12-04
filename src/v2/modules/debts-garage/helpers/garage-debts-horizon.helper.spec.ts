@@ -3,6 +3,7 @@ import {
   calculateForecast,
   getHorizonCaseSqlCondition,
   getHorizonTitle,
+  horizonDateSqlCondition,
 } from './garage-debts-horizon.helper';
 
 const t = (a: number, b: number, c: number, d: number) => ({
@@ -52,5 +53,16 @@ describe('garage-debts-horizon.helper', () => {
       payableRisk: 1000,
       netRisk: 1150,
     });
+  });
+});
+
+describe('horizonDateSqlCondition', () => {
+  it('dùng biểu thức ngày truyền vào (ngày tính nợ của sổ nợ)', () => {
+    expect(horizonDateSqlCondition('overdue31To60', 'd.due_base_date')).toBe(
+      '(CURRENT_DATE - DATE(d.due_base_date)) BETWEEN 31 AND 60',
+    );
+    expect(getHorizonCaseSqlCondition('overdue31To60', 'c')).toBe(
+      '(CURRENT_DATE - DATE(c.ngay_hoan_thanh_cong_viec)) BETWEEN 31 AND 60',
+    );
   });
 });

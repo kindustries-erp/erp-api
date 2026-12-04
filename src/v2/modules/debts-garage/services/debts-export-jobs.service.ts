@@ -1,45 +1,91 @@
 import {
   BadRequestException,
+  HttpException,
   Injectable,
+  InternalServerErrorException,
+  Logger,
   OnModuleDestroy,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
 import {
   ExportJobRunner,
   formatExportTimestamp,
+  normalizeJsonString,
   stableStringify,
   type ExportStartResult,
 } from '@/v2/core/export-jobs-core';
-import { GarageDebtsExportDto } from '@/kgara-api-core/dto/garage-export.dto';
+import { DEBT_QUERY_MAX_PAGE_SIZE } from '@/v2/core/debts-core';
+import type { DebtGroupRow } from '../dto/debt-group-row.dto';
+import type { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
 import {
-  buildGarageDebtFileName,
-  type GarageDebtExportKind,
-} from '@/kgara-api-core/helpers/garage-debts-export.helper';
-import { GarageDebtsExportService } from '@/kgara-api-core/services/garage-debts-export.service';
-import { BranchManagementExternalLink } from '@/v2/modules/branches-management/entities/branch-management-external-link.entity';
+  buildDebtGroupWorkbook,
+  type DebtSheetInput,
+} from '../export/debt-group-workbook.builder';
+import type { DebtDirection, DebtGroupBy } from '../helpers/debt-group.sql';
+import { CustomerDebtQueryService } from './customer-debt-query.service';
+import type { DebtGroupQueryService } from './debt-group-query.service';
+import { SupplierDebtQueryService } from './supplier-debt-query.service';
 
-export const DEBTS_EXPORT_KINDS: ReadonlyArray<GarageDebtExportKind> = [
-  'customers',
-  'suppliers',
-  'all',
-];
+export const DEBTS_EXPORT_KINDS = ['customers', 'suppliers', 'all'] as const;
+export type DebtExportKind = (typeof DEBTS_EXPORT_KINDS)[number];
 
+/** Giới hạn dòng mỗi sheet; vượt thì báo lọc hẹp lại thay vì cắt im lặng. */
+export const DEBT_EXPORT_MAX_ROWS = 20000;
 /** Công nợ đổi theo ngày/đồng bộ nên chỉ tái dùng file vừa tạo trong 10 phút. */
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
+const TOTAL_UNITS = 100;
+const FAILED_MESSAGE = 'Xuất Excel công nợ thất bại. Vui lòng thử lại.';
+const JSON_KEYS = [
+  'column_filters',
+  'column_search',
+  'column_operators',
+  'date_ranges',
+] as const;
 
-const PROCESS_IDS: Record<GarageDebtExportKind, string> = {
+const PROCESS_IDS: Record<DebtExportKind, string> = {
   all: 'garage-v2-all-debts-xlsx-export',
   customers: 'garage-v2-customers-debt-xlsx-export',
   suppliers: 'garage-v2-suppliers-debt-xlsx-export',
 };
+const KIND_DIRECTIONS: Record<DebtExportKind, DebtDirection[]> = {
+  customers: ['RECEIVABLE'],
+  suppliers: ['PAYABLE'],
+  all: ['RECEIVABLE', 'PAYABLE'],
+};
+const FILE_PREFIX: Record<DebtExportKind, string> = {
+  customers: 'Cong_no_phai_thu_garage',
+  suppliers: 'Cong_no_phai_tra_garage',
+  all: 'Cong_no_garage',
+};
+const GROUP_TEXT: Record<DebtGroupBy, string> = {
+  vehicle: 'theo xe',
+  customer: 'theo khách hàng',
+  party: 'theo đối tượng',
+};
+
+export function debtExportFileName(
+  kind: DebtExportKind,
+  now: Date = new Date(),
+): string {
+  return `${FILE_PREFIX[kind]}_${formatExportTimestamp(now)}.xlsx`;
+}
+
+/** Mô tả cách gộp và khoảng ngày cho dòng 2 của file. */
+export function describeDebtExport(dto: QueryGarageDebtDto): string {
+  const range =
+    dto.date_from || dto.date_to
+      ? `${dto.date_from ?? '…'} – ${dto.date_to ?? '…'}`
+      : 'từ mốc theo dõi';
+  const scope = dto.scope === 'all' ? 'tất cả' : 'còn nợ';
+  return `Gộp ${GROUP_TEXT[dto.groupBy ?? 'vehicle']} · Ngày tính nợ: ${range} · Phạm vi: ${scope}`;
+}
 
 /**
- * Job nền xuất Excel công nợ garage v2: bọc `ExportJobRunner` quanh service dựng Excel hiện có
- * (`GarageDebtsExportService`). Mỗi loại có runner riêng nên xuất song song được; mỗi user 1 job
- * RUNNING trên mỗi runner. Fingerprint luôn gồm `branchId` để không dùng nhầm file giữa chi nhánh.
+ * Job nền xuất Excel công nợ garage V2, đọc sổ nợ qua chính service danh sách (cùng bộ lọc, sắp xếp,
+ * `groupBy`; mặc định theo xe). Mỗi loại có runner riêng; fingerprint gồm chi nhánh ERP.
  */
 @Injectable()
 export class DebtsExportJobsService implements OnModuleDestroy {
+  private readonly logger = new Logger(DebtsExportJobsService.name);
   private readonly runners = Object.fromEntries(
     DEBTS_EXPORT_KINDS.map((kind) => [
       kind,
@@ -48,69 +94,122 @@ export class DebtsExportJobsService implements OnModuleDestroy {
         reuseWindowMs: REUSE_WINDOW_MS,
       }),
     ]),
-  ) as Record<GarageDebtExportKind, ExportJobRunner>;
+  ) as Record<DebtExportKind, ExportJobRunner>;
 
   constructor(
-    private readonly excel: GarageDebtsExportService,
-    private readonly dataSource: DataSource,
+    private readonly customers: CustomerDebtQueryService,
+    private readonly suppliers: SupplierDebtQueryService,
   ) {}
-
-  /**
-   * V2 chọn chi nhánh ERP, còn file Excel (dùng chung service V1) vẫn lọc theo đơn vị KGara: đổi qua
-   * `branches_management_external_links`. Bỏ bước đổi này khi V1 chuyển sang chi nhánh ERP (Phase 5).
-   */
-  async startForErpBranch(
-    kind: GarageDebtExportKind,
-    dto: GarageDebtsExportDto,
-    erpBranchId: string | undefined,
-    userId: string,
-  ): Promise<ExportStartResult> {
-    if (!erpBranchId) {
-      throw new BadRequestException('Xuất Excel công nợ cần chọn chi nhánh.');
-    }
-    const link = await this.dataSource
-      .getRepository(BranchManagementExternalLink)
-      .findOne({
-        where: { branchId: erpBranchId, source: 'KGARA', isDeleted: false },
-      });
-    if (!link) {
-      throw new BadRequestException(
-        'Chi nhánh chưa liên kết KGara nên chưa xuất được Excel công nợ.',
-      );
-    }
-    return this.start(kind, dto, link.externalId, userId);
-  }
 
   onModuleDestroy(): void {
     Object.values(this.runners).forEach((runner) => runner.destroy());
   }
 
-  runner(kind: GarageDebtExportKind): ExportJobRunner {
+  runner(kind: DebtExportKind): ExportJobRunner {
     return this.runners[kind];
   }
 
   start(
-    kind: GarageDebtExportKind,
-    dto: GarageDebtsExportDto,
-    branchId: string,
+    kind: DebtExportKind,
+    dto: QueryGarageDebtDto,
+    branchId: string | undefined,
     userId: string,
   ): ExportStartResult {
-    if (!branchId) throw new BadRequestException('Thiếu chi nhánh.');
     if (!userId) throw new BadRequestException('Thiếu người dùng đăng nhập.');
-    const filters = this.excel.normalizeFilters(dto);
-
     return this.runners[kind].start({
       userId,
-      fingerprint: stableStringify({ kind, branchId, ...filters }),
-      fileName: buildGarageDebtFileName(
-        kind,
-        formatExportTimestamp(new Date()),
-      ),
-      totalUnits: GarageDebtsExportService.PROGRESS_TOTAL_UNITS,
-      dateFrom: dto.from,
-      dateTo: dto.to,
-      producer: (onProgress) =>
-        this.excel.exportExcel(kind, branchId, dto, onProgress),
+      fingerprint: fingerprintOf(kind, branchId, dto),
+      fileName: debtExportFileName(kind),
+      totalUnits: TOTAL_UNITS,
+      dateFrom: dto.date_from,
+      dateTo: dto.date_to,
+      producer: async (onProgress) => {
+        onProgress(5, TOTAL_UNITS, 'Đang truy vấn công nợ...');
+        const buffer = await this.safeBuild(kind, dto, branchId);
+        onProgress(95, TOTAL_UNITS, 'Đang đóng gói file Excel...');
+        return buffer;
+      },
     });
   }
+
+  async build(
+    kind: DebtExportKind,
+    dto: QueryGarageDebtDto,
+    branchId: string | undefined,
+  ): Promise<Buffer> {
+    const groupBy = dto.groupBy ?? 'vehicle';
+    const sheets: DebtSheetInput[] = [];
+    for (const direction of KIND_DIRECTIONS[kind]) {
+      const service =
+        direction === 'RECEIVABLE' ? this.customers : this.suppliers;
+      const rows = await this.fetchAll(service, dto, branchId);
+      sheets.push({ direction, groupBy, rows });
+    }
+    return buildDebtGroupWorkbook(sheets, describeDebtExport(dto));
+  }
+
+  /** Đọc hết các trang (trang tối đa của lõi), dừng khi quá giới hạn dòng. */
+  private async fetchAll(
+    service: DebtGroupQueryService,
+    dto: QueryGarageDebtDto,
+    branchId: string | undefined,
+  ): Promise<DebtGroupRow[]> {
+    const rows: DebtGroupRow[] = [];
+    for (let page = 1; ; page++) {
+      const res = await service.findPage({
+        ...dto,
+        summary_keys: undefined,
+        page,
+        pageSize: DEBT_QUERY_MAX_PAGE_SIZE,
+        branchId,
+        from: dto.date_from,
+        to: dto.date_to,
+      });
+      if (res.pagination.total > DEBT_EXPORT_MAX_ROWS) {
+        throw new BadRequestException(
+          `Quá ${DEBT_EXPORT_MAX_ROWS} dòng, vui lòng lọc hẹp lại.`,
+        );
+      }
+      rows.push(...res.items);
+      if (res.items.length === 0 || rows.length >= res.pagination.total) {
+        return rows;
+      }
+    }
+  }
+
+  /** Runner trả `error.message` cho client: lỗi không phải HTTP chỉ ghi log, trả câu chung. */
+  private async safeBuild(
+    kind: DebtExportKind,
+    dto: QueryGarageDebtDto,
+    branchId: string | undefined,
+  ): Promise<Buffer> {
+    try {
+      return await this.build(kind, dto, branchId);
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      this.logger.error(
+        'Xuất Excel công nợ garage lỗi',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new InternalServerErrorException(FAILED_MESSAGE);
+    }
+  }
+}
+
+function fingerprintOf(
+  kind: DebtExportKind,
+  branchId: string | undefined,
+  dto: QueryGarageDebtDto,
+): string {
+  const normalized: Record<string, unknown> = { ...dto };
+  delete normalized.page;
+  delete normalized.pageSize;
+  delete normalized.summary_keys;
+  for (const key of JSON_KEYS) {
+    normalized[key] = normalizeJsonString(
+      (dto as Record<string, unknown>)[key] as string | undefined,
+    );
+  }
+  normalized.groupBy = dto.groupBy ?? 'vehicle';
+  return stableStringify({ kind, branchId: branchId ?? '', ...normalized });
 }

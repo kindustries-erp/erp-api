@@ -11,13 +11,13 @@ const pair = (receivable: number, payable: number): GarageTimeHorizonItem => ({
   net: receivable - payable,
 });
 
-/** Điều kiện SQL lọc vụ việc theo mốc thời gian; `alias` là bí danh bảng `kgara_cases`. */
-export function getHorizonCaseSqlCondition(
+/** Điều kiện SQL theo mốc thời gian trên một biểu thức ngày tính nợ (`dateSql`). Mốc lạ: `1=1`. */
+export function horizonDateSqlCondition(
   horizon: string,
-  alias: string,
+  dateSql: string,
 ): string {
-  const age = `(CURRENT_DATE - DATE(${alias}.ngay_hoan_thanh_cong_viec))`;
-  const due = `(DATE(${alias}.ngay_hoan_thanh_cong_viec) + INTERVAL '30 days')::date`;
+  const age = `(CURRENT_DATE - DATE(${dateSql}))`;
+  const due = `(DATE(${dateSql}) + INTERVAL '30 days')::date`;
   switch (horizon) {
     case 'nextWeekDue':
       return `${age} <= 7`;
@@ -38,6 +38,14 @@ export function getHorizonCaseSqlCondition(
     default:
       return '1=1';
   }
+}
+
+/** Như `horizonDateSqlCondition` trên ngày hoàn thành của `kgara_cases` (`alias`). Chỉ bản cũ dùng. */
+export function getHorizonCaseSqlCondition(
+  horizon: string,
+  alias: string,
+): string {
+  return horizonDateSqlCondition(horizon, `${alias}.ngay_hoan_thanh_cong_viec`);
 }
 
 const HORIZON_TITLES: Record<string, string> = {

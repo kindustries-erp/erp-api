@@ -12,6 +12,7 @@ import { GarageDebtSettlementService } from './services/garage-debt-settlement.s
 import { DebtsGarageController } from './controllers/debts-garage.controller';
 import { DebtsExportController } from './controllers/debts-export.controller';
 import { CustomerDebtQueryService } from './services/customer-debt-query.service';
+import { DebtGroupDetailService } from './services/debt-group-detail.service';
 import { DebtsAnalyticsService } from './services/debts-analytics.service';
 import { DebtsExportJobsService } from './services/debts-export-jobs.service';
 import { SupplierDebtQueryService } from './services/supplier-debt-query.service';
@@ -34,6 +35,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
   ],
   providers: [
     CustomerDebtQueryService,
+    DebtGroupDetailService,
     SupplierDebtQueryService,
     DebtsAnalyticsService,
     TimeHorizonCasesService,

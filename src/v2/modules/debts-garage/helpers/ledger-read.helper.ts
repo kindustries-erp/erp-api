@@ -17,7 +17,7 @@ export interface LedgerReadScope {
 }
 
 /** Điều kiện chung của khoản nợ còn hiệu lực. Bí danh `d`. */
-function ledgerWhere(
+export function ledgerWhere(
   sub: SelectQueryBuilder<ObjectLiteral>,
   direction: 'RECEIVABLE' | 'PAYABLE',
   scope: LedgerReadScope,
@@ -39,7 +39,10 @@ function ledgerWhere(
 
 const PLATE = `COALESCE(TRIM(d.license_plate), '')`;
 
-/** Truy vấn phải thu khách hàng từ sổ nợ, cùng tên cột (`g.*`) với truy vấn đọc từ `kgara_*`. */
+/**
+ * Truy vấn phải thu gộp theo BIỂN SỐ, cùng tên cột (`g.*`) với truy vấn đọc từ `kgara_*`. Chỉ còn báo cáo kỳ
+ * (`cases-dashboard-garage`) dùng; danh sách V2 gộp theo `groupBy` ở `debt-group-ledger.helper.ts`.
+ */
 export function buildCustomerLedgerQuery(
   ds: DataSource,
   scope: LedgerReadScope,
