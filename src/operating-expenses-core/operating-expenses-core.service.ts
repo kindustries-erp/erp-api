@@ -13,6 +13,9 @@ import {
   ListOperatingExpensesQueryDto,
 } from './dto/operating-expense-query.dto';
 import { applyMultiKeywordFilter } from '../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../common/utils/table-query';
+
+const OPEX_NUMERIC_COLUMNS = new Set(['totalAmount', 'total_amount', 'amount']);
 import { SmartAccountMappingService } from './services/smart-account-mapping.service';
 import { AccountingCoreService } from '../accounting-core/services/accounting-core.service';
 import { PostExpenseDto, SettleInvoiceDto } from './dto/settle-invoice.dto';
@@ -364,12 +367,21 @@ export class OperatingExpensesCoreService {
             } else {
               const sqlField = this.mapColumnToSqlField(colKey);
               if (sqlField) {
-                applyMultiKeywordFilter(
-                  qb,
-                  `CAST(${sqlField} AS text)`,
-                  searchVal.trim(),
-                  `col_search_${idx}`,
-                );
+                if (OPEX_NUMERIC_COLUMNS.has(colKey)) {
+                  applyNumberSearchFilter(
+                    qb,
+                    sqlField,
+                    searchVal.trim(),
+                    `col_search_${idx}`,
+                  );
+                } else {
+                  applyMultiKeywordFilter(
+                    qb,
+                    `CAST(${sqlField} AS text)`,
+                    searchVal.trim(),
+                    `col_search_${idx}`,
+                  );
+                }
               }
             }
           }
@@ -448,12 +460,21 @@ export class OperatingExpensesCoreService {
               if (values[0] === '__ALL_MATCHING__') {
                 const searchStr = (values[1] || '').trim();
                 if (searchStr) {
-                  applyMultiKeywordFilter(
-                    qb,
-                    `CAST(${sqlField} AS text)`,
-                    searchStr,
-                    `col_flt_all_${idx}`,
-                  );
+                  if (OPEX_NUMERIC_COLUMNS.has(colKey)) {
+                    applyNumberSearchFilter(
+                      qb,
+                      sqlField,
+                      searchStr,
+                      `col_flt_all_${idx}`,
+                    );
+                  } else {
+                    applyMultiKeywordFilter(
+                      qb,
+                      `CAST(${sqlField} AS text)`,
+                      searchStr,
+                      `col_flt_all_${idx}`,
+                    );
+                  }
                 }
                 return;
               }
@@ -645,7 +666,8 @@ export class OperatingExpensesCoreService {
     }
 
     let distinctField = 'exp.title';
-    let fieldAlias = 'value';
+    const fieldAlias = 'value';
+    const isNumericColumn = OPEX_NUMERIC_COLUMNS.has(column);
 
     if (column === 'period') {
       distinctField = `LPAD(COALESCE(exp.period_month, 1)::text, 2, '0') || '/' || COALESCE(exp.period_year, 2026)::text`;
@@ -659,12 +681,8 @@ export class OperatingExpensesCoreService {
       distinctField = 'exp.expense_category';
     } else if (column === 'recurrenceType' || column === 'recurrence_type') {
       distinctField = 'exp.recurrence_type';
-    } else if (
-      column === 'totalAmount' ||
-      column === 'total_amount' ||
-      column === 'amount'
-    ) {
-      distinctField = 'exp.total_amount::text';
+    } else if (isNumericColumn) {
+      distinctField = 'exp.total_amount';
     } else if (column === 'paymentStatus' || column === 'payment_status') {
       distinctField = 'exp.payment_status';
     } else if (column === 'status') {
@@ -731,15 +749,27 @@ export class OperatingExpensesCoreService {
 
     // Search within this column
     if (search && search.trim()) {
-      qb.andWhere(`${distinctField} ILIKE :colSearch`, {
-        colSearch: `%${search.trim()}%`,
-      });
+      if (isNumericColumn) {
+        applyNumberSearchFilter(
+          qb,
+          'exp.total_amount',
+          search.trim(),
+          'colSearch',
+        );
+      } else {
+        qb.andWhere(`${distinctField} ILIKE :colSearch`, {
+          colSearch: `%${search.trim()}%`,
+        });
+      }
     }
 
-    qb.select(`DISTINCT (${distinctField})`, fieldAlias)
-      .andWhere(`${distinctField} IS NOT NULL`)
-      .andWhere(`${distinctField} != ''`)
-      .orderBy(fieldAlias, 'ASC');
+    qb.select(`DISTINCT (${distinctField})`, fieldAlias).andWhere(
+      `${distinctField} IS NOT NULL`,
+    );
+    if (!isNumericColumn) {
+      qb.andWhere(`${distinctField} != ''`);
+    }
+    qb.orderBy(fieldAlias, 'ASC');
 
     const totalRaw = await qb.getRawMany();
     const allItems = totalRaw

@@ -3,9 +3,9 @@ import { CoreSoftDeletableEntity } from '../../base-core/entities/core-soft-dele
 import type { DebtDirection } from '../contracts/debt-account.contract';
 
 /**
- * Entity nền cho sổ công nợ: MỘT dòng cho mỗi (nguồn phát sinh, chiều, đối tượng nợ).
+ * Entity nền cho sổ công nợ: MỘT dòng cho mỗi (nguồn phát sinh, chiều, đối tượng nợ, khóa đối tượng).
  * KHÔNG gắn @Entity(): module con tự đặt tên bảng và khai báo index/unique tổ hợp
- * `(source_type, source_id, direction, party_type)`.
+ * `(source_type, source_id, direction, party_type, party_key)`.
  *
  * Số dư (`settled_amount`, `balance_amount`, `status`) chỉ đổi qua `DebtSettlementPort`,
  * không ghi trực tiếp từ nơi khác. `status` ở đây là trạng thái hiệu lực của dòng nợ
@@ -49,6 +49,13 @@ export abstract class BaseDebtEntity extends CoreSoftDeletableEntity {
   @Index()
   @Column({ type: 'uuid', name: 'partner_id', nullable: true })
   partnerId?: string | null;
+
+  /**
+   * Tách nhiều khoản cùng loại đối tượng của một nguồn (ví dụ nhiều NCC gia công của một vụ việc).
+   * Rỗng là khoản mặc định (một khoản cho mỗi loại đối tượng).
+   */
+  @Column({ type: 'varchar', length: 100, name: 'party_key', default: '' })
+  partyKey: string;
 
   @Column({ type: 'varchar', length: 100, name: 'party_code' })
   partyCode: string;

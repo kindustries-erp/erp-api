@@ -1,6 +1,7 @@
 import { applyMultiKeywordFilter } from '../query-builder.util';
 import { buildPagination, PaginationMeta } from '../paginated-result';
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { applyNumberSearchFilter } from './table-query.filters';
 import {
   resolveTableColumn,
   TableColumnDef,
@@ -93,8 +94,13 @@ export const findTableColumnOptions = async <T extends ObjectLiteral>(
     .clone()
     .andWhere(`${def.sql} IS NOT NULL AND ${expression} != ''`);
   const keyword = search?.trim();
-  if (keyword)
-    applyMultiKeywordFilter(base, expression, keyword, `${prefix}_search`);
+  if (keyword) {
+    if (def.type === 'number') {
+      applyNumberSearchFilter(base, def.sql, keyword, `${prefix}_search`);
+    } else {
+      applyMultiKeywordFilter(base, expression, keyword, `${prefix}_search`);
+    }
+  }
 
   const countRow = await base
     .clone()

@@ -8,36 +8,31 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { SysFile } from './entities/sys-file.entity';
-import { R2Service, resolveS3Endpoint } from '../r2/r2.service';
-import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { ConfigService } from '@nestjs/config';
+import { R2Service } from '../r2/r2.service';
+
+function isS3ObjectNotFound(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as {
+    Code?: string;
+    name?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  return (
+    err.Code === 'NoSuchKey' ||
+    err.name === 'NoSuchKey' ||
+    err.$metadata?.httpStatusCode === 404
+  );
+}
 
 @Injectable()
 export class FilesService {
   private readonly logger = new Logger(FilesService.name);
-  private readonly s3Client: S3Client;
-  private readonly bucket: string;
 
   constructor(
     @InjectRepository(SysFile)
     private readonly fileRepo: Repository<SysFile>,
     private readonly r2Service: R2Service,
-    private readonly configService: ConfigService,
-  ) {
-    this.bucket = this.configService.getOrThrow<string>('R2_BUCKET_NAME');
-
-    this.s3Client = new S3Client({
-      region: 'auto',
-      endpoint: resolveS3Endpoint(this.configService),
-      forcePathStyle: Boolean(this.configService.get('R2_ENDPOINT')),
-      credentials: {
-        accessKeyId: this.configService.getOrThrow<string>('R2_ACCESS_KEY_ID'),
-        secretAccessKey: this.configService.getOrThrow<string>(
-          'R2_SECRET_ACCESS_KEY',
-        ),
-      },
-    });
-  }
+  ) {}
 
   async upload(file: Express.Multer.File) {
     try {
@@ -81,19 +76,20 @@ export class FilesService {
     const file = await this.getFileMeta(id);
 
     try {
-      const command = new GetObjectCommand({
-        Bucket: this.bucket,
-        Key: file.filename_disk,
-      });
-
-      const response = await this.s3Client.send(command);
+      const stream = await this.r2Service.downloadStream(file.filename_disk);
 
       return {
-        stream: response.Body,
+        stream,
         contentType: file.type,
         contentLength: file.filesize,
       };
     } catch (error) {
+      if (isS3ObjectNotFound(error)) {
+        this.logger.warn(
+          `File ${id} (key=${file.filename_disk}) không tồn tại trên S3/R2`,
+        );
+        throw new NotFoundException('File not found');
+      }
       this.logger.error(`Lỗi khi lấy file ${id} từ R2`, error);
       throw new InternalServerErrorException('Không thể tải file');
     }

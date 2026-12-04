@@ -17,6 +17,7 @@ import {
 } from 'typeorm';
 import { ErpBom } from '../bom-core/entities/erp_bom.entity';
 import { PaginationDto } from '../common/dto/pagination.dto';
+import { applyNumberSearchFilter } from '../common/utils/table-query';
 import { resolveSortOrder } from '../common/utils/sort.util';
 import { ErpBomLine } from '../bom-core/entities/erp_bom_line.entity';
 import { ErpInventoryBalance } from '../inventory-core/entities/erp_inventory_balance.entity';
@@ -2638,9 +2639,13 @@ export class ProductionCoreService {
     }
 
     if (search) {
-      qb.andWhere(`CAST(${selectField} AS TEXT) ILIKE :search`, {
-        search: `%${search}%`,
-      });
+      if (column === 'qty_produced') {
+        applyNumberSearchFilter(qb, selectField, search, 'search');
+      } else {
+        qb.andWhere(`CAST(${selectField} AS TEXT) ILIKE :search`, {
+          search: `%${search}%`,
+        });
+      }
     }
 
     qb.orderBy('value', 'ASC');

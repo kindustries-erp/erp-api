@@ -137,4 +137,21 @@ describe('GaragePnlCommissionHandler', () => {
       }),
     );
   });
+  it('chiếu dòng opex hoa hồng vừa lưu sang V2 (GARAGE_OPEX_PROJECTOR)', async () => {
+    const projector = { projectIds: jest.fn().mockResolvedValue(undefined) };
+    const hooked = new GaragePnlCommissionHandler(opexRepo, voucherRepo, {
+      get: jest.fn(() => projector),
+    } as never);
+    opexRepo.findOne.mockResolvedValue(null);
+    voucherRepo.find.mockResolvedValue([]);
+    await hooked.handlePnlCommissionSync({
+      year: 2026,
+      month: 10,
+      saleCommission: 1,
+      dvCommission: 2,
+      kyGuiProfitRate: 0,
+    });
+    expect(projector.projectIds).toHaveBeenCalledTimes(2);
+    expect(projector.projectIds).toHaveBeenCalledWith(['opex-1']);
+  });
 });

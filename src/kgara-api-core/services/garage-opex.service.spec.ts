@@ -302,4 +302,63 @@ describe('GarageOpexService', () => {
       }),
     ).rejects.toThrow('Hoa hồng tự động không thể chỉnh sửa trực tiếp');
   });
+  describe('chiếu sang opex V2 (GARAGE_OPEX_PROJECTOR)', () => {
+    const projector = {
+      projectIds: jest.fn().mockResolvedValue(undefined),
+      projectByVoucher: jest.fn(),
+      removeIds: jest.fn().mockResolvedValue(undefined),
+    };
+    const moduleRef = { get: jest.fn(() => projector) };
+    let hooked: GarageOpexService;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      hooked = new GarageOpexService(opexRepo, moduleRef as never);
+    });
+
+    it('tạo, sửa, lặp tháng và xóa đều gọi cổng sau khi ghi', async () => {
+      await hooked.create({
+        periodYear: 2026,
+        periodMonth: 8,
+        categoryKey: 'KHAC',
+        categoryName: 'Khác',
+        amount: 1,
+      } as never);
+      expect(projector.projectIds).toHaveBeenLastCalledWith(['uuid-new']);
+
+      await hooked.update('uuid-1', { amount: 2 } as never);
+      expect(projector.projectIds).toHaveBeenLastCalledWith(['uuid-1']);
+
+      opexRepo.findOne = jest
+        .fn()
+        .mockImplementation(({ where }) =>
+          Promise.resolve(where.id ? { ...mockOpexItems[0] } : null),
+        );
+      await hooked.applyRecurring('uuid-1', {
+        applyScope: 'this_and_future',
+        untilYear: 2026,
+        untilMonth: 10,
+      } as never);
+      expect(projector.projectIds).toHaveBeenLastCalledWith([
+        'uuid-1',
+        'uuid-new',
+        'uuid-new',
+      ]);
+
+      await hooked.delete('uuid-1');
+      expect(projector.removeIds).toHaveBeenCalledWith(['uuid-1']);
+    });
+
+    it('cổng lỗi không làm hỏng thao tác V1', async () => {
+      projector.projectIds.mockRejectedValueOnce(new Error('v2 down'));
+      await expect(
+        hooked.update('uuid-1', { amount: 3 } as never),
+      ).resolves.toMatchObject({ id: 'uuid-1' });
+    });
+
+    it('không có ModuleRef (spec cũ) thì bỏ qua', async () => {
+      await service.update('uuid-1', { amount: 4 } as never);
+      expect(projector.projectIds).not.toHaveBeenCalled();
+    });
+  });
 });

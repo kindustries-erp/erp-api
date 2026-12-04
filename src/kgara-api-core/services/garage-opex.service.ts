@@ -1,8 +1,11 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { KgaraOperatingExpense } from '../entities/kgara_operating_expense.entity';
@@ -19,13 +22,25 @@ import {
   SELLING_COMMISSION_CATEGORIES,
   isFinancialCategory,
 } from '../helpers/garage-opex-query.builder';
+import { notifyOpexProjector } from '../hub/opex-projector.port';
 
 @Injectable()
 export class GarageOpexService {
+  private readonly logger = new Logger(GarageOpexService.name);
+
   constructor(
     @InjectRepository(KgaraOperatingExpense)
     private readonly opexRepo: Repository<KgaraOperatingExpense>,
+    @Optional()
+    private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /** Chiếu sang opex V2 sau khi ghi xong (lỗi chỉ log, xem `opex-projector.port`). */
+  private projectToV2(ids: string[]): Promise<void> {
+    return notifyOpexProjector(this.moduleRef, this.logger, (p) =>
+      p.projectIds(ids),
+    );
+  }
 
   /**
    * Lấy danh sách chi phí vận hành có phân trang, sort và server-side filtering
@@ -166,6 +181,7 @@ export class GarageOpexService {
         userId,
       );
     }
+    await this.projectToV2([saved.id]);
 
     return {
       ...saved,
@@ -222,6 +238,7 @@ export class GarageOpexService {
       item.recurrenceAnchorId = dto.recurrenceAnchorId || null;
 
     const updated = await this.opexRepo.save(item);
+    await this.projectToV2([updated.id]);
     return {
       ...updated,
       amount: Number(updated.amount) || 0,
@@ -279,6 +296,7 @@ export class GarageOpexService {
     const saved = await this.opexRepo.save(item);
 
     if (dto.applyScope === 'this') {
+      await this.projectToV2([saved.id]);
       return {
         updated: 1,
         created: 0,
@@ -326,6 +344,7 @@ export class GarageOpexService {
 
     let updatedCount = 0;
     let createdCount = 0;
+    const touchedIds: string[] = [saved.id];
 
     for (const p of periods) {
       const existing = await this.opexRepo.findOne({
@@ -346,6 +365,7 @@ export class GarageOpexService {
         existing.recurrenceUntilMonth = item.recurrenceUntilMonth;
         existing.recurrenceAnchorId = anchorId;
         await this.opexRepo.save(existing);
+        touchedIds.push(existing.id);
         updatedCount++;
       } else {
         const newItem = this.opexRepo.create({
@@ -362,10 +382,13 @@ export class GarageOpexService {
           recurrenceAnchorId: anchorId,
           createdBy: userId || null,
         });
-        await this.opexRepo.save(newItem);
+        const createdItem = await this.opexRepo.save(newItem);
+        touchedIds.push(createdItem.id);
         createdCount++;
       }
     }
+
+    await this.projectToV2(touchedIds);
 
     return {
       updated: updatedCount + 1, // include current record
@@ -390,6 +413,9 @@ export class GarageOpexService {
     }
     this.assertNotVoucherSourced(item);
     await this.opexRepo.remove(item);
+    await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
+      p.removeIds([id]),
+    );
     return { success: true, id };
   }
 

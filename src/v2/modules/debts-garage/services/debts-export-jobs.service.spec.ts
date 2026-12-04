@@ -1,93 +1,165 @@
 import { BadRequestException } from '@nestjs/common';
-import { DebtsExportJobsService } from './debts-export-jobs.service';
-import type { GarageDebtsExportService } from '@/kgara-api-core/services/garage-debts-export.service';
+import * as ExcelJS from 'exceljs';
+import type { DebtGroupRow } from '../dto/debt-group-row.dto';
+import {
+  DEBT_EXPORT_MAX_ROWS,
+  DebtsExportJobsService,
+  describeDebtExport,
+  debtExportFileName,
+} from './debts-export-jobs.service';
 
-function makeService(link: { externalId: string } | null = null) {
-  const buffer = Buffer.from('xlsx');
-  const excel = {
-    normalizeFilters: jest.fn((dto: object) => ({ ...dto })),
-    exportExcel: jest.fn().mockResolvedValue(buffer),
+const row = (over: Partial<DebtGroupRow>): DebtGroupRow =>
+  ({
+    groupBy: 'vehicle',
+    groupKey: '51A-1',
+    groupLabel: '51A-1',
+    licensePlates: ['51A-1'],
+    customerNames: 'An',
+    partyNames: 'An, Bảo Việt',
+    accountKey: 'MAIN',
+    branchExternalId: null,
+    caseCount: 1,
+    totalAmount: 100,
+    paidAmount: 40,
+    balanceAmount: 60,
+    customerBalance: 20,
+    insurerBalance: 40,
+    supplierBalance: 0,
+    commissionBalance: 0,
+    latestDate: '2026-10-01',
+    oldestDate: '2026-10-01',
+    maxAgingDays: 10,
+    aging0_30: 60,
+    aging31_60: 0,
+    aging61_90: 0,
+    agingOver90: 0,
+    ...over,
+  }) as DebtGroupRow;
+
+function makeService(total = 2) {
+  const page = (items: DebtGroupRow[]) =>
+    jest.fn().mockResolvedValue({ items, pagination: { total } });
+  const customers = {
+    findPage: page([row({}), row({ groupKey: '51A-2', groupLabel: '51A-2' })]),
   };
-  const findOne = jest.fn().mockResolvedValue(link);
-  const ds = { getRepository: () => ({ findOne }) };
+  const suppliers = {
+    findPage: page([
+      row({ supplierBalance: 60, customerBalance: 0, insurerBalance: 0 }),
+    ]),
+  };
   const service = new DebtsExportJobsService(
-    excel as unknown as GarageDebtsExportService,
-    ds as never,
+    customers as never,
+    suppliers as never,
   );
-  return { service, excel, findOne };
+  return { service, customers, suppliers };
 }
 
-describe('DebtsExportJobsService', () => {
-  it('chặn khi thiếu chi nhánh hoặc người dùng', () => {
-    const { service } = makeService();
-    expect(() => service.start('customers', {}, '', 'u1')).toThrow(
-      BadRequestException,
+const readWorkbook = async (buf: Buffer) => {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  return wb;
+};
+
+describe('DebtsExportJobsService (đọc sổ nợ)', () => {
+  it('customers: đọc service phải thu với bộ lọc của bảng, chi nhánh ERP, mặc định gộp theo xe', async () => {
+    const { service, customers, suppliers } = makeService();
+    const buf = await service.build(
+      'customers',
+      { scope: 'all', date_from: '2026-08-01', search: 'An' },
+      'b1',
     );
+
+    expect(customers.findPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: 'all',
+        search: 'An',
+        branchId: 'b1',
+        from: '2026-08-01',
+        page: 1,
+        pageSize: 200,
+      }),
+    );
+    expect(suppliers.findPage).not.toHaveBeenCalled();
+    const wb = await readWorkbook(buf);
+    const ws = wb.getWorksheet('Phai_thu')!;
+    expect(ws.getCell(3, 2).value).toBe('Biển số');
+    expect(ws.getRow(3).values).toEqual(
+      expect.arrayContaining(['Phần khách', 'Phần bảo hiểm', 'Còn phải thu']),
+    );
+    expect(ws.getCell(4, 2).value).toBe('51A-1');
+    expect(ws.getCell(6, 1).value).toBe('Tổng');
+    expect(ws.getCell(2, 1).text).toContain('Gộp theo xe');
+  });
+
+  it('all: hai sheet; phải trả có phần NCC, hoa hồng; dòng tổng là công thức SUM', async () => {
+    const { service } = makeService(1);
+    const wb = await readWorkbook(
+      await service.build('all', { groupBy: 'customer' }, undefined),
+    );
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Phai_thu', 'Phai_tra']);
+    const pay = wb.getWorksheet('Phai_tra')!;
+    expect(pay.getCell(3, 2).value).toBe('Khách hàng');
+    expect(pay.getRow(3).values).toEqual(
+      expect.arrayContaining(['Phần NCC', 'Phần hoa hồng', 'Còn phải trả']),
+    );
+    const totalRow = pay.getRow(5);
+    const formulas = (totalRow.values as unknown[]).filter(
+      (v) => v && typeof v === 'object' && 'formula' in (v as object),
+    );
+    expect(formulas.length).toBeGreaterThan(0);
+  });
+
+  it('đọc hết các trang tới đủ tổng số dòng', async () => {
+    const customers = {
+      findPage: jest
+        .fn()
+        .mockResolvedValueOnce({ items: [row({})], pagination: { total: 2 } })
+        .mockResolvedValueOnce({
+          items: [row({ groupKey: 'x' })],
+          pagination: { total: 2 },
+        }),
+    };
+    const service = new DebtsExportJobsService(customers as never, {} as never);
+    await service.build('customers', {}, undefined);
+    expect(customers.findPage).toHaveBeenCalledTimes(2);
+    expect(customers.findPage.mock.calls[1][0].page).toBe(2);
+  });
+
+  it('quá giới hạn dòng thì báo lọc hẹp lại', async () => {
+    const { service } = makeService(DEBT_EXPORT_MAX_ROWS + 1);
+    await expect(
+      service.build('customers', {}, undefined),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('start: thiếu user thì từ chối; fingerprint gồm chi nhánh và groupBy', async () => {
+    const { service } = makeService();
     expect(() => service.start('customers', {}, 'b1', '')).toThrow(
       BadRequestException,
     );
-    service.onModuleDestroy();
-  });
-
-  it('bắt đầu job, gọi producer với chi nhánh và loại đúng', async () => {
-    const { service, excel } = makeService();
-
-    const result = service.start(
-      'suppliers',
-      { from: '2026-08-01' },
-      'b1',
-      'u1',
-    );
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(result.jobId).toEqual(expect.any(String));
-    expect(excel.exportExcel).toHaveBeenCalledWith(
-      'suppliers',
-      'b1',
-      { from: '2026-08-01' },
-      expect.any(Function),
-    );
-    service.onModuleDestroy();
-  });
-
-  it('fingerprint gồm chi nhánh: cùng bộ lọc khác chi nhánh không dùng lại file', async () => {
-    const { service } = makeService();
 
     const a = service.start('customers', {}, 'b1', 'u1');
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((r) => setTimeout(r, 20));
     const b = service.start('customers', {}, 'b2', 'u1');
-
-    expect(b.reused).toBe(false);
+    const c = service.start('customers', { groupBy: 'customer' }, 'b1', 'u1');
     expect(b.jobId).not.toBe(a.jobId);
-    service.onModuleDestroy();
-  });
-
-  it('mỗi loại có runner riêng', () => {
-    const { service } = makeService();
+    expect(c.jobId).not.toBe(a.jobId);
     expect(service.runner('customers')).not.toBe(service.runner('suppliers'));
     service.onModuleDestroy();
   });
 
-  it('startForErpBranch: đổi chi nhánh ERP sang đơn vị KGara qua liên kết', async () => {
-    const { service, excel, findOne } = makeService({ externalId: 'KG1' });
-    const res = await service.startForErpBranch('customers', {}, 'erp1', 'u1');
-    expect(findOne.mock.calls[0][0]).toMatchObject({
-      where: { branchId: 'erp1', source: 'KGARA', isDeleted: false },
-    });
-    expect(res).toBeDefined();
-    await new Promise((r) => setImmediate(r));
-    expect(excel.exportExcel.mock.calls[0][1]).toBe('KG1');
-    service.onModuleDestroy();
-  });
-
-  it('startForErpBranch: không chọn chi nhánh hoặc chưa liên kết → 400', async () => {
-    const { service } = makeService(null);
-    await expect(
-      service.startForErpBranch('customers', {}, undefined, 'u1'),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(
-      service.startForErpBranch('customers', {}, 'erp1', 'u1'),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    service.onModuleDestroy();
+  it('tên file và mô tả bộ lọc', () => {
+    expect(
+      debtExportFileName('suppliers', new Date(2026, 11, 3, 9, 5)),
+    ).toMatch(/^Cong_no_phai_tra_garage_.*\.xlsx$/);
+    expect(
+      describeDebtExport({
+        groupBy: 'party',
+        date_from: '2026-08-01',
+        scope: 'all',
+      }),
+    ).toBe(
+      'Gộp theo đối tượng · Ngày tính nợ: 2026-08-01 – … · Phạm vi: tất cả',
+    );
   });
 });

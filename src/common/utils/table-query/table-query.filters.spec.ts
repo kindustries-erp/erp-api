@@ -1,6 +1,12 @@
 import { Brackets } from 'typeorm';
 import { normalizeSqlTextExpr } from '../query-builder.util';
-import { applyTableFilters, TableColumnMap } from './index';
+import {
+  applyNumberSearchFilter,
+  applyTableFilters,
+  buildNumberSearchCondition,
+  parseFiniteNumber,
+  TableColumnMap,
+} from './index';
 
 /** Fake query builder: ghi lại mọi điều kiện đã thêm để kiểm tra SQL. */
 const createFakeQb = () => {
@@ -274,10 +280,119 @@ describe('applyTableFilters', () => {
     const [amountCond] = qb.andWhere.mock.calls[0];
     const [codeCond] = qb.andWhere.mock.calls[1];
     expect(expandBrackets(amountCond)).toEqual([
-      `${normalizeSqlTextExpr('CAST(bp.amount AS TEXT)')} LIKE :p_search_0_0 ESCAPE '\\'`,
+      `(bp.amount = :p_search_0_num_0 OR CAST(bp.amount AS TEXT) LIKE :p_search_0_like_0 ESCAPE '\\')`,
     ]);
     expect(expandBrackets(codeCond)).toEqual([
       `${normalizeSqlTextExpr('bp.code')} LIKE :p_search_1_0 ESCAPE '\\'`,
     ]);
+  });
+
+  it('supports formatted thousand and decimal numbers in columnSearch on number columns', () => {
+    const qb = createFakeQb();
+
+    applyTableFilters(
+      qb,
+      { columnSearch: { amount: '1.250.000,5; "500.000"' } },
+      columns,
+      'p',
+    );
+
+    const [amountCond] = qb.andWhere.mock.calls[0];
+    expect(expandBrackets(amountCond)).toEqual([
+      `(bp.amount = :p_search_0_num_0 OR CAST(bp.amount AS TEXT) LIKE :p_search_0_like_0 ESCAPE '\\')`,
+      'OR bp.amount = :p_search_0_num_1',
+    ]);
+  });
+
+  it('parses flexible number formats (plain, dot/comma thousands, dot/comma decimals)', () => {
+    expect(parseFiniteNumber('1000000')).toBe(1000000);
+    expect(parseFiniteNumber('1.000.000')).toBe(1000000);
+    expect(parseFiniteNumber('1,000,000')).toBe(1000000);
+    expect(parseFiniteNumber('500.000')).toBe(500000);
+    expect(parseFiniteNumber('500,000')).toBe(500000);
+    expect(parseFiniteNumber('1.250.000,5')).toBe(1250000.5);
+    expect(parseFiniteNumber('1,250,000.5')).toBe(1250000.5);
+    expect(parseFiniteNumber('10,5')).toBe(10.5);
+    expect(parseFiniteNumber('10.5')).toBe(10.5);
+    expect(parseFiniteNumber('0.500')).toBe(0.5);
+    expect(parseFiniteNumber('0,500')).toBe(0.5);
+    expect(parseFiniteNumber('-1.250.000,75')).toBe(-1250000.75);
+    expect(parseFiniteNumber('1.2.3')).toBeNull();
+    expect(parseFiniteNumber('abc')).toBeNull();
+  });
+
+  it('applies number operators with formatted thousand and decimal inputs', () => {
+    const qb = createFakeQb();
+
+    applyTableFilters(
+      qb,
+      {
+        columnOperators: {
+          amount: {
+            operator: 'between',
+            value: '1.000.000,5',
+            valueTo: '2,500,000.75',
+          },
+        },
+      },
+      columns,
+      'p',
+    );
+
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'bp.amount BETWEEN :p_operator_0_from AND :p_operator_0_to',
+      { p_operator_0_from: 1000000.5, p_operator_0_to: 2500000.75 },
+    );
+  });
+
+  it('applyNumberSearchFilter strips currency symbols, handles partial grouped input, and unsignedAmount', () => {
+    const qb = createFakeQb();
+    applyNumberSearchFilter(
+      qb,
+      'voucher.amount',
+      '1.500.000 đ; 1.500.00; -250.000',
+      's',
+      {
+        unsignedAmount: true,
+      },
+    );
+
+    const nested: any = {
+      calls: [] as Array<[string, Record<string, unknown>]>,
+      where(sql: string, params: Record<string, unknown>) {
+        this.calls.push([sql, params]);
+        return this;
+      },
+      orWhere(sql: string, params: Record<string, unknown>) {
+        this.calls.push([sql, params]);
+        return this;
+      },
+    };
+    qb.andWhere.mock.calls[0][0].whereFactory(nested);
+
+    expect(nested.calls).toEqual([
+      [
+        `(voucher.amount = :s_num_0 OR CAST(voucher.amount AS TEXT) LIKE :s_like_0 ESCAPE '\\')`,
+        { s_num_0: 1500000, s_like_0: '%1500000%' },
+      ],
+      [
+        `CAST(voucher.amount AS TEXT) LIKE :s_like_1 ESCAPE '\\'`,
+        { s_like_1: '%150000%' },
+      ],
+      [
+        `(voucher.amount = :s_num_2 OR CAST(voucher.amount AS TEXT) LIKE :s_like_2 ESCAPE '\\')`,
+        { s_num_2: 250000, s_like_2: '%250000%' },
+      ],
+    ]);
+
+    const built = buildNumberSearchCondition(
+      'ROUND(SUM(line.amount), 0)',
+      '1,250,000',
+      'hav',
+    );
+    expect(built).toEqual({
+      clause: `((ROUND(SUM(line.amount), 0) = :hav_num_0 OR CAST(ROUND(SUM(line.amount), 0) AS TEXT) LIKE :hav_like_0 ESCAPE '\\'))`,
+      params: { hav_num_0: 1250000, hav_like_0: '%1250000%' },
+    });
   });
 });

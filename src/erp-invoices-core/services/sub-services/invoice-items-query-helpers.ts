@@ -2,6 +2,17 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
+
+const INVOICE_ITEM_NUMERIC_SEARCH_SQL: Record<string, [string, string]> = {
+  quantity: ['ii.quantity', 'itemQtySearch'],
+  unitPrice: ['ii.unit_price', 'itemUnitPriceSearch'],
+  preVatAmount: ['ii.pre_vat_amount', 'itemPreVatSearch'],
+  vatRate: ['ii.vat_rate', 'itemVatRateSearch'],
+  vatAmount: ['ii.vat_amount', 'itemVatAmountSearch'],
+  discountAmount: ['ii.discount_amount', 'itemDiscountSearch'],
+  totalAmount: ['ii.total_amount', 'itemTotalSearch'],
+};
 import {
   applyBranchIdsFilter,
   NO_BRANCH_FILTER,
@@ -83,55 +94,9 @@ export function _applyItemColumnSearch(
       applyMultiKeywordFilter(qb, 'ii.description', val, 'itemDescSearch');
     } else if (key === 'unit') {
       applyMultiKeywordFilter(qb, 'ii.unit', val, 'itemUnitSearch');
-    } else if (key === 'quantity') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.quantity AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemQtySearch',
-      );
-    } else if (key === 'unitPrice') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.unit_price AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemUnitPriceSearch',
-      );
-    } else if (key === 'preVatAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.pre_vat_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemPreVatSearch',
-      );
-    } else if (key === 'vatRate') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.vat_rate AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemVatRateSearch',
-      );
-    } else if (key === 'vatAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.vat_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemVatAmountSearch',
-      );
-    } else if (key === 'discountAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.discount_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemDiscountSearch',
-      );
-    } else if (key === 'totalAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(ii.total_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'itemTotalSearch',
-      );
+    } else if (INVOICE_ITEM_NUMERIC_SEARCH_SQL[key]) {
+      const [sqlExpr, paramPrefix] = INVOICE_ITEM_NUMERIC_SEARCH_SQL[key];
+      applyNumberSearchFilter(qb, sqlExpr, val, paramPrefix);
     } else if (key === 'invoiceSubcategory') {
       applyMultiKeywordFilter(
         qb,

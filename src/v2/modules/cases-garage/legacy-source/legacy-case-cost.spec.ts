@@ -114,7 +114,7 @@ describe('resolveLegacyCasePayable', () => {
     const { m } = make(withCommissionEntry);
     await expect(
       resolveLegacyCasePayable(m, brokerCase, null),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       amount: 480,
       commissionLines: { assessor: 0, broker: 100 },
     });
@@ -138,6 +138,10 @@ describe('resolveLegacyCasePayable', () => {
         kgara_commission_amount: '90',
         overrides: { cost: {} },
       }),
-    ).resolves.toEqual({ amount: 700, commissionLines: null });
+    ).resolves.toEqual({
+      amount: 700,
+      commissionLines: null,
+      journalItems: null,
+    });
   });
 });

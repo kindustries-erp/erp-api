@@ -39,3 +39,9 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - Integration spec dùng DB giả (`testing/in-memory-ledger.testing.ts`): kiểm rollback, idempotent, parity V1; KHÔNG kiểm khóa dòng/đồng thời thật (cần smoke Phase 3.1.3).
 - Chưa có test riêng cho hook `sync-case`.
 - Trạng thái chạy chuỗi hoa hồng KGara: `erp_greenway_staging` đã chạy reclassify, cases, split (2026-11-30) và ledger, verify PASS (2026-12-01); còn `import` khi kế toán gửi danh sách kiểm. Production chưa chạy (runbook ở 4.4.2, duyệt riêng).
+
+## Phải trả nhiều dòng NCC (2026-12-04, KINDU-2908)
+- `legacy/legacy-supplier-payment.planner.ts`: `primarySupplierLine` (dòng `party_key ''`) thay mọi chỗ `find(SUPPLIER)` (hoa hồng không có dòng riêng rơi vào đây); `planSupplierPayments` chia tiền chi V1 theo thứ tự chi: vật tư kho trước, phần dư sang NCC gia công theo `party_key`; hết chỗ thì dư vào dòng gốc (thu dư). Sức chứa = nợ gốc − phân bổ NATIVE còn hiệu lực.
+- `buildWantedLegacyAllocations` trừ `movedFromRegular` từ lần chi mới nhất rồi mới chia; khóa LEGACY có `debtId` nên một lần chi chia nhiều dòng không trùng khóa. Phân bổ cũ dồn ở dòng gốc được đảo (`legacy-reverse:`) và áp lại phần đúng.
+- Script `resync-garage-payable-costs.ts --with-allocations`: chạy `LegacyAllocationSyncService.syncCase`, so cả `party_key` (`payable-resync.diff.ts`, `LEDGER_DEBTS_SQL`), in tổng đã thu/đã trả trước-sau; lệch > 1đ thì không cho `--apply`. erp_demo 2026-12-04: 107 vụ đổi, tổng gốc và đã trả không đổi, chạy lại 0 vụ đổi, reconcile `MISMATCH 0`.
+

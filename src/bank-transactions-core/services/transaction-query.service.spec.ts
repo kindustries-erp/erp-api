@@ -187,4 +187,51 @@ describe('TransactionQueryService - getTransaction description', () => {
     );
     expect(result.postingStatus).toBe('POSTED');
   });
+
+  it('uses applyNumberSearchFilter in getColumnOptions for creditAmount and debitAmount', async () => {
+    const totalsMock: any = {
+      expressionMap: { groupBys: [], orderBys: {}, selects: [] },
+      orderBy: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ cnt: '1' }),
+    };
+    const optQb: any = {
+      leftJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      groupBy: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      offset: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockReturnThis(),
+      clone: jest.fn().mockReturnValue(totalsMock),
+      getRawMany: jest
+        .fn()
+        .mockResolvedValue([{ value: '1500000', label: '1500000' }]),
+    };
+    const svc = new TransactionQueryService(
+      { createQueryBuilder: jest.fn().mockReturnValue(optQb) } as any,
+      { getTransactionPosting: jest.fn() } as any,
+    );
+
+    const res = await svc.getColumnOptions(
+      'debitAmount',
+      '-1.500.000 đ',
+      1,
+      20,
+    );
+    expect(res.items).toEqual([{ value: '1500000', label: '1500000' }]);
+
+    const bracketArg = optQb.andWhere.mock.calls.find(
+      ([sql]: [unknown]) => typeof (sql as any)?.whereFactory === 'function',
+    )?.[0];
+    expect(bracketArg).toBeDefined();
+    const sqb: any = { where: jest.fn(), orWhere: jest.fn() };
+    bracketArg.whereFactory(sqb);
+    expect(sqb.where).toHaveBeenCalledWith(
+      expect.stringContaining('txn.debitAmount = :col_search_num_0'),
+      { col_search_num_0: 1500000, col_search_like_0: '%1500000%' },
+    );
+  });
 });

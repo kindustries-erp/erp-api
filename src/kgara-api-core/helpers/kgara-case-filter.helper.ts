@@ -18,6 +18,53 @@ import {
   applyMultiKeywordMultiFieldFilter,
 } from '../../common/utils/query-builder.util';
 import {
+  applyNumberSearchFilter,
+  parseFiniteNumber,
+} from '@/common/utils/table-query';
+
+export const KGARA_CASE_NUMERIC_COLUMNS = new Set([
+  'namSanXuat',
+  'doanhThu',
+  'chiPhi',
+  'loiNhuan',
+  'margin',
+  'bienLoiNhuan',
+  'totalAmount',
+  'tienCoThue',
+  'tongPhaiThu',
+  'totalReceivable',
+  'phaiThuBaoHiem',
+  'phaiThuBH',
+  'phaiThuKhachHang',
+  'phaiThuKH',
+  'paidAmount',
+  'tienDaThanhToan',
+  'balanceAmount',
+  'tienConPhaiThanhToan',
+  'conPhaiThu',
+  'remainingReceivable',
+  'tongPhaiTra',
+  'totalPayable',
+  'tienConPhaiChi',
+  'conPhaiTra',
+  'remainingPayable',
+]);
+
+export const KGARA_CASE_SERVICE_NUMERIC_COLUMNS = new Set([
+  'soLuongHoaDon',
+  'donGia',
+  'tienChuaThue',
+  'thueSuat',
+  'tienCoThue',
+  'soGioCongLam',
+  'tienDichVu',
+  'tienPhuTung',
+  'giaVonPhuTung',
+  'tyLeChietKhauCt',
+  'tienChietKhauCt',
+  'tienPhuPhi',
+]);
+import {
   AGING_HORIZON_COLUMN,
   applyAgingHorizonFilter,
 } from './kgara-case-horizon-filter.helper';
@@ -195,12 +242,21 @@ export function applySingleCaseColumnFilter(
     }
     const filterExpr = getCaseColumnSelectExpr(column);
     if (filterExpr) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${filterExpr} AS TEXT)`,
-        searchStr,
-        `${paramPrefix}_search`,
-      );
+      if (KGARA_CASE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(
+          qb,
+          filterExpr,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${filterExpr} AS TEXT)`,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      }
     }
     return;
   }
@@ -349,8 +405,8 @@ export function applySingleCaseColumnFilter(
       } else if (val === 'NEGATIVE') {
         conditions.push(`${marginExpr} < 0`);
       } else if (val !== '__BLANK__') {
-        const num = Number(val);
-        if (!isNaN(num)) {
+        const num = parseFiniteNumber(val);
+        if (num !== null) {
           numericVals.push(num);
         }
       }
@@ -383,7 +439,9 @@ export function applySingleCaseColumnFilter(
 
     const hasBlank = values.includes('__BLANK__');
     const realVals = values.filter((v) => v !== '__BLANK__');
-    const numericVals = realVals.map((v) => Number(v)).filter((v) => !isNaN(v));
+    const numericVals = realVals
+      .map((v) => parseFiniteNumber(v))
+      .filter((v): v is number => v !== null);
 
     const conditions: string[] = [];
     if (hasBlank) {
@@ -748,12 +806,21 @@ export function applySingleCaseServiceColumnFilter(
     }
     const filterExpr = getCaseServiceColumnSelectExpr(column);
     if (filterExpr) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${filterExpr} AS TEXT)`,
-        searchStr,
-        `${paramPrefix}_search`,
-      );
+      if (KGARA_CASE_SERVICE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(
+          qb,
+          filterExpr,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${filterExpr} AS TEXT)`,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      }
     }
     return;
   }
@@ -770,27 +837,15 @@ export function applySingleCaseServiceColumnFilter(
   }
 
   // 3. Cột số tiền & số lượng
-  const numericColumns = [
-    'soLuongHoaDon',
-    'donGia',
-    'tienChuaThue',
-    'thueSuat',
-    'tienCoThue',
-    'soGioCongLam',
-    'tienDichVu',
-    'tienPhuTung',
-    'giaVonPhuTung',
-    'tyLeChietKhauCt',
-    'tienChietKhauCt',
-    'tienPhuPhi',
-  ];
-  if (numericColumns.includes(column)) {
+  if (KGARA_CASE_SERVICE_NUMERIC_COLUMNS.has(column)) {
     const filterExpr = getCaseServiceColumnSelectExpr(column);
     if (!filterExpr) return;
 
     const hasBlank = values.includes('__BLANK__');
     const realVals = values.filter((v) => v !== '__BLANK__');
-    const numericVals = realVals.map((v) => Number(v)).filter((v) => !isNaN(v));
+    const numericVals = realVals
+      .map((v) => parseFiniteNumber(v))
+      .filter((v): v is number => v !== null);
 
     const conditions: string[] = [];
     if (hasBlank) {

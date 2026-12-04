@@ -44,7 +44,8 @@ describe('ledger-read.helper (đọc sổ nợ mặc định)', () => {
       expect(sql).not.toContain('kgara_cases');
       expect(sql).toContain("d.status <> 'VOID'");
       expect(sql).toContain('d.excluded = false');
-      expect(sql).toContain('g.con_phai_thu > 0');
+      expect(sql).toContain('g.balance_amount > 0');
+      expect(sql).toContain('LEFT JOIN "cases_garage" "cg"');
       expect(params).toEqual(
         expect.arrayContaining([
           'RECEIVABLE',
@@ -68,9 +69,10 @@ describe('ledger-read.helper (đọc sổ nợ mặc định)', () => {
     expect(first.sql).toContain('g.balance_amount > 0');
     expect(first.params).toEqual(expect.arrayContaining(['PAYABLE', 'b1']));
     for (const alias of [
-      'license_plate',
-      'cost_amount',
+      'group_key',
+      'license_plates',
       'paid_amount',
+      'supplier_balance',
       'aging_over_90',
     ]) {
       expect(first.sql).toContain(alias);

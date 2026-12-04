@@ -1,6 +1,13 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { TableQueryDto } from '@/common/dto/table-query.dto';
+import { DEBT_GROUP_BY, type DebtGroupBy } from '../helpers/debt-group.sql';
 
 /** Tham số list công nợ garage. `page`, `pageSize`, `search`, bộ lọc cột kế thừa từ `TableQueryDto`. */
 export class QueryGarageDebtDto extends TableQueryDto {
@@ -12,4 +19,22 @@ export class QueryGarageDebtDto extends TableQueryDto {
   @IsString()
   @IsIn(['outstanding', 'all'])
   scope?: 'outstanding' | 'all';
+
+  @ApiPropertyOptional({
+    description:
+      'Cách gộp: vehicle (mặc định, theo biển số), customer (tài khoản KGara + mã khách), party (đối tượng: khách, bảo hiểm, NCC, hoa hồng)',
+    enum: DEBT_GROUP_BY,
+  })
+  @IsOptional()
+  @IsIn(DEBT_GROUP_BY)
+  groupBy?: DebtGroupBy;
+}
+
+/** Tham số chi tiết một nhóm công nợ: `groupKey` lấy từ dòng của danh sách cùng `groupBy`. */
+export class QueryDebtGroupCasesDto extends QueryGarageDebtDto {
+  @ApiProperty({ description: 'Khóa nhóm (groupKey) của dòng danh sách' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  groupKey!: string;
 }
