@@ -60,6 +60,8 @@ export interface LegacyCasePayable {
   amount: number;
   /** Phần của `amount` đứng tên người nhận hoa hồng; null thì cả số đứng tên NCC. */
   commissionLines: LedgerCommissionSplit | null;
+  /** Bút toán lãi gộp để tách phần NCC theo đối tác; null khi chi phí sửa đè hoặc không có lãi gộp. */
+  journalItems: unknown;
 }
 
 /**
@@ -77,6 +79,7 @@ export async function resolveLegacyCasePayable(
     return {
       amount: Math.max(0, Number(stored.cost ?? 0)),
       commissionLines: null,
+      journalItems: null,
     };
   }
   const raw = (v1.rawData ?? null) as RawPayload;
@@ -98,5 +101,6 @@ export async function resolveLegacyCasePayable(
       account1543: summarizeJournal(source?.journalItems)?.commission ?? null,
       payable,
     }),
+    journalItems: source?.journalItems ?? null,
   };
 }

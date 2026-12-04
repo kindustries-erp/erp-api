@@ -4,6 +4,7 @@ import type { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import type { LedgerCommissionSplit } from '@/v2/modules/cases-garage/rules/case-commission.rules';
 import { insuranceReceivable } from '@/v2/modules/cases-garage/helpers/case-list.mapper';
 import { GARAGE_DEBT_BASELINE_DATE } from './garage-debt-sql.helper';
+import { splitCasePayable, STOCK_SUPPLIER_CODE } from './payable-split.rule';
 
 /** Hãng bảo hiểm / NCC chưa xác định; người dùng gán sau qua `PATCH ledger/:debtId/party`. */
 export const INSURER_UNKNOWN_CODE = 'BH_CHUA_XAC_DINH';
@@ -27,19 +28,12 @@ const COMMISSION_LINES = [
 
 export type CaseDebtKey = Pick<
   UpsertDebtOriginCommand,
-  'direction' | 'partyType'
+  'direction' | 'partyType' | 'partyKey'
 >;
 
-/** Mọi khoản nợ một vụ việc có thể sinh ra. */
-export const CASE_DEBT_KEYS: ReadonlyArray<CaseDebtKey> = [
-  { direction: 'RECEIVABLE', partyType: 'CUSTOMER' },
-  { direction: 'RECEIVABLE', partyType: 'INSURER' },
-  { direction: 'PAYABLE', partyType: 'SUPPLIER' },
-  ...COMMISSION_LINES.map((l) => ({
-    direction: 'PAYABLE' as const,
-    partyType: l.partyType,
-  })),
-];
+/** Khóa đầy đủ của dòng nợ trong một vụ việc; `partyKey` thiếu là ''. */
+export const caseDebtKeyOf = (k: CaseDebtKey): string =>
+  `${k.direction}|${k.partyType}|${k.partyKey ?? ''}`;
 
 type CaseDebtSource = Pick<
   KgaraCase,
@@ -82,12 +76,16 @@ function isCompleted(c: CaseDebtSource): boolean {
  * - Phải trả = chi phí V2 của phiếu đã Kết thúc (3), người gọi tính bằng `resolveLegacyCasePayable`
  *   (chiết khấu TK521 không phải chi phí). `commissions` là phần đứng tên người nhận hoa hồng; dòng NCC
  *   bằng phần còn lại và vẫn giữ khi bằng 0 để khoản đã chi thường còn chỗ phân bổ.
- * Vụ việc không đủ điều kiện trả mảng rỗng; người gọi void các dòng cũ bằng `CASE_DEBT_KEYS`.
+ * - Phần NCC tách theo bút toán (`splitCasePayable`): mỗi NCC gia công TK 331 một dòng (`partyKey` = mã),
+ *   phần còn lại ở dòng gốc `partyKey ''` (vật tư kho). Hoa hồng không tách; có đúng một dòng hoa hồng và
+ *   một người nhận TK 335 thì ghi tên người nhận.
+ * Vụ việc không đủ điều kiện trả mảng rỗng; người gọi void các dòng đang có mà không còn trong kết quả.
  */
 export function buildCaseDebtOrigins(
   c: CaseDebtSource,
   payableCost: number | string | null,
   commissions: LedgerCommissionSplit | null = null,
+  journalItems: unknown = null,
 ): UpsertDebtOriginCommand[] {
   if (!isCompleted(c) || !c.branchExternalId) return [];
   const dueBaseDate = dateOnly(c.ngayHoanThanhCongViec);
@@ -127,29 +125,46 @@ export function buildCaseDebtOrigins(
 
   const cost = toMoney(payableCost ?? 0);
   if (c.tinhTrangDichVu === 3 && cost > 0) {
+    const supplierAmount = Math.max(
+      0,
+      cost - (commissions?.broker ?? 0) - (commissions?.assessor ?? 0),
+    );
+    const split = splitCasePayable(journalItems, supplierAmount);
     out.push({
       ...common,
       direction: 'PAYABLE',
       partyType: 'SUPPLIER',
-      partyCode: SUPPLIER_UNKNOWN_CODE,
+      partyKey: '',
+      partyCode: split.stockFromJournal
+        ? STOCK_SUPPLIER_CODE
+        : SUPPLIER_UNKNOWN_CODE,
       partyName: null,
-      originalAmount: toMoney(
-        Math.max(
-          0,
-          cost - (commissions?.broker ?? 0) - (commissions?.assessor ?? 0),
-        ),
-      ),
+      originalAmount: split.stock,
     });
-    for (const line of COMMISSION_LINES) {
-      const amount = toMoney(commissions?.[line.kind] ?? 0);
-      if (amount <= 0) continue;
+    for (const s of split.suppliers) {
+      out.push({
+        ...common,
+        direction: 'PAYABLE',
+        partyType: 'SUPPLIER',
+        partyKey: s.partyKey,
+        partyCode: s.partyCode,
+        partyName: s.partyName,
+        originalAmount: s.amount,
+      });
+    }
+    const lines = COMMISSION_LINES.filter(
+      (l) => toMoney(commissions?.[l.kind] ?? 0) > 0,
+    );
+    const recipient = lines.length === 1 ? split.commissionRecipient : null;
+    for (const line of lines) {
       out.push({
         ...common,
         direction: 'PAYABLE',
         partyType: line.partyType,
-        partyCode: line.partyCode,
-        partyName: null,
-        originalAmount: amount,
+        partyKey: '',
+        partyCode: recipient?.partyCode ?? line.partyCode,
+        partyName: recipient?.partyName ?? null,
+        originalAmount: toMoney(commissions?.[line.kind] ?? 0),
       });
     }
   }

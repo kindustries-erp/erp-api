@@ -2,11 +2,13 @@ import {
   DebtSnapshotRow,
   diffDebtRows,
   liveBalance,
+  liveSettled,
 } from './payable-resync.diff';
 
 const row = (over: Partial<DebtSnapshotRow> = {}): DebtSnapshotRow => ({
   direction: 'PAYABLE',
   party_type: 'SUPPLIER',
+  party_key: '',
   party_code: 'NCC',
   original_amount: '500.00',
   settled_amount: '100.00',
@@ -44,6 +46,32 @@ describe('diffDebtRows', () => {
       fields: ['row'],
     });
     expect(diffDebtRows([row()], [])[0].after).toBeNull();
+  });
+});
+
+describe('diffDebtRows theo party_key', () => {
+  it('dòng NCC gia công là dòng riêng, không lẫn dòng gốc', () => {
+    const ncc = row({ party_key: 'NCC01', original_amount: '200.00' });
+    const out = diffDebtRows(
+      [row()],
+      [row({ original_amount: '300.00' }), ncc],
+    );
+    expect(out.map((c) => [c.partyKey, c.fields])).toEqual([
+      ['', ['original_amount']],
+      ['NCC01', ['row']],
+    ]);
+  });
+});
+
+describe('liveSettled', () => {
+  it('cộng đã trả của dòng chưa VOID theo chiều', () => {
+    const rows = [
+      row(),
+      row({ party_key: 'NCC01', settled_amount: '50.00' }),
+      row({ status: 'VOID', settled_amount: '999' }),
+      row({ direction: 'RECEIVABLE' }),
+    ];
+    expect(liveSettled(rows, 'PAYABLE')).toBe(150);
   });
 });
 

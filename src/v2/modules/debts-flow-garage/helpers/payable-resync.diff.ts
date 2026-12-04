@@ -2,6 +2,8 @@
 export interface DebtSnapshotRow {
   direction: string;
   party_type: string;
+  /** Khóa dòng trong vụ việc: '' là dòng gốc, khác rỗng là NCC gia công. */
+  party_key: string;
   party_code: string | null;
   original_amount: string | number;
   settled_amount: string | number;
@@ -15,6 +17,7 @@ export interface DebtSnapshotRow {
 export interface DebtChange {
   direction: string;
   partyType: string;
+  partyKey: string;
   before: DebtSnapshotRow | null;
   after: DebtSnapshotRow | null;
   /** Tên cột đổi giá trị; `row` khi thêm hoặc mất cả dòng. */
@@ -34,7 +37,8 @@ const OTHERS = [
   'branch_id',
 ] as const;
 
-const keyOf = (r: DebtSnapshotRow) => `${r.direction}|${r.party_type}`;
+const keyOf = (r: DebtSnapshotRow) =>
+  `${r.direction}|${r.party_type}|${r.party_key ?? ''}`;
 
 export function diffDebtRows(
   before: DebtSnapshotRow[],
@@ -54,10 +58,27 @@ export function diffDebtRows(
           ]
         : ['row'];
     if (!fields.length) continue;
-    const [direction, partyType] = key.split('|');
-    changes.push({ direction, partyType, before: prev, after: next, fields });
+    const [direction, partyType, ...rest] = key.split('|');
+    changes.push({
+      direction,
+      partyType,
+      partyKey: rest.join('|'),
+      before: prev,
+      after: next,
+      fields,
+    });
   }
   return changes;
+}
+
+/** Tổng đã trả/đã thu của các dòng chưa VOID theo chiều nợ (để kiểm việc chuyển phân bổ không làm đổi tổng). */
+export function liveSettled(
+  rows: DebtSnapshotRow[],
+  direction: string,
+): number {
+  return rows
+    .filter((r) => r.direction === direction && r.status !== 'VOID')
+    .reduce((sum, r) => sum + Number(r.settled_amount), 0);
 }
 
 /** Số dư còn hiệu lực theo chiều nợ, cùng điều kiện với lớp đọc (từ ngày mốc). */

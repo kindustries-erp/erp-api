@@ -8,6 +8,7 @@ import {
   groupKeySql,
   groupLabelSql,
   MAX_AGING_SQL,
+  PARTY_DISPLAY_SQL,
   PARTY_BALANCE_COLUMNS,
   PLATE_SQL,
   type DebtDirection,
@@ -65,7 +66,7 @@ function contextColumns(sub: SelectQueryBuilder<ObjectLiteral>): void {
     )
     .addSelect(distinctText(PLATE_SQL), 'license_plates_text')
     .addSelect(distinctText('cg.customer_name'), 'customer_names')
-    .addSelect(distinctText('d.party_name'), 'party_names')
+    .addSelect(distinctText(PARTY_DISPLAY_SQL), 'party_names')
     .addSelect(`COALESCE(MAX(cg.account_key), '')`, 'account_key')
     .addSelect('MAX(d.branch_external_id)', 'branch_external_id');
 }
@@ -103,7 +104,7 @@ export function buildDebtGroupCasesQuery(
       .addSelect(`COALESCE(MAX(cg.status_name), '')`, 'status_name')
       .addSelect(`COALESCE(MAX(${PLATE_SQL}), '')`, 'license_plate')
       .addSelect(`COALESCE(MAX(cg.customer_name), '')`, 'customer_name')
-      .addSelect(distinctText('d.party_name'), 'party_names');
+      .addSelect(distinctText(PARTY_DISPLAY_SQL), 'party_names');
     amountColumns(sub);
     return ledgerSource(sub, scope, f).groupBy(caseKey);
   }, 'g');

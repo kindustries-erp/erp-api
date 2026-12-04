@@ -24,10 +24,13 @@ Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhán
 - Index: migration `1794832200000-GarageDebtsV2Indexes` (3 index).
 
 ## 3. Chưa làm
-- Phải trả theo NCC thật (đang có mã tạm `NCC_CHUA_XAC_DINH`). Ghi settlement đi qua `debts-flow-garage`; V1 vẫn ghi song song và được chiếu sang v2.
+- Ghi settlement đi qua `debts-flow-garage`; V1 vẫn ghi song song và được chiếu sang v2.
+- Chạy `resync-garage-payable-costs.ts --with-allocations` trên staging rồi production (mỗi môi trường anh duyệt riêng). Trước đó các vụ tự tách dần khi đồng bộ lại.
 
 ## 4. Sổ công nợ (Phase 2, 2026-11-17)
 - Service: `GarageDebtOriginService`, `GarageDebtSettlementService` (điểm duy nhất đổi số dư), `GarageDebtLedgerProjector.projectCase(manager, caseId)` (dựng nợ gốc từ vụ việc; bảo hiểm tách INSURER + CUSTOMER; mã `BH_CHUA_XAC_DINH` / `NCC_CHUA_XAC_DINH` khi chưa rõ bên), `DebtLedgerQueryService`, `DebtPartyService`.
+- Phải trả theo NCC (2026-12-04, KINDU-2908): khóa dòng nợ `(source_type, source_id, direction, party_type, party_key)` (migration `20261204100000`). Phần NCC của vụ tách bằng `splitCasePayable` (`helpers/payable-split.rule.ts`) theo bút toán lãi gộp: mỗi đối tác có TK 331 (`DoiTacCoCode`, thiếu mã thì `name:<tên>`) một dòng `SUPPLIER` có `party_key` = mã; phần còn lại ở dòng gốc `party_key ''` mã `VAT_TU_KHO` (khi 331 + 152 khớp) hoặc `NCC_CHUA_XAC_DINH`. Tổng 331 vượt phần NCC thì không tách. Hoa hồng không tách dòng; một dòng hoa hồng + một người nhận TK 335 thì ghi tên người nhận. Projector void mọi dòng chưa VOID không còn trong kết quả (theo khóa đầy đủ). "Đối tác" 331 của KGara phần lớn là loại chi phí ("Gia công ngoài", "Mua sơn"...), anh chốt giữ nguyên như KGara; gán NCC thật bằng `PATCH ledger/:debtId/party`.
+- Gộp theo đối tượng: khóa `party_type|party_code` (+ `|name:<tên>` cho NCC chỉ có tên). Nhãn và `partyNames` dùng `PARTY_DISPLAY_SQL`: mã giữ chỗ (`VAT_TU_KHO`, `*_CHUA_XAC_DINH`) đổi sang chữ đọc được (`PLACEHOLDER_PARTY_NAMES`, `helpers/debt-group.sql.ts`).
 - Route mới `api/v2/debts-garage/ledger`: `GET ledger`, `GET ledger/:debtId/allocations`, `PATCH ledger/:debtId/party`.
 - Từ 2026-11-28 `customers`/`suppliers` luôn đọc từ sổ nợ; đã bỏ cờ `DEBTS_GARAGE_LEDGER_READ`. Từ 2026-12-04 gộp qua `buildDebtGroupQuery` (mục 2), không còn LEFT JOIN `kgara_cases`.
 - Ghi (phiếu, phân bổ) ở module `debts-flow-garage`.
