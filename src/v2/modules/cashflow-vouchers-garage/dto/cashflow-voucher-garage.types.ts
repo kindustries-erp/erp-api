@@ -53,3 +53,23 @@ export interface CashflowDuplicateResult {
   sameCase: CashflowDuplicateGroup;
   samePlate: CashflowDuplicateGroup;
 }
+
+/** Một phân bổ của phiếu vào sổ nợ garage (tab "Trừ công nợ"). Dòng đảo và dòng bị đảo đều trả về. */
+export interface CashflowVoucherAllocationRow {
+  id: string;
+  debtId: string;
+  caseId: string | null;
+  caseCode: string | null;
+  licensePlate: string | null;
+  direction: 'RECEIVABLE' | 'PAYABLE';
+  partyType: string;
+  partyCode: string;
+  partyName: string | null;
+  payerType: string;
+  amount: number;
+  transDate: string | null;
+  reversedAt: string | null;
+  reversalOfId: string | null;
+  origin: string;
+  createdAt: string;
+}

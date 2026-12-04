@@ -16,13 +16,16 @@ function make() {
     getDashboard: jest.fn().mockResolvedValue({}),
     findPotentialDuplicates: jest.fn().mockResolvedValue({}),
   };
+  const allocations = { findByVoucher: jest.fn().mockResolvedValue([]) };
   return {
     controller: new CashflowVouchersGarageController(
       query as never,
       insight as never,
+      allocations as never,
     ),
     query,
     insight,
+    allocations,
   };
 }
 
@@ -36,7 +39,13 @@ describe('CashflowVouchersGarageController', () => {
     const read = [
       { resource: ErpResource.GARAGE_CASHFLOW, action: ErpAction.READ },
     ];
-    for (const name of ['list', 'columnOptions', 'dashboard', 'detail']) {
+    for (const name of [
+      'list',
+      'columnOptions',
+      'dashboard',
+      'detail',
+      'allocationsOf',
+    ]) {
       expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[name])).toEqual(
         read,
       );
@@ -73,6 +82,18 @@ describe('CashflowVouchersGarageController', () => {
     });
     await controller.detail('11111111-1111-4111-8111-111111111111', 'b1');
     expect(query.findOne).toHaveBeenCalledWith(
+      'b1',
+      '11111111-1111-4111-8111-111111111111',
+    );
+  });
+
+  it('phân bổ của phiếu: chuyển chi nhánh và id xuống service', async () => {
+    const { controller, allocations } = make();
+    await controller.allocationsOf(
+      '11111111-1111-4111-8111-111111111111',
+      'b1',
+    );
+    expect(allocations.findByVoucher).toHaveBeenCalledWith(
       'b1',
       '11111111-1111-4111-8111-111111111111',
     );
