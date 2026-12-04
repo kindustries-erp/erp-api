@@ -1,3 +1,4 @@
+import { FindOperator } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { KgaraCashflowVoucher } from '@/kgara-api-core/entities/kgara_cashflow_voucher.entity';
 import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
@@ -28,9 +29,14 @@ export function createInMemoryLedger() {
     [KgaraCaseSettlement, []],
   ]);
   let seq = 0;
+  // Giống TypeORM 0.3: `null`/`undefined` trong where bị bỏ qua; muốn lọc rỗng phải dùng `IsNull()`.
   const matches = (row: Row, where: Row = {}) =>
     Object.entries(where).every(([k, v]) =>
-      v === null ? row[k] == null : row[k] === v,
+      v == null
+        ? true
+        : v instanceof FindOperator && v.type === 'isNull'
+          ? row[k] == null
+          : row[k] === v,
     );
 
   const repo = (entity: unknown) => {

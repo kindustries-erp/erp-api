@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { IsNull, type EntityManager } from 'typeorm';
 import { toMoney } from '@/v2/core/debts-core';
 import { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { DebtAllocationGarage } from '../../debts-garage/entities/debt-allocation-garage.entity';
@@ -96,7 +96,7 @@ export class GarageVoucherAllocationService {
       return;
     }
     const live = await manager.getRepository(DebtAllocationGarage).count({
-      where: { voucherId: voucher.id, reversedAt: null as never },
+      where: { voucherId: voucher.id, reversedAt: IsNull() },
     });
     if (live === 0) await this.applyForVoucher(manager, voucher, actorId);
   }
@@ -122,14 +122,17 @@ export class GarageVoucherAllocationService {
       : 'KH';
   }
 
-  /** Đảo mọi phân bổ còn hiệu lực của phiếu (hủy, đổi số tiền, đổi vụ việc). */
+  /**
+   * Đảo mọi phân bổ còn hiệu lực của phiếu (hủy, đổi số tiền, đổi vụ việc).
+   * Lọc bằng `IsNull()`: TypeORM 0.3 bỏ qua `null` trong `where`, sẽ lấy cả dòng đã đảo và dòng đảo.
+   */
   async reverseForVoucher(
     manager: EntityManager,
     voucherId: string,
     actorId: string | null,
   ): Promise<number> {
     const live = await manager.getRepository(DebtAllocationGarage).find({
-      where: { voucherId, reversedAt: null as never },
+      where: { voucherId, reversedAt: IsNull() },
       order: { debtId: 'ASC', id: 'ASC' },
     });
     for (const allocation of live) {

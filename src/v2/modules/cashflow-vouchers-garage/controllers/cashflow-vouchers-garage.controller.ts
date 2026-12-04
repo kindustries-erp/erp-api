@@ -20,6 +20,7 @@ import {
   CheckCashflowDuplicateGarageDto,
   QueryCashflowVoucherGarageDto,
 } from '../dto/query-cashflow-voucher-garage.dto';
+import { CashflowVoucherGarageAllocationService } from '../services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageInsightService } from '../services/cashflow-voucher-garage-insight.service';
 import { CashflowVoucherGarageQueryService } from '../services/cashflow-voucher-garage-query.service';
 
@@ -38,6 +39,7 @@ export class CashflowVouchersGarageController {
   constructor(
     private readonly query: CashflowVoucherGarageQueryService,
     private readonly insight: CashflowVoucherGarageInsightService,
+    private readonly allocations: CashflowVoucherGarageAllocationService,
   ) {}
 
   @RequirePermissions(READ)
@@ -92,6 +94,16 @@ export class CashflowVouchersGarageController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.insight.findPotentialDuplicates(branchId, q);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Phiếu đã trừ vào khoản nợ nào' })
+  @Get(':id/allocations')
+  allocationsOf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.allocations.findByVoucher(branchId, id);
   }
 
   @RequirePermissions(READ)
