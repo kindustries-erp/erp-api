@@ -59,16 +59,16 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
   CashflowVoucherGarage
 > {
   protected readonly columns = COLUMNS;
-  /** `receiptAmount` / `paymentAmount`: tổng Thu và Chi tách riêng cho dòng tổng của bảng. */
+  /** `receiptAmount` / `paymentAmount`: tổng Thu và Chi tách riêng cho dòng tổng của bảng, không tính phiếu đã hủy. */
   protected readonly summaryColumns = [
     { key: 'amount', sql: 'v.amount' },
     {
       key: 'receiptAmount',
-      sql: "CASE WHEN v.voucher_type = 'RECEIPT' THEN v.amount ELSE 0 END",
+      sql: "CASE WHEN v.voucher_type = 'RECEIPT' AND v.status <> 'CANCELLED' THEN v.amount ELSE 0 END",
     },
     {
       key: 'paymentAmount',
-      sql: "CASE WHEN v.voucher_type = 'PAYMENT' THEN v.amount ELSE 0 END",
+      sql: "CASE WHEN v.voucher_type = 'PAYMENT' AND v.status <> 'CANCELLED' THEN v.amount ELSE 0 END",
     },
   ];
   protected readonly searchColumns = [
