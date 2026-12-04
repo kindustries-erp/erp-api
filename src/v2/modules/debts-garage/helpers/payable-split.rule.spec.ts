@@ -74,8 +74,13 @@ describe('splitCasePayable', () => {
     expect(splitCasePayable([item('152', 100)], 100)).toMatchObject({
       stock: 100,
       suppliers: [],
+      stockFromJournal: true,
+    });
+    expect(splitCasePayable([item('152', 60)], 100)).toMatchObject({
+      stock: 100,
       stockFromJournal: false,
     });
+    expect(splitCasePayable([], 0).stockFromJournal).toBe(false);
   });
 
   it('người nhận hoa hồng 335 chỉ trả khi có đúng một người', () => {

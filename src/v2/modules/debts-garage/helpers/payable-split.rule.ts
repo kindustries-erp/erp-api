@@ -105,7 +105,8 @@ export function splitCasePayable(
   if (sum331 <= 0 || sum331 - total > 1) {
     return {
       stock: total,
-      stockFromJournal: false,
+      // Không có 331: cả phần NCC là vật tư kho khi TK 152 khớp.
+      stockFromJournal: sum331 <= 0 && total > 0 && !differs(sum152, total),
       suppliers: [],
       commissionRecipient,
     };
