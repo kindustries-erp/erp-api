@@ -107,6 +107,10 @@ import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-gar
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
+import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
+import { VehicleReceptionGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception.entity';
+import { VehicleReceptionCheckGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception-check.entity';
+import { VehicleReceptionPhotoGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception-photo.entity';
 import { CommissionSettlementGarage } from '@/v2/modules/debts-flow-garage/entities/commission-settlement-garage.entity';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { ApprovalSetting } from '@/v2/modules/approval-management/entities/approval-setting.entity';
@@ -251,6 +255,10 @@ const entities = [
   DebtAllocationGarage,
   CashflowVoucherGarage,
   OperatingExpenseGarage,
+  VehicleCheckTemplateGarage,
+  VehicleReceptionGarage,
+  VehicleReceptionCheckGarage,
+  VehicleReceptionPhotoGarage,
   CommissionSettlementGarage,
   CaseGarage,
   CaseLineGarage,

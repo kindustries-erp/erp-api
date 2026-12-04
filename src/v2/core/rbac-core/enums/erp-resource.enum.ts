@@ -51,5 +51,9 @@ export enum ErpResource {
   BANKS = 'banks',
   COMPANY_PROFILE = 'company_profile',
   CALENDAR_EVENTS = 'calendar_events',
+  /** Phiếu tiếp nhận và bàn giao xe garage. */
+  GARAGE_VEHICLE_RECEPTIONS = 'garage_vehicle_receptions',
+  /** Setting khối, hạng mục, góc chụp của phiếu tiếp nhận xe. */
+  GARAGE_VEHICLE_CHECK_TEMPLATES = 'garage_vehicle_check_templates',
   // plop:api-v2-resources
 }

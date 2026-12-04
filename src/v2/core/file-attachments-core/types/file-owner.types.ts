@@ -2,6 +2,7 @@
 export const FileOwnerType = {
   INVOICE: 'INVOICE',
   CALENDAR_EVENT: 'CALENDAR_EVENT',
+  GARAGE_VEHICLE_RECEPTION: 'GARAGE_VEHICLE_RECEPTION',
 } as const;
 export type FileOwnerType = (typeof FileOwnerType)[keyof typeof FileOwnerType];
 
@@ -10,6 +11,8 @@ export const FileCategory = {
   HOA_DON: 'HOA_DON',
   BANG_KE: 'BANG_KE',
   HOP_DONG: 'HOP_DONG',
+  /** Ảnh tình trạng xe (phiếu tiếp nhận garage). */
+  ANH_XE: 'ANH_XE',
   KHAC: 'KHAC',
 } as const;
 export type FileCategory = (typeof FileCategory)[keyof typeof FileCategory];
