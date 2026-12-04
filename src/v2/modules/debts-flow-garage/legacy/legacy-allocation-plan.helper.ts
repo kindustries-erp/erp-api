@@ -7,6 +7,10 @@ import {
   byPaidOrder,
   type CommissionSource,
 } from './legacy-commission-plan.helper';
+import {
+  planSupplierPayments,
+  supplierLinesInOrder,
+} from './legacy-supplier-payment.planner';
 
 export const LEGACY_KEY = 'legacy:';
 
@@ -50,8 +54,8 @@ function coveredByNative(
  * Bộ phân bổ LEGACY cần có của MỘT vụ việc, tính lại từ đầu theo settlement V1 hiện có:
  * - RECEIPT: chia bằng `planLegacyReceipts` (bên trả trước, phần còn lại sang dòng phải thu khác,
  *   dư sau cùng vào dòng đầu). Sức chứa = nợ gốc trừ phân bổ NATIVE còn hiệu lực.
- * - PAYMENT: vào dòng phải trả SUPPLIER, trừ phần chuyển sang dòng hoa hồng (`movedFromRegular`,
- *   rút từ lần chi mới nhất).
+ * - PAYMENT: trừ phần chuyển sang dòng hoa hồng (`movedFromRegular`, rút từ lần chi mới nhất), phần
+ *   còn lại chia vào các dòng NCC bằng `planSupplierPayments` (vật tư kho trước, dư sang NCC gia công).
  * - Hoa hồng: các phần đã tính ở `planCommissionAllocations`.
  * Số vòng = số khóa LEGACY đã có của nguồn, nên khóa mới không trùng khóa cũ (kể cả đã đảo).
  */
@@ -120,21 +124,28 @@ export function buildWantedLegacyAllocations(input: {
     ),
   );
 
-  const supplier = debts.find(
-    (d) => d.direction === 'PAYABLE' && d.partyType === 'SUPPLIER',
-  );
+  // Trừ phần chuyển sang hoa hồng từ lần chi mới nhất, rồi chia phần còn lại theo thứ tự chi.
   let moved = toMoney(input.movedFromRegular ?? 0);
-  const payments = settlements
+  const netPayments = settlements
     .filter((s) => s.settlementType === 'PAYMENT')
     .sort(byPaidOrder)
+    .reverse()
+    .map((s) => {
+      const take = toMoney(Math.min(moved, Number(s.amount)));
+      moved = toMoney(moved - take);
+      return { payment: s, amount: toMoney(Number(s.amount) - take) };
+    })
+    .filter((p) => p.amount > 0)
     .reverse();
-  for (const s of payments) {
-    if (!supplier) break;
-    const take = toMoney(Math.min(moved, Number(s.amount)));
-    moved = toMoney(moved - take);
-    const amount = toMoney(Number(s.amount) - take);
-    if (amount > 0) wanted.push(fromSettlement(s, supplier, amount));
-  }
+  const paymentParts = planSupplierPayments({
+    lines: supplierLinesInOrder(debts).map((d) => ({
+      debt: d,
+      capacity: Number(d.originalAmount) - nativeUsed(d.id),
+    })),
+    payments: netPayments,
+  });
+  for (const p of paymentParts)
+    wanted.push(fromSettlement(p.payment, p.debt, p.amount));
   for (const part of input.commissionParts ?? []) {
     wanted.push({
       debt: part.debt,

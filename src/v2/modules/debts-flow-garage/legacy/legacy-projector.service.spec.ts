@@ -228,4 +228,72 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
     await svc.projectVoucher('v-7');
     expect(db.vouchers()[0].status).toBe('PAID');
   });
+
+  describe('phải trả nhiều dòng NCC (vật tư kho + NCC gia công)', () => {
+    const payables = (db: ReturnType<typeof createInMemoryLedger>) => ({
+      stock: db.seedDebt({
+        direction: 'PAYABLE',
+        partyType: 'SUPPLIER',
+        partyKey: '',
+        partyCode: 'VAT_TU_KHO',
+        originalAmount: 300,
+      }),
+      ncc: db.seedDebt({
+        direction: 'PAYABLE',
+        partyType: 'SUPPLIER',
+        partyKey: 'NCC01',
+        partyCode: 'NCC01',
+        originalAmount: 200,
+      }),
+    });
+    const pay = (
+      db: ReturnType<typeof createInMemoryLedger>,
+      id: string,
+      amount: number,
+      transDate: string,
+    ) =>
+      db.v1Settlements().push({
+        id,
+        caseId: 'case-1',
+        settlementType: 'PAYMENT',
+        payerType: 'KH',
+        amount,
+        transDate,
+      });
+
+    it('tiền chi lấp vật tư kho trước, phần dư sang NCC gia công; chạy lại không đổi', async () => {
+      const { db, svc } = setup();
+      const { stock, ncc } = payables(db);
+      pay(db, 'p-1', 250, '2026-11-01');
+      pay(db, 'p-2', 150, '2026-11-05');
+      await svc.projectCase('case-1');
+      await svc.projectCase('case-1');
+      expect(stock).toMatchObject({ settledAmount: '300.00' });
+      expect(ncc).toMatchObject({
+        settledAmount: '100.00',
+        balanceAmount: '100.00',
+      });
+    });
+
+    it('chuyển dữ liệu cũ: phân bổ cũ dồn ở dòng gốc, phần vượt chuyển sang NCC bằng dòng đảo', async () => {
+      const { db, svc } = setup();
+      const { stock, ncc } = payables(db);
+      pay(db, 'p-1', 250, '2026-11-01');
+      pay(db, 'p-2', 150, '2026-11-05');
+      // Trạng thái trước khi tách: cả hai lần chi nằm ở dòng gốc.
+      ncc.status = 'VOID';
+      await svc.projectCase('case-1');
+      expect(stock).toMatchObject({ settledAmount: '400.00' });
+      ncc.status = 'OPEN';
+      await svc.projectCase('case-1');
+      expect(stock).toMatchObject({ settledAmount: '300.00' });
+      expect(ncc).toMatchObject({ settledAmount: '100.00' });
+      const total = [stock, ncc].reduce(
+        (sum, d) => sum + Number(d.settledAmount),
+        0,
+      );
+      expect(total).toBe(400);
+      expect(db.allocations().some((a) => a.reversalOfId)).toBe(true);
+    });
+  });
 });

@@ -1,17 +1,19 @@
 /**
  * resync-garage-payable-costs.ts
  *
- * Dựng lại nợ gốc của sổ nợ garage để phải trả dùng chi phí V2 (chiết khấu TK521 không phải chi phí).
- * Chỉ chạy `GarageDebtLedgerProjector.projectCase` của app: KHÔNG chia lại phân bổ thu chi (đó là việc
- * của `resync-garage-receivable-allocations.ts`). So MỌI dòng nợ trước và sau; phát sinh dòng nợ mới
- * (chưa có phân bổ) thì không cho ghi.
+ * Dựng lại nợ gốc của sổ nợ garage để phải trả dùng chi phí V2 (chiết khấu TK521 không phải chi phí)
+ * và tách phải trả theo NCC thật (vật tư kho + mỗi NCC gia công TK 331 một dòng).
+ * Mặc định chỉ chạy `GarageDebtLedgerProjector.projectCase`; phát sinh dòng nợ mới thì không cho ghi.
+ * `--with-allocations`: chạy `LegacyAllocationSyncService.syncCase` để chia lại tiền chi V1 vào các dòng
+ * NCC (vật tư kho trước, phần dư sang NCC gia công bằng dòng đảo + phân bổ mới). Tổng đã trả, đã thu
+ * phải giữ nguyên; lệch thì không cho ghi. So MỌI dòng nợ trước và sau.
  *
  * Mặc định DRY-RUN (một transaction SERIALIZABLE rồi ROLLBACK). Ghi thật cần `--apply` và
  * `--expect-cases=<số vụ đổi lấy từ dry-run>`; DB production cần thêm `--confirm=<tên DB>`.
  * Trước khi COMMIT ghi file dòng cũ vào `backups/`. Env tường minh (load-script-env.ts):
  *   TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register -r tsconfig-paths/register \
  *     src/v2/modules/debts-flow-garage/scripts/resync-garage-payable-costs.ts .env
- * Tham số: `--cases=<so_chung_tu,...>`, `--out=<file json báo cáo>`.
+ * Tham số: `--cases=<so_chung_tu,...>`, `--out=<file json báo cáo>`, `--with-allocations`.
  */
 import { mkdirSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
@@ -22,6 +24,8 @@ import {
 } from '../../../../common/scripts/load-script-env';
 import { GarageDebtLedgerProjector } from '../../debts-garage/services/garage-debt-ledger.projector';
 import { GarageDebtOriginService } from '../../debts-garage/services/garage-debt-origin.service';
+import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
+import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
 import { GARAGE_DEBT_BASELINE_DATE as BASELINE } from '../../debts-garage/helpers/garage-debt-sql.helper';
 import {
   LEDGER_DEBTS_SQL as DEBTS_SQL,
@@ -33,11 +37,13 @@ import {
   DebtSnapshotRow,
   diffDebtRows,
   liveBalance,
+  liveSettled,
 } from '../helpers/payable-resync.diff';
 
 const argv = process.argv.slice(2);
 const argValue = (name: string): string | undefined =>
   argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const withAllocations = argv.includes('--with-allocations');
 
 interface CaseReport {
   caseId: string;
@@ -76,7 +82,10 @@ async function main(): Promise<void> {
   console.log(
     `DB  : ${scriptEnv.dbLabel}${scriptEnv.isProduction ? ' [PRODUCTION]' : ''}`,
   );
-  console.log(`MODE: ${guard.message}\n`);
+  console.log(`MODE: ${guard.message}`);
+  console.log(
+    `PHÂN BỔ: ${withAllocations ? 'chia lại tiền chi V1 theo dòng NCC' : 'không đụng'}\n`,
+  );
 
   // Nạp sau khi env đã được resolve, để DataSource đọc đúng DATABASE_URL.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- nạp sau khi env đã resolve
@@ -98,6 +107,12 @@ async function main(): Promise<void> {
     console.log(`Vụ được đồng bộ lại: ${targets.length}`);
 
     const ledger = new GarageDebtLedgerProjector(new GarageDebtOriginService());
+    const sync = new LegacyAllocationSyncService(
+      ledger,
+      new GarageDebtSettlementService(),
+    );
+    const rebuild = (id: string) =>
+      withAllocations ? sync.syncCase(m, id) : ledger.projectCase(m, id);
     const debtsOf = async (id: string) =>
       (await m.query(DEBTS_SQL, [id])) as DebtSnapshotRow[];
     const rawOf = async (id: string) =>
@@ -108,16 +123,19 @@ async function main(): Promise<void> {
     const reports: CaseReport[] = [];
     const oldRows: unknown[] = [];
     const totals = { before: [0, 0], after: [0, 0] };
+    const settled = { before: [0, 0], after: [0, 0] };
     for (const t of targets) {
       const before = await debtsOf(t.id);
       const rawBefore = await rawOf(t.id);
-      await ledger.projectCase(m, t.id);
+      await rebuild(t.id);
       const after = await debtsOf(t.id);
       const allocationsBefore = countAllocations(rawBefore);
       const allocationsAfter = countAllocations(await rawOf(t.id));
       ['RECEIVABLE', 'PAYABLE'].forEach((direction, i) => {
         totals.before[i] += liveBalance(before, direction, BASELINE);
         totals.after[i] += liveBalance(after, direction, BASELINE);
+        settled.before[i] += liveSettled(before, direction);
+        settled.after[i] += liveSettled(after, direction);
       });
       const changes = diffDebtRows(before, after);
       if (!changes.length && allocationsBefore === allocationsAfter) continue;
@@ -141,7 +159,7 @@ async function main(): Promise<void> {
         r.changes.map((c) => ({
           Vụ: r.code,
           TK: r.account,
-          Dòng: `${c.direction}/${c.partyType}`,
+          Dòng: `${c.direction}/${c.partyType}${c.partyKey ? `/${c.partyKey}` : ''}`,
           'Gốc cũ': amount(c.before, 'original_amount'),
           'Gốc mới': amount(c.after, 'original_amount'),
           'Đã trả cũ': amount(c.before, 'settled_amount'),
@@ -154,22 +172,30 @@ async function main(): Promise<void> {
     );
     ['PHẢI THU', 'PHẢI TRẢ'].forEach((label, i) =>
       console.log(
-        `${label} còn lại (từ ${BASELINE}): ${fmt(totals.before[i])} → ${fmt(totals.after[i])}`,
+        `${label} còn lại (từ ${BASELINE}): ${fmt(totals.before[i])} → ${fmt(totals.after[i])}; đã thu/trả: ${fmt(settled.before[i])} → ${fmt(settled.after[i])}`,
       ),
+    );
+    const settledDrift = settled.before.some(
+      (v, i) => Math.abs(v - settled.after[i]) > 1,
     );
     console.log(
       `Dòng phân bổ thêm: ${reports.reduce((s, r) => s + r.allocationsAfter - r.allocationsBefore, 0)}`,
     );
     const out = argValue('out');
-    if (out) writeJson(resolve(out), { db, totals, reports });
+    if (out) writeJson(resolve(out), { db, totals, settled, reports });
 
     if (!guard.allowed) {
       await qr.rollbackTransaction();
       console.log('\nROLLED_BACK: dry-run, không có thay đổi nào được ghi.');
       return;
     }
+    if (settledDrift) {
+      throw new Error(
+        'Tổng đã thu/đã trả đổi sau khi đồng bộ; đã hủy, không ghi.',
+      );
+    }
     const created = reports.filter((r) => r.changes.some((c) => !c.before));
-    if (created.length) {
+    if (created.length && !withAllocations) {
       throw new Error(
         `Phát sinh dòng nợ mới ở ${created.map((r) => r.code).join(', ')}; cần đồng bộ cả phân bổ, đã hủy, không ghi.`,
       );

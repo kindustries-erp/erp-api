@@ -7,7 +7,8 @@ import {
 } from '@/v2/modules/cases-garage/legacy-source/legacy-case-cost';
 import {
   buildCaseDebtOrigins,
-  CASE_DEBT_KEYS,
+  caseDebtKeyOf,
+  type CaseDebtKey,
 } from '../helpers/garage-debt-origin.builder';
 import { GarageDebtOriginService } from './garage-debt-origin.service';
 
@@ -19,7 +20,7 @@ import { GarageDebtOriginService } from './garage-debt-origin.service';
 export class GarageDebtLedgerProjector {
   constructor(private readonly origins: GarageDebtOriginService) {}
 
-  /** Upsert các khoản nợ đang hiệu lực, void các khoản không còn (vụ việc xóa, loại khỏi công nợ, đổi trạng thái). */
+  /** Upsert các khoản nợ đang hiệu lực, void các dòng chưa VOID không còn trong kết quả (vụ việc xóa, loại khỏi công nợ, đổi trạng thái, NCC gia công đổi). */
   async projectCase(
     manager: EntityManager,
     caseId: string,
@@ -37,6 +38,7 @@ export class GarageDebtLedgerProjector {
             kgaraCase,
             payable.amount,
             payable.commissionLines,
+            payable.journalItems,
           )
         : [];
     const wanted = built.map((w) => ({
@@ -47,15 +49,10 @@ export class GarageDebtLedgerProjector {
     for (const command of wanted)
       await this.origins.upsertOrigin(manager, command);
 
+    const keep = new Set(wanted.map(caseDebtKeyOf));
     let voided = 0;
-    for (const key of CASE_DEBT_KEYS) {
-      if (
-        wanted.some(
-          (w) => w.direction === key.direction && w.partyType === key.partyType,
-        )
-      ) {
-        continue;
-      }
+    for (const key of await this.activeKeysOf(manager, caseId)) {
+      if (keep.has(caseDebtKeyOf(key))) continue;
       const hit = await this.origins.voidOrigin(manager, {
         sourceType: 'CASE',
         sourceId: caseId,
@@ -64,6 +61,27 @@ export class GarageDebtLedgerProjector {
       if (hit) voided += 1;
     }
     return { upserted: wanted.length, voided };
+  }
+
+  /** Khóa các dòng nợ chưa VOID của vụ việc (gồm dòng NCC gia công theo `party_key`). */
+  private async activeKeysOf(
+    manager: EntityManager,
+    caseId: string,
+  ): Promise<Required<CaseDebtKey>[]> {
+    const rows: Array<{
+      direction: CaseDebtKey['direction'];
+      party_type: CaseDebtKey['partyType'];
+      party_key: string;
+    }> = await manager.query(
+      `SELECT direction, party_type, party_key FROM debts_garage
+        WHERE source_type = 'CASE' AND source_id = $1 AND status <> 'VOID'`,
+      [caseId],
+    );
+    return rows.map((r) => ({
+      direction: r.direction,
+      partyType: r.party_type,
+      partyKey: r.party_key,
+    }));
   }
 
   /** Vụ việc v2 cùng id với `kgara_cases`: chi nhánh ERP, chi phí, HH chung và field sửa đè đang lưu. */

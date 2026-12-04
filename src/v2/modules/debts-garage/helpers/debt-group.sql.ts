@@ -18,13 +18,30 @@ const GROUP_KEY_SQL: Record<DebtGroupBy, string> = {
   vehicle: `COALESCE(${PLATE_SQL}, ${CASE_FALLBACK})`,
   // Cùng mã khách ở tài khoản KGara khác là khách khác.
   customer: `COALESCE(cg.account_key, '') || '|' || COALESCE(NULLIF(TRIM(cg.customer_code), ''), ${CASE_FALLBACK})`,
-  party: `d.party_type || '|' || COALESCE(NULLIF(TRIM(d.party_code), ''), d.partner_id::text, ${CASE_FALLBACK})`,
+  // NCC gia công chỉ có tên (party_key `name:<tên>`) cùng mã chưa xác định: tách theo party_key.
+  party: `d.party_type || '|' || COALESCE(NULLIF(TRIM(d.party_code), ''), d.partner_id::text, ${CASE_FALLBACK}) || CASE WHEN d.party_key LIKE 'name:%' THEN '|' || d.party_key ELSE '' END`,
 };
+
+/** Mã giữ chỗ của dòng nợ chưa gán đối tác (hoặc phần vật tư kho) và tên đọc được. */
+export const PLACEHOLDER_PARTY_NAMES: Readonly<Record<string, string>> = {
+  VAT_TU_KHO: 'Vật tư kho',
+  NCC_CHUA_XAC_DINH: 'NCC chưa xác định',
+  MG_CHUA_XAC_DINH: 'Môi giới chưa xác định',
+  GDV_CHUA_XAC_DINH: 'Giám định viên chưa xác định',
+  BH_CHUA_XAC_DINH: 'Bảo hiểm chưa xác định',
+};
+
+/** Tên đối tác của dòng nợ; thiếu tên mà là mã giữ chỗ thì dùng tên đọc được. Hằng cố định, không lấy từ input. */
+export const PARTY_DISPLAY_SQL = `COALESCE(NULLIF(TRIM(d.party_name), ''), CASE d.party_code ${Object.entries(
+  PLACEHOLDER_PARTY_NAMES,
+)
+  .map(([code, name]) => `WHEN '${code}' THEN '${name}'`)
+  .join(' ')} END)`;
 
 const GROUP_LABEL_SQL: Record<DebtGroupBy, string> = {
   vehicle: `COALESCE(MAX(${PLATE_SQL}), '')`,
   customer: `COALESCE(MAX(NULLIF(TRIM(cg.customer_name), '')), MAX(CASE WHEN d.party_type = 'CUSTOMER' THEN d.party_name END), '')`,
-  party: `COALESCE(MAX(NULLIF(TRIM(d.party_name), '')), MAX(d.party_code), '')`,
+  party: `COALESCE(MAX(${PARTY_DISPLAY_SQL}), MAX(d.party_code), '')`,
 };
 
 /** Kiểm cách gộp trước khi ghép SQL; giá trị lạ thì lỗi (không bao giờ ghép chuỗi từ input). */

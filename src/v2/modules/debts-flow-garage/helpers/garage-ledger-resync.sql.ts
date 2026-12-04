@@ -16,11 +16,11 @@ WHERE (
 ORDER BY c.so_chung_tu, c.id`;
 
 export const LEDGER_DEBTS_SQL = `
-SELECT direction, party_type, party_code, original_amount, settled_amount, balance_amount,
+SELECT direction, party_type, party_key, party_code, original_amount, settled_amount, balance_amount,
        status, excluded, TO_CHAR(due_base_date, 'YYYY-MM-DD') AS due_base_date,
        branch_id::text AS branch_id
 FROM debts_garage WHERE case_id::text = $1 AND is_deleted = false
-ORDER BY direction, party_type`;
+ORDER BY direction, party_type, party_key`;
 
 /** Mọi dòng nợ của vụ (kể cả đã xóa mềm) kèm toàn bộ phân bổ, dạng jsonb: đủ để khôi phục nguyên trạng. */
 export const LEDGER_RAW_SQL = `

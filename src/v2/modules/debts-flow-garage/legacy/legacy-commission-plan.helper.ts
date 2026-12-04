@@ -13,6 +13,7 @@ import {
 } from '../../cases-garage/rules/case-commission.rules';
 import type { DebtGarage } from '../../debts-garage/entities/debt-garage.entity';
 import type { CommissionSettlementGarage } from '../entities/commission-settlement-garage.entity';
+import { primarySupplierLine } from './legacy-supplier-payment.planner';
 
 const PARTY_OF = {
   BROKER: 'COMMISSION_BROKER',
@@ -63,7 +64,7 @@ export function planCommissionAllocations(input: {
   movableRegular: number;
 }): CommissionPlan {
   const payables = input.debts.filter((d) => d.direction === 'PAYABLE');
-  const supplier = payables.find((d) => d.partyType === 'SUPPLIER');
+  const supplier = primarySupplierLine(payables);
   const plan: CommissionPlan = { parts: [], movedFromRegular: 0 };
   let movable = Math.max(0, toMoney(input.movableRegular));
 
