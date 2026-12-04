@@ -111,6 +111,14 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
   { resource: 'attachments', label: 'Attachments / Quản lý tài liệu' },
   { resource: 'garage_items', label: 'Danh mục mã hàng Garage (Garage Items)' },
   {
+    resource: ErpResource.GARAGE_VEHICLE_RECEPTIONS,
+    label: 'Phiếu tiếp nhận và bàn giao xe Garage',
+  },
+  {
+    resource: ErpResource.GARAGE_VEHICLE_CHECK_TEMPLATES,
+    label: 'Setting checklist tiếp nhận xe Garage',
+  },
+  {
     resource: 'ai_hub_garage',
     label: 'Trợ lý AI Garage: đọc hóa đơn tạo đề nghị mua',
   },

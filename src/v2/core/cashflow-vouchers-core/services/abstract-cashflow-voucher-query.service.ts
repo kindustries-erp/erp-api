@@ -66,6 +66,38 @@ export abstract class AbstractCashflowVoucherQueryService<
     query: CashflowVoucherListQuery,
   ): Promise<CashflowVoucherListResult<TRow>> {
     const { page, pageSize } = this.resolvePaging(query);
+    const qb = this.createListQuery(query);
+    const summaries = await applyListSummaries(qb, {
+      columns: this.summaryColumns,
+      keys: parseSummaryKeys(query.summary_keys),
+      page,
+      pageSize,
+      tieBreaker: this.tieBreaker,
+    });
+    const [rows, total] = await qb
+      .skip((page - 1) * pageSize)
+      .take(pageSize)
+      .getManyAndCount();
+    return {
+      items: rows.map((r) => this.toRow(r)),
+      pagination: buildPagination(page, pageSize, total),
+      summaries,
+    };
+  }
+
+  /** Mọi dòng khớp bộ lọc của bảng (không phân trang), tối đa `limit` dòng. Dùng cho xuất Excel. */
+  async findForExport(
+    query: CashflowVoucherListQuery,
+    limit: number,
+  ): Promise<TRow[]> {
+    const rows = await this.createListQuery(query).take(limit).getMany();
+    return rows.map((r) => this.toRow(r));
+  }
+
+  /** Truy vấn gốc + tìm kiếm + lọc cột + sắp xếp, dùng chung cho trang và xuất. */
+  protected createListQuery(
+    query: CashflowVoucherListQuery,
+  ): SelectQueryBuilder<TEntity> {
     const qb = this.createBaseQuery(query);
     const keyword = query.search?.trim();
     if (keyword) {
@@ -89,22 +121,7 @@ export abstract class AbstractCashflowVoucherQueryService<
       this.defaultSort,
       this.tieBreaker,
     );
-    const summaries = await applyListSummaries(qb, {
-      columns: this.summaryColumns,
-      keys: parseSummaryKeys(query.summary_keys),
-      page,
-      pageSize,
-      tieBreaker: this.tieBreaker,
-    });
-    const [rows, total] = await qb
-      .skip((page - 1) * pageSize)
-      .take(pageSize)
-      .getManyAndCount();
-    return {
-      items: rows.map((r) => this.toRow(r)),
-      pagination: buildPagination(page, pageSize, total),
-      summaries,
-    };
+    return qb;
   }
 
   /** Gợi ý giá trị cột; cột ngoài whitelist trả trang rỗng. */
