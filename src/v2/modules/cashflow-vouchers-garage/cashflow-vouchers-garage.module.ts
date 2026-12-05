@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management';
+import { CashflowVoucherAttachmentsController } from './controllers/cashflow-voucher-attachments.controller';
 import { CashflowVouchersGarageExportController } from './controllers/cashflow-vouchers-garage-export.controller';
 import { CashflowVouchersGarageController } from './controllers/cashflow-vouchers-garage.controller';
 import { CashflowPartnerGarage } from './entities/cashflow-partner-garage.entity';
 import { CashflowVoucherGarage } from './entities/cashflow-voucher-garage.entity';
+import { CashflowVoucherFileOwnerPolicy } from './helpers/cashflow-voucher-file-owner.policy';
 import { CashflowPartnerGarageService } from './services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageAllocationService } from './services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageCommandService } from './services/cashflow-voucher-garage-command.service';
@@ -20,10 +23,12 @@ import { GarageVoucherCodeService } from './services/garage-voucher-code.service
 @Module({
   imports: [
     TypeOrmModule.forFeature([CashflowVoucherGarage, CashflowPartnerGarage]),
+    FileAttachmentsModule,
   ],
   controllers: [
     CashflowVouchersGarageExportController,
     CashflowVouchersGarageController,
+    CashflowVoucherAttachmentsController,
   ],
   providers: [
     GarageVoucherCodeService,
@@ -33,6 +38,7 @@ import { GarageVoucherCodeService } from './services/garage-voucher-code.service
     CashflowVoucherGarageAllocationService,
     CashflowVoucherGarageExportService,
     CashflowPartnerGarageService,
+    CashflowVoucherFileOwnerPolicy,
   ],
   exports: [
     CashflowVoucherGarageCommandService,

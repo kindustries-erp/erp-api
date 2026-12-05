@@ -1,6 +1,6 @@
 ---
 name: cashflow-vouchers-garage
-description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi và thu − chi, cột tính cashflowKind/signedAmount), column-options, dashboard, kiểm tra trùng, phân bổ của phiếu, xuất Excel nền, 6 cột QR chuyển khoản, danh bạ đối tượng cashflow_partners_garage (GET partners); kế thừa cashflow-vouchers-core. Đọc trước khi sửa thu chi garage v2. Ghi nằm ở debts-flow-garage.
+description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi và thu − chi, cột tính cashflowKind/signedAmount), column-options, dashboard, kiểm tra trùng, phân bổ của phiếu, xuất Excel nền, 6 cột QR chuyển khoản, danh bạ đối tượng cashflow_partners_garage (GET partners), đính kèm tối đa 3 tệp (:id/attachments); kế thừa cashflow-vouchers-core. Đọc trước khi sửa thu chi garage v2. Ghi nằm ở debts-flow-garage.
 ---
 
 # cashflow-vouchers-garage (src/v2/modules/cashflow-vouchers-garage)
@@ -33,3 +33,8 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 - `CashflowPartnerGarageService.upsertFromVoucher` chạy trong transaction của phiếu, bọc SAVEPOINT: lỗi danh bạ không làm hỏng việc lưu phiếu. `ON CONFLICT ... use_count + 1, last_used_at`. Gọi khi tạo phiếu; khi sửa chỉ gọi nếu đổi đối tượng, số TK hoặc BIN.
 - `GET partners?search=&limit=` (READ, `limit` 1-20, mặc định 10, `search` tối đa 100 ký tự): khớp `name_key LIKE %key%` hoặc số TK bắt đầu bằng chữ gõ; xếp khớp đầu số TK trước, rồi `use_count`, `last_used_at`. Trả mảng thẳng `CashflowPartnerGarageRow[]`. Danh bạ dùng chung mọi chi nhánh.
 
+
+## 5. Đính kèm (KINDU-3124, 2026-12-05)
+- Controller `cashflow-voucher-attachments.controller.ts`, route `api/v2/cashflow-vouchers-garage/:id/attachments`: `GET` list, `POST` upload (multipart `files`, tối đa 3/lần, `category` HOA_DON|KHAC), `GET :attachmentId/download-url`, `GET :attachmentId/content`, `DELETE :attachmentId` (mềm). READ cho đọc; UPDATE + `AuditLog` (entity `CASHFLOW_VOUCHER_GARAGE_ATTACHMENT`) cho ghi.
+- Owner `FileOwnerType.GARAGE_CASHFLOW_VOUCHER`, policy `helpers/cashflow-voucher-file-owner.policy.ts` (đăng ký registry ở `onModuleInit`): phiếu phải tồn tại, chưa xóa; `CANCELLED` không thêm/xóa tệp; `maxFilesPerOwner() = 3`.
+- Port `FileOwnerPolicyPort.maxFilesPerOwner?()` (tùy chọn, owner cũ không đổi): `FileAttachmentCommandService.upload` đếm tệp còn hiệu lực + tệp đang tải, vượt thì 400.
