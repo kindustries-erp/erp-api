@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -29,12 +28,12 @@ import {
   FileCategory,
   FileOwnerType,
   STORAGE_HARD_LIMITS,
-  extensionOf,
 } from '@/v2/core/file-attachments-core';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import {
   DEFAULT_STORAGE_POLICY,
   FileAttachmentsService,
+  ownerAttachmentFileFilter,
 } from '@/v2/modules/file-attachments-management';
 import {
   CalendarEventAttachmentDownloadQueryDto,
@@ -44,19 +43,6 @@ import {
 interface RequestWithUser {
   user?: { sub?: string };
 }
-
-const uploadFileFilter = (
-  _req: unknown,
-  file: { originalname: string },
-  cb: (error: Error | null, accept: boolean) => void,
-) => {
-  const ext = extensionOf(file.originalname);
-  if (DEFAULT_STORAGE_POLICY.allowedExtensions.includes(ext)) {
-    cb(null, true);
-  } else {
-    cb(new BadRequestException(`Không hỗ trợ định dạng .${ext || '?'}`), false);
-  }
-};
 
 /**
  * Tệp đính kèm của sự kiện lịch (owner `CALENDAR_EVENT`).
@@ -86,7 +72,7 @@ export class CalendarEventAttachmentsController {
   @UseInterceptors(
     FilesInterceptor('files', STORAGE_HARD_LIMITS.maxFilesPerRequest, {
       limits: { fileSize: STORAGE_HARD_LIMITS.maxFileBytes },
-      fileFilter: uploadFileFilter,
+      fileFilter: ownerAttachmentFileFilter,
     }),
   )
   upload(

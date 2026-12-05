@@ -106,6 +106,8 @@ import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entit
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
+import { CashflowPartnerGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-partner-garage.entity';
+import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-case-split-garage.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
 import { VehicleReceptionGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception.entity';
@@ -141,6 +143,7 @@ import { GarageItem } from '@/v2/modules/items-garage/entities/garage-item.entit
 import { AiHubUsageLog } from '@/v2/modules/ai-hub-gateway/entities/ai-hub-usage-log.entity'; // api-v2-module:ai-hub-gateway:entity-imports
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity'; // api-v2-module:users-management:entity-imports
 import { AuthSession } from '@/v2/modules/auth-sessions/entities/auth-session.entity'; // api-v2-module:auth-sessions:entity-imports
+import { GarageCustomer } from '@/v2/modules/garage-customers/entities/garage-customer.entity';
 // plop:api-v2-entity-imports
 const entities = [
   ApprovalEvent,
@@ -254,6 +257,8 @@ const entities = [
   DebtGarage,
   DebtAllocationGarage,
   CashflowVoucherGarage,
+  CashflowPartnerGarage,
+  CashflowVoucherCaseSplitGarage,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,
   VehicleReceptionGarage,
@@ -279,6 +284,7 @@ const entities = [
   AiHubUsageLog, // api-v2-module:ai-hub-gateway:entities
   UsersManagement, // api-v2-module:users-management:entities
   AuthSession, // api-v2-module:auth-sessions:entities
+  GarageCustomer,
   // plop:api-v2-entities
 ];
 

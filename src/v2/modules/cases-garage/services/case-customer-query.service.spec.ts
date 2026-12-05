@@ -109,4 +109,27 @@ describe('CaseCustomerQueryService', () => {
       expect(out.extraData.customer.code).toBeNull();
     },
   );
+  it('khách garage: lọc theo customer_id ở mọi chi nhánh, trả cùng dạng response', async () => {
+    const out = await service.findByGarageCustomer(
+      { id: 'g1', code: 'KHG-0001', name: 'An' },
+      { page: 1 },
+    );
+    const customerScope = { garageCustomerId: 'g1' };
+    expect(list.findPage).toHaveBeenCalledWith({
+      page: 1,
+      branchId: undefined,
+      customerScope,
+    });
+    expect(list.baseQuery).toHaveBeenCalledWith({
+      branchId: undefined,
+      customerScope,
+    });
+    expect(out.extraData.customer).toEqual({
+      accountKey: '',
+      code: 'KHG-0001',
+      name: 'An',
+      caseCount: 2,
+    });
+    expect(cases.findOne).not.toHaveBeenCalled();
+  });
 });

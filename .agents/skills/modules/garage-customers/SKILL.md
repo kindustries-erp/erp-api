@@ -1,9 +1,22 @@
 ---
 name: garage-customers
-description: Module tri thức Quản lý Hồ sơ & Sổ Công nợ Khách Hàng Garage (Garage Customers Debt, Aging Buckets, Pure Cashflow Settlements & Detail Drawer) trong erp-api (kgara-api-core) và erp-web. Chứa toàn bộ database schema, API endpoints, logic nhóm dữ liệu, phân tầng tuổi nợ, bộ lọc đa chiều và giao diện bảng/drawer chuẩn hóa.
+description: Khách garage. (1) Danh mục khách garage V2 `api/v2/garage-customers` (bảng `garage_customers`, khóa theo SĐT 84xxxxxxxxx, gắn vào phiếu tiếp nhận và phiếu dịch vụ qua `customer_id`, quyền `garage_customers`). (2) Sổ công nợ khách V1 (kgara-api-core: customers-debt, aging buckets, pure cashflow settlements, detail drawer) và erp-web. Đọc trước khi sửa danh mục khách garage, tra/gợi ý SĐT trên form phiếu hoặc công nợ khách garage.
 ---
 
 # 📦 Module Tri Thức: Quản Lý Hồ Sơ & Sổ Công Nợ Khách Hàng Garage (Garage Customers & Debt) - Backend & Frontend
+
+## 0. Danh mục khách garage V2 (`api/v2/garage-customers`, 2026-12-05)
+
+Vị trí `src/v2/modules/garage-customers` (Facade `GarageCustomersService` + command/query/resolver/vehicles service). Khác với sổ công nợ V1 ở các mục sau.
+
+- **Bảng `garage_customers`**: `code` (`KHG-0001`, sinh bằng advisory lock trong transaction), `name`, `name_search` (bỏ dấu, chữ thường), `phone` (unique partial khi `is_deleted = false`), `email`, `address`, `birth_date` (date, không sau hôm nay theo giờ VN), `tax_code`, `notes`, `created_by`, `updated_by`, soft delete `is_deleted`.
+- **SĐT**: lưu dạng `84` + 9 số (`GARAGE_PHONE_PATTERN = /^84\d{9}$/`). DTO chuẩn hóa bằng `toGaragePhone` (nhận `0xxx`, `+84`, `84`), helper `helpers/garage-customer-phone.ts` (`normalizeVnPhone`, `phoneLocalDigits`, `toNameSearch`). SĐT trùng khách khác chưa xóa = 409 (kể cả race: lỗi 23505 đổi thành 409).
+- **Route** (route tĩnh trước `:id`): `GET /` (list v2 `{items, pagination}`), `GET column-options`, `GET suggest` (`q` phần SĐT hoặc tên, `limit`), `GET lookup` (`phone` đúng; không có trả `null`), `GET :id`, `GET :id/vehicles` (gom biển số từ phiếu tiếp nhận và phiếu dịch vụ), `POST /`, `PATCH :id`, `DELETE :id` (xóa mềm; phiếu đã gắn giữ `customer_id`).
+- **Quyền** resource `garage_customers` (`ErpResource.GARAGE_CUSTOMERS`). `suggest`/`lookup` nhận thêm quyền CREATE/UPDATE của `garage_vehicle_receptions` hoặc `garage` (người lập phiếu chưa chắc có quyền màn hình khách). Migration seed chép quyền `garage` sang `garage_customers`.
+- **Resolver** (`GarageCustomerResolverService.resolve`, dùng trong transaction của phiếu): tìm khách theo SĐT, chưa có thì tạo (tên lấy theo tên trên phiếu); `expectedId` (khách người dùng chọn trên form) phải khớp khách của SĐT, lệch = 400.
+- **Gắn vào phiếu**: `vehicle_receptions_garage.customer_id`, `cases_garage.customer_id` + `cases_garage.customer_phone` (FK, xem `../vehicle-receptions-garage/SKILL.md` và `../cases-garage/SKILL.md`). Phiếu dịch vụ của khách: `GET api/v2/cases-garage/by-garage-customer/:customerId`.
+- **Migration**: `20261205100000-create-garage-customers` (bảng + FK ở hai bảng phiếu + `cases_garage.customer_phone`), `20261205100100-seed-garage-customer-permissions`, `20261205110000-add-garage-customers-address-birth-date`, `20261205120000-drop-garage-customers-ward-province`.
+- Dữ liệu staging (2026-12-05): phiếu `KGARA_SYNC` chưa có `customer_phone`; SĐT KGara nằm ở `kgara_cases.raw_data->>'DienThoaiKhachHang'` (chưa backfill).
 
 ## 1. Tổng quan Nghiệp vụ
 

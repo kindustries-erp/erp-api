@@ -3,6 +3,7 @@ import { InvoiceItem } from '../entities/invoice-item.entity';
 import type { InvoiceListRow } from '../services/finance-invoice-query.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import {
+  InvoiceBranchDto,
   InvoiceItemResponseDto,
   InvoiceResponseDto,
 } from '../dto/invoice-response.dto';
@@ -11,7 +12,9 @@ import {
 export function toInvoiceResponse(
   entity: Invoice,
   items?: InvoiceItem[],
+  branches: ReadonlyMap<string, InvoiceBranchDto> = new Map(),
 ): InvoiceResponseDto {
+  const branchIds = entity.branchIds ?? [];
   return {
     id: entity.id,
     extraData: entity.extraData ?? {},
@@ -48,7 +51,11 @@ export function toInvoiceResponse(
     licensePlate: entity.licensePlate ?? undefined,
     relatedInvoiceNo: entity.relatedInvoiceNo ?? undefined,
     relatedSerialNo: entity.relatedSerialNo ?? undefined,
-    branchIds: entity.branchIds ?? [],
+    branchIds,
+    branches: branchIds.flatMap((id) => {
+      const b = branches.get(id);
+      return b ? [{ id: b.id, code: b.code, name: b.name }] : [];
+    }),
     categoryId: entity.categoryId ?? undefined,
     isValid: entity.isValid,
     postingStatus: entity.postingStatus,
@@ -58,6 +65,8 @@ export function toInvoiceResponse(
     pdfSource: entity.pdfSource ?? undefined,
     pdfError: entity.pdfError ?? undefined,
     providerCode: entity.providerCode ?? undefined,
+    lookupUrl: entity.lookupUrl ?? undefined,
+    lookupCode: entity.lookupCode ?? undefined,
     effectiveData: entity.effectiveData ?? undefined,
     items: items?.map(toInvoiceItemResponse),
     createdAt: entity.createdAt,
@@ -66,9 +75,12 @@ export function toInvoiceResponse(
 }
 
 /** Một dòng trong danh sách: response đầy đủ cột hóa đơn kèm số đã cấn trừ và còn lại. */
-export function toInvoiceListItem(row: InvoiceListRow): InvoiceResponseDto {
+export function toInvoiceListItem(
+  row: InvoiceListRow,
+  branches: ReadonlyMap<string, InvoiceBranchDto> = new Map(),
+): InvoiceResponseDto {
   return {
-    ...toInvoiceResponse(row),
+    ...toInvoiceResponse(row, undefined, branches),
     netOffAmount: row.netOffAmount,
     remainingAmount: row.remainingAmount,
     attachmentCount: row.attachmentCount,

@@ -25,7 +25,10 @@ import { RequirePermissions } from '@/auth/decorators/require-permissions.decora
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { FinanceInvoicesService } from '../invoices-finance.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
-import { QueryInvoiceDto } from '../dto/query-invoice.dto';
+import {
+  ColumnOptionsInvoiceQueryDto,
+  QueryInvoiceDto,
+} from '../dto/query-finance-invoice.dto';
 import { UpdateInvoiceDto } from '../dto/update-invoice.dto';
 import { BulkSetBranchDto, BulkSetNotesDto } from '../dto/bulk-invoice.dto';
 
@@ -62,19 +65,13 @@ export class FinanceInvoiceController {
   })
   @ApiOkResponse({ type: ColumnOptionsResponseDto })
   @Get('column-options')
-  columnOptions(
-    @Query('column') column: string,
-    @Query('search') search?: string,
-    @Query('page') page = '1',
-    @Query('pageSize') pageSize = '20',
-    @Query('filters') filters?: string,
-  ) {
+  columnOptions(@Query() query: ColumnOptionsInvoiceQueryDto) {
     return this.service.findColumnOptions(
-      column,
-      search,
-      Math.max(1, parseInt(page, 10) || 1),
-      Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
-      filters,
+      query.column,
+      query.search,
+      Math.max(1, query.page ?? 1),
+      Math.max(1, Math.min(200, query.pageSize ?? 20)),
+      query.filters,
     );
   }
 

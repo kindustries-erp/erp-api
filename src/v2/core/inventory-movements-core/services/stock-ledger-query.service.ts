@@ -28,6 +28,7 @@ import {
   calculateRunningStockTransactions,
   resolveDocumentNumbers,
 } from '../helpers/stock-ledger-transaction-calc.helper';
+import { StockCatalogBalanceQuery } from './stock-catalog-balance-query';
 
 const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 const SORTABLE: Record<string, string> = {
@@ -86,12 +87,29 @@ function toFilterPayload(raw: unknown): TableFilterPayload {
  * bảng lấy qua entity trong cấu hình nên lõi không biết tên bảng hay tên họ.
  */
 export class StockLedgerQueryService {
+  /** Có khi ledger khai báo danh mục mã hàng: bảng tồn lấy dòng từ danh mục. */
+  private readonly catalogQuery?: StockCatalogBalanceQuery;
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly config: StockLedgerConfig,
-  ) {}
+  ) {
+    if (config.itemCatalog) {
+      this.catalogQuery = new StockCatalogBalanceQuery(
+        dataSource,
+        config,
+        config.itemCatalog,
+        () => this.movementSubquery(),
+      );
+    }
+  }
+
+  private get balanceColumns(): TableColumnMap {
+    return this.catalogQuery?.columns ?? BALANCE_TABLE_COLUMNS;
+  }
 
   async listBalances(query: QueryStockBalanceDto) {
+    if (this.catalogQuery) return this.catalogQuery.list(query);
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.min(200, Math.max(1, query.pageSize ?? 20));
     const filterPayload = parseListFilterPayload({
@@ -247,7 +265,7 @@ export class StockLedgerQueryService {
 
   async findBalanceColumnOptions(query: QueryStockBalanceColumnOptionsDto) {
     const column = query.column ?? '';
-    const def = resolveTableColumn(BALANCE_TABLE_COLUMNS, column);
+    const def = resolveTableColumn(this.balanceColumns, column);
     const page = Math.max(1, query.page ?? 1);
     const pageSize = Math.min(200, Math.max(1, query.pageSize ?? 20));
 
@@ -362,6 +380,9 @@ export class StockLedgerQueryService {
     filterPayload?: TableFilterPayload,
     excludeColumn?: string,
   ): SelectQueryBuilder<any> {
+    if (this.catalogQuery) {
+      return this.catalogQuery.base(search, tab, filterPayload, excludeColumn);
+    }
     const qb = this.dataSource
       .getRepository(this.config.tables.balance)
       .createQueryBuilder('b')

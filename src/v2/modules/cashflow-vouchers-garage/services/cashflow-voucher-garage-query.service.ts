@@ -4,7 +4,10 @@ import type { Repository, SelectQueryBuilder } from 'typeorm';
 
 import { applyBranchScope, branchWhere } from '@/v2/core/branches-core';
 import { applyGarageOverdueFilter } from '@/kgara-api-core/helpers/garage-cashflow-overdue.helper';
-import type { TableColumnMap } from '@/common/utils/table-query';
+import {
+  parseListFilterPayload,
+  type TableColumnMap,
+} from '@/common/utils/table-query';
 import {
   AbstractCashflowVoucherQueryService,
   type CashflowVoucherListQuery,
@@ -19,6 +22,11 @@ import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.ty
 import { GARAGE_VOUCHER_STATUSES } from '../dto/create-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper';
+import {
+  toCaseSplitRow,
+  VOUCHER_CASE_SPLITS_SQL,
+  type VoucherCaseSplitSqlRow,
+} from '../helpers/voucher-case-splits.sql';
 import {
   attachVoucherWarnings,
   VOUCHER_WARNING_CASES_SQL,
@@ -44,6 +52,16 @@ const COLUMNS: TableColumnMap = {
   status: col('v.status', 'text'),
   transDate: col('v.trans_date', 'date'),
   amount: col('v.amount', 'number'),
+  /** Loại hiển thị 4 giá trị: RECEIPT, PAYMENT, EXPECTED_RECEIPT, EXPECTED_PAYMENT. */
+  cashflowKind: col(
+    "(CASE WHEN v.status = 'EXPECTED' THEN 'EXPECTED_' || v.voucher_type ELSE v.voucher_type END)",
+    'text',
+  ),
+  /** Số tiền có dấu: thu dương, chi âm. */
+  signedAmount: col(
+    "(CASE WHEN v.voucher_type = 'PAYMENT' THEN 0 - v.amount ELSE v.amount END)",
+    'number',
+  ),
   licensePlate: col('v.license_plate', 'text'),
   paymentMethod: col('v.payment_method', 'text'),
   partnerName: col('v.partner_name', 'text'),
@@ -59,7 +77,7 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
   CashflowVoucherGarage
 > {
   protected readonly columns = COLUMNS;
-  /** `receiptAmount` / `paymentAmount`: tổng Thu và Chi tách riêng cho dòng tổng của bảng, không tính phiếu đã hủy. */
+  /** `receiptAmount` / `paymentAmount`: tổng Thu và Chi tách riêng; `signedAmount`: thu − chi. Đều không tính phiếu đã hủy. */
   protected readonly summaryColumns = [
     { key: 'amount', sql: 'v.amount' },
     {
@@ -69,6 +87,10 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     {
       key: 'paymentAmount',
       sql: "CASE WHEN v.voucher_type = 'PAYMENT' AND v.status <> 'CANCELLED' THEN v.amount ELSE 0 END",
+    },
+    {
+      key: 'signedAmount',
+      sql: "CASE WHEN v.status = 'CANCELLED' THEN 0 WHEN v.voucher_type = 'PAYMENT' THEN 0 - v.amount ELSE v.amount END",
     },
   ];
   protected readonly searchColumns = [
@@ -110,8 +132,13 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     if (q.date_from)
       qb.andWhere('v.trans_date >= :cfFrom', { cfFrom: q.date_from });
     if (q.date_to) qb.andWhere('v.trans_date <= :cfTo', { cfTo: q.date_to });
-    if (q.overdueBucket) {
-      applyGarageOverdueFilter(qb, [q.overdueBucket], {
+    // Nhóm quá hạn từ tham số rời hoặc từ lọc cột `overdueBucket` (cột tính, không có trong COLUMNS).
+    const overdueBuckets = [
+      ...(q.overdueBucket ? [q.overdueBucket] : []),
+      ...(parseListFilterPayload(q).columnFilters?.overdueBucket ?? []),
+    ];
+    if (overdueBuckets.length) {
+      applyGarageOverdueFilter(qb, overdueBuckets, {
         alias: 'v',
         statusColumn: 'status',
       });
@@ -166,6 +193,9 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     });
     if (!row) throw new NotFoundException('Không có phiếu thu chi');
     const [item] = await this.withWarnings([toCashflowVoucherRow(row)]);
-    return item;
+    const splits = (await this.vouchers.manager.query(VOUCHER_CASE_SPLITS_SQL, [
+      id,
+    ])) as VoucherCaseSplitSqlRow[];
+    return { ...item, caseSplits: splits.map(toCaseSplitRow) };
   }
 }

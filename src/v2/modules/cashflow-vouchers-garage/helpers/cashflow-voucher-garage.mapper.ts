@@ -25,6 +25,12 @@ export function toCashflowVoucherRow(
     createdBy: v.createdBy ?? null,
     isAutoExpected: v.isAutoExpected,
     createdAt: new Date(v.createdAt).toISOString(),
+    qrCompanyAccountId: v.qrCompanyAccountId ?? null,
+    qrBankBin: v.qrBankBin ?? null,
+    qrBankCode: v.qrBankCode ?? null,
+    qrAccountNumber: v.qrAccountNumber ?? null,
+    qrAccountName: v.qrAccountName ?? null,
+    qrTransferContent: v.qrTransferContent ?? null,
     warnings: [],
   };
 }

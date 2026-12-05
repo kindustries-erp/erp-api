@@ -72,6 +72,8 @@ const base = {
   bodyType: 'SEDAN_4D',
   customerName: `Smoke ${tag}`,
   licensePlate: `99SM-${tag}`,
+  // SĐT bắt buộc (khách garage); 84 + 9 số, đổi theo tag để mỗi lần chạy là khách mới
+  customerPhone: `849${tag}00`,
 };
 
 // 1. Danh sách
@@ -212,6 +214,79 @@ check(
   String(delPhoto.status),
 );
 
+// 10b. Tạo phiếu dịch vụ (RO) từ phiếu đã nhận: lấy dữ liệu điền sẵn (form web), sửa, rồi gửi lên.
+// Một RO chỉ gắn một phiếu tiếp nhận.
+const draft = await call('GET', `/${id}/case-draft`);
+const caseBody = draft.data?.data ?? draft.data;
+check(
+  'case-draft -> 200, điền sẵn biển số và SĐT',
+  draft.status === 200 &&
+    caseBody?.licensePlate === base.licensePlate &&
+    caseBody?.customerPhone === base.customerPhone,
+  `${draft.status} ${JSON.stringify(draft.data)?.slice(0, 160)}`,
+);
+const noBody = await call('POST', `/${id}/create-case`, { body: {} });
+check(
+  'create-case thiếu biển số/SĐT -> 400',
+  noBody.status === 400,
+  String(noBody.status),
+);
+const mkCase = await call('POST', `/${id}/create-case`, {
+  body: {
+    ...caseBody,
+    services: [
+      {
+        lineNumber: 1,
+        productTypeCode: 'DV',
+        productName: 'Smoke thay nhớt',
+        quantity: 1,
+        unitPrice: 100000,
+      },
+    ],
+  },
+});
+const linked = mkCase.data?.data ?? mkCase.data;
+check(
+  'create-case -> 2xx, phiếu có caseId và caseCode',
+  (mkCase.status === 200 || mkCase.status === 201) &&
+    !!linked?.caseId &&
+    !!linked?.caseCode,
+  `${mkCase.status} ${JSON.stringify(mkCase.data)?.slice(0, 160)}`,
+);
+const caseId = linked?.caseId;
+if (caseId) {
+  const again = await call('POST', `/${id}/create-case`, { body: caseBody });
+  check(
+    'create-case lần hai -> 409',
+    again.status === 409,
+    String(again.status),
+  );
+  const ro = await call('GET', `/../cases-garage/${caseId}`);
+  const roData = ro.data?.data ?? ro.data;
+  check(
+    'RO mới mang biển số, phiếu nguồn và hạng mục nhập ở form',
+    ro.status === 200 &&
+      roData?.licensePlate === base.licensePlate &&
+      roData?.extraData?.reception?.receptionNo === linked.receptionNo &&
+      (roData?.services?.length ?? 0) === 1,
+    `${ro.status} ${JSON.stringify(roData)?.slice(0, 200)}`,
+  );
+  const draftAgain = await call('GET', `/${id}/case-draft`);
+  check(
+    'case-draft khi phiếu đã gắn RO -> 409',
+    draftAgain.status === 409,
+    String(draftAgain.status),
+  );
+  if (other) {
+    const steal = await call('PATCH', `/${other}`, { body: { caseId } });
+    check(
+      'gắn RO đã có phiếu khác vào phiếu thứ hai -> 409',
+      steal.status === 409,
+      String(steal.status),
+    );
+  }
+}
+
 // 11. Xóa phiếu đã nhận bị chặn; hủy cần lý do
 const delReceived = await call('DELETE', `/${id}`);
 check(
@@ -253,6 +328,16 @@ for (const rid of created) {
       String(after.status),
     );
   }
+}
+
+// 13. Dọn RO tạo từ phiếu (xóa mềm)
+if (caseId) {
+  const d = await call('DELETE', `/../cases-garage/${caseId}`);
+  check(
+    'xóa mềm RO smoke -> 2xx',
+    d.status >= 200 && d.status < 300,
+    String(d.status),
+  );
 }
 
 const failed = results.filter((ok) => !ok).length;

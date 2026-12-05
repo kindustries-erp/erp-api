@@ -11,6 +11,7 @@ import {
 import { GarageHubService } from '@/kgara-api-core/hub/garage-hub.service';
 import { resolveStoredNetPayable } from '@/kgara-api-core/utils/kgara-parser.util';
 import type { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import type { DebtAllocationGarage } from '../../debts-garage/entities/debt-allocation-garage.entity';
 import type { DebtGarage } from '../../debts-garage/entities/debt-garage.entity';
 import { voucherSettlesDebt } from '../services/garage-voucher-allocation.service';
@@ -26,7 +27,10 @@ import {
  */
 @Injectable()
 export class LegacyKgaraMirrorService {
-  constructor(private readonly hub: GarageHubService) {}
+  constructor(
+    private readonly hub: GarageHubService,
+    private readonly splits: GarageVoucherCaseSplitService,
+  ) {}
 
   /** Phiếu v2 → phiếu V1 + settlement (theo quy tắc V1) + opex + còn phải thu của vụ việc (cũ và mới). */
   async mirrorVoucher(
@@ -51,8 +55,12 @@ export class LegacyKgaraMirrorService {
       );
     } else await syncOpexFromVoucher(manager, saved);
 
-    await this.mirrorSettlement(manager, voucher);
-    for (const caseId of new Set([voucher.caseId, ctx.previousCaseId])) {
+    const touched = await this.mirrorSettlement(manager, voucher);
+    for (const caseId of new Set([
+      voucher.caseId,
+      ctx.previousCaseId,
+      ...touched,
+    ])) {
       if (caseId) await this.recalcCaseDebt(manager, caseId);
     }
   }
@@ -97,33 +105,50 @@ export class LegacyKgaraMirrorService {
     if (caseId) await this.recalcCaseDebt(manager, caseId);
   }
 
+  /**
+   * Settlement V1 của phiếu: mỗi phiếu DV phiếu cấn vào một dòng đúng số tiền (id = id dòng chia;
+   * phiếu không chia giữ một dòng như cũ). Dòng thừa bị xóa (bảng V1 không có xóa mềm).
+   * Trả mọi vụ việc có settlement trước hoặc sau, để tính lại công nợ V1.
+   */
   private async mirrorSettlement(
     manager: EntityManager,
     v: CashflowVoucherGarage,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const repo = manager.getRepository(KgaraCaseSettlement);
-    const existing = await repo.findOne({ where: { cashflowVoucherId: v.id } });
-    if (!voucherSettlesDebt(v)) {
-      if (existing) await repo.delete({ id: existing.id });
-      return;
+    const existing = await repo.find({ where: { cashflowVoucherId: v.id } });
+    const shares = voucherSettlesDebt(v)
+      ? await this.splits.sharesOf(manager, v)
+      : [];
+    const kept = new Set<string>();
+    for (const share of shares) {
+      const current = share.splitId
+        ? existing.find((e) => e.id === share.splitId)
+        : existing.find((e) => !kept.has(e.id));
+      const saved = await repo.save(
+        repo.create({
+          ...(current ?? (share.splitId ? { id: share.splitId } : {})),
+          caseId: share.caseId,
+          settlementType: v.voucherType,
+          amount: share.amount,
+          transDate: v.transDate,
+          bankTransactionId: orNull(v.erpBankTransactionId),
+          cashflowVoucherId: v.id,
+          sourceChannel: 'ON_SYSTEM',
+          paymentMethod: toLegacyPaymentMethod(v.paymentMethod),
+          payerType:
+            v.voucherType === 'RECEIPT' ? (v.payerType as 'KH' | 'BH') : 'KH',
+          note: orNull(v.note),
+          partnerName: orNull(v.partnerName),
+        }),
+      );
+      kept.add(saved.id);
     }
-    await repo.save(
-      repo.create({
-        ...(existing ?? {}),
-        caseId: v.caseId as string,
-        settlementType: v.voucherType,
-        amount: Number(v.amount),
-        transDate: v.transDate,
-        bankTransactionId: orNull(v.erpBankTransactionId),
-        cashflowVoucherId: v.id,
-        sourceChannel: 'ON_SYSTEM',
-        paymentMethod: toLegacyPaymentMethod(v.paymentMethod),
-        payerType:
-          v.voucherType === 'RECEIPT' ? (v.payerType as 'KH' | 'BH') : 'KH',
-        note: orNull(v.note),
-        partnerName: orNull(v.partnerName),
-      }),
-    );
+    for (const stale of existing.filter((e) => !kept.has(e.id)))
+      await repo.delete({ id: stale.id });
+    return [
+      ...existing.map((e) => e.caseId),
+      ...shares.map((s) => s.caseId),
+    ].filter((id): id is string => !!id);
   }
 
   /** Cùng công thức `_recalculateCaseDebt` của V1: đã thu = tổng settlement RECEIPT, còn phải thu = max(0, ròng - đã thu). */

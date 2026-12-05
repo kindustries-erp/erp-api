@@ -71,3 +71,76 @@ describe('UpdateCashflowVoucherGarageDto', () => {
     ).toEqual(expect.arrayContaining(['voucherType', 'voucherCode', 'status']));
   });
 });
+
+describe('Thông tin chuyển khoản qr* trên phiếu V2', () => {
+  const qr = {
+    qrBankBin: '970436',
+    qrBankCode: 'VCB',
+    qrAccountNumber: '0123456789',
+    qrAccountName: 'NGUYEN VAN A',
+    qrTransferContent: 'PC-1',
+  };
+
+  it('Create và Update nhận đủ field qr*, chuỗi rỗng thành null', () => {
+    expect(errs(CreateCashflowVoucherGarageDto, { ...ok, ...qr })).toEqual([]);
+    expect(errs(UpdateCashflowVoucherGarageDto, qr)).toEqual([]);
+    const dto = plainToInstance(UpdateCashflowVoucherGarageDto, {
+      qrAccountNumber: '  ',
+    });
+    expect(dto.qrAccountNumber).toBeNull();
+  });
+
+  it('từ chối BIN sai, số tài khoản có ký tự lạ, id tài khoản công ty không phải UUID', () => {
+    for (const bad of [
+      { qrBankBin: '97A436' },
+      { qrAccountNumber: '0123-456' },
+      { qrCompanyAccountId: 'abc' },
+    ]) {
+      expect(
+        errs(CreateCashflowVoucherGarageDto, { ...ok, ...bad }).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('caseSplits', () => {
+  const c1 = '11111111-1111-4111-8111-111111111111';
+  const c2 = '22222222-2222-4222-8222-222222222222';
+
+  it('nhận danh sách phiếu DV kèm số tiền, ép số từ chuỗi; sửa nhận mảng rỗng', () => {
+    const plain = {
+      ...ok,
+      caseSplits: [
+        { caseId: c1, amount: '200000' },
+        { caseId: c2, amount: 300000 },
+      ],
+    };
+    expect(errs(CreateCashflowVoucherGarageDto, plain)).toEqual([]);
+    expect(
+      plainToInstance(CreateCashflowVoucherGarageDto, plain).caseSplits?.[0]
+        .amount,
+    ).toBe(200000);
+    expect(errs(UpdateCashflowVoucherGarageDto, { caseSplits: [] })).toEqual(
+      [],
+    );
+  });
+
+  it('từ chối phiếu DV trùng, số tiền không dương, id sai, quá 20 dòng', () => {
+    for (const caseSplits of [
+      [
+        { caseId: c1, amount: 1 },
+        { caseId: c1, amount: 2 },
+      ],
+      [{ caseId: c1, amount: 0 }],
+      [{ caseId: 'abc', amount: 1 }],
+      Array.from({ length: 21 }, (_, i) => ({
+        caseId: `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`,
+        amount: 1,
+      })),
+    ]) {
+      expect(
+        errs(CreateCashflowVoucherGarageDto, { ...ok, caseSplits }),
+      ).toContain('caseSplits');
+    }
+  });
+});

@@ -20,6 +20,8 @@ export class VehicleReceptionListItemDto {
   caseCode: string | null;
   @ApiProperty({ enum: ReceptionStatus }) status: ReceptionStatus;
   @ApiProperty({ enum: VehicleBodyType }) bodyType: VehicleBodyType;
+  @ApiPropertyOptional({ nullable: true, description: 'Khách garage' })
+  customerId: string | null;
   @ApiPropertyOptional({ nullable: true }) customerCode: string | null;
   @ApiProperty() customerName: string;
   @ApiPropertyOptional({ nullable: true }) customerPhone: string | null;

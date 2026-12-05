@@ -24,9 +24,33 @@ jest.mock('@/common/numbering/document-numbering', () => ({
   nextDocumentNo: jest.fn().mockResolvedValue('TN-031226-001'),
 }));
 
+const garageCustomer = {
+  id: 'g1',
+  code: 'KHG-0001',
+  name: 'Nguyễn Văn An',
+  phone: '84909123456',
+};
+const makeCustomers = () => ({
+  resolve: jest.fn().mockResolvedValue(garageCustomer),
+  linkCase: jest.fn().mockResolvedValue(undefined),
+});
+const svc = (
+  ...args: [
+    ConstructorParameters<typeof VehicleReceptionCommandService>[0],
+    ConstructorParameters<typeof VehicleReceptionCommandService>[1],
+    ReturnType<typeof makeCustomers>?,
+  ]
+) =>
+  new VehicleReceptionCommandService(
+    args[0],
+    args[1],
+    (args[2] ?? makeCustomers()) as never,
+  );
+
 const createDto = {
   bodyType: VehicleBodyType.SEDAN_4D,
   customerName: 'Nguyễn Văn An',
+  customerPhone: '84909123456',
   licensePlate: '51H-123.45',
   odometerKm: 45230,
   fuelLevel: 1,
@@ -37,7 +61,7 @@ describe('VehicleReceptionCommandService', () => {
   it('create: DRAFT, mã TN, sinh checklist lần nhận từ Setting đúng kiểu xe', async () => {
     const { m, dataSource } = makeManager(null);
     const templates = makeTemplates(sampleTree());
-    const service = new VehicleReceptionCommandService(dataSource, templates);
+    const service = svc(dataSource, templates);
 
     await service.create(createDto, 'user-1');
 
@@ -70,10 +94,7 @@ describe('VehicleReceptionCommandService', () => {
   it('create với RO không tồn tại thì 400', async () => {
     const { m, dataSource } = makeManager(null);
     m.query.mockResolvedValueOnce([]);
-    const service = new VehicleReceptionCommandService(
-      dataSource,
-      makeTemplates(sampleTree()),
-    );
+    const service = svc(dataSource, makeTemplates(sampleTree()));
     await expect(
       service.create({
         ...createDto,
@@ -82,14 +103,25 @@ describe('VehicleReceptionCommandService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('create gắn RO đã có phiếu tiếp nhận khác (chưa hủy) thì 409', async () => {
+    const { m, dataSource } = makeManager(null);
+    m.query
+      .mockResolvedValueOnce([{ '?column?': 1 }])
+      .mockResolvedValueOnce([{ reception_no: 'TN-2612-0009' }]);
+    const service = svc(dataSource, makeTemplates(sampleTree()));
+    await expect(
+      service.create({
+        ...createDto,
+        caseId: '00000000-0000-0000-0000-000000000001',
+      }),
+    ).rejects.toThrow('Phiếu dịch vụ đã gắn phiếu tiếp nhận TN-2612-0009');
+  });
+
   it('update: khóa header, phiếu đã giao thì 409, không tồn tại thì 404', async () => {
     const delivered = makeManager(
       draftHeader({ status: ReceptionStatus.DELIVERED }),
     );
-    const service = new VehicleReceptionCommandService(
-      delivered.dataSource,
-      makeTemplates(sampleTree()),
-    );
+    const service = svc(delivered.dataSource, makeTemplates(sampleTree()));
     await expect(service.update('r1', { odometerKm: 1 })).rejects.toThrow(
       ConflictException,
     );
@@ -99,10 +131,7 @@ describe('VehicleReceptionCommandService', () => {
     );
 
     const missing = makeManager(null);
-    const service2 = new VehicleReceptionCommandService(
-      missing.dataSource,
-      makeTemplates(sampleTree()),
-    );
+    const service2 = svc(missing.dataSource, makeTemplates(sampleTree()));
     await expect(service2.update('r1', {})).rejects.toThrow(NotFoundException);
   });
 
@@ -110,10 +139,7 @@ describe('VehicleReceptionCommandService', () => {
     const { dataSource } = makeManager(
       draftHeader({ status: ReceptionStatus.RECEIVED }),
     );
-    const service = new VehicleReceptionCommandService(
-      dataSource,
-      makeTemplates(sampleTree()),
-    );
+    const service = svc(dataSource, makeTemplates(sampleTree()));
     await expect(
       service.update('r1', { bodyType: VehicleBodyType.MINIVAN }),
     ).rejects.toThrow(BadRequestException);
@@ -129,7 +155,7 @@ describe('VehicleReceptionCommandService', () => {
       },
     ]);
     const templates = makeTemplates(sampleTree());
-    const service = new VehicleReceptionCommandService(dataSource, templates);
+    const service = svc(dataSource, templates);
 
     await service.update('r1', { bodyType: VehicleBodyType.MINIVAN }, 'user-1');
 
@@ -152,10 +178,7 @@ describe('VehicleReceptionCommandService', () => {
 
   it('saveChecks lần giao khi phiếu còn nháp thì 409', async () => {
     const { dataSource } = makeManager(draftHeader());
-    const service = new VehicleReceptionCommandService(
-      dataSource,
-      makeTemplates(sampleTree()),
-    );
+    const service = svc(dataSource, makeTemplates(sampleTree()));
     await expect(
       service.saveChecks('r1', ReceptionStage.DELIVERY, { items: [] }),
     ).rejects.toThrow(ConflictException);
@@ -173,10 +196,7 @@ describe('VehicleReceptionCommandService', () => {
         note: null,
       },
     ]);
-    const service = new VehicleReceptionCommandService(
-      dataSource,
-      makeTemplates(sampleTree()),
-    );
+    const service = svc(dataSource, makeTemplates(sampleTree()));
 
     await service.saveChecks(
       'r1',

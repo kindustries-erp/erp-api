@@ -42,13 +42,13 @@ describe('FinanceInvoiceController', () => {
   });
 
   it('delegates column options with parsed paging', async () => {
-    await controller.columnOptions(
-      'code',
-      'ab',
-      '2',
-      '50',
-      '{"status":["ACTIVE"]}',
-    );
+    await controller.columnOptions({
+      column: 'code',
+      search: 'ab',
+      page: 2,
+      pageSize: 50,
+      filters: '{"status":["ACTIVE"]}',
+    });
 
     expect(service.findColumnOptions).toHaveBeenCalledWith(
       'code',

@@ -1,5 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+/** Chi nhánh đã map cho response hóa đơn (lấy từ `branches_management`). */
+export class InvoiceBranchDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
 /** Một dòng hàng hóa trả ra API. */
 export class BaseInvoiceLineResponseDto {
   @ApiProperty({ type: 'object', additionalProperties: true })
@@ -164,6 +176,9 @@ export class BaseInvoiceResponseDto {
   @ApiProperty({ type: [String] })
   branchIds!: string[];
 
+  @ApiPropertyOptional({ type: [InvoiceBranchDto] })
+  branches?: InvoiceBranchDto[];
+
   @ApiPropertyOptional()
   categoryId?: string;
 
@@ -192,6 +207,12 @@ export class BaseInvoiceResponseDto {
 
   @ApiPropertyOptional()
   providerCode?: string;
+
+  @ApiPropertyOptional()
+  lookupUrl?: string;
+
+  @ApiPropertyOptional()
+  lookupCode?: string;
 
   @ApiPropertyOptional({ type: Object })
   effectiveData?: Record<string, unknown>;

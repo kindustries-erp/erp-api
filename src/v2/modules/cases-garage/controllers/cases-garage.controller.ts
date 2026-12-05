@@ -10,9 +10,13 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
-import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+} from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
+import { GarageCustomerQueryService } from '@/v2/modules/garage-customers/services/garage-customer-query.service';
 import { QueryCaseProgressDto } from '../dto/case-progress.dto';
 import { QueryCasesGarageDto } from '../dto/query-cases-garage.dto';
 import { CaseColumnOptionsService } from '../services/case-column-options.service';
@@ -58,6 +62,7 @@ export class CasesGarageController {
     private readonly grossProfit: GrossProfitReportService,
     private readonly progress: CaseProgressQueryService,
     private readonly customer: CaseCustomerQueryService,
+    private readonly garageCustomers: GarageCustomerQueryService,
   ) {}
 
   @RequirePermissions(GARAGE_READ)
@@ -161,6 +166,22 @@ export class CasesGarageController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.customer.findByCase(branchId, id, toListFilter(q));
+  }
+
+  @RequireAnyPermissions(GARAGE_READ, {
+    resource: ErpResource.GARAGE_CUSTOMERS,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({
+    summary: 'Phiếu dịch vụ và công nợ của một khách garage (mọi chi nhánh)',
+  })
+  @Get('by-garage-customer/:customerId')
+  async garageCustomerCases(
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+    @Query() q: QueryCasesGarageDto,
+  ) {
+    const customer = await this.garageCustomers.findOne(customerId);
+    return this.customer.findByGarageCustomer(customer, toListFilter(q));
   }
 
   @RequirePermissions(GARAGE_READ)

@@ -26,7 +26,9 @@ import { CaseListEnrichmentService } from './case-list-enrichment.service';
 /** Khách = (tài khoản KGara, mã khách). Phiếu không có mã khách thì phạm vi chỉ là chính nó. */
 export type CaseCustomerScope =
   | { accountKey: string; customerCode: string }
-  | { caseId: string };
+  | { caseId: string }
+  /** Khách garage (`garage_customers`): mọi phiếu đã gắn `customer_id`. */
+  | { garageCustomerId: string };
 
 export interface CaseListFilter {
   /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
@@ -253,6 +255,12 @@ function applyCustomerScope(
 ): void {
   if ('caseId' in scope) {
     qb.andWhere('"c"."id" = :scopeCaseId', { scopeCaseId: scope.caseId });
+    return;
+  }
+  if ('garageCustomerId' in scope) {
+    qb.andWhere('"c"."customer_id" = :scopeGarageCustomerId', {
+      scopeGarageCustomerId: scope.garageCustomerId,
+    });
     return;
   }
   qb.andWhere('"c"."account_key" = :scopeAccountKey', {

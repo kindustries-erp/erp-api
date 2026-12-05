@@ -2,6 +2,7 @@ import { resolveTableColumn } from '@/common/utils/table-query';
 import {
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
+  takeInvoiceBranchFilter,
 } from './invoice-table-columns';
 
 describe('invoice-table-columns', () => {
@@ -43,5 +44,19 @@ describe('invoice-table-columns', () => {
     expect(keys).toEqual(
       expect.arrayContaining(['netOffAmount', 'remainingAmount']),
     );
+  });
+
+  it('extracts valid branch UUIDs and __BLANK__ from branchId/branchIds filters', () => {
+    const validId = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const { payload, branchValues } = takeInvoiceBranchFilter({
+      columnFilters: {
+        branchIds: [validId, 'hn'],
+        branchId: ['__BLANK__', validId],
+        status: ['ACTIVE'],
+      },
+    });
+
+    expect(branchValues).toEqual([validId, '__BLANK__']);
+    expect(payload.columnFilters).toEqual({ status: ['ACTIVE'] });
   });
 });

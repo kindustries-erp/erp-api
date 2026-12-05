@@ -8,7 +8,7 @@ import {
   TOKEN_TYPE_BEARER,
   type AuthClientMeta,
 } from '@/v2/core/auth-core';
-import { USER_STATUS_ACTIVE } from '@/v2/core/users-core';
+import { isAdminEmail, USER_STATUS_ACTIVE } from '@/v2/core/users-core';
 import { UsersAuthService } from '../../users-management/services/users-auth.service';
 import type { UsersManagement } from '../../users-management/entities/users-management.entity';
 import type {
@@ -138,9 +138,9 @@ export class AuthLoginService {
     meta: AuthClientMeta = {},
   ): Promise<LoginResultDto> {
     const admin = await this.users.findById(adminUserId);
-    if (admin?.email !== IMPERSONATOR_EMAIL) {
+    if (!admin || !isAdminEmail(admin.email)) {
       throw new UnauthorizedException(
-        `Chỉ ${IMPERSONATOR_EMAIL} mới có quyền login as user`,
+        `Chỉ ${IMPERSONATOR_EMAIL} hoặc admin-*@liouni.com mới có quyền login as user`,
       );
     }
     const target = await this.users.findById(targetUserId);

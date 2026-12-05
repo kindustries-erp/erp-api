@@ -17,12 +17,15 @@ function make() {
     findPotentialDuplicates: jest.fn().mockResolvedValue({}),
   };
   const allocations = { findByVoucher: jest.fn().mockResolvedValue([]) };
+  const partners = { search: jest.fn().mockResolvedValue([]) };
   return {
     controller: new CashflowVouchersGarageController(
       query as never,
       insight as never,
       allocations as never,
+      partners as never,
     ),
+    partners,
     query,
     insight,
     allocations,
@@ -45,6 +48,7 @@ describe('CashflowVouchersGarageController', () => {
       'dashboard',
       'detail',
       'allocationsOf',
+      'partnerSuggestions',
     ]) {
       expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[name])).toEqual(
         read,
@@ -97,5 +101,13 @@ describe('CashflowVouchersGarageController', () => {
       'b1',
       '11111111-1111-4111-8111-111111111111',
     );
+  });
+
+  it('partners: gọi tìm danh bạ với từ khóa, mặc định 10 dòng', async () => {
+    const { controller, partners } = make();
+    await controller.partnerSuggestions({ search: 'ncc' });
+    expect(partners.search).toHaveBeenCalledWith('ncc', 10);
+    await controller.partnerSuggestions({ search: '01', limit: 5 });
+    expect(partners.search).toHaveBeenLastCalledWith('01', 5);
   });
 });

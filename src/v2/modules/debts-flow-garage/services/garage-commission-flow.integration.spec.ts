@@ -1,4 +1,5 @@
 import { ConflictException } from '@nestjs/common';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import { CommissionSettlementGarage } from '../entities/commission-settlement-garage.entity';
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
@@ -27,14 +28,19 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
   const alloc = new GarageVoucherAllocationService(
     settlement,
     projector as never,
+    new GarageVoucherCaseSplitService(),
   );
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PC-${Math.random()}`,
   } as never);
-  const mirror = new LegacyKgaraMirrorService({
-    handleCashflowSettled: jest.fn().mockResolvedValue({}),
-  } as never);
+  const mirror = new LegacyKgaraMirrorService(
+    { handleCashflowSettled: jest.fn().mockResolvedValue({}) } as never,
+    new GarageVoucherCaseSplitService(),
+  );
   const sync = new LegacyAllocationSyncService(projector as never, settlement);
+  const partners = {
+    upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
+  };
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
@@ -42,6 +48,9 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     alloc,
     mirror,
     sync,
+
+    partners as never,
+    new GarageVoucherCaseSplitService(),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,

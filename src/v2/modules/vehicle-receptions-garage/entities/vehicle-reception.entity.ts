@@ -30,6 +30,10 @@ export class VehicleReceptionGarage extends CoreHeaderEntity {
   @Column({ type: 'varchar', length: 20, name: 'body_type' })
   bodyType: VehicleBodyType;
 
+  /** Khách garage (`garage_customers`); tên, mã, SĐT bên dưới là bản lưu trên phiếu. */
+  @Column({ type: 'uuid', name: 'customer_id', nullable: true })
+  customerId: string | null;
+
   @Column({
     type: 'varchar',
     length: 100,
