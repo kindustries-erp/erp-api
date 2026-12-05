@@ -84,6 +84,49 @@ describe('CashflowVoucherGarageQueryService', () => {
     );
     expect(cap.calls[0].params).toEqual(expect.arrayContaining(['v1', 'b1']));
   });
+  it('findOne: trả kèm caseSplits (mã phiếu DV, doanh thu, còn nợ) đọc bằng SQL theo phiếu', async () => {
+    const repo = cap.dataSource.getRepository(CashflowVoucherGarage);
+    jest.spyOn(repo, 'findOne').mockResolvedValue({
+      id: 'v1',
+      voucherType: 'RECEIPT',
+      amount: '500.00',
+      caseId: null,
+      transDate: '2026-12-05',
+      createdAt: new Date('2026-12-05T00:00:00Z'),
+    } as CashflowVoucherGarage);
+    const query = jest.spyOn(repo.manager, 'query').mockResolvedValue([
+      {
+        id: 's1',
+        case_id: 'c1',
+        amount: '200.00',
+        case_code: 'PDV1',
+        license_plate: '30A-1',
+        total_amount_with_tax: '1000.00',
+        receivable_balance: '800.00',
+        payable_balance: 0,
+      },
+    ]);
+    const svc = new CashflowVoucherGarageQueryService(repo);
+    const out = await svc.findOne(undefined, 'v1');
+    expect(query.mock.calls[0][0]).toContain(
+      'cashflow_voucher_case_splits_garage',
+    );
+    expect(query.mock.calls[0][1]).toEqual(['v1']);
+    expect(out.caseSplits).toEqual([
+      {
+        id: 's1',
+        caseId: 'c1',
+        caseCode: 'PDV1',
+        licensePlate: '30A-1',
+        amount: 200,
+        revenue: 1000,
+        receivableBalance: 800,
+        payableBalance: 0,
+      },
+    ]);
+    jest.restoreAllMocks();
+  });
+
   describe('cảnh báo theo phiếu', () => {
     const item = (id: string, caseId: string | null) =>
       ({ id, caseId, warnings: [] }) as unknown as CashflowVoucherGarageRow;
@@ -148,5 +191,60 @@ describe('CashflowVoucherGarageQueryService', () => {
     expect(sql).toMatch(
       /SUM\(CASE WHEN "v"\."voucher_type" = 'PAYMENT' AND "v"\."status" <> 'CANCELLED' THEN "v"\."amount" ELSE 0 END\), 0\) AS "paymentAmount"/,
     );
+  });
+  it('summary signedAmount = thu − chi, bỏ phiếu đã hủy', async () => {
+    await service.findPage({ summary_keys: 'signedAmount' });
+    const sql = cap.calls.map((c) => c.sql).join('\n');
+    expect(sql).toMatch(
+      /SUM\(CASE WHEN "v"\."status" = 'CANCELLED' THEN 0 WHEN "v"\."voucher_type" = 'PAYMENT' THEN 0 - "v"\."amount" ELSE "v"\."amount" END\), 0\) AS "signedAmount"/,
+    );
+  });
+
+  it('lọc cột Loại 4 giá trị và sort theo số tiền có dấu', async () => {
+    await service.findPage({
+      column_filters: JSON.stringify({ cashflowKind: ['EXPECTED_PAYMENT'] }),
+      sort: '-signedAmount',
+    });
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(
+      `(CASE WHEN "v"."status" = 'EXPECTED' THEN 'EXPECTED_' || "v"."voucher_type" ELSE "v"."voucher_type" END)`,
+    );
+    expect(params).toEqual(expect.arrayContaining(['EXPECTED_PAYMENT']));
+    expect(sql).toMatch(
+      /ORDER BY \(CASE WHEN "v"\."voucher_type" = 'PAYMENT' THEN 0 - "v"\."amount" ELSE "v"\."amount" END\) DESC/,
+    );
+  });
+  it('lọc Quá hạn qua column_filters.overdueBucket, giá trị lạ bị bỏ qua', async () => {
+    await service.findPage({
+      column_filters: JSON.stringify({ overdueBucket: ['D1_30', 'BOGUS'] }),
+    });
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(
+      `("v"."voucher_type" = 'RECEIPT' AND "v"."status" = 'EXPECTED')`,
+    );
+    expect(sql).toMatch(
+      /"v"\."trans_date" >= \$\d+ AND "v"\."trans_date" <= \$\d+/,
+    );
+    expect(params).not.toContain('BOGUS');
+    cap.calls.length = 0;
+    await service.findPage({
+      column_filters: JSON.stringify({ overdueBucket: ['BOGUS'] }),
+    });
+    expect(cap.calls[0].sql).not.toContain("'EXPECTED')");
+  });
+  it('xuất Excel (findForExport) áp cùng lọc Loại và Quá hạn', async () => {
+    await service.findForExport(
+      {
+        column_filters: JSON.stringify({
+          cashflowKind: ['EXPECTED_RECEIPT'],
+          overdueBucket: ['D90_PLUS'],
+        }),
+      },
+      100,
+    );
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(`'EXPECTED_' || "v"."voucher_type"`);
+    expect(sql).toContain(`"v"."status" = 'EXPECTED')`);
+    expect(params).toEqual(expect.arrayContaining(['EXPECTED_RECEIPT']));
   });
 });

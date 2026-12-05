@@ -6,6 +6,9 @@ import {
 } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
   IsDateString,
   IsIn,
   IsNumber,
@@ -14,7 +17,10 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
+
+import { GarageCashflowQrFieldsDto } from '@/kgara-api-core/dto/garage-cashflow-qr.dto';
 
 export const GARAGE_VOUCHER_TYPES = ['RECEIPT', 'PAYMENT'] as const;
 export const GARAGE_VOUCHER_STATUSES = [
@@ -25,9 +31,27 @@ export const GARAGE_VOUCHER_STATUSES = [
   'CANCELLED',
 ] as const;
 export const GARAGE_PAYER_TYPES = ['KH', 'BH'] as const;
+/** Số phiếu dịch vụ tối đa một phiếu thu chi được cấn trừ. */
+export const GARAGE_VOUCHER_MAX_CASE_SPLITS = 20;
 
-/** Tạo phiếu thu chi garage. Mọi trường đều whitelist; không nhận `branch`, `source`, `createdBy` từ client. */
-export class CreateCashflowVoucherGarageDto {
+/** Một dòng cấn trừ: phiếu dịch vụ và số tiền trừ vào phiếu đó. */
+export class CashflowVoucherCaseSplitDto {
+  @ApiProperty({ description: 'Id phiếu dịch vụ' })
+  @IsUUID()
+  caseId: string;
+
+  @ApiProperty({ description: 'Số tiền cấn vào phiếu dịch vụ, lớn hơn 0' })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  amount: number;
+}
+
+/**
+ * Tạo phiếu thu chi garage. Mọi trường đều whitelist; không nhận `branch`, `source`, `createdBy` từ client.
+ * Thông tin chuyển khoản `qr*` dùng chung kiểm tra với phiếu V1 (`GarageCashflowQrFieldsDto`).
+ */
+export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
   @ApiProperty({ enum: GARAGE_VOUCHER_TYPES })
   @IsIn(GARAGE_VOUCHER_TYPES)
   voucherType: 'RECEIPT' | 'PAYMENT';
@@ -57,6 +81,21 @@ export class CreateCashflowVoucherGarageDto {
   @IsOptional()
   @IsUUID()
   caseId?: string;
+
+  @ApiPropertyOptional({
+    type: [CashflowVoucherCaseSplitDto],
+    description:
+      'Cấn trừ vào nhiều phiếu dịch vụ (tổng ≤ số tiền phiếu). Có thì không gửi caseId; phiếu dịch vụ đầu là phiếu chính. Mảng rỗng khi sửa = bỏ chia.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(GARAGE_VOUCHER_MAX_CASE_SPLITS)
+  @ArrayUnique((s: CashflowVoucherCaseSplitDto) => s.caseId, {
+    message: 'Mỗi phiếu dịch vụ chỉ được chọn một lần',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => CashflowVoucherCaseSplitDto)
+  caseSplits?: CashflowVoucherCaseSplitDto[];
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -16,6 +17,11 @@ import {
 
 import { TableQueryDto } from '@/common/dto/table-query.dto';
 import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import {
+  GARAGE_PHONE_MESSAGE,
+  toGaragePhone,
+} from '@/v2/modules/garage-customers/dto/garage-customer.dto';
+import { GARAGE_PHONE_PATTERN } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
 import { VehicleBodyType } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.enums';
 import {
   FUEL_LEVEL_MAX,
@@ -52,12 +58,22 @@ export class CreateVehicleReceptionDto {
   @MaxLength(255)
   customerName: string;
 
-  @ApiPropertyOptional({ example: '0909123456' })
-  @IsOptional()
-  @Transform(trim)
+  @ApiProperty({
+    example: '84909123456',
+    description: 'Bắt buộc. Nhận 0909…, +84…; lưu dạng 84 + 9 số (Zalo OA)',
+  })
+  @Transform(toGaragePhone)
   @IsString()
-  @MaxLength(30)
-  customerPhone?: string | null;
+  @Matches(GARAGE_PHONE_PATTERN, { message: GARAGE_PHONE_MESSAGE })
+  customerPhone: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Khách garage đã chọn trên form. Bỏ trống: server tìm theo SĐT, chưa có thì tạo khách',
+  })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string | null;
 
   @ApiProperty({ example: '51H-123.45' })
   @Transform(plate)
@@ -142,6 +158,11 @@ export class QueryVehicleReceptionDto extends TableQueryDto {
   @IsOptional()
   @IsUUID()
   caseId?: string;
+
+  @ApiPropertyOptional({ description: 'Lọc theo khách garage' })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string;
 }
 
 export class CancelVehicleReceptionDto {

@@ -2,12 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { IsNull, type EntityManager } from 'typeorm';
 import { toMoney } from '@/v2/core/debts-core';
 import { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import { DebtAllocationGarage } from '../../debts-garage/entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../../debts-garage/entities/debt-garage.entity';
 import { GarageDebtLedgerProjector } from '../../debts-garage/services/garage-debt-ledger.projector';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
 import { shouldHaveSettlement } from '@/kgara-api-core/helpers/garage-cashflow-payment-rules';
-import { planVoucherAllocation } from '../helpers/voucher-allocation.planner';
+import {
+  planVoucherAllocation,
+  type PlannedAllocation,
+} from '../helpers/voucher-allocation.planner';
 
 /** Quy tắc V1: phiếu thu trừ nợ khi không phải dự thu/hủy; phiếu chi chỉ khi PAID và không thuộc nhóm opex/hoa hồng. */
 export function voucherSettlesDebt(v: CashflowVoucherGarage): boolean {
@@ -30,34 +34,30 @@ export class GarageVoucherAllocationService {
   constructor(
     private readonly settlement: GarageDebtSettlementService,
     private readonly projector: GarageDebtLedgerProjector,
+    private readonly splits: GarageVoucherCaseSplitService,
   ) {}
 
-  /** Phiếu đủ điều kiện trừ nợ (theo quy tắc V1) gắn vụ việc: dựng nợ gốc (nếu chưa có) rồi chia tiền vào các khoản nợ. */
+  /**
+   * Phiếu đủ điều kiện trừ nợ (theo quy tắc V1): với từng phiếu DV phiếu cấn vào (dòng chia, hoặc cả phiếu
+   * vào `caseId`), dựng nợ gốc rồi chia phần tiền đó vào các khoản nợ của phiếu DV. Ghi theo `debtId` tăng dần.
+   */
   async applyForVoucher(
     manager: EntityManager,
     voucher: CashflowVoucherGarage,
     actorId: string | null,
   ): Promise<number> {
-    if (!voucherSettlesDebt(voucher) || !voucher.caseId) return 0;
-    await this.projector.projectCase(manager, voucher.caseId);
-    const debts = await manager.getRepository(DebtGarage).find({
-      // Công nợ thuộc vụ việc; không lọc theo UUID KGara (GR/GN dùng chung UUID).
-      where: { caseId: voucher.caseId, isDeleted: false },
-      order: { id: 'ASC' },
-    });
-    const plan = planVoucherAllocation({
-      voucherType: voucher.voucherType,
-      payerType: voucher.payerType,
-      amount: toMoney(voucher.amount),
-      candidates: debts
-        .filter((d) => d.status !== 'VOID')
-        .map((d) => ({
-          id: d.id,
-          direction: d.direction,
-          partyType: d.partyType,
-          balance: toMoney(d.balanceAmount),
-        })),
-    });
+    if (!voucherSettlesDebt(voucher)) return 0;
+    const plan: PlannedAllocation[] = [];
+    for (const share of await this.splits.sharesOf(manager, voucher)) {
+      plan.push(
+        ...(await this.planForCase(
+          manager,
+          voucher,
+          share.caseId,
+          share.amount,
+        )),
+      );
+    }
     const allocations = manager.getRepository(DebtAllocationGarage);
     for (const item of [...plan].sort((a, b) =>
       a.debtId.localeCompare(b.debtId),
@@ -80,6 +80,34 @@ export class GarageVoucherAllocationService {
       });
     }
     return plan.length;
+  }
+
+  /** Kế hoạch chia một phần tiền của phiếu vào các khoản nợ của MỘT phiếu DV. */
+  private async planForCase(
+    manager: EntityManager,
+    voucher: CashflowVoucherGarage,
+    caseId: string,
+    amount: number,
+  ): Promise<PlannedAllocation[]> {
+    await this.projector.projectCase(manager, caseId);
+    const debts = await manager.getRepository(DebtGarage).find({
+      // Công nợ thuộc vụ việc; không lọc theo UUID KGara (GR/GN dùng chung UUID).
+      where: { caseId, isDeleted: false },
+      order: { id: 'ASC' },
+    });
+    return planVoucherAllocation({
+      voucherType: voucher.voucherType,
+      payerType: voucher.payerType,
+      amount: toMoney(amount),
+      candidates: debts
+        .filter((d) => d.status !== 'VOID')
+        .map((d) => ({
+          id: d.id,
+          direction: d.direction,
+          partyType: d.partyType,
+          balance: toMoney(d.balanceAmount),
+        })),
+    });
   }
 
   /**

@@ -11,6 +11,7 @@ import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/base-core/helpers/extra-data.util';
+import { GarageCustomerResolverService } from '@/v2/modules/garage-customers/services/garage-customer-resolver.service';
 import { VehicleCheckTemplatesGarageService } from '@/v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.service';
 import { SaveReceptionChecksDto } from '../dto/vehicle-reception-checks.dto';
 import {
@@ -31,7 +32,13 @@ import {
   assertCanEditHeader,
   assertCanEditStage,
 } from '../helpers/reception-status.rules';
+import { assertCaseFree } from '../helpers/reception-case-link.rules';
 import { mergeSectionNotes } from '../helpers/section-notes.util';
+import {
+  linkReceptionCase,
+  snapshotCustomer,
+  syncReceptionCustomer,
+} from '../helpers/reception-customer.sync';
 
 export const RECEPTION_NO_PREFIX = 'TN';
 
@@ -49,32 +56,43 @@ export class VehicleReceptionCommandService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly templates: VehicleCheckTemplatesGarageService,
+    private readonly customers: GarageCustomerResolverService,
   ) {}
 
   async create(dto: CreateVehicleReceptionDto, actorId?: string) {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return this.dataSource.transaction(async (m) => {
-      if (dto.caseId) await assertCaseExists(m, dto.caseId);
+      if (dto.caseId) {
+        await assertCaseExists(m, dto.caseId);
+        await assertCaseFree(m, dto.caseId, null);
+      }
       const receptionNo = await nextDocumentNo(
         m,
         VehicleReceptionGarage,
         'receptionNo',
         RECEPTION_NO_PREFIX,
       );
-      const header = await m.save(
-        VehicleReceptionGarage,
-        m.create(VehicleReceptionGarage, {
-          ...headerFields(dto),
-          receptionNo,
-          status: ReceptionStatus.DRAFT,
-          sectionNotes: mergeSectionNotes({}, dto.sectionNotes),
-          testDriveConsent: dto.testDriveConsent ?? true,
-          extraData: dto.extraData ?? {},
-          createdBy: actorId ?? null,
-          updatedBy: actorId ?? null,
-          isDeleted: false,
-        }),
+      const draft = m.create(VehicleReceptionGarage, {
+        ...headerFields(dto),
+        receptionNo,
+        status: ReceptionStatus.DRAFT,
+        sectionNotes: mergeSectionNotes({}, dto.sectionNotes),
+        testDriveConsent: dto.testDriveConsent ?? true,
+        extraData: dto.extraData ?? {},
+        createdBy: actorId ?? null,
+        updatedBy: actorId ?? null,
+        isDeleted: false,
+      });
+      const link = await syncReceptionCustomer(
+        m,
+        this.customers,
+        draft,
+        dto,
+        null,
+        actorId,
       );
+      const header = await m.save(VehicleReceptionGarage, draft);
+      if (link) await linkReceptionCase(m, this.customers, header);
       await this.seedReceptionChecks(m, header);
       return header;
     });
@@ -86,7 +104,10 @@ export class VehicleReceptionCommandService {
     return this.dataSource.transaction(async (m) => {
       const header = await lockReception(m, id);
       assertCanEditHeader(header.status);
-      if (dto.caseId) await assertCaseExists(m, dto.caseId);
+      if (dto.caseId && dto.caseId !== header.caseId) {
+        await assertCaseExists(m, dto.caseId);
+        await assertCaseFree(m, dto.caseId, header.id);
+      }
 
       const bodyTypeChanged =
         dto.bodyType !== undefined && dto.bodyType !== header.bodyType;
@@ -94,7 +115,16 @@ export class VehicleReceptionCommandService {
         throw new BadRequestException('Chỉ đổi kiểu xe khi phiếu còn nháp');
       }
 
+      const before = snapshotCustomer(header);
       Object.assign(header, headerFields(dto), { updatedBy: actorId ?? null });
+      const link = await syncReceptionCustomer(
+        m,
+        this.customers,
+        header,
+        dto,
+        before,
+        actorId,
+      );
       if (dto.sectionNotes !== undefined) {
         header.sectionNotes = mergeSectionNotes(
           header.sectionNotes,
@@ -105,6 +135,7 @@ export class VehicleReceptionCommandService {
         header.extraData = mergeExtraData(header.extraData, dto.extraData);
       }
       const saved = await m.save(VehicleReceptionGarage, header);
+      if (link) await linkReceptionCase(m, this.customers, saved);
       if (bodyTypeChanged) await this.reseedReceptionChecks(m, saved);
       return saved;
     });

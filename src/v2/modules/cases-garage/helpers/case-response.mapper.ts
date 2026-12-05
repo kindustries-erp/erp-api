@@ -69,6 +69,8 @@ export function toCaseResponse(c: CaseGarage): CaseResponse {
     vehicleModelCode: c.vehicleModelCode ?? null,
     vehicleModelName: c.vehicleModelName ?? null,
     manufactureYear: c.manufactureYear ?? null,
+    customerId: c.customerId ?? null,
+    customerPhone: c.customerPhone ?? null,
     customerCode: c.customerCode ?? null,
     customerName: c.customerName ?? null,
     voucherCustomerName: c.voucherCustomerName ?? null,

@@ -29,8 +29,9 @@ export class FinanceInvoicesService {
 
   async findAll(dto: QueryInvoiceDto) {
     const page = await this.query.findAll(dto);
+    const branches = await this.query.findBranches(page.items);
     return toPaginatedResult(
-      page.items.map((item) => toInvoiceListItem(item)),
+      page.items.map((item) => toInvoiceListItem(item, branches)),
       page.page,
       page.pageSize,
       page.total,
@@ -56,19 +57,23 @@ export class FinanceInvoicesService {
 
   async findOne(id: string) {
     const entity = await this.requireById(id);
-    const items = await this.query.findItems(id);
+    const [items, branches] = await Promise.all([
+      this.query.findItems(id),
+      this.query.findBranches([entity]),
+    ]);
     return {
       message: INVOICE_MESSAGES.FETCHED,
-      data: toInvoiceResponse(entity, items),
+      data: toInvoiceResponse(entity, items, branches),
     };
   }
 
   async create(dto: CreateInvoiceDto, userId?: string) {
     await this.assertBranchesExist(resolveBranchIds(dto));
     const entity = await this.command.create(dto, userId ?? null);
+    const branches = await this.query.findBranches([entity]);
     return {
       message: INVOICE_MESSAGES.CREATED,
-      data: toInvoiceResponse(entity),
+      data: toInvoiceResponse(entity, undefined, branches),
     };
   }
 
@@ -76,9 +81,10 @@ export class FinanceInvoicesService {
     const entity = await this.requireById(id);
     await this.assertBranchesExist(resolveBranchIds(dto));
     const saved = await this.command.update(entity, dto);
+    const branches = await this.query.findBranches([saved]);
     return {
       message: INVOICE_MESSAGES.UPDATED,
-      data: toInvoiceResponse(saved),
+      data: toInvoiceResponse(saved, undefined, branches),
     };
   }
 

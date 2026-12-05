@@ -75,6 +75,12 @@ Dòng: `noi_dung_chi_tiet`→`description`, `san_pham_code/name`, `loai_san_pham
 - V2 `cases_garage.voucher_customer_name` (`voucherCustomerName`) chiếu từ V1 `tenKhachHang`, sửa đè được (nằm trong `CASE_OVERRIDABLE_KEYS`). Có trong response chi tiết/list, `workshop/candidates`, item tiến độ, drill-down dashboard (`cases-dashboard-garage`, cả item theo xe), tìm kiếm list/services/progress/candidates.
 - Migration `20261126100000-add-voucher-customer-name-garage`: thêm 2 cột, backfill từ `raw_data.TenKhachHang`, trả `khach_hang_name` về NULL ở phiếu từng bị gộp (KGara không trả `KhachHangName`), cập nhật `customer_name` V2 khi chưa override.
 
+## 5c. Khách garage của phiếu (`garage_customers`, 2026-12-05)
+- Cột `customer_id` (FK `garage_customers`) và `customer_phone` (`84` + 9 số) trên `cases_garage`; migration `20261205100000-create-garage-customers`. DTO ghi nhận `customerPhone` (chuẩn hóa `toGaragePhone`) và `customerId` (UUID khách người dùng chọn); hai field nằm trong `V2_NATIVE_KEYS` của `CaseOriginGuard` nên sửa được cả phiếu `KGARA_SYNC` mà không sinh override.
+- `helpers/case-customer.sync.ts` `resolveCaseCustomer` (trong transaction tạo/sửa): không gửi SĐT lẫn khách = giữ nguyên; SĐT rỗng = 400; còn lại tìm/tạo khách theo SĐT qua `GarageCustomerResolverService`. Phiếu KGara không ghi đè `customerCode` (định danh KGara); tên khách chỉ điền khi phiếu chưa có tên.
+- Route `GET by-garage-customer/:customerId` (`CaseCustomerQueryService.findByGarageCustomer`), quyền `GARAGE:READ` hoặc `GARAGE_CUSTOMERS:READ`; khai báo trước `:id`.
+- Tạo phiếu từ phiếu tiếp nhận (1 phiếu ↔ 1 tiếp nhận): xem `../vehicle-receptions-garage/SKILL.md`.
+
 ## 6. Phụ thuộc V1 còn lại và follow-up
 Chưa tắt được V1. V2 đã tự tính số tiền; những phần sau vẫn do V1 sở hữu:
 - Cấn trừ trên phiếu: V1 ghi, V2 chỉ đọc (Q4: V2 không ghi cấn trừ, thanh toán qua phiếu thu chi garage V2). Gắn, gỡ hóa đơn: V2 ghi vào bảng V1 qua `legacy-source/` (đợt 2).

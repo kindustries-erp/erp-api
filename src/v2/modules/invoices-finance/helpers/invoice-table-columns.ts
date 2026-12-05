@@ -1,4 +1,5 @@
-import { TableColumnMap } from '@/common/utils/table-query';
+import { NO_BRANCH_FILTER } from '@/common/utils/branch-ids-filter.util';
+import { TableColumnMap, TableFilterPayload } from '@/common/utils/table-query';
 import { REMAINING_AMOUNT_SQL, NET_OFF_SUM_SQL } from './invoice-netoff.helper';
 
 /**
@@ -90,3 +91,31 @@ export const INVOICE_SEARCH_COLUMNS: string[] = [
   'e.invoiceCategory',
   'e.notes',
 ];
+
+const BRANCH_FILTER_KEYS = ['branchIds', 'branch_ids', 'branchId', 'branch_id'];
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Tách giá trị lọc chi nhánh (mảng UUID hoặc `__BLANK__`), bỏ giá trị không hợp lệ. */
+export function takeInvoiceBranchFilter(payload: TableFilterPayload): {
+  payload: TableFilterPayload;
+  branchValues: string[];
+} {
+  const columnFilters = { ...(payload.columnFilters ?? {}) };
+  const branchValues: string[] = [];
+  for (const key of BRANCH_FILTER_KEYS) {
+    const values = columnFilters[key];
+    if (Array.isArray(values)) {
+      branchValues.push(
+        ...values.filter(
+          (v) => v === NO_BRANCH_FILTER || UUID_PATTERN.test(String(v)),
+        ),
+      );
+    }
+    delete columnFilters[key];
+  }
+  return {
+    payload: { ...payload, columnFilters },
+    branchValues: [...new Set(branchValues)],
+  };
+}

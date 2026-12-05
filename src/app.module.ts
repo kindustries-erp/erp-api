@@ -95,6 +95,7 @@ import {
   isPgSslDisabled,
   resolvePgConnection,
 } from './db/pg-connection.helper';
+import { GarageCustomersModule } from './v2/modules/garage-customers/garage-customers.module';
 // plop:api-v2-imports
 
 @Module({
@@ -241,6 +242,7 @@ import {
     UsersManagementModule, // api-v2-module:users-management:app-modules
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
     CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
+    GarageCustomersModule,
     // plop:api-v2-modules
   ],
   controllers: [AppController],

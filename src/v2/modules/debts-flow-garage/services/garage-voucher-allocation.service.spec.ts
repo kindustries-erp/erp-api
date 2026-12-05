@@ -1,4 +1,5 @@
 import { FindOperator } from 'typeorm';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import type { EntityManager } from 'typeorm';
 import type { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import type { GarageDebtLedgerProjector } from '../../debts-garage/services/garage-debt-ledger.projector';
@@ -17,6 +18,7 @@ describe('GarageVoucherAllocationService – chỉ tính phân bổ còn hiệu 
   const service = new GarageVoucherAllocationService(
     settlement as unknown as GarageDebtSettlementService,
     { projectCase: jest.fn() } as unknown as GarageDebtLedgerProjector,
+    new GarageVoucherCaseSplitService(),
   );
   beforeEach(() => jest.clearAllMocks());
 

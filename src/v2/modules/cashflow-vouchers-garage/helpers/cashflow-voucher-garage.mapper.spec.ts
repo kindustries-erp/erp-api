@@ -27,4 +27,32 @@ describe('toCashflowVoucherRow', () => {
     expect(row).not.toHaveProperty('pnlPeriodYear');
     expect(row).not.toHaveProperty('erpBankTransactionId');
   });
+
+  it('trả thông tin chuyển khoản QR, trống thì null', () => {
+    const base = {
+      id: 'v2',
+      voucherType: 'PAYMENT',
+      amount: '100',
+      createdAt: new Date('2026-12-04T01:00:00Z'),
+    };
+    const withQr = toCashflowVoucherRow({
+      ...base,
+      qrBankBin: '970436',
+      qrBankCode: 'VCB',
+      qrAccountNumber: '0123456789',
+      qrAccountName: 'NGUYEN VAN A',
+      qrTransferContent: 'PC-1',
+    } as unknown as CashflowVoucherGarage);
+    expect(withQr).toMatchObject({
+      qrCompanyAccountId: null,
+      qrBankBin: '970436',
+      qrAccountNumber: '0123456789',
+      qrTransferContent: 'PC-1',
+    });
+    const empty = toCashflowVoucherRow(
+      base as unknown as CashflowVoucherGarage,
+    );
+    expect(empty.qrAccountNumber).toBeNull();
+    expect(empty.qrBankBin).toBeNull();
+  });
 });

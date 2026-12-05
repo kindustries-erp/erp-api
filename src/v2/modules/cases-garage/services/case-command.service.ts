@@ -12,6 +12,7 @@ import {
   findOjCategoryId,
   isOjAccount,
 } from '../helpers/case-oj-classification.helper';
+import { GarageCustomerResolverService } from '@/v2/modules/garage-customers/services/garage-customer-resolver.service';
 import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
 import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';
@@ -26,6 +27,7 @@ import { markOverrides } from '../helpers/case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
 import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
+import { resolveCaseCustomer } from '../helpers/case-customer.sync';
 import { CaseLineWriter } from './case-line-writer.service';
 import { CaseProjectorService } from './case-projector.service';
 
@@ -65,6 +67,7 @@ export class CaseCommandService {
     private readonly dataSource: DataSource,
     private readonly lines: CaseLineWriter,
     private readonly projector: CaseProjectorService,
+    private readonly customers: GarageCustomerResolverService,
   ) {}
 
   /**
@@ -114,8 +117,16 @@ export class CaseCommandService {
       const caseCode =
         dto.caseCode?.trim() ||
         (await nextDocumentNo(m, CaseGarage, 'caseCode', CASE_NO_PREFIX));
+      const customer = await resolveCaseCustomer(
+        m,
+        this.customers,
+        dto,
+        null,
+        actorId,
+      );
       const header = m.create(CaseGarage, {
         ...headerFields(dto as unknown as Record<string, unknown>),
+        ...customer?.fields,
         caseCode,
         branchId: branchId ?? null,
         branchExternalId: null,
@@ -156,7 +167,13 @@ export class CaseCommandService {
           await findOjCategoryId(m),
         );
       }
-      const fields = headerFields(patch);
+      const customer = await resolveCaseCustomer(
+        m,
+        this.customers,
+        dto,
+        current,
+      );
+      const fields = { ...headerFields(patch), ...customer?.fields };
       try {
         if (current.origin === CaseOrigin.KGARA_SYNC) {
           // Sửa đè ở v2: ghi cột hiệu lực + `overrides`, không ghi ngược `kgara_*`.
@@ -176,6 +193,8 @@ export class CaseCommandService {
       } catch (e) {
         rethrowUnique(e);
       }
+      // Phiếu tiếp nhận đã nối RO này nhận cùng khách; đang gắn khách khác thì 400.
+      if (customer) await this.customers.linkCase(m, id, customer.customer);
       return this.reload(m, id);
     });
   }

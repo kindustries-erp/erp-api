@@ -1,12 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Brackets } from 'typeorm';
 import { applyListSummaries } from '@/common/utils/table-query';
 import { LoanQueryService } from './loan-query.service';
 import { LoanEntity } from '../entities';
 import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
-import { RbacAccessService } from '@/v2/core/rbac-core';
 
 jest.mock('@/common/utils/table-query', () => {
   const actual = jest.requireActual('@/common/utils/table-query');
@@ -65,12 +64,6 @@ describe('LoanQueryService', () => {
           provide: getRepositoryToken(LoanEntity),
           useValue: repo,
         },
-        {
-          provide: RbacAccessService,
-          useValue: {
-            hasAnyPermission: jest.fn().mockResolvedValue(true),
-          },
-        },
       ],
     }).compile();
 
@@ -78,13 +71,16 @@ describe('LoanQueryService', () => {
   });
 
   it('findAll hỗ trợ search, status, lenderName và trả rows + total + summaries', async () => {
-    const res = await service.findAll({
-      page: 1,
-      pageSize: 20,
-      search: 'VCB',
-      status: LoanStatus.ACTIVE,
-      lenderName: 'Vietcombank',
-    });
+    const res = await service.findAll(
+      {
+        page: 1,
+        pageSize: 20,
+        search: 'VCB',
+        status: LoanStatus.ACTIVE,
+        lenderName: 'Vietcombank',
+      },
+      'user-1',
+    );
 
     expect(repo.createQueryBuilder).toHaveBeenCalledWith('loan');
     expect(qb.where).toHaveBeenCalledWith('loan.isDeleted = :deleted', {
@@ -105,7 +101,7 @@ describe('LoanQueryService', () => {
   });
 
   it('findAll lọc deleted=only chỉ trả khoản vay đã xóa mềm', async () => {
-    await service.findAll({ page: 1, pageSize: 20, deleted: 'only' });
+    await service.findAll({ page: 1, pageSize: 20, deleted: 'only' }, 'user-1');
 
     expect(qb.where).toHaveBeenCalledWith('loan.isDeleted = :deleted', {
       deleted: true,
@@ -122,12 +118,15 @@ describe('LoanQueryService', () => {
       principalAmount: metric,
     });
 
-    const res = await service.findAll({
-      page: 2,
-      pageSize: 20,
-      summary_keys: 'principalAmount,unknownKey',
-      sort: '-principalAmount',
-    });
+    const res = await service.findAll(
+      {
+        page: 2,
+        pageSize: 20,
+        summary_keys: 'principalAmount,unknownKey',
+        sort: '-principalAmount',
+      },
+      'user-1',
+    );
 
     expect(qb.orderBy).toHaveBeenCalledWith('loan.principalAmount', 'DESC');
     expect(qb.addOrderBy).toHaveBeenCalledWith('loan.id', 'ASC');
@@ -148,9 +147,12 @@ describe('LoanQueryService', () => {
   });
 
   it('findAll áp dụng column_filters dạng JSON từ V2StandardTable', async () => {
-    await service.findAll({
-      column_filters: JSON.stringify({ status: ['ACTIVE', 'OVERDUE'] }),
-    });
+    await service.findAll(
+      {
+        column_filters: JSON.stringify({ status: ['ACTIVE', 'OVERDUE'] }),
+      },
+      'user-1',
+    );
 
     expect(qb.andWhere).toHaveBeenCalledWith(
       expect.stringContaining('loan.status IN'),
@@ -165,6 +167,8 @@ describe('LoanQueryService', () => {
       1,
       20,
       undefined,
+      undefined,
+      'user-1',
     );
 
     expect(res).toEqual({
@@ -189,6 +193,7 @@ describe('LoanQueryService', () => {
       20,
       undefined,
       'only',
+      'user-1',
     );
 
     expect(qb.where).toHaveBeenCalledWith('loan.isDeleted = :deleted', {
@@ -199,7 +204,7 @@ describe('LoanQueryService', () => {
 
   it('should throw NotFoundException if loan not found in findOne', async () => {
     repo.findOne.mockResolvedValue(null);
-    await expect(service.findOne('non-existent-id')).rejects.toThrow(
+    await expect(service.findOne('non-existent-id', 'user-1')).rejects.toThrow(
       NotFoundException,
     );
   });
@@ -220,6 +225,7 @@ describe('LoanQueryService', () => {
       totalPaidInterest: '0',
       remainingPrincipal: '120000000',
       status: LoanStatus.ACTIVE,
+      createdBy: 'user-1',
       payments: [],
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -227,7 +233,7 @@ describe('LoanQueryService', () => {
 
     repo.findOne.mockResolvedValue(mockLoan);
 
-    const res = await service.findOne('mock-id');
+    const res = await service.findOne('mock-id', 'user-1');
     expect(res.id).toBe('mock-id');
     expect(res.schedule?.length).toBe(12);
   });
@@ -244,11 +250,12 @@ describe('LoanQueryService', () => {
       startDate: '2026-01-01',
       firstPaymentDate: '2026-02-01',
       status: LoanStatus.ACTIVE,
+      createdBy: 'user-1',
     };
 
     repo.find.mockResolvedValue([mockLoan]);
 
-    const res = await service.getCashflowProjection();
+    const res = await service.getCashflowProjection(false, 'user-1');
     expect(res.monthlyProjections.length).toBe(2);
     expect(res.totalPrincipalDue).toBe(24000000);
     expect(res.monthlyProjections[0].breakdown).toHaveLength(1);
@@ -259,31 +266,35 @@ describe('LoanQueryService', () => {
     });
   });
 
-  it('áp dụng filter loan.createdBy cho user thông thường và bỏ qua cho super admin', async () => {
-    const mockRbac = (service as any).rbacAccessService;
+  it('luôn lọc theo loan.createdBy cho mọi user (kể cả admin) và chặn thiếu userId', async () => {
+    await expect(service.findAll({ page: 1, pageSize: 20 })).rejects.toThrow(
+      ForbiddenException,
+    );
 
-    // 1. User thường
-    mockRbac.hasAnyPermission.mockResolvedValueOnce(false);
-    await service.findAll({ page: 1, pageSize: 20 }, 'regular-user-1');
+    await service.findAll({ page: 1, pageSize: 20 }, 'admin-user-1');
     expect(qb.andWhere).toHaveBeenCalledWith('loan.createdBy = :userId', {
-      userId: 'regular-user-1',
+      userId: 'admin-user-1',
     });
+  });
 
-    // 2. Super admin
-    qb.andWhere.mockClear();
-    mockRbac.hasAnyPermission.mockResolvedValueOnce(true);
-    await service.findAll({ page: 1, pageSize: 20 }, 'super-admin-1');
-    expect(qb.andWhere).not.toHaveBeenCalledWith(
-      'loan.createdBy = :userId',
-      expect.anything(),
+  it('findOne chặn ForbiddenException khi truy cập khoản vay của người khác hoặc createdBy=null', async () => {
+    repo.findOne.mockResolvedValueOnce({ id: 'l1', createdBy: 'user-a' });
+    await expect(service.findOne('l1', 'admin-user')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    repo.findOne.mockResolvedValueOnce({ id: 'l2', createdBy: null });
+    await expect(service.findOne('l2', 'admin-user')).rejects.toThrow(
+      ForbiddenException,
     );
   });
 
-  it('getCashflowProjection lọc theo createdBy khi là user thông thường', async () => {
-    const mockRbac = (service as any).rbacAccessService;
-    mockRbac.hasAnyPermission.mockResolvedValueOnce(false);
-    repo.find.mockResolvedValueOnce([]);
+  it('getCashflowProjection luôn lọc theo createdBy và chặn thiếu userId', async () => {
+    await expect(service.getCashflowProjection(false)).rejects.toThrow(
+      ForbiddenException,
+    );
 
+    repo.find.mockResolvedValueOnce([]);
     await service.getCashflowProjection(false, 'regular-user-1');
     expect(repo.find).toHaveBeenCalledWith(
       expect.objectContaining({

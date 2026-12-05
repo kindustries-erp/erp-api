@@ -1,3 +1,4 @@
+import { GarageCustomersModule } from '@/v2/modules/garage-customers/garage-customers.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { KgaraBranch } from '@/kgara-api-core/entities/kgara_branch.entity';
@@ -70,6 +71,7 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
       CaseLineGarage,
       CaseProgressLogGarage,
     ]),
+    GarageCustomersModule,
   ],
   // Controller ghi đứng trước để route tĩnh (`next-code`) không bị `GET :id` nuốt.
   controllers: [
@@ -117,6 +119,7 @@ import { GrossProfitReportService } from './services/gross-profit-report.service
     { provide: GARAGE_CASE_PROJECTOR, useExisting: CaseProjectorService },
   ],
   exports: [
+    CaseCommandService,
     CaseExportService,
     CaseListQueryService,
     CaseColumnOptionsService,

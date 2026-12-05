@@ -35,5 +35,11 @@ export function toLegacyVoucherFields(
     pnlPeriodMonth: v.pnlPeriodMonth ?? null,
     pnlCommissionType: v.pnlCommissionType ?? null,
     pnlCommissionAnchorId: v.pnlCommissionAnchorId ?? null,
+    qrCompanyAccountId: orNull(v.qrCompanyAccountId),
+    qrBankBin: orNull(v.qrBankBin),
+    qrBankCode: orNull(v.qrBankCode),
+    qrAccountNumber: orNull(v.qrAccountNumber),
+    qrAccountName: orNull(v.qrAccountName),
+    qrTransferContent: orNull(v.qrTransferContent),
   };
 }

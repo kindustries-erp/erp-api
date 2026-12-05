@@ -20,6 +20,8 @@ import {
   CheckCashflowDuplicateGarageDto,
   QueryCashflowVoucherGarageDto,
 } from '../dto/query-cashflow-voucher-garage.dto';
+import { QueryCashflowPartnerGarageDto } from '../dto/query-cashflow-partner-garage.dto';
+import { CashflowPartnerGarageService } from '../services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageAllocationService } from '../services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageInsightService } from '../services/cashflow-voucher-garage-insight.service';
 import { CashflowVoucherGarageQueryService } from '../services/cashflow-voucher-garage-query.service';
@@ -29,7 +31,7 @@ const READ = { resource: CASHFLOW, action: ErpAction.READ };
 
 /**
  * Phiếu thu chi garage v2 (chỉ đọc). Lệnh ghi đi qua orchestrator `debts-flow-garage`.
- * Route cố định (`column-options`, `dashboard`, `duplicate-check`) đứng trước `:id`.
+ * Route cố định (`column-options`, `dashboard`, `duplicate-check`, `partners`) đứng trước `:id`.
  */
 @ApiTags('cashflow-vouchers-garage')
 @ApiBearerAuth()
@@ -40,6 +42,7 @@ export class CashflowVouchersGarageController {
     private readonly query: CashflowVoucherGarageQueryService,
     private readonly insight: CashflowVoucherGarageInsightService,
     private readonly allocations: CashflowVoucherGarageAllocationService,
+    private readonly partners: CashflowPartnerGarageService,
   ) {}
 
   @RequirePermissions(READ)
@@ -104,6 +107,15 @@ export class CashflowVouchersGarageController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.allocations.findByVoucher(branchId, id);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary: 'Gợi ý đối tượng thu chi (tên không dấu hoặc số tài khoản)',
+  })
+  @Get('partners')
+  partnerSuggestions(@Query() q: QueryCashflowPartnerGarageDto) {
+    return this.partners.search(q.search, q.limit ?? 10);
   }
 
   @RequirePermissions(READ)

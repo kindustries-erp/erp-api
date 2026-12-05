@@ -26,7 +26,18 @@ const EXPECTED: Record<string, ErpAction> = {
   receive: ErpAction.UPDATE,
   deliver: ErpAction.UPDATE,
   cancel: ErpAction.UPDATE,
+  caseDraft: ErpAction.READ,
+  createCase: ErpAction.UPDATE,
   remove: ErpAction.DELETE,
+};
+
+/** Quyền thêm ngoài resource phiếu (AND): tạo RO cần quyền tạo vụ việc garage. */
+const EXTRA: Record<
+  string,
+  Array<{ resource: ErpResource; action: ErpAction }>
+> = {
+  caseDraft: [{ resource: ErpResource.GARAGE, action: ErpAction.CREATE }],
+  createCase: [{ resource: ErpResource.GARAGE, action: ErpAction.CREATE }],
 };
 
 describe('VehicleReceptionController', () => {
@@ -54,6 +65,7 @@ describe('VehicleReceptionController', () => {
           resource: ErpResource.GARAGE_VEHICLE_RECEPTIONS,
           action: EXPECTED[name],
         },
+        ...(EXTRA[name] ?? []),
       ]);
       const audited = Reflect.getMetadata(AUDIT_LOG_META_KEY, proto[name]);
       if (EXPECTED[name] === ErpAction.READ) expect(audited).toBeUndefined();
@@ -120,5 +132,22 @@ describe('VehicleReceptionController', () => {
       dto,
       undefined,
     );
+  });
+
+  it('POST :id/create-case truyền body form, chi nhánh và actor cho service', async () => {
+    expect(Reflect.getMetadata(PATH_METADATA, proto.createCase)).toBe(
+      ':id/create-case',
+    );
+    expect(Reflect.getMetadata(METHOD_METADATA, proto.createCase)).toBe(
+      RequestMethod.POST,
+    );
+    const service = {
+      createCase: jest.fn().mockResolvedValue({ data: {} }),
+    } as unknown as VehicleReceptionsGarageService;
+    const controller = new VehicleReceptionController(service);
+
+    const body = { licensePlate: '51A-1', customerPhone: '84912345678' };
+    await controller.createCase('r1', body, 'b1', { user: { sub: 'user-1' } });
+    expect(service.createCase).toHaveBeenCalledWith('r1', 'b1', body, 'user-1');
   });
 });

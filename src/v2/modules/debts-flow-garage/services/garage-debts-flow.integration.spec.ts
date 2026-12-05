@@ -3,6 +3,8 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
+import { ErpBankAccount } from '@/bank-transactions-core/entities/erp_bank_account.entity';
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
 import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
@@ -26,12 +28,19 @@ function setup() {
   const alloc = new GarageVoucherAllocationService(
     settlement,
     projector as never,
+    new GarageVoucherCaseSplitService(),
   );
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PT-${Date.now()}-${Math.random()}`,
   } as never);
   const hub = { handleCashflowSettled: jest.fn().mockResolvedValue({}) };
-  const mirror = new LegacyKgaraMirrorService(hub as never);
+  const mirror = new LegacyKgaraMirrorService(
+    hub as never,
+    new GarageVoucherCaseSplitService(),
+  );
+  const partners = {
+    upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
+  };
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
@@ -39,6 +48,9 @@ function setup() {
     alloc,
     mirror,
     new LegacyAllocationSyncService(projector as never, settlement),
+
+    partners as never,
+    new GarageVoucherCaseSplitService(),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
@@ -48,7 +60,7 @@ function setup() {
     mirror,
   );
   db.seedCase();
-  return { db, events, flow, manual, settlement, projector, hub };
+  return { db, events, flow, manual, settlement, projector, hub, partners };
 }
 
 const receipt = (over: object = {}) => ({
@@ -443,5 +455,111 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
     );
     expect(second.payerType).toBe('KH');
     expect(db.debts()[0]).toMatchObject({ settledAmount: '200.00' });
+  });
+
+  describe('thông tin chuyển khoản QR', () => {
+    const qr = {
+      qrBankBin: '970436',
+      qrBankCode: 'VCB',
+      qrAccountNumber: '0123456789',
+      qrAccountName: 'NGUYEN VAN A',
+      qrTransferContent: 'Chi phu tung',
+    };
+
+    it('tạo phiếu chi có QR: lưu ở V2, trả trong response và mirror sang phiếu V1 cùng UUID', async () => {
+      const { db, flow } = setup();
+      const out = await flow.recordVoucher('B1', payment(qr), null);
+      expect(out).toMatchObject(qr);
+      expect(db.vouchers()[0]).toMatchObject(qr);
+      expect(db.v1Vouchers().find((r) => r.id === out.id)).toMatchObject(qr);
+    });
+
+    it('chọn tài khoản công ty: server ghi đè ngân hàng/số TK/tên TK, giữ BIN và nội dung', async () => {
+      const { db, flow } = setup();
+      db.rows(ErpBankAccount).push({
+        id: 'acc-1',
+        bankCode: 'TCB',
+        accountNumber: '1903',
+        accountName: 'CONG TY GREENWAY',
+        isActive: true,
+        isDeleted: false,
+      });
+      const out = await flow.recordVoucher(
+        'B1',
+        receipt({ ...qr, qrCompanyAccountId: 'acc-1' }),
+        null,
+      );
+      expect(out).toMatchObject({
+        qrCompanyAccountId: 'acc-1',
+        qrBankBin: '970436',
+        qrBankCode: 'TCB',
+        qrAccountNumber: '1903',
+        qrAccountName: 'CONG TY GREENWAY',
+        qrTransferContent: 'Chi phu tung',
+      });
+    });
+
+    it('tài khoản công ty không tồn tại: 400 và không ghi gì', async () => {
+      const { db, flow } = setup();
+      await expect(
+        flow.recordVoucher(
+          'B1',
+          receipt({ qrCompanyAccountId: 'missing' }),
+          null,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(db.vouchers()).toHaveLength(0);
+      expect(db.v1Vouchers()).toHaveLength(0);
+    });
+
+    it('sửa phiếu: gửi null xóa QR ở V2 và V1, không gửi thì giữ nguyên', async () => {
+      const { db, flow } = setup();
+      const v = await flow.recordVoucher('B1', payment(qr), null);
+      await flow.updateVoucher('B1', v.id, { amount: 200 }, null);
+      expect(db.vouchers()[0].qrAccountNumber).toBe('0123456789');
+      const out = await flow.updateVoucher(
+        'B1',
+        v.id,
+        { qrAccountNumber: null, qrBankBin: null },
+        null,
+      );
+      expect(out.qrAccountNumber).toBeNull();
+      expect(out.qrBankCode).toBe('VCB');
+      const legacy = db.v1Vouchers().find((r) => r.id === v.id);
+      expect(legacy?.qrAccountNumber).toBeNull();
+      expect(legacy?.qrBankBin).toBeNull();
+    });
+  });
+
+  describe('danh bạ đối tượng', () => {
+    it('tạo phiếu ghi đối tượng vào danh bạ trong cùng transaction', async () => {
+      const { flow, partners } = setup();
+      await flow.recordVoucher(
+        'B1',
+        payment({ partnerName: 'NCC A', qrAccountNumber: '0123' }),
+        null,
+      );
+      expect(partners.upsertFromVoucher).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          partnerName: 'NCC A',
+          qrAccountNumber: '0123',
+        }),
+      );
+    });
+
+    it('sửa số tiền không ghi lại danh bạ; đổi đối tượng thì ghi', async () => {
+      const { flow, partners } = setup();
+      const v = await flow.recordVoucher(
+        'B1',
+        payment({ partnerName: 'NCC A' }),
+        null,
+      );
+      partners.upsertFromVoucher.mockClear();
+      await flow.updateVoucher('B1', v.id, { amount: 120 }, null);
+      expect(partners.upsertFromVoucher).not.toHaveBeenCalled();
+      await flow.updateVoucher('B1', v.id, { partnerName: 'NCC B' }, null);
+      expect(partners.upsertFromVoucher).toHaveBeenCalledTimes(1);
+    });
   });
 });

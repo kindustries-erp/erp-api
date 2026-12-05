@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { toPaginatedResult } from '@/common/utils/paginated-result';
+import { CreateCaseDto } from '@/v2/modules/cases-garage/dto/case-write.dto';
 import { SaveReceptionChecksDto } from './dto/vehicle-reception-checks.dto';
 import {
   CancelVehicleReceptionDto,
@@ -14,6 +15,7 @@ import {
   toReceptionDetail,
   toReceptionListItem,
 } from './helpers/vehicle-reception.mapper';
+import { VehicleReceptionCaseService } from './services/vehicle-reception-case.service';
 import { VehicleReceptionCommandService } from './services/vehicle-reception-command.service';
 import { VehicleReceptionQueryService } from './services/vehicle-reception-query.service';
 import { VehicleReceptionWorkflowService } from './services/vehicle-reception-workflow.service';
@@ -25,6 +27,7 @@ export class VehicleReceptionsGarageService {
     private readonly query: VehicleReceptionQueryService,
     private readonly command: VehicleReceptionCommandService,
     private readonly workflow: VehicleReceptionWorkflowService,
+    private readonly caseLink: VehicleReceptionCaseService,
   ) {}
 
   async findAll(dto: QueryVehicleReceptionDto) {
@@ -106,6 +109,28 @@ export class VehicleReceptionsGarageService {
   async cancel(id: string, dto: CancelVehicleReceptionDto, actorId?: string) {
     await this.workflow.cancel(id, dto, actorId);
     return { message: 'Đã hủy phiếu', data: await this.detail(id) };
+  }
+
+  /** Tạo phiếu dịch vụ từ phiếu và gắn vào phiếu; `data` là chi tiết phiếu tiếp nhận sau khi gắn. */
+  /** Dữ liệu điền sẵn cho form tạo phiếu dịch vụ từ phiếu (chưa ghi gì). */
+  async caseDraft(id: string) {
+    return {
+      message: 'Lấy dữ liệu thành công',
+      data: await this.caseLink.draft(id),
+    };
+  }
+
+  async createCase(
+    id: string,
+    branchId: string | undefined,
+    dto: CreateCaseDto,
+    actorId?: string,
+  ) {
+    const created = await this.caseLink.createCase(id, branchId, dto, actorId);
+    return {
+      message: `Đã tạo phiếu dịch vụ ${created.caseCode}`,
+      data: await this.detail(id),
+    };
   }
 
   async remove(id: string, actorId?: string) {

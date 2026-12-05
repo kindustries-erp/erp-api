@@ -10,6 +10,8 @@ description: Module v2 phiếu tiếp nhận và bàn giao xe garage (bảng veh
 - Vòng đời: `DRAFT → RECEIVED → DELIVERED`; hủy được từ `DRAFT` hoặc `RECEIVED` (bắt buộc lý do). `DELIVERED` và `CANCELLED` là trạng thái cuối.
 - Mỗi lần kiểm (`stage`) chỉ sửa được khi đang mở: **RECEPTION khi DRAFT, DELIVERY khi RECEIVED**. Chuyển trạng thái xong thì dữ liệu lần đó bị khóa làm bằng chứng.
 - `case_id` nối RO (`cases_garage`), không bắt buộc. Cấu hình checklist đọc từ module `vehicle-check-templates-garage`.
+- **Một RO ↔ một phiếu tiếp nhận** (mỗi lần xe vào là một phiếu): RO đã gắn phiếu khác (chưa xóa, chưa hủy) thì không gắn thêm. Phiếu hủy không giữ chỗ.
+- Tạo RO từ phiếu khi phiếu `DRAFT`/`RECEIVED` và chưa gắn RO, theo hai bước: `GET :id/case-draft` lấy dữ liệu điền sẵn cho form, người dùng sửa và thêm hạng mục, rồi `POST :id/create-case` với body form (`CreateCaseDto`). RO chỉ được tạo khi bấm Lưu. Tạo RO độc lập vẫn qua `POST /api/v2/cases-garage`.
 - Mã phiếu có tiền tố `TN` (`RECEPTION_NO_PREFIX`).
 
 ## 2. Database Schema & Quan hệ Dữ liệu
@@ -44,6 +46,8 @@ Resource `garage_vehicle_receptions` (`ErpResource.GARAGE_VEHICLE_RECEPTIONS`), 
 | POST | `…/:id/receive` | update | DRAFT → RECEIVED |
 | POST | `…/:id/deliver` | update | RECEIVED → DELIVERED |
 | POST | `…/:id/cancel` | update | Hủy, body `{ reason }` |
+| GET | `…/:id/case-draft` | read + `garage:create` | Dữ liệu điền sẵn form tạo RO (`CreateCaseDto`); 409 nếu phiếu đã gắn RO hoặc sai trạng thái |
+| POST | `…/:id/create-case` | update + `garage:create` | Body `CreateCaseDto` (form đã sửa, có thể kèm `services`): tạo RO rồi gắn `case_id`; trả chi tiết phiếu |
 | DELETE | `…/:id` | delete | Xóa mềm, **chỉ phiếu nháp** |
 | POST | `…/:id/photos` | update | Upload nhiều ảnh (`files`, multipart; body `stage`, `angle`, `checkId?`, `damageType?`, `note?`) |
 | GET | `…/:id/photos/:photoId/url` | read | URL ký sẵn (`inline`) |
@@ -58,13 +62,15 @@ Route tĩnh (`column-options`) khai báo trước `:id`. Ảnh chỉ nhận `jpg
 - Chuyển trạng thái sai trả `409` (`assertTransition`); sửa sai lần kiểm trả `409` (`assertCanEditStage`).
 - Phiếu **snapshot tên** khối/hạng mục/góc lúc lập: đổi Setting chỉ ảnh hưởng phiếu tạo sau.
 - Ảnh: file lưu qua module file (owner `GARAGE_VEHICLE_RECEPTION`, loại `ANH_XE`); ghi dòng ảnh lỗi thì xóa mềm file vừa upload (không mồ côi). Mọi thao tác theo `photoId` lọc theo `reception_id` (chặn IDOR). `angle` phải là `OTHER` hoặc góc có trong Setting.
-- `caseId` phải trỏ RO tồn tại và chưa xóa (400 nếu không).
+- `caseId` phải trỏ RO tồn tại và chưa xóa (400 nếu không), và RO chưa gắn phiếu khác (409, `assertCaseFree` trong `helpers/reception-case-link.rules.ts`). Chỉ kiểm ở service, DB chưa có unique trên `case_id` (hai người gắn cùng lúc có thể lọt).
+- **Tạo RO từ phiếu** (`VehicleReceptionCaseService.createCase`): một transaction, khóa phiếu, `assertCanCreateCase` (đã gắn RO hoặc sai trạng thái thì 409), gọi `CaseCommandService.create(branchId, body, actor, m)` cùng transaction, rồi gán `case_id`. Lỗi tạo RO thì rollback cả hai. Body là form người dùng gửi; server luôn ghi đè `extraData.reception` (id, mã phiếu, số km, nhiên liệu) từ phiếu, không tin giá trị client. Dữ liệu điền sẵn (`draft`) theo `helpers/reception-to-case.mapper.ts`: biển số, hãng, dòng xe, khách (`customerId`, mã, tên, SĐT), `customerRequest` → `requestDescription`, `receivedAt`. Không chép hạng mục kiểm tra NG.
 - Xóa cứng không có; hủy giữ dấu vết, chỉ nháp mới xóa mềm.
 
 ## 6. Tích hợp Liên Module
 - `vehicle-check-templates-garage`: `findActiveTree(bodyType, manager)` lấy cấu hình đang bật khi lập phiếu/nhận xe.
 - `file-attachments-core`: owner type `GARAGE_VEHICLE_RECEPTION` (`file-owner.types.ts`), policy `VehicleReceptionFileOwnerPolicy`.
-- `cases-garage`: FK `case_id`.
+- `cases-garage`: FK `case_id`; import `CasesGarageModule` để dùng `CaseCommandService` (module đó export service này). `cases-garage` không import ngược module phiếu tiếp nhận.
+- Web: nút "Tạo phiếu dịch vụ" ở row action bảng tiếp nhận và ở drawer phiếu mở form tạo RO bằng URL `open=new&fromReception=<id>` (`useCreateGarageCaseFromReception`); form (`GarageCaseCreateDrawer` bên module cases-garage) gọi `case-draft` rồi `create-case`. Lưu xong mở RO bằng `open=<caseId>`.
 - `rbac-core`: resource `garage_vehicle_receptions` (đăng ký trong `erp-resource.enum.ts` và `available-resources.data.ts`); migration `…160200` sao chép quyền từ resource `garage` sang read/create/update/delete.
 - Đăng ký: `src/app.module.ts`, `src/db/data-source.ts` (entity).
 - **Web follow-up**: màn phiếu tiếp nhận dùng route và response `{items, pagination}` ở trên.
