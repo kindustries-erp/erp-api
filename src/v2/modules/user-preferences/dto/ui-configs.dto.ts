@@ -139,6 +139,14 @@ export class UiConfigsDto {
   sidebarCollapsed?: boolean;
 
   @ApiPropertyOptional({
+    description: 'Hiển thị thanh tab điều hướng (cài đặt cá nhân)',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  showTabBar?: boolean;
+
+  @ApiPropertyOptional({
     description: 'Cấu hình màu chủ đạo / màu phụ theo chế độ Light & Dark',
     type: ThemeColorsConfigDto,
   })

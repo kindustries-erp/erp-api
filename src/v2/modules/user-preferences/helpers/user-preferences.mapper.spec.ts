@@ -57,6 +57,16 @@ describe('user-preferences.mapper', () => {
     });
   });
 
+  it('returns showTabBar only when it is stored as a boolean', () => {
+    expect(normalizeUiConfigs({ showTabBar: true }).showTabBar).toBe(true);
+    expect(normalizeUiConfigs({ showTabBar: false }).showTabBar).toBe(false);
+    expect(normalizeUiConfigs({}).showTabBar).toBeUndefined();
+    expect(
+      normalizeUiConfigs({ showTabBar: 'yes' as unknown as boolean })
+        .showTabBar,
+    ).toBeUndefined();
+  });
+
   it('merges patch into existing uiConfigs without dropping unrelated keys', () => {
     const merged = mergeUiConfigs(
       { sidebarCollapsed: true, customFlag: 'keep' },
