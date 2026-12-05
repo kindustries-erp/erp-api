@@ -17,6 +17,7 @@ import {
   parseExpiresInSeconds,
   REFRESH_TOKEN_LIFETIME_SECONDS,
 } from '@/v2/core/auth-core';
+import { isAdminEmail } from '@/v2/core/users-core';
 import { CreateUserDto } from '@/v2/modules/users-management/dto/create-user.dto';
 import { UsersAuthService } from '@/v2/modules/users-management/services/users-auth.service';
 import { UsersManagementService } from '@/v2/modules/users-management/users-management.service';
@@ -383,9 +384,9 @@ export class AuthService implements OnModuleInit {
     meta: { userAgent?: string; ipAddress?: string } = {},
   ) {
     const adminUser = await this.usersService.findById(adminUserId);
-    if (adminUser?.email !== 'admin@liouni.com') {
+    if (!adminUser || !isAdminEmail(adminUser.email)) {
       throw new UnauthorizedException(
-        'Chỉ admin@liouni.com mới có quyền login as user',
+        'Chỉ admin@liouni.com hoặc admin-*@liouni.com mới có quyền login as user',
       );
     }
 
