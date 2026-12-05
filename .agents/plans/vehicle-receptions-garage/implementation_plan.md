@@ -82,33 +82,33 @@ Plane: không theo dõi (user chốt 2026-12-03)
 - [x] 2.3.2 Controller phiếu (+ spec)
 - [x] 2.3.3 Controller ảnh + module phiếu (+ spec)
 
-### Phase 3: UI (erp-web)
-- [ ] 3.1.1 RBAC enum, DTO, API client
-- [ ] 3.1.2 compressImage + V2FileUpload capture
-- [ ] 3.1.3 Queries/mutations
-- [ ] 3.2.1 Trang danh sách + route/menu
-- [ ] 3.2.2 Drawer tab Thông tin
-- [ ] 3.2.3 Organism checklist
-- [ ] 3.2.4 Panel ảnh theo góc
-- [ ] 3.2.5 Hành động Nhận/Giao/Hủy/Xóa
-- [ ] 3.3.1 Setting khối/hạng mục
-- [ ] 3.3.2 Setting góc chụp
-- [ ] 3.4.1 Xuất PDF / In
-- [ ] 3.5.1 Locale VI/EN
+### Phase 3: UI (erp-web) (xong trong commit erp-web `001a2626`)
+- [x] 3.1.1 RBAC enum, DTO, API client
+- [x] 3.1.2 compressImage + V2FileUpload capture
+- [x] 3.1.3 Queries/mutations
+- [x] 3.2.1 Trang danh sách + route/menu
+- [x] 3.2.2 Drawer tab Thông tin
+- [x] 3.2.3 Organism checklist
+- [x] 3.2.4 Panel ảnh theo góc
+- [x] 3.2.5 Hành động Nhận/Giao/Hủy/Xóa
+- [x] 3.3.1 Setting khối/hạng mục
+- [x] 3.3.2 Setting góc chụp
+- [x] 3.4.1 Xuất PDF / In
+- [x] 3.5.1 Locale VI/EN
 
 ### Phase 4: QC & Knowledge Sync
-- [ ] 4.1.1 Smoke API
-- [ ] 4.1.2 E2E web
-- [ ] 4.1.3 Final gate (commit, pull --rebase, push, CI)
-- [ ] 4.2.1 Module skill + /sync-agents
+- [ ] 4.1.1 Smoke API (chưa có bằng chứng)
+- [x] 4.1.2 E2E web: `e2e:vehicle-receptions-garage` 20/20 PASS trên staging theo commit `001a2626`, chưa chạy lại sau khi thêm khách garage
+- [x] 4.1.3 Final gate: code đã ở `erp-master`, staging và production (2026-12-05)
+- [x] 4.2.1 Module skill (`e106f741` và skill web)
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: `Task 3.1.1`
-- **Tiến độ chi tiết**: Phase 1–2 xong (2026-12-03): 15 suite / 72 test jest pass, `tsc --noEmit` và `tsc -p tsconfig.build.json` sạch, eslint 0 cảnh báo. Migration 20261203160000/160100/160200 đã chạy lên erp_greenway_staging (8 khối, 55 hạng mục, 14 góc chụp, 27 dòng quyền). Chưa commit.
-- **Hành động tiếp theo khi Resume**: Làm Phase 3 (erp-web) bắt đầu từ API client.
+- **Active Task**: không còn task đang làm (đối chiếu git ngày 2026-12-05)
+- **Tiến độ chi tiết**: Phase 1–2: 15 suite / 72 test jest pass lúc 2026-12-03; migration 20261203160000/160100/160200 đã chạy trên erp_greenway_staging. Phase 3 đã commit.
+- **Hành động tiếp theo khi Resume**: chạy lại E2E tiếp nhận xe.
 
 ## Việc làm sau (đã chốt 2026-12-04)
 
-- [ ] Bảng khách hàng garage riêng. Ô SĐT ở phiếu tiếp nhận thành ô tìm kiếm (gõ SĐT ra gợi ý); chọn gợi ý thì điền tên, SĐT và mã KH (ngầm, không có ô nhập). SĐT chưa tồn tại thì tạo khách hàng mới khi lưu phiếu.
+- [x] (đã làm ở `518ea7f2` / `c9f07c8d`, plan web `garage-customer-profiles`) Bảng khách hàng garage riêng. Ô SĐT ở phiếu tiếp nhận thành ô tìm kiếm (gõ SĐT ra gợi ý); chọn gợi ý thì điền tên, SĐT và mã KH (ngầm, không có ô nhập). SĐT chưa tồn tại thì tạo khách hàng mới khi lưu phiếu.
   - Hiện trạng DB staging (kiểm 2026-12-04): `erp_business_partners` 115 khách, 0 SĐT; `cases_garage.source_snapshot.customerPhone` rỗng cả 779 phiếu.
   - UI đã sẵn: form đưa Khách hàng, SĐT, Biển số lên đầu; ô Mã KH đã bỏ, `customerCode` vẫn nằm trong form và payload. Dùng `V2AutocompleteInput` (gõ tự do + gợi ý từ server).

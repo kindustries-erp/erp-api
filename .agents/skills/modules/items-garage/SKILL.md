@@ -26,3 +26,9 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 ## 5. Lưu ý
 - Không đổi tên bảng/route/resource khi chưa có lệnh (kèm migration đổi tên bảng và quyền đã seed).
 - Controller/DTO/query/command sinh từ plop `api-module-v2`; `garage-item-query.service.ts` 181 dòng (vượt nhẹ ngưỡng 180 của file nguồn).
+
+## 6. Nhóm sản phẩm và dữ liệu gốc (`f70cbcfc`, migration `20261203150000`)
+
+- `items_garage.item_group` (varchar 32, có index): mã nhóm nghiệp vụ, vd `DV-SCC`, `VT-PT`, `VTTH-SCC`. Khác `item_type` (loại hàng, tiền tố mã).
+- `items_garage.raw_data` (jsonb, `GarageItemRawData`): `mergedCodes`, `purchasePrice`, `salePrice`, `vehicleBrand`, `note`.
+- `helpers/garage-item-catalog-import.helper.ts` (`parseGarageCatalogRows`): đọc dòng file Excel nạp danh mục, báo lỗi theo số dòng. Trong repo hiện chỉ có spec gọi helper, chưa có script hay route dùng.
