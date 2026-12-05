@@ -23,6 +23,11 @@ import { GARAGE_VOUCHER_STATUSES } from '../dto/create-cashflow-voucher-garage.d
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper';
 import {
+  toCaseSplitRow,
+  VOUCHER_CASE_SPLITS_SQL,
+  type VoucherCaseSplitSqlRow,
+} from '../helpers/voucher-case-splits.sql';
+import {
   attachVoucherWarnings,
   VOUCHER_WARNING_CASES_SQL,
 } from '../helpers/cashflow-voucher-garage.warnings';
@@ -188,6 +193,9 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     });
     if (!row) throw new NotFoundException('Không có phiếu thu chi');
     const [item] = await this.withWarnings([toCashflowVoucherRow(row)]);
-    return item;
+    const splits = (await this.vouchers.manager.query(VOUCHER_CASE_SPLITS_SQL, [
+      id,
+    ])) as VoucherCaseSplitSqlRow[];
+    return { ...item, caseSplits: splits.map(toCaseSplitRow) };
   }
 }

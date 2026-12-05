@@ -102,3 +102,45 @@ describe('Thông tin chuyển khoản qr* trên phiếu V2', () => {
     }
   });
 });
+
+describe('caseSplits', () => {
+  const c1 = '11111111-1111-4111-8111-111111111111';
+  const c2 = '22222222-2222-4222-8222-222222222222';
+
+  it('nhận danh sách phiếu DV kèm số tiền, ép số từ chuỗi; sửa nhận mảng rỗng', () => {
+    const plain = {
+      ...ok,
+      caseSplits: [
+        { caseId: c1, amount: '200000' },
+        { caseId: c2, amount: 300000 },
+      ],
+    };
+    expect(errs(CreateCashflowVoucherGarageDto, plain)).toEqual([]);
+    expect(
+      plainToInstance(CreateCashflowVoucherGarageDto, plain).caseSplits?.[0]
+        .amount,
+    ).toBe(200000);
+    expect(errs(UpdateCashflowVoucherGarageDto, { caseSplits: [] })).toEqual(
+      [],
+    );
+  });
+
+  it('từ chối phiếu DV trùng, số tiền không dương, id sai, quá 20 dòng', () => {
+    for (const caseSplits of [
+      [
+        { caseId: c1, amount: 1 },
+        { caseId: c1, amount: 2 },
+      ],
+      [{ caseId: c1, amount: 0 }],
+      [{ caseId: 'abc', amount: 1 }],
+      Array.from({ length: 21 }, (_, i) => ({
+        caseId: `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`,
+        amount: 1,
+      })),
+    ]) {
+      expect(
+        errs(CreateCashflowVoucherGarageDto, { ...ok, caseSplits }),
+      ).toContain('caseSplits');
+    }
+  });
+});

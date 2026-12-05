@@ -1,4 +1,19 @@
 /** Một dòng phiếu thu chi trả ra API (không lộ entity). Tiền là number. */
+/** Một dòng cấn trừ của phiếu (chỉ có ở `GET :id`). */
+export interface CashflowVoucherCaseSplitRow {
+  id: string;
+  caseId: string;
+  caseCode: string | null;
+  licensePlate: string | null;
+  amount: number;
+  /** Doanh thu phiếu DV (tổng tiền có thuế), để chia theo tỷ trọng. */
+  revenue: number;
+  /** Còn phải thu (KH + BH) hiện tại của phiếu DV. */
+  receivableBalance: number;
+  /** Còn phải trả NCC hiện tại của phiếu DV. */
+  payableBalance: number;
+}
+
 export interface CashflowVoucherGarageRow {
   id: string;
   branchExternalId: string | null;
@@ -27,6 +42,8 @@ export interface CashflowVoucherGarageRow {
   qrTransferContent: string | null;
   /** Mã cảnh báo nghi nhập sai (`SUSPECT_VOUCHER_*`), tính lúc đọc theo mọi phiếu của cùng phiếu DV. */
   warnings: string[];
+  /** Chỉ có ở `GET :id`: phiếu cấn vào nhiều phiếu DV; rỗng khi không chia. */
+  caseSplits?: CashflowVoucherCaseSplitRow[];
 }
 
 /** Số tổng của kỳ lọc (phiếu đã hủy không tính). */

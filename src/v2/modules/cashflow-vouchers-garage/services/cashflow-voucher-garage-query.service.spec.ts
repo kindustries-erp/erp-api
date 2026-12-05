@@ -84,6 +84,49 @@ describe('CashflowVoucherGarageQueryService', () => {
     );
     expect(cap.calls[0].params).toEqual(expect.arrayContaining(['v1', 'b1']));
   });
+  it('findOne: trả kèm caseSplits (mã phiếu DV, doanh thu, còn nợ) đọc bằng SQL theo phiếu', async () => {
+    const repo = cap.dataSource.getRepository(CashflowVoucherGarage);
+    jest.spyOn(repo, 'findOne').mockResolvedValue({
+      id: 'v1',
+      voucherType: 'RECEIPT',
+      amount: '500.00',
+      caseId: null,
+      transDate: '2026-12-05',
+      createdAt: new Date('2026-12-05T00:00:00Z'),
+    } as CashflowVoucherGarage);
+    const query = jest.spyOn(repo.manager, 'query').mockResolvedValue([
+      {
+        id: 's1',
+        case_id: 'c1',
+        amount: '200.00',
+        case_code: 'PDV1',
+        license_plate: '30A-1',
+        total_amount_with_tax: '1000.00',
+        receivable_balance: '800.00',
+        payable_balance: 0,
+      },
+    ]);
+    const svc = new CashflowVoucherGarageQueryService(repo);
+    const out = await svc.findOne(undefined, 'v1');
+    expect(query.mock.calls[0][0]).toContain(
+      'cashflow_voucher_case_splits_garage',
+    );
+    expect(query.mock.calls[0][1]).toEqual(['v1']);
+    expect(out.caseSplits).toEqual([
+      {
+        id: 's1',
+        caseId: 'c1',
+        caseCode: 'PDV1',
+        licensePlate: '30A-1',
+        amount: 200,
+        revenue: 1000,
+        receivableBalance: 800,
+        payableBalance: 0,
+      },
+    ]);
+    jest.restoreAllMocks();
+  });
+
   describe('cảnh báo theo phiếu', () => {
     const item = (id: string, caseId: string | null) =>
       ({ id, caseId, warnings: [] }) as unknown as CashflowVoucherGarageRow;

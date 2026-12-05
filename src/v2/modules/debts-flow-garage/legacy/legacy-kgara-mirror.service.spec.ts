@@ -1,4 +1,5 @@
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
 import { GarageDebtAllocationFlowService } from '../services/garage-debt-allocation-flow.service';
 import { GarageDebtsFlowService } from '../services/garage-debts-flow.service';
@@ -11,7 +12,10 @@ import { toLegacyPaymentMethod } from './legacy-voucher.mapper';
 function setup() {
   const db = createInMemoryLedger();
   const hub = { handleCashflowSettled: jest.fn().mockResolvedValue({}) };
-  const mirror = new LegacyKgaraMirrorService(hub as never);
+  const mirror = new LegacyKgaraMirrorService(
+    hub as never,
+    new GarageVoucherCaseSplitService(),
+  );
   const settlement = new GarageDebtSettlementService();
   const projector = { projectCase: jest.fn().mockResolvedValue({}) };
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
@@ -21,6 +25,7 @@ function setup() {
   const alloc = new GarageVoucherAllocationService(
     settlement,
     projector as never,
+    new GarageVoucherCaseSplitService(),
   );
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
@@ -34,6 +39,7 @@ function setup() {
     new LegacyAllocationSyncService(projector as never, settlement),
 
     partners as never,
+    new GarageVoucherCaseSplitService(),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
@@ -243,7 +249,10 @@ describe('LegacyKgaraMirrorService.recalcCaseDebt: đã thu = RECEIPT-only', () 
           }
         : { find: jest.fn().mockResolvedValue(settlements) };
     const manager = { getRepository: repo };
-    const svc = new LegacyKgaraMirrorService({} as never);
+    const svc = new LegacyKgaraMirrorService(
+      {} as never,
+      new GarageVoucherCaseSplitService(),
+    );
     return svc.recalcCaseDebt(manager as never, 'c1').then(() => kCase);
   }
 

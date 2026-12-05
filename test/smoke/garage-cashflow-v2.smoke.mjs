@@ -281,6 +281,104 @@ try {
       );
     }
   }
+
+  // ---------- E. Phiếu thu cấn trừ 2 phiếu DV (KINDU-3125) ----------
+  const receivables = (ledger.d?.items ?? []).filter(
+    (d) => d.caseId && Number(d.balanceAmount) > 5000,
+  );
+  const twoCases = [...new Set(receivables.map((d) => d.caseId))].slice(0, 2);
+  check('E0 có 2 phiếu DV còn phải thu để thử', twoCases.length === 2);
+  if (twoCases.length === 2) {
+    const caseReceivable = async (caseId) => {
+      const r = await call(
+        `${LEDGER}?direction=RECEIVABLE&caseId=${caseId}&pageSize=100`,
+      );
+      return (r.d?.items ?? []).reduce(
+        (sum, x) => sum + Number(x.balanceAmount),
+        0,
+      );
+    };
+    const v1Settlements = async (caseId) =>
+      (await call(`/api/v1/greenway/cases/${caseId}/settlements`)).d ?? [];
+    const [c1, c2] = twoCases;
+    const before = [await caseReceivable(c1), await caseReceivable(c2)];
+    const over = await call(V2, 'POST', {
+      voucherType: 'RECEIPT',
+      amount: 1000,
+      transDate: today,
+      paymentMethod: 'Tiền mặt',
+      paymentContent: '1. KH thanh toán',
+      caseSplits: [
+        { caseId: c1, amount: 600 },
+        { caseId: c2, amount: 500 },
+      ],
+    });
+    check(
+      'E1 tổng chia vượt số tiền phiếu -> 400',
+      over.status === 400,
+      `${over.status} ${over.message}`,
+    );
+    const split = await call(V2, 'POST', {
+      voucherType: 'RECEIPT',
+      amount: 2000,
+      transDate: today,
+      paymentMethod: 'Tiền mặt',
+      paymentContent: '1. KH thanh toán',
+      note: 'smoke garage-cashflow-v2 chia 2 phiếu DV',
+      caseSplits: [
+        { caseId: c1, amount: 1000 },
+        { caseId: c2, amount: 700 },
+      ],
+    });
+    if (split.d?.id) created.push(split.d.id);
+    const detail = split.ok ? await call(`${V2}/${split.d.id}`) : null;
+    const rows = detail?.d?.caseSplits ?? [];
+    check(
+      'E2 tạo phiếu chia 2 phiếu DV: caseId = phiếu DV đầu, GET :id có caseSplits',
+      split.ok &&
+        split.d?.caseId === c1 &&
+        rows.length === 2 &&
+        rows[0].amount === 1000 &&
+        rows[1].amount === 700 &&
+        rows.every((r) => r.caseCode),
+      `${split.status} ${split.message} splits=${JSON.stringify(rows).slice(0, 160)}`,
+    );
+    const after = [await caseReceivable(c1), await caseReceivable(c2)];
+    check(
+      'E3 công nợ từng phiếu DV giảm đúng phần chia',
+      before[0] - after[0] === 1000 && before[1] - after[1] === 700,
+      `trước=${before} sau=${after}`,
+    );
+    const legacy = [
+      ...(await v1Settlements(c1)),
+      ...(await v1Settlements(c2)),
+    ].filter((x) => rows.some((r) => r.id === x.id));
+    check(
+      'E4 V1 có 2 settlement (id = dòng chia), đúng số tiền',
+      legacy.length === 2 &&
+        legacy.every(
+          (x) => Number(x.amount) === rows.find((r) => r.id === x.id)?.amount,
+        ),
+      `${legacy.map((x) => `${x.caseId}:${x.amount}`).join(',')}`,
+    );
+    if (split.ok) {
+      const cancel = await call(`${V2}/${split.d.id}/cancel`, 'POST');
+      if (cancel.ok) created.pop();
+      const restored = [await caseReceivable(c1), await caseReceivable(c2)];
+      const left = [
+        ...(await v1Settlements(c1)),
+        ...(await v1Settlements(c2)),
+      ].filter((x) => rows.some((r) => r.id === x.id));
+      check(
+        'E5 hủy phiếu chia: công nợ 2 phiếu DV trở lại, V1 hết settlement',
+        cancel.ok &&
+          restored[0] === before[0] &&
+          restored[1] === before[1] &&
+          left.length === 0,
+        `${cancel.status} sau hủy=${restored} V1 còn=${left.length}`,
+      );
+    }
+  }
 } finally {
   // Dọn: hủy phiếu thử còn lại (soft, đảo phần trừ nợ nếu có).
   for (const id of created) await call(`${V2}/${id}/cancel`, 'POST');

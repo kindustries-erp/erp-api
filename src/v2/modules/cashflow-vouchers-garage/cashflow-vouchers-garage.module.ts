@@ -5,9 +5,11 @@ import { CashflowVoucherAttachmentsController } from './controllers/cashflow-vou
 import { CashflowVouchersGarageExportController } from './controllers/cashflow-vouchers-garage-export.controller';
 import { CashflowVouchersGarageController } from './controllers/cashflow-vouchers-garage.controller';
 import { CashflowPartnerGarage } from './entities/cashflow-partner-garage.entity';
+import { CashflowVoucherCaseSplitGarage } from './entities/cashflow-voucher-case-split-garage.entity';
 import { CashflowVoucherGarage } from './entities/cashflow-voucher-garage.entity';
 import { CashflowVoucherFileOwnerPolicy } from './helpers/cashflow-voucher-file-owner.policy';
 import { CashflowPartnerGarageService } from './services/cashflow-partner-garage.service';
+import { GarageVoucherCaseSplitService } from './services/garage-voucher-case-split.service';
 import { CashflowVoucherGarageAllocationService } from './services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageCommandService } from './services/cashflow-voucher-garage-command.service';
 import { CashflowVoucherGarageExportService } from './services/cashflow-voucher-garage-export.service';
@@ -22,7 +24,11 @@ import { GarageVoucherCodeService } from './services/garage-voucher-code.service
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CashflowVoucherGarage, CashflowPartnerGarage]),
+    TypeOrmModule.forFeature([
+      CashflowVoucherGarage,
+      CashflowPartnerGarage,
+      CashflowVoucherCaseSplitGarage,
+    ]),
     FileAttachmentsModule,
   ],
   controllers: [
@@ -39,11 +45,13 @@ import { GarageVoucherCodeService } from './services/garage-voucher-code.service
     CashflowVoucherGarageExportService,
     CashflowPartnerGarageService,
     CashflowVoucherFileOwnerPolicy,
+    GarageVoucherCaseSplitService,
   ],
   exports: [
     CashflowVoucherGarageCommandService,
     CashflowVoucherGarageQueryService,
     CashflowPartnerGarageService,
+    GarageVoucherCaseSplitService,
   ],
 })
 export class CashflowVouchersGarageModule {}

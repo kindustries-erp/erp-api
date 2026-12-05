@@ -107,6 +107,7 @@ import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-gar
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { CashflowPartnerGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-partner-garage.entity';
+import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-case-split-garage.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
 import { VehicleReceptionGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception.entity';
@@ -257,6 +258,7 @@ const entities = [
   DebtAllocationGarage,
   CashflowVoucherGarage,
   CashflowPartnerGarage,
+  CashflowVoucherCaseSplitGarage,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,
   VehicleReceptionGarage,

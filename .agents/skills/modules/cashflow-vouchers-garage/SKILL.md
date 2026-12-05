@@ -1,6 +1,6 @@
 ---
 name: cashflow-vouchers-garage
-description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi và thu − chi, cột tính cashflowKind/signedAmount), column-options, dashboard, kiểm tra trùng, phân bổ của phiếu, xuất Excel nền, 6 cột QR chuyển khoản, danh bạ đối tượng cashflow_partners_garage (GET partners), đính kèm tối đa 3 tệp (:id/attachments); kế thừa cashflow-vouchers-core. Đọc trước khi sửa thu chi garage v2. Ghi nằm ở debts-flow-garage.
+description: Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi và thu − chi, cột tính cashflowKind/signedAmount), column-options, dashboard, kiểm tra trùng, phân bổ của phiếu, xuất Excel nền, 6 cột QR chuyển khoản, danh bạ đối tượng cashflow_partners_garage (GET partners), đính kèm tối đa 3 tệp (:id/attachments), cấn trừ nhiều phiếu DV (bảng cashflow_voucher_case_splits_garage, GET :id trả caseSplits); kế thừa cashflow-vouchers-core. Đọc trước khi sửa thu chi garage v2. Ghi nằm ở debts-flow-garage.
 ---
 
 # cashflow-vouchers-garage (src/v2/modules/cashflow-vouchers-garage)
@@ -38,3 +38,9 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 - Controller `cashflow-voucher-attachments.controller.ts`, route `api/v2/cashflow-vouchers-garage/:id/attachments`: `GET` list, `POST` upload (multipart `files`, tối đa 3/lần, `category` HOA_DON|KHAC), `GET :attachmentId/download-url`, `GET :attachmentId/content`, `DELETE :attachmentId` (mềm). READ cho đọc; UPDATE + `AuditLog` (entity `CASHFLOW_VOUCHER_GARAGE_ATTACHMENT`) cho ghi.
 - Owner `FileOwnerType.GARAGE_CASHFLOW_VOUCHER`, policy `helpers/cashflow-voucher-file-owner.policy.ts` (đăng ký registry ở `onModuleInit`): phiếu phải tồn tại, chưa xóa; `CANCELLED` không thêm/xóa tệp; `maxFilesPerOwner() = 3`.
 - Port `FileOwnerPolicyPort.maxFilesPerOwner?()` (tùy chọn, owner cũ không đổi): `FileAttachmentCommandService.upload` đếm tệp còn hiệu lực + tệp đang tải, vượt thì 400.
+
+## 6. Cấn trừ nhiều phiếu DV (KINDU-3125, 2026-12-05)
+- Bảng `cashflow_voucher_case_splits_garage` (migration `20261205090000`, entity `CashflowVoucherCaseSplitGarage`): `voucher_id` FK → phiếu (CASCADE), `case_id` (không FK), `amount` numeric(18,2) > 0, `sort_order`; unique `(voucher_id, case_id) WHERE is_deleted = false`. Không backfill: phiếu cũ không có dòng chia thì cả phiếu cấn vào `case_id`.
+- DTO tạo/sửa: `caseSplits?: {caseId, amount}[]` (tối đa `GARAGE_VOUCHER_MAX_CASE_SPLITS = 20`, không trùng `caseId`). Tổng ≤ `amount` và `caseId` (nếu gửi) phải bằng dòng đầu, kiểm ở `helpers/voucher-case-split.rules.ts` (400). Có `caseSplits` thì `case_id` của phiếu = phiếu DV đầu. Sửa: gửi `[]` = bỏ chia (giữ `case_id`); chỉ đổi `caseId` = bỏ chia; giảm số tiền dưới tổng chia = 400.
+- `GarageVoucherCaseSplitService` (export cho `debts-flow-garage`): `planCreate`, `planUpdate`, `replace` (xóa mềm rồi ghi lại), `sharesOf(manager, voucher)` (phần tiền theo từng phiếu DV, không chia = cả phiếu vào `caseId`), `caseIdsOf`.
+- `GET :id` trả `caseSplits: [{id, caseId, caseCode, licensePlate, amount, revenue, receivableBalance, payableBalance}]` (SQL `helpers/voucher-case-splits.sql.ts`; `revenue` = `total_amount_with_tax`). List không có field này.

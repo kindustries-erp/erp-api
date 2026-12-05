@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import { ErpBankAccount } from '@/bank-transactions-core/entities/erp_bank_account.entity';
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
@@ -27,12 +28,16 @@ function setup() {
   const alloc = new GarageVoucherAllocationService(
     settlement,
     projector as never,
+    new GarageVoucherCaseSplitService(),
   );
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PT-${Date.now()}-${Math.random()}`,
   } as never);
   const hub = { handleCashflowSettled: jest.fn().mockResolvedValue({}) };
-  const mirror = new LegacyKgaraMirrorService(hub as never);
+  const mirror = new LegacyKgaraMirrorService(
+    hub as never,
+    new GarageVoucherCaseSplitService(),
+  );
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
@@ -45,6 +50,7 @@ function setup() {
     new LegacyAllocationSyncService(projector as never, settlement),
 
     partners as never,
+    new GarageVoucherCaseSplitService(),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
