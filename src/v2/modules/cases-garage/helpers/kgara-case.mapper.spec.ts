@@ -34,6 +34,12 @@ const v1 = (over: Partial<KgaraCase> = {}) =>
   }) as unknown as KgaraCase;
 
 describe('kgaraCaseToCaseGarage', () => {
+  it('không chiếu khách garage (customerId, customerPhone) để đồng bộ không ghi đè', () => {
+    const r = kgaraCaseToCaseGarage(v1());
+    expect(r).not.toHaveProperty('customerId');
+    expect(r).not.toHaveProperty('customerPhone');
+  });
+
   it('gắn origin, giữ cùng UUID và map tên EN', () => {
     const r = kgaraCaseToCaseGarage(v1());
     expect(r).toMatchObject({

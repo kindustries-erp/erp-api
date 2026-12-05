@@ -1,0 +1,114 @@
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+
+import { TableQueryDto } from '@/common/dto/table-query.dto';
+import {
+  GARAGE_PHONE_PATTERN,
+  normalizeVnPhone,
+} from '../helpers/garage-customer-phone';
+
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+/** Chuẩn hóa SĐT về `84xxxxxxxxx`; sai định dạng thì giữ nguyên để `@Matches` báo lỗi. */
+export const toGaragePhone = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? (normalizeVnPhone(value) ?? value.trim()) : value;
+export const BIRTH_DATE_PATTERN =
+  /^$|^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+export const GARAGE_PHONE_MESSAGE =
+  'Số điện thoại cần đúng 9 số sau +84 (ví dụ +84 912 345 678)';
+
+export class CreateGarageCustomerDto {
+  @ApiProperty({ example: 'Nguyễn Văn An' })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  name: string;
+
+  @ApiProperty({
+    example: '84912345678',
+    description: 'Nhận 0912…, +84…; lưu dạng 84 + 9 số',
+  })
+  @Transform(toGaragePhone)
+  @IsString()
+  @Matches(GARAGE_PHONE_PATTERN, { message: GARAGE_PHONE_MESSAGE })
+  phone: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsEmail()
+  @MaxLength(255)
+  email?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(2000)
+  address?: string | null;
+
+  @ApiPropertyOptional({
+    example: '1990-05-21',
+    description: 'Ngày sinh YYYY-MM-DD, không sau hôm nay; "" hoặc null để xóa',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @Matches(BIRTH_DATE_PATTERN, { message: 'Ngày sinh cần dạng YYYY-MM-DD' })
+  birthDate?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(50)
+  taxCode?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(4000)
+  notes?: string | null;
+}
+
+export class UpdateGarageCustomerDto extends PartialType(
+  CreateGarageCustomerDto,
+) {}
+
+export class QueryGarageCustomerDto extends TableQueryDto {}
+
+export class SuggestGarageCustomerDto {
+  @ApiProperty({ description: 'Phần SĐT (0912, 912, +84 912…) hoặc tên' })
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  q: string;
+
+  @ApiPropertyOptional({ default: 8 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit?: number;
+}
+
+export class LookupGarageCustomerDto {
+  @ApiProperty({ example: '0912345678' })
+  @Transform(toGaragePhone)
+  @IsString()
+  @Matches(GARAGE_PHONE_PATTERN, { message: GARAGE_PHONE_MESSAGE })
+  phone: string;
+}

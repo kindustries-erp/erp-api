@@ -56,5 +56,7 @@ export enum ErpResource {
   GARAGE_VEHICLE_RECEPTIONS = 'garage_vehicle_receptions',
   /** Setting khối, hạng mục, góc chụp của phiếu tiếp nhận xe. */
   GARAGE_VEHICLE_CHECK_TEMPLATES = 'garage_vehicle_check_templates',
+  /** Danh mục khách garage. */
+  GARAGE_CUSTOMERS = 'garage_customers',
   // plop:api-v2-resources
 }

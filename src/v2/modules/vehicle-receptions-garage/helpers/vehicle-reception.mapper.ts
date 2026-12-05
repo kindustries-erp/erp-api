@@ -28,6 +28,7 @@ export function toReceptionListItem(
     caseCode,
     status: row.status,
     bodyType: row.bodyType,
+    customerId: row.customerId,
     customerCode: row.customerCode,
     customerName: row.customerName,
     customerPhone: row.customerPhone,

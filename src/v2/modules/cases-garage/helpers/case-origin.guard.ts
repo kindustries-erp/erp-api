@@ -3,7 +3,12 @@ import { CaseOrigin } from '../entities/case-garage.enums';
 import { CASE_OVERRIDABLE_KEYS } from './case-override.keys';
 
 /** Field v2-native (không có nguồn KGara) mà xe sync cũng sửa trực tiếp. */
-const V2_NATIVE_KEYS: ReadonlySet<string> = new Set(['extraData']);
+const V2_NATIVE_KEYS: ReadonlySet<string> = new Set([
+  'extraData',
+  // Khách garage chỉ có ở v2, KGara không có nguồn.
+  'customerPhone',
+  'customerId',
+]);
 
 /**
  * Xe NATIVE sửa mọi field. Xe KGARA_SYNC sửa được mọi field có thể override (ghi vào cột hiệu lực và

@@ -25,7 +25,9 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
 import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { ErpBranchId } from '@/v2/core/branches-core';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { CreateCaseDto } from '@/v2/modules/cases-garage/dto/case-write.dto';
 import { SaveReceptionChecksDto } from '../dto/vehicle-reception-checks.dto';
 import { VehicleReceptionListResponseDto } from '../dto/vehicle-reception-response.dto';
 import {
@@ -167,6 +169,39 @@ export class VehicleReceptionController {
     @Req() req: ReceptionRequest,
   ) {
     return this.service.cancel(id, dto, actorOf(req));
+  }
+
+  @RequirePermissions(perm(ErpAction.READ), {
+    resource: ErpResource.GARAGE,
+    action: ErpAction.CREATE,
+  })
+  @ApiOperation({
+    summary:
+      'Dữ liệu điền sẵn cho form tạo phiếu dịch vụ từ phiếu (409 nếu đã gắn RO hoặc sai trạng thái)',
+  })
+  @Get(':id/case-draft')
+  caseDraft(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.caseDraft(id);
+  }
+
+  @RequirePermissions(perm(ErpAction.UPDATE), {
+    resource: ErpResource.GARAGE,
+    action: ErpAction.CREATE,
+  })
+  @audit('CREATE_CASE')
+  @ApiOperation({
+    summary:
+      'Tạo phiếu dịch vụ (RO) từ phiếu tiếp nhận (DRAFT/RECEIVED, chưa gắn RO) và gắn vào phiếu. ' +
+      'Body là form tạo RO (điền sẵn từ `case-draft`, người dùng đã chỉnh)',
+  })
+  @Post(':id/create-case')
+  createCase(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateCaseDto,
+    @ErpBranchId() branch: string | undefined,
+    @Req() req: ReceptionRequest,
+  ) {
+    return this.service.createCase(id, branch, dto, actorOf(req));
   }
 
   @RequirePermissions(perm(ErpAction.DELETE))

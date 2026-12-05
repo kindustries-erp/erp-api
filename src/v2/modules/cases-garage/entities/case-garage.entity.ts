@@ -110,6 +110,19 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   @Column({ type: 'smallint', name: 'manufacture_year', nullable: true })
   manufactureYear: number | null;
 
+  /** Khách garage (`garage_customers`). Phiếu KGara và phiếu cũ để trống. */
+  @Column({ type: 'uuid', name: 'customer_id', nullable: true })
+  customerId: string | null;
+
+  /** SĐT khách dạng `84` + 9 số; bắt buộc với phiếu tạo trên ERP. */
+  @Column({
+    type: 'varchar',
+    length: 30,
+    name: 'customer_phone',
+    nullable: true,
+  })
+  customerPhone: string | null;
+
   /** Tên khách in trên phiếu KGara (V1 `ten_khach_hang`), có thể khác `customerName` (danh mục). */
   @Column({
     type: 'varchar',

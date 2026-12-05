@@ -57,6 +57,10 @@ export interface CaseResponse {
   vehicleModelCode: string | null;
   vehicleModelName: string | null;
   manufactureYear: number | null;
+  /** Khách garage (`garage_customers`). */
+  customerId: string | null;
+  /** SĐT khách dạng `84` + 9 số. */
+  customerPhone: string | null;
   customerCode: string | null;
   customerName: string | null;
   /** Tên khách in trên phiếu KGara, có thể khác `customerName` (danh mục). */

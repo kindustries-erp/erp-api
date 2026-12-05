@@ -58,7 +58,44 @@ export class CaseCustomerQueryService {
     const customerScope: CaseCustomerScope = customerCode
       ? { accountKey: current.accountKey, customerCode }
       : { caseId: current.id };
+    return this.buildResponse(
+      branchId,
+      customerScope,
+      {
+        accountKey: current.accountKey,
+        code: customerCode,
+        name: current.customerName ?? null,
+      },
+      table,
+      now,
+    );
+  }
 
+  /**
+   * Trang Khách hàng garage: mọi phiếu đã gắn `customer_id` (mọi chi nhánh, vì khách dùng chung) và thẻ công nợ.
+   * Cùng dạng response với `findByCase` để web dùng lại bảng và thẻ tổng.
+   */
+  findByGarageCustomer(
+    customer: { id: string; code: string; name: string },
+    table: CustomerTableFilter,
+    now: Date = new Date(),
+  ): Promise<CaseCustomerCasesResponse> {
+    return this.buildResponse(
+      undefined,
+      { garageCustomerId: customer.id },
+      { accountKey: '', code: customer.code, name: customer.name },
+      table,
+      now,
+    );
+  }
+
+  private async buildResponse(
+    branchId: string | undefined,
+    customerScope: CaseCustomerScope,
+    customer: { accountKey: string; code: string | null; name: string | null },
+    table: CustomerTableFilter,
+    now: Date,
+  ): Promise<CaseCustomerCasesResponse> {
     const [page, all] = await Promise.all([
       this.list.findPage({ ...table, branchId, customerScope }),
       this.list
@@ -78,12 +115,7 @@ export class CaseCustomerQueryService {
     return {
       ...page,
       extraData: {
-        customer: {
-          accountKey: current.accountKey,
-          code: customerCode,
-          name: current.customerName ?? null,
-          caseCount: all.length,
-        },
+        customer: { ...customer, caseCount: all.length },
         debt: summarizeCustomerDebt(
           all.map((c) => ({
             status: c.status,

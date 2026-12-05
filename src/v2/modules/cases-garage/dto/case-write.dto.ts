@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
@@ -9,12 +9,18 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import {
+  GARAGE_PHONE_MESSAGE,
+  toGaragePhone,
+} from '@/v2/modules/garage-customers/dto/garage-customer.dto';
+import { GARAGE_PHONE_PATTERN } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { CaseServiceLineDto } from './case-service-line.dto';
 
@@ -71,6 +77,22 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   customerName?: string;
+  /**
+   * Bắt buộc khi tạo qua API (không có `@IsOptional`); khi sửa thì không bắt buộc (PartialType).
+   * Nhận 0912…, +84…; lưu dạng 84 + 9 số. Luồng nội bộ (thêm nhanh xe ở bảng xưởng) có thể bỏ trống.
+   */
+  @ApiProperty({ example: '84912345678' })
+  @Transform(toGaragePhone)
+  @IsString()
+  @Matches(GARAGE_PHONE_PATTERN, { message: GARAGE_PHONE_MESSAGE })
+  customerPhone?: string;
+  @ApiPropertyOptional({
+    description:
+      'Khách garage đã chọn; bỏ trống thì server tìm theo SĐT, chưa có thì tạo',
+  })
+  @IsOptional()
+  @IsUUID()
+  customerId?: string | null;
   @ApiPropertyOptional({ description: 'Tên khách in trên phiếu' })
   @IsOptional()
   @IsString()

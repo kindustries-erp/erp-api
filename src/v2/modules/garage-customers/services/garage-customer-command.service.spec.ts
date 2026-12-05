@@ -1,0 +1,137 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
+
+import { GarageCustomer } from '../entities/garage-customer.entity';
+import {
+  GarageCustomerCommandService,
+  assertBirthDateNotFuture,
+} from './garage-customer-command.service';
+
+const makeService = (opts: {
+  findOne?: Array<Partial<GarageCustomer> | null>;
+  saveError?: Error & { code?: string };
+}) => {
+  const findOne = jest.fn();
+  (opts.findOne ?? []).forEach((v) => findOne.mockResolvedValueOnce(v));
+  const save = jest.fn((_t: unknown, e: GarageCustomer) =>
+    opts.saveError ? Promise.reject(opts.saveError) : Promise.resolve(e),
+  );
+  const m = {
+    findOne,
+    save,
+    create: jest.fn((_t: unknown, v: object) => v),
+    query: jest.fn(() => Promise.resolve([{ seq: 2 }])),
+  } as unknown as EntityManager;
+  const ds = {
+    transaction: (fn: (m: EntityManager) => unknown) => fn(m),
+  } as unknown as DataSource;
+  return { service: new GarageCustomerCommandService(ds), save, findOne };
+};
+
+describe('GarageCustomerCommandService', () => {
+  it('create sinh mã KHG kế tiếp và tên bỏ dấu', async () => {
+    const { service } = makeService({ findOne: [null] });
+    const saved = await service.create(
+      { name: 'Đức', phone: '84912345678' },
+      'u1',
+    );
+
+    expect(saved).toMatchObject({
+      code: 'KHG-0003',
+      name: 'Đức',
+      nameSearch: 'duc',
+      phone: '84912345678',
+      createdBy: 'u1',
+    });
+  });
+
+  it('create với SĐT đã có khách thì 409 kèm mã khách', async () => {
+    const { service } = makeService({
+      findOne: [{ code: 'KHG-0001', name: 'An' }],
+    });
+    await expect(
+      service.create({ name: 'B', phone: '84912345678' }),
+    ).rejects.toThrow('KHG-0001');
+  });
+
+  it('lỗi unique 23505 lúc lưu đổi thành 409', async () => {
+    const { service } = makeService({
+      findOne: [null],
+      saveError: Object.assign(new Error('dup'), { code: '23505' }),
+    });
+    await expect(
+      service.create({ name: 'B', phone: '84912345678' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('update đổi SĐT thì kiểm trùng, đổi tên thì tính lại tên bỏ dấu', async () => {
+    const current = {
+      id: 'c1',
+      phone: '84900000000',
+      name: 'A',
+      nameSearch: 'a',
+    };
+    const { service, findOne } = makeService({ findOne: [current, null] });
+    const saved = await service.update(
+      'c1',
+      { name: 'Ánh', phone: '84912345678' },
+      'u2',
+    );
+
+    expect(findOne).toHaveBeenCalledTimes(2);
+    expect(saved).toMatchObject({
+      phone: '84912345678',
+      nameSearch: 'anh',
+      updatedBy: 'u2',
+    });
+  });
+
+  it('softDelete đặt isDeleted', async () => {
+    const current = { id: 'c1', isDeleted: false };
+    const { service, save } = makeService({ findOne: [current] });
+    await service.softDelete('c1');
+
+    expect(save.mock.calls[0][1]).toMatchObject({ isDeleted: true });
+  });
+
+  it('create lưu ngày sinh, chuỗi rỗng thành null', async () => {
+    const { service } = makeService({ findOne: [null] });
+    const saved = await service.create(
+      {
+        name: 'An',
+        phone: '84912345678',
+        birthDate: '1990-05-21',
+        address: '',
+      },
+      'u1',
+    );
+
+    expect(saved).toMatchObject({
+      birthDate: '1990-05-21',
+      address: null,
+    });
+  });
+
+  it('create từ chối ngày sinh sau hôm nay', async () => {
+    const { service } = makeService({ findOne: [null] });
+    await expect(
+      service.create(
+        { name: 'An', phone: '84912345678', birthDate: '2999-01-01' },
+        'u1',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('assertBirthDateNotFuture cho phép hôm nay, null và rỗng', () => {
+    expect(() =>
+      assertBirthDateNotFuture('2026-12-05', '2026-12-05'),
+    ).not.toThrow();
+    expect(() => assertBirthDateNotFuture(null, '2026-12-05')).not.toThrow();
+    expect(() =>
+      assertBirthDateNotFuture(undefined, '2026-12-05'),
+    ).not.toThrow();
+    expect(() => assertBirthDateNotFuture('2026-12-06', '2026-12-05')).toThrow(
+      BadRequestException,
+    );
+  });
+});

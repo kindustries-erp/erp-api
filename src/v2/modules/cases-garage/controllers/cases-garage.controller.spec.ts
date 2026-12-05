@@ -14,7 +14,15 @@ function makeController() {
   const services = { findPage: jest.fn().mockResolvedValue({ items: [] }) };
   const grossProfit = { getReport: jest.fn().mockResolvedValue({ items: [] }) };
   const progress = { findPage: jest.fn().mockResolvedValue({ items: [] }) };
-  const customer = { findByCase: jest.fn().mockResolvedValue({}) };
+  const customer = {
+    findByCase: jest.fn().mockResolvedValue({}),
+    findByGarageCustomer: jest.fn().mockResolvedValue({}),
+  };
+  const garageCustomers = {
+    findOne: jest
+      .fn()
+      .mockResolvedValue({ id: 'g1', code: 'KHG-0001', name: 'An' }),
+  };
   const controller = new CasesGarageController(
     list as never,
     options as never,
@@ -23,6 +31,7 @@ function makeController() {
     grossProfit as never,
     progress as never,
     customer as never,
+    garageCustomers as never,
   );
   return {
     controller,
@@ -33,6 +42,7 @@ function makeController() {
     grossProfit,
     progress,
     customer,
+    garageCustomers,
   };
 }
 
@@ -133,6 +143,16 @@ describe('CasesGarageController', () => {
         summaryKeys: 'tienCoThue',
         serviceType: 'DV',
       }),
+    );
+  });
+  it('phiếu của khách garage: tra khách rồi lọc theo customer_id', async () => {
+    const { controller, customer, garageCustomers } = makeController();
+    await controller.garageCustomerCases('g1', { page: 1 });
+
+    expect(garageCustomers.findOne).toHaveBeenCalledWith('g1');
+    expect(customer.findByGarageCustomer).toHaveBeenCalledWith(
+      { id: 'g1', code: 'KHG-0001', name: 'An' },
+      expect.objectContaining({ page: 1 }),
     );
   });
 });

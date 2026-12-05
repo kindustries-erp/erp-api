@@ -25,12 +25,22 @@ const make = (current: Record<string, unknown> | null) => {
   const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
   const lines = { replaceAll: jest.fn(), recompute: jest.fn() };
   const projector = { recomputeAmounts: jest.fn() };
+  const customers = {
+    resolve: jest.fn().mockResolvedValue({
+      id: 'g1',
+      code: 'KHG-0001',
+      name: 'Khách G',
+      phone: '84912345678',
+    }),
+    linkCase: jest.fn().mockResolvedValue(undefined),
+  };
   const svc = new CaseCommandService(
     ds as never,
     lines as never,
     projector as never,
+    customers as never,
   );
-  return { svc, manager, lines, projector };
+  return { svc, manager, lines, projector, customers };
 };
 
 const owned = (origin: CaseOrigin, status = CaseStatus.INTAKE) => ({
@@ -321,6 +331,80 @@ describe('CaseCommandService', () => {
       { id: 'c1' },
       { status: 'QUOTED', overrides: {} },
     );
+  });
+});
+
+describe('CaseCommandService: khách garage', () => {
+  it('create có SĐT: tìm/tạo khách, ghi customerId, SĐT và mã khách lên phiếu', async () => {
+    const { svc, manager, customers } = make(null);
+    await svc.create(
+      'B1',
+      {
+        licensePlate: '30A-1',
+        customerName: 'An',
+        customerPhone: '84912345678',
+      } as never,
+      'u1',
+    );
+    expect(customers.resolve).toHaveBeenCalledWith(expect.anything(), {
+      phone: '84912345678',
+      name: 'An',
+      actorId: 'u1',
+      expectedId: undefined,
+    });
+    expect(manager.create.mock.calls[0][1]).toMatchObject({
+      customerId: 'g1',
+      customerPhone: '84912345678',
+      customerCode: 'KHG-0001',
+      customerName: 'An',
+    });
+  });
+
+  it('create không có SĐT (luồng nội bộ): không tạo khách', async () => {
+    const { svc, customers } = make(null);
+    await svc.create('B1', { licensePlate: '30A-1' } as never, 'u1');
+    expect(customers.resolve).not.toHaveBeenCalled();
+  });
+
+  it('update đổi SĐT: ghi khách rồi nối với phiếu tiếp nhận của RO', async () => {
+    const { svc, manager, customers } = make({
+      ...owned(CaseOrigin.NATIVE),
+      customerName: 'Tên trên phiếu',
+    });
+    await svc.update('B1', 'c1', { customerPhone: '84912345678' } as never);
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'c1' },
+      expect.objectContaining({ customerId: 'g1', customerCode: 'KHG-0001' }),
+    );
+    expect(customers.linkCase).toHaveBeenCalledWith(
+      expect.anything(),
+      'c1',
+      expect.objectContaining({ id: 'g1' }),
+    );
+  });
+
+  it('update phiếu KGara: gắn khách được nhưng không ghi đè mã khách KGara', async () => {
+    const { svc, manager } = make({
+      ...owned(CaseOrigin.KGARA_SYNC),
+      customerName: 'KH KGara',
+      sourceSnapshot: {},
+      overrides: {},
+    });
+    await svc.update('B1', 'c1', { customerPhone: '84912345678' } as never);
+    const written = manager.update.mock.calls[0][2] as Record<string, unknown>;
+    expect(written).toMatchObject({
+      customerId: 'g1',
+      customerPhone: '84912345678',
+    });
+    expect(written).not.toHaveProperty('customerCode');
+  });
+
+  it('update xóa trống SĐT → 400', async () => {
+    const { svc } = make(owned(CaseOrigin.NATIVE));
+    await expect(
+      svc.update('B1', 'c1', { customerPhone: '' } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
 

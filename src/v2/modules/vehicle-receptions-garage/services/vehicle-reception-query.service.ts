@@ -150,12 +150,16 @@ export class VehicleReceptionQueryService {
 
   private applyScope(
     qb: SelectQueryBuilder<VehicleReceptionGarage>,
-    query: Pick<QueryVehicleReceptionDto, 'status' | 'caseId'>,
+    query: Pick<QueryVehicleReceptionDto, 'status' | 'caseId' | 'customerId'>,
   ): void {
     if (query.status)
       qb.andWhere('r.status = :status', { status: query.status });
     if (query.caseId)
       qb.andWhere('r.caseId = :caseId', { caseId: query.caseId });
+    if (query.customerId)
+      qb.andWhere('r.customerId = :customerId', {
+        customerId: query.customerId,
+      });
   }
 }
 
