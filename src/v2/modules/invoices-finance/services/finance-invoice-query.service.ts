@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
+import { applyBranchIdsFilter } from '@/common/utils/branch-ids-filter.util';
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
 import { QueryInvoiceDto } from '../dto/query-invoice.dto';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
+import { BranchSummaryRow, findBranchSummaries } from '@/v2/core/branches-core';
 import {
   applyDateBounds,
   applyTableFilters,
@@ -20,12 +22,12 @@ import {
   TableOperatorFilter,
   emptyOptionsPage,
   TableOptionsPage,
-  TABLE_BLANK_VALUE,
 } from '@/common/utils/table-query';
 import {
   INVOICE_SEARCH_COLUMNS,
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
+  takeInvoiceBranchFilter,
 } from '../helpers/invoice-table-columns';
 import {
   applyNetOffJoin,
@@ -43,9 +45,6 @@ export type FinanceInvoiceListRow = Invoice & {
   attachmentCount: number;
 };
 export type InvoiceListRow = FinanceInvoiceListRow;
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface InvoicePageResult {
   items: FinanceInvoiceListRow[];
@@ -80,9 +79,13 @@ export class FinanceInvoiceQueryService {
       );
     }
 
-    const filters = this.readFilters(query);
-    applyTableFilters(qb, filters, INVOICE_TABLE_COLUMNS, 'filter');
-    this.applyBranchFilter(qb, filters.columnFilters?.branchId);
+    const { payload, branchValues } = takeInvoiceBranchFilter(
+      this.readFilters(query),
+    );
+    if (branchValues.length) {
+      applyBranchIdsFilter(qb, branchValues, 'branchIds', 'e.branchIds');
+    }
+    applyTableFilters(qb, payload, INVOICE_TABLE_COLUMNS, 'filter');
     this.applyDirectParams(qb, query);
     applyDateBounds(
       qb,
@@ -143,13 +146,13 @@ export class FinanceInvoiceQueryService {
     if (!def) return emptyOptionsPage(page, pageSize);
 
     const qb = this.baseQuery();
-    applyTableFilters(
-      qb,
+    const { payload, branchValues } = takeInvoiceBranchFilter(
       this.toPayload(filters),
-      INVOICE_TABLE_COLUMNS,
-      'col_opt',
-      column,
     );
+    if (branchValues.length) {
+      applyBranchIdsFilter(qb, branchValues, 'colOptBranchIds', 'e.branchIds');
+    }
+    applyTableFilters(qb, payload, INVOICE_TABLE_COLUMNS, 'col_opt', column);
     return findTableColumnOptions(qb, def, search, page, pageSize);
   }
 
@@ -178,31 +181,21 @@ export class FinanceInvoiceQueryService {
     return rows.map((row) => row.id);
   }
 
+  /** Chi nhánh (chưa xóa) của các hóa đơn, nạp một query duy nhất. */
+  findBranches(
+    rows: Pick<Invoice, 'branchIds'>[],
+  ): Promise<Map<string, BranchSummaryRow>> {
+    return findBranchSummaries(
+      this.repo.manager,
+      rows.flatMap((row) => row.branchIds ?? []),
+    );
+  }
+
   private baseQuery(): SelectQueryBuilder<Invoice> {
     const qb = this.repo
       .createQueryBuilder('e')
       .where('e.isDeleted = :isDeleted', { isDeleted: false });
     return applyNetOffJoin(qb);
-  }
-
-  /**
-   * Lọc chi nhánh trên mảng `branch_ids`: khớp nếu hóa đơn thuộc một trong các chi nhánh đã chọn,
-   * hoặc chưa gán chi nhánh nào khi chọn `__BLANK__`.
-   */
-  private applyBranchFilter(
-    qb: SelectQueryBuilder<Invoice>,
-    values: string[] | undefined,
-  ): void {
-    if (!values?.length) return;
-    // Chỉ nhận id chi nhánh dạng UUID, giá trị khác bỏ qua để không lỗi cast `uuid[]`
-    const selected = values.filter((value) => UUID_PATTERN.test(value));
-    const conditions: string[] = [];
-    if (selected.length)
-      conditions.push('e.branchIds && CAST(:branchIds AS uuid[])');
-    if (values.includes(TABLE_BLANK_VALUE))
-      conditions.push('cardinality(e.branchIds) = 0');
-    if (conditions.length === 0) return;
-    qb.andWhere(`(${conditions.join(' OR ')})`, { branchIds: selected });
   }
 
   /** Tham số lọc đứng riêng: chiều hóa đơn, MST đối tác và thẻ (tag). */
