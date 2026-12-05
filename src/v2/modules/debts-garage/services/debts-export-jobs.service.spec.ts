@@ -138,10 +138,22 @@ describe('DebtsExportJobsService (đọc sổ nợ)', () => {
       BadRequestException,
     );
 
-    const a = service.start('customers', {}, 'b1', 'u1');
-    await new Promise((r) => setTimeout(r, 20));
-    const b = service.start('customers', {}, 'b2', 'u1');
-    const c = service.start('customers', { groupBy: 'customer' }, 'b1', 'u1');
+    // Mỗi user chỉ chạy 1 job: phải đợi job xong trước khi so fingerprint.
+    const startAndWait = async (
+      query: Parameters<typeof service.start>[1],
+      branchId: string,
+    ) => {
+      const started = service.start('customers', query, branchId, 'u1');
+      while (service.runner('customers').getJobSnapshotForUser('u1')) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      return started;
+    };
+    const a = await startAndWait({}, 'b1');
+    const same = await startAndWait({}, 'b1');
+    const b = await startAndWait({}, 'b2');
+    const c = await startAndWait({ groupBy: 'customer' }, 'b1');
+    expect(same.jobId).toBe(a.jobId);
     expect(b.jobId).not.toBe(a.jobId);
     expect(c.jobId).not.toBe(a.jobId);
     expect(service.runner('customers')).not.toBe(service.runner('suppliers'));

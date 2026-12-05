@@ -46,7 +46,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `garage-bank-reconciliation` | Module tri thức Đối Soát Sao Kê Ngân Hàng Với Phiếu Dịch Vụ Garage & Tạo Phiếu Thu Xưởng (Bank Statement to Garage Case Reconciliation & Cas… |
 | `garage-cases` | Module tri thức Quản lý Vụ việc Dịch vụ Garage & Sửa chữa xe (Garage Cases, Service Lines, Receivables, Payables, Auto-Sync & Gross Profit A… |
 | `garage-cashflow` | Module tri thức Quản lý Thu Chi Xưởng (Garage Cashflow) trong erp-api (kgara-api-core) |
-| `garage-customers` | Module tri thức Quản lý Hồ sơ & Sổ Công nợ Khách Hàng Garage (Garage Customers Debt, Aging Buckets, Pure Cashflow Settlements & Detail Drawe… |
+| `garage-customers` | Khách garage |
 | `garage-dashboard` | Module tri thức Dashboard, Báo cáo Hiệu quả Garage, Quản lý Chi phí vận hành (OPEX) & Báo cáo Lợi nhuận (P&L) trong erp-api (kgara-api-core) |
 | `garage-goods-receipts` | Module tri thức Quản lý Nhập kho và Quản lý kho Garage (Garage Goods Receipts & Inventory) trong erp-api (v2/modules/goods-receipts-garage) … |
 | `garage-invoice-reconciliation` | Module tri thức Đối soát & Cấn trừ Đa chiều giữa Phiếu Dịch Vụ Garage (kgara_cases), Hóa đơn Điện tử VAT (erp_invoices) và Sao kê Ngân hàng … |
