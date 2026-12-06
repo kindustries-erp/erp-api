@@ -66,9 +66,19 @@ const SEARCH_COLUMNS = [
   'customer_name',
   'voucher_customer_name',
   'customer_code',
+  'payer_code',
   'payer_name',
+  'customer_phone',
   'vehicle_brand_name',
   'vehicle_model_name',
+];
+
+const MONEY_SEARCH_COLUMNS = [
+  'total_amount_with_tax',
+  'outstanding_amount',
+  'customer_receivable_amount',
+  'insurer_receivable_amount',
+  'cost',
 ];
 
 /**
@@ -235,6 +245,8 @@ export class CaseListQueryService {
     }
     const q = f.search?.trim();
     if (q) {
+      const digits = q.replace(/[.,\s]/g, '');
+      const numericSearch = /^\d{3,}$/.test(digits) ? `%${digits}%` : null;
       qb.andWhere(
         new Brackets((b) => {
           SEARCH_COLUMNS.forEach((c, i) =>
@@ -242,6 +254,13 @@ export class CaseListQueryService {
               q: `%${q}%`,
             }),
           );
+          if (numericSearch) {
+            MONEY_SEARCH_COLUMNS.forEach((c) =>
+              b.orWhere(`CAST("c"."${c}" AS TEXT) ILIKE :numQ`, {
+                numQ: numericSearch,
+              }),
+            );
+          }
         }),
       );
     }
