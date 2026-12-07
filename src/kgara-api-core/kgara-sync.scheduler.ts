@@ -18,12 +18,8 @@ import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
 import {
   isCronEnabled,
-  isWithinSyncWindow,
-  getNextSyncSlot,
-  getSyncSlotKey,
   getVnDateTimeParts,
   runSafeCronJob,
-  SYNC_HOURS,
 } from '../common/utils/cron.util';
 import {
   KGARA_RECENT_SYNC_MONTHS,
@@ -31,6 +27,13 @@ import {
   splitMonthlyRanges,
   type SyncDateRange,
 } from './helpers/sync-range-chunks.helper';
+import {
+  getKgaraSlot,
+  getNextKgaraSlot,
+  isLastKgaraSlot,
+  isWithinKgaraSyncWindow,
+  kgaraWindowRange,
+} from './helpers/kgara-sync-schedule.helper';
 
 interface BranchSyncStats {
   deleted: number;
@@ -67,9 +70,9 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const { nextSlotDate, slotLabel } = getNextSyncSlot();
+    const next = getNextKgaraSlot();
     this.logger.log(
-      `Kgara auto-sync scheduler activated. Next sync slot scheduled at ${slotLabel} (${nextSlotDate.toISOString()}).`,
+      `Kgara auto-sync scheduler activated (08:00–21:30 VN, mỗi 30 phút). Next slot: ${next.label}${next.daysAhead ? ' ngày mai' : ''} (Asia/Ho_Chi_Minh).`,
     );
 
     // Heartbeat check every 30 seconds
@@ -90,11 +93,11 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
     }
 
     const now = new Date();
-    if (!isWithinSyncWindow(now)) {
+    if (!isWithinKgaraSyncWindow(now)) {
       return;
     }
 
-    const { key, label } = getSyncSlotKey(now);
+    const { key, label } = getKgaraSlot(now);
     if (this.lastExecutedSlotKey === key) {
       return; // Slot này đã được thực thi
     }
@@ -108,10 +111,18 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Đồng bộ vụ việc dịch vụ KGara mỗi giờ vào phút :15 từ 09:15 đến 21:15 (Asia/Ho_Chi_Minh)
-   * Decorator @Cron đóng vai trò lớp dự phòng song song.
+   * Lớp dự phòng cho heartbeat: mỗi mốc :00/:30 từ 08:00 đến 21:30 (Asia/Ho_Chi_Minh).
+   * Đi qua cùng bước kiểm mốc với heartbeat nên mỗi mốc chỉ chạy một lần.
    */
-  @Cron('0 15 9,15,16,17,21 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  @Cron('0 0,30 8-21 * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
+  async runCronSlot() {
+    await this.checkAndTriggerScheduledSync();
+  }
+
+  /**
+   * Đồng bộ vụ việc dịch vụ KGara mỗi 30 phút từ 08:00 đến 21:30 (Asia/Ho_Chi_Minh).
+   * Lượt thường quét 3 tháng gần nhất; mốc 21:30 quét sâu 6 tháng tách theo tháng.
+   */
   async runScheduledSyncCheck() {
     if (this.isRunning) return;
     // Không chạy chồng lên job đồng bộ thủ công (drawer) đang chạy
@@ -125,7 +136,7 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
 
     // Đánh dấu slot nếu chạy qua Cron trigger
     const now = new Date();
-    const { key } = getSyncSlotKey(now);
+    const { key } = getKgaraSlot(now);
     this.lastExecutedSlotKey = key;
 
     try {
@@ -142,14 +153,8 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
           let totalWithInvoices = 0;
           let totalDetailsSynced = 0;
 
-          const firstDayTwoMonthsAgo = new Date(
-            now.getFullYear(),
-            now.getMonth() - 2,
-            1,
-          );
-
-          const from = firstDayTwoMonthsAgo.toLocaleDateString('en-CA');
-          const to = now.toLocaleDateString('en-CA');
+          // Lượt thường: 3 tháng gần nhất tính tới hôm nay (giờ VN).
+          const { from, to } = kgaraWindowRange(now);
 
           // Lượt cuối ngày: quét sâu 6 tháng gần nhất, tách theo tháng, mỗi tháng đúng khoảng.
           const deepRanges = this.isLastSlotOfDay(now)
@@ -262,9 +267,9 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Lượt cuối ngày theo giờ VN (giờ lớn nhất trong `SYNC_HOURS`). */
+  /** Lượt cuối ngày: mốc 21:30 giờ VN (không gồm mốc 21:00). */
   protected isLastSlotOfDay(now: Date): boolean {
-    return getVnDateTimeParts(now).hour === Math.max(...SYNC_HOURS);
+    return isLastKgaraSlot(now);
   }
 
   /** 6 tháng gần nhất tính từ hôm nay (giờ VN), tách theo tháng, tháng mới trước. */

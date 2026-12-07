@@ -138,7 +138,7 @@ describe('KgaraSyncScheduler', () => {
     const loggerSpy = jest.spyOn((scheduler as any).logger, 'log');
     scheduler.onModuleInit();
     expect(loggerSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Next sync slot scheduled at'),
+      expect.stringContaining('08:00–21:30 VN, mỗi 30 phút'),
     );
   });
 
@@ -343,6 +343,28 @@ describe('KgaraSyncScheduler', () => {
       expect(call[5]).toBeUndefined();
     });
 
+    it('lượt thường: quét 3 tháng gần nhất tính tới hôm nay theo giờ VN', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-08T03:30:00Z') }); // 10:30 VN
+      await scheduler.runScheduledSyncCheck();
+      jest.useRealTimers();
+
+      const call = syncService.syncCasesForBranch.mock.calls[0];
+      expect([call[1], call[2]]).toEqual(['2026-09-08', '2026-12-08']);
+      expect(syncService.syncCaseDetailsBatch).toHaveBeenCalledWith(
+        'BRANCH-HN',
+        expect.objectContaining({ from: '2026-09-08', to: '2026-12-08' }),
+      );
+    });
+
+    it('lượt thường: 23:30 UTC (06:30 VN hôm sau) lấy ngày VN làm mốc cuối', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-07T23:30:00Z') });
+      await scheduler.runScheduledSyncCheck();
+      jest.useRealTimers();
+
+      const call = syncService.syncCasesForBranch.mock.calls[0];
+      expect(call[2]).toBe('2026-12-08');
+    });
+
     it('lượt cuối ngày: 7 đoạn tháng (6 tháng từ hôm nay), mới trước, exactRange, không watermark', async () => {
       jest.useFakeTimers({ now: new Date('2026-11-25T14:15:00Z') }); // 21:15 VN
       (scheduler as any).isLastSlotOfDay.mockReturnValue(true);
@@ -388,14 +410,69 @@ describe('KgaraSyncScheduler', () => {
       );
     });
 
-    it('isLastSlotOfDay: 21h VN là lượt cuối, 17h thì không', () => {
+    it('isLastSlotOfDay: chỉ mốc 21:30 VN là lượt cuối; 21:00 và 17:00 thì không', () => {
       (scheduler as any).isLastSlotOfDay.mockRestore();
       expect(
-        (scheduler as any).isLastSlotOfDay(new Date('2026-11-25T14:15:00Z')),
+        (scheduler as any).isLastSlotOfDay(new Date('2026-11-25T14:30:00Z')),
       ).toBe(true);
       expect(
-        (scheduler as any).isLastSlotOfDay(new Date('2026-11-25T10:15:00Z')),
+        (scheduler as any).isLastSlotOfDay(new Date('2026-11-25T14:45:00Z')),
+      ).toBe(true);
+      expect(
+        (scheduler as any).isLastSlotOfDay(new Date('2026-11-25T14:00:00Z')),
       ).toBe(false);
+      expect(
+        (scheduler as any).isLastSlotOfDay(new Date('2026-11-25T10:00:00Z')),
+      ).toBe(false);
+    });
+
+    it('mốc 21:00 chạy lượt thường, mốc 21:30 quét sâu', async () => {
+      (scheduler as any).isLastSlotOfDay.mockRestore();
+
+      jest.useFakeTimers({ now: new Date('2026-11-25T14:00:00Z') }); // 21:00 VN
+      await scheduler.runScheduledSyncCheck();
+      expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(1);
+      expect(syncService.syncCasesForBranch.mock.calls[0][5]).toBeUndefined();
+
+      syncService.syncCasesForBranch.mockClear();
+      jest.setSystemTime(new Date('2026-11-25T14:30:00Z')); // 21:30 VN
+      await scheduler.runScheduledSyncCheck();
+      jest.useRealTimers();
+
+      expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(7);
+      expect(syncService.syncCasesForBranch.mock.calls[0][5]).toEqual({
+        exactRange: true,
+      });
+    });
+  });
+
+  describe('lịch 30 phút và chống chạy trùng mốc', () => {
+    const trigger = () => (scheduler as any).checkAndTriggerScheduledSync();
+
+    it('ngoài khung 08:00–21:59 VN thì không chạy', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-08T00:59:00Z') }); // 07:59 VN
+      await trigger();
+      jest.setSystemTime(new Date('2026-12-08T15:00:00Z')); // 22:00 VN
+      await trigger();
+      jest.useRealTimers();
+
+      expect(syncService.syncCasesForBranch).not.toHaveBeenCalled();
+    });
+
+    it('heartbeat và @Cron trong cùng mốc chỉ chạy một lần; sang mốc mới thì chạy tiếp', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-08T01:00:05Z') }); // 08:00 VN
+      await trigger();
+      await scheduler.runCronSlot();
+      jest.setSystemTime(new Date('2026-12-08T01:29:30Z')); // 08:29 VN, cùng mốc
+      await trigger();
+      expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(new Date('2026-12-08T01:30:05Z')); // 08:30 VN
+      await scheduler.runCronSlot();
+      await trigger();
+      jest.useRealTimers();
+
+      expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(2);
     });
   });
 });
