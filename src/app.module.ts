@@ -96,6 +96,7 @@ import {
   resolvePgConnection,
 } from './db/pg-connection.helper';
 import { GarageCustomersModule } from './v2/modules/garage-customers/garage-customers.module';
+import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/customer-care-garage.module';
 // plop:api-v2-imports
 
 @Module({
@@ -243,6 +244,7 @@ import { GarageCustomersModule } from './v2/modules/garage-customers/garage-cust
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
     CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
     GarageCustomersModule,
+    CustomerCareGarageModule,
     // plop:api-v2-modules
   ],
   controllers: [AppController],

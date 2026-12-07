@@ -58,5 +58,7 @@ export enum ErpResource {
   GARAGE_VEHICLE_CHECK_TEMPLATES = 'garage_vehicle_check_templates',
   /** Danh mục khách garage. */
   GARAGE_CUSTOMERS = 'garage_customers',
+  /** Chăm sóc khách garage qua Zalo (cài đặt chiến dịch, nhật ký tin, đánh giá, cờ không nhận tin). */
+  GARAGE_CUSTOMER_CARE = 'garage_customer_care',
   // plop:api-v2-resources
 }
