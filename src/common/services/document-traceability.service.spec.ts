@@ -220,4 +220,79 @@ describe('DocumentTraceabilityService', () => {
       kgaraCommissions: { general: 1000, assessor: 0, broker: 0 },
     });
   });
+
+  describe('đồ thị từ dòng sao kê: phiếu dịch vụ garage qua settlement', () => {
+    const txnId = 'txn-uuid-9';
+    const caseId = 'case-uuid-9';
+    const bankRow = {
+      id: txnId,
+      source_type: 'BANK',
+      trans_date: '2026-08-28',
+      credit_amount: '3730000',
+      debit_amount: '0',
+      reference_number: '000qFZo-8Bgf6GKwl',
+      bank_name: 'BIDV',
+      account_number: '8680073168',
+    };
+    const caseRow = {
+      id: caseId,
+      so_chung_tu: 'GR-PDV2608-0031',
+      bien_so_xe: '51B74907',
+      khach_hang_name: 'TRẦN NGỌC LUÂN',
+      doanh_thu: '3730000',
+      tinh_trang_dich_vu: 3,
+      ngay_phat_sinh: '2026-08-20',
+      settled_amount: '3730000',
+      is_receipt: true,
+    };
+
+    const mockBank = (opts: { cases: any[]; netoff?: any[] }) => {
+      mockDataSource.query.mockImplementation((sql: string) => {
+        if (sql.includes('WHERE t.id = $1 AND t.is_deleted = false'))
+          return Promise.resolve([bankRow]);
+        if (sql.includes('GROUP BY c.id')) return Promise.resolve(opts.cases);
+        if (
+          sql.includes('FROM erp_invoice_voucher_netoff n') &&
+          sql.includes('n.bank_transaction_id = $1')
+        )
+          return Promise.resolve(opts.netoff ?? []);
+        return Promise.resolve([]);
+      });
+    };
+
+    it('settlement không có hóa đơn vẫn ra node phiếu dịch vụ và cạnh NET_OFF', async () => {
+      mockBank({ cases: [caseRow] });
+      const result = await service.getBankTransactionTraceabilityGraph(txnId);
+
+      const node = result.nodes.find((n) => n.id === caseId);
+      expect(node?.docType).toBe('GARAGE_CASE');
+      expect(node?.docNo).toBe('GR-PDV2608-0031');
+      const edge = result.edges.find(
+        (e) => e.id === `e-case-${caseId}-txn-${txnId}`,
+      );
+      expect(edge).toMatchObject({
+        source: caseId,
+        target: txnId,
+        relationType: 'NET_OFF',
+        amount: 3730000,
+      });
+      expect(edge?.label).toContain('Thu trực tiếp');
+    });
+
+    it('không có settlement thì chỉ còn node sao kê', async () => {
+      mockBank({ cases: [] });
+      const result = await service.getBankTransactionTraceabilityGraph(txnId);
+      expect(result.nodes.map((n) => n.id)).toEqual([txnId]);
+      expect(result.edges).toHaveLength(0);
+    });
+
+    it('hai chiều gặp nhau không tạo node hay cạnh case trùng', async () => {
+      mockBank({ cases: [caseRow, caseRow] });
+      const result = await service.getBankTransactionTraceabilityGraph(txnId);
+      expect(result.nodes.filter((n) => n.id === caseId)).toHaveLength(1);
+      expect(
+        result.edges.filter((e) => e.id === `e-case-${caseId}-txn-${txnId}`),
+      ).toHaveLength(1);
+    });
+  });
 });
