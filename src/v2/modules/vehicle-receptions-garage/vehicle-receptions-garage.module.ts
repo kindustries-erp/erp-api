@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { CasesGarageModule } from '@/v2/modules/cases-garage/cases-garage.module';
+import { CustomerCareGarageModule } from '@/v2/modules/customer-care-garage/customer-care-garage.module';
 import { GarageCustomersModule } from '@/v2/modules/garage-customers/garage-customers.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { VehicleCheckTemplatesGarageModule } from '@/v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.module';
@@ -34,6 +35,7 @@ import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.serv
     FileAttachmentsModule,
     GarageCustomersModule,
     CasesGarageModule,
+    CustomerCareGarageModule,
   ],
   controllers: [VehicleReceptionController, VehicleReceptionPhotosController],
   providers: [

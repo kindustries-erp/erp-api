@@ -36,10 +36,10 @@ src/v2/modules/user-preferences/
 ## 2. API Contract (`/api/v2/user-preferences`)
 
 - **Auth**: Yêu cầu `JwtAuthGuard` (`@Req() req` lấy `req.user.id`). Không có token trả `401`.
-- **GET `/api/v2/user-preferences`**: Trả `{ message, data: { theme, language, uiConfigs: { fontSize, loadingVariant, topProgressBarEnabled, timezone, themeColors?, sidebarCollapsed? } } }`. Giá trị mặc định khi chưa cấu hình: `fontSize: 'md'`, `loadingVariant: 'supercar-road'`, `topProgressBarEnabled: true`, `timezone: 'system'`.
-- **PATCH `/api/v2/user-preferences`**: Nhận `{ theme?, language?, uiConfigs: Partial<UiConfigsDto> }` (`fontSize`: `'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'xxxl' | '4xl' | '5xl' | '6xl'` tương ứng `11px..20px`, `loadingVariant`: 7 biến thể `UserLoadingVariant`, `topProgressBarEnabled`: `boolean`, `timezone`: `'system'` hoặc tên IANA timezone hợp lệ, `themeColors`: `{ light?, dark? }`). Hợp nhất (shallow merge) vào `ui_configs` hiện có và trả DTO chuẩn hóa. Giá trị ngoài enum hoặc timezone không hợp lệ trả `400`.
+- **GET `/api/v2/user-preferences`**: Trả `{ message, data: { theme, language, uiConfigs: { fontSize, loadingVariant, topProgressBarEnabled, timezone, themeColors?, sidebarCollapsed?, showTabBar? } } }`. `showTabBar` chỉ có khi đã lưu dạng boolean.. Giá trị mặc định khi chưa cấu hình: `fontSize: 'md'`, `loadingVariant: 'supercar-road'`, `topProgressBarEnabled: true`, `timezone: 'system'`.
+- **PATCH `/api/v2/user-preferences`**: Nhận `{ theme?, language?, uiConfigs: Partial<UiConfigsDto> }` (`fontSize`: `'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'xxl' | 'xxxl' | '4xl' | '5xl' | '6xl'` tương ứng `11px..20px`, `loadingVariant`: 7 biến thể `UserLoadingVariant`, `topProgressBarEnabled`: `boolean`, `timezone`: `'system'` hoặc tên IANA timezone hợp lệ, `themeColors`: `{ light?, dark? }`, `showTabBar`: `boolean`). Hợp nhất (shallow merge) vào `ui_configs` hiện có và trả DTO chuẩn hóa. Giá trị ngoài enum hoặc timezone không hợp lệ trả `400`.
 
 ## 3. Kiểm thử
 
-- Unit tests: `bunx jest src/v2/modules/user-preferences` (7 suites, 17 tests).
+- Unit tests: `bunx jest src/v2/modules/user-preferences` (7 suites, 22 tests).
 - Architecture lint: `bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --path=src/v2/modules/user-preferences --strict`.

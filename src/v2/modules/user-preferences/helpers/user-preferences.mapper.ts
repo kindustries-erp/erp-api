@@ -81,6 +81,9 @@ export function normalizeUiConfigs(
   if (typeof source.sidebarCollapsed === 'boolean') {
     result.sidebarCollapsed = source.sidebarCollapsed;
   }
+  if (typeof source.showTabBar === 'boolean') {
+    result.showTabBar = source.showTabBar;
+  }
   const themeColors = resolveThemeColors(source.themeColors);
   if (themeColors) {
     result.themeColors = themeColors;

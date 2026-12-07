@@ -85,7 +85,7 @@ Dòng: `noi_dung_chi_tiet`→`description`, `san_pham_code/name`, `loai_san_pham
 Chưa tắt được V1. V2 đã tự tính số tiền; những phần sau vẫn do V1 sở hữu:
 - Cấn trừ trên phiếu: V1 ghi, V2 chỉ đọc (Q4: V2 không ghi cấn trừ, thanh toán qua phiếu thu chi garage V2). Gắn, gỡ hóa đơn: V2 ghi vào bảng V1 qua `legacy-source/` (đợt 2).
 - Đồng bộ KGara: `legacy-source/legacy-case-sync.port.ts` gọi bộ đồng bộ V1.
-- Sơ đồ chứng từ: service chung `document-traceability.service.ts`, chưa kiểm chi nhánh cho nút liên quan.
+- Sơ đồ chứng từ: service chung `document-traceability.service.ts` (`<= 350` dòng, tách SQL sang `document-traceability-order.reader.ts` / `document-traceability-garage.reader.ts` và helper `document-traceability-node.helper.ts`, kèm `case-traceability.mapper.ts`), chưa kiểm chi nhánh cho nút liên quan.
 - Luật công nợ OJ: `legacy-source/legacy-oj.rules.ts` bọc luật của V1.
 - Nguồn dữ liệu: projector đọc `kgara_cases` (payload `raw_data` bị V1 gộp nông, có chèn khóa ERP).
 - Mirror cấu hình ERP sang `kgara_cases` (`legacy-case-config.mirror.ts`): gỡ khi không còn nơi đọc cột V1.
@@ -130,3 +130,6 @@ Follow-up:
 
 - `CaseListItem.ojHasInvoice`: `true`/`false` cho phiếu OJ, `null` cho phiếu khác. `CaseListEnrichmentService.ojInvoicedCaseIds` tra theo lô bằng luật ở `kgara-api-core/helpers/kgara-oj-debt-rule.helper.ts` (chi tiết: skill `garage-cases` mục 5.18). Cờ `excludeFromDebt` sang V2 qua projector như cũ.
 
+
+## Tra cứu theo số phiếu
+- `GET by-code/:code` bỏ bản đã xóa; số trùng ở hai tài khoản garage trả 409. Link drawer trên web dùng số phiếu qua route này.

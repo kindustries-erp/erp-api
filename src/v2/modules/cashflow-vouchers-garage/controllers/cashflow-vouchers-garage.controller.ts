@@ -119,6 +119,16 @@ export class CashflowVouchersGarageController {
   }
 
   @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Chi tiết một phiếu theo số phiếu' })
+  @Get('by-code/:code')
+  byCode(
+    @Param('code') code: string,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.query.findByCode(branchId, code);
+  }
+
+  @RequirePermissions(READ)
   @ApiOperation({ summary: 'Chi tiết một phiếu' })
   @Get(':id')
   detail(

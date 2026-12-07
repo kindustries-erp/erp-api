@@ -211,4 +211,16 @@ describe('CaseListQueryService', () => {
       expect(sql).not.toContain('"c"."customer_code" =');
     }
   });
+
+  it('tìm kiếm hỗ trợ payer_code, customer_phone và số tiền có dấu phân cách', async () => {
+    await service.findPage({ branchId: 'b1', search: '3.850.000' });
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain('"c"."payer_code" ILIKE');
+    expect(sql).toContain('"c"."customer_phone" ILIKE');
+    expect(sql).toContain('CAST("c"."total_amount_with_tax" AS TEXT) ILIKE');
+    expect(sql).toContain('CAST("c"."outstanding_amount" AS TEXT) ILIKE');
+    expect(params).toEqual(
+      expect.arrayContaining(['%3.850.000%', '%3850000%']),
+    );
+  });
 });

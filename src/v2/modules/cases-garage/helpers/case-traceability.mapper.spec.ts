@@ -76,4 +76,44 @@ describe('applyCaseFiguresToGraph', () => {
     expect(ratio(100)).toBe(100);
     expect(ratio(null)).toBe(0);
   });
+
+  it('gắn breakdown phải thu KH/BH, phải trả, chiết khấu và bảo hiểm từ số V2 lên nút gốc', () => {
+    const [root] = applyCaseFiguresToGraph(graph, {
+      ...figures,
+      licensePlate: '51K-999.99',
+      customerReceivableAmount: 300,
+      insurerReceivableAmount: 700,
+      unassignedCommissionAmount: 0,
+      payableAmount: 550,
+      paidOutAmount: 200,
+      remainingPayable: 350,
+      generalCommissionAmount: 50,
+      quoteDetail: {
+        discountRate: 5,
+        discountAmount: 100,
+        isInsuranceVehicle: true,
+        deductibleAmount: 50,
+        penaltyAmount: 20,
+        insurerCommissionAmount: 30,
+        brokerCommissionAmount: 10,
+      },
+    }).nodes;
+
+    expect(root.metadata).toMatchObject({
+      bienSoXe: '51K-999.99',
+      khachHangPhaiTra: 300,
+      baoHiemPhaiTra: 700,
+      tongPhaiTra: 550,
+      daChi: 200,
+      conPhaiTra: 350,
+      hoaHongChung: 50,
+      chietKhau: 100,
+      tyLeChietKhau: 5,
+      xeLamBaoHiem: true,
+      tienKhauTruBh: 50,
+      tienCheTaiBh: 20,
+      hoaHongBaoHiem: 30,
+      hoaHongMoiGioi: 10,
+    });
+  });
 });

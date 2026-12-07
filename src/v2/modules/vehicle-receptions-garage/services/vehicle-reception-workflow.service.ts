@@ -6,6 +6,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
+import { CareReceptionNoticeService } from '@/v2/modules/customer-care-garage/services/care-reception-notice.service';
 import { VehicleCheckTemplatesGarageService } from '@/v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.service';
 import { CancelVehicleReceptionDto } from '../dto/vehicle-reception.dto';
 import { VehicleReceptionCheckGarage } from '../entities/vehicle-reception-check.entity';
@@ -25,15 +26,24 @@ import { lockReception } from './vehicle-reception-command.service';
 /**
  * Chuyển trạng thái phiếu tiếp nhận (khóa `pessimistic_write` header):
  * nhận xe (kiểm ảnh bắt buộc theo Setting, sinh checklist lần giao), giao xe, hủy, xóa mềm nháp.
+ * Nhận xe xong thì xếp tin Zalo xác nhận (chiến dịch `RECEPTION_RECEIVED`, nếu đang bật).
  */
 @Injectable()
 export class VehicleReceptionWorkflowService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly templates: VehicleCheckTemplatesGarageService,
+    private readonly careNotice: CareReceptionNoticeService,
   ) {}
 
   async receive(id: string, actorId?: string) {
+    const received = await this.receiveInTransaction(id, actorId);
+    // Sau commit; lỗi xếp tin chỉ ghi log, không làm hỏng việc nhận xe.
+    await this.careNotice.enqueueOnReceive(received.id);
+    return received;
+  }
+
+  private receiveInTransaction(id: string, actorId?: string) {
     return this.dataSource.transaction(async (m) => {
       const header = await lockReception(m, id);
       assertTransition(header.status, ReceptionStatus.RECEIVED);

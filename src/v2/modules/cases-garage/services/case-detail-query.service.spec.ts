@@ -1,11 +1,14 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import type { CaseGarage } from '../entities/case-garage.entity';
 import { CaseDetailQueryService } from './case-detail-query.service';
 import type { CaseListEnrichmentService } from './case-list-enrichment.service';
 
 function makeService(row: unknown) {
-  const repo = { findOne: jest.fn().mockResolvedValue(row) };
+  const repo = {
+    findOne: jest.fn().mockResolvedValue(row),
+    count: jest.fn().mockResolvedValue(1),
+  };
   const enrichment = {
     settlementSums: jest.fn().mockResolvedValue(new Map()),
     linkCounts: jest.fn().mockResolvedValue(new Map()),
@@ -46,6 +49,15 @@ describe('CaseDetailQueryService', () => {
     });
     expect(where).not.toHaveProperty('branchExternalId');
     expect(where.externalDeletedAt).toBeDefined();
+  });
+
+  it('số phiếu trùng ở hai tài khoản thì báo Conflict, không đoán', async () => {
+    const { service, repo } = makeService(null);
+    repo.count.mockResolvedValue(2);
+    await expect(service.findByCode(undefined, 'PS1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(repo.findOne).not.toHaveBeenCalled();
   });
 
   it('không chọn chi nhánh thì không lọc chi nhánh', async () => {

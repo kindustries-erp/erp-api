@@ -21,6 +21,9 @@ export class UiConfigsResponseDto {
   @ApiProperty({ required: false, example: false })
   sidebarCollapsed?: boolean;
 
+  @ApiProperty({ required: false, example: false })
+  showTabBar?: boolean;
+
   @ApiProperty({ required: false, type: ThemeColorsConfigDto })
   themeColors?: ThemeColorsConfigDto;
 

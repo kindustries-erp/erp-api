@@ -220,4 +220,199 @@ describe('DocumentTraceabilityService', () => {
       kgaraCommissions: { general: 1000, assessor: 0, broker: 0 },
     });
   });
+
+  describe('đồ thị từ dòng sao kê: phiếu dịch vụ garage qua settlement', () => {
+    const txnId = 'txn-uuid-9';
+    const caseId = 'case-uuid-9';
+    const bankRow = {
+      id: txnId,
+      source_type: 'BANK',
+      trans_date: '2026-08-28',
+      credit_amount: '3730000',
+      debit_amount: '0',
+      reference_number: '000qFZo-8Bgf6GKwl',
+      bank_name: 'BIDV',
+      account_number: '8680073168',
+    };
+    const caseRow = {
+      id: caseId,
+      so_chung_tu: 'GR-PDV2608-0031',
+      bien_so_xe: '51B74907',
+      khach_hang_name: 'TRẦN NGỌC LUÂN',
+      doanh_thu: '3730000',
+      tinh_trang_dich_vu: 3,
+      ngay_phat_sinh: '2026-08-20',
+      settled_amount: '3730000',
+      is_receipt: true,
+    };
+
+    const mockBank = (opts: { cases: any[]; netoff?: any[] }) => {
+      mockDataSource.query.mockImplementation((sql: string) => {
+        if (sql.includes('WHERE t.id = $1 AND t.is_deleted = false'))
+          return Promise.resolve([bankRow]);
+        if (sql.includes('GROUP BY c.id')) return Promise.resolve(opts.cases);
+        if (
+          sql.includes('FROM erp_invoice_voucher_netoff n') &&
+          sql.includes('n.bank_transaction_id = $1')
+        )
+          return Promise.resolve(opts.netoff ?? []);
+        return Promise.resolve([]);
+      });
+    };
+
+    it('settlement không có hóa đơn vẫn ra node phiếu dịch vụ và cạnh NET_OFF', async () => {
+      mockBank({ cases: [caseRow] });
+      const result = await service.getBankTransactionTraceabilityGraph(txnId);
+
+      const node = result.nodes.find((n) => n.id === caseId);
+      expect(node?.docType).toBe('GARAGE_CASE');
+      expect(node?.docNo).toBe('GR-PDV2608-0031');
+      const edge = result.edges.find(
+        (e) => e.id === `e-case-${caseId}-txn-${txnId}`,
+      );
+      expect(edge).toMatchObject({
+        source: caseId,
+        target: txnId,
+        relationType: 'NET_OFF',
+        amount: 3730000,
+      });
+      expect(edge?.label).toContain('Thu trực tiếp');
+    });
+
+    it('không có settlement thì chỉ còn node sao kê', async () => {
+      mockBank({ cases: [] });
+      const result = await service.getBankTransactionTraceabilityGraph(txnId);
+      expect(result.nodes.map((n) => n.id)).toEqual([txnId]);
+      expect(result.edges).toHaveLength(0);
+    });
+
+    it('hai chiều gặp nhau không tạo node hay cạnh case trùng', async () => {
+      mockBank({ cases: [caseRow, caseRow] });
+      const result = await service.getBankTransactionTraceabilityGraph(txnId);
+      expect(result.nodes.filter((n) => n.id === caseId)).toHaveLength(1);
+      expect(
+        result.edges.filter((e) => e.id === `e-case-${caseId}-txn-${txnId}`),
+      ).toHaveLength(1);
+    });
+  });
+
+  it('ưu tiên số phiếu thu/chi thật cho dòng tiền ngoài và trả rỗng khi không có số phiếu', async () => {
+    mockDataSource.query.mockImplementation((sql: string) => {
+      if (sql.includes('FROM kgara_cases c\n')) {
+        return Promise.resolve([
+          {
+            id: 'case-uuid-2',
+            so_chung_tu: 'GR-OFF-01',
+            tinh_trang_dich_vu: 3,
+          },
+        ]);
+      }
+      if (sql.includes('FROM kgara_case_settlements s')) {
+        return Promise.resolve([
+          {
+            settlement_id: 'set-1',
+            amount: '1500000',
+            settlement_type: 'RECEIPT',
+            source_channel: 'OFF_SYSTEM_MANUAL',
+            resolved_voucher_no: 'PT-2612-0009',
+            partner_name: 'Nguyễn Văn A',
+          },
+          {
+            settlement_id: 'set-2',
+            amount: '500000',
+            settlement_type: 'PAYMENT',
+            source_channel: 'OFF_SYSTEM_MANUAL',
+            resolved_voucher_no: null,
+            receipt_number: null,
+            partner_name: 'Nội bộ',
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const graph = await service.getGarageCaseTraceabilityGraph('GR-OFF-01', {
+      id: 'user-1',
+    } as any);
+
+    const withNo = graph.nodes.find((n) => n.id === 'manual-set-1');
+    const withoutNo = graph.nodes.find((n) => n.id === 'manual-set-2');
+    expect(withNo?.docNo).toBe('PT-2612-0009');
+    expect(withNo?.metadata).toMatchObject({
+      isOffSystem: true,
+      settlementType: 'RECEIPT',
+    });
+    expect(withoutNo?.docNo).toBe('');
+    expect(withoutNo?.metadata).toMatchObject({
+      isOffSystem: true,
+      settlementType: 'PAYMENT',
+    });
+  });
+
+  it('bổ sung đầy đủ metadata nội dung, giá chưa thuế, VAT% và chiết khấu cho hóa đơn liên kết vụ việc', async () => {
+    mockDataSource.query.mockImplementation((sql: string) => {
+      if (sql.includes('FROM kgara_cases c\n')) {
+        return Promise.resolve([
+          {
+            id: 'case-inv-1',
+            so_chung_tu: 'GR-INV-01',
+            bien_so_xe: '51H-123.45',
+            tien_co_thue: '10800000',
+            raw_data: {
+              TongTienThanhToan: 10800000,
+              TienThanhToanKH: 2800000,
+              TienThanhToanBH: 8000000,
+              XeLamBaoHiem: true,
+              TienChietKhau: 500000,
+              TyLeChietKhau: 5,
+            },
+          },
+        ]);
+      }
+      if (sql.includes('FROM erp_invoices i')) {
+        return Promise.resolve([
+          {
+            id: 'inv-case-1',
+            invoice_no: '0002238',
+            serial_no: 'C26TGA',
+            direction: 'OUT',
+            invoice_date: '2026-11-27',
+            total_amount: '10800000',
+            pre_vat_amount: '10000000',
+            vat_rate: '8',
+            vat_amount: '800000',
+            discount_amount: '200000',
+            description: 'Sửa chữa thân vỏ xe 51H-123.45',
+            status: 'CONFIRMED',
+            buyer_name: null,
+            buyer_personal_name: 'Nguyễn Văn B',
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const graph = await service.getGarageCaseTraceabilityGraph('GR-INV-01', {
+      id: 'user-1',
+    } as any);
+
+    const caseNode = graph.nodes.find((n) => n.docType === 'GARAGE_CASE');
+    const invNode = graph.nodes.find((n) => n.docType === 'INVOICE');
+
+    expect(caseNode?.metadata).toMatchObject({
+      bienSoXe: '51H-123.45',
+      khachHangPhaiTra: 2800000,
+      baoHiemPhaiTra: 8000000,
+      chietKhau: 500000,
+      tyLeChietKhau: 5,
+    });
+    expect(invNode?.partnerName).toBe('Nguyễn Văn B');
+    expect(invNode?.metadata).toMatchObject({
+      description: 'Sửa chữa thân vỏ xe 51H-123.45',
+      preVatAmount: 10000000,
+      vatRate: 8,
+      vatAmount: 800000,
+      discountAmount: 200000,
+    });
+  });
 });

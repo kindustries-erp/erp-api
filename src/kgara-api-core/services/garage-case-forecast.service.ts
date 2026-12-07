@@ -4,6 +4,14 @@ import { In, Repository } from 'typeorm';
 import { KgaraCashflowVoucher } from '../entities/kgara_cashflow_voucher.entity';
 import { parseSafeDate } from '../utils/kgara-parser.util';
 
+/**
+ * Tự sinh phiếu dự thu khi phiếu dịch vụ Hoàn tất. TẮT từ 2026-12-07 (anh chốt, KINDU-3614):
+ * không tạo mới và không mở lại phiếu dự thu đã hủy. Phiếu dự thu tự sinh đang EXPECTED vẫn được
+ * cập nhật số tiền và tự hủy như cũ. Dự chi tự sinh (hoa hồng, P&L) không bị ảnh hưởng.
+ * Bật lại: đổi thành `true` (code tạo phiếu giữ ở `createExpectedReceipt`).
+ */
+export const AUTO_CREATE_EXPECTED_RECEIPT: boolean = false;
+
 export interface CaseForecastInput {
   caseId?: string;
   previousStatus?: number | null;
@@ -27,7 +35,8 @@ export class GarageCaseForecastService {
 
   /**
    * Router đồng bộ dự thu theo thay đổi trạng thái của case:
-   * - Rule 1: status -> 3 (Hoàn tất) => Upsert phiếu RECEIPT/EXPECTED (+7 ngày).
+   * - Rule 1: status -> 3 (Hoàn tất) => cập nhật phiếu RECEIPT/EXPECTED tự sinh đang mở (+7 ngày).
+   *   Tạo mới hoặc mở lại phiếu đã hủy chỉ khi `AUTO_CREATE_EXPECTED_RECEIPT` bật (đang tắt).
    * - Rule 2: previousStatus === 3 && newStatus !== 3 => Cancel phiếu RECEIPT/EXPECTED auto.
    */
   async syncCaseForecast(input: CaseForecastInput): Promise<void> {
@@ -71,14 +80,16 @@ export class GarageCaseForecastService {
     const transDate = this.formatDateString(targetDate);
     const amount = Math.max(0, Number(tienConPhaiThanhToan ?? 0));
 
-    // Chỉ phiếu tự sinh đang còn hiệu lực (EXPECTED/CANCELLED) mới được cập nhật.
-    // Phiếu tự sinh đã thành Đã thu/Đã duyệt không còn là dự thu: phần còn lại tạo phiếu dự thu mới.
+    // Chỉ phiếu tự sinh đang còn hiệu lực mới được cập nhật. Khi tắt tự sinh chỉ lấy EXPECTED:
+    // mở lại phiếu CANCELLED cũng là tạo dự thu. Phiếu đã thành Đã thu/Đã duyệt không còn là dự thu.
     const existing = await this.voucherRepo.findOne({
       where: {
         caseId,
         voucherType: 'RECEIPT',
         isAutoExpected: true,
-        paymentStatus: In(['EXPECTED', 'CANCELLED']),
+        paymentStatus: AUTO_CREATE_EXPECTED_RECEIPT
+          ? In(['EXPECTED', 'CANCELLED'])
+          : 'EXPECTED',
       },
       order: { createdAt: 'DESC' },
     });
@@ -118,7 +129,25 @@ export class GarageCaseForecastService {
       return saved;
     }
 
-    // Nếu chưa có phiếu auto -> Tạo mới
+    if (!AUTO_CREATE_EXPECTED_RECEIPT) {
+      this.logger.log(
+        `Bỏ qua tạo dự thu cho case ${caseId} (đã tắt tự sinh dự thu).`,
+      );
+      return null;
+    }
+    return this.createExpectedReceipt(input, amount, transDate);
+  }
+
+  /**
+   * @deprecated Tắt tự sinh dự thu từ 2026-12-07 (`AUTO_CREATE_EXPECTED_RECEIPT = false`).
+   * Giữ code để bật lại khi cần; không xóa.
+   */
+  private async createExpectedReceipt(
+    input: CaseForecastInput,
+    amount: number,
+    transDate: string,
+  ): Promise<KgaraCashflowVoucher> {
+    const { caseId, khachHangName, licensePlate, soChungTu } = input;
     const voucherCode = this.generateVoucherCode();
     const voucher = this.voucherRepo.create({
       voucherCode,
@@ -173,6 +202,7 @@ export class GarageCaseForecastService {
     return `${y}-${m}-${d}`;
   }
 
+  /** @deprecated Chỉ dùng cho `createExpectedReceipt` (tự sinh dự thu đã tắt). */
   private generateVoucherCode(): string {
     const now = new Date();
     const dateStr = now
