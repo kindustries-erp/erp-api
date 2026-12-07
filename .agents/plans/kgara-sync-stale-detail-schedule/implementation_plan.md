@@ -3,7 +3,7 @@
 Track: N/A (sửa module V1 `kgara-api-core` đang được giữ làm cầu sync, không migrate)
 Structure: N/A (sửa 1 util, 1 scheduler, thêm 1 helper nhỏ; không file nào vượt ngưỡng sau khi sửa; không chạm `sync-case.service.ts` 1234 dòng)
 Consistency Check: đạt (mỗi AC có task + verification; Open Questions đã chốt qua câu hỏi 2026-12-07)
-Plane: KINDU-3607 (Story). Task 2.1.1→4.1.3 = KINDU-3608…3620. Module `garage-kgara-sync`, cycle `Cycle 2026-W50 (07/12–11/12)`.
+Plane: KINDU-3607 (Story). Task 2.1.1→4.1.3 = KINDU-3608…3620; task phát sinh 2.3.3 = KINDU-3623. Module `garage-kgara-sync`, cycle `Cycle 2026-W50 (07/12–11/12)`.
 Bản chốt sau `OK`: `erp/erp-api/.agents/plans/kgara-sync-stale-detail-schedule/implementation_plan.md`
 
 ## Context
@@ -178,6 +178,11 @@ flowchart LR
     - Hai lần trigger trong cùng một mốc chỉ chạy một lần.
     - Sửa case `isLastSlotOfDay` cũ (21h/17h) theo mốc 21:30.
   - **Verification**: như 2.3.1.
+
+- [x] **Task 2.3.3 (phát sinh, KINDU-3623): Lượt thường gọi KGara đúng 3 tháng**
+  - **Files**: `[MODIFY]` `erp/erp-api/src/kgara-api-core/kgara-sync.scheduler.ts`, `kgara-sync.scheduler.spec.ts`
+  - **DoD**: `syncBranchWindow` truyền `{ exactRange: true }` (vẫn có watermark); không có cờ này `syncCasesForBranch` lùi `from` về ngày 1 của 2 tháng trước.
+  - **Verification**: `bunx jest src/kgara-api-core/kgara-sync.scheduler.spec.ts` (23 PASS).
 
 - [ ] **Task 2.4.1: Tắt tự sinh dự thu, giữ code dưới `@deprecated`**
   - **Phân hệ**: `API` | **Ưu tiên**: `P0`

@@ -179,6 +179,7 @@ describe('KgaraSyncScheduler', () => {
       expect.anything(),
       expect.anything(),
       KgaraAccountKey.MAIN,
+      { exactRange: true },
     );
   });
 
@@ -334,13 +335,13 @@ describe('KgaraSyncScheduler', () => {
   });
 
   describe('lượt cuối ngày (quét 6 tháng tách tháng)', () => {
-    it('lượt thường: một khoảng, có watermark, không exactRange', async () => {
+    it('lượt thường: một khoảng, có watermark, exactRange (không lùi thêm 2 tháng)', async () => {
       await scheduler.runScheduledSyncCheck();
 
       expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(1);
       const call = syncService.syncCasesForBranch.mock.calls[0];
       expect(call[3]).toBe('2026-08-01T00:00:00Z');
-      expect(call[5]).toBeUndefined();
+      expect(call[5]).toEqual({ exactRange: true });
     });
 
     it('lượt thường: quét 3 tháng gần nhất tính tới hôm nay theo giờ VN', async () => {
@@ -432,7 +433,10 @@ describe('KgaraSyncScheduler', () => {
       jest.useFakeTimers({ now: new Date('2026-11-25T14:00:00Z') }); // 21:00 VN
       await scheduler.runScheduledSyncCheck();
       expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(1);
-      expect(syncService.syncCasesForBranch.mock.calls[0][5]).toBeUndefined();
+      // Lượt thường: có watermark (quét sâu thì không)
+      expect(syncService.syncCasesForBranch.mock.calls[0][3]).toBe(
+        '2026-08-01T00:00:00Z',
+      );
 
       syncService.syncCasesForBranch.mockClear();
       jest.setSystemTime(new Date('2026-11-25T14:30:00Z')); // 21:30 VN
@@ -440,9 +444,7 @@ describe('KgaraSyncScheduler', () => {
       jest.useRealTimers();
 
       expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(7);
-      expect(syncService.syncCasesForBranch.mock.calls[0][5]).toEqual({
-        exactRange: true,
-      });
+      expect(syncService.syncCasesForBranch.mock.calls[0][3]).toBeUndefined();
     });
   });
 

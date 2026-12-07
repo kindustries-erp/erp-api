@@ -282,7 +282,10 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
     return range ? splitMonthlyRanges(range.from, range.to) : [];
   }
 
-  /** Lượt thường: cửa sổ ngắn + watermark gia tăng, như trước. */
+  /**
+   * Lượt thường: 3 tháng gần nhất + watermark gia tăng. `exactRange` để KGara nhận đúng `from..to`;
+   * thiếu cờ này `syncCasesForBranch` lùi `from` thêm 2 tháng về ngày 1 (thành khoảng 5 tháng).
+   */
   private async syncBranchWindow(
     branchExternalId: string,
     accountKey: KgaraAccountKey,
@@ -300,6 +303,7 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
       to,
       watermark,
       accountKey,
+      { exactRange: true },
     );
     const stats: BranchSyncStats = {
       deleted: result?.deletedCount ?? 0,
