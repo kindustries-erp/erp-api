@@ -184,6 +184,19 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     );
   }
 
+  /** Chi tiết theo số phiếu (unique toàn bảng), cùng phạm vi chi nhánh với `findOne`. */
+  async findByCode(
+    branchId: string | undefined,
+    voucherCode: string,
+  ): Promise<CashflowVoucherGarageRow> {
+    const row = await this.vouchers.findOne({
+      select: { id: true },
+      where: { voucherCode, ...branchWhere(branchId), isDeleted: false },
+    });
+    if (!row) throw new NotFoundException('Không có phiếu thu chi');
+    return this.findOne(branchId, row.id);
+  }
+
   async findOne(
     branchId: string | undefined,
     id: string,

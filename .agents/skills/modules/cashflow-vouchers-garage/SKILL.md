@@ -44,3 +44,6 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 - DTO tạo/sửa: `caseSplits?: {caseId, amount}[]` (tối đa `GARAGE_VOUCHER_MAX_CASE_SPLITS = 20`, không trùng `caseId`). Tổng ≤ `amount` và `caseId` (nếu gửi) phải bằng dòng đầu, kiểm ở `helpers/voucher-case-split.rules.ts` (400). Có `caseSplits` thì `case_id` của phiếu = phiếu DV đầu. Sửa: gửi `[]` = bỏ chia (giữ `case_id`); chỉ đổi `caseId` = bỏ chia; giảm số tiền dưới tổng chia = 400.
 - `GarageVoucherCaseSplitService` (export cho `debts-flow-garage`): `planCreate`, `planUpdate`, `replace` (xóa mềm rồi ghi lại), `sharesOf(manager, voucher)` (phần tiền theo từng phiếu DV, không chia = cả phiếu vào `caseId`), `caseIdsOf`.
 - `GET :id` trả `caseSplits: [{id, caseId, caseCode, licensePlate, amount, revenue, receivableBalance, payableBalance}]` (SQL `helpers/voucher-case-splits.sql.ts`; `revenue` = `total_amount_with_tax`). List không có field này.
+
+## Tra cứu theo số phiếu
+- `GET by-code/:code` (quyền đọc, cùng phạm vi chi nhánh). Link drawer trên web dùng số phiếu qua route này.
