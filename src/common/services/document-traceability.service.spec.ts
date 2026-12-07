@@ -295,4 +295,124 @@ describe('DocumentTraceabilityService', () => {
       ).toHaveLength(1);
     });
   });
+
+  it('ưu tiên số phiếu thu/chi thật cho dòng tiền ngoài và trả rỗng khi không có số phiếu', async () => {
+    mockDataSource.query.mockImplementation((sql: string) => {
+      if (sql.includes('FROM kgara_cases c\n')) {
+        return Promise.resolve([
+          {
+            id: 'case-uuid-2',
+            so_chung_tu: 'GR-OFF-01',
+            tinh_trang_dich_vu: 3,
+          },
+        ]);
+      }
+      if (sql.includes('FROM kgara_case_settlements s')) {
+        return Promise.resolve([
+          {
+            settlement_id: 'set-1',
+            amount: '1500000',
+            settlement_type: 'RECEIPT',
+            source_channel: 'OFF_SYSTEM_MANUAL',
+            resolved_voucher_no: 'PT-2612-0009',
+            partner_name: 'Nguyễn Văn A',
+          },
+          {
+            settlement_id: 'set-2',
+            amount: '500000',
+            settlement_type: 'PAYMENT',
+            source_channel: 'OFF_SYSTEM_MANUAL',
+            resolved_voucher_no: null,
+            receipt_number: null,
+            partner_name: 'Nội bộ',
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const graph = await service.getGarageCaseTraceabilityGraph('GR-OFF-01', {
+      id: 'user-1',
+    } as any);
+
+    const withNo = graph.nodes.find((n) => n.id === 'manual-set-1');
+    const withoutNo = graph.nodes.find((n) => n.id === 'manual-set-2');
+    expect(withNo?.docNo).toBe('PT-2612-0009');
+    expect(withNo?.metadata).toMatchObject({
+      isOffSystem: true,
+      settlementType: 'RECEIPT',
+    });
+    expect(withoutNo?.docNo).toBe('');
+    expect(withoutNo?.metadata).toMatchObject({
+      isOffSystem: true,
+      settlementType: 'PAYMENT',
+    });
+  });
+
+  it('bổ sung đầy đủ metadata nội dung, giá chưa thuế, VAT% và chiết khấu cho hóa đơn liên kết vụ việc', async () => {
+    mockDataSource.query.mockImplementation((sql: string) => {
+      if (sql.includes('FROM kgara_cases c\n')) {
+        return Promise.resolve([
+          {
+            id: 'case-inv-1',
+            so_chung_tu: 'GR-INV-01',
+            bien_so_xe: '51H-123.45',
+            tien_co_thue: '10800000',
+            raw_data: {
+              TongTienThanhToan: 10800000,
+              TienThanhToanKH: 2800000,
+              TienThanhToanBH: 8000000,
+              XeLamBaoHiem: true,
+              TienChietKhau: 500000,
+              TyLeChietKhau: 5,
+            },
+          },
+        ]);
+      }
+      if (sql.includes('FROM erp_invoices i')) {
+        return Promise.resolve([
+          {
+            id: 'inv-case-1',
+            invoice_no: '0002238',
+            serial_no: 'C26TGA',
+            direction: 'OUT',
+            invoice_date: '2026-11-27',
+            total_amount: '10800000',
+            pre_vat_amount: '10000000',
+            vat_rate: '8',
+            vat_amount: '800000',
+            discount_amount: '200000',
+            description: 'Sửa chữa thân vỏ xe 51H-123.45',
+            status: 'CONFIRMED',
+            buyer_name: null,
+            buyer_personal_name: 'Nguyễn Văn B',
+          },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+
+    const graph = await service.getGarageCaseTraceabilityGraph('GR-INV-01', {
+      id: 'user-1',
+    } as any);
+
+    const caseNode = graph.nodes.find((n) => n.docType === 'GARAGE_CASE');
+    const invNode = graph.nodes.find((n) => n.docType === 'INVOICE');
+
+    expect(caseNode?.metadata).toMatchObject({
+      bienSoXe: '51H-123.45',
+      khachHangPhaiTra: 2800000,
+      baoHiemPhaiTra: 8000000,
+      chietKhau: 500000,
+      tyLeChietKhau: 5,
+    });
+    expect(invNode?.partnerName).toBe('Nguyễn Văn B');
+    expect(invNode?.metadata).toMatchObject({
+      description: 'Sửa chữa thân vỏ xe 51H-123.45',
+      preVatAmount: 10000000,
+      vatRate: 8,
+      vatAmount: 800000,
+      discountAmount: 200000,
+    });
+  });
 });
