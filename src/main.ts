@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { json, urlencoded } from 'express';
+import { ZALO_WEBHOOK_PATH } from './v2/modules/customer-care-garage/customer-care.constants';
 import { AppModule } from './app.module';
 import { RejectUnsafeExtraDataPipe } from '@/v2/core/base-core/pipes/reject-unsafe-extra-data.pipe';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -21,7 +22,17 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
   // Cho phép body kích thước lớn lên đến 10MB cho ERP payloads
-  app.use(json({ limit: '10mb' }));
+  app.use(
+    json({
+      limit: '10mb',
+      // Webhook Zalo kiểm chữ ký trên body thô: chỉ giữ body thô cho đúng đường này.
+      verify: (req: { url?: string; rawBody?: string }, _res, buf) => {
+        if (req.url?.includes(ZALO_WEBHOOK_PATH)) {
+          req.rawBody = buf.toString('utf8');
+        }
+      },
+    }),
+  );
   app.use(urlencoded({ extended: true, limit: '10mb' }));
 
   // Global prefix: route thường có dạng /api/v1/...; route api/v2 được loại trừ (xem global-prefix.config.ts)

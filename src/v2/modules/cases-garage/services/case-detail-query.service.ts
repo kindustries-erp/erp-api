@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, IsNull, Repository } from 'typeorm';
 import { branchWhere } from '@/v2/core/branches-core';
@@ -35,8 +39,30 @@ export class CaseDetailQueryService {
     return this.load(branchId, { id });
   }
 
-  findByCode(branchId: string | undefined, code: string): Promise<CaseDetail> {
+  /** Số phiếu chỉ unique theo tài khoản garage: trùng giữa hai tài khoản thì báo lỗi, không đoán. */
+  async findByCode(
+    branchId: string | undefined,
+    code: string,
+  ): Promise<CaseDetail> {
+    const matches = await this.cases.count({
+      where: this.activeWhere(branchId, { caseCode: code }),
+    });
+    if (matches > 1) {
+      throw new ConflictException('Số phiếu trùng ở nhiều tài khoản garage.');
+    }
     return this.load(branchId, { caseCode: code });
+  }
+
+  private activeWhere(
+    branchId: string | undefined,
+    key: Partial<CaseGarage>,
+  ): FindOptionsWhere<CaseGarage> {
+    return {
+      ...key,
+      ...branchWhere(branchId),
+      isDeleted: false,
+      externalDeletedAt: IsNull(),
+    } as FindOptionsWhere<CaseGarage>;
   }
 
   private async load(
@@ -44,12 +70,7 @@ export class CaseDetailQueryService {
     key: Partial<CaseGarage>,
   ): Promise<CaseDetail> {
     const row = await this.cases.findOne({
-      where: {
-        ...key,
-        ...branchWhere(branchId),
-        isDeleted: false,
-        externalDeletedAt: IsNull(),
-      } as FindOptionsWhere<CaseGarage>,
+      where: this.activeWhere(branchId, key),
       relations: ['services'],
     });
     if (!row) throw new NotFoundException('Không tìm thấy vụ việc.');

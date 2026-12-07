@@ -84,6 +84,25 @@ describe('CashflowVoucherGarageQueryService', () => {
     );
     expect(cap.calls[0].params).toEqual(expect.arrayContaining(['v1', 'b1']));
   });
+  it('findByCode: tra id theo số phiếu trong chi nhánh rồi trả như findOne', async () => {
+    const repo = cap.dataSource.getRepository(CashflowVoucherGarage);
+    const find = jest
+      .spyOn(repo, 'findOne')
+      .mockResolvedValueOnce({ id: 'v1' } as CashflowVoucherGarage)
+      .mockResolvedValueOnce(null);
+    const svc = new CashflowVoucherGarageQueryService(repo);
+    await expect(svc.findByCode('b1', 'PT-1')).rejects.toThrow(
+      NotFoundException,
+    );
+    expect(find.mock.calls[0][0].where).toMatchObject({
+      voucherCode: 'PT-1',
+      branchId: 'b1',
+      isDeleted: false,
+    });
+    expect(find.mock.calls[1][0].where).toMatchObject({ id: 'v1' });
+    find.mockRestore();
+  });
+
   it('findOne: trả kèm caseSplits (mã phiếu DV, doanh thu, còn nợ) đọc bằng SQL theo phiếu', async () => {
     const repo = cap.dataSource.getRepository(CashflowVoucherGarage);
     jest.spyOn(repo, 'findOne').mockResolvedValue({

@@ -9,6 +9,7 @@ dist/
 .env.local*
 .env.production
 .env.demo
+.env.staging
 .env.klotus-*
 .env.greenway-*
 .env.blueway-*
@@ -42,3 +43,6 @@ yarn-error.log*
 !/scripts/backfill-operating-expenses-garage.ts
 backups/
 scratch/
+
+# Log chạy local (vd. webhook Zalo)
+logs/

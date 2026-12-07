@@ -5,6 +5,26 @@ import { UpdateUserPreferencesDto } from './update-user-preferences.dto';
 import { UserFontSizePreset, UserLoadingVariant } from './ui-configs.dto';
 
 describe('UpdateUserPreferencesDto', () => {
+  it('accepts showTabBar boolean in uiConfigs', async () => {
+    const onDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { showTabBar: true },
+    });
+    expect(await validate(onDto)).toHaveLength(0);
+
+    const offDto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { showTabBar: false },
+    });
+    expect(await validate(offDto)).toHaveLength(0);
+  });
+
+  it('rejects non-boolean showTabBar', async () => {
+    const dto = plainToInstance(UpdateUserPreferencesDto, {
+      uiConfigs: { showTabBar: 'yes' },
+    });
+    const errors = await validate(dto);
+    expect(errors.length).toBeGreaterThan(0);
+  });
+
   it('accepts valid fontSize, loadingVariant, and topProgressBarEnabled', async () => {
     const dto = plainToInstance(UpdateUserPreferencesDto, {
       theme: 'midnight',

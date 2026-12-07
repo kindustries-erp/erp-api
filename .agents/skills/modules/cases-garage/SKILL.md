@@ -130,3 +130,6 @@ Follow-up:
 
 - `CaseListItem.ojHasInvoice`: `true`/`false` cho phiếu OJ, `null` cho phiếu khác. `CaseListEnrichmentService.ojInvoicedCaseIds` tra theo lô bằng luật ở `kgara-api-core/helpers/kgara-oj-debt-rule.helper.ts` (chi tiết: skill `garage-cases` mục 5.18). Cờ `excludeFromDebt` sang V2 qua projector như cũ.
 
+
+## Tra cứu theo số phiếu
+- `GET by-code/:code` bỏ bản đã xóa; số trùng ở hai tài khoản garage trả 409. Link drawer trên web dùng số phiếu qua route này.

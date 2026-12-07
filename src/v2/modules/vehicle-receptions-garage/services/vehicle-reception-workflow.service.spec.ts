@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
+import type { CareReceptionNoticeService } from '@/v2/modules/customer-care-garage/services/care-reception-notice.service';
 import { CheckResult } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.enums';
 import { VehicleReceptionCheckGarage } from '../entities/vehicle-reception-check.entity';
 import { VehicleReceptionGarage } from '../entities/vehicle-reception.entity';
@@ -41,6 +42,10 @@ const withData = (
   );
 };
 
+const careNotice = {
+  enqueueOnReceive: jest.fn().mockResolvedValue('PENDING'),
+} as unknown as CareReceptionNoticeService;
+
 describe('VehicleReceptionWorkflowService', () => {
   it('receive: thiếu ảnh góc bắt buộc thì 400, không đổi trạng thái', async () => {
     const { m, dataSource } = makeManager(draftHeader());
@@ -52,6 +57,7 @@ describe('VehicleReceptionWorkflowService', () => {
     const service = new VehicleReceptionWorkflowService(
       dataSource,
       makeTemplates(sampleTree(['FRONT_LEFT'])),
+      careNotice,
     );
 
     await expect(service.receive('r1')).rejects.toThrow(BadRequestException);
@@ -64,6 +70,7 @@ describe('VehicleReceptionWorkflowService', () => {
     const service = new VehicleReceptionWorkflowService(
       dataSource,
       makeTemplates(sampleTree()),
+      careNotice,
     );
     await expect(service.receive('r1')).rejects.toThrow(/Máy lạnh/);
   });
@@ -74,6 +81,7 @@ describe('VehicleReceptionWorkflowService', () => {
     const service = new VehicleReceptionWorkflowService(
       dataSource,
       makeTemplates(sampleTree()),
+      careNotice,
     );
 
     await service.receive('r1', 'user-1');
@@ -95,6 +103,7 @@ describe('VehicleReceptionWorkflowService', () => {
         note: null,
       }),
     ]);
+    expect(careNotice.enqueueOnReceive).toHaveBeenCalledWith('r1');
   });
 
   it('receive phiếu đã nhận thì 409', async () => {
@@ -104,8 +113,12 @@ describe('VehicleReceptionWorkflowService', () => {
     const service = new VehicleReceptionWorkflowService(
       dataSource,
       makeTemplates(sampleTree()),
+      careNotice,
     );
+    jest.mocked(careNotice.enqueueOnReceive).mockClear();
     await expect(service.receive('r1')).rejects.toThrow(ConflictException);
+    // Nhận xe không thành thì không xếp tin Zalo.
+    expect(careNotice.enqueueOnReceive).not.toHaveBeenCalled();
   });
 
   it('deliver: chỉ từ RECEIVED, ghi người giao', async () => {
@@ -114,6 +127,7 @@ describe('VehicleReceptionWorkflowService', () => {
       new VehicleReceptionWorkflowService(
         draft.dataSource,
         makeTemplates(sampleTree()),
+        careNotice,
       ).deliver('r1'),
     ).rejects.toThrow(ConflictException);
 
@@ -123,6 +137,7 @@ describe('VehicleReceptionWorkflowService', () => {
     await new VehicleReceptionWorkflowService(
       received.dataSource,
       makeTemplates(sampleTree()),
+      careNotice,
     ).deliver('r1', 'user-2');
     expect(received.m.save).toHaveBeenCalledWith(
       VehicleReceptionGarage,
@@ -140,6 +155,7 @@ describe('VehicleReceptionWorkflowService', () => {
     await new VehicleReceptionWorkflowService(
       received.dataSource,
       makeTemplates(sampleTree()),
+      careNotice,
     ).cancel('r1', {
       reason: 'Khách đổi ý',
     });
@@ -158,6 +174,7 @@ describe('VehicleReceptionWorkflowService', () => {
       new VehicleReceptionWorkflowService(
         delivered.dataSource,
         makeTemplates(sampleTree()),
+        careNotice,
       ).cancel('r1', {
         reason: 'x',
       }),
@@ -169,6 +186,7 @@ describe('VehicleReceptionWorkflowService', () => {
     await new VehicleReceptionWorkflowService(
       draft.dataSource,
       makeTemplates(sampleTree()),
+      careNotice,
     ).remove('r1', 'user-1');
     expect(draft.m.save).toHaveBeenCalledWith(
       VehicleReceptionGarage,
@@ -182,6 +200,7 @@ describe('VehicleReceptionWorkflowService', () => {
       new VehicleReceptionWorkflowService(
         received.dataSource,
         makeTemplates(sampleTree()),
+        careNotice,
       ).remove('r1'),
     ).rejects.toThrow(ConflictException);
   });

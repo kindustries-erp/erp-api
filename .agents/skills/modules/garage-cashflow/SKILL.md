@@ -418,3 +418,6 @@ Nằm ở `src/kgara-api-core/helpers/`; web có bản sao ở `modules/garage/u
 - **Đối tác** (`garage-cashflow-partner.ts`): chỉ phiếu THU fallback tên khách của phiếu dịch vụ (tạo, hiển thị, lọc, export). Phiếu chi nhập tay. PUT: không gửi field = giữ nguyên, `null` = xóa. Sắp xếp theo đối tác và ô tìm kiếm chung không đổi.
 - **Quá hạn** (`garage-cashflow-overdue.helper.ts`): số ngày = hôm nay (giờ VN) trừ `trans_date`, chỉ áp cho thu `EXPECTED` và chi `PENDING`/`APPROVED`. Nhóm `NOT_DUE` (<= 0), `D1_30`, `D31_90`, `D90_PLUS`; v1 lọc bằng `column_filters.overdueDays` (list, tổng, tùy chọn cột, export).
 - Breakdown theo phương thức của `GET dashboard` suy từ `erp_bank_transaction_id`, không tách `Chuyển khoản khác`.
+
+## Gắn sao kê và cấn trừ HĐ cho phiếu thu (2026-12-07, KINDU-3522)
+Quy trình đối chiếu sao kê với phiếu thu và HĐ nằm ở skill `debts-flow-garage` (mục "Dọn phiếu thu"). Quy tắc nghiệp vụ: một giao dịch sao kê chỉ gắn một phiếu thu và cấn trừ không vượt số tiền sao kê hay tổng HĐ; dòng "Chuyển vốn nội bộ" không phải tiền khách trả; nội dung "3. BH thanh toán" ↔ `payer_type = BH`, "1. KH thanh toán" ↔ `KH`.

@@ -1,5 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import {
+  BANK_GARAGE_CASE_SQL,
+  bankCaseEdgeId,
+  bankCaseEdgeLabel,
+  garageCaseStatus,
+  type BankGarageCaseRow,
+} from './document-traceability-garage-case.helper';
 import { RbacAccessService, ErpResource, ErpAction } from '@/v2/core/rbac-core';
 import {
   adjustRecordedCost,
@@ -994,6 +1001,57 @@ export class DocumentTraceabilityService {
           target: gl.id,
           relationType: 'JOURNAL_POSTED',
           label: 'Hạch toán sổ cái',
+          isTransitive: currentDepth > 0,
+        });
+      }
+    }
+
+    // 3. Expand Garage Cases settled directly on this bank transaction
+    // (kgara_case_settlements.bank_transaction_id, kể cả phiếu không có hóa đơn)
+    const caseRows: BankGarageCaseRow[] = await this.dataSource.query(
+      BANK_GARAGE_CASE_SQL,
+      [txnId],
+    );
+
+    for (const c of caseRows) {
+      if (!nodes.has(c.id)) {
+        const { status, statusVariant } = garageCaseStatus(c);
+        nodes.set(c.id, {
+          id: c.id,
+          docType: 'GARAGE_CASE',
+          docNo: c.so_chung_tu || `PDV-${c.id.slice(0, 8)}`,
+          title:
+            `Sổ báo giá ${c.bien_so_xe ? '(' + c.bien_so_xe + ')' : ''}`.trim(),
+          date: c.ngay_phat_sinh
+            ? new Date(c.ngay_phat_sinh).toISOString().slice(0, 10)
+            : null,
+          amount: Number(c.doanh_thu || c.tien_co_thue || 0),
+          status,
+          statusVariant,
+          partnerName: c.khach_hang_name ?? undefined,
+          depth: currentDepth + 1,
+        });
+
+        if (!visited.has(c.id)) {
+          visited.add(c.id);
+          queue.push({
+            id: c.id,
+            type: 'GARAGE_CASE',
+            depth: currentDepth + 1,
+          });
+        }
+      }
+
+      const settled = Number(c.settled_amount || 0);
+      const edgeId = bankCaseEdgeId(c.id, txnId);
+      if (!edges.has(edgeId)) {
+        edges.set(edgeId, {
+          id: edgeId,
+          source: c.id,
+          target: txnId,
+          relationType: 'NET_OFF',
+          label: bankCaseEdgeLabel(settled, !!c.is_receipt),
+          amount: settled,
           isTransitive: currentDepth > 0,
         });
       }

@@ -1,4 +1,5 @@
 import {
+  isVnMobile,
   normalizeVnPhone,
   phoneLocalDigits,
   toNameSearch,
@@ -27,6 +28,24 @@ describe('garage-customer-phone', () => {
     expect(phoneLocalDigits('912')).toBe('912');
     expect(phoneLocalDigits('+84 912 345 678')).toBe('912345678');
   });
+
+  it.each([
+    '0912345678',
+    '0381234567',
+    '0561234567',
+    '0701234567',
+    '0861234567',
+    '84912345678',
+  ])('isVnMobile(%s) = true với đầu số di động', (raw) => {
+    expect(isVnMobile(raw)).toBe(true);
+  });
+
+  it.each(['0241234567', '0281234567', '0112345678', '', null, '09123'])(
+    'isVnMobile(%s) = false với số bàn hoặc số không hợp lệ',
+    (raw) => {
+      expect(isVnMobile(raw)).toBe(false);
+    },
+  );
 
   it('toNameSearch bỏ dấu, chữ thường, gộp khoảng trắng', () => {
     expect(toNameSearch('  Đỗ   Thị  Ánh ')).toBe('do thi anh');

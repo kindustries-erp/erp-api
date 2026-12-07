@@ -24,6 +24,15 @@ export function normalizeVnPhone(
   return /^\d{9}$/.test(local) ? `84${local}` : null;
 }
 
+/** Đầu số di động Việt Nam (chữ số đầu sau `84`): 3, 5, 7, 8, 9. */
+const VN_MOBILE_PATTERN = /^84[35789]\d{8}$/;
+
+/** SĐT di động Việt Nam (nhận tin Zalo được). Số bàn hoặc số không hợp lệ trả `false`. */
+export function isVnMobile(raw: string | null | undefined): boolean {
+  const phone = normalizeVnPhone(raw);
+  return phone !== null && VN_MOBILE_PATTERN.test(phone);
+}
+
 /** Tên bỏ dấu, chữ thường, gộp khoảng trắng: dùng để gợi ý theo tên. */
 export function toNameSearch(name: string | null | undefined): string {
   return (name ?? '')
