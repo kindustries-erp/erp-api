@@ -77,3 +77,22 @@ export function isDetailStale(c: SnapshotSource): boolean {
     Math.abs(snap.headerTienCoThue - now.headerTienCoThue!) > MONEY_TOLERANCE
   );
 }
+
+/** Mảng hạng mục chi tiết trong `raw_data` (tên key khác nhau theo loại chứng từ KGara). */
+const detailLines = (raw: any): unknown =>
+  raw?.ListPhieuDichVuChiTiet || raw?.PhieuDichVuChiTiet || raw?.HoaDonChiTiet;
+
+/**
+ * Phiếu cần sync chi tiết ở lượt theo lô (không `force`) khi:
+ * - chưa có mảng chi tiết;
+ * - mảng rỗng và chưa có snapshot (chưa từng tải chi tiết);
+ * - hoặc `isDetailStale`.
+ * Mảng rỗng mà đã có snapshot là KGara trả phiếu không có hạng mục (báo giá trống, phiếu hủy):
+ * chỉ tải lại khi `isDetailStale`, tránh gọi `/detail/` ở mọi lượt.
+ */
+export function needsDetailSync(c: SnapshotSource): boolean {
+  const lines = detailLines(c.rawData);
+  if (!Array.isArray(lines)) return true;
+  if (lines.length === 0 && !c.rawData?.__detailSnapshot) return true;
+  return isDetailStale(c);
+}
