@@ -2,6 +2,7 @@ import {
   buildDetailSnapshot,
   headerOutOfSync,
   isDetailStale,
+  needsDetailSync,
 } from './kgara-detail-snapshot.util';
 
 describe('kgara-detail-snapshot.util', () => {
@@ -126,5 +127,74 @@ describe('kgara-detail-snapshot.util', () => {
         rawData,
       }),
     ).toBe(true);
+  });
+
+  describe('needsDetailSync (chọn phiếu cho sync chi tiết theo lô)', () => {
+    /** Phiếu KGara không có hạng mục (mẫu GN-PDV2610-0017, báo giá trống). */
+    const emptyBase = {
+      tinhTrangDichVu: 1,
+      tienCoThue: '0.00',
+      ngayHoanThanhCongViec: null,
+    };
+    const emptyRaw = {
+      TienCoThue: 0,
+      TienChietKhau: 0,
+      TongTienThanhToan: 0,
+      ListPhieuDichVuChiTiet: [],
+    };
+    const emptySnap = buildDetailSnapshot({
+      ...emptyBase,
+      rawData: emptyRaw,
+    });
+
+    it('cần tải khi chưa có mảng chi tiết', () => {
+      expect(needsDetailSync({ ...base, rawData: { ...syncedRaw } })).toBe(
+        true,
+      );
+      expect(needsDetailSync({ ...base, rawData: undefined })).toBe(true);
+    });
+
+    it('cần tải khi mảng rỗng và chưa từng tải chi tiết (chưa có snapshot)', () => {
+      expect(needsDetailSync({ ...emptyBase, rawData: { ...emptyRaw } })).toBe(
+        true,
+      );
+    });
+
+    it('không tải lại phiếu rỗng đã có snapshot khi không đổi', () => {
+      const rawData = { ...emptyRaw, __detailSnapshot: emptySnap };
+      expect(needsDetailSync({ ...emptyBase, rawData })).toBe(false);
+    });
+
+    it('tải lại phiếu rỗng khi KGara thêm hạng mục làm TienCoThue đổi', () => {
+      const rawData = {
+        ...emptyRaw,
+        TienCoThue: 500000,
+        __detailSnapshot: emptySnap,
+      };
+      expect(needsDetailSync({ ...emptyBase, rawData })).toBe(true);
+    });
+
+    it('tải lại phiếu rỗng khi đổi trạng thái (ví dụ báo giá → hủy)', () => {
+      const rawData = { ...emptyRaw, __detailSnapshot: emptySnap };
+      expect(
+        needsDetailSync({ ...emptyBase, tinhTrangDichVu: 9, rawData }),
+      ).toBe(true);
+    });
+
+    it('phiếu có hạng mục theo isDetailStale', () => {
+      const lines = [{ SanPhamCode: 'A' }];
+      const raw = { ...syncedRaw, ListPhieuDichVuChiTiet: lines };
+      const rawData = {
+        ...raw,
+        __detailSnapshot: buildDetailSnapshot({ ...base, rawData: raw }),
+      };
+      expect(needsDetailSync({ ...base, rawData })).toBe(false);
+      expect(
+        needsDetailSync({
+          ...base,
+          rawData: { ...rawData, TienCoThue: 2000000 },
+        }),
+      ).toBe(true);
+    });
   });
 });

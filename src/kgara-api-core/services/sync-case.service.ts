@@ -18,7 +18,7 @@ import { KgaraCaseFinalizeService } from './kgara-case-finalize.service';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
 import {
   buildDetailSnapshot,
-  isDetailStale,
+  needsDetailSync,
 } from '../utils/kgara-detail-snapshot.util';
 import { GarageCaseForecastService } from './garage-case-forecast.service';
 import { GarageHubService } from '../hub/garage-hub.service';
@@ -1167,16 +1167,8 @@ export class SyncCaseService {
     // Determine target cases to fetch
     let targetCases = allCases;
     if (!options?.force) {
-      // Prioritize cases that do not have ListPhieuDichVuChiTiet in rawData or do not have services in DB
-      targetCases = allCases.filter((c) => {
-        const rawList =
-          c.rawData?.ListPhieuDichVuChiTiet ||
-          c.rawData?.PhieuDichVuChiTiet ||
-          c.rawData?.HoaDonChiTiet;
-        return (
-          !Array.isArray(rawList) || rawList.length === 0 || isDetailStale(c)
-        );
-      });
+      // Chưa có chi tiết, chưa từng tải, hoặc đã đổi so với lần tải trước (needsDetailSync)
+      targetCases = allCases.filter((c) => needsDetailSync(c));
     }
 
     this.logger.log(

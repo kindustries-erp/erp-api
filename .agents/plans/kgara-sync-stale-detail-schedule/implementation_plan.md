@@ -228,9 +228,5 @@ flowchart LR
   - **Verification**: SQL chỉ đọc (phiên `default_transaction_read_only=on`) + 2 lệnh `verify`/`source-check`.
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: `4.1.3` (KINDU-3620), chờ lượt sync 08:00 ngày 2026-12-08
-- **Tiến độ chi tiết**:
-  - Phase 2, 3 xong: erp-api `996eb3b5`, `ae008743` (CI xanh), erp-web `61186b4c` (runbook lỗi #22), AFFiNE `[ERP] Garage KGara` đã sửa lịch.
-  - 4.1.1 xong (2026-12-07 23:38 VN): DB `erp_greenway_production`; số phiếu `HEADER_STALE` còn hiệu lực đã tăng từ 8 lên **10** (thêm GR-PDV2612-0001, GR-PDV2612-0007), đều có chi tiết, 6 phiếu có snapshot cũ thiếu `headerTienCoThue`. Giá trị cũ: `backups/20261207-before-stale-fix-10-cases-erp_greenway_production.jsonl`; mốc phiếu: `backups/20261207-baseline-before-deploy-erp_greenway_production.txt` (dự thu tự sinh mở 300 / 2.482.562.637, tạo gần nhất 2026-12-05 10:22 UTC; hoa hồng tự sinh 24, gần nhất 2026-12-02). Backup `/opt/backups/erp-infra/erp_greenway_production/2026-12-07/erp_greenway_production-163814.dump` (host dev).
-  - 4.1.2 xong: anh duyệt deploy cả 10 commit (gồm Zalo OA `a15c0e8d`, 5 migration). `erp-greenway-production` = `f146210a`, CI xanh, container healthy đúng tag lúc 16:43 UTC; log: "Next slot: 08:00 ngày mai". Migration Zalo đã chạy; 3 chiến dịch `enabled=false`; quyền `garage_customer_care` chép theo `garage` (web chỉ admin thấy).
-- **Hành động tiếp theo khi Resume**: sau 08:30 VN 2026-12-08 chạy kiểm 4.1.3 (chỉ đọc): `HEADER_STALE` = 0, tiền 2 phiếu hoàn thành khớp `raw.TienCoThue − TienChietKhau`, `fix-garage-commission.sh .env.greenway-production verify` + `source-check`, không có phiếu `is_auto_expected` tạo sau 2026-12-07 16:43 UTC, hoa hồng tự sinh vẫn tạo. Rồi Story KINDU-3607 → Done, viết walkthrough.
+- **Active Task**: `None` (xong 2026-12-08 09:10 VN; kết quả trong `walkthrough.md`)
+- **Hành động tiếp theo khi Resume**: chỉ còn theo dõi (mục "Còn theo dõi" trong `walkthrough.md`).
