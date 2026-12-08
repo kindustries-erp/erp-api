@@ -40,14 +40,14 @@ Giữ nguyên chữ ký hàm và tổng `kh + bh`. Nơi gọi duy nhất: `garag
 
 ## Task
 
-- [x] **2.1.1 Phân bổ phần BH dư sang KH** (P0, AC-2)
+- [ ] ~~**2.1.1 Phân bổ phần BH dư sang KH** (P0, AC-2)
   - `src/kgara-api-core/helpers/kgara-receipt-payer-allocation.helper.ts` và `.spec.ts`
   - DoD: case 3.500.000 BH + 1.648.700 BH, dueKH 3.648.700, dueBH 1.648.700 cho `kh=3.500.000, bh=1.648.700`; test cũ vẫn qua.
   - Verify: `bunx jest src/kgara-api-core/helpers/kgara-receipt-payer-allocation.helper.spec.ts`
 - [x] **2.1.2 Bỏ dòng 0044 khỏi `FIXES`** (P1, AC-3)
   - `src/v2/modules/debts-flow-garage/scripts/fix-garage-receipt-payer.ts`
   - Verify: `bunx tsc --noEmit`
-- [ ] **3.1.1 Sửa dữ liệu 0044** (P0, AC-1), cần anh duyệt riêng trước khi ghi
+- [x] **3.1.1 Sửa dữ liệu 0044** (P0, AC-1), cần anh duyệt riêng trước khi ghi
   - Anh sửa trên giao diện: phiếu `PT-GARA-261020-381` → Bên thanh toán = Khách hàng, nội dung "1. KH thanh toán".
   - Lần đổi trước từng sinh phân bổ trùng (phải chạy `repair-0044-dup-allocation.js`). Sau khi sửa em đọc DB kiểm: dòng CUSTOMER thu 3.500.000 còn 148.700, dòng INSURER thu 1.648.700, không có phân bổ trùng.
   - Nếu sai: đổi lại BH trên giao diện và báo anh trước khi làm gì thêm.
@@ -59,5 +59,5 @@ Giữ nguyên chữ ký hàm và tổng `kh + bh`. Nơi gọi duy nhất: `garag
 Code: revert commit. Dữ liệu: đổi lại bên trả trên giao diện.
 
 ## Session Checkpoint
-- Đổi so với plan (3.1.1): KHÔNG sửa phiếu `PT-GARA-261020-381` trên giao diện. Phiếu LEGACY đi qua `updateVoucher` sẽ tính trùng nợ (skill `debts-flow-garage`). Sổ nợ đang đúng; danh sách tháng đúng khi deploy 2.1.1. Đổi nhãn bên trả (nếu cần) phải làm bằng SQL, chờ duyệt riêng.
-- Tiếp theo: 3.1.3 (commit, push), rồi hỏi đồng bộ nhánh Greenway.
+- 2026-12-08, user đổi hướng: không đổi logic phân bổ (đã gỡ 2.1.1, AC-2 hủy). Sửa dữ liệu 0044 bằng SQL (`backups/garage-debts-cleanup/fix-payer-0044-sql.js`), AC-1 đạt.
+- Tiếp theo: quét DB tìm phiếu ghi nhầm bên trả và sửa (user đã yêu cầu).

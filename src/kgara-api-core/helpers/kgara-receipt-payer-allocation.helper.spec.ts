@@ -46,39 +46,6 @@ describe('allocateReceiptsToPayers', () => {
     expect(r).toEqual({ kh: 1000000, bh: 2416000 });
   });
 
-  it('khoản ghi BH vượt phần BH phải thu thì phần dư chuyển sang KH', () => {
-    const r = allocateReceiptsToPayers(
-      [
-        { amount: 3500000, payerType: 'BH' },
-        { amount: 1648700, payerType: 'BH' },
-      ],
-      3648700,
-      1648700,
-    );
-    expect(r).toEqual({ kh: 3500000, bh: 1648700 });
-  });
-
-  it('phần BH dư chỉ chuyển tối đa bằng phần KH còn thiếu', () => {
-    const r = allocateReceiptsToPayers(
-      [
-        { amount: 9000, payerType: 'BH' },
-        { amount: 1500, payerType: 'KH' },
-      ],
-      3000,
-      5000,
-    );
-    expect(r).toEqual({ kh: 3000, bh: 7500 });
-  });
-
-  it('BH dư trong sai số thì giữ nguyên là BH', () => {
-    const r = allocateReceiptsToPayers(
-      [{ amount: 5500, payerType: 'BH' }],
-      3000,
-      5000,
-    );
-    expect(r).toEqual({ kh: 0, bh: 5500 });
-  });
-
   it('phiếu không có phần BH thì toàn bộ là KH', () => {
     const r = allocateReceiptsToPayers(
       [{ amount: 700, payerType: 'KH' }],
