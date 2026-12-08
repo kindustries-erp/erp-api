@@ -60,5 +60,7 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - Gắn sao kê (SQL, một transaction): `cashflow_vouchers_garage`, `kgara_cashflow_vouchers` (`erp_bank_transaction_id`), `kgara_case_settlements.bank_transaction_id`; cấn trừ = `erp_invoice_voucher_netoff`. DTO tạo/sửa phiếu không có trường sao kê nên không gắn được qua API.
 - Chỉ gắn dòng tiền thật từ KH/BH; dòng "Chuyển vốn nội bộ" (TCB 111886 → BIDV 8680073168) là hai dòng cùng số tiền, bỏ dòng nội bộ.
 - KHÔNG sửa phiếu LEGACY KGara (phân bổ `legacy:` có `voucher_id` null) qua `updateVoucher`: `reverseForVoucher` không đảo được phân bổ cũ, `syncForVoucher` áp thêm một bản nữa nên nợ bị tính trùng (đã gặp ở `PT-GARA-261020-381`, sửa bằng cách đảo phân bổ mới trùng). Chỉ đổi nội dung/bên trả khi phân bổ theo `voucher_id` hoặc phiếu `EXPECTED`.
+- Bên trả xác định theo người chuyển tiền, không theo chữ "bảo hiểm" trong nội dung sao kê (khách trả mức khấu trừ thường ghi "thanh toan xe bao hiem"). Đã gắn nhầm BH ở `PT-GARA-261020-381` (2026-12-07).
+- Danh sách công nợ tháng V1 (`allocateReceiptsToPayers`): thu BH vượt phần BH phải thu thì phần dư chuyển sang KH còn thiếu, kể cả khoản đã ghi payer BH (2026-12-08, KINDU-3783).
 - Sau mỗi lần apply: chạy lại dry-run (đã xong), `reconcile-garage-debts-ledger.ts` (`MISMATCH 0`), chụp nợ phải thu trước/sau (`debts_garage` theo tiền tố `GR-PDV26MM`).
 - Cột `cases_garage.paid_amount` không được cập nhật; số đã thu hiển thị tính từ `kgara_case_settlements` (`PAID_SQL`).
