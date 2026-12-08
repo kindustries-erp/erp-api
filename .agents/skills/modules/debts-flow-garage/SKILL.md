@@ -63,3 +63,4 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - Bên trả xác định theo người chuyển tiền, không theo chữ "bảo hiểm" trong nội dung sao kê (khách trả mức khấu trừ thường ghi "thanh toan xe bao hiem"). Đã gắn nhầm BH ở `PT-GARA-261020-381` (2026-12-07), sửa dữ liệu 2026-12-08. Công nợ sai do ghi nhầm bên trả thì sửa dữ liệu, không đổi cách phân bổ.
 - Sau mỗi lần apply: chạy lại dry-run (đã xong), `reconcile-garage-debts-ledger.ts` (`MISMATCH 0`), chụp nợ phải thu trước/sau (`debts_garage` theo tiền tố `GR-PDV26MM`).
 - Cột `cases_garage.paid_amount` không được cập nhật; số đã thu hiển thị tính từ `kgara_case_settlements` (`PAID_SQL`).
+- Chiết khấu đã trừ khỏi số phải thu thì không ghi thành phiếu thu. Đã gỡ 7.005.760 ở 7 phiếu DV (2026-12-08, KINDU-3816) bằng `fix-garage-discount-receipts.ts` (hủy hoặc giảm phiếu LEGACY, sửa cả settlement V1 và `kgara_cases`, `syncCase`, chiếu lại `cases_garage`). Còn lại: `GR-PDV2608-0035`.
