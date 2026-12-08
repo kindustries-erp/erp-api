@@ -35,4 +35,8 @@ export class GarageProcurementRequestLinkAdapter implements RequestLinkPort {
   ): Promise<void> {
     return this.ordering.release(manager, requestId, items);
   }
+
+  isLineless(manager: EntityManager, requestId: string): Promise<boolean> {
+    return this.ordering.isLineless(manager, requestId);
+  }
 }

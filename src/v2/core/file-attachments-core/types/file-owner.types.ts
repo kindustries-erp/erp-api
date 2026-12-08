@@ -4,6 +4,7 @@ export const FileOwnerType = {
   CALENDAR_EVENT: 'CALENDAR_EVENT',
   GARAGE_VEHICLE_RECEPTION: 'GARAGE_VEHICLE_RECEPTION',
   GARAGE_CASHFLOW_VOUCHER: 'GARAGE_CASHFLOW_VOUCHER',
+  GARAGE_PROCUREMENT_REQUEST: 'GARAGE_PROCUREMENT_REQUEST',
 } as const;
 export type FileOwnerType = (typeof FileOwnerType)[keyof typeof FileOwnerType];
 

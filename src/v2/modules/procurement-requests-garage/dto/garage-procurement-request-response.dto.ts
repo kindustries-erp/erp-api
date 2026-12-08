@@ -7,6 +7,12 @@ export class GarageProcurementRequestResponseDto
   extends PurchaseRequestResponseDto
   implements LinkOverrideMetaDto
 {
+  @ApiProperty({ required: false, description: 'Số tệp (chỉ ở danh sách)' })
+  attachmentCount?: number;
+
+  @ApiProperty({ required: false, description: 'Số dòng (chỉ ở danh sách)' })
+  lineCount?: number;
+
   @ApiProperty({ nullable: true, format: 'uuid', description: 'FK chi nhánh' })
   branchId: string | null;
 

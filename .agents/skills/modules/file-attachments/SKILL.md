@@ -48,3 +48,7 @@ Quản lý toàn hệ thống (RBAC `attachments`), prefix `api/v2/file-attachme
 
 ## 6. Còn mở (plan sau)
 Phase 5 cutover V1 (`LegacyFileRegistrar`, web V1 gọi V2, deprecation log) chưa làm; V1 `erp-attachments`, `erp-invoices/:id/pdfs` vẫn là đường ghi song song. Garage PR là owner tiếp theo.
+
+## 7. Owner đã thêm (2026-12-08)
+
+- `GARAGE_PROCUREMENT_REQUEST`: policy ở `procurement-requests-garage/helpers/procurement-request-file-owner.policy.ts`, tối đa 5 tệp.
