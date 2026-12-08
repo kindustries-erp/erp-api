@@ -61,3 +61,5 @@ Code: revert commit. Dữ liệu: đổi lại bên trả trên giao diện.
 ## Session Checkpoint
 - 2026-12-08, user đổi hướng: không đổi logic phân bổ (đã gỡ 2.1.1, AC-2 hủy). Sửa dữ liệu 0044 bằng SQL (`backups/garage-debts-cleanup/fix-payer-0044-sql.js`), AC-1 đạt.
 - Tiếp theo: quét DB tìm phiếu ghi nhầm bên trả và sửa (user đã yêu cầu).
+- Đã quét 386 khoản thu và sửa 7 khoản bảo hiểm chuyển mà ghi KH (sao kê đứng tên công ty bảo hiểm), số còn nợ không đổi. Hoàn tác: `backups/garage-debts-cleanup/revert-payer-insurer-*.json`.
+- Còn mở, chờ kế toán: nghi thu trùng ở GR-PDV2608-0043/0044/0045 và GR-PDV2610-0017 (phiếu PT không sao kê cùng số tiền với khoản có sao kê); GR-PDV2607-0022-Copy1 không có bằng chứng bên trả.
