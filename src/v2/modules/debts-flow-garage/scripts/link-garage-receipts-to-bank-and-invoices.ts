@@ -36,6 +36,7 @@ import { BANK_LINK_TARGETS_T8_FIX } from '../helpers/garage-bank-link.targets.t8
 import { BANK_LINK_TARGETS_T12 } from '../helpers/garage-bank-link.targets.t12';
 import { BANK_LINK_TARGETS_T12B } from '../helpers/garage-bank-link.targets.t12b';
 import { BANK_LINK_TARGETS_T12C } from '../helpers/garage-bank-link.targets.t12c';
+import { BANK_LINK_TARGETS_T12D } from '../helpers/garage-bank-link.targets.t12d';
 
 /** `--set=t10` (đợt 1, mặc định), `t8-10` (đợt 2), `t8-fix`, `t12`, `t12b` (Plan A, KINDU-3911). */
 const TARGET_SETS: Record<string, LinkTarget[]> = {
@@ -45,6 +46,7 @@ const TARGET_SETS: Record<string, LinkTarget[]> = {
   t12: BANK_LINK_TARGETS_T12,
   t12b: BANK_LINK_TARGETS_T12B,
   t12c: BANK_LINK_TARGETS_T12C,
+  t12d: BANK_LINK_TARGETS_T12D,
 };
 
 const argv = process.argv.slice(2);

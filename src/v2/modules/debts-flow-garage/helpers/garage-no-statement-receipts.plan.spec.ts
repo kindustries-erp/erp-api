@@ -67,6 +67,29 @@ describe('planLoanUnlink', () => {
   });
 });
 
+describe('planCancelReceipt với phiếu chi', () => {
+  const target = {
+    caseCode: 'C1',
+    voucherCode: 'V1',
+    amount: 100,
+    voucherType: 'PAYMENT' as const,
+  };
+  const state = {
+    caseCode: 'C1',
+    voucherType: 'PAYMENT',
+    status: 'PAID',
+    amount: 100,
+    hasBankStatement: false,
+    nativeAllocations: 0,
+  };
+  it('hủy được phiếu chi đúng loại, từ chối nếu là phiếu thu', () => {
+    expect(planCancelReceipt(target, state).action).toBe('CANCEL');
+    expect(
+      planCancelReceipt(target, { ...state, voucherType: 'RECEIPT' }).action,
+    ).toBe('ERROR');
+  });
+});
+
 describe('danh sách đã duyệt', () => {
   it('mỗi phiếu thu chỉ xuất hiện một lần và số tiền dương', () => {
     const codes = CANCEL_RECEIPT_TARGETS.map((x) => x.voucherCode);
@@ -74,13 +97,19 @@ describe('danh sách đã duyệt', () => {
     expect(CANCEL_RECEIPT_TARGETS.every((x) => x.amount > 0)).toBe(true);
   });
 
-  it('tổng hủy 69.594.516 (32 phiếu), đã loại các phiếu có sao kê khớp; không có 0067, 0006 và phiếu vay vốn', () => {
-    const total = CANCEL_RECEIPT_TARGETS.reduce((s, x) => s + x.amount, 0);
-    expect(total).toBe(69594516);
-    expect(CANCEL_RECEIPT_TARGETS).toHaveLength(32);
-    const cases = new Set(CANCEL_RECEIPT_TARGETS.map((x) => x.caseCode));
-    expect(cases.has('GR-PDV2607-0067')).toBe(false);
-    expect(cases.has('GR-PDV2608-0006')).toBe(false);
+  it('33 phiếu thu hủy tổng 71.104.716, cộng cặp thu/chi tay 0006; không có phiếu vay vốn', () => {
+    const receipts = CANCEL_RECEIPT_TARGETS.filter(
+      (x) => x.voucherType !== 'PAYMENT' && x.caseCode !== 'GR-PDV2608-0006',
+    );
+    expect(receipts).toHaveLength(33);
+    expect(receipts.reduce((s, x) => s + x.amount, 0)).toBe(71104716);
+    const pair = CANCEL_RECEIPT_TARGETS.filter(
+      (x) => x.caseCode === 'GR-PDV2608-0006',
+    );
+    expect(pair.map((x) => x.voucherType ?? 'RECEIPT').sort()).toEqual([
+      'PAYMENT',
+      'RECEIPT',
+    ]);
     expect(
       CANCEL_RECEIPT_TARGETS.some(
         (x) => x.voucherCode === LOAN_UNLINK_TARGETS[0].voucherCode,

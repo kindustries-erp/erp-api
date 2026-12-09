@@ -6,11 +6,28 @@ import type {
 /**
  * Phiếu thu `PAID` của phiếu dịch vụ đã xuất HĐ nhưng không gắn sao kê, và không tìm được dòng sao kê khớp
  * (Plan A, KINDU-3911). Chỉ khớp số tiền thì không đủ: phiếu có dòng cùng số tiền nhưng khác biển số/HĐ vẫn nằm đây.
- * Loại ra theo quyết định của anh: GR-PDV2607-0067 (1.510.200, khách chuyển lại vào TK công ty) và
- * GR-PDV2608-0006 (3.733.000, cặp thu/chi tay chờ chốt).
+ * GR-PDV2607-0067 (1.510.200): anh duyệt hủy 09/12/2026 (khách chỉ phải trả 210.200 sau HH chung).
+ * Loại ra theo quyết định của anh: GR-PDV2608-0006 cặp thu/chi tay 3.733.000: anh duyệt hủy 09/12/2026 (phiếu chi gắn voucherType PAYMENT).
  * Danh sách chỉ có hiệu lực sau khi anh duyệt; script chạy dry-run trước.
  */
 export const CANCEL_RECEIPT_TARGETS: CancelReceiptTarget[] = [
+  // 2608-0006: cặp thu/chi tay 3.733.000 là giả (anh xác nhận 09/12/2026); NCC 3.000.000 thực tế chưa trả.
+  {
+    caseCode: 'GR-PDV2608-0006',
+    voucherCode: 'MIG-20260903-720FC4',
+    amount: 3733000,
+  },
+  {
+    caseCode: 'GR-PDV2608-0006',
+    voucherCode: 'MIG-20260903-73E249',
+    amount: 3733000,
+    voucherType: 'PAYMENT',
+  },
+  {
+    caseCode: 'GR-PDV2607-0067',
+    voucherCode: 'MIG-20260828-B6EE34',
+    amount: 1510200,
+  },
   {
     caseCode: 'GR-PDV2606-0028',
     voucherCode: 'MIG-20260710-8D78BA',
