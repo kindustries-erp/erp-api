@@ -8,6 +8,8 @@ export interface CancelReceiptTarget {
   caseCode: string;
   voucherCode: string;
   amount: number;
+  /** Mặc định `RECEIPT`; `PAYMENT` cho phiếu chi tay không có thật (làm sạch cặp thu/chi tay). */
+  voucherType?: 'RECEIPT' | 'PAYMENT';
 }
 
 export interface LoanUnlinkTarget {
@@ -38,7 +40,12 @@ export type CancelPlan =
 const same = (a: number, b: number): boolean => Math.abs(a - b) < 0.005;
 
 function common(
-  target: { caseCode: string; voucherCode: string; amount: number },
+  target: {
+    caseCode: string;
+    voucherCode: string;
+    amount: number;
+    voucherType?: 'RECEIPT' | 'PAYMENT';
+  },
   state: ReceiptState | null,
 ): CancelPlan | null {
   if (!state) return { action: 'ERROR', reason: 'Không thấy phiếu' };
@@ -47,8 +54,12 @@ function common(
       action: 'ERROR',
       reason: `Phiếu thuộc ${state.caseCode}, mong đợi ${target.caseCode}`,
     };
-  if (state.voucherType !== 'RECEIPT')
-    return { action: 'ERROR', reason: 'Không phải phiếu thu' };
+  const expectedType = target.voucherType ?? 'RECEIPT';
+  if (state.voucherType !== expectedType)
+    return {
+      action: 'ERROR',
+      reason: `Không phải phiếu ${expectedType === 'RECEIPT' ? 'thu' : 'chi'}`,
+    };
   if (state.status === 'CANCELLED') return { action: 'SKIP', reason: 'Đã hủy' };
   if (state.status !== 'PAID')
     return { action: 'ERROR', reason: `Trạng thái ${state.status}, cần PAID` };
