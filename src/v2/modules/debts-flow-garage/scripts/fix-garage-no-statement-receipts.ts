@@ -41,6 +41,7 @@ const snapshot = async (m: EntityManager, caseId: string): Promise<Row> => {
     `SELECT k.tien_co_thue::float AS net,
        (SELECT COALESCE(SUM(amount),0)::float FROM kgara_case_settlements s WHERE s.case_id = k.id AND s.settlement_type = 'RECEIPT') AS thu,
        (SELECT COALESCE(SUM(balance_amount),0)::float FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'RECEIVABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS no,
+       (SELECT COALESCE(SUM(balance_amount),0)::float FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'PAYABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS tra,
        (SELECT string_agg(d.party_type || ' thu ' || d.settled_amount::float || '/' || d.original_amount::float, '; ' ORDER BY d.party_type)
           FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'RECEIVABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS dong
      FROM kgara_cases k WHERE k.id = $1`,
@@ -196,7 +197,7 @@ async function main(): Promise<void> {
       const p = planCancelReceipt(t, v?.state ?? null);
       console.log(`${t.caseCode} ${t.voucherCode} ${t.amount}: ${p.action}`);
       plan.push({
-        loại: 'hủy thu',
+        loại: t.voucherType === 'PAYMENT' ? 'hủy chi' : 'hủy thu',
         phiếu: t.caseCode,
         mã: t.voucherCode,
         số: t.amount,
@@ -208,7 +209,7 @@ async function main(): Promise<void> {
       await touch(t.caseCode, v!.row.case_id);
       const settlements = await cancelVoucher(v!.row, false);
       revert.push({
-        kind: 'CANCEL_RECEIPT',
+        kind: t.voucherType === 'PAYMENT' ? 'CANCEL_PAYMENT' : 'CANCEL_RECEIPT',
         voucherId: v!.row.id,
         voucherCode: t.voucherCode,
         status: v!.row.status,
@@ -259,6 +260,8 @@ async function main(): Promise<void> {
         'thu sau': a.thu,
         'nợ trước': b.no,
         'nợ sau': a.no,
+        'phải trả trước': b.tra,
+        'phải trả sau': a.tra,
         'dòng sổ nợ sau': a.dong,
       });
     }
