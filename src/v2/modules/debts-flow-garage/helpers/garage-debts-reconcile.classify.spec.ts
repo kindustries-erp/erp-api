@@ -165,4 +165,28 @@ describe('toReconcileCaseSource', () => {
       }).discount,
     ).toBe(0);
   });
+
+  it('lệch V1 ↔ v2 đúng bằng HH chung là GENERAL_COMMISSION, lệch khác vẫn UNEXPLAINED', () => {
+    const { mismatches } = reconcileRows(
+      [
+        { case_id: 'H', v1_bal: 2000000, v2_bal: 0, led_bal: 0 },
+        { case_id: 'X', v1_bal: 10, v2_bal: 5, led_bal: 5 },
+        { case_id: 'C', v1_bal: 300, v2_bal: 0, led_bal: 0 },
+      ],
+      ['bal'],
+    );
+    const c = classifyReceivableMismatches(
+      mismatches,
+      new Map([
+        ['H', 2000000],
+        ['X', 3],
+        ['C', 2000],
+      ]),
+    );
+    expect(c.v1.map((x) => [x.mismatch.caseId, x.cause])).toEqual([
+      ['H', 'GENERAL_COMMISSION'],
+      ['X', 'UNEXPLAINED'],
+      ['C', 'GENERAL_COMMISSION'],
+    ]);
+  });
 });
