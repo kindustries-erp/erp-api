@@ -30,16 +30,12 @@ interface Fix {
   paymentContent: string;
 }
 
-/** Nhóm có bằng chứng rõ (sao kê ghi bảo hiểm): đã được duyệt. */
+/**
+ * Nhóm có bằng chứng rõ (sao kê ghi bảo hiểm): đã được duyệt.
+ * Đã bỏ PT-GARA-261020-381 (GR-PDV2610-0044): người chuyển là khách, chữ "xe bao hiem" trong nội dung
+ * sao kê không có nghĩa bảo hiểm trả.
+ */
 const FIXES: Fix[] = [
-  {
-    voucherCode: 'PT-GARA-261020-381',
-    caseCode: 'GR-PDV2610-0044',
-    currentPayer: 'KH',
-    currentContent: '3. BH thanh toán',
-    payerType: 'BH',
-    paymentContent: '3. BH thanh toán',
-  },
   {
     voucherCode: 'PT-GARA-261124-558',
     caseCode: 'GR-PDV2610-0031',

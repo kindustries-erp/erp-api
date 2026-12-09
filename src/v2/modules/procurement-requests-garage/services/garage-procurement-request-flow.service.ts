@@ -13,7 +13,7 @@ import type {
   UpdateProcurementRequestHeaderDto,
 } from '../dto/procurement-request.dto';
 
-type RequestLines = CreateProcurementRequestDto['lines'];
+type RequestLines = NonNullable<CreateProcurementRequestDto['lines']>;
 
 /** Dữ liệu lưu: đầu đề + dòng. `header` rỗng khi cập nhật chỉ đổi dòng. */
 export interface SaveRequestInput {

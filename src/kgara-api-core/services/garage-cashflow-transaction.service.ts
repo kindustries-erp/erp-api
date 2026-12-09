@@ -38,6 +38,7 @@ import { resolveVoucherQrFields } from '../helpers/garage-cashflow-qr-account.he
 import { toLegacyPaymentMethod } from '../helpers/garage-cashflow-catalog';
 import { assertGarageVoucherRules } from '../helpers/garage-cashflow-voucher-rules';
 import { assertGarageCommissionCase } from '../helpers/garage-commission-voucher.guard';
+import { assertGarageReceiptEvidence } from '../helpers/garage-receipt-evidence.guard';
 import { defaultGaragePartnerName } from '../helpers/garage-cashflow-partner';
 import type { ReceiptPayerType } from '../helpers/kgara-receipt-payer-resolver.helper';
 
@@ -102,6 +103,10 @@ export class GarageCashflowTransactionService {
       }
       assertGarageVoucherRules({ ...dto, paymentStatus });
       await assertGarageCommissionCase(queryRunner.manager, {
+        ...dto,
+        paymentStatus,
+      });
+      await assertGarageReceiptEvidence(queryRunner.manager, {
         ...dto,
         paymentStatus,
       });
@@ -274,6 +279,12 @@ export class GarageCashflowTransactionService {
         queryRunner.manager,
         existingVoucher,
         beforeSnapshot,
+      );
+      await assertGarageReceiptEvidence(
+        queryRunner.manager,
+        existingVoucher,
+        beforeSnapshot,
+        existingVoucher.id,
       );
       if (
         newCaseId &&

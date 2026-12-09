@@ -80,6 +80,16 @@ export class GarageProcurementOrderController {
     resource: ErpResource.GARAGE_PROCUREMENT_ORDERS,
     action: ErpAction.READ,
   })
+  @ApiOperation({ summary: 'Số liệu tổng quan đơn mua (chip tab)' })
+  @Get('stats')
+  stats() {
+    return this.service.stats();
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_PROCUREMENT_ORDERS,
+    action: ErpAction.READ,
+  })
   @ApiOperation({ summary: 'Số đơn kế tiếp theo ngày (xem trước)' })
   @Get('next-no')
   nextNo(@Query('date') date?: string) {

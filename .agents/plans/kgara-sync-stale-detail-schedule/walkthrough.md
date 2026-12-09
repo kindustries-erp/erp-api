@@ -22,5 +22,5 @@ Plane: Story KINDU-3607 (task KINDU-3608…3620, phát sinh KINDU-3623). Module 
 ## Còn theo dõi
 - Chưa có phiếu nào chuyển Hoàn tất sau deploy, nên chưa thấy thực tế việc "không tạo dự thu mới" và "hoa hồng tự sinh vẫn tạo" (unit spec đã phủ). Kiểm lại khi có phiếu hoàn tất.
 - Chưa theo dõi đủ 1 ngày (lượt quét sâu 21:30 đầu tiên là 2026-12-08).
-- Sẵn có từ trước: 4 phiếu có `ListPhieuDichVuChiTiet` rỗng (`GR-PDV2609-0071`, `GN-PDV2610-0017`, `GN-PDV2609-0001`, `GN-PBH2609-0001`) bị tải lại chi tiết ở mọi lượt theo quy tắc `NO_DETAIL` cũ (KGara trả chi tiết rỗng). Tốn 1–4 lần gọi mỗi lượt; không phải do thay đổi này.
+- Đã xử lý 2026-12-08 (KINDU-3693, erp-api `ac5872e0`): 4 phiếu chi tiết rỗng bị tải lại mọi lượt. `needsDetailSync` chỉ tải lại phiếu rỗng đã có snapshot khi `isDetailStale`. Staging `394ae69b` (chạy thử chỉ đọc: 12 → 7 phiếu), production `5221ae28` (backup `erp_greenway_production-030250.dump`). Lượt đầu sau deploy: "0 cases need detail sync" ở MAIN và OJ (trước đó 1 và 3), không có lượt gọi `/detail/`.
 - Sổ nợ của 2 phiếu hoàn thành đã đổi theo tiền mới (verify PASS): báo kế toán.

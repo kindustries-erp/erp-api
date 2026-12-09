@@ -12,7 +12,7 @@ export const SUPPLIER_UNKNOWN_CODE = 'NCC_CHUA_XAC_DINH';
 export const BROKER_UNKNOWN_CODE = 'MG_CHUA_XAC_DINH';
 export const ASSESSOR_UNKNOWN_CODE = 'GDV_CHUA_XAC_DINH';
 
-/** Dòng nợ hoa hồng theo đơn. HH chung tạm không vào công nợ nên chưa có dòng. */
+/** Dòng nợ hoa hồng theo đơn. HH chung không có dòng nợ phải trả: nó là phần KGara trừ cho khách. */
 const COMMISSION_LINES = [
   {
     kind: 'broker',
@@ -73,6 +73,7 @@ function isCompleted(c: CaseDebtSource): boolean {
 /**
  * Nợ gốc của một vụ việc, đúng công thức lớp đọc hiện tại:
  * - Phải thu = số ròng sau chiết khấu; vụ bảo hiểm tách thành INSURER (chặn trên bằng tổng) + CUSTOMER (phần còn lại).
+ *   HH chung là tiền KGara trừ cho khách: dòng CUSTOMER trừ thêm HH chung (không âm), không tạo phiếu thu bù.
  * - Phải trả = chi phí V2 của phiếu đã Kết thúc (3), người gọi tính bằng `resolveLegacyCasePayable`
  *   (chiết khấu TK521 không phải chi phí). `commissions` là phần đứng tên người nhận hoa hồng; dòng NCC
  *   bằng phần còn lại và vẫn giữ khi bằng 0 để khoản đã chi thường còn chỗ phân bổ.
@@ -86,6 +87,7 @@ export function buildCaseDebtOrigins(
   payableCost: number | string | null,
   commissions: LedgerCommissionSplit | null = null,
   journalItems: unknown = null,
+  generalCommission: number | string | null = null,
 ): UpsertDebtOriginCommand[] {
   if (!isCompleted(c) || !c.branchExternalId) return [];
   const dueBaseDate = dateOnly(c.ngayHoanThanhCongViec);
@@ -120,7 +122,10 @@ export function buildCaseDebtOrigins(
     partyType: 'CUSTOMER',
     partyCode: c.khachHangCode ?? '',
     partyName: c.khachHangName ?? null,
-    originalAmount: toMoney(net - insurance),
+    originalAmount: Math.max(
+      0,
+      toMoney(net - insurance - toMoney(generalCommission ?? 0)),
+    ),
   });
 
   const cost = toMoney(payableCost ?? 0);

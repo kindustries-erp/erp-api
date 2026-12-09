@@ -7,13 +7,17 @@
 //   E2E_ADMIN_EMAIL  (mặc định ai-test-admin@example.com)
 // Chạy: bun run test:smoke:recall-cancel
 import { resolveApiUrl } from './e2e-ports.mjs';
+import { attachPrFile } from './pr-attachment.mjs';
 
 const BASE = resolveApiUrl();
 const PASSWORD = process.env.E2E_PASSWORD;
 const TAO_EMAIL = process.env.E2E_TAO_EMAIL ?? 'ai-test-tao@example.com';
-const ADMIN_ACCOUNT_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'ai-test-admin@example.com';
+const ADMIN_ACCOUNT_EMAIL =
+  process.env.E2E_ADMIN_EMAIL ?? 'ai-test-admin@example.com';
 if (!PASSWORD) {
-  console.error('Thiếu E2E_PASSWORD. Đặt mật khẩu tài khoản test rồi chạy lại.');
+  console.error(
+    'Thiếu E2E_PASSWORD. Đặt mật khẩu tài khoản test rồi chạy lại.',
+  );
   process.exit(2);
 }
 
@@ -28,7 +32,8 @@ async function login(email) {
     body: JSON.stringify({ email, password: PASSWORD }),
   });
   const body = await r.json();
-  if (r.status !== 200 && r.status !== 201) throw new Error(`login ${email} -> ${r.status}`);
+  if (r.status !== 200 && r.status !== 201)
+    throw new Error(`login ${email} -> ${r.status}`);
   const p = body.data ?? body;
   return { token: p.accessToken, user: p.user };
 }
@@ -66,7 +71,13 @@ function check(step, pass, message = '') {
 
 /** Danh sách thông báo của người dùng (chuẩn list V2: { items } hoặc mảng). */
 async function inboxItems(session) {
-  const res = await call(session, 'GET', '/notifications-inbox?pageSize=100', undefined, [200]);
+  const res = await call(
+    session,
+    'GET',
+    '/notifications-inbox?pageSize=100',
+    undefined,
+    [200],
+  );
   const d = res.data;
   return Array.isArray(d) ? d : (d?.items ?? []);
 }
@@ -89,43 +100,129 @@ const duyet = await login(ADMIN_ACCOUNT_EMAIL);
 console.log('tao user id:', tao.user.id, '| duyet user id:', duyet.user.id);
 
 // 1. Tạo đề nghị nháp (người tạo)
-const created = await call(tao, 'POST', '/procurement-requests-garage', {
-  requestDate: today,
-  title: `SMOKE RECALL-CANCEL ${Date.now()}`,
-  lines: [{ lineType: 'GOODS', itemName: 'Smoke recall', qtyRequested: 1, estUnitPrice: 10 }],
-}, [201]);
+const created = await call(
+  tao,
+  'POST',
+  '/procurement-requests-garage',
+  {
+    requestDate: today,
+    neededDate: today,
+    title: `SMOKE RECALL-CANCEL ${Date.now()}`,
+    lines: [
+      {
+        lineType: 'GOODS',
+        itemName: 'Smoke recall',
+        qtyRequested: 1,
+        estUnitPrice: 10,
+      },
+    ],
+  },
+  [201],
+);
 const requestId = created.data?.id;
 requestNo = created.data?.requestNo ?? '';
 console.log('Đề nghị tạo:', requestNo, requestId);
 
 // 2. Gửi duyệt → người duyệt nhận "Có đề nghị chờ bạn duyệt"
 const beforeSubmit = await inboxItems(duyet);
-await call(tao, 'POST', `/procurement-requests-garage/${requestId}/submit`, { approverId: duyet.user.id }, [200, 201]);
-const submitted = newNotifications(beforeSubmit, await inboxItems(duyet), 'Có đề nghị chờ bạn duyệt', requestId);
-check('submit → người duyệt nhận thông báo chờ duyệt', submitted.length >= 1, `new=${submitted.length}`);
+await attachPrFile(BASE, tao, requestId);
+await call(
+  tao,
+  'POST',
+  `/procurement-requests-garage/${requestId}/submit`,
+  { approverId: duyet.user.id },
+  [200, 201],
+);
+const submitted = newNotifications(
+  beforeSubmit,
+  await inboxItems(duyet),
+  'Có đề nghị chờ bạn duyệt',
+  requestId,
+);
+check(
+  'submit → người duyệt nhận thông báo chờ duyệt',
+  submitted.length >= 1,
+  `new=${submitted.length}`,
+);
 
 // 3. Thu hồi → người duyệt nhận "Đề nghị mua đã được thu hồi"
 const beforeRecall = await inboxItems(duyet);
-await call(tao, 'POST', `/procurement-requests-garage/${requestId}/recall`, {}, [200, 201]);
-const recalled = newNotifications(beforeRecall, await inboxItems(duyet), 'Đề nghị mua đã được thu hồi', requestId);
-check('recall → người duyệt nhận thông báo thu hồi', recalled.length === 1, `new=${recalled.length}`);
+await call(
+  tao,
+  'POST',
+  `/procurement-requests-garage/${requestId}/recall`,
+  {},
+  [200, 201],
+);
+const recalled = newNotifications(
+  beforeRecall,
+  await inboxItems(duyet),
+  'Đề nghị mua đã được thu hồi',
+  requestId,
+);
+check(
+  'recall → người duyệt nhận thông báo thu hồi',
+  recalled.length === 1,
+  `new=${recalled.length}`,
+);
 if (recalled[0]) {
-  check('thông báo thu hồi có event RECALLED', recalled[0].extraData?.event === 'RECALLED', String(recalled[0].extraData?.event));
+  check(
+    'thông báo thu hồi có event RECALLED',
+    recalled[0].extraData?.event === 'RECALLED',
+    String(recalled[0].extraData?.event),
+  );
 }
 
 // 4. Gửi lại rồi hủy kèm lý do → người duyệt nhận "Đề nghị mua đã bị hủy" có lý do
-await call(tao, 'POST', `/procurement-requests-garage/${requestId}/submit`, { approverId: duyet.user.id }, [200, 201]);
+await call(
+  tao,
+  'POST',
+  `/procurement-requests-garage/${requestId}/submit`,
+  { approverId: duyet.user.id },
+  [200, 201],
+);
 const beforeCancel = await inboxItems(duyet);
 const reason = 'Hủy do thay đổi kế hoạch (smoke)';
-await call(tao, 'POST', `/procurement-requests-garage/${requestId}/cancel`, { reason }, [200, 201]);
-const cancelled = newNotifications(beforeCancel, await inboxItems(duyet), 'Đề nghị mua đã bị hủy', requestId);
-check('cancel → người duyệt nhận thông báo hủy', cancelled.length === 1, `new=${cancelled.length}`);
+await call(
+  tao,
+  'POST',
+  `/procurement-requests-garage/${requestId}/cancel`,
+  { reason },
+  [200, 201],
+);
+const cancelled = newNotifications(
+  beforeCancel,
+  await inboxItems(duyet),
+  'Đề nghị mua đã bị hủy',
+  requestId,
+);
+check(
+  'cancel → người duyệt nhận thông báo hủy',
+  cancelled.length === 1,
+  `new=${cancelled.length}`,
+);
 if (cancelled[0]) {
-  check('thông báo hủy có lý do trong nội dung', String(cancelled[0].message).includes(reason), String(cancelled[0].message).slice(0, 80));
-  check('thông báo hủy có event CANCELLED', cancelled[0].extraData?.event === 'CANCELLED', String(cancelled[0].extraData?.event));
+  check(
+    'thông báo hủy có lý do trong nội dung',
+    String(cancelled[0].message).includes(reason),
+    String(cancelled[0].message).slice(0, 80),
+  );
+  check(
+    'thông báo hủy có event CANCELLED',
+    cancelled[0].extraData?.event === 'CANCELLED',
+    String(cancelled[0].extraData?.event),
+  );
 }
 
-console.table(results.map(({ step, status, expected, pass, message }) => ({ step, status, expected, pass, message: String(message).slice(0, 80) })));
+console.table(
+  results.map(({ step, status, expected, pass, message }) => ({
+    step,
+    status,
+    expected,
+    pass,
+    message: String(message).slice(0, 80),
+  })),
+);
 const failed = results.filter((r) => !r.pass);
 console.log(`TOTAL ${results.length}, FAILED ${failed.length}`);
 process.exit(failed.length ? 1 : 0);

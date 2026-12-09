@@ -45,6 +45,11 @@ import {
   paidAdjustmentOf,
 } from '../helpers/kgara-case-paid.helper';
 import { loadCaseCommissionStatus } from '../helpers/kgara-case-commission-status.helper';
+import {
+  caseHasInvoice,
+  RECEIPT_NEEDS_STATEMENT_MESSAGE,
+} from '../helpers/garage-receipt-evidence.guard';
+import { assertNotBankLoanTransaction } from '../../common/utils/bank-loan-counterparty';
 
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('greenway')
@@ -457,6 +462,16 @@ export class KgaraCaseFinancialController {
     const sourceChannel =
       body.sourceChannel ||
       (body.bankTransactionId ? 'ON_SYSTEM' : 'OFF_SYSTEM_MANUAL');
+
+    const manager = this.settlementRepo.manager;
+    await assertNotBankLoanTransaction(manager, body.bankTransactionId);
+    if (
+      body.settlementType === 'RECEIPT' &&
+      !body.bankTransactionId &&
+      (await caseHasInvoice(manager, id))
+    ) {
+      throw new BadRequestException(RECEIPT_NEEDS_STATEMENT_MESSAGE);
+    }
 
     const settlement = this.settlementRepo.create({
       caseId: id,

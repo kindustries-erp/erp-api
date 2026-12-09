@@ -11,6 +11,7 @@ import { InvoiceBranchService } from '../invoice-branch.service';
 import { TransactionAccountingService } from '../../../bank-transactions-core/services/transaction-accounting.service';
 import { readBranchIds } from '../../../common/utils/branch-ids.util';
 import { KHONG_MST } from '../../../common/utils/invoice-partner-key.util';
+import { assertNotBankLoanTransaction } from '../../../common/utils/bank-loan-counterparty';
 import {
   DebtNetOffAllocateDto,
   DebtNetOffAllocationDto,
@@ -82,6 +83,7 @@ export class InvoiceDebtsNetOffService {
           partnerTaxCode,
           dto.partnerType,
         );
+        await assertNotBankLoanTransaction(manager, dto.bankTransactionId);
         const unallocatedCents =
           toCents(this.transactionAmount(txn, dto.partnerType)) -
           toCents(txn.netOffAmount);

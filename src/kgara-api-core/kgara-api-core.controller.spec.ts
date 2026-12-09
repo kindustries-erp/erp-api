@@ -33,7 +33,7 @@ describe('KgaraCaseFinancialController (Bidirectional Netoff & Financials)', () 
       delete: jest.fn().mockResolvedValue({ affected: 1 }),
       query: jest.fn(),
       manager: {
-        query: jest.fn(),
+        query: jest.fn().mockResolvedValue([]),
       },
     });
 
@@ -168,7 +168,39 @@ describe('KgaraCaseFinancialController (Bidirectional Netoff & Financials)', () 
       expect(
         caseQueryService.recalculateCaseSettlementSummary,
       ).toHaveBeenCalledWith('case-1');
-      expect(settlementRepo.manager.query).not.toHaveBeenCalled();
+      expect(settlementRepo.manager.query).not.toHaveBeenCalledWith(
+        expect.stringContaining('erp_invoice_voucher_netoff'),
+        expect.anything(),
+      );
+    });
+
+    it('chặn gắn sao kê vay vốn vào cấn trừ phiếu', async () => {
+      settlementRepo.manager.query.mockResolvedValueOnce([
+        {
+          description: 'x',
+          correspondent_name: 'NGUYEN NGOC HUY',
+          correspondent_account: null,
+        },
+      ]);
+      await expect(
+        controller.addCaseSettlement('case-1', {
+          bankTransactionId: 'txn-loan',
+          settlementType: 'RECEIPT',
+          amount: 1000,
+        }),
+      ).rejects.toThrow('vay vốn');
+      expect(settlementRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('chặn phiếu thu không sao kê trên phiếu đã xuất hóa đơn', async () => {
+      settlementRepo.manager.query.mockResolvedValueOnce([{}]);
+      await expect(
+        controller.addCaseSettlement('case-1', {
+          settlementType: 'RECEIPT',
+          amount: 1000,
+        }),
+      ).rejects.toThrow('gắn với sao kê');
+      expect(settlementRepo.save).not.toHaveBeenCalled();
     });
   });
 
