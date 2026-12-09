@@ -43,7 +43,9 @@ const snapshot = async (m: EntityManager, caseId: string): Promise<Row> => {
        (SELECT COALESCE(SUM(amount),0)::float FROM kgara_case_settlements s WHERE s.case_id = k.id AND s.settlement_type = 'RECEIPT') AS thu,
        (SELECT COALESCE(SUM(balance_amount),0)::float FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'RECEIVABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS no,
        (SELECT string_agg(d.party_type || ' thu ' || d.settled_amount::float || '/' || d.original_amount::float, '; ' ORDER BY d.party_type)
-          FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'RECEIVABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS dong
+          FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'RECEIVABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS dong,
+       (SELECT string_agg(d.settled_amount::float || '/' || d.original_amount::float, '; ')
+          FROM debts_garage d WHERE d.case_id = k.id AND d.direction = 'PAYABLE' AND NOT d.is_deleted AND d.status <> 'VOID') AS chi
      FROM kgara_cases k WHERE k.id = $1`,
     [caseId],
   );
@@ -91,7 +93,7 @@ async function main(): Promise<void> {
            v.erp_bank_transaction_id AS bank,
            (SELECT COUNT(*)::int FROM kgara_case_settlements s WHERE s.cashflow_voucher_id = v.id) AS st_count,
            (SELECT COALESCE(SUM(s.amount),0)::float FROM kgara_case_settlements s WHERE s.cashflow_voucher_id = v.id) AS st_amount,
-           (SELECT COUNT(*)::int FROM debt_allocations_garage a WHERE a.voucher_id = v.id AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL) AS native
+           (SELECT COUNT(*)::int FROM debt_allocations_garage a WHERE a.voucher_id = v.id AND a.origin <> 'LEGACY' AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL) AS native
          FROM cashflow_vouchers_garage v JOIN kgara_cases k ON k.id = v.case_id
          WHERE v.voucher_code = $1 AND v.is_deleted = false FOR UPDATE OF v`,
         [target.voucherCode],
@@ -231,6 +233,8 @@ async function main(): Promise<void> {
         'nợ trước': b.no,
         'nợ sau': a.no,
         'dòng sổ nợ sau': a.dong,
+        'đã chi/phải trả trước': b.chi,
+        'đã chi/phải trả sau': a.chi,
       });
       if (a.thu !== a.net || a.no !== 0)
         throw new Error(`${caseCode}: sau sửa thu ${a.thu}, nợ ${a.no}`);

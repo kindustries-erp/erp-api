@@ -34,6 +34,14 @@ export const DISCOUNT_RECEIPT_TARGETS: readonly DiscountReceiptTarget[] = [
   ['GR-PDV2607-0022', 'DT-GARA-261019-717298', 585000, 80000],
   ['GR-PDV2607-0042', 'DT-GARA-261019-940199', 795000, 120000],
   ['GR-PDV2609-0051', 'DT-GARA-261026-005968', 3784920, 2914920],
+  // Không xuất hóa đơn: chiết khấu bị ghi cả phiếu thu lẫn phiếu chi.
+  ['GR-PDV2608-0035', 'MIG-20260820-88EC15', 13950000, 13000000],
+  ['GR-PDV2608-0035', 'MIG-20260820-85C42B', 9650000, 8700000],
+  // Phiếu chi ghi cả chiết khấu.
+  ['GR-PDV2607-0014', 'PC-GARA-261024-812', 1561250, 950000],
+  ['GR-PDV2607-0017', 'PC-GARA-261024-399', 9922898, 8610888],
+  ['GR-PDV2607-0042', 'PC-GARA-261024-213', 1875000, 1200000],
+  ['GR-PDV2607-0059', 'PC-GARA-261024-488', 947500, 550000],
 ].map(([caseCode, voucherCode, fromAmount, toAmount]) => ({
   caseCode: caseCode as string,
   voucherCode: voucherCode as string,

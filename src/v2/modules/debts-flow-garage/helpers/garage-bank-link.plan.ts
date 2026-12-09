@@ -5,10 +5,15 @@
  * Ba chế độ:
  * - LINK_EXISTING: phiếu thu đã `PAID` (thiếu sao kê) → chỉ gắn sao kê + cấn trừ HĐ.
  * - CONVERT_EXPECTED: phiếu dự thu `EXPECTED` đúng số tiền → đổi nội dung, ngày theo sao kê, sang `PAID`, rồi gắn + cấn trừ.
+ * - NEW_RECEIPT: chưa có phiếu thu nào đúng bên/số tiền → tạo dự thu, gắn sao kê, rồi chuyển `PAID` (thứ tự này để qua guard bằng chứng sao kê), cấn trừ HĐ.
  * - SPLIT_EXPECTED: phiếu dự thu gộp nhiều bên → giảm dự thu còn phần chưa thu, tạo phiếu thu `PAID` mới theo sao kê, gắn + cấn trừ.
  */
 
-export type LinkMode = 'LINK_EXISTING' | 'CONVERT_EXPECTED' | 'SPLIT_EXPECTED';
+export type LinkMode =
+  | 'LINK_EXISTING'
+  | 'CONVERT_EXPECTED'
+  | 'SPLIT_EXPECTED'
+  | 'NEW_RECEIPT';
 
 export interface LinkTarget {
   caseCode: string;
@@ -66,6 +71,8 @@ export type LinkStep =
   | { kind: 'REDUCE_EXPECTED'; voucherId: string; newAmount: number }
   | { kind: 'CONVERT_EXPECTED'; voucherId: string }
   | { kind: 'CREATE_PAID_RECEIPT'; amount: number }
+  | { kind: 'CREATE_EXPECTED_RECEIPT'; amount: number }
+  | { kind: 'MARK_PAID' }
   | { kind: 'LINK_BANK' }
   | { kind: 'NETOFF'; amount: number };
 
@@ -99,15 +106,18 @@ export function planBankLink(target: LinkTarget, f: LinkFacts): LinkPlan {
 
   // Chạy lại: phiếu thu PAID đã gắn đúng sao kê, chỉ còn cấn trừ HĐ nếu thiếu.
   const alreadyReceipted =
-    target.mode === 'SPLIT_EXPECTED' && !!f.paidReceiptForBank;
+    (target.mode === 'SPLIT_EXPECTED' || target.mode === 'NEW_RECEIPT') &&
+    !!f.paidReceiptForBank;
+  const isNew = target.mode === 'NEW_RECEIPT';
   const v = f.voucher;
 
-  if (!v && !alreadyReceipted) fail(`Không thấy phiếu ${target.voucherCode}`);
-  if (v && v.caseCode !== target.caseCode)
+  if (!v && !alreadyReceipted && !isNew)
+    fail(`Không thấy phiếu ${target.voucherCode}`);
+  if (!isNew && v && v.caseCode !== target.caseCode)
     fail(
       `Phiếu ${v.voucherCode} thuộc ${v.caseCode}, mong đợi ${target.caseCode}`,
     );
-  if (v && v.voucherType !== 'RECEIPT')
+  if (!isNew && v && v.voucherType !== 'RECEIPT')
     fail(`Phiếu ${v.voucherCode} không phải phiếu thu`);
 
   if (errors.length) return { target, steps, errors, done: false };
@@ -115,7 +125,21 @@ export function planBankLink(target: LinkTarget, f: LinkFacts): LinkPlan {
   const bankOk = (id: string | null) => id === target.bankTxnId;
   let linkNeeded = true;
 
-  if (target.mode === 'LINK_EXISTING') {
+  if (isNew) {
+    if (!alreadyReceipted) {
+      if (money(target.bankAmount) <= 0)
+        fail('Số tiền phiếu thu phải lớn hơn 0');
+      steps.push({
+        kind: 'CREATE_EXPECTED_RECEIPT',
+        amount: target.bankAmount,
+      });
+      steps.push({ kind: 'LINK_BANK' });
+      steps.push({ kind: 'MARK_PAID' });
+      linkNeeded = false;
+    } else {
+      linkNeeded = !bankOk(f.paidReceiptForBank!.erpBankTransactionId);
+    }
+  } else if (target.mode === 'LINK_EXISTING') {
     if (v!.status !== 'PAID')
       fail(`Phiếu ${v!.voucherCode} ${v!.status}, cần PAID`);
     if (money(v!.amount) !== money(target.bankAmount))

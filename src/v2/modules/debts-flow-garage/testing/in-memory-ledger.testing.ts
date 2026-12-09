@@ -126,9 +126,13 @@ export function createInMemoryLedger() {
     getRepository: (e: unknown) => repo(e),
     findOne: (e: unknown, options: { where?: Row }) => repo(e).findOne(options),
     delete: (e: unknown, where: Row) => repo(e).delete(where),
-    // Chỉ dùng cho kiểm chi nhánh ERP tồn tại: mọi id có thật, trừ `MISSING_BRANCH_ID`.
-    query: async (_sql: string, params: unknown[] = []) =>
-      params[0] === MISSING_BRANCH_ID ? [] : [{ exists: 1 }],
+    // Kiểm chi nhánh ERP tồn tại: mọi id có thật, trừ `MISSING_BRANCH_ID`.
+    // Kiểm hóa đơn của vụ việc (luật phiếu thu phải có sao kê) và sao kê vay vốn: không có.
+    query: async (sql: string, params: unknown[] = []) =>
+      /kgara_case_linked_invoice|erp_bank_transactions/.test(sql) ||
+      params[0] === MISSING_BRANCH_ID
+        ? []
+        : [{ exists: 1 }],
   } as unknown as EntityManager;
   const snapshot = () =>
     new Map([...tables].map(([k, v]) => [k, v.map((r) => ({ ...r }))]));

@@ -64,13 +64,13 @@ describe('planDiscountReceipt', () => {
     ).toBe('ERROR');
   });
 
-  it('chặn khi không thấy phiếu; tổng số gỡ đúng 7.005.760', () => {
+  it('chặn khi không thấy phiếu; tổng số gỡ đúng 11.901.520', () => {
     expect(planDiscountReceipt(cancelTarget, null).action).toBe('ERROR');
     expect(
       DISCOUNT_RECEIPT_TARGETS.reduce(
         (s, t) => s + t.fromAmount - t.toAmount,
         0,
       ),
-    ).toBe(7005760);
+    ).toBe(11901520);
   });
 });

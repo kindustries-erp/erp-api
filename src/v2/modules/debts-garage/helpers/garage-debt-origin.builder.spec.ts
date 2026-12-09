@@ -140,4 +140,48 @@ describe('buildCaseDebtOrigins', () => {
     );
     expect(out.map((o) => o.partyType)).toEqual(['CUSTOMER']);
   });
+
+  describe('HH chung trừ khỏi phải thu khách', () => {
+    it('vụ thường: CUSTOMER = số ròng - HH chung; phải trả không đổi', () => {
+      const out = buildCaseDebtOrigins(base(), 400, null, null, 144);
+      expect(find(out, 'CUSTOMER').originalAmount).toBe(856);
+      expect(find(out, 'SUPPLIER').originalAmount).toBe(400);
+    });
+
+    it('vụ bảo hiểm: chỉ trừ ở dòng CUSTOMER, INSURER giữ nguyên', () => {
+      const out = buildCaseDebtOrigins(
+        base({ rawData: { TienThanhToanBH: 600 } }),
+        400,
+        null,
+        null,
+        '250',
+      );
+      expect(find(out, 'INSURER').originalAmount).toBe(600);
+      expect(find(out, 'CUSTOMER').originalAmount).toBe(150);
+    });
+
+    it('HH chung bằng hoặc vượt phần khách: CUSTOMER bằng 0, không âm', () => {
+      const out = buildCaseDebtOrigins(
+        base({ rawData: { TienThanhToanBH: 700 } }),
+        400,
+        null,
+        null,
+        300,
+      );
+      expect(find(out, 'CUSTOMER').originalAmount).toBe(0);
+      const over = buildCaseDebtOrigins(base(), 400, null, null, 5000);
+      expect(find(over, 'CUSTOMER').originalAmount).toBe(0);
+    });
+
+    it('không có HH chung (null, 0): giữ công thức cũ', () => {
+      expect(
+        find(buildCaseDebtOrigins(base(), 400, null, null, null), 'CUSTOMER')
+          .originalAmount,
+      ).toBe(1000);
+      expect(
+        find(buildCaseDebtOrigins(base(), 400, null, null, 0), 'CUSTOMER')
+          .originalAmount,
+      ).toBe(1000);
+    });
+  });
 });

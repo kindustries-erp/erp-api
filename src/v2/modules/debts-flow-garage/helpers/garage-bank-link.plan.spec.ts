@@ -244,4 +244,32 @@ describe('planBankLink', () => {
     );
     expect(p.errors.join()).toContain('đã cấn trừ hết');
   });
+
+  describe('NEW_RECEIPT', () => {
+    it('tạo dự thu, gắn sao kê, chuyển PAID rồi cấn trừ', () => {
+      const p = planBankLink(
+        target('NEW_RECEIPT'),
+        facts({ voucher: null, openBalance: 0 }),
+      );
+      expect(p.errors).toEqual([]);
+      expect(kinds(p)).toEqual([
+        'CREATE_EXPECTED_RECEIPT',
+        'LINK_BANK',
+        'MARK_PAID',
+        'NETOFF',
+      ]);
+    });
+
+    it('chạy lại: đã có phiếu PAID gắn đúng sao kê thì chỉ còn cấn trừ', () => {
+      const p = planBankLink(
+        target('NEW_RECEIPT'),
+        facts({
+          voucher: null,
+          paidReceiptForBank: voucher({ erpBankTransactionId: BANK }),
+        }),
+      );
+      expect(p.errors).toEqual([]);
+      expect(kinds(p)).toEqual(['NETOFF']);
+    });
+  });
 });
