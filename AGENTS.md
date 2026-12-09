@@ -80,6 +80,7 @@ Global workflows in `./.agents/workflows/`:
 - `erp-ui-structure.md` — ERP Web structure: Atomic 5 tầng (Phần A) và migrate V1 → V2 (Phần B).
 - `erp-api-structure.md` — ERP API structure: tách Controller/Service lớn (Phần A) và module v2 (Phần B).
 - `standardize-table.md` — ERP table standardization.
+- `erp-garage-debts.md` — rule công nợ, hóa đơn, sao kê garage (skill ở erp-api).
 
 ERP workflows in `./erp/.agents/workflows/`:
 

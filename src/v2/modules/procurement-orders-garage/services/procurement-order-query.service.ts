@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import { countBy, sumActive } from '@/common/utils/count-by';
 import { nextDocumentNo } from '@/common/numbering/document-numbering';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
@@ -58,6 +59,24 @@ export class GarageProcurementOrderQueryService {
     @InjectRepository(ApprovalEvent)
     private readonly events: Repository<ApprovalEvent>,
   ) {}
+
+  /** Số liệu tổng quan cho chip tab: toàn bộ đơn chưa xóa, không theo bộ lọc bảng. */
+  async stats() {
+    const [byStatus, byFulfillmentStatus, byPaymentStatus, totalAmount] =
+      await Promise.all([
+        countBy(this.headers, 'status'),
+        countBy(this.headers, 'fulfillmentStatus'),
+        countBy(this.headers, 'paymentStatus'),
+        sumActive(this.headers, 'totalAmount'),
+      ]);
+    return {
+      total: Object.values(byStatus).reduce((sum, n) => sum + n, 0),
+      byStatus,
+      byFulfillmentStatus,
+      byPaymentStatus,
+      totalAmount,
+    };
+  }
 
   /** Nhật ký duyệt của một đơn mua Garage, theo thứ tự thời gian. */
   async approvalEvents(id: string): Promise<ApprovalEvent[]> {

@@ -20,6 +20,7 @@ import type {
  */
 export const RECONCILE_CAUSES = [
   'DISCOUNT_TK521',
+  'GENERAL_COMMISSION',
   'V2_COST_OVERRIDE',
   'FOLLOWS_COST',
   'UNEXPLAINED',
@@ -116,15 +117,30 @@ export function classifyPayableMismatches(
   return result;
 }
 
-/** Phải thu: không có nguyên nhân đã biết, mọi lệch V1 ↔ v2 là `UNEXPLAINED`. */
+/**
+ * Phải thu: V1 ↔ v2 chỉ lệch được giải thích khi đúng bằng HH chung của vụ (v2 trừ HH khỏi phải thu khách,
+ * V1 giữ số của KGara); còn lại là `UNEXPLAINED`.
+ */
 export function classifyReceivableMismatches(
   mismatches: ReconcileMismatch[],
+  generalCommission: ReadonlyMap<string, number> = new Map(),
 ): ReconcileClassification {
   return {
     ledger: mismatches.filter((m) => !same(m.values.v2, m.values.led)),
     v1: mismatches
       .filter((m) => !same(m.values.v1, m.values.v2))
-      .map((mismatch) => ({ mismatch, cause: 'UNEXPLAINED' as const })),
+      .map((mismatch) => {
+        const hh = generalCommission.get(mismatch.caseId) ?? 0;
+        const cause: ReconcileCause =
+          hh > 0 &&
+          same(
+            mismatch.values.v1 - mismatch.values.v2,
+            Math.min(hh, mismatch.values.v1),
+          )
+            ? 'GENERAL_COMMISSION'
+            : 'UNEXPLAINED';
+        return { mismatch, cause };
+      }),
   };
 }
 

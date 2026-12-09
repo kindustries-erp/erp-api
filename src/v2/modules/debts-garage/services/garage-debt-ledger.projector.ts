@@ -39,6 +39,7 @@ export class GarageDebtLedgerProjector {
             payable.amount,
             payable.commissionLines,
             payable.journalItems,
+            stored?.kgara_commission_amount ?? null,
           )
         : [];
     const wanted = built.map((w) => ({

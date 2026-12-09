@@ -33,12 +33,18 @@ import {
 import { BANK_LINK_TARGETS } from '../helpers/garage-bank-link.targets';
 import { BANK_LINK_TARGETS_T8_10 } from '../helpers/garage-bank-link.targets.t8-10';
 import { BANK_LINK_TARGETS_T8_FIX } from '../helpers/garage-bank-link.targets.t8-fix';
+import { BANK_LINK_TARGETS_T12 } from '../helpers/garage-bank-link.targets.t12';
+import { BANK_LINK_TARGETS_T12B } from '../helpers/garage-bank-link.targets.t12b';
+import { BANK_LINK_TARGETS_T12C } from '../helpers/garage-bank-link.targets.t12c';
 
-/** `--set=t10` (đợt 1, mặc định) hoặc `--set=t8-10` (đợt 2). */
+/** `--set=t10` (đợt 1, mặc định), `t8-10` (đợt 2), `t8-fix`, `t12`, `t12b` (Plan A, KINDU-3911). */
 const TARGET_SETS: Record<string, LinkTarget[]> = {
   t10: BANK_LINK_TARGETS,
   't8-10': BANK_LINK_TARGETS_T8_10,
   't8-fix': BANK_LINK_TARGETS_T8_FIX,
+  t12: BANK_LINK_TARGETS_T12,
+  t12b: BANK_LINK_TARGETS_T12B,
+  t12c: BANK_LINK_TARGETS_T12C,
 };
 
 const argv = process.argv.slice(2);
@@ -107,9 +113,11 @@ async function loadFacts(ds: DataSource, t: LinkTarget): Promise<Loaded> {
             COALESCE((SELECT SUM(n.net_off_amount) FROM erp_invoice_voucher_netoff n
                        WHERE n.invoice_id = i.id AND n.bank_transaction_id = $3::uuid), 0)::numeric AS netoff_bank
      FROM erp_invoices i
-     JOIN kgara_case_linked_invoice l ON l."invoiceId" = i.id AND l."linkType" = 'OUT'
-     JOIN kgara_cases k ON k.id = l."caseDbId" AND k.so_chung_tu = $2
-     WHERE i.invoice_no = $1 AND i.direction = 'OUT' AND i.is_deleted = false`,
+     WHERE i.invoice_no = $1 AND i.direction = 'OUT' AND i.is_deleted = false
+       AND (i.settlement_order = $2
+         OR EXISTS (SELECT 1 FROM kgara_case_linked_invoice l
+                      JOIN kgara_cases k ON k.id = l."caseDbId" AND k.so_chung_tu = $2
+                     WHERE l."invoiceId" = i.id AND l."linkType" = 'OUT'))`,
     [t.invoiceNo, t.caseCode, t.bankTxnId],
   )) as Row[];
   const [paid] = (await ds.query(
@@ -253,6 +261,43 @@ async function applyTarget(
       );
       receiptId = created.id;
       log.created.push({ voucherId: created.id, caseCode: t.caseCode });
+    } else if (step.kind === 'CREATE_EXPECTED_RECEIPT') {
+      const created = await flow.recordVoucher(
+        undefined,
+        {
+          voucherType: 'RECEIPT',
+          amount: step.amount,
+          transDate: loaded.bankDate,
+          caseId: loaded.caseId,
+          paymentMethod: 'Chuyển khoản',
+          paymentContent: content,
+          payerType: t.payerType,
+          status: 'EXPECTED',
+          note,
+        },
+        null,
+      );
+      receiptId = created.id;
+      log.created.push({ voucherId: created.id, caseCode: t.caseCode });
+    } else if (step.kind === 'MARK_PAID') {
+      if (!receiptId)
+        throw new Error(`${t.caseCode}: không xác định phiếu thu để chốt`);
+      await flow.updateVoucher(
+        undefined,
+        receiptId,
+        {
+          paymentMethod: 'Chuyển khoản',
+          paymentContent: content,
+          transDate: loaded.bankDate,
+          note,
+        },
+        null,
+      );
+      await flow.changeVoucherStatus(undefined, receiptId, 'PAID', null);
+      await ds.query(
+        'UPDATE kgara_case_settlements SET bank_transaction_id = $2::uuid, updated_at = now() WHERE cashflow_voucher_id = $1::uuid AND bank_transaction_id IS NULL',
+        [receiptId, t.bankTxnId],
+      );
     } else if (step.kind === 'LINK_BANK') {
       if (!receiptId)
         throw new Error(

@@ -8,6 +8,7 @@ import {
   type GarageVoucherRuleState,
 } from '@/kgara-api-core/helpers/garage-cashflow-voucher-rules';
 import { assertGarageCommissionCase } from '@/kgara-api-core/helpers/garage-commission-voucher.guard';
+import { assertGarageReceiptEvidence } from '@/kgara-api-core/helpers/garage-receipt-evidence.guard';
 import { defaultGaragePartnerName } from '@/kgara-api-core/helpers/garage-cashflow-partner';
 import { resolveVoucherQrFields } from '@/kgara-api-core/helpers/garage-cashflow-qr-account.helper';
 import { CaseGarage } from '../../cases-garage/entities/case-garage.entity';
@@ -89,6 +90,10 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         manager,
         toRuleState({ ...input, caseId, status }),
       );
+      await assertGarageReceiptEvidence(
+        manager,
+        toRuleState({ ...input, caseId, status }),
+      );
       const kase = await this.findCase(manager, branchId, caseId);
       if (!kase) await assertErpBranchExists(manager, branchId);
       await this.findOtherCases(manager, branchId, split.splits);
@@ -163,6 +168,12 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         toRuleState({ ...before, ...patch }),
         toRuleState(before),
       );
+      await assertGarageReceiptEvidence(
+        manager,
+        toRuleState({ ...before, ...patch }),
+        toRuleState(before),
+        id,
+      );
       await this.allocations.reverseForVoucher(manager, id, actorId);
       const updated = (await this.vouchers.updateActive(
         manager,
@@ -206,6 +217,12 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       assertGarageVoucherRules(
         toRuleState({ ...before, status: next }),
         toRuleState(before),
+      );
+      await assertGarageReceiptEvidence(
+        manager,
+        toRuleState({ ...before, status: next }),
+        toRuleState(before),
+        id,
       );
       const updated = (await this.vouchers.changeStatus(
         manager,

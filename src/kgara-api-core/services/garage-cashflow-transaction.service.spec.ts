@@ -37,6 +37,8 @@ function buildHarness(
     merge: jest.fn((_e: unknown, target: any, src: any) =>
       Object.assign(target, src),
     ),
+    // Kiểm hóa đơn của vụ việc (luật phiếu thu phải có sao kê): không có hóa đơn.
+    query: jest.fn(async () => []),
     save: jest.fn(async (a: any, b?: any) => {
       const obj = typeof a === 'function' ? b : a;
       if (!obj.id) obj.id = 'generated-id';

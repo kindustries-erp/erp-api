@@ -148,6 +148,7 @@ import { CustomerCareSettingGarage } from '@/v2/modules/customer-care-garage/ent
 import { CustomerCareMessageGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-message-garage.entity';
 import { CustomerCareFeedbackGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-feedback-garage.entity';
 import { CustomerCareOptOutGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-opt-out-garage.entity';
+import { SpreadsheetPersonalEntity } from '@/v2/modules/spreadsheet-personal/entities';
 // plop:api-v2-entity-imports
 const entities = [
   ApprovalEvent,
@@ -293,6 +294,7 @@ const entities = [
   CustomerCareMessageGarage,
   CustomerCareFeedbackGarage,
   CustomerCareOptOutGarage,
+  SpreadsheetPersonalEntity,
   // plop:api-v2-entities
 ];
 

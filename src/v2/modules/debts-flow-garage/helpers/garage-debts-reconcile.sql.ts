@@ -49,14 +49,19 @@ WITH v1 AS (
   SELECT c.id::text AS case_id, COALESCE(c.tien_con_phai_thanh_toan, 0)::numeric AS bal
   FROM kgara_cases c WHERE ${V1_RECEIVABLE_CONDITIONS.join(' AND ')}
 ), v2 AS (
-  SELECT c.id::text AS case_id, COALESCE(c.tien_con_phai_thanh_toan, 0)::numeric AS bal
-  FROM kgara_cases c WHERE ${COMPLETED_CASE_CONDITIONS.join(' AND ')} AND c.ngay_hoan_thanh_cong_viec >= $1
+  -- v2 trừ HH chung khỏi phải thu khách (V1 giữ nguyên số của KGara): bal = V1 − HH, không âm.
+  SELECT c.id::text AS case_id,
+         COALESCE(g.kgara_commission_amount, 0)::numeric AS hh,
+         GREATEST(0, COALESCE(c.tien_con_phai_thanh_toan, 0) - COALESCE(g.kgara_commission_amount, 0))::numeric AS bal
+  FROM kgara_cases c
+  LEFT JOIN cases_garage g ON g.id = c.id AND g.is_deleted = false
+  WHERE ${COMPLETED_CASE_CONDITIONS.join(' AND ')} AND c.ngay_hoan_thanh_cong_viec >= $1
 ), led AS (
   SELECT d.case_id::text AS case_id, SUM(d.balance_amount)::numeric AS bal
   FROM debts_garage d WHERE ${LEDGER_LIVE} AND d.direction = 'RECEIVABLE'
   GROUP BY d.case_id
 ), ids AS (SELECT case_id FROM v1 UNION SELECT case_id FROM v2 UNION SELECT case_id FROM led)
-SELECT ids.case_id, k.so_chung_tu AS code, v1.bal AS v1_bal, v2.bal AS v2_bal, led.bal AS led_bal
+SELECT ids.case_id, k.so_chung_tu AS code, v1.bal AS v1_bal, v2.bal AS v2_bal, led.bal AS led_bal, v2.hh AS hh
 FROM ids
 LEFT JOIN v1 ON v1.case_id = ids.case_id
 LEFT JOIN v2 ON v2.case_id = ids.case_id
