@@ -128,10 +128,10 @@ async function main(): Promise<number> {
     }[];
     console.log(`current_database() = ${db} | từ ${from}`);
 
-    const recv = reconcileRows(
-      (await qr.query(RECEIVABLE_RECONCILE_SQL, [from])) as ReconcileRow[],
-      ['bal'],
-    );
+    const recvRows = (await qr.query(RECEIVABLE_RECONCILE_SQL, [
+      from,
+    ])) as ReconcileRow[];
+    const recv = reconcileRows(recvRows, ['bal']);
     const payRows = (await qr.query(PAYABLE_RECONCILE_SQL, [
       from,
     ])) as ReconcileRow[];
@@ -149,7 +149,10 @@ async function main(): Promise<number> {
       limit,
     );
 
-    const recvClass = classifyReceivableMismatches(recv.mismatches);
+    const recvClass = classifyReceivableMismatches(
+      recv.mismatches,
+      new Map(recvRows.map((r) => [r.case_id, Number(r.hh ?? 0)])),
+    );
     const payClass = classifyPayableMismatches(
       pay.mismatches,
       new Map(payRows.map((r) => [r.case_id, r])),
