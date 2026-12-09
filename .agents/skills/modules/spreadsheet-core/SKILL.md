@@ -1,0 +1,41 @@
+---
+name: spreadsheet-core
+description: Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/spreadsheet-core - enum style ô (định dạng, căn lề, viền), type sheet/cell, BaseSpreadsheetEntity (abstract, không @Entity), DTO sheet dùng chung (@IsEnum, strike, freezeCol), validator MaxJsonPayloadBytes và engine xuất .xlsx thuần (ExcelJS). Module cụ thể: spreadsheet-personal.
+---
+
+# Spreadsheet Core (`erp-api`)
+
+Lõi base để kế thừa, theo `erp-api-structure` (`references/v2-module.md` mục 0, 0a, 0b). Không có `@Entity`, `@Controller`, job hay bảng DB.
+
+## 1. Nội dung
+
+| Thư mục | Nội dung |
+|---|---|
+| `enums/spreadsheet-style.enum.ts` | `SpreadsheetCellFormat`, `SpreadsheetCellAlign`, `SpreadsheetCellVerticalAlign`, `SpreadsheetBorderLineStyle`. Giá trị chuỗi trùng JSON đã lưu, không cần migrate dữ liệu. |
+| `types/spreadsheet-sheet.types.ts` | `SpreadsheetSheetData`, `SpreadsheetCellData`, `SpreadsheetCellStyle` (có `strike`), `freezeCol`, `hiddenRows`/`hiddenCols`, `merges` (`SpreadsheetMerge`), `cell.note`. |
+| `entities/base-spreadsheet.entity.ts` | `BaseSpreadsheetEntity` (abstract): `title`, `description`, `active_sheet_id`, `sheets` (jsonb); extends `CoreSoftDeletableEntity`. |
+| `dto/spreadsheet-sheet.dto.ts` | `SpreadsheetSheetDto`, `SpreadsheetCellStyleDto`, `SpreadsheetCellBorderDto`, `SpreadsheetBorderEdgeDto`, `SpreadsheetMergeDto`, hằng giới hạn ở `dto/spreadsheet-limits.constants.ts` (`SPREADSHEET_MAX_*`, `SPREADSHEET_MAX_NOTE_LENGTH` = 1000). |
+| `validators/` | `MaxJsonPayloadBytes(maxBytes)`, `MaxCellNoteLength`. |
+| `engines/` | `buildSpreadsheetWorkbookBuffer`, `sanitizeSpreadsheetSheetName`, `resolveSpreadsheetCellValue`, `applySpreadsheetCellStyle` (hàm thuần, không DI). Xuất giữ dòng/cột ẩn, `mergeCells`, `cell.note`. |
+
+Import qua barrel `@/v2/core/spreadsheet-core`.
+
+## 2. Đánh giá use case (field → lõi hay module)
+
+| Field | Cá nhân (`spreadsheet-personal`) | Nhóm dùng chung | Mẫu báo cáo phòng ban | Kết luận |
+|---|---|---|---|---|
+| `title`, `description` | Cần | Cần | Cần | Lõi |
+| `active_sheet_id`, `sheets` | Cần | Cần | Cần | Lõi |
+| `created_by` (chủ sở hữu) | Chủ duy nhất | Người tạo, nhưng quyền theo nhóm | Phòng ban sở hữu | Module |
+| Quyền truy cập | `PersonalScopeGuard` | ACL nhóm | RBAC theo phòng ban | Module |
+
+## 3. Module kế thừa
+
+- `src/v2/modules/spreadsheet-personal/`: bảng `spreadsheet_personal`, route `api/v2/spreadsheet-personal`. Xem skill `spreadsheet-personal`.
+
+## 4. Kiểm tra
+
+```bash
+bunx jest src/v2/core/spreadsheet-core --forceExit
+bun test plop-helpers/apiCoreLayout.test.mjs
+```
