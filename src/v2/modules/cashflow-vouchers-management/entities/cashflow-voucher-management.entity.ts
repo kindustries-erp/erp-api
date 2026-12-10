@@ -1,0 +1,135 @@
+import { Column, Entity, Index } from 'typeorm';
+
+import { BaseCashflowVoucherEntity } from '@/v2/core/cashflow-vouchers-core/entities/base-cashflow-voucher.entity';
+
+/** Nguồn dòng tiền: sao kê ngân hàng hoặc sổ quỹ tiền mặt. */
+export type CashflowManagementSourceType = 'BANK' | 'CASH';
+
+/**
+ * Dòng tiền quản trị (v2): sao kê ngân hàng + sổ quỹ. Cùng `id` với `erp_bank_transactions` (V1)
+ * để mirror 2 chiều trong thời gian chạy song song (xem `legacy/`).
+ * `amount` = số tiền dương; chiều tiền theo `voucherType` (RECEIPT = credit, PAYMENT = debit).
+ */
+@Entity('cashflow_vouchers_management')
+@Index('IDX_cashflow_vouchers_management_source_date', [
+  'sourceType',
+  'transDate',
+])
+export class CashflowVoucherManagement extends BaseCashflowVoucherEntity {
+  @Column({ type: 'varchar', length: 10, name: 'source_type' })
+  sourceType: CashflowManagementSourceType;
+
+  @Index()
+  @Column({ type: 'uuid', name: 'bank_account_id', nullable: true })
+  bankAccountId?: string | null;
+
+  @Index()
+  @Column({ type: 'uuid', name: 'cash_book_id', nullable: true })
+  cashBookId?: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  stt?: number | null;
+
+  @Column({ type: 'varchar', length: 255, name: 'seq_no', nullable: true })
+  seqNo?: string | null;
+
+  /** Thời điểm giao dịch đầy đủ (giờ phút); `transDate` là ngày theo giờ VN. */
+  @Column({ type: 'timestamptz', name: 'transacted_at' })
+  transactedAt: Date;
+
+  @Column({ type: 'timestamptz', name: 'efd_date', nullable: true })
+  efdDate?: Date | null;
+
+  @Index()
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'reference_number',
+    nullable: true,
+  })
+  referenceNumber?: string | null;
+
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 4,
+    name: 'debit_amount',
+    default: 0,
+  })
+  debitAmount: string;
+
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 4,
+    name: 'credit_amount',
+    default: 0,
+  })
+  creditAmount: string;
+
+  @Column({ type: 'numeric', precision: 18, scale: 4, nullable: true })
+  balance?: string | null;
+
+  /** Diễn giải gốc từ sao kê; khóa, không sửa sau khi nhập. */
+  @Column({ type: 'text', nullable: true })
+  description?: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'correspondent_name',
+    nullable: true,
+  })
+  correspondentName?: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'correspondent_account',
+    nullable: true,
+  })
+  correspondentAccount?: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'correspondent_bank',
+    nullable: true,
+  })
+  correspondentBank?: string | null;
+
+  @Column({
+    type: 'uuid',
+    name: 'correspondent_accounting_account_id',
+    nullable: true,
+  })
+  correspondentAccountingAccountId?: string | null;
+
+  @Column({ type: 'uuid', name: 'category_id', nullable: true })
+  categoryId?: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'cashflow_classification',
+    nullable: true,
+  })
+  cashflowClassification?: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'cashflow_purpose',
+    nullable: true,
+  })
+  cashflowPurpose?: string | null;
+
+  @Index()
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'import_batch_id',
+    nullable: true,
+  })
+  importBatchId?: string | null;
+}

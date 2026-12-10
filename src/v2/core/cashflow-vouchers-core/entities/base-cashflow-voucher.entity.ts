@@ -17,23 +17,22 @@ export type CashflowVoucherStatus =
   | 'CANCELLED';
 
 /**
- * Entity nền cho phiếu thu chi. KHÔNG gắn @Entity(): module con đặt tên bảng.
- * Giữ các cột `pnl_*` và `is_auto_*` của bảng cũ để báo cáo lãi lỗ đọc được qua mirror.
+ * Entity nền cho phiếu thu chi đa ngành. KHÔNG gắn @Entity(): module con đặt tên bảng
+ * và khai báo cột riêng (ví dụ garage: vụ việc, biển số, `pnl_*`; dòng tiền: tài khoản NH, sổ quỹ).
  */
 export abstract class BaseCashflowVoucherEntity extends CoreSoftDeletableEntity {
-  @Index()
-  /** Đơn vị KGara (nguồn sync); null với chứng từ nhập ở ERP. Lọc chi nhánh dùng `branchId`. */
-  @Column({
-    type: 'varchar',
-    length: 100,
-    name: 'branch_external_id',
-    nullable: true,
-  })
-  branchExternalId: string | null;
-
-  /** Chi nhánh ERP (không bắt buộc); lọc chi nhánh trên V2 dùng cột này. */
+  /** Chi nhánh ERP chính (không bắt buộc) = phần tử đầu của `branchIds`. */
   @Column({ type: 'uuid', name: 'branch_id', nullable: true })
   branchId: string | null;
+
+  /** Mọi chi nhánh ERP của phiếu; lọc đa chi nhánh dùng cột này. */
+  @Column({
+    type: 'uuid',
+    array: true,
+    name: 'branch_ids',
+    default: () => "'{}'",
+  })
+  branchIds: string[];
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 50, name: 'voucher_code' })
@@ -54,18 +53,6 @@ export abstract class BaseCashflowVoucherEntity extends CoreSoftDeletableEntity 
   @Column({ type: 'numeric', precision: 18, scale: 2, default: 0 })
   amount: string;
 
-  @Index()
-  @Column({ type: 'uuid', name: 'case_id', nullable: true })
-  caseId?: string | null;
-
-  @Column({
-    type: 'varchar',
-    length: 50,
-    name: 'license_plate',
-    nullable: true,
-  })
-  licensePlate?: string | null;
-
   @Column({
     type: 'varchar',
     length: 50,
@@ -74,13 +61,10 @@ export abstract class BaseCashflowVoucherEntity extends CoreSoftDeletableEntity 
   })
   paymentMethod?: string | null;
 
-  @Column({
-    type: 'varchar',
-    length: 100,
-    name: 'payment_content',
-    nullable: true,
-  })
-  paymentContent?: string | null;
+  /** Đối tác chuẩn V2 (`erp_business_partners`, module business-partners-management), FK ON DELETE SET NULL. */
+  @Index()
+  @Column({ type: 'uuid', name: 'partner_id', nullable: true })
+  partnerId?: string | null;
 
   @Column({
     type: 'varchar',
@@ -90,46 +74,13 @@ export abstract class BaseCashflowVoucherEntity extends CoreSoftDeletableEntity 
   })
   partnerName?: string | null;
 
-  /** Bên trả của phiếu thu: KH hoặc BH (bảo hiểm). */
-  @Column({ type: 'varchar', length: 10, name: 'payer_type', default: 'KH' })
-  payerType: string;
-
-  @Column({ type: 'uuid', name: 'erp_bank_transaction_id', nullable: true })
-  erpBankTransactionId?: string | null;
-
-  @Column({ type: 'uuid', name: 'erp_cash_voucher_id', nullable: true })
-  erpCashVoucherId?: string | null;
-
   @Column({ type: 'text', nullable: true })
   note?: string | null;
 
-  /** MANUAL (nhập ở v2) hoặc LEGACY (backfill từ bảng cũ). */
+  /** MANUAL (nhập ở v2), IMPORT, hoặc LEGACY (backfill từ bảng cũ). */
   @Column({ type: 'varchar', length: 20, default: 'MANUAL' })
   source: string;
 
   @Column({ type: 'varchar', length: 255, name: 'created_by', nullable: true })
   createdBy?: string | null;
-
-  @Column({ type: 'boolean', name: 'is_auto_expected', default: false })
-  isAutoExpected: boolean;
-
-  @Column({ type: 'boolean', name: 'is_auto_commission', default: false })
-  isAutoCommission: boolean;
-
-  @Column({ type: 'smallint', name: 'pnl_period_year', nullable: true })
-  pnlPeriodYear?: number | null;
-
-  @Column({ type: 'smallint', name: 'pnl_period_month', nullable: true })
-  pnlPeriodMonth?: number | null;
-
-  @Column({
-    type: 'varchar',
-    length: 20,
-    name: 'pnl_commission_type',
-    nullable: true,
-  })
-  pnlCommissionType?: string | null;
-
-  @Column({ type: 'uuid', name: 'pnl_commission_anchor_id', nullable: true })
-  pnlCommissionAnchorId?: string | null;
 }

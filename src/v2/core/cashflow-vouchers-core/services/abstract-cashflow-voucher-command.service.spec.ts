@@ -51,16 +51,47 @@ const input = {
 };
 
 describe('AbstractCashflowVoucherCommandService', () => {
-  it('create sinh mã, mặc định PENDING/KH/MANUAL, số tiền 2 chữ số', async () => {
+  it('create sinh mã, mặc định PENDING/MANUAL, số tiền 2 chữ số, không đặt trường riêng module con', async () => {
     const rows: Row[] = [];
     const out = await new TestCommand().create(fakeManager(rows), input);
     expect(out).toMatchObject({
       voucherCode: 'PT-GARA-261117-001',
       amount: '500.00',
       status: 'PENDING',
-      payerType: 'KH',
       source: 'MANUAL',
+      branchId: 'B1',
+      branchIds: ['B1'],
     });
+    expect(out).not.toHaveProperty('payerType');
+  });
+
+  it('create chuẩn hóa chi nhánh: thiếu branchId thì lấy phần tử đầu branchIds', async () => {
+    const rows: Row[] = [];
+    const out = await new TestCommand().create(fakeManager(rows), {
+      ...input,
+      branchId: null,
+      branchIds: ['B2', 'B3', 'B2'],
+    });
+    expect(out).toMatchObject({ branchId: 'B2', branchIds: ['B2', 'B3'] });
+  });
+
+  it('create gộp defaults() của module con, input ghi đè defaults', async () => {
+    class WithDefaults extends TestCommand {
+      protected defaults() {
+        return { payerType: 'KH' } as never;
+      }
+    }
+    const rows: Row[] = [];
+    const cmd = new WithDefaults();
+    expect(await cmd.create(fakeManager(rows), input)).toMatchObject({
+      payerType: 'KH',
+    });
+    expect(
+      await cmd.create(fakeManager(rows), {
+        ...input,
+        payerType: 'BH',
+      } as never),
+    ).toMatchObject({ payerType: 'BH' });
   });
 
   it('từ chối số tiền không dương và mã trùng', async () => {

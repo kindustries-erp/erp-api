@@ -1,3 +1,25 @@
+import type {
+  CreateCashflowVoucherInput,
+  UpdateCashflowVoucherInput,
+} from '@/v2/core/cashflow-vouchers-core';
+
+/** Dữ liệu tạo phiếu thu chi garage: trường đa ngành của lõi + trường riêng garage. */
+export interface CreateGarageCashflowVoucherInput extends CreateCashflowVoucherInput {
+  /** Đơn vị KGara (chỉ phiếu gắn vụ việc KGara); null với phiếu nhập ở ERP. */
+  branchExternalId?: string | null;
+  caseId?: string | null;
+  licensePlate?: string | null;
+  paymentContent?: string | null;
+  /** KH hoặc BH; mặc định KH. */
+  payerType?: string;
+}
+
+/** Trường phiếu garage được sửa (không đổi đơn vị KGara sau khi tạo). */
+export type UpdateGarageCashflowVoucherInput = Omit<
+  UpdateCashflowVoucherInput<CreateGarageCashflowVoucherInput>,
+  'branchExternalId'
+>;
+
 /** Một dòng phiếu thu chi trả ra API (không lộ entity). Tiền là number. */
 /** Một dòng cấn trừ của phiếu (chỉ có ở `GET :id`). */
 export interface CashflowVoucherCaseSplitRow {
