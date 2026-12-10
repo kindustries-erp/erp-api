@@ -231,7 +231,7 @@ export class InvoiceDebtsNetOffService {
       ) a ON a.original_invoice_id = inv.id
       WHERE inv.id = ANY($1::uuid[])
         AND inv.is_deleted = false
-        AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status != 4)
+        AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status NOT IN (4, 6))
       ORDER BY inv.id
       FOR UPDATE OF inv
       `,
@@ -257,7 +257,7 @@ export class InvoiceDebtsNetOffService {
       const inv = byId.get(item.invoiceId);
       if (!inv) {
         throw new NotFoundException(
-          `Hóa đơn ${item.invoiceId} không tồn tại hoặc đã bị thay thế`,
+          `Hóa đơn ${item.invoiceId} không tồn tại, đã bị thay thế hoặc đã bị hủy`,
         );
       }
       if (inv.direction !== expectedDirection) {

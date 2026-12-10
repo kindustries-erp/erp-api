@@ -246,3 +246,10 @@ Ngoài cấn trừ theo từng hóa đơn (`POST /erp-invoices/:id/net-off-vouch
 ## 12. Cấn trừ khoản thu tiền mặt từ sheet
 
 Luồng nhập tiền mặt từ sheet và cấn trừ 1-1 với hóa đơn bán ra cùng biển số (script và quy tắc ghép) được mô tả trong skill `bank-statement`, mục "Thu tiền mặt từ sheet Cash-2026". Các bản ghi tạo bởi script có `reference_number` dạng `CASH2026-R<n>`; dùng để truy vết và gỡ.
+
+## 13. Chặn cấn trừ vào hóa đơn bị thay thế/bị hủy
+
+- Mã `tax_invoice_status` (cùng mã `tthai` cổng thuế): 1 mới, 2 thay thế, 3 điều chỉnh, 4 bị thay thế, 5 bị điều chỉnh, 6 bị hủy. Helper: `erp-invoices-core/helpers/invoice-tax-status.helper.ts` (`TAX_INVOICE_STATUS`).
+- `assertNetoffChangeAllowed(status, trước, sau)` chặn thêm hoặc tăng cấn trừ vào HĐ trạng thái 4 và 6 (400, gợi ý cấn trừ vào hóa đơn thay thế). Giảm hoặc gỡ vẫn được để dọn dữ liệu cũ. HĐ thay thế (2), điều chỉnh (3) và bị điều chỉnh (5) vẫn còn hiệu lực nên được cấn trừ.
+- Đã gắn ở 3 đường ghi: `InvoiceLifecycleService` (cấn trừ theo HĐ), `TransactionAccountingService.linkInvoiceToTransaction` (liên kết từ sao kê), `InvoiceDebtsNetOffService` (công nợ đối tác, loại trạng thái 4 và 6 khi khóa HĐ).
+- Script SQL không đi qua các guard này; script Cấn trừ đợt 2 tự chặn trạng thái 4/6 trong `garage-invoice-netoff-fix.plan.ts`.
