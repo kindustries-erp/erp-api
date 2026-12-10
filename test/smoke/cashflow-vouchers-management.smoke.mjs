@@ -454,8 +454,164 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     'không thấy dòng smoke trong file',
   );
 
+  // --- C. Link dòng tiền ↔ hóa đơn (link-only, M4): không cấn trừ, gỡ được
+  const LINKS = '/api/v2/cashflow-links-flow-finance';
+  const sug = await call(
+    `${LINKS}/vouchers/${row?.id}/invoice-suggestions?${qs({ limit: 5 })}`,
+  );
+  check(
+    'C1 gợi ý hóa đơn: list v2',
+    sug.ok && Array.isArray(sug.d?.items) && !!sug.d?.pagination,
+    `${sug.status} ${sug.message}`,
+  );
+  const invoices = await call(`/api/v2/invoices?${qs({ pageSize: 5 })}`);
+  const invoice =
+    sug.d?.items?.[0]?.invoiceId ??
+    (invoices.d?.items ?? []).find(
+      (i) => ![4, 6].includes(Number(i.taxInvoiceStatus)),
+    )?.id;
+  const netoffsOf = (d) =>
+    (d?.linkedInvoices ?? []).filter((l) => l.kind === 'NET_OFF').length;
+  const before = await call(`${V2}/${row?.id}`);
+  const linked = await send(
+    'POST',
+    `${LINKS}/vouchers/${row?.id}/invoice-links`,
+    {
+      invoiceIds: [invoice],
+      note: `[SMOKE] ${stamp}`,
+    },
+  );
+  check(
+    'C2 link 1 hóa đơn',
+    linked.status === 201 && linked.d?.linkedCount === 1,
+    `${linked.status} ${linked.message}`,
+  );
+  const after = await call(`${V2}/${row?.id}`);
+  check(
+    'C2 chi tiết có link LINK, cấn trừ không đổi',
+    (after.d?.linkedInvoices ?? []).some(
+      (l) => l.kind === 'LINK' && l.invoiceId === invoice,
+    ) && netoffsOf(after.d) === netoffsOf(before.d),
+    JSON.stringify(after.d?.linkedInvoices ?? []).slice(0, 200),
+  );
+  const relinked = await send(
+    'POST',
+    `${LINKS}/invoices/${invoice}/voucher-links`,
+    {
+      voucherIds: [row?.id],
+    },
+  );
+  check(
+    'C3 link lại (chiều HĐ → dòng tiền): bỏ qua, không trùng',
+    relinked.status === 201 &&
+      relinked.d?.skippedCount === 1 &&
+      relinked.d?.linkedCount === 0,
+    `${relinked.status} ${relinked.message}`,
+  );
+  const badBody = await send(
+    'POST',
+    `${LINKS}/vouchers/${row?.id}/invoice-links`,
+    {
+      invoiceIds: [],
+    },
+  );
+  check(
+    'C4 danh sách rỗng: 400',
+    badBody.status === 400,
+    String(badBody.status),
+  );
+  const unlinked = await send(
+    'DELETE',
+    `${LINKS}/vouchers/${row?.id}/invoice-links/${invoice}`,
+  );
+  const unlinkedAgain = await send(
+    'DELETE',
+    `${LINKS}/vouchers/${row?.id}/invoice-links/${invoice}`,
+  );
+  const gone = await call(`${V2}/${row?.id}`);
+  check(
+    'C5 gỡ link 200, gỡ lần 2 404, chi tiết hết LINK',
+    unlinked.ok &&
+      unlinkedAgain.status === 404 &&
+      !(gone.d?.linkedInvoices ?? []).some((l) => l.kind === 'LINK'),
+    `${unlinked.status}/${unlinkedAgain.status}`,
+  );
+
+  // --- D. Gắn phiếu thu garage ↔ dòng tiền (debts-flow-garage), rồi gỡ về trạng thái cũ
+  const GARAGE = '/api/v2/cashflow-vouchers-garage';
+  const receipts = await call(
+    `${GARAGE}?${qs({ voucherType: 'RECEIPT', status: 'PAID', pageSize: 100 })}`,
+  );
+  const garage = (receipts.d?.items ?? []).find(
+    (g) => !g.cashflowManagementId && Number(g.amount) > 0,
+  );
+  const inflows = await call(
+    `${V2}?${qs({ transactionType: 'IN', sourceType: 'BANK', pageSize: 50, sortField: 'amount', sortOrder: 'DESC' })}`,
+  );
+  let target = null;
+  for (const m of inflows.d?.items ?? []) {
+    if (Number(m.amount) < Number(garage?.amount ?? Infinity)) continue;
+    const det = await call(`${V2}/${m.id}`);
+    if (!(det.d?.linkedGarageVouchers ?? []).length) {
+      target = m;
+      break;
+    }
+  }
+  const outflow = (
+    await call(`${V2}?${qs({ transactionType: 'OUT', pageSize: 1 })}`)
+  ).d?.items?.[0];
+  check(
+    'D0 có phiếu thu garage và dòng thu đủ tiền để thử',
+    !!garage && !!target && !!outflow,
+    `garage=${garage?.id} target=${target?.id}`,
+  );
+  const linkPath = `${GARAGE}/${garage?.id}/management-link`;
+  const gLinked = await send('POST', linkPath, {
+    managementVoucherId: target?.id,
+  });
+  check(
+    'D1 gắn phiếu garage vào dòng tiền',
+    gLinked.status === 201 && gLinked.d?.cashflowManagementId === target?.id,
+    `${gLinked.status} ${gLinked.message}`,
+  );
+  const tDetail = await call(`${V2}/${target?.id}`);
+  check(
+    'D2 chi tiết dòng tiền thấy phiếu garage',
+    (tDetail.d?.linkedGarageVouchers ?? []).some((g) => g.id === garage?.id),
+    JSON.stringify(tDetail.d?.linkedGarageVouchers ?? []).slice(0, 200),
+  );
+  const gAgain = await send('POST', linkPath, {
+    managementVoucherId: target?.id,
+  });
+  const gWrong = await send('POST', linkPath, {
+    managementVoucherId: outflow?.id,
+  });
+  check(
+    'D3 gắn lại idempotent; gắn dòng khác khi đang gắn: chặn',
+    gAgain.status === 201 && [400, 409].includes(gWrong.status),
+    `${gAgain.status}/${gWrong.status} ${gWrong.message}`,
+  );
+  const gUnlinked = await send('DELETE', linkPath);
+  const gUnlinkedAgain = await send('DELETE', linkPath);
+  check(
+    'D4 gỡ liên kết, gỡ lần 2 404',
+    gUnlinked.ok &&
+      gUnlinked.d?.cashflowManagementId === null &&
+      gUnlinkedAgain.status === 404,
+    `${gUnlinked.status}/${gUnlinkedAgain.status}`,
+  );
+  const gWrongDir = await send('POST', linkPath, {
+    managementVoucherId: outflow?.id,
+  });
+  check(
+    'D5 phiếu thu gắn dòng chi: 400',
+    gWrongDir.status === 400,
+    `${gWrongDir.status} ${gWrongDir.message}`,
+  );
+
   console.log(
-    `\nDòng smoke tạo tay: ${row?.id} (ghi chú [SMOKE] ${stamp}) cần dọn bằng xóa mềm.`,
+    `\nDòng smoke tạo tay: ${row?.id} (ghi chú [SMOKE] ${stamp}) cần dọn bằng xóa mềm.` +
+      `\nPhiếu garage thử gắn/gỡ: ${garage?.id} ↔ ${target?.id}.`,
   );
 }
 

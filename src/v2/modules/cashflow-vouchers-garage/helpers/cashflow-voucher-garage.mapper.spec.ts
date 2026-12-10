@@ -26,6 +26,8 @@ describe('toCashflowVoucherRow', () => {
     });
     expect(row).not.toHaveProperty('pnlPeriodYear');
     expect(row).not.toHaveProperty('erpBankTransactionId');
+    expect(row).not.toHaveProperty('erpCashVoucherId');
+    expect(row.cashflowManagementId).toBeNull();
   });
 
   it('trả thông tin chuyển khoản QR, trống thì null', () => {

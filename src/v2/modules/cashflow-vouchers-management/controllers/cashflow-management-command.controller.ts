@@ -24,6 +24,7 @@ import type { Express } from 'express';
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
 import { ErpBranchId } from '@/v2/core/branches-core';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 
@@ -70,6 +71,7 @@ export class CashflowManagementCommandController {
 
   @RequireAnyPermissions(...any(ErpAction.CREATE))
   @ApiOperation({ summary: 'Tạo tay một dòng sao kê NH / sổ quỹ' })
+  @AuditLog({ actionType: 'CREATE_MANUAL' })
   @Post('manual')
   createManual(
     @Body() dto: CreateManualCashflowDto,
@@ -82,6 +84,7 @@ export class CashflowManagementCommandController {
   @RequireAnyPermissions(...any(ErpAction.CREATE))
   @ApiOperation({ summary: 'Import sao kê BIDV/TCB/Cash (tối đa 5 file)' })
   @ApiConsumes('multipart/form-data')
+  @AuditLog({ actionType: 'IMPORT_STATEMENT' })
   @Post('import')
   @UseInterceptors(
     FilesInterceptor('files', MAX_IMPORT_FILES, {
@@ -99,6 +102,7 @@ export class CashflowManagementCommandController {
 
   @RequireAnyPermissions(...any(ErpAction.DELETE))
   @ApiOperation({ summary: 'Rollback (xóa mềm) cả lô import' })
+  @AuditLog({ actionType: 'ROLLBACK_BATCH' })
   @Delete('batch/:batchId')
   rollbackBatch(
     @Param('batchId', ParseUUIDPipe) batchId: string,
@@ -112,6 +116,7 @@ export class CashflowManagementCommandController {
   @ApiOperation({
     summary: 'Sửa ghi chú, đối tác, chi nhánh, danh mục, phân loại/mục đích',
   })
+  @AuditLog({ actionType: 'UPDATE_LABELS' })
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -137,6 +142,7 @@ export class CashflowManagementCommandController {
   @ApiOperation({
     summary: 'Hạch toán tay (chia bút toán theo chi nhánh của dòng)',
   })
+  @AuditLog({ actionType: 'POST_JOURNAL' })
   @Post(':id/post')
   post(
     @Param('id', ParseUUIDPipe) id: string,
@@ -149,6 +155,7 @@ export class CashflowManagementCommandController {
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Gỡ hạch toán' })
+  @AuditLog({ actionType: 'UNPOST_JOURNAL' })
   @Post(':id/unpost')
   unpost(
     @Param('id', ParseUUIDPipe) id: string,

@@ -207,14 +207,14 @@ Mỗi mốc là một commit riêng. Migration có `down()`; bảng V1 không b�
 
 ### Mốc M4 — Link HĐ + link garage (Phase 2)
 
-- [ ] **2.6.1 `cashflow-links-flow-core`** — `[NEW]` `src/v2/core/cashflow-links-flow-core/` (manifest `orchestrator`, `contracts/cashflow-links-flow.contract.ts`, `services/abstract-cashflow-links-flow.service.ts` + spec, `index.ts`); Verify `bun test plop-helpers/apiCoreLayout.test.mjs`
-- [ ] **2.6.2 `FinanceInvoiceLinkAdapter`** — `[NEW]` `src/v2/modules/cashflow-links-flow-finance/adapters/finance-invoice-link.adapter.ts` (+ spec); dùng `NETOFF_BLOCKED_TAX_STATUSES`
-- [ ] **2.6.3 Scorer + gợi ý** — `[NEW]` `helpers/cashflow-invoice-link-scorer.helper.ts`, `services/cashflow-link-suggestion.service.ts` (+ spec); tham khảo `src/bank-transactions-core/utils/cash-invoice-matcher.ts`, `cashflow-invoice-link-classifier.ts`
-- [ ] **2.6.4 `CashflowLinksFlowFinanceService` + integration spec** — chứng minh 0 dòng mới ở `erp_invoice_voucher_netoff` và `erp_journal_entries`
-- [ ] **2.6.5 Controller + module + wiring** — `[NEW]` controller (+ spec), module, `[MODIFY]` `src/app.module.ts`
-- [ ] **2.7.1 `GarageVoucherManagementLinkService`** — `[NEW]` `src/v2/modules/debts-flow-garage/services/garage-voucher-management-link.service.ts` (+ spec); trong `runInTransaction`: khóa phiếu + dòng tiền, kiểm chiều RECEIPT↔credit / PAYMENT↔debit, chưa hủy, ghi `cashflow_management_id` + `erp_bank_transaction_id` hoặc `erp_cash_voucher_id` theo `source_type`, gọi `LegacyKgaraMirrorService`
-- [ ] **2.7.2 Endpoint link/unlink garage** — `[MODIFY]` `src/v2/modules/debts-flow-garage/controllers/cashflow-voucher-commands.controller.ts`, `debts-flow-garage.module.ts`; Verify `bunx jest src/v2/modules/debts-flow-garage/controllers`
-- [ ] **2.7.3 Traceability** — `[MODIFY]` `src/common/services/document-traceability-order.reader.ts` (+ spec); cạnh "Hóa đơn liên kết" (khử trùng với cạnh NET_OFF) và phiếu garage ↔ dòng tiền
+- [x] **2.6.1 `cashflow-links-flow-core`** — `[NEW]` `src/v2/core/cashflow-links-flow-core/` (manifest `orchestrator`, `contracts/cashflow-links-flow.contract.ts`, `services/abstract-cashflow-links-flow.service.ts` + spec, `index.ts`); Verify `bun test plop-helpers/apiCoreLayout.test.mjs`
+- [x] **2.6.2 `FinanceInvoiceLinkAdapter`** — `[NEW]` `src/v2/modules/cashflow-links-flow-finance/adapters/finance-invoice-link.adapter.ts` (+ spec); dùng `NETOFF_BLOCKED_TAX_STATUSES`
+- [x] **2.6.3 Scorer + gợi ý** — `[NEW]` `helpers/cashflow-invoice-link-scorer.helper.ts`, `services/cashflow-link-suggestion.service.ts` (+ spec); tham khảo `src/bank-transactions-core/utils/cash-invoice-matcher.ts`, `cashflow-invoice-link-classifier.ts`
+- [x] **2.6.4 `CashflowLinksFlowFinanceService` + integration spec** — chứng minh 0 dòng mới ở `erp_invoice_voucher_netoff` và `erp_journal_entries`
+- [x] **2.6.5 Controller + module + wiring** — `[NEW]` controller (+ spec), module, `[MODIFY]` `src/app.module.ts`
+- [x] **2.7.1 `GarageVoucherManagementLinkService`** — `[NEW]` `src/v2/modules/debts-flow-garage/services/garage-voucher-management-link.service.ts` (+ spec); trong `runInTransaction`: khóa phiếu + dòng tiền, kiểm chiều RECEIPT↔credit / PAYMENT↔debit, chưa hủy, ghi `cashflow_management_id` + `erp_bank_transaction_id` hoặc `erp_cash_voucher_id` theo `source_type`, gọi `LegacyKgaraMirrorService`
+- [x] **2.7.2 Endpoint link/unlink garage** — `[MODIFY]` `src/v2/modules/debts-flow-garage/controllers/cashflow-voucher-commands.controller.ts`, `debts-flow-garage.module.ts`; Verify `bunx jest src/v2/modules/debts-flow-garage/controllers`
+- [x] **2.7.3 Traceability** — `[MODIFY]` `src/common/services/document-traceability-order.reader.ts` (+ spec); cạnh "Hóa đơn liên kết" (khử trùng với cạnh NET_OFF) và phiếu garage ↔ dòng tiền
 
 ### Phase 3 — QC & Knowledge Sync
 
@@ -234,8 +234,10 @@ Mỗi mốc là một commit riêng. Migration có `down()`; bảng V1 không b�
 4. Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` trên `http://localhost:10003`.
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: 2.6.1 (KINDU-4070), M4 bắt đầu
+- **Active Task**: 3.1.1 (KINDU-4078), Phase 3 QC bắt đầu
 - **Tiến độ**: M1 commit `793f6751`; M2 (KINDU-4041, 4055..4060) Done, commit local, chưa push theo yêu cầu anh. API đọc `api/v2/cashflow-vouchers-management`: list/column-options/dashboard-stats/partner-stats/:id; quyền nguồn BANK/CASH thu hẹp theo RBAC (`CashflowSourceAccessService`). Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` mục A 18/18 PASS trên `erp_demo` (port 10003); jest module + lõi 48/48. M3 (KINDU-4042, 4061..4069) Done, commit local: mirror V2→V1, projector V1→V2 (hook ở V1 service/import), tạo tay, sửa nhãn, import + rollback lô, masters + số dư, posting, export Excel nền. Smoke mục A+B 40/40 PASS trên `erp_demo` (`CASHFLOW_SMOKE_WRITE=1`, dòng [SMOKE] đã xóa mềm); jest 43 suite PASS.
-- **Ghi chú M3**: chưa có service audit log dùng chung, post/unpost/rollback ghi bằng Logger; export chỉ kèm cấn trừ V1 (chưa kèm link-only, bổ sung ở M4); 3 giao dịch TCB 00:49–02:04 ngày 01/11 V2 tính vào tháng 11 (giờ VN), V1 tính vào tháng 10 (UTC).
+- **Ghi chú M3**: audit đã có sẵn qua `GlobalAuditInterceptorV2` (bảng `audit_logs`, mọi lệnh ghi `/api/v2`); M4 gắn thêm `@AuditLog({ actionType })` cho manual/import/rollback/post/unpost/link; export chỉ kèm cấn trừ V1 (chưa kèm link-only, bổ sung ở M4); 3 giao dịch TCB 00:49–02:04 ngày 01/11 V2 tính vào tháng 11 (giờ VN), V1 tính vào tháng 10 (UTC).
 - **Ghi chú dữ liệu**: 168 dòng BANK cũ lưu giờ VN ≥ 17h hiển thị lệch +1 ngày ở cả V1 và V2; chưa sửa, chờ anh quyết.
-- **Tiếp theo**: M4 (cashflow-links-flow-core/finance, link garage ↔ dòng tiền trong debts-flow-garage, traceability).
+- **M4** (KINDU-4043, 4070..4077) Done, commit local: lõi `cashflow-links-flow-core` (plop orchestrator, `linkPairs`/`unlinkPair`, khóa dòng tiền rồi đích theo id), module `cashflow-links-flow-finance` (route `api/v2/cashflow-links-flow-finance`: POST `vouchers/:id/invoice-links`, DELETE `vouchers/:id/invoice-links/:invoiceId`, POST `invoices/:id/voucher-links`, GET `vouchers/:id/invoice-suggestions` (đổi từ POST trong plan sang GET vì chỉ đọc)); chỉ ghi `cashflow_invoice_links` (ON CONFLICT partial unique), chặn HĐ 4/6; quyền theo nguồn + `INVOICES READ`. Garage: `POST/DELETE api/v2/cashflow-vouchers-garage/:id/management-link` (controller riêng `GarageManagementLinkController`), ghi `cashflow_management_id` + `erp_bank_transaction_id`/`erp_cash_voucher_id`, mirror kgara + settlement; response phiếu garage thêm `cashflowManagementId`. Traceability: cạnh `CASHFLOW_LINK` (khử trùng NET_OFF), `BANK_GARAGE_CASE_SQL` thêm nhánh phiếu garage gắn qua `cashflow_management_id` (sổ quỹ). Smoke A+B+C+D 52/52 PASS trên `erp_demo`; jest 106 suite / 686 test.
+- **Ghi chú M4**: `erp_demo` có 4 dòng tiền bị phiếu garage gắn vượt số tiền (dư 16.360.380đ, dữ liệu cũ); link mới bị chặn khi vượt, link lại đúng dòng vẫn idempotent. Web cần thêm `CASHFLOW_LINK` vào union `TraceabilityRelationType` (plan UI). Đối tác hóa đơn suy theo MST (4.513/4.940 HĐ có đối tác V2 trên `erp_demo`).
+- **Tiếp theo**: Phase 3 (3.1.1 structure/type, 3.1.2 smoke đã có, 3.1.3 Final Gate chờ anh cho push, 3.2.1 module skills + sync-agents, 3.2.2 walkthrough + AFFiNE).

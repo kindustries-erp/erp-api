@@ -54,6 +54,8 @@ export interface CashflowVoucherGarageRow {
   source: string;
   createdBy: string | null;
   isAutoExpected: boolean;
+  /** Dòng tiền V2 (sao kê/sổ quỹ) đang gắn làm bằng chứng tiền; null = chưa gắn. */
+  cashflowManagementId: string | null;
   createdAt: string;
   /** Thông tin chuyển khoản dựng VietQR (null khi chưa nhập). */
   qrCompanyAccountId: string | null;
