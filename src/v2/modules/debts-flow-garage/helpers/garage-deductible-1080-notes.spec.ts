@@ -21,7 +21,7 @@ describe('ghi chú HĐ khấu trừ 1.080.000', () => {
     expect(new Set(refs).size).toBe(1);
   });
 
-  it('marker riêng không đè dòng [PB-CT] cũ và chạy lại không ghi trùng', () => {
+  it('marker riêng không đè dòng [Cấn trừ đợt 2] cũ và chạy lại không ghi trùng', () => {
     const old = mergeMarkedNote(null, 'cũ');
     const once = mergeMarkedNote(old, 'mới', DEDUCTIBLE_1080_MARKER);
     expect(once).toBe(

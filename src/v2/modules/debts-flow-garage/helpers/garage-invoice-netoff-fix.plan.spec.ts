@@ -8,6 +8,7 @@ import {
 import {
   INVOICE_NETOFF_FIX_TARGETS,
   INVOICE_NETOFF_FIX_NONGARAGE_TARGETS,
+  INVOICE_NETOFF_FIX_CLEANUP_TARGETS,
   INVOICE_NETOFF_FIX_SETS,
   INVOICE_NETOFF_FIX_WO_TARGETS,
   NETOFF_FIX_SETS_WITHOUT_NOTES,
@@ -172,5 +173,46 @@ describe('planNetoffFix', () => {
     );
     expect(NETOFF_FIX_SETS_WITHOUT_NOTES).toContain('nongarage');
     expect(NETOFF_FIX_SETS_WITHOUT_NOTES).not.toContain('wo');
+  });
+
+  it('đợt cleanup: đổi số tiền cùng cặp (REMOVE rồi ADD) và chuyển 134 → 21', () => {
+    const facts = {
+      invoices: new Map([
+        [
+          'C25TGA-134',
+          { id: 'i134', total: 1_157_055, status: 4, netoff: 1_157_055 },
+        ],
+        ['C26TGA-21', { id: 'i21', total: 1_171_122, status: 2, netoff: 0 }],
+        [
+          'C26TGA-1344',
+          { id: 'i1344', total: 2_086_200, status: 1, netoff: 2_086_201 },
+        ],
+      ]),
+      banks: new Map([
+        [
+          'FT26015869222100',
+          { id: 'b1', credit: 1_157_055, netoff: 1_157_055, isLoan: false },
+        ],
+        [
+          'FT26259092020451',
+          { id: 'b2', credit: 50_616_145, netoff: 48_324_965, isLoan: false },
+        ],
+      ]),
+      existing: new Map([
+        ['C25TGA-134|FT26015869222100', 1_157_055],
+        ['C26TGA-1344|FT26259092020451', 2_086_201],
+      ]),
+    };
+    const plan = planNetoffFix(INVOICE_NETOFF_FIX_CLEANUP_TARGETS, facts);
+    expect(plan.errors).toEqual([]);
+    expect(plan.steps.map((x) => x.kind)).toEqual([
+      'DELETE',
+      'DELETE',
+      'INSERT',
+      'INSERT',
+    ]);
+    expect(INVOICE_NETOFF_FIX_SETS.cleanup).toBe(
+      INVOICE_NETOFF_FIX_CLEANUP_TARGETS,
+    );
   });
 });

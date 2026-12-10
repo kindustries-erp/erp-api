@@ -116,7 +116,54 @@ export const INVOICE_NETOFF_FIX_NONGARAGE_TARGETS: readonly NetoffFixTarget[] =
     },
   ];
 
-/** Set không ghi ghi chú `[PB-WO]` lên HĐ và sao kê. */
+/**
+ * Plan B, đợt 4 (anh duyệt 2026-12-10): xử lý tồn đọng sau QC.
+ *  - C25TGA-134 (bị thay thế) → chuyển cấn trừ sang HĐ thay thế C26TGA-21 (số tiền sao kê giữ nguyên);
+ *  - C26TGA-1344 cấn trừ thừa 1 đồng so với tổng HĐ → về 2.086.200.
+ * C25TVN-148 (mua vào, dư 3.000.000) để kế toán đối chiếu, không nằm trong đợt này.
+ */
+export const INVOICE_NETOFF_FIX_CLEANUP_TARGETS: readonly NetoffFixTarget[] = [
+  {
+    invoiceNo: '134',
+    serialNo: 'C25TGA',
+    bankRef: 'FT26015869222100',
+    amount: 1_157_055,
+    action: 'REMOVE',
+    reason: 'HĐ 134 bị thay thế bởi C26TGA-21',
+  },
+  {
+    invoiceNo: '21',
+    serialNo: 'C26TGA',
+    bankRef: 'FT26015869222100',
+    amount: 1_157_055,
+    action: 'ADD',
+    reason: 'HĐ thay thế C25TGA-134',
+  },
+  {
+    invoiceNo: '1344',
+    serialNo: 'C26TGA',
+    bankRef: 'FT26259092020451',
+    amount: 2_086_201,
+    action: 'REMOVE',
+    reason: 'cấn trừ thừa 1 đồng so với tổng HĐ',
+  },
+  {
+    invoiceNo: '1344',
+    serialNo: 'C26TGA',
+    bankRef: 'FT26259092020451',
+    amount: 2_086_200,
+    action: 'ADD',
+    reason: 'khớp tổng HĐ 2.086.200',
+  },
+];
+
+/** Dòng ghi chú theo set (set không có trong bảng dùng `[Cấn trừ đợt 2 - WO]`). */
+export const NETOFF_FIX_NOTE_MARKERS: Record<string, string> = {
+  wo: '[Cấn trừ đợt 2 - WO]',
+  cleanup: '[Cấn trừ đợt 2 - tồn đọng]',
+};
+
+/** Set không ghi ghi chú `[Cấn trừ đợt 2 - WO]` lên HĐ và sao kê. */
 export const NETOFF_FIX_SETS_WITHOUT_NOTES: readonly string[] = [
   'main',
   'nongarage',
@@ -129,4 +176,5 @@ export const INVOICE_NETOFF_FIX_SETS: Record<
   main: INVOICE_NETOFF_FIX_TARGETS,
   wo: INVOICE_NETOFF_FIX_WO_TARGETS,
   nongarage: INVOICE_NETOFF_FIX_NONGARAGE_TARGETS,
+  cleanup: INVOICE_NETOFF_FIX_CLEANUP_TARGETS,
 };

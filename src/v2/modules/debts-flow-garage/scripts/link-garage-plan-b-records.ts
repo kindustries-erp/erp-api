@@ -1,7 +1,7 @@
 /**
  * Plan B (KINDU-3940): ghi chú và nối HĐ ↔ sao kê ↔ phiếu dịch vụ theo `garage-plan-b-links.ts`.
- *  - HĐ: `notes` (dòng `[PB-CT]`), `settlement_order` = mã phiếu, thêm `kgara_case_linked_invoice` (OUT) nếu chưa có.
- *  - Sao kê: `note` (dòng `[PB-CT]`).
+ *  - HĐ: `notes` (dòng `[Cấn trừ đợt 2]`), `settlement_order` = mã phiếu, thêm `kgara_case_linked_invoice` (OUT) nếu chưa có.
+ *  - Sao kê: `note` (dòng `[Cấn trừ đợt 2]`).
  * Không đụng cấn trừ (đã chạy `fix-garage-invoice-netoffs.ts`). Không gắn HĐ bị thay thế vào phiếu.
  *
  * Dry-run (mặc định) chạy trong transaction rồi ROLLBACK. Ghi thật: `--apply --confirm=<tên DB>`.
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
         const [ins]: Row[] = await m.query(
           `INSERT INTO kgara_case_linked_invoice ("caseDbId", "invoiceId", "linkType", note, "createdAt", "updatedAt")
            VALUES ($1::uuid, $2::uuid, 'OUT', $3, now(), now()) RETURNING id::text AS id`,
-          [kc.id, inv.id, `Plan B 10/12/2026: ${l.note}`],
+          [kc.id, inv.id, `Cấn trừ đợt 2 10/12/2026: ${l.note}`],
         );
         revert.push({ table: 'kgara_case_linked_invoice', insertedId: ins.id });
         parts.push('nối phiếu');

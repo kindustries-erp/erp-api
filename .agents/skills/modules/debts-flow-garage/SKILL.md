@@ -64,3 +64,12 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - Sau mỗi lần apply: chạy lại dry-run (đã xong), `reconcile-garage-debts-ledger.ts` (`MISMATCH 0`), chụp nợ phải thu trước/sau (`debts_garage` theo tiền tố `GR-PDV26MM`).
 - Cột `cases_garage.paid_amount` không được cập nhật; số đã thu hiển thị tính từ `kgara_case_settlements` (`PAID_SQL`).
 - Chiết khấu đã trừ khỏi số phải thu thì không ghi thành phiếu thu. Đã gỡ 7.005.760 ở 7 phiếu DV (2026-12-08, KINDU-3816) bằng `fix-garage-discount-receipts.ts` (hủy hoặc giảm phiếu LEGACY, sửa cả settlement V1 và `kgara_cases`, `syncCase`, chiếu lại `cases_garage`). `GR-PDV2608-0035` sửa cả thu và chi (KINDU-3825). Rule nghiệp vụ: skill `erp-garage-debts`.
+
+## Cấn trừ đợt 2 (HĐ ↔ sao kê phiếu garage 01–06/2026, KINDU-3940, 4017, 4037)
+- Mục đích: cấn trừ đúng hóa đơn đầu ra của phiếu hoàn thành trước 07/2026 với sao kê (báo cáo thuế). Sổ nợ và PnL vẫn chỉ tính từ 07/2026 nên không đổi.
+- Quy tắc: không cấn trừ vào HĐ trạng thái 4/6 (cấn vào HĐ thay thế); HĐ có mã `-WO-` không thuộc garage; không dùng sao kê vay vốn; sao kê tiền chi chỉ cấn HĐ mua vào.
+- `scripts/fix-garage-invoice-netoffs.ts --set=main|wo|nongarage|cleanup` (danh sách: `helpers/garage-invoice-netoff-fix.targets.ts`, logic thuần `...plan.ts`): chỉ thêm/gỡ `erp_invoice_voucher_netoff`. Chạy lại bộ `cleanup` sẽ báo lỗi (gỡ đòi số tiền cũ), không ghi gì.
+- Dòng ghi chú trên HĐ/sao kê (mỗi script chỉ thay dòng của mình): `[Cấn trừ đợt 2]` (nối HĐ ↔ sao kê ↔ phiếu, `link-garage-plan-b-records.ts`), `[Cấn trừ đợt 2 - 1080]` (HĐ 1.080.000 chưa có sao kê, `note-garage-deductible-1080.ts`), `[Cấn trừ đợt 2 - WO]`, `[Cấn trừ đợt 2 - tồn đọng]`. `rename-garage-netoff-markers.ts` đã đổi tên cũ `[PB-*]` sang tên này.
+- `link-garage-copy-0026-receipts.ts`: chuyển dự thu tự sinh của 3 phiếu Copy GR-PDV2604-0026 (bảo hiểm, `exclude_from_debt`) thành phiếu thu BH `PAID` đúng số tiền HĐ, gắn sao kê, tạo `kgara_case_settlements` (`AUTO_NETOFF_INVOICE`, `ON_SYSTEM`) rồi `syncCase`. Phiếu thu nằm trong ERP là nguồn chính của V2; số "đã thu" tính từ settlement, không đọc số KGara.
+- File revert (gitignore) trong `backups/garage-debts-cleanup/`: `revert-invoice-netoff-<set>-*.json` (mục DELETED của các file cũ nhất bị lồng một lớp mảng), `revert-rename-markers-*`, `revert-copy-0026-*`.
+- Tồn đọng chưa xử lý: `C25TVN-148` (mua vào) cấn trừ 88.714.200 trên tổng 85.714.200, chờ kế toán đối chiếu.

@@ -5,7 +5,7 @@
  *  - Sao kê: ghi `note`.
  * Ghi chú bắt đầu bằng marker nên chạy lại chỉ thay phần của mình, giữ ghi chú cũ.
  */
-export const PLAN_B_NOTE_MARKER = '[PB-CT]';
+export const PLAN_B_NOTE_MARKER = '[Cấn trừ đợt 2]';
 
 /** Giữ các dòng ghi chú cũ; thay dòng marker đã có tại chỗ, chưa có thì thêm cuối. */
 export function mergeMarkedNote(
@@ -140,6 +140,6 @@ export const PLAN_B_BANK_NOTES: readonly PlanBBankNote[] = [
   },
   {
     bankRef: 'FT26156398635517',
-    note: 'Đã gỡ cấn trừ HĐ 489 ngày 10/12/2026 (nội dung "12173" không nhắc HĐ 489; HĐ 489 đã có sao kê 8683CXbM-87lIr7ODq). Sau đó khớp HĐ 1078 (xe 50E12173), xem dòng [PB-WO].',
+    note: 'Đã gỡ cấn trừ HĐ 489 ngày 10/12/2026 (nội dung "12173" không nhắc HĐ 489; HĐ 489 đã có sao kê 8683CXbM-87lIr7ODq). Sau đó khớp HĐ 1078 (xe 50E12173), xem dòng [Cấn trừ đợt 2 - WO].',
   },
 ];

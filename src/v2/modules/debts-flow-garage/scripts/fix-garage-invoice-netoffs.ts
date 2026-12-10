@@ -26,6 +26,7 @@ import {
 } from '../helpers/garage-invoice-netoff-fix.plan';
 import {
   INVOICE_NETOFF_FIX_SETS,
+  NETOFF_FIX_NOTE_MARKERS,
   NETOFF_FIX_SETS_WITHOUT_NOTES,
 } from '../helpers/garage-invoice-netoff-fix.targets';
 import {
@@ -143,10 +144,12 @@ async function main(): Promise<void> {
         continue;
       }
       if (step.kind === 'DELETE') {
-        const rows: Row[] = await qr.manager.query(
+        // TypeORM trả DELETE ... RETURNING dạng [các dòng, số dòng]; chỉ lấy các dòng.
+        const res = await qr.manager.query(
           `DELETE FROM erp_invoice_voucher_netoff WHERE invoice_id = $1::uuid AND bank_transaction_id = $2::uuid RETURNING *`,
           [step.invoiceId, step.bankId],
         );
+        const rows: Row[] = Array.isArray(res[0]) ? res[0] : res;
         revert.push(...rows.map((r) => ({ kind: 'DELETED', row: r })));
       } else {
         const [row]: Row[] = await qr.manager.query(
@@ -166,6 +169,7 @@ async function main(): Promise<void> {
     // Đợt có ghi chú (set khác main): ghi dấu nối trên HĐ và sao kê trong cùng transaction.
     let notesChanged = 0;
     if (!NETOFF_FIX_SETS_WITHOUT_NOTES.includes(setName)) {
+      const marker = NETOFF_FIX_NOTE_MARKERS[setName] ?? NETOFF_FIX_WO_MARKER;
       const notes = buildNetoffNotes(TARGETS);
       for (const [key, text] of notes.invoices) {
         const f = facts.invoices.get(key)!;
@@ -173,7 +177,7 @@ async function main(): Promise<void> {
           `SELECT notes FROM erp_invoices WHERE id = $1::uuid`,
           [f.id],
         );
-        const next = mergeMarkedNote(r.notes, text, NETOFF_FIX_WO_MARKER);
+        const next = mergeMarkedNote(r.notes, text, marker);
         if (next !== r.notes) {
           await qr.manager.query(
             `UPDATE erp_invoices SET notes = $2, updated_at = now() WHERE id = $1::uuid`,
@@ -192,7 +196,7 @@ async function main(): Promise<void> {
         const next = mergeMarkedNote(
           removeMarkedNote(r.note, DEDUCTIBLE_1080_MARKER),
           text,
-          NETOFF_FIX_WO_MARKER,
+          marker,
         );
         if (next !== r.note) {
           await qr.manager.query(
@@ -209,7 +213,7 @@ async function main(): Promise<void> {
       }
     }
 
-    // Set không ghi chú (trừ main): xóa dòng `[PB-1080]` "chưa cấn trừ" còn trên sao kê vừa cấn trừ.
+    // Set không ghi chú (trừ main): xóa dòng `[Cấn trừ đợt 2 - 1080]` "chưa cấn trừ" còn trên sao kê vừa cấn trừ.
     if (NETOFF_FIX_SETS_WITHOUT_NOTES.includes(setName) && setName !== 'main') {
       for (const ref of new Set(TARGETS.map((t) => t.bankRef))) {
         const f = facts.banks.get(ref)!;

@@ -75,6 +75,8 @@ export function planNetoffFix(
   const errors: string[] = [];
   const invNet = new Map<string, number>();
   const bankNet = new Map<string, number>();
+  // Bản sao để REMOVE rồi ADD cùng một cặp HĐ↔sao kê (đổi số tiền) không bị coi là đã có cấn trừ.
+  const existing = new Map(facts.existing);
   const ordered = [
     ...targets.filter((t) => t.action === 'REMOVE'),
     ...targets.filter((t) => t.action === 'ADD'),
@@ -95,7 +97,7 @@ export function planNetoffFix(
     }
     if (!invNet.has(ik)) invNet.set(ik, inv.netoff);
     if (!bankNet.has(t.bankRef)) bankNet.set(t.bankRef, bank.netoff);
-    const current = facts.existing.get(`${ik}|${t.bankRef}`);
+    const current = existing.get(`${ik}|${t.bankRef}`);
 
     if (t.action === 'REMOVE') {
       if (current === undefined) {
@@ -110,6 +112,7 @@ export function planNetoffFix(
       }
       invNet.set(ik, invNet.get(ik)! - current);
       bankNet.set(t.bankRef, bankNet.get(t.bankRef)! - current);
+      existing.delete(`${ik}|${t.bankRef}`);
       steps.push({
         kind: 'DELETE',
         target: t,
@@ -168,7 +171,7 @@ export function planNetoffFix(
 }
 
 /** Dòng ghi chú đợt 2 (WO/GSM). */
-export const NETOFF_FIX_WO_MARKER = '[PB-WO]';
+export const NETOFF_FIX_WO_MARKER = '[Cấn trừ đợt 2 - WO]';
 
 const vnd = (n: number): string => Math.round(n).toLocaleString('vi-VN');
 

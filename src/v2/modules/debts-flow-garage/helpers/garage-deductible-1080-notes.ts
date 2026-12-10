@@ -1,9 +1,9 @@
 /**
  * Plan B (KINDU-3940), rà soát HĐ khấu trừ 1.080.000 ngày 10/12/2026: ghi chú trên 10 HĐ garage chưa có sao kê
  * và 1 dòng sao kê 1.080.000 còn trống (FT26156398635517 đã cấn trừ HĐ 1078 ở đợt 2, FT26311807893092 cấn trừ HĐ 2156 ở đợt 3). Chỉ ghi `notes` / `note`, không đổi cấn trừ.
- * Dòng ghi chú bắt đầu bằng `[PB-1080]` nên chạy lại chỉ thay dòng của mình, giữ ghi chú khác.
+ * Dòng ghi chú bắt đầu bằng `[Cấn trừ đợt 2 - 1080]` nên chạy lại chỉ thay dòng của mình, giữ ghi chú khác.
  */
-export const DEDUCTIBLE_1080_MARKER = '[PB-1080]';
+export const DEDUCTIBLE_1080_MARKER = '[Cấn trừ đợt 2 - 1080]';
 
 export interface DeductibleInvoiceNote {
   invoiceNo: string;
