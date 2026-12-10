@@ -15,6 +15,8 @@ export function toGarageItemResponse(
     itemName: entity.itemName,
     unit: entity.unit ?? undefined,
     itemType: entity.itemType ?? undefined,
+    itemGroup: entity.itemGroup ?? null,
+    unitPrice: toUnitPrice(entity.unitPrice),
     source: entity.source,
     isActive: entity.isActive,
     createdAt: entity.createdAt,
@@ -38,8 +40,25 @@ export function toGarageItemEntityFields(
       itemName === undefined ? undefined : normalizeVietnamese(itemName),
     unit: dto.unit?.trim(),
     itemType: dto.itemType,
+    itemGroup:
+      dto.itemGroup === undefined
+        ? undefined
+        : dto.itemGroup?.trim().toUpperCase() || null,
+    unitPrice:
+      dto.unitPrice === undefined
+        ? undefined
+        : dto.unitPrice === null
+          ? null
+          : dto.unitPrice.toFixed(2),
     isActive: dto.isActive,
   });
+}
+
+/** Chuỗi numeric của Postgres sang số; trống hoặc không hợp lệ thì `null`. */
+function toUnitPrice(value: string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function omitUndefined<T extends object>(value: T): T {

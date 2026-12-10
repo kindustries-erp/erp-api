@@ -25,10 +25,17 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 
 ## 5. Lưu ý
 - Không đổi tên bảng/route/resource khi chưa có lệnh (kèm migration đổi tên bảng và quyền đã seed).
-- Controller/DTO/query/command sinh từ plop `api-module-v2`; `garage-item-query.service.ts` 181 dòng (vượt nhẹ ngưỡng 180 của file nguồn).
+- Controller/DTO/query/command sinh từ plop `api-module-v2`; `garage-item-query.service.ts` 186 dòng (vượt nhẹ ngưỡng 180 của file nguồn).
 
 ## 6. Nhóm sản phẩm và dữ liệu gốc (`f70cbcfc`, migration `20261203150000`)
 
 - `items_garage.item_group` (varchar 32, có index): mã nhóm nghiệp vụ, vd `DV-SCC`, `VT-PT`, `VTTH-SCC`. Khác `item_type` (loại hàng, tiền tố mã).
 - `items_garage.raw_data` (jsonb, `GarageItemRawData`): `mergedCodes`, `purchasePrice`, `salePrice`, `vehicleBrand`, `note`.
 - `helpers/garage-item-catalog-import.helper.ts` (`parseGarageCatalogRows`): đọc dòng file Excel nạp danh mục, báo lỗi theo số dòng. Trong repo hiện chỉ có spec gọi helper, chưa có script hay route dùng.
+
+## 7. Đơn giá bán (migration `20261209100000`, KINDU-3750)
+
+- `items_garage.unit_price` (numeric 18,2, nullable): đơn giá bán, dùng điền sẵn đơn giá dòng báo giá phiếu NATIVE. Migration chép `raw_data.salePrice` (số ≥ 0) sang cho mã chưa có giá; giá nhập vẫn ở `raw_data`.
+- DTO create/update: `unitPrice?: number | null` (≥ 0, 2 số lẻ, tối đa `GARAGE_ITEM_MAX_UNIT_PRICE`; `null` = xóa giá) và `itemGroup?: string | null` (≤ 32 ký tự, server chuẩn hóa chữ hoa; `null` = xóa).
+- Response có `itemGroup` và `unitPrice` (số hoặc `null`). List lọc/sắp xếp được theo `itemGroup`/`unitPrice`; tìm kiếm gồm `itemGroup`.
+- Nạp danh mục: `parseGarageCatalogRows` trả `unitPrice` = `GiaBan1` làm tròn 2 số lẻ (trống hoặc âm thì `null`).
