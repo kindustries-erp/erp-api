@@ -111,6 +111,7 @@ export function toCaseListItem(
     linkedInvoiceCount: x.links?.total ?? 0,
     linkedInvoiceOutCount: x.links?.outCount ?? 0,
     linkedInvoiceInCount: x.links?.inCount ?? 0,
+    linkedInvoiceNumbers: x.links?.invoiceNumbers ?? [],
     ojHasInvoice: ojHasInvoiceOf(base, x.ojInvoicedIds),
   };
 }

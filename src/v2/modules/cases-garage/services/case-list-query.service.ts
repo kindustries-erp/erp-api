@@ -18,6 +18,11 @@ import type { CaseServiceResponse } from '../dto/case-response.types';
 import { CaseGarage } from '../entities/case-garage.entity';
 import type { CaseOrigin } from '../entities/case-garage.enums';
 import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
+import {
+  applyInvoiceNumberFilter,
+  INVOICE_NUMBER_EXISTS_SQL,
+  INVOICE_NUMBER_SORT_DEF,
+} from '../helpers/case-invoice-filter.helper';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { toCaseResponse } from '../helpers/case-response.mapper';
@@ -152,7 +157,9 @@ export class CaseListQueryService {
 
   private filteredQuery(f: CaseListFilter): SelectQueryBuilder<CaseGarage> {
     const qb = this.baseQuery(f);
-    applyTableFilters(qb, parseListFilterPayload(f), CASE_COLUMNS, 'cf');
+    const payload = parseListFilterPayload(f);
+    applyTableFilters(qb, payload, CASE_COLUMNS, 'cf');
+    applyInvoiceNumberFilter(qb, payload);
     applyCaseSpecialFilters(
       qb,
       parseFilterRecord<Record<string, string[]>>(f.column_filters),
@@ -160,7 +167,7 @@ export class CaseListQueryService {
     applyTableSort(
       qb,
       f.sort,
-      CASE_COLUMNS,
+      { ...CASE_COLUMNS, invoiceNumbers: INVOICE_NUMBER_SORT_DEF },
       { sql: '"c"."issued_at"', direction: 'DESC' },
       '"c"."id"',
       { nullsLast: true },
@@ -254,6 +261,7 @@ export class CaseListQueryService {
               q: `%${q}%`,
             }),
           );
+          b.orWhere(INVOICE_NUMBER_EXISTS_SQL('q'), { q: `%${q}%` });
           if (numericSearch) {
             MONEY_SEARCH_COLUMNS.forEach((c) =>
               b.orWhere(`CAST("c"."${c}" AS TEXT) ILIKE :numQ`, {
