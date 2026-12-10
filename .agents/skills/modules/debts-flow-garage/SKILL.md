@@ -10,6 +10,7 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 ## 1. Route ghi
 - `POST/PATCH api/v2/cashflow-vouchers-garage`, `PATCH :id/status`, `DELETE :id/cancel` (quyền DELETE).
 - `POST api/v2/debts-garage/allocations`, `POST allocations/:id/reverse`. Bắt buộc header `Idempotency-Key`.
+- `POST/DELETE api/v2/cashflow-vouchers-garage/:id/management-link` (controller `garage-management-link.controller.ts`, quyền `GARAGE_CASHFLOW:UPDATE`, AuditLog MANAGEMENT_LINK/UNLINK): gắn/gỡ phiếu garage với một dòng sao kê/sổ quỹ V2.
 
 ## 2. Luồng
 - `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`) và `GarageDebtAllocationFlowService` (`allocate`, `reverseAllocation`): mỗi lệnh một transaction (`runInTransaction`); sự kiện (hub V1 `handleCaseReceiptChanged`) chỉ chạy sau commit.
@@ -73,3 +74,9 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - `link-garage-copy-0026-receipts.ts`: chuyển dự thu tự sinh của 3 phiếu Copy GR-PDV2604-0026 (bảo hiểm, `exclude_from_debt`) thành phiếu thu BH `PAID` đúng số tiền HĐ, gắn sao kê, tạo `kgara_case_settlements` (`AUTO_NETOFF_INVOICE`, `ON_SYSTEM`) rồi `syncCase`. Phiếu thu nằm trong ERP là nguồn chính của V2; số "đã thu" tính từ settlement, không đọc số KGara.
 - File revert (gitignore) trong `backups/garage-debts-cleanup/`: `revert-invoice-netoff-<set>-*.json` (mục DELETED của các file cũ nhất bị lồng một lớp mảng), `revert-rename-markers-*`, `revert-copy-0026-*`.
 - Tồn đọng chưa xử lý: `C25TVN-148` (mua vào) cấn trừ 88.714.200 trên tổng 85.714.200, chờ kế toán đối chiếu.
+
+## Gắn phiếu garage ↔ dòng tiền V2 (2026-12-10, KINDU-4043)
+- `GarageVoucherManagementLinkService` (`runInTransaction`): khóa phiếu (lõi `lock`) rồi dòng `cashflow_vouchers_management` `FOR UPDATE` (`helpers/garage-management-link.sql.ts`). Kiểm: phiếu chưa hủy, cùng chiều (RECEIPT ↔ dòng thu, PAYMENT ↔ dòng chi), cùng phạm vi chi nhánh; phiếu đã gắn dòng khác → 409; tổng phiếu garage còn hiệu lực trên một dòng ≤ số tiền dòng (sai số 0,5đ). Gắn lại đúng dòng cũ trả sớm (trước kiểm số tiền, vì có 4 dòng cũ đang vượt tổng 16.360.380đ).
+- Ghi `cashflow_management_id` và `erp_bank_transaction_id` (BANK) hoặc `erp_cash_voucher_id` (CASH), rồi `LegacyKgaraMirrorService.mirrorVoucher` (V1 `kgara_cashflow_vouchers` + settlement `ON_SYSTEM`, `bank_transaction_id`). Gỡ: đưa về NULL, phiếu chưa gắn → 404. Phát `GARAGE_DEBTS_FLOW_EVENTS.voucherChanged` sau commit.
+- Thay cho cách gắn sao kê bằng SQL ở các script mục "Dọn phiếu thu" (KINDU-3516/3522). Không ghi cấn trừ HĐ.
+- Truy vết: `BANK_GARAGE_CASE_SQL` (`document-traceability-garage-case.helper.ts`) nhận cả phiếu gắn qua `cashflow_management_id`.

@@ -1,0 +1,29 @@
+---
+name: cashflow-links-flow-finance
+description: Orchestrator link dòng tiền V2 ↔ hóa đơn (api/v2/cashflow-links-flow-finance) trên lõi cashflow-links-flow-core - link-only qua cashflow_invoice_links, không cấn trừ, không bút toán, chặn HĐ trạng thái 4/6, gợi ý HĐ có chấm điểm. Đọc trước khi sửa link dòng tiền ↔ HĐ hoặc dựng biến thể link mới.
+---
+
+# cashflow-links-flow-finance (src/v2/modules/cashflow-links-flow-finance)
+
+Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Plan: `.agents/plans/cashflow-vouchers-management-v2` (M4, KINDU-4043).
+
+## 1. Lõi `cashflow-links-flow-core`
+- `AbstractCashflowLinksFlowService`: `linkPairs`, `unlinkPair` trong một transaction. Khóa dòng tiền rồi đích theo id tăng dần; gộp cặp trùng; cặp đã link bỏ qua (idempotent, trả trong `skipped`); hook `assertPair`; sự kiện `CASHFLOW_LINKED`/`CASHFLOW_UNLINKED` phát sau commit. Tối đa `MAX_CASHFLOW_LINK_PAIRS = 200` cặp mỗi lệnh.
+- Port: `CashflowLinkVoucherPort.lockVouchers`, `CashflowLinkTargetPort{documentType, lockTargets}`, `CashflowLinkStorePort{findActive, insert, remove}`, `CashflowLinksFlowEventPort`.
+
+## 2. Route (`api/v2/cashflow-links-flow-finance`)
+- `GET vouchers/:voucherId/invoice-suggestions?limit=` (1..50, quyền đọc).
+- `POST vouchers/:voucherId/invoice-links` `{invoiceIds, note?, linkSource?}`; `DELETE vouchers/:voucherId/invoice-links/:invoiceId`; `POST invoices/:invoiceId/voucher-links` `{voucherIds, note?, linkSource?}`.
+- Quyền: facade kiểm dòng tiền trong phạm vi chi nhánh (404), quyền theo nguồn BANK/CASH (`CashflowSourceAccessService`) và `INVOICES:READ` (403). `linkSource` ∈ MANUAL|SUGGESTION|SCRIPT, mặc định MANUAL. `@AuditLog` INVOICE_LINK / INVOICE_UNLINK.
+- Response: `{linked, skipped, linkedCount, skippedCount}`; gỡ: `{voucherId, targetId, unlinked: true}`. Gỡ là xóa mềm (`extra_data.removedBy/removedAt`).
+
+## 3. Quy tắc
+- Chỉ ghi `cashflow_invoice_links`. Không ghi `erp_invoice_voucher_netoff`, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).
+- Chiều: HĐ đầu ra ↔ dòng thu, HĐ đầu vào ↔ dòng chi. Chặn HĐ trạng thái thuế 4 (bị thay thế) và 6 (hủy) qua `NETOFF_BLOCKED_TAX_STATUSES` (`@/erp-invoices-core/helpers/invoice-tax-status.helper`).
+- Đối tác HĐ suy từ MST nối `erp_business_partners.tax_code` (bên mua cho HĐ ra, bên bán cho HĐ vào).
+- Gợi ý (`helpers/cashflow-invoice-link-scorer.helper.ts`): ứng viên trong cửa sổ -60/+30 ngày, cùng đối tác hoặc lệch tiền ≤ 5% hoặc số HĐ nằm trong diễn giải; loại HĐ đã link hoặc đã cấn trừ với dòng này. Điểm: tiền khớp 50 / gần (≤ max(1.000đ, 1%)) 30 / ≤ 5% 15; đối tác 30; số HĐ trong diễn giải 40; ngày ≤ 3 ngày 15, ≤ 15 ngày 8. Mức HIGH ≥ 80, MEDIUM ≥ 50.
+- Truy vết chứng từ: cạnh `CASHFLOW_LINK` "Hóa đơn liên kết (không cấn trừ)" (`src/common/services/document-traceability-cashflow-link.reader.ts`), bỏ khi đã có cạnh NET_OFF cùng cặp. erp-web phải thêm `CASHFLOW_LINK` vào union `TraceabilityRelationType`.
+
+## 4. Kiểm thử
+- `bunx jest src/v2/core/cashflow-links-flow-core src/v2/modules/cashflow-links-flow-finance`.
+- Smoke phần C của `test/smoke/cashflow-vouchers-management.smoke.mjs` (link → link lại bỏ qua → gỡ; netoff và bút toán không đổi).
