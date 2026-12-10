@@ -2,9 +2,13 @@ import { Injectable } from '@nestjs/common';
 
 import type { TableOptionsPage } from '@/common/utils/table-query';
 import type { CashflowManagementDetail } from './dto/cashflow-management-response.dto';
-import type { QueryCashflowManagementDto } from './dto/query-cashflow-management.dto';
+import type {
+  ExportCashflowManagementDto,
+  QueryCashflowManagementDto,
+} from './dto/query-cashflow-management.dto';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
+import { CashflowManagementExportService } from './services/cashflow-management-export.service';
 import {
   CashflowManagementQueryService,
   type CashflowManagementListQuery,
@@ -28,6 +32,7 @@ export class CashflowVouchersManagementFacade {
     private readonly detail: CashflowManagementDetailService,
     private readonly analytics: CashflowAnalyticsService,
     private readonly access: CashflowSourceAccessService,
+    private readonly exporter: CashflowManagementExportService,
   ) {}
 
   private async scope(
@@ -82,5 +87,34 @@ export class CashflowVouchersManagementFacade {
     const item = await this.detail.findOne(caller.branchId, id);
     await this.access.assertSource(caller.userId, item.sourceType);
     return item;
+  }
+
+  /** Xuất Excel nền theo đúng bộ lọc danh sách (đã áp chi nhánh + nguồn theo quyền). */
+  async startExport(
+    caller: CashflowManagementCaller,
+    dto: ExportCashflowManagementDto,
+  ) {
+    const { selected_columns, ...filters } = dto;
+    return this.exporter.start(
+      caller.userId,
+      await this.scope(caller, filters),
+      selected_columns,
+    );
+  }
+
+  exportHistory(
+    caller: CashflowManagementCaller,
+    page?: number,
+    pageSize?: number,
+  ) {
+    return this.exporter.history(caller.userId, page, pageSize);
+  }
+
+  exportFile(caller: CashflowManagementCaller, jobId: string) {
+    return this.exporter.file(jobId, caller.userId);
+  }
+
+  exportProgress(caller: CashflowManagementCaller) {
+    return this.exporter.progress(caller.userId);
   }
 }

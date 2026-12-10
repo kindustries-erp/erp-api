@@ -1,6 +1,10 @@
 // Smoke dòng tiền V2 (`/api/v2/cashflow-vouchers-management`). Mục A (M2): CHỈ ĐỌC.
 // Đối chiếu số dòng/tổng với V1 (`/bank-transactions-core`) qua cùng khoảng dữ liệu, lọc đa chi nhánh, chi tiết có link.
+// Mục B (M3, chỉ chạy khi CASHFLOW_SMOKE_WRITE=1): GHI DB. Tạo tay -> mirror V1 -> sửa -> hạch toán/gỡ ->
+// import sổ quỹ -> khử trùng -> rollback lô -> xuất Excel nền. Dòng tạo tay có ghi chú `[SMOKE]` để dọn sau.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
+import ExcelJS from 'exceljs';
+
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -169,6 +173,291 @@ check(
 );
 const badId = await call(`${V2}/not-a-uuid`);
 check('A5 id sai định dạng 400', badId.status === 400, String(badId.status));
+
+if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
+  const send = async (method, path, body, extraHeaders = {}) => {
+    const isForm = body instanceof FormData;
+    const r = await fetch(`${BASE}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${TOKEN}`,
+        ...(isForm || body === undefined
+          ? {}
+          : { 'Content-Type': 'application/json' }),
+        ...extraHeaders,
+      },
+      body: isForm
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => null);
+    return {
+      status: r.status,
+      ok: r.ok,
+      d: data?.data ?? data,
+      message: JSON.stringify(data?.message ?? '').slice(0, 300),
+    };
+  };
+  const stamp = Date.now();
+
+  // --- B1. Danh mục sổ quỹ kèm số dư theo kỳ (tính từ v2)
+  const books = await call(
+    `${V2}/cash-books?${qs({ startDate: '2026-01-01' })}`,
+  );
+  const book = Array.isArray(books.d) ? books.d[0] : undefined;
+  check(
+    'B1 cash-books có số dư dạng number',
+    books.ok && book && typeof book.currentBalance === 'number',
+    `${books.status} ${books.message}`,
+  );
+  const accounts = await call(`${V2}/bank-accounts`);
+  check(
+    'B1 bank-accounts 200',
+    accounts.ok && Array.isArray(accounts.d),
+    `${accounts.status}`,
+  );
+
+  // --- B2. Tạo tay một dòng thu sổ quỹ -> mirror V1 cùng id
+  const created = await send('POST', `${V2}/manual`, {
+    sourceType: 'CASH',
+    cashBookId: book?.id,
+    transactedAt: new Date().toISOString(),
+    direction: 'IN',
+    amount: 12345,
+    description: `[SMOKE] thu ${stamp}`,
+    note: `[SMOKE] ${stamp}`,
+  });
+  const row = created.d;
+  check(
+    'B2 tạo tay 201, mã CSH-, phiếu thu PAID',
+    created.status === 201 &&
+      /^CSH-\d{8}-\d{4}$/.test(row?.voucherCode ?? '') &&
+      row?.voucherType === 'RECEIPT' &&
+      row?.status === 'PAID',
+    `${created.status} ${created.message}`,
+  );
+  const v1 = await call(
+    `/api/v1/bank-transactions-core/transactions/${row?.id}`,
+  );
+  const v1Row = v1.d?.transaction ?? v1.d;
+  check(
+    'B2 mirror V1 cùng id, đúng số tiền',
+    v1.ok && v1Row?.id === row?.id && Number(v1Row?.creditAmount) === 12345,
+    `${v1.status} ${v1.message}`,
+  );
+
+  // --- B3. Sửa nhãn; diễn giải bị khóa (field lạ bị chặn)
+  const patched = await send('PATCH', `${V2}/${row?.id}`, {
+    note: `[SMOKE] sửa ${stamp}`,
+    cashflowClassification: 'OPERATING',
+    cashflowPurpose: 'CUSTOMER_PAYMENT',
+  });
+  check(
+    'B3 sửa nhãn 200',
+    patched.ok && patched.d?.note === `[SMOKE] sửa ${stamp}`,
+    `${patched.status} ${patched.message}`,
+  );
+  const locked = await send('PATCH', `${V2}/${row?.id}`, {
+    description: 'đổi',
+  });
+  check(
+    'B3 không sửa được diễn giải gốc (400)',
+    locked.status === 400,
+    String(locked.status),
+  );
+  const badPair = await send('PATCH', `${V2}/${row?.id}`, {
+    cashflowPurpose: 'CAPITAL',
+  });
+  check(
+    'B3 chặn mục đích sai phân loại (400)',
+    badPair.status === 400,
+    String(badPair.status),
+  );
+  const v1After = await call(
+    `/api/v1/bank-transactions-core/transactions/${row?.id}`,
+  );
+  check(
+    'B3 V1 thấy ghi chú mới',
+    (v1After.d?.transaction ?? v1After.d)?.note === `[SMOKE] sửa ${stamp}`,
+    v1After.message,
+  );
+
+  // --- B4. Hạch toán / gỡ hạch toán
+  const coa = await call(
+    `/api/v1/accounting-core/chart-of-accounts?${qs({ pageSize: 50 })}`,
+  );
+  const coaItems =
+    coa.d?.items ?? coa.d?.data ?? (Array.isArray(coa.d) ? coa.d : []);
+  const [acc1, acc2] = coaItems.filter((a) => a?.id);
+  const unposted = await call(`${V2}/${row?.id}/posting`);
+  check(
+    'B4 chưa hạch toán: UNPOSTED',
+    unposted.d?.postingStatus === 'UNPOSTED',
+    `${unposted.status} ${unposted.message}`,
+  );
+  if (acc1 && acc2) {
+    const posted = await send('POST', `${V2}/${row?.id}/post`, {
+      lines: [
+        { accountId: acc1.id, debit: 12345, credit: 0 },
+        { accountId: acc2.id, debit: 0, credit: 12345 },
+      ],
+    });
+    check(
+      'B4 hạch toán: POSTED, cân',
+      posted.ok && posted.d?.postingStatus === 'POSTED' && posted.d?.isBalanced,
+      `${posted.status} ${posted.message}`,
+    );
+    const unbalanced = await send('POST', `${V2}/${row?.id}/post`, {
+      lines: [{ accountId: acc1.id, debit: 1, credit: 0 }],
+    });
+    check(
+      'B4 chặn bút toán lệch (400)',
+      unbalanced.status === 400,
+      String(unbalanced.status),
+    );
+    const unpost = await send('POST', `${V2}/${row?.id}/unpost`);
+    check(
+      'B4 gỡ hạch toán: UNPOSTED',
+      unpost.d?.postingStatus === 'UNPOSTED',
+      `${unpost.status} ${unpost.message}`,
+    );
+  } else {
+    check(
+      'B4 có tài khoản kế toán để thử',
+      false,
+      `${coa.status} ${coa.message}`,
+    );
+  }
+
+  // --- B5. Import sổ quỹ 2 dòng -> khử trùng -> rollback lô
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Sổ quỹ');
+  ws.addRow([
+    'STT',
+    'Ngày GD',
+    'Thu',
+    'Chi',
+    'Số dư',
+    'Diễn giải',
+    'Tên đối ứng',
+  ]);
+  ws.addRow([
+    1,
+    '09/12/2026 09:15:00',
+    50000,
+    0,
+    50000,
+    `[SMOKE] import thu ${stamp}`,
+    'KH smoke',
+  ]);
+  ws.addRow([
+    2,
+    '09/12/2026 10:30:00',
+    0,
+    20000,
+    30000,
+    `[SMOKE] import chi ${stamp}`,
+    'NCC smoke',
+  ]);
+  const xlsx = Buffer.from(await wb.xlsx.writeBuffer());
+  const form = () => {
+    const f = new FormData();
+    f.append('files', new Blob([xlsx]), `so-quy-smoke-${stamp}.xlsx`);
+    f.append('cashBookId', book?.id ?? '');
+    return f;
+  };
+  const imported = await send('POST', `${V2}/import`, form());
+  check(
+    'B5 import 2 dòng mới',
+    imported.status === 201 &&
+      imported.d?.count === 2 &&
+      imported.d?.importBatchId,
+    `${imported.status} ${imported.message}`,
+  );
+  const batchId = imported.d?.importBatchId;
+  const again = await send('POST', `${V2}/import`, form());
+  check(
+    'B5 import lại cùng file: khử trùng (400)',
+    again.status === 400,
+    `${again.status} ${again.message}`,
+  );
+  const inBatch = await call(
+    `${V2}?${qs({ importBatchId: batchId, sourceType: 'CASH' })}`,
+  );
+  check(
+    'B5 list lọc theo lô = 2',
+    inBatch.d?.pagination?.total === 2,
+    `${inBatch.status} ${inBatch.d?.pagination?.total}`,
+  );
+  const rolled = await send('DELETE', `${V2}/batch/${batchId}`);
+  check(
+    'B5 rollback lô: 2 dòng',
+    rolled.ok && rolled.d?.rolledBackCount === 2,
+    `${rolled.status} ${rolled.message}`,
+  );
+  const afterRollback = await call(
+    `${V2}?${qs({ importBatchId: batchId, sourceType: 'CASH' })}`,
+  );
+  check(
+    'B5 sau rollback không còn dòng',
+    afterRollback.d?.pagination?.total === 0,
+    `${afterRollback.d?.pagination?.total}`,
+  );
+  const rolledTwice = await send('DELETE', `${V2}/batch/${batchId}`);
+  check(
+    'B5 rollback lần 2: 404',
+    rolledTwice.status === 404,
+    String(rolledTwice.status),
+  );
+
+  // --- B6. Xuất Excel nền theo bộ lọc
+  const job = await send('POST', `${V2}/export/excel/background`, {
+    sourceType: 'CASH',
+    search: `[SMOKE] sửa ${stamp}`,
+  });
+  check(
+    'B6 bắt đầu xuất',
+    job.ok && job.d?.jobId,
+    `${job.status} ${job.message}`,
+  );
+  let ready = false;
+  for (let i = 0; i < 30 && !ready; i += 1) {
+    await new Promise((r) => setTimeout(r, 500));
+    const h = await call(`${V2}/export/excel/background/history`);
+    ready = (h.d?.items ?? []).some(
+      (x) => x.jobId === job.d?.jobId && x.canDownload,
+    );
+  }
+  check('B6 job xong, tải được', ready);
+  const file = await fetch(
+    `${BASE}${V2}/export/excel/background/${job.d?.jobId}/download`,
+    {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    },
+  );
+  const bytes = Buffer.from(await file.arrayBuffer());
+  check(
+    'B6 file xlsx hợp lệ (PK)',
+    file.ok && bytes.subarray(0, 2).toString() === 'PK',
+    String(file.status),
+  );
+  const readBack = new ExcelJS.Workbook();
+  await readBack.xlsx.load(bytes);
+  const text = JSON.stringify(
+    readBack.worksheets.map((w) => w.getSheetValues()),
+  );
+  check(
+    'B6 file chứa dòng vừa tạo',
+    text.includes(`[SMOKE] thu ${stamp}`),
+    'không thấy dòng smoke trong file',
+  );
+
+  console.log(
+    `\nDòng smoke tạo tay: ${row?.id} (ghi chú [SMOKE] ${stamp}) cần dọn bằng xóa mềm.`,
+  );
+}
 
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed}/${results.length} PASS`);

@@ -194,15 +194,15 @@ Mỗi mốc là một commit riêng. Migration có `down()`; bảng V1 không b�
 
 ### Mốc M3 — API ghi + ranh giới V1 (Phase 2)
 
-- [ ] **2.4.1 `LegacyBankTransactionMirrorService` (V2→V1)** — `[NEW]` `legacy/legacy-bank-transaction-mirror.service.ts` (+ spec); upsert cùng UUID trong `manager` của transaction (create, update, import lô, xóa mềm lô)
-- [ ] **2.4.2 `LegacyBankTransactionProjectorService` (V1→V2)** — `[NEW]` `legacy/legacy-bank-transaction-projector.service.ts` (+ spec); idempotent theo id, transaction riêng, tắt bằng env
-- [ ] **2.4.3 Hook projector sau commit ở V1** — `[MODIFY]` `src/bank-transactions-core/services/transaction-import.service.ts`, `src/bank-transactions-core/bank-transactions-core.service.ts`; Verify `bunx jest --findRelatedTests` 2 file
-- [ ] **2.4.4 `ManagementVoucherCodeService` + `CashflowManagementCommandService`** — `[NEW]` 2 service (+ spec); tạo tay, cập nhật (`note`, `partnerId`, `branchIds`, cặp `classification/purpose`, khóa `description`), gọi mirror
-- [ ] **2.4.5 `CashflowImportService`** — `[NEW]` (+ spec); dùng lại parser BIDV/TCB/Cash qua `legacy/legacy-statement-parsers.ts` (ranh giới import V1), ≤5 file, khử trùng `referenceNumber`/fingerprint, `importBatchId`, rollback lô
-- [ ] **2.4.6 `CashflowMasterService`** — `[NEW]` (+ spec) + entity map 5 bảng master hiện có (chỉ ánh xạ, không bảng mới); CRUD + xóa mềm + số dư theo kỳ
-- [ ] **2.4.7 Controller ghi + masters** — `[NEW]` `controllers/cashflow-management-command.controller.ts`, `controllers/cashflow-masters.controller.ts` (+ spec)
-- [ ] **2.4.8 `CashflowPostingService`** — `[NEW]` (+ spec); `getPosting/post/unpost` chia theo `branchIds`, `pessimistic_write`, độc lập link HĐ
-- [ ] **2.4.9 Xuất Excel nền** — `[NEW]` `services/cashflow-management-export.service.ts` (+ spec) nối `BankStatementsExportJobsService`; endpoint export trong controller ghi
+- [x] **2.4.1 `LegacyBankTransactionMirrorService` (V2→V1)** — `[NEW]` `legacy/legacy-bank-transaction-mirror.service.ts` (+ spec); upsert cùng UUID trong `manager` của transaction (create, update, import lô, xóa mềm lô)
+- [x] **2.4.2 `LegacyBankTransactionProjectorService` (V1→V2)** — `[NEW]` `legacy/legacy-bank-transaction-projector.service.ts` (+ spec); idempotent theo id, transaction riêng, tắt bằng env
+- [x] **2.4.3 Hook projector sau commit ở V1** — `[MODIFY]` `src/bank-transactions-core/services/transaction-import.service.ts`, `src/bank-transactions-core/bank-transactions-core.service.ts`; Verify `bunx jest --findRelatedTests` 2 file
+- [x] **2.4.4 `ManagementVoucherCodeService` + `CashflowManagementCommandService`** — `[NEW]` 2 service (+ spec); tạo tay, cập nhật (`note`, `partnerId`, `branchIds`, cặp `classification/purpose`, khóa `description`), gọi mirror
+- [x] **2.4.5 `CashflowImportService`** — `[NEW]` (+ spec); dùng lại parser BIDV/TCB/Cash qua `legacy/legacy-statement-parsers.ts` (ranh giới import V1), ≤5 file, khử trùng `referenceNumber`/fingerprint, `importBatchId`, rollback lô
+- [x] **2.4.6 `CashflowMasterService`** — `[NEW]` (+ spec) + entity map 5 bảng master hiện có (chỉ ánh xạ, không bảng mới); CRUD + xóa mềm + số dư theo kỳ
+- [x] **2.4.7 Controller ghi + masters** — `[NEW]` `controllers/cashflow-management-command.controller.ts`, `controllers/cashflow-masters.controller.ts` (+ spec)
+- [x] **2.4.8 `CashflowPostingService`** — `[NEW]` (+ spec); `getPosting/post/unpost` chia theo `branchIds`, `pessimistic_write`, độc lập link HĐ
+- [x] **2.4.9 Xuất Excel nền** — `[NEW]` `services/cashflow-management-export.service.ts` (+ spec) nối `BankStatementsExportJobsService`; endpoint export trong controller ghi
 - **Cổng M3**: smoke tạo tay → mirror V1 → import → rollback lô; commit + CI.
 
 ### Mốc M4 — Link HĐ + link garage (Phase 2)
@@ -234,7 +234,8 @@ Mỗi mốc là một commit riêng. Migration có `down()`; bảng V1 không b�
 4. Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` trên `http://localhost:10003`.
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: 2.4.1 (KINDU-4061), M3 bắt đầu
-- **Tiến độ**: M1 commit `793f6751`; M2 (KINDU-4041, 4055..4060) Done, commit local, chưa push theo yêu cầu anh. API đọc `api/v2/cashflow-vouchers-management`: list/column-options/dashboard-stats/partner-stats/:id; quyền nguồn BANK/CASH thu hẹp theo RBAC (`CashflowSourceAccessService`). Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` mục A 18/18 PASS trên `erp_demo` (port 10003); jest module + lõi 48/48.
+- **Active Task**: 2.6.1 (KINDU-4070), M4 bắt đầu
+- **Tiến độ**: M1 commit `793f6751`; M2 (KINDU-4041, 4055..4060) Done, commit local, chưa push theo yêu cầu anh. API đọc `api/v2/cashflow-vouchers-management`: list/column-options/dashboard-stats/partner-stats/:id; quyền nguồn BANK/CASH thu hẹp theo RBAC (`CashflowSourceAccessService`). Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` mục A 18/18 PASS trên `erp_demo` (port 10003); jest module + lõi 48/48. M3 (KINDU-4042, 4061..4069) Done, commit local: mirror V2→V1, projector V1→V2 (hook ở V1 service/import), tạo tay, sửa nhãn, import + rollback lô, masters + số dư, posting, export Excel nền. Smoke mục A+B 40/40 PASS trên `erp_demo` (`CASHFLOW_SMOKE_WRITE=1`, dòng [SMOKE] đã xóa mềm); jest 43 suite PASS.
+- **Ghi chú M3**: chưa có service audit log dùng chung, post/unpost/rollback ghi bằng Logger; export chỉ kèm cấn trừ V1 (chưa kèm link-only, bổ sung ở M4); 3 giao dịch TCB 00:49–02:04 ngày 01/11 V2 tính vào tháng 11 (giờ VN), V1 tính vào tháng 10 (UTC).
 - **Ghi chú dữ liệu**: 168 dòng BANK cũ lưu giờ VN ≥ 17h hiển thị lệch +1 ngày ở cả V1 và V2; chưa sửa, chờ anh quyết.
-- **Tiếp theo**: M3 (mirror V2→V1, projector V1→V2, ghi tay, import, masters, posting, export).
+- **Tiếp theo**: M4 (cashflow-links-flow-core/finance, link garage ↔ dòng tiền trong debts-flow-garage, traceability).

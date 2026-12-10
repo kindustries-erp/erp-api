@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
 
@@ -9,7 +9,10 @@ import {
   type CashflowVoucherListResult,
 } from '@/v2/core/cashflow-vouchers-core';
 import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
-import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
+import {
+  CashflowVoucherManagement,
+  type CashflowManagementSourceType,
+} from '../entities/cashflow-voucher-management.entity';
 import {
   CASHFLOW_MANAGEMENT_COLUMNS,
   CASHFLOW_MANAGEMENT_SEARCH,
@@ -136,5 +139,33 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
       ...r,
       accountName: names.get(r.bankAccountId ?? r.cashBookId ?? '') ?? null,
     }));
+  }
+
+  /** Nguồn (BANK/CASH) của một dòng trong phạm vi chi nhánh; không có thì 404. Dùng để kiểm quyền trước lệnh ghi. */
+  async sourceTypeOf(
+    id: string,
+    branchId?: string,
+  ): Promise<CashflowManagementSourceType> {
+    const qb = this.vouchers
+      .createQueryBuilder('v')
+      .select(['v.id', 'v.sourceType'])
+      .where('v.id = :id AND v.isDeleted = false', { id });
+    applyVoucherBranchScope(qb, 'v', { branchId }, 'branchId');
+    const row = await qb.getOne();
+    if (!row) throw new NotFoundException('Không có dòng tiền');
+    return row.sourceType;
+  }
+
+  /** Nguồn của một lô import còn hiệu lực; không có thì 404. */
+  async sourceTypeOfBatch(
+    importBatchId: string,
+  ): Promise<CashflowManagementSourceType> {
+    const row = await this.vouchers.findOne({
+      select: { id: true, sourceType: true },
+      where: { importBatchId, isDeleted: false },
+    });
+    if (!row)
+      throw new NotFoundException('Không có lô import hoặc lô đã rollback');
+    return row.sourceType;
   }
 }

@@ -70,3 +70,12 @@ export class QueryCashflowManagementColumnOptionsDto extends QueryCashflowManage
   @IsString()
   column: string;
 }
+
+/** `POST export/excel/background`: cùng bộ lọc danh sách + cột chọn xuất. */
+export class ExportCashflowManagementDto extends QueryCashflowManagementDto {
+  @ApiPropertyOptional({
+    description: 'Mảng key cột, JSON hoặc chuỗi phân tách dấu phẩy',
+  })
+  @IsOptional()
+  selected_columns?: string[] | string;
+}

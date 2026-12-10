@@ -1,14 +1,31 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AccountingCoreModule } from '@/accounting-core/accounting-core.module';
+import { ExportJobsBankStatementsModule } from '@/v2/modules/export-jobs-bank-statements';
+
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
+import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
+import { CashflowManagementCommandController } from './controllers/cashflow-management-command.controller';
+import { CashflowManagementExportController } from './controllers/cashflow-management-export.controller';
 import { CashflowManagementReadController } from './controllers/cashflow-management-read.controller';
+import { CashflowMasterBalancesController } from './controllers/cashflow-master-balances.controller';
+import { CashflowMastersController } from './controllers/cashflow-masters.controller';
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
+import { LegacyBankTransactionMirrorService } from './legacy/legacy-bank-transaction-mirror.service';
+import { LegacyBankTransactionProjectorService } from './legacy/legacy-bank-transaction-projector.service';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
+import { CashflowImportService } from './services/cashflow-import.service';
+import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
+import { CashflowMasterService } from './services/cashflow-master.service';
+import { CashflowPostingService } from './services/cashflow-posting.service';
+import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
+import { CashflowManagementExportService } from './services/cashflow-management-export.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
+import { ManagementVoucherCodeService } from './services/management-voucher-code.service';
 
 /**
  * Dòng tiền v2 (sao kê NH + sổ quỹ) trên lõi `cashflow-vouchers-core`. Route `api/v2/cashflow-vouchers-management`,
@@ -17,15 +34,38 @@ import { CashflowSourceAccessService } from './services/cashflow-source-access.s
 @Module({
   imports: [
     TypeOrmModule.forFeature([CashflowVoucherManagement, CashflowInvoiceLink]),
+    AccountingCoreModule,
+    ExportJobsBankStatementsModule,
   ],
-  controllers: [CashflowManagementReadController],
+  // Controller có route tĩnh (`bank-accounts`, `manual`, ...) đứng trước controller đọc có `GET :id`.
+  controllers: [
+    CashflowMastersController,
+    CashflowMasterBalancesController,
+    CashflowManagementExportController,
+    CashflowManagementCommandController,
+    CashflowManagementReadController,
+  ],
   providers: [
     CashflowManagementQueryService,
     CashflowManagementDetailService,
     CashflowAnalyticsService,
     CashflowSourceAccessService,
     CashflowVouchersManagementFacade,
+    CashflowVouchersManagementWriteFacade,
+    ManagementVoucherCodeService,
+    CashflowManagementCommandService,
+    CashflowImportService,
+    CashflowMasterService,
+    CashflowMasterBalanceService,
+    CashflowPostingService,
+    CashflowManagementExportService,
+    LegacyBankTransactionMirrorService,
+    LegacyBankTransactionProjectorService,
   ],
-  exports: [CashflowManagementQueryService, CashflowSourceAccessService],
+  exports: [
+    CashflowManagementQueryService,
+    CashflowSourceAccessService,
+    LegacyBankTransactionProjectorService,
+  ],
 })
 export class CashflowVouchersManagementModule {}

@@ -4,6 +4,7 @@ import type { CashflowVouchersManagementFacade } from '../cashflow-vouchers-mana
 import { CashflowVouchersManagementFacade as Facade } from '../cashflow-vouchers-management.facade';
 import type { CashflowAnalyticsService } from '../services/cashflow-analytics.service';
 import type { CashflowManagementDetailService } from '../services/cashflow-management-detail.service';
+import type { CashflowManagementExportService } from '../services/cashflow-management-export.service';
 import type { CashflowManagementQueryService } from '../services/cashflow-management-query.service';
 import type { CashflowSourceAccessService } from '../services/cashflow-source-access.service';
 import { CashflowManagementReadController } from './cashflow-management-read.controller';
@@ -73,13 +74,20 @@ describe('CashflowVouchersManagementFacade', () => {
       resolveSourceType: jest.fn().mockResolvedValue(resolved),
       assertSource: jest.fn().mockRejectedValue(new ForbiddenException('no')),
     };
+    const exporter = {
+      start: jest.fn().mockResolvedValue({ jobId: 'j1' }),
+      history: jest.fn(),
+      file: jest.fn(),
+      progress: jest.fn(),
+    };
     const facade = new Facade(
       query as unknown as CashflowManagementQueryService,
       detail as unknown as CashflowManagementDetailService,
       analytics as unknown as CashflowAnalyticsService,
       access as unknown as CashflowSourceAccessService,
+      exporter as unknown as CashflowManagementExportService,
     );
-    return { facade, query, analytics, access };
+    return { facade, query, analytics, access, exporter };
   }
 
   it('list áp nguồn theo quyền và chi nhánh header', async () => {
@@ -96,6 +104,19 @@ describe('CashflowVouchersManagementFacade', () => {
     const { facade } = setup(undefined);
     await expect(facade.findOne({ userId: 'u' }, 'm-1')).rejects.toBeInstanceOf(
       ForbiddenException,
+    );
+  });
+
+  it('xuất Excel dùng cùng phạm vi với danh sách, tách cột chọn khỏi bộ lọc', async () => {
+    const { facade, exporter } = setup('BANK');
+    await facade.startExport(
+      { userId: 'u', branchId: 'b1' },
+      { search: 'abc', selected_columns: ['a', 'b'] },
+    );
+    expect(exporter.start).toHaveBeenCalledWith(
+      'u',
+      { search: 'abc', branchId: 'b1', sourceType: 'BANK' },
+      ['a', 'b'],
     );
   });
 });
