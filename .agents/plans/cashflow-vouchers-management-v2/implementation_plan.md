@@ -184,12 +184,12 @@ Mỗi mốc là một commit riêng. Migration có `down()`; bảng V1 không b�
 
 ### Mốc M2 — API đọc `cashflow-vouchers-management` (Phase 2)
 
-- [ ] **2.1.1 DTO query + response** · API · P0 — `[NEW]` `dto/query-cashflow-management.dto.ts`, `dto/cashflow-management-response.dto.ts`; Verify `bunx tsc --noEmit`
-- [ ] **2.1.2 Mapper + filter helper** · API · P0 — `[NEW]` `helpers/cashflow-management.mapper.ts`, `helpers/cashflow-management-columns.ts` (+ spec); DoD whitelist cột, GMT+7, `__BLANK__`; Verify `bunx jest src/v2/modules/cashflow-vouchers-management/helpers`
-- [ ] **2.2.1 `CashflowManagementQueryService extends AbstractCashflowVoucherQueryService`** · API · P0 — `[NEW]` `services/cashflow-management-query.service.ts` (+ spec); list, column-options, summaries (`creditAmount`, `debitAmount`, `amount`)
-- [ ] **2.2.2 `CashflowManagementDetailService`** · API · P0 — `[NEW]` `services/cashflow-management-detail.service.ts` (+ spec); `linkedInvoices` = link ∪ netoff (`kind`), `linkedGarageVouchers`
-- [ ] **2.2.3 `CashflowAnalyticsService`** · API · P1 — `[NEW]` `services/cashflow-analytics.service.ts` (+ spec); dashboard-stats (in/out/net, trend 6 tháng, breakdown, top 10), partner-stats
-- [ ] **2.3.1 Facade + controller đọc + module + wiring** · API · P0 — `[NEW]` `cashflow-vouchers-management.facade.ts`, `controllers/cashflow-management-read.controller.ts` (+ spec), `cashflow-vouchers-management.module.ts`, `[MODIFY]` `src/app.module.ts`; Verify `bunx jest src/v2/modules/cashflow-vouchers-management/controllers`
+- [x] **2.1.1 DTO query + response** · API · P0 — `[NEW]` `dto/query-cashflow-management.dto.ts`, `dto/cashflow-management-response.dto.ts`; Verify `bunx tsc --noEmit`
+- [x] **2.1.2 Mapper + filter helper** · API · P0 — `[NEW]` `helpers/cashflow-management.mapper.ts`, `helpers/cashflow-management-columns.ts` (+ spec); DoD whitelist cột, GMT+7, `__BLANK__`; Verify `bunx jest src/v2/modules/cashflow-vouchers-management/helpers`
+- [x] **2.2.1 `CashflowManagementQueryService extends AbstractCashflowVoucherQueryService`** · API · P0 — `[NEW]` `services/cashflow-management-query.service.ts` (+ spec); list, column-options, summaries (`creditAmount`, `debitAmount`, `amount`)
+- [x] **2.2.2 `CashflowManagementDetailService`** · API · P0 — `[NEW]` `services/cashflow-management-detail.service.ts` (+ spec); `linkedInvoices` = link ∪ netoff (`kind`), `linkedGarageVouchers`
+- [x] **2.2.3 `CashflowAnalyticsService`** · API · P1 — `[NEW]` `services/cashflow-analytics.service.ts` (+ spec); dashboard-stats (in/out/net, trend 6 tháng, breakdown, top 10), partner-stats
+- [x] **2.3.1 Facade + controller đọc + module + wiring** · API · P0 — `[NEW]` `cashflow-vouchers-management.facade.ts`, `controllers/cashflow-management-read.controller.ts` (+ spec), `cashflow-vouchers-management.module.ts`, `[MODIFY]` `src/app.module.ts`; Verify `bunx jest src/v2/modules/cashflow-vouchers-management/controllers`
 - **Cổng M2**: smoke GET trên API (`PORT=10003`, DB test); commit + CI.
 
 ### Mốc M3 — API ghi + ranh giới V1 (Phase 2)
@@ -234,7 +234,7 @@ Mỗi mốc là một commit riêng. Migration có `down()`; bảng V1 không b�
 4. Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` trên `http://localhost:10003`.
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: 2.1.1 (KINDU-4055), M2 bắt đầu
-- **Tiến độ**: M1 (1.1.1–1.2.4, KINDU-4040..4054) Done. 3 migration đã chạy trên `erp_demo`: 2184/2184 dòng backfill, tổng nợ/có khớp V1, 0 mã trùng, 104 phiếu garage nối `cashflow_management_id`; revert rồi run lại PASS. Cổng M1: type:check sạch, scanner --strict không có file mới vượt ngưỡng, 57 suite / 373 test PASS.
-- **Ghi chú dữ liệu**: V1 lưu `trans_date` lẫn 2 kiểu (UTC và giờ VN); 168 dòng BANK cũ giờ VN ≥ 17h hiển thị lệch +1 ngày ở cả V1 và V2 (V2 giữ đúng công thức hiển thị của V1). Chưa sửa, chờ anh quyết.
-- **Tiếp theo**: M1 đã commit local (chưa push theo yêu cầu anh); làm M2 từ 2.1.1. FK `partner_id` (garage + management) trỏ `erp_business_partners` (module V2 business-partners-management).
+- **Active Task**: 2.4.1 (KINDU-4061), M3 bắt đầu
+- **Tiến độ**: M1 commit `793f6751`; M2 (KINDU-4041, 4055..4060) Done, commit local, chưa push theo yêu cầu anh. API đọc `api/v2/cashflow-vouchers-management`: list/column-options/dashboard-stats/partner-stats/:id; quyền nguồn BANK/CASH thu hẹp theo RBAC (`CashflowSourceAccessService`). Smoke `test/smoke/cashflow-vouchers-management.smoke.mjs` mục A 18/18 PASS trên `erp_demo` (port 10003); jest module + lõi 48/48.
+- **Ghi chú dữ liệu**: 168 dòng BANK cũ lưu giờ VN ≥ 17h hiển thị lệch +1 ngày ở cả V1 và V2; chưa sửa, chờ anh quyết.
+- **Tiếp theo**: M3 (mirror V2→V1, projector V1→V2, ghi tay, import, masters, posting, export).

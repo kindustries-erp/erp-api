@@ -1,0 +1,140 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import type { Repository, SelectQueryBuilder } from 'typeorm';
+
+import {
+  AbstractCashflowVoucherQueryService,
+  applyVoucherBranchScope,
+  type CashflowVoucherListQuery,
+  type CashflowVoucherListResult,
+} from '@/v2/core/cashflow-vouchers-core';
+import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
+import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
+import {
+  CASHFLOW_MANAGEMENT_COLUMNS,
+  CASHFLOW_MANAGEMENT_SEARCH,
+  CASHFLOW_MANAGEMENT_SUMMARIES,
+} from '../helpers/cashflow-management-columns';
+import { toCashflowManagementRow } from '../helpers/cashflow-management.mapper';
+
+export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
+  /** Chi nhánh từ header `x-erp-branch-id`. */
+  branchId?: string;
+  branchIds?: string[];
+  sourceType?: string;
+  transactionType?: string;
+  bankAccountId?: string;
+  cashBookId?: string;
+  partnerId?: string;
+  categoryId?: string;
+  importBatchId?: string;
+  date_from?: string;
+  date_to?: string;
+}
+
+const ACCOUNT_NAMES_SQL = `
+  SELECT id, trim(concat_ws(' ', bank_name, account_number)) AS name
+    FROM erp_bank_accounts WHERE id = ANY($1::uuid[])
+  UNION ALL
+  SELECT id, name FROM erp_cash_books WHERE id = ANY($1::uuid[])
+`;
+
+/** Đọc dòng tiền v2 (sao kê NH + sổ quỹ): list, column-options, summaries; lọc đa chi nhánh qua lõi. */
+@Injectable()
+export class CashflowManagementQueryService extends AbstractCashflowVoucherQueryService<
+  CashflowManagementRow,
+  CashflowVoucherManagement
+> {
+  protected readonly columns = CASHFLOW_MANAGEMENT_COLUMNS;
+  protected readonly summaryColumns = CASHFLOW_MANAGEMENT_SUMMARIES;
+  protected readonly searchColumns = CASHFLOW_MANAGEMENT_SEARCH;
+  protected readonly defaultSort = {
+    sql: 'v.transacted_at',
+    direction: 'DESC' as const,
+  };
+  protected readonly tieBreaker = 'v.id';
+
+  constructor(
+    @InjectRepository(CashflowVoucherManagement)
+    private readonly vouchers: Repository<CashflowVoucherManagement>,
+  ) {
+    super();
+  }
+
+  protected createBaseQuery(
+    query: CashflowVoucherListQuery,
+  ): SelectQueryBuilder<CashflowVoucherManagement> {
+    const q = query as CashflowManagementListQuery;
+    const qb = this.vouchers
+      .createQueryBuilder('v')
+      .where('v.is_deleted = false');
+    applyVoucherBranchScope(
+      qb,
+      'v',
+      { branchId: q.branchId, branchIds: q.branchIds },
+      'cfmBranch',
+    );
+    if (q.sourceType === 'BANK' || q.sourceType === 'CASH') {
+      qb.andWhere('v.source_type = :cfmSource', { cfmSource: q.sourceType });
+    }
+    if (q.transactionType === 'IN') qb.andWhere('v.credit_amount > 0');
+    if (q.transactionType === 'OUT') qb.andWhere('v.debit_amount > 0');
+    const eq: Array<[keyof CashflowManagementListQuery, string]> = [
+      ['bankAccountId', 'v.bank_account_id'],
+      ['cashBookId', 'v.cash_book_id'],
+      ['partnerId', 'v.partner_id'],
+      ['categoryId', 'v.category_id'],
+      ['importBatchId', 'v.import_batch_id'],
+    ];
+    for (const [key, column] of eq) {
+      const value = q[key];
+      if (typeof value === 'string' && value) {
+        qb.andWhere(`${column} = :cfm_${key}`, { [`cfm_${key}`]: value });
+      }
+    }
+    if (q.date_from) {
+      qb.andWhere('v.trans_date >= :cfmFrom', { cfmFrom: q.date_from });
+    }
+    if (q.date_to) qb.andWhere('v.trans_date <= :cfmTo', { cfmTo: q.date_to });
+    return qb;
+  }
+
+  /** Cùng phạm vi lọc với list (chi nhánh, tham số rời, tìm kiếm, lọc cột), bỏ sắp xếp; dùng cho thống kê. */
+  createScopedQuery(
+    query: CashflowManagementListQuery,
+  ): SelectQueryBuilder<CashflowVoucherManagement> {
+    return this.createListQuery(query).orderBy();
+  }
+
+  protected toRow(entity: CashflowVoucherManagement): CashflowManagementRow {
+    return toCashflowManagementRow(entity);
+  }
+
+  async findPage(
+    query: CashflowVoucherListQuery,
+  ): Promise<CashflowVoucherListResult<CashflowManagementRow>> {
+    const page = await super.findPage(query);
+    return { ...page, items: await this.withAccountNames(page.items) };
+  }
+
+  /** Gắn tên tài khoản NH / sổ quỹ cho cả trang bằng một truy vấn. */
+  async withAccountNames(
+    rows: CashflowManagementRow[],
+  ): Promise<CashflowManagementRow[]> {
+    const ids = [
+      ...new Set(
+        rows
+          .map((r) => r.bankAccountId ?? r.cashBookId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    if (!ids.length) return rows;
+    const found: { id: string; name: string | null }[] =
+      await this.vouchers.manager.query(ACCOUNT_NAMES_SQL, [ids]);
+    const names = new Map(found.map((f) => [f.id, f.name || null]));
+    return rows.map((r) => ({
+      ...r,
+      accountName: names.get(r.bankAccountId ?? r.cashBookId ?? '') ?? null,
+    }));
+  }
+}
