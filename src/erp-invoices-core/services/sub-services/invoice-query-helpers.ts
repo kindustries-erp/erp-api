@@ -1,8 +1,9 @@
-import { EntityManager } from 'typeorm';
+import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import { ErpInvoice } from '../../entities/erp_invoice.entity';
 import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
+  escapeSqlLike,
 } from '../../../common/utils/query-builder.util';
 import { applyNumberSearchFilter } from '../../../common/utils/table-query';
 
@@ -673,4 +674,70 @@ export function _applyColumnFiltersExport(
   direction?: string,
 ) {
   _applyColumnFilters(qb, columnFilters, direction);
+}
+
+export interface UnnestedColumnOptionsInput {
+  repo: { query: (sql: string, parameters?: unknown[]) => Promise<any[]> };
+  qb: SelectQueryBuilder<any>;
+  arrayColumnSql: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * Truy vấn giá trị distinct cho cột kiểu mảng (vd `inv.branch_ids`) bằng subquery bọc ngoài `UNNEST(...)`.
+ * Tránh lỗi PostgreSQL khi đặt `UNNEST` trong `COUNT(DISTINCT ...)` hoặc `WHERE`.
+ */
+export async function queryUnnestedColumnOptions({
+  repo,
+  qb,
+  arrayColumnSql,
+  search,
+  page = 1,
+  pageSize = 20,
+}: UnnestedColumnOptionsInput) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safePageSize = Math.max(1, Number(pageSize) || 20);
+
+  qb.select(`DISTINCT UNNEST(${arrayColumnSql})`, 'value');
+  const [innerSql, innerParams] = qb.getQueryAndParameters();
+
+  const whereParts = ['sub.value IS NOT NULL', "CAST(sub.value AS TEXT) != ''"];
+  const params: unknown[] = [...innerParams];
+
+  const keywords = (search ?? '')
+    .split(';')
+    .map((k) => k.trim())
+    .filter(Boolean);
+  if (keywords.length > 0) {
+    const orConds = keywords.map((kw) => {
+      params.push(`%${escapeSqlLike(kw)}%`);
+      return `CAST(sub.value AS TEXT) ILIKE $${params.length} ESCAPE '\\'`;
+    });
+    whereParts.push(`(${orConds.join(' OR ')})`);
+  }
+
+  const whereClause = whereParts.join(' AND ');
+  const countSql = `SELECT COUNT(*) AS cnt FROM (${innerSql}) sub WHERE ${whereClause}`;
+  const countRows = await repo.query(countSql, params);
+  const total = parseInt(countRows?.[0]?.cnt || '0', 10);
+
+  const limitIdx = params.length + 1;
+  const offsetIdx = params.length + 2;
+  const dataSql = `SELECT sub.value AS value FROM (${innerSql}) sub WHERE ${whereClause} ORDER BY sub.value ASC LIMIT $${limitIdx} OFFSET $${offsetIdx}`;
+  const results = await repo.query(dataSql, [
+    ...params,
+    safePageSize,
+    (safePage - 1) * safePageSize,
+  ]);
+
+  const items = results.map((r) => String(r.value)).filter(Boolean);
+  return {
+    items,
+    total,
+    page: safePage,
+    pageSize: safePageSize,
+    totalPages: Math.ceil(total / safePageSize),
+  };
 }

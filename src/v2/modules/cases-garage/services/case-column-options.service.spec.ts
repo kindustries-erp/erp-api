@@ -49,4 +49,22 @@ describe('CaseColumnOptionsService', () => {
       expect(params[0]).toBe('b1');
     }
   });
+
+  it('invoiceNumbers: trả danh sách số hóa đơn distinct trong phạm vi đã lọc', async () => {
+    cap.respond((sql) =>
+      sql.includes('COUNT(*)')
+        ? [{ total: '2' }]
+        : [{ value: '00001' }, { value: '00002' }],
+    );
+    const res = await service.findOptions('b1', 'invoiceNumbers', {
+      search: '000',
+    });
+    expect(res.items).toEqual([
+      { label: '00001', value: '00001' },
+      { label: '00002', value: '00002' },
+    ]);
+    expect(res.pagination.total).toBe(2);
+    expect(cap.calls[0].sql).toContain('kgara_case_linked_invoice');
+    expect(cap.calls[0].sql).toContain('erp_invoices');
+  });
 });

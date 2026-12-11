@@ -72,6 +72,25 @@ describe('CaseCommandService', () => {
     expect(lines.replaceAll).toHaveBeenCalledTimes(1);
   });
 
+  it('create: không gửi ngày phiếu thì lấy lúc tạo; có gửi thì giữ', async () => {
+    const { svc, manager } = make(null);
+    const before = Date.now();
+    await svc.create(undefined, { licensePlate: '30A-1' } as never, 'u1');
+    const issuedAt = (manager.create.mock.calls[0][1] as { issuedAt: Date })
+      .issuedAt;
+    expect(issuedAt).toBeInstanceOf(Date);
+    expect(issuedAt.getTime()).toBeGreaterThanOrEqual(before);
+
+    await svc.create(
+      undefined,
+      { licensePlate: '30A-1', issuedAt: '2026-12-01T08:00:00.000Z' } as never,
+      'u1',
+    );
+    expect(
+      (manager.create.mock.calls[1][1] as { issuedAt: Date }).issuedAt,
+    ).toEqual(new Date('2026-12-01T08:00:00.000Z'));
+  });
+
   it('create: không chọn chi nhánh → branchId null', async () => {
     const { svc, manager } = make(null);
     await svc.create(undefined, { licensePlate: '30A-1' } as never, 'u1');
@@ -442,5 +461,79 @@ describe('CaseCommandService: đổi trạng thái thì tính lại tiền', () 
     await expect(
       svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1'),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('CaseCommandService: đầu phiếu báo giá (quote)', () => {
+  it('create có quote, không có dòng: lưu quote_detail rồi tính lại số tự tính', async () => {
+    const { svc, manager, lines } = make(null);
+    await svc.create(
+      'B1',
+      {
+        licensePlate: '30A-1',
+        quote: { driverName: 'An', isInsuranceVehicle: true },
+      } as never,
+      'u1',
+    );
+    const created = manager.create.mock.calls[0][1] as Record<string, unknown>;
+    expect(created.quote).toBeUndefined();
+    expect(created.quoteDetail).toMatchObject({
+      driverName: 'An',
+      isInsuranceVehicle: true,
+    });
+    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1');
+  });
+
+  it('create không có quote: quote_detail null, không tính lại thêm', async () => {
+    const { svc, manager, lines } = make(null);
+    await svc.create('B1', { licensePlate: '30A-1' } as never, 'u1');
+    expect(
+      (manager.create.mock.calls[0][1] as Record<string, unknown>).quoteDetail,
+    ).toBeNull();
+    expect(lines.recompute).not.toHaveBeenCalled();
+  });
+
+  it('update NATIVE: gộp quote vào bản đang lưu và tính lại', async () => {
+    const { svc, manager, lines } = make({
+      ...owned(CaseOrigin.NATIVE),
+      quoteDetail: { driverName: 'An', taxCode: '031' },
+    });
+    await svc.update('B1', 'c1', {
+      quote: { taxCode: null, odometerKm: 1200 },
+    } as never);
+    const patch = manager.update.mock.calls[0][2] as Record<string, unknown>;
+    expect(patch.quote).toBeUndefined();
+    expect(patch.quoteDetail).toMatchObject({
+      driverName: 'An',
+      taxCode: null,
+      odometerKm: 1200,
+    });
+    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1');
+  });
+
+  it('update NATIVE: quote null xóa cả nhóm', async () => {
+    const { svc, manager } = make({
+      ...owned(CaseOrigin.NATIVE),
+      quoteDetail: { driverName: 'An' },
+    });
+    await svc.update('B1', 'c1', { quote: null } as never);
+    expect(manager.update.mock.calls[0][2]).toMatchObject({
+      quoteDetail: null,
+    });
+  });
+
+  it('update NATIVE không gửi quote: không đụng quote_detail', async () => {
+    const { svc, manager, lines } = make(owned(CaseOrigin.NATIVE));
+    await svc.update('B1', 'c1', { licensePlate: 'N' } as never);
+    expect(manager.update.mock.calls[0][2]).not.toHaveProperty('quoteDetail');
+    expect(lines.recompute).not.toHaveBeenCalled();
+  });
+
+  it('update phiếu KGara gửi quote → 400, không ghi', async () => {
+    const { svc, manager } = make(owned(CaseOrigin.KGARA_SYNC));
+    await expect(
+      svc.update('B1', 'c1', { quote: { driverName: 'X' } } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(manager.update).not.toHaveBeenCalled();
   });
 });

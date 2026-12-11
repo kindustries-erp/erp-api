@@ -22,6 +22,7 @@ import {
 } from '@/v2/modules/garage-customers/dto/garage-customer.dto';
 import { GARAGE_PHONE_PATTERN } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
 import { CaseStatus } from '../entities/case-garage.enums';
+import { CaseQuoteInputDto } from './case-quote-input.dto';
 import { CaseServiceLineDto } from './case-service-line.dto';
 
 /** Tạo vụ việc nhập tay (origin NATIVE). Chi nhánh ERP lấy từ header `x-erp-branch-id`, không gửi thì để trống. */
@@ -154,6 +155,16 @@ export class CreateCaseDto {
   @ValidateNested({ each: true })
   @Type(() => CaseServiceLineDto)
   services?: CaseServiceLineDto[];
+
+  @ApiPropertyOptional({
+    type: CaseQuoteInputDto,
+    description:
+      'Đầu phiếu báo giá, chỉ phiếu NATIVE. Field không gửi giữ nguyên, null là xóa; null cả nhóm là xóa hết',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CaseQuoteInputDto)
+  quote?: CaseQuoteInputDto | null;
 }
 
 /**

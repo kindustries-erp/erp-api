@@ -13,6 +13,7 @@ import { CreateBankTransactionDto } from '../dto/create-bank-transaction.dto';
 import { parseTcbCsv, parseTcbXlsx } from '../parsers/tcb.parser';
 import { parseBidvXlsx } from '../parsers/bidv.parser';
 import { parseCashXlsx } from '../parsers/cash.parser';
+import { LegacyBankTransactionProjectorService } from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-bank-transaction-projector.service';
 
 /** Gán chi nhánh chung cho mọi giao dịch import; không chọn chi nhánh = branchIds rỗng. */
 export function withImportBranch(
@@ -33,6 +34,8 @@ export class TransactionImportService {
     private readonly bankAccountRepo: Repository<ErpBankAccount>,
     @InjectRepository(ErpBankTransaction)
     private readonly transactionRepo: Repository<ErpBankTransaction>,
+    /** Ranh giới V1 → V2: chiếu dòng vừa import/rollback sang `cashflow_vouchers_management`. */
+    private readonly cashflowProjector: LegacyBankTransactionProjectorService,
   ) {}
 
   async importFiles(
@@ -290,6 +293,10 @@ export class TransactionImportService {
       await this.transactionRepo.save(updateEntities, { chunk: 100 });
     }
 
+    await this.cashflowProjector.projectSafely(
+      [...entities, ...updateEntities].map((e) => e.id),
+    );
+
     return {
       success: true,
       count: entities.length,
@@ -308,6 +315,7 @@ export class TransactionImportService {
     }
 
     await this.transactionRepo.update({ importBatchId }, { isDeleted: true });
+    await this.cashflowProjector.projectImportBatchSafely(importBatchId);
     return { success: true, rolledBackCount: txns.length };
   }
 }

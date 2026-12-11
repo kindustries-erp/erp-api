@@ -15,7 +15,12 @@ function makeController() {
   const groupDetail = {
     findGroupCases: jest.fn().mockResolvedValue({ items: [] }),
   };
-  const analytics = { getAnalytics: jest.fn().mockResolvedValue({}) };
+  const analytics = {
+    getAnalytics: jest.fn().mockResolvedValue({}),
+    getStats: jest
+      .fn()
+      .mockResolvedValue({ total: null, groups: {}, metrics: {} }),
+  };
   const horizons = { findCases: jest.fn().mockResolvedValue({ items: [] }) };
   const controller = new DebtsGarageController(
     customers as never,
@@ -48,6 +53,7 @@ describe('DebtsGarageController', () => {
       'suppliersList',
       'suppliersColumnOptions',
       'analyticsOverview',
+      'stats',
       'horizonCases',
     ];
     for (const name of names) {
@@ -67,6 +73,8 @@ describe('DebtsGarageController', () => {
     expect(customers.findPage.mock.calls[0][0].branchId).toBeUndefined();
     await controller.analyticsOverview(undefined);
     expect(analytics.getAnalytics.mock.calls[0][0].branchId).toBeUndefined();
+    await controller.stats('b1');
+    expect(analytics.getStats).toHaveBeenCalledWith('b1');
   });
 
   it('list gắn chi nhánh và đổi date_from/date_to thành from/to', async () => {

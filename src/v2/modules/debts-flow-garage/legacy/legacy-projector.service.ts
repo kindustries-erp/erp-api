@@ -7,6 +7,7 @@ import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import { KgaraCashflowVoucher } from '@/kgara-api-core/entities/kgara_cashflow_voucher.entity';
 import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import type { GarageLedgerProjectorPort } from '@/kgara-api-core/hub/ledger-projector.port';
+import { normalizeBranchColumns } from '@/v2/core/cashflow-vouchers-core';
 import { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { LegacyAllocationSyncService } from './legacy-allocation-sync.service';
 
@@ -96,8 +97,11 @@ export class LegacyProjectorService implements GarageLedgerProjectorPort {
         branchExternalId:
           existing?.branchExternalId ??
           (await this.branchOf(manager, v1.caseId)),
-        branchId:
-          existing?.branchId ?? (await this.erpBranchOf(manager, v1.caseId)),
+        ...normalizeBranchColumns({
+          branchId:
+            existing?.branchId ?? (await this.erpBranchOf(manager, v1.caseId)),
+          branchIds: existing?.branchIds,
+        }),
         voucherCode: v1.voucherCode,
         voucherType: v1.voucherType,
         // Phiếu V1 cũ không có trạng thái được V1 coi là đã thu chi.

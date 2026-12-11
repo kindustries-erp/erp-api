@@ -28,6 +28,7 @@ import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
 import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
 import { resolveCaseCustomer } from '../helpers/case-customer.sync';
+import { mergeNativeQuote } from '../helpers/case-native-quote.helper';
 import { CaseLineWriter } from './case-line-writer.service';
 import { CaseProjectorService } from './case-projector.service';
 
@@ -41,9 +42,9 @@ const DATE_KEYS = [
   'deliveredAt',
 ];
 
-/** Chuyển chuỗi ngày ISO của DTO thành Date; bỏ `services` (xử lý riêng). */
+/** Chuyển chuỗi ngày ISO của DTO thành Date; bỏ `services` và `quote` (xử lý riêng). */
 function headerFields(dto: Record<string, unknown>): Partial<CaseGarage> {
-  const { services: _s, ...rest } = dto;
+  const { services: _s, quote: _q, ...rest } = dto;
   for (const k of DATE_KEYS) {
     if (typeof rest[k] === 'string') rest[k] = new Date(rest[k] as string);
   }
@@ -124,9 +125,13 @@ export class CaseCommandService {
         null,
         actorId,
       );
+      const fields = headerFields(dto as unknown as Record<string, unknown>);
       const header = m.create(CaseGarage, {
-        ...headerFields(dto as unknown as Record<string, unknown>),
+        ...fields,
         ...customer?.fields,
+        // Ngày phiếu (Ngày BG) mặc định lúc tạo như KGara: không có thì phiếu mới bị xếp cuối danh sách
+        // khi sắp theo ngày phiếu (NULLS LAST) và không lọc được theo khoảng ngày.
+        issuedAt: fields.issuedAt ?? new Date(),
         caseCode,
         branchId: branchId ?? null,
         branchExternalId: null,
@@ -136,11 +141,15 @@ export class CaseCommandService {
         kgaraStatusCode: statusToKgaraCode(CaseStatus.INTAKE),
         createdBy: actorId || null,
         extraData: dto.extraData ?? {},
+        quoteDetail: mergeNativeQuote(null, dto.quote),
       });
       try {
         const saved = await m.save(CaseGarage, header);
         if (dto.services?.length) {
           await this.lines.replaceAll(m, saved, dto.services);
+        } else if (dto.quote) {
+          // Không có dòng vẫn phải điền số tự tính của báo giá.
+          await this.lines.recompute(m, saved.id);
         }
         return await this.reload(m, saved.id);
       } catch (e) {
@@ -185,9 +194,17 @@ export class CaseCommandService {
           );
           await m.update(CaseGarage, { id }, { ...fields, overrides } as never);
         } else {
+          if (dto.quote !== undefined)
+            fields.quoteDetail = mergeNativeQuote(
+              current.quoteDetail,
+              dto.quote,
+            );
           await m.update(CaseGarage, { id }, fields as never);
           if (dto.services !== undefined) {
             await this.lines.replaceAll(m, current, dto.services);
+          } else if (dto.quote !== undefined || 'customerPhone' in fields) {
+            // Báo giá hoặc SĐT đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
+            await this.lines.recompute(m, id);
           }
         }
       } catch (e) {

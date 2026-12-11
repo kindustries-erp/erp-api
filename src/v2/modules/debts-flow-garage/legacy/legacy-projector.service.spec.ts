@@ -185,6 +185,7 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
       id: 'v-9',
       branchExternalId: 'KG1',
       branchId: 'B1',
+      branchIds: ['B1'],
       source: 'LEGACY',
       status: 'PAID',
       payerType: 'BH',
@@ -211,6 +212,7 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
       id: 'v-8',
       branchExternalId: null,
       branchId: null,
+      branchIds: [],
     });
   });
 

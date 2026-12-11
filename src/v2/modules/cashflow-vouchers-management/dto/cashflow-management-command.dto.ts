@@ -1,0 +1,127 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayUnique,
+  IsArray,
+  IsDateString,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
+
+import {
+  CASHFLOW_CLASSIFICATIONS,
+  CASHFLOW_PURPOSES,
+  type CashflowClassification,
+  type CashflowPurpose,
+} from '../legacy/legacy-cashflow-attributes';
+
+/** Trường chung của tạo tay và cập nhật (nhãn quản trị, không đổi số tiền). */
+class CashflowManagementLabelsDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string | null;
+
+  @ApiPropertyOptional({ description: 'Đối tác (erp_business_partners)' })
+  @IsOptional()
+  @IsUUID()
+  partnerId?: string | null;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Rỗng = chưa gán chi nhánh',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  branchIds?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string | null;
+
+  @ApiPropertyOptional({ enum: CASHFLOW_CLASSIFICATIONS })
+  @IsOptional()
+  @IsIn(CASHFLOW_CLASSIFICATIONS)
+  cashflowClassification?: CashflowClassification | null;
+
+  @ApiPropertyOptional({ enum: CASHFLOW_PURPOSES })
+  @IsOptional()
+  @IsIn(CASHFLOW_PURPOSES)
+  cashflowPurpose?: CashflowPurpose | null;
+}
+
+/** `PATCH :id`: chỉ sửa nhãn quản trị; số tiền, ngày, diễn giải gốc của sao kê bị khóa. */
+export class UpdateCashflowManagementDto extends CashflowManagementLabelsDto {}
+
+/** `POST manual`: tạo tay một dòng sao kê NH hoặc sổ quỹ. */
+export class CreateManualCashflowDto extends CashflowManagementLabelsDto {
+  @ApiProperty({ enum: ['BANK', 'CASH'] })
+  @IsIn(['BANK', 'CASH'])
+  sourceType: 'BANK' | 'CASH';
+
+  @ApiPropertyOptional({ description: 'Bắt buộc khi sourceType = BANK' })
+  @IsOptional()
+  @IsUUID()
+  bankAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Bắt buộc khi sourceType = CASH' })
+  @IsOptional()
+  @IsUUID()
+  cashBookId?: string;
+
+  @ApiProperty({ description: 'Thời điểm giao dịch (ISO 8601)' })
+  @IsDateString()
+  transactedAt: string;
+
+  @ApiProperty({
+    enum: ['IN', 'OUT'],
+    description: 'IN = tiền vào, OUT = tiền ra',
+  })
+  @IsIn(['IN', 'OUT'])
+  direction: 'IN' | 'OUT';
+
+  @ApiProperty()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  amount: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  referenceNumber?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  correspondentName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  correspondentAccount?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  correspondentBank?: string;
+}

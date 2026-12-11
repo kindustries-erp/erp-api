@@ -7,6 +7,10 @@ import {
   type BankGarageCaseRow,
 } from './document-traceability-garage-case.helper';
 import {
+  expandInvoiceCashflowLinks,
+  expandTxnCashflowLinks,
+} from './document-traceability-cashflow-link.reader';
+import {
   addTraceEdge,
   buildInvoiceTraceNodeFields,
   enqueueTraceNode,
@@ -246,6 +250,9 @@ export async function expandInvoiceNode(
       isTransitive: currentDepth > 0,
     });
   }
+
+  // 3b. Dòng tiền chỉ liên kết (không cấn trừ)
+  await expandInvoiceCashflowLinks(dataSource, invoiceId, currentDepth, state);
 
   // 4. Accounting Journal Entry (GL)
   if (meta.journalEntryId) {
@@ -490,6 +497,9 @@ export async function expandBankTransactionNode(
       isTransitive: currentDepth > 0,
     });
   }
+
+  // Hóa đơn chỉ liên kết (không cấn trừ)
+  await expandTxnCashflowLinks(dataSource, txnId, currentDepth, state);
 
   const glRows = await dataSource.query(
     `SELECT id, entry_no, date, description, status FROM erp_journal_entries

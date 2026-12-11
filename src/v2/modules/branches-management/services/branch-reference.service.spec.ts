@@ -12,7 +12,7 @@ describe('BranchReferenceService', () => {
   it('trả rỗng khi không bảng nào tham chiếu', async () => {
     dataSource.query.mockResolvedValue([{ count: '0' }]);
     expect(await service.findReferences('b1')).toEqual([]);
-    expect(dataSource.query).toHaveBeenCalledTimes(9);
+    expect(dataSource.query).toHaveBeenCalledTimes(10);
   });
 
   it('chỉ trả các bảng còn tham chiếu kèm số dòng, id đi qua tham số', async () => {
@@ -61,5 +61,21 @@ describe('BranchReferenceService', () => {
     expect(sqls.find((q: string) => q.includes('debts_garage'))).toContain(
       'branch_id = $1',
     );
+  });
+
+  it('phiếu thu chi garage và dòng tiền v2 khớp cả branch_id lẫn branch_ids, bỏ dòng xóa mềm', async () => {
+    dataSource.query.mockResolvedValue([{ count: '0' }]);
+    await service.findReferences('b1');
+    const sqls = dataSource.query.mock.calls.map(
+      (c: unknown[]) => c[0] as string,
+    );
+    for (const table of [
+      'cashflow_vouchers_garage',
+      'cashflow_vouchers_management',
+    ]) {
+      const sql = sqls.find((q: string) => q.includes(`${table}`));
+      expect(sql).toContain('(branch_id = $1 OR $1 = ANY(branch_ids))');
+      expect(sql).toContain('is_deleted = false');
+    }
   });
 });

@@ -25,7 +25,17 @@ const REFERENCING_TABLES: ReadonlyArray<{
   },
   { table: 'debts_garage', live: 'is_deleted = false' },
   { table: 'debt_allocations_garage' },
-  { table: 'cashflow_vouchers_garage', live: 'is_deleted = false' },
+  // Phiếu thu chi lõi cashflow-vouchers-core: chi nhánh chính `branch_id` + mảng `branch_ids`
+  {
+    table: 'cashflow_vouchers_garage',
+    live: 'is_deleted = false',
+    match: '(branch_id = $1 OR $1 = ANY(branch_ids))',
+  },
+  {
+    table: 'cashflow_vouchers_management',
+    live: 'is_deleted = false',
+    match: '(branch_id = $1 OR $1 = ANY(branch_ids))',
+  },
 ];
 
 @Injectable()

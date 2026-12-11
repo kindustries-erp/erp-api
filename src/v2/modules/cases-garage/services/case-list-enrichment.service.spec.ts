@@ -61,7 +61,12 @@ describe('CaseListEnrichmentService', () => {
     const links = await service.linkCounts(['c1']);
 
     expect(cap.calls).toHaveLength(1);
-    expect(links.get('c1')).toEqual({ total: 3, outCount: 2, inCount: 1 });
+    expect(links.get('c1')).toEqual({
+      total: 3,
+      outCount: 2,
+      inCount: 1,
+      invoiceNumbers: [],
+    });
     expect(links.get('c2')).toBeUndefined();
   });
 

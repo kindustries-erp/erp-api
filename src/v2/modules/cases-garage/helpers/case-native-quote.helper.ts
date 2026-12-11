@@ -1,0 +1,219 @@
+import { BadRequestException } from '@nestjs/common';
+import type { CaseQuoteInputDto } from '../dto/case-quote-input.dto';
+import { CaseStatus } from '../entities/case-garage.enums';
+import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const n = (v: number | string | null | undefined) => Number(v ?? 0) || 0;
+const money = (v: number | null) => (v === null ? null : v.toFixed(2));
+
+/** Field người dùng nhập (khớp `CaseQuoteInputDto`); phần còn lại của `CaseQuoteDetail` do server tính. */
+export const NATIVE_QUOTE_INPUT_KEYS = [
+  'customerAddress',
+  'taxCode',
+  'driverName',
+  'engineNumber',
+  'odometerKm',
+  'previousOdometerKm',
+  'isInsuranceVehicle',
+  'insurerReceivableAmount',
+  'deductibleAmount',
+  'penaltyAmount',
+  'discountRate',
+  'discountAmount',
+  'insurerCommissionAmount',
+  'assessorName',
+  'brokerCommissionAmount',
+  'brokerName',
+  'generalCommissionAmount',
+  'externalPartsCost',
+  'outsourceLaborCost',
+] as const satisfies ReadonlyArray<keyof CaseQuoteInputDto>;
+
+/** Đầu phiếu báo giá đang lưu của phiếu NATIVE: `CaseQuoteDetail` cộng BH trả (ở `quote_detail`). */
+export type NativeQuote = CaseQuoteDetail & {
+  insurerReceivableAmount: number | null;
+};
+
+const EMPTY_QUOTE: NativeQuote = {
+  customerAddress: null,
+  customerPhone: null,
+  taxCode: null,
+  driverName: null,
+  engineNumber: null,
+  odometerKm: null,
+  previousOdometerKm: null,
+  isInsuranceVehicle: false,
+  hasVatInvoice: false,
+  goodsTotalAmount: null,
+  preTaxAmount: null,
+  totalPayableAmount: null,
+  discountRate: null,
+  discountAmount: null,
+  deductibleAmount: null,
+  penaltyAmount: null,
+  afterPenaltyAmount: null,
+  generalCommissionAmount: null,
+  insurerCommissionAmount: null,
+  assessorName: null,
+  brokerCommissionAmount: null,
+  brokerName: null,
+  externalPartsCost: null,
+  outsourceLaborCost: null,
+  insurerReceivableAmount: null,
+};
+
+/**
+ * Gộp phần nhập vào bản đang lưu. `input` không gửi: giữ nguyên; `null`: xóa cả nhóm.
+ * Trong nhóm: field không gửi giữ nguyên, `null` là xóa.
+ */
+export function mergeNativeQuote(
+  prev: NativeQuote | CaseQuoteDetail | null | undefined,
+  input: CaseQuoteInputDto | null | undefined,
+): NativeQuote | null {
+  if (input === undefined) return (prev as NativeQuote | null) ?? null;
+  if (input === null) return null;
+  const next: Record<string, unknown> = { ...EMPTY_QUOTE, ...(prev ?? {}) };
+  for (const key of NATIVE_QUOTE_INPUT_KEYS) {
+    if (input[key] !== undefined) next[key] = input[key];
+  }
+  next.isInsuranceVehicle = next.isInsuranceVehicle === true;
+  return next as unknown as NativeQuote;
+}
+
+/** Số tiền của dòng còn hiệu lực dùng để tính phiếu. */
+export interface QuoteLineAmounts {
+  amountBeforeTax?: string | number | null;
+  amountWithTax?: string | number | null;
+  partsCost?: string | number | null;
+}
+
+export interface NativeQuotePricing {
+  preTax: number;
+  discount: number;
+  /** Sau chiết khấu = doanh thu (chiết khấu là giảm trừ doanh thu, không phải chi phí). */
+  afterDiscount: number;
+  totalWithTax: number;
+  vat: number;
+  insurer: number;
+  customer: number;
+  afterPenalty: number | null;
+  /** Giá vốn dòng + chi phí ngoài phiếu + hoa hồng (cả HH chung), khớp chi phí phiếu KGara. */
+  cost: number;
+  generalCommission: number;
+}
+
+/** Trường bảo hiểm chỉ hợp lệ khi là xe bảo hiểm. */
+const INSURANCE_ONLY = [
+  'insurerReceivableAmount',
+  'deductibleAmount',
+  'penaltyAmount',
+  'insurerCommissionAmount',
+] as const;
+
+/**
+ * Tính tiền phiếu NATIVE từ dòng và đầu phiếu báo giá. Không có báo giá thì như cách tính cũ
+ * (tổng các dòng). Sai luật thì 400.
+ */
+export function priceNativeQuote(
+  lines: ReadonlyArray<QuoteLineAmounts>,
+  quote: NativeQuote | null,
+): NativeQuotePricing {
+  const preTax = r2(lines.reduce((s, l) => s + n(l.amountBeforeTax), 0));
+  const withTax = r2(lines.reduce((s, l) => s + n(l.amountWithTax), 0));
+  const partsCost = r2(lines.reduce((s, l) => s + n(l.partsCost), 0));
+  const q = quote ?? EMPTY_QUOTE;
+  if (!q.isInsuranceVehicle) {
+    const bad = INSURANCE_ONLY.filter((k) => n(q[k]) > 0);
+    if (bad.length)
+      throw new BadRequestException(
+        `Chỉ xe bảo hiểm mới nhập được: ${bad.join(', ')}.`,
+      );
+  }
+  const discount =
+    n(q.discountRate) > 0
+      ? r2((preTax * n(q.discountRate)) / 100)
+      : r2(n(q.discountAmount));
+  if (discount > preTax)
+    throw new BadRequestException(
+      'Chiết khấu cả phiếu vượt thành tiền trước thuế.',
+    );
+  const afterDiscount = r2(preTax - discount);
+  // Chia chiết khấu theo tỷ lệ từng dòng nên dòng khác thuế suất vẫn đúng VAT.
+  const totalWithTax =
+    preTax > 0 ? r2((withTax * afterDiscount) / preTax) : withTax;
+  const insurer = r2(n(q.insurerReceivableAmount));
+  if (insurer > totalWithTax)
+    throw new BadRequestException('Bảo hiểm trả vượt tổng phải thu.');
+  const generalCommission = r2(n(q.generalCommissionAmount));
+  return {
+    preTax,
+    discount,
+    afterDiscount,
+    totalWithTax,
+    vat: r2(totalWithTax - afterDiscount),
+    insurer,
+    customer: r2(totalWithTax - insurer),
+    afterPenalty: q.isInsuranceVehicle
+      ? Math.max(
+          0,
+          r2(afterDiscount - n(q.deductibleAmount) - n(q.penaltyAmount)),
+        )
+      : null,
+    cost: r2(
+      partsCost +
+        n(q.externalPartsCost) +
+        n(q.outsourceLaborCost) +
+        n(q.brokerCommissionAmount) +
+        n(q.insurerCommissionAmount) +
+        generalCommission,
+    ),
+    generalCommission,
+  };
+}
+
+export interface NativeQuoteColumns {
+  quoteDetail: NativeQuote | null;
+  vatAmount: string | null;
+  insurerReceivableAmount: string | null;
+  customerReceivableAmount: string | null;
+  kgaraCommissionAmount: string;
+}
+
+/**
+ * Cột lưu trên `cases_garage` từ báo giá đã tính. Không có báo giá thì để trống như trước.
+ * HH chung chỉ ghi khi Hoàn thành, như phiếu KGara (`getCaseCommissions`).
+ */
+export function nativeQuoteColumns(
+  quote: NativeQuote | null,
+  p: NativeQuotePricing,
+  status: CaseStatus,
+  customerPhone: string | null | undefined,
+): NativeQuoteColumns {
+  const general = status === CaseStatus.COMPLETED ? p.generalCommission : 0;
+  if (!quote) {
+    return {
+      quoteDetail: null,
+      vatAmount: null,
+      insurerReceivableAmount: null,
+      customerReceivableAmount: null,
+      kgaraCommissionAmount: general.toFixed(2),
+    };
+  }
+  return {
+    quoteDetail: {
+      ...quote,
+      customerPhone: customerPhone ?? null,
+      hasVatInvoice: p.vat > 0,
+      preTaxAmount: p.preTax,
+      discountAmount: p.discount || null,
+      goodsTotalAmount: p.afterDiscount,
+      totalPayableAmount: p.totalWithTax,
+      afterPenaltyAmount: p.afterPenalty,
+    },
+    vatAmount: money(p.vat),
+    insurerReceivableAmount: money(p.insurer),
+    customerReceivableAmount: money(p.customer),
+    kgaraCommissionAmount: general.toFixed(2),
+  };
+}

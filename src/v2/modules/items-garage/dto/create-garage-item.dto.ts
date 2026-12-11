@@ -3,12 +3,18 @@ import {
   IsBoolean,
   IsIn,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
 import { GARAGE_ITEM_TYPES } from '../helpers/garage-item-code.helper';
+
+/** Trần của cột `unit_price` numeric(18,2), làm tròn xuống để còn chính xác với kiểu number. */
+export const GARAGE_ITEM_MAX_UNIT_PRICE = 999_999_999_999;
 
 export class CreateGarageItemDto {
   @ApiProperty({ description: 'Mã hàng, duy nhất; server chuẩn hóa chữ hoa' })
@@ -33,6 +39,26 @@ export class CreateGarageItemDto {
   @IsOptional()
   @IsIn(GARAGE_ITEM_TYPES)
   itemType?: string;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Mã nhóm sản phẩm (vd DV-SCC, VT-PT); server chuẩn hóa chữ hoa; `null` là xóa',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  itemGroup?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Đơn giá bán; `null` là xóa giá',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(GARAGE_ITEM_MAX_UNIT_PRICE)
+  unitPrice?: number | null;
 
   @ApiPropertyOptional()
   @IsOptional()

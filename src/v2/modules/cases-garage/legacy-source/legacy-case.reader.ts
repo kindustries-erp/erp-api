@@ -211,6 +211,11 @@ export class LegacyCaseReader {
     if (!ids.length) return map;
     const rows = await this.links
       .createQueryBuilder('l')
+      .leftJoin(
+        'erp_invoices',
+        'i',
+        'i.id = l."invoiceId" AND COALESCE(i.is_deleted, false) = false',
+      )
       .select('l.caseDbId', 'caseId')
       .addSelect('COUNT(*)', 'total')
       .addSelect(
@@ -221,6 +226,10 @@ export class LegacyCaseReader {
         `SUM(CASE WHEN l.linkType = 'IN' THEN 1 ELSE 0 END)`,
         'inCount',
       )
+      .addSelect(
+        `COALESCE(array_agg(DISTINCT NULLIF(TRIM(i.invoice_no), '')) FILTER (WHERE i.invoice_no IS NOT NULL AND TRIM(i.invoice_no) <> ''), '{}')`,
+        'invoiceNumbers',
+      )
       .where('l.caseDbId IN (:...ids)', { ids })
       .groupBy('l.caseDbId')
       .getRawMany<{
@@ -228,12 +237,16 @@ export class LegacyCaseReader {
         total: string;
         outCount: string;
         inCount: string;
+        invoiceNumbers: string[] | null;
       }>();
     for (const r of rows) {
       map.set(r.caseId, {
         total: Number(r.total) || 0,
         outCount: Number(r.outCount) || 0,
         inCount: Number(r.inCount) || 0,
+        invoiceNumbers: Array.isArray(r.invoiceNumbers)
+          ? [...r.invoiceNumbers].sort()
+          : [],
       });
     }
     return map;

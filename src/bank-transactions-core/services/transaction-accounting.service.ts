@@ -18,6 +18,7 @@ import type {
   CashflowPurpose,
 } from '../constants/cashflow-attributes.constants';
 import { isPurposeAllowed } from '../constants/cashflow-attributes.constants';
+import { assertNetoffChangeAllowed } from '@/erp-invoices-core/helpers/invoice-tax-status.helper';
 
 @Injectable()
 export class TransactionAccountingService {
@@ -564,7 +565,7 @@ export class TransactionAccountingService {
     }
 
     const invoice = await this.dataSource.query(
-      `SELECT id, branch_id, direction, buyer_name, seller_name, invoice_no FROM erp_invoices WHERE id = $1 AND is_deleted = false LIMIT 1`,
+      `SELECT id, branch_id, direction, buyer_name, seller_name, invoice_no, serial_no, tax_invoice_status FROM erp_invoices WHERE id = $1 AND is_deleted = false LIMIT 1`,
       [payload.invoiceId],
     );
     if (!invoice || invoice.length === 0) {
@@ -573,12 +574,19 @@ export class TransactionAccountingService {
     const invRow = invoice[0];
 
     const existing = await this.dataSource.query(
-      `SELECT id FROM erp_invoice_voucher_netoff WHERE invoice_id = $1 AND bank_transaction_id = $2 LIMIT 1`,
+      `SELECT id, net_off_amount FROM erp_invoice_voucher_netoff WHERE invoice_id = $1 AND bank_transaction_id = $2 LIMIT 1`,
       [payload.invoiceId, txnId],
     );
 
     const netOffAmount =
       payload.netOffAmount ?? Number(txn.creditAmount || txn.debitAmount || 0);
+
+    assertNetoffChangeAllowed(
+      invRow.tax_invoice_status,
+      Number(existing?.[0]?.net_off_amount ?? 0),
+      Number(netOffAmount),
+      `${invRow.serial_no ?? ''}-${invRow.invoice_no} `,
+    );
 
     if (existing && existing.length > 0) {
       await this.dataSource.query(

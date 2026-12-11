@@ -64,4 +64,32 @@ export const DUPLICATE_RECEIPT_TARGETS: DuplicateTarget[] = [
     keepVoucherCode: 'MIG-20260912-F10D94',
     keepInOtherCase: true,
   },
+  // KINDU-4109: dòng sao kê bị gắn vượt tiền (production 2026-12-11, tổng dư 11.296.800).
+  {
+    // Sao kê 12/02 15.405.800 chỉ đủ HĐ 295 + 296; KGara ghi 0087 đã thu 0, 0019 đã thu 2.943.000.
+    voucherCode: 'MIG-20260212-22607E',
+    caseCode: 'GR-PDV2601-0087',
+    voucherType: 'RECEIPT',
+    amount: 2943000,
+    keepVoucherCode: 'MIG-20260212-CB7936',
+    keepInOtherCase: true,
+  },
+  {
+    // Phiếu gốc đã hủy, tách thành Copy1/Copy2; khoản thu nằm ở bản copy (HĐ 1216).
+    voucherCode: 'MIG-20260707-392671',
+    caseCode: 'GR-PDV2607-0018',
+    voucherType: 'RECEIPT',
+    amount: 2505600,
+    keepVoucherCode: 'MIG-20260707-B604A9',
+    keepInOtherCase: true,
+  },
+  {
+    // Như trên, bản copy giữ phiếu thu (HĐ 1217).
+    voucherCode: 'MIG-20260721-102EE0',
+    caseCode: 'GR-PDV2607-0018',
+    voucherType: 'RECEIPT',
+    amount: 5848200,
+    keepVoucherCode: 'MIG-20260721-7EB230',
+    keepInOtherCase: true,
+  },
 ];

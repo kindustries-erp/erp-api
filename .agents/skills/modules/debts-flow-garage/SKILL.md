@@ -10,6 +10,7 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 ## 1. Route ghi
 - `POST/PATCH api/v2/cashflow-vouchers-garage`, `PATCH :id/status`, `DELETE :id/cancel` (quyền DELETE).
 - `POST api/v2/debts-garage/allocations`, `POST allocations/:id/reverse`. Bắt buộc header `Idempotency-Key`.
+- `POST/DELETE api/v2/cashflow-vouchers-garage/:id/management-link` (controller `garage-management-link.controller.ts`, quyền `GARAGE_CASHFLOW:UPDATE`, AuditLog MANAGEMENT_LINK/UNLINK): gắn/gỡ phiếu garage với một dòng sao kê/sổ quỹ V2.
 
 ## 2. Luồng
 - `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`) và `GarageDebtAllocationFlowService` (`allocate`, `reverseAllocation`): mỗi lệnh một transaction (`runInTransaction`); sự kiện (hub V1 `handleCaseReceiptChanged`) chỉ chạy sau commit.
@@ -64,3 +65,25 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - Sau mỗi lần apply: chạy lại dry-run (đã xong), `reconcile-garage-debts-ledger.ts` (`MISMATCH 0`), chụp nợ phải thu trước/sau (`debts_garage` theo tiền tố `GR-PDV26MM`).
 - Cột `cases_garage.paid_amount` không được cập nhật; số đã thu hiển thị tính từ `kgara_case_settlements` (`PAID_SQL`).
 - Chiết khấu đã trừ khỏi số phải thu thì không ghi thành phiếu thu. Đã gỡ 7.005.760 ở 7 phiếu DV (2026-12-08, KINDU-3816) bằng `fix-garage-discount-receipts.ts` (hủy hoặc giảm phiếu LEGACY, sửa cả settlement V1 và `kgara_cases`, `syncCase`, chiếu lại `cases_garage`). `GR-PDV2608-0035` sửa cả thu và chi (KINDU-3825). Rule nghiệp vụ: skill `erp-garage-debts`.
+
+## Cấn trừ đợt 2 (HĐ ↔ sao kê phiếu garage 01–06/2026, KINDU-3940, 4017, 4037)
+- Mục đích: cấn trừ đúng hóa đơn đầu ra của phiếu hoàn thành trước 07/2026 với sao kê (báo cáo thuế). Sổ nợ và PnL vẫn chỉ tính từ 07/2026 nên không đổi.
+- Quy tắc: không cấn trừ vào HĐ trạng thái 4/6 (cấn vào HĐ thay thế); HĐ có mã `-WO-` không thuộc garage; không dùng sao kê vay vốn; sao kê tiền chi chỉ cấn HĐ mua vào.
+- `scripts/fix-garage-invoice-netoffs.ts --set=main|wo|nongarage|cleanup` (danh sách: `helpers/garage-invoice-netoff-fix.targets.ts`, logic thuần `...plan.ts`): chỉ thêm/gỡ `erp_invoice_voucher_netoff`. Chạy lại bộ `cleanup` sẽ báo lỗi (gỡ đòi số tiền cũ), không ghi gì.
+- Dòng ghi chú trên HĐ/sao kê (mỗi script chỉ thay dòng của mình): `[Cấn trừ đợt 2]` (nối HĐ ↔ sao kê ↔ phiếu, `link-garage-plan-b-records.ts`), `[Cấn trừ đợt 2 - 1080]` (HĐ 1.080.000 chưa có sao kê, `note-garage-deductible-1080.ts`), `[Cấn trừ đợt 2 - WO]`, `[Cấn trừ đợt 2 - tồn đọng]`. `rename-garage-netoff-markers.ts` đã đổi tên cũ `[PB-*]` sang tên này.
+- `link-garage-copy-0026-receipts.ts`: chuyển dự thu tự sinh của 3 phiếu Copy GR-PDV2604-0026 (bảo hiểm, `exclude_from_debt`) thành phiếu thu BH `PAID` đúng số tiền HĐ, gắn sao kê, tạo `kgara_case_settlements` (`AUTO_NETOFF_INVOICE`, `ON_SYSTEM`) rồi `syncCase`. Phiếu thu nằm trong ERP là nguồn chính của V2; số "đã thu" tính từ settlement, không đọc số KGara.
+- File revert (gitignore) trong `backups/garage-debts-cleanup/`: `revert-invoice-netoff-<set>-*.json` (mục DELETED của các file cũ nhất bị lồng một lớp mảng), `revert-rename-markers-*`, `revert-copy-0026-*`.
+- Tồn đọng chưa xử lý: `C25TVN-148` (mua vào) cấn trừ 88.714.200 trên tổng 85.714.200, chờ kế toán đối chiếu.
+
+## Gắn phiếu garage ↔ dòng tiền V2 (2026-12-10, KINDU-4043)
+- `GarageVoucherManagementLinkService` (`runInTransaction`): khóa phiếu (lõi `lock`) rồi dòng `cashflow_vouchers_management` `FOR UPDATE` (`helpers/garage-management-link.sql.ts`). Kiểm: phiếu chưa hủy, cùng chiều (RECEIPT ↔ dòng thu, PAYMENT ↔ dòng chi), cùng phạm vi chi nhánh; phiếu đã gắn dòng khác → 409; tổng phiếu garage còn hiệu lực trên một dòng ≤ số tiền dòng (sai số 0,5đ). Gắn lại đúng dòng cũ trả sớm (trước kiểm số tiền, vì có 4 dòng cũ đang vượt tổng 16.360.380đ).
+- Ghi `cashflow_management_id` và `erp_bank_transaction_id` (BANK) hoặc `erp_cash_voucher_id` (CASH), rồi `LegacyKgaraMirrorService.mirrorVoucher` (V1 `kgara_cashflow_vouchers` + settlement `ON_SYSTEM`, `bank_transaction_id`). Gỡ: đưa về NULL, phiếu chưa gắn → 404. Phát `GARAGE_DEBTS_FLOW_EVENTS.voucherChanged` sau commit.
+- Thay cho cách gắn sao kê bằng SQL ở các script mục "Dọn phiếu thu" (KINDU-3516/3522). Không ghi cấn trừ HĐ.
+- Truy vết: `BANK_GARAGE_CASE_SQL` (`document-traceability-garage-case.helper.ts`) nhận cả phiếu gắn qua `cashflow_management_id`.
+
+## Bất biến sao kê ↔ phiếu và dọn phiếu thừa (2026-12-11, KINDU-4109)
+- `scripts/check-garage-bank-link-invariants.ts` (chỉ đọc, env tường minh, transaction READ ONLY): in `OVERLINK n` (tổng phiếu còn hiệu lực trên một dòng sao kê > số tiền dòng; thu so `credit_amount`, chi so `debit_amount`) và `ON_CANCELLED_CASE m` (phiếu PAID trên phiếu dịch vụ CANCELLED); exit 1 khi có vi phạm. SQL và hàm dựng báo cáo ở `helpers/garage-bank-link-invariants.sql.ts` (+ spec).
+- `DUPLICATE_RECEIPT_TARGETS` thêm 3 phiếu thu thừa (`MIG-20260212-22607E`, `MIG-20260707-392671`, `MIG-20260721-102EE0`, tổng 11.296.800); production đã hủy 2026-12-11.
+- `link-garage-receipts-to-bank-and-invoices.ts`: bộ `t12e` (Copy3 ACTR, HĐ 2168). `CONVERT_EXPECTED` gắn sao kê trước khi chuyển PAID (guard `garage-receipt-evidence.guard.ts`), gỡ lại nếu chuyển PAID lỗi.
+- Còn ghi nhận trên production (chưa xử lý): `PC-GARA-261020-978` (phiếu chi 2.950.000) gắn vào dòng sao kê tiền về POS 28.273.380 (`debit_amount` 0); `PC-GARA-261207-130` (173.020) PAID trên `GR-PDV2608-0057` đã hủy.
+

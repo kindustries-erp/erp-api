@@ -4,6 +4,7 @@ import { BadRequestException, RequestMethod } from '@nestjs/common';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
 import { AUDIT_LOG_META_KEY } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { splitCaseUpdate } from '../helpers/case-update.split';
 import { CasesGarageCommandsController } from './cases-garage-commands.controller';
 
 const proto = CasesGarageCommandsController.prototype as unknown as Record<
@@ -82,5 +83,37 @@ describe('CasesGarageCommandsController', () => {
     expect(service.create).toHaveBeenCalledWith(undefined, {}, 'u');
     c.remove('id', 'B1');
     expect(service.remove).toHaveBeenCalledWith('B1', 'id');
+  });
+});
+
+describe('CasesGarageCommandsController: đầu phiếu báo giá (quote)', () => {
+  it('tạo và sửa chuyển nguyên quote xuống facade', () => {
+    const service = { create: jest.fn(), update: jest.fn() };
+    const c = new CasesGarageCommandsController(service as never);
+    const create = {
+      licensePlate: '30A-1',
+      quote: { isInsuranceVehicle: true, insurerReceivableAmount: 100 },
+    };
+    c.create(create as never, 'B1', { user: { sub: 'u1' } });
+    expect(service.create).toHaveBeenCalledWith('B1', create, 'u1');
+    const patch = { quote: { discountRate: 10 } };
+    c.update('id', patch as never, 'B1', {});
+    expect(service.update).toHaveBeenCalledWith(
+      'B1',
+      'id',
+      patch,
+      expect.any(Function),
+    );
+  });
+
+  it('quote (kể cả null) đi luồng sửa header, không lẫn vào cấu hình ERP', () => {
+    expect(splitCaseUpdate({ quote: { driverName: 'A' } } as never)).toEqual({
+      config: null,
+      rest: { quote: { driverName: 'A' } },
+    });
+    expect(splitCaseUpdate({ quote: null } as never)).toEqual({
+      config: null,
+      rest: { quote: null },
+    });
   });
 });

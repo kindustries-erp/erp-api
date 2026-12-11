@@ -47,3 +47,7 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 
 ## Tra cứu theo số phiếu
 - `GET by-code/:code` (quyền đọc, cùng phạm vi chi nhánh). Link drawer trên web dùng số phiếu qua route này.
+
+## Gắn dòng tiền V2 (2026-12-10, KINDU-4043)
+- Cột `cashflow_management_id` (FK `cashflow_vouchers_management`); mapper trả `cashflowManagementId` (cột V1 `erpBankTransactionId`/`erpCashVoucherId` vẫn không trả ra API). Lệnh gắn/gỡ nằm ở `debts-flow-garage` (`:id/management-link`).
+- Cột `branch_ids` và `partner_id` kế thừa từ lõi; `partner_id` hiện để trống (khách garage nhận diện bằng tài khoản KGara + mã khách).

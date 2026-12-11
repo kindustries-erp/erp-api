@@ -1,5 +1,6 @@
 import {
   buildCatalogRawData,
+  catalogUnitPrice,
   parseGarageCatalogRows,
   parseMergedCodes,
   resolveCatalogItemType,
@@ -70,6 +71,21 @@ describe('garage-item-catalog-import.helper', () => {
     });
   });
 
+  describe('catalogUnitPrice', () => {
+    it('nhận số hoặc chuỗi số, làm tròn 2 số lẻ', () => {
+      expect(catalogUnitPrice(60000)).toBe(60000);
+      expect(catalogUnitPrice(' 1250.555 ')).toBe(1250.56);
+      expect(catalogUnitPrice(0)).toBe(0);
+    });
+
+    it('trống, không phải số hoặc âm thì null', () => {
+      expect(catalogUnitPrice(undefined)).toBeNull();
+      expect(catalogUnitPrice('')).toBeNull();
+      expect(catalogUnitPrice('abc')).toBeNull();
+      expect(catalogUnitPrice(-5)).toBeNull();
+    });
+  });
+
   describe('parseGarageCatalogRows', () => {
     it('tạo bản ghi đầy đủ cho dòng hợp lệ', () => {
       const { records, errors } = parseGarageCatalogRows([
@@ -92,6 +108,7 @@ describe('garage-item-catalog-import.helper', () => {
           unit: 'Tuýp',
           itemType: 'VT',
           itemGroup: 'VTTH-SCC',
+          unitPrice: 60000,
           rawData: { purchasePrice: 25000, salePrice: 60000 },
         },
       ]);
@@ -105,6 +122,7 @@ describe('garage-item-catalog-import.helper', () => {
         itemGroup: null,
         unit: null,
         itemType: 'DV',
+        unitPrice: null,
         rawData: null,
       });
     });
