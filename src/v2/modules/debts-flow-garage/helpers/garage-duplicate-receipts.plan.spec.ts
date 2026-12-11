@@ -13,6 +13,7 @@ const row = (over: Partial<VoucherRow>): VoucherRow => ({
   amount: 100,
   isDeleted: false,
   caseCode: 'C1',
+  caseStatus: 'COMPLETED',
   erpBankTransactionId: null,
   ...over,
 });
@@ -93,26 +94,91 @@ describe('planDuplicateCancellations', () => {
   });
 });
 
+describe('planDuplicateCancellations: phiếu trên phiếu dịch vụ đã hủy (onCancelledCase)', () => {
+  const orphan: DuplicateTarget = {
+    voucherCode: 'ORPHAN',
+    caseCode: 'C1',
+    voucherType: 'PAYMENT',
+    amount: 100,
+    onCancelledCase: true,
+  };
+
+  it('hủy khi phiếu dịch vụ CANCELLED, không cần phiếu giữ', () => {
+    const [item] = planDuplicateCancellations(
+      [orphan],
+      [
+        row({
+          id: 'o',
+          voucherCode: 'ORPHAN',
+          voucherType: 'PAYMENT',
+          caseStatus: 'CANCELLED',
+        }),
+      ],
+    );
+    expect(item.action).toBe('CANCEL');
+  });
+
+  it('lỗi khi phiếu dịch vụ chưa hủy', () => {
+    const [item] = planDuplicateCancellations(
+      [orphan],
+      [
+        row({
+          id: 'o',
+          voucherCode: 'ORPHAN',
+          voucherType: 'PAYMENT',
+          caseStatus: 'COMPLETED',
+        }),
+      ],
+    );
+    expect(item.action).toBe('ERROR');
+    expect(item.reason).toContain('CANCELLED');
+  });
+
+  it('idempotent: đã CANCELLED thì bỏ qua', () => {
+    const [item] = planDuplicateCancellations(
+      [orphan],
+      [
+        row({
+          id: 'o',
+          voucherCode: 'ORPHAN',
+          voucherType: 'PAYMENT',
+          status: 'CANCELLED',
+          caseStatus: 'CANCELLED',
+        }),
+      ],
+    );
+    expect(item.action).toBe('SKIP_ALREADY');
+  });
+
+  it('không cờ mà thiếu phiếu giữ thì lỗi', () => {
+    const [item] = planDuplicateCancellations(
+      [{ ...orphan, onCancelledCase: false }],
+      [row({ voucherCode: 'ORPHAN', voucherType: 'PAYMENT' })],
+    );
+    expect(item.action).toBe('ERROR');
+  });
+});
+
 describe('DUPLICATE_RECEIPT_TARGETS (danh sách đã duyệt)', () => {
-  it('11 phiếu: 10 thu + 1 chi, mã duy nhất', () => {
+  it('12 phiếu: 10 thu + 2 chi, mã duy nhất', () => {
     const codes = DUPLICATE_RECEIPT_TARGETS.map((t) => t.voucherCode);
-    expect(new Set(codes).size).toBe(11);
+    expect(new Set(codes).size).toBe(12);
     expect(
       DUPLICATE_RECEIPT_TARGETS.filter((t) => t.voucherType === 'RECEIPT'),
     ).toHaveLength(10);
     expect(
       DUPLICATE_RECEIPT_TARGETS.filter((t) => t.voucherType === 'PAYMENT'),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 
-  it('tổng khớp plan: thu 110.845.790, chi 12.722.400', () => {
+  it('tổng khớp plan: thu 110.845.790, chi 12.895.420', () => {
     const sum = (type: string) =>
       DUPLICATE_RECEIPT_TARGETS.filter((t) => t.voucherType === type).reduce(
         (s, t) => s + t.amount,
         0,
       );
     expect(sum('RECEIPT')).toBe(110845790);
-    expect(sum('PAYMENT')).toBe(12722400);
+    expect(sum('PAYMENT')).toBe(12895420);
   });
 
   it('cặp thu/chi của GR-PDV2606-0007 cùng số tiền (ròng bằng 0)', () => {

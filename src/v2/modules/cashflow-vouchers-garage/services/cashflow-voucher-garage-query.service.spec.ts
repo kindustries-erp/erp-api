@@ -169,7 +169,14 @@ describe('CashflowVoucherGarageQueryService', () => {
       pageOf([item('v1', 'c1'), item('v2', 'c1')]);
       cap.respond((sql) =>
         sql.includes('"cases_garage"')
-          ? [{ id: 'c1', status: 'CANCELLED', totalWithTax: '1000' }]
+          ? [
+              {
+                id: 'c1',
+                caseCode: 'PDV-001',
+                status: 'CANCELLED',
+                totalWithTax: '1000',
+              },
+            ]
           : [
               {
                 id: 'v1',
@@ -196,6 +203,7 @@ describe('CashflowVoucherGarageQueryService', () => {
         ['SUSPECT_VOUCHER_ON_CANCELLED_CASE'],
         [],
       ]);
+      expect(res.items.map((r) => r.caseCode)).toEqual(['PDV-001', 'PDV-001']);
     });
   });
 
@@ -265,5 +273,16 @@ describe('CashflowVoucherGarageQueryService', () => {
     expect(sql).toContain(`'EXPECTED_' || "v"."voucher_type"`);
     expect(sql).toContain(`"v"."status" = 'EXPECTED')`);
     expect(params).toEqual(expect.arrayContaining(['EXPECTED_RECEIPT']));
+  });
+  it('lọc và sắp xếp theo số phiếu dịch vụ (caseCode)', async () => {
+    await service.findPage({
+      column_filters: JSON.stringify({ caseCode: ['PDV-001'] }),
+      sort: 'caseCode',
+    });
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain(
+      '(SELECT cg.case_code FROM cases_garage cg WHERE cg.id = "v"."case_id")',
+    );
+    expect(params).toEqual(expect.arrayContaining(['PDV-001']));
   });
 });

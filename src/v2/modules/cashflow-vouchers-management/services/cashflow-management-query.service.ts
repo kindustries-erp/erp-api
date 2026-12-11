@@ -8,7 +8,10 @@ import {
   type CashflowVoucherListQuery,
   type CashflowVoucherListResult,
 } from '@/v2/core/cashflow-vouchers-core';
-import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
+import type {
+  CashflowManagementRow,
+  CashflowRowInvoice,
+} from '../dto/cashflow-management-response.dto';
 import {
   CashflowVoucherManagement,
   type CashflowManagementSourceType,
@@ -18,6 +21,7 @@ import {
   CASHFLOW_MANAGEMENT_SEARCH,
   CASHFLOW_MANAGEMENT_SUMMARIES,
 } from '../helpers/cashflow-management-columns';
+import { PAGE_INVOICES_SQL } from '../helpers/cashflow-management-links.sql';
 import { toCashflowManagementRow } from '../helpers/cashflow-management.mapper';
 
 export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
@@ -34,6 +38,10 @@ export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
   date_from?: string;
   date_to?: string;
 }
+
+const PARTNER_NAMES_SQL = `
+  SELECT id, name FROM erp_business_partners WHERE id = ANY($1::uuid[])
+`;
 
 const ACCOUNT_NAMES_SQL = `
   SELECT id, trim(concat_ws(' ', bank_name, account_number)) AS name
@@ -117,7 +125,25 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     query: CashflowVoucherListQuery,
   ): Promise<CashflowVoucherListResult<CashflowManagementRow>> {
     const page = await super.findPage(query);
-    return { ...page, items: await this.withAccountNames(page.items) };
+    const named = await this.withAccountNames(page.items);
+    const partnered = await this.withPartnerNames(named);
+    return { ...page, items: await this.withInvoices(partnered) };
+  }
+
+  /** Gắn hóa đơn đã link (link v2 và cấn trừ V1) cho cả trang bằng một truy vấn. */
+  async withInvoices(
+    rows: CashflowManagementRow[],
+  ): Promise<CashflowManagementRow[]> {
+    if (!rows.length) return rows;
+    const found: (CashflowRowInvoice & { voucherId: string })[] =
+      await this.vouchers.manager.query(PAGE_INVOICES_SQL, [
+        rows.map((r) => r.id),
+      ]);
+    const byRow = new Map<string, CashflowRowInvoice[]>();
+    for (const { voucherId, ...invoice } of found) {
+      byRow.set(voucherId, [...(byRow.get(voucherId) ?? []), invoice]);
+    }
+    return rows.map((r) => ({ ...r, invoices: byRow.get(r.id) ?? [] }));
   }
 
   /** Gắn tên tài khoản NH / sổ quỹ cho cả trang bằng một truy vấn. */
@@ -138,6 +164,28 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     return rows.map((r) => ({
       ...r,
       accountName: names.get(r.bankAccountId ?? r.cashBookId ?? '') ?? null,
+    }));
+  }
+
+  /**
+   * Gắn tên đối tác trong danh mục theo `partnerId`. `partnerName` của dòng là tên đối ứng chép từ sao kê,
+   * không đổi khi sửa đối tác, nên màn hình cần tên này để hiện đúng đối tác đã chọn.
+   */
+  async withPartnerNames<T extends CashflowManagementRow>(
+    rows: T[],
+  ): Promise<T[]> {
+    const ids = [
+      ...new Set(
+        rows.map((r) => r.partnerId).filter((id): id is string => !!id),
+      ),
+    ];
+    if (!ids.length) return rows;
+    const found: { id: string; name: string | null }[] =
+      await this.vouchers.manager.query(PARTNER_NAMES_SQL, [ids]);
+    const names = new Map(found.map((f) => [f.id, f.name || null]));
+    return rows.map((r) => ({
+      ...r,
+      partnerMasterName: names.get(r.partnerId ?? '') ?? null,
     }));
   }
 

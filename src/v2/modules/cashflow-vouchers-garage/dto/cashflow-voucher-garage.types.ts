@@ -45,6 +45,7 @@ export interface CashflowVoucherGarageRow {
   transDate: string;
   amount: number;
   caseId: string | null;
+  caseCode: string | null;
   licensePlate: string | null;
   paymentMethod: string | null;
   paymentContent: string | null;

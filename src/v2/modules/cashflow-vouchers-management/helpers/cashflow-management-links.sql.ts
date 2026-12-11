@@ -31,6 +31,41 @@ export const LINKED_INVOICES_SQL = `
   ORDER BY "invoiceDate" NULLS LAST, "invoiceNo"
 `;
 
+/**
+ * Id hóa đơn gắn với dòng `v` của query list: link tra cứu v2 ∪ cấn trừ V1, cùng nguồn với
+ * `LINKED_INVOICES_SQL`. Dùng trong subquery cột tính (chuỗi cố định, không nhận input).
+ */
+const ROW_INVOICE_IDS = `
+  SELECT l.invoice_id FROM cashflow_invoice_links l
+   WHERE l.cashflow_voucher_id = v.id AND l.is_deleted = false
+  UNION
+  SELECT n.invoice_id FROM erp_invoice_voucher_netoff n
+   WHERE n.bank_transaction_id = v.id`;
+
+/** `LINKED` khi dòng có ít nhất một hóa đơn (link v2 hoặc cấn trừ V1). */
+export const ROW_LINK_STATUS_SQL = `(CASE WHEN EXISTS (${ROW_INVOICE_IDS}) THEN 'LINKED' ELSE 'UNLINKED' END)`;
+
+/** Các số hóa đơn của dòng, nối bằng dấu phẩy; không có thì NULL. */
+export const ROW_INVOICE_NOS_SQL = `(SELECT string_agg(i.invoice_no, ', ' ORDER BY i.invoice_no)
+    FROM erp_invoices i WHERE i.id IN (${ROW_INVOICE_IDS}))`;
+
+/** Hóa đơn của cả trang list. $1 uuid[] id dòng tiền. */
+export const PAGE_INVOICES_SQL = `
+  SELECT x.voucher_id AS "voucherId", x.invoice_id AS "invoiceId", x.kind,
+         i.invoice_no AS "invoiceNo", i.serial_no AS "serialNo"
+    FROM (
+      SELECT l.cashflow_voucher_id AS voucher_id, l.invoice_id, 'LINK' AS kind
+        FROM cashflow_invoice_links l
+       WHERE l.cashflow_voucher_id = ANY($1::uuid[]) AND l.is_deleted = false
+      UNION
+      SELECT n.bank_transaction_id, n.invoice_id, 'NET_OFF'
+        FROM erp_invoice_voucher_netoff n
+       WHERE n.bank_transaction_id = ANY($1::uuid[])
+    ) x
+    JOIN erp_invoices i ON i.id = x.invoice_id
+   ORDER BY x.voucher_id, i.invoice_no, x.kind
+`;
+
 /** Phiếu thu chi garage nối với dòng tiền `$1` (chưa xóa mềm). */
 export const LINKED_GARAGE_VOUCHERS_SQL = `
   SELECT g.id, g.voucher_code AS "voucherCode", g.voucher_type AS "voucherType",

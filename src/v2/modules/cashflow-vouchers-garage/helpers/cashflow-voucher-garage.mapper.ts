@@ -15,6 +15,7 @@ export function toCashflowVoucherRow(
     transDate: v.transDate,
     amount: toMoney(v.amount),
     caseId: v.caseId ?? null,
+    caseCode: null,
     licensePlate: v.licensePlate ?? null,
     paymentMethod: v.paymentMethod ?? null,
     paymentContent: v.paymentContent ?? null,

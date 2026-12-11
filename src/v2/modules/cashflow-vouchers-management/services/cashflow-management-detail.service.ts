@@ -47,8 +47,9 @@ export class CashflowManagementDetailService {
         LinkedGarageVoucherSqlRow[]
       >,
     ]);
+    const [named] = await this.query.withPartnerNames([row]);
     return {
-      ...row,
+      ...named,
       linkedInvoices: invoices.map(toLinkedInvoiceRow),
       linkedGarageVouchers: garage.map(toLinkedGarageVoucherRow),
     };
