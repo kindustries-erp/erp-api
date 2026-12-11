@@ -243,8 +243,28 @@ jobs:
             fi
 
             echo "Configuring stack $sname (ID: $sid_found)..."
-            call /write/UpdateStack "$(jq -nc --arg id "$sid_found" --arg sid "$sid" --arg run_dir "/opt/stacks/$sname" \
-              '{id:$id, config:{server_id:$sid, files_on_host:true, run_directory:$run_dir, file_paths:["compose.yaml"], env_file_path:".env", auto_pull:true, post_deploy:{path:".", command:"/opt/stacks/erp-infra/bin/erp-image-gc.sh --keep 2 || true"}}}')" >/dev/null
+            local update_payload
+            update_payload="$(jq -nc --arg id "$sid_found" --arg sid "$sid" --arg run_dir "/opt/stacks/$sname" \
+              '{id:$id, config:{server_id:$sid, files_on_host:true, run_directory:$run_dir, file_paths:["compose.yaml"], env_file_path:".env", auto_pull:true, post_deploy:{path:".", command:"/opt/stacks/erp-infra/bin/erp-image-gc.sh --keep 2 || true"}}}')"
+            local updated=false
+            for attempt in $(seq 1 12); do
+              local resp=""
+              if resp="$(call /write/UpdateStack "$update_payload" 2>&1)"; then
+                updated=true
+                break
+              fi
+              if [[ "$resp" == *"Stack busy"* ]] || [[ "$resp" == *"Resource is busy"* ]]; then
+                echo "::warning::Stack $sname is busy on UpdateStack (attempt $attempt/12). Waiting 10s..."
+                sleep 10
+              else
+                echo "::error::UpdateStack failed for $sname: $resp" >&2
+                exit 1
+              fi
+            done
+            if [ "$updated" != "true" ]; then
+              echo "::error::UpdateStack for $sname remained busy after 12 attempts." >&2
+              exit 1
+            fi
 
             call /write/WriteStackFileContents "$(jq -nc --arg stack "$sname" --arg contents "$compose_text" \
               '{stack:$stack, file_path:"compose.yaml", contents:$contents}')" >/dev/null
@@ -288,16 +308,28 @@ jobs:
           pull_resp="$(call /execute/PullStack "$(jq -n --arg stack "$MIGRATE_STACK" '{stack:$stack}')" || true)"
           pull_id="$(jq -r '.id // ._id."$oid" // empty' <<<"$pull_resp")"
           if [ -n "$pull_id" ]; then
+            pull_done=false
             for i in $(seq 1 120); do
               pstate="$(call /read/GetUpdate "$(jq -nc --arg id "$pull_id" '{id:$id}')" || true)"
               pstatus="$(jq -r '.status // empty' <<<"$pstate")"
               psuccess="$(jq -r '.success // false' <<<"$pstate")"
               if [ "$pstatus" = Complete ]; then
-                echo "Pull completed successfully (attempt $i/120, success=$psuccess)"
-                break
+                if [ "$psuccess" = "true" ]; then
+                  echo "Pull completed successfully (attempt $i/120)"
+                  pull_done=true
+                  break
+                else
+                  pstderr="$(jq -r '.logs[]?.stderr // empty' <<<"$pstate")"
+                  echo "::error::PullStack failed for $MIGRATE_STACK: $pstderr"
+                  exit 1
+                fi
               fi
               sleep 5
             done
+            if [ "$pull_done" != "true" ]; then
+              echo "::error::PullStack timed out for $MIGRATE_STACK after 10 minutes."
+              exit 1
+            fi
           fi
 
           # 2. Execute migration container with retry on Resource is busy
