@@ -99,14 +99,18 @@ jobs:
           #   server_name: elite
           #   ip: 100.75.67.115
           #   port: 10014
-          - host: dev
-            server_name: dev
-            ip: 100.90.103.19
+          # - host: dev
+          #   server_name: dev
+          #   ip: 100.90.103.19
+          #   port: 10014
+          - host: ops-01
+            server_name: ops-01
+            ip: 100.125.149.46
             port: 10014
     env:
       KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
       KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
-      KOMODO_URL: ${{ vars.KOMODO_URL || secrets.KOMODO_URL || 'http://100.75.67.115:9120' }}
+      KOMODO_URL: ${{ vars.KOMODO_URL || secrets.KOMODO_URL || 'https://komodo.liouni.com' }}
       BRANCH: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
@@ -155,8 +159,8 @@ jobs:
           echo "Resolved Server $SERVER_NAME -> $server_id"
 
           # 2. Compose contents from templates
-          api_compose="$(sed -e "s/__TARGET_IP__/$TARGET_IP/g" -e "s/__TARGET_PORT__/$TARGET_PORT/g" .github/compose/api.compose.yaml)"
-          migrate_compose="$(cat .github/compose/migrate.compose.yaml)"
+          api_compose="$(sed -e "s/__TARGET_IP__/$TARGET_IP/g" -e "s/__TARGET_PORT__/$TARGET_PORT/g" .github/compose/api.production.compose.yaml)"
+          migrate_compose="$(cat .github/compose/migrate.production.compose.yaml)"
 
           ensure_stack() {
             local sname="$1"
