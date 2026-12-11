@@ -92,4 +92,12 @@ export const DUPLICATE_RECEIPT_TARGETS: DuplicateTarget[] = [
     keepVoucherCode: 'MIG-20260721-7EB230',
     keepInOtherCase: true,
   },
+  {
+    // KINDU-4109: phiếu chi 07/12 còn PAID trên phiếu dịch vụ đã hủy, không có bản Copy và không có phiếu thu.
+    voucherCode: 'PC-GARA-261207-130',
+    caseCode: 'GR-PDV2608-0057',
+    voucherType: 'PAYMENT',
+    amount: 173020,
+    onCancelledCase: true,
+  },
 ];
