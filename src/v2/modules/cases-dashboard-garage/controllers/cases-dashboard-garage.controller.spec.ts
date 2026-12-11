@@ -7,6 +7,7 @@ describe('CasesDashboardGarageController (v2 dashboard garage)', () => {
   let controller: CasesDashboardGarageController;
   let facade: {
     getOverview: jest.Mock;
+    getStats: jest.Mock;
     listVehicles: jest.Mock;
   };
 
@@ -15,12 +16,15 @@ describe('CasesDashboardGarageController (v2 dashboard garage)', () => {
       getOverview: jest
         .fn()
         .mockResolvedValue({ period: { kpi: true }, funnel: { funnel: true } }),
+      getStats: jest
+        .fn()
+        .mockResolvedValue({ total: 0, groups: {}, metrics: {} }),
       listVehicles: jest.fn().mockResolvedValue({ items: [] }),
     };
     controller = new CasesDashboardGarageController(facade as any);
   });
 
-  it('chỉ có đúng hai route: GET / và GET /overview (không còn period-kpis, funnel, cases, vehicles)', () => {
+  it('chỉ có đúng ba route: GET /, GET /overview và GET /stats', () => {
     const proto = CasesDashboardGarageController.prototype;
     const routes = Object.getOwnPropertyNames(proto)
       .filter((name) => name !== 'constructor')
@@ -34,11 +38,12 @@ describe('CasesDashboardGarageController (v2 dashboard garage)', () => {
     expect(routes).toEqual([
       { name: 'list', path: '/', method: 0 },
       { name: 'overview', path: 'overview', method: 0 },
+      { name: 'stats', path: 'stats', method: 0 },
     ]);
   });
 
   it('mọi route yêu cầu quyền GARAGE READ', () => {
-    for (const method of ['overview', 'list'] as const) {
+    for (const method of ['overview', 'stats', 'list'] as const) {
       const perms = Reflect.getMetadata(
         RBAC_PERMISSIONS_KEY,
         controller[method],
@@ -92,5 +97,14 @@ describe('CasesDashboardGarageController (v2 dashboard garage)', () => {
       page: 2,
       pageSize: 10,
     });
+  });
+
+  it('stats gọi facade.getStats', async () => {
+    await expect(controller.stats()).resolves.toEqual({
+      total: 0,
+      groups: {},
+      metrics: {},
+    });
+    expect(facade.getStats).toHaveBeenCalledTimes(1);
   });
 });

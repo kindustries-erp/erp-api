@@ -62,4 +62,25 @@ export class DebtsAnalyticsService {
       topPayableSuppliers: topPay,
     };
   }
+
+  /** Khung thống kê V2 dùng cho chip tab công nợ (tổng hợp và các mốc tuổi nợ). */
+  async getStats(branchId?: string) {
+    const scope = debtLedgerScope({ branchId });
+    const [rec, pay] = await Promise.all([
+      ledgerTotalsQuery(this.ds, 'RECEIVABLE', scope).getRawOne(),
+      ledgerTotalsQuery(this.ds, 'PAYABLE', scope).getRawOne(),
+    ]);
+    const res = buildAnalyticsResponse(rec ?? {}, pay ?? {}, [], [], []);
+    const agingReceivable: Record<string, number> = {};
+    const agingPayable: Record<string, number> = {};
+    for (const [key, pair] of Object.entries(res.timeHorizons)) {
+      agingReceivable[key] = pair.receivable;
+      agingPayable[key] = pair.payable;
+    }
+    return {
+      total: null,
+      groups: { agingReceivable, agingPayable },
+      metrics: { ...res.summary },
+    };
+  }
 }

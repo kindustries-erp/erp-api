@@ -73,6 +73,28 @@ export class CasesDashboardGarageService {
     return { period, funnel };
   }
 
+  /** Số liệu chip tab tháng hiện tại theo khung V2StatsResponse. */
+  async getStats(now: Date = new Date()) {
+    const { month } = await this.getPeriodKpis(undefined, now);
+    return {
+      total: month.totalCases,
+      groups: {
+        stageVehicles: {
+          intake: month.stages.intake.vehicles,
+          inProgress: month.stages.inProgress.vehicles,
+        },
+        stageAmount: {
+          inProgress: month.stages.inProgress.amount,
+        },
+      },
+      metrics: {
+        totalVehicles: month.totalVehicles,
+        revenue: month.revenue,
+        outstandingAmount: month.outstandingAmount,
+      },
+    };
+  }
+
   /** Danh sách xe (drill-down): mỗi dòng một xe kèm các lệnh, phân trang và tổng theo xe (mặc định trang 1, 20 dòng). */
   listVehicles(input: CaseDashboardListInput, now: Date = new Date()) {
     return this.vehiclesQuery.listVehicles(this.toDrillParams(input, now));

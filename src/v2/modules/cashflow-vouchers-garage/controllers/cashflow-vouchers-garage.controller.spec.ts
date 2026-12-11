@@ -14,6 +14,9 @@ function make() {
   };
   const insight = {
     getDashboard: jest.fn().mockResolvedValue({}),
+    getStats: jest
+      .fn()
+      .mockResolvedValue({ total: 0, groups: {}, metrics: {} }),
     findPotentialDuplicates: jest.fn().mockResolvedValue({}),
   };
   const allocations = { findByVoucher: jest.fn().mockResolvedValue([]) };
@@ -46,6 +49,7 @@ describe('CashflowVouchersGarageController', () => {
       'list',
       'columnOptions',
       'dashboard',
+      'stats',
       'detail',
       'allocationsOf',
       'partnerSuggestions',
@@ -83,6 +87,11 @@ describe('CashflowVouchersGarageController', () => {
     expect(insight.getDashboard).toHaveBeenCalledWith('b1', {
       from: '2026-11-01',
       to: '2026-11-30',
+    });
+    await controller.stats('b1', '2026-12-01', '2026-12-31');
+    expect(insight.getStats).toHaveBeenCalledWith('b1', {
+      from: '2026-12-01',
+      to: '2026-12-31',
     });
     await controller.detail('11111111-1111-4111-8111-111111111111', 'b1');
     expect(query.findOne).toHaveBeenCalledWith(

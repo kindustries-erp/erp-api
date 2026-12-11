@@ -77,6 +77,18 @@ export class CashflowVoucherGarageInsightService {
     };
   }
 
+  /** Khung thống kê V2 dùng cho chip tab thu chi. */
+  async getStats(
+    branchId: string | undefined,
+    range: { from?: string; to?: string },
+  ) {
+    const { voucherCount, ...metrics } = await this.getDashboard(
+      branchId,
+      range,
+    );
+    return { total: voucherCount, groups: {}, metrics };
+  }
+
   async findPotentialDuplicates(
     branchId: string | undefined,
     q: CheckCashflowDuplicateGarageDto,

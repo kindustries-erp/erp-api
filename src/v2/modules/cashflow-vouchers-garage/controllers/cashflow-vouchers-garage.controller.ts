@@ -31,7 +31,7 @@ const READ = { resource: CASHFLOW, action: ErpAction.READ };
 
 /**
  * Phiếu thu chi garage v2 (chỉ đọc). Lệnh ghi đi qua orchestrator `debts-flow-garage`.
- * Route cố định (`column-options`, `dashboard`, `duplicate-check`, `partners`) đứng trước `:id`.
+ * Route cố định (`column-options`, `dashboard`, `stats`, `duplicate-check`, `partners`) đứng trước `:id`.
  */
 @ApiTags('cashflow-vouchers-garage')
 @ApiBearerAuth()
@@ -81,6 +81,20 @@ export class CashflowVouchersGarageController {
     @Query('date_to') dateTo?: string,
   ) {
     return this.insight.getDashboard(branchId, {
+      from: dateFrom,
+      to: dateTo,
+    });
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Số liệu tổng quan thu chi theo kỳ (chip tab)' })
+  @Get('stats')
+  stats(
+    @ErpBranchId() branchId: string | undefined,
+    @Query('date_from') dateFrom?: string,
+    @Query('date_to') dateTo?: string,
+  ) {
+    return this.insight.getStats(branchId, {
       from: dateFrom,
       to: dateTo,
     });
