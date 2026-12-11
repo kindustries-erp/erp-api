@@ -42,6 +42,7 @@ Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-gara
 - Chỉ gắn dòng tiền thật từ KH/BH. Bỏ dòng "Chuyển vốn nội bộ".
 - Trùng số tiền chưa đủ: cần thêm số phiếu, biển số hoặc tên người trả. Thiếu thì hỏi.
 - Một dòng sao kê dùng chung nhiều hóa đơn: tổng cấn trừ không vượt số tiền của dòng.
+- Tổng phiếu garage còn hiệu lực gắn vào một dòng sao kê không vượt số tiền của dòng (thu so với `credit_amount`, chi so với `debit_amount`). Sau mỗi lần dọn hoặc gắn sao kê chạy `check-garage-bank-link-invariants.ts` (chỉ đọc), kỳ vọng `OVERLINK 0` và `ON_CANCELLED_CASE 0`.
 - Không tự ghi "đã thu" khi không có bằng chứng. Phiếu tự sinh (Auto Forecast) PAID không có sao kê thì mở lại nợ.
 
 ## 6. Sửa dữ liệu
@@ -51,3 +52,11 @@ Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-gara
 3. Dùng script: SQL trong một transaction + `LegacyAllocationSyncService.syncCase`, dry-run rollback, file revert. Mẫu: `debts-flow-garage/scripts/fix-garage-discount-receipts.ts`.
 4. Anh duyệt bảng chạy thử rồi mới `--apply --confirm=<DB>`.
 5. Sau khi ghi: `reconcile-garage-debts-ledger.ts` phải `MISMATCH 0`.
+
+## 7. Phiếu dịch vụ Copy và phiếu đã hủy (2026-12-11, KINDU-4109)
+
+- Phiếu dịch vụ bị hủy rồi tách thành `-CopyN`: khoản thu chỉ nằm ở bản copy. Phiếu thu còn PAID trên phiếu gốc đã hủy là thừa (nó làm dòng sao kê bị gắn vượt và báo cáo thu tiền cao hơn thực tế); hủy phiếu đó, giữ phiếu ở bản copy.
+- Hai phiếu dịch vụ giống nhau (cùng khách, biển số, số tiền) cùng đòi một dòng sao kê: so số KGara ghi đã thu và hóa đơn đã cấn trừ trước khi chọn phiếu giữ; nhờ kế toán xác nhận.
+- Hủy phiếu thu thừa: thêm vào `helpers/garage-duplicate-receipts.targets.ts` (`keepInOtherCase: true` khi phiếu giữ nằm ở phiếu dịch vụ khác) rồi chạy `cancel-duplicate-garage-receipts.ts` (dry-run, anh duyệt, `--apply --confirm=<DB>`).
+- Dự thu tự sinh (EXPECTED) đã có sao kê khớp số tiền, bên trả và hóa đơn: chuyển đã thu bằng bộ `--set` của `link-garage-receipts-to-bank-and-invoices.ts` (chế độ `CONVERT_EXPECTED`; ví dụ `t12e` cho `GR-PDV2611-0008-Copy3` ngày 2026-12-11). Script gắn sao kê trước rồi mới chuyển PAID vì guard KGara chặn phiếu thu đã thu của phiếu dịch vụ có hóa đơn khi chưa có sao kê.
+- Trước khi chạy trên DB production, kiểm các migration cashflow V2 đã áp dụng (`migration:show` với `DATABASE_URL` của DB đích); thiếu thì `changeVoucherStatus` lỗi `column v.branch_ids does not exist`.

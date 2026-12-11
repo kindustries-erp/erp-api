@@ -80,3 +80,10 @@ Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/
 - Ghi `cashflow_management_id` và `erp_bank_transaction_id` (BANK) hoặc `erp_cash_voucher_id` (CASH), rồi `LegacyKgaraMirrorService.mirrorVoucher` (V1 `kgara_cashflow_vouchers` + settlement `ON_SYSTEM`, `bank_transaction_id`). Gỡ: đưa về NULL, phiếu chưa gắn → 404. Phát `GARAGE_DEBTS_FLOW_EVENTS.voucherChanged` sau commit.
 - Thay cho cách gắn sao kê bằng SQL ở các script mục "Dọn phiếu thu" (KINDU-3516/3522). Không ghi cấn trừ HĐ.
 - Truy vết: `BANK_GARAGE_CASE_SQL` (`document-traceability-garage-case.helper.ts`) nhận cả phiếu gắn qua `cashflow_management_id`.
+
+## Bất biến sao kê ↔ phiếu và dọn phiếu thừa (2026-12-11, KINDU-4109)
+- `scripts/check-garage-bank-link-invariants.ts` (chỉ đọc, env tường minh, transaction READ ONLY): in `OVERLINK n` (tổng phiếu còn hiệu lực trên một dòng sao kê > số tiền dòng; thu so `credit_amount`, chi so `debit_amount`) và `ON_CANCELLED_CASE m` (phiếu PAID trên phiếu dịch vụ CANCELLED); exit 1 khi có vi phạm. SQL và hàm dựng báo cáo ở `helpers/garage-bank-link-invariants.sql.ts` (+ spec).
+- `DUPLICATE_RECEIPT_TARGETS` thêm 3 phiếu thu thừa (`MIG-20260212-22607E`, `MIG-20260707-392671`, `MIG-20260721-102EE0`, tổng 11.296.800); production đã hủy 2026-12-11.
+- `link-garage-receipts-to-bank-and-invoices.ts`: bộ `t12e` (Copy3 ACTR, HĐ 2168). `CONVERT_EXPECTED` gắn sao kê trước khi chuyển PAID (guard `garage-receipt-evidence.guard.ts`), gỡ lại nếu chuyển PAID lỗi.
+- Còn ghi nhận trên production (chưa xử lý): `PC-GARA-261020-978` (phiếu chi 2.950.000) gắn vào dòng sao kê tiền về POS 28.273.380 (`debit_amount` 0); `PC-GARA-261207-130` (173.020) PAID trên `GR-PDV2608-0057` đã hủy.
+

@@ -94,24 +94,24 @@ describe('planDuplicateCancellations', () => {
 });
 
 describe('DUPLICATE_RECEIPT_TARGETS (danh sách đã duyệt)', () => {
-  it('8 phiếu: 7 thu + 1 chi, mã duy nhất', () => {
+  it('11 phiếu: 10 thu + 1 chi, mã duy nhất', () => {
     const codes = DUPLICATE_RECEIPT_TARGETS.map((t) => t.voucherCode);
-    expect(new Set(codes).size).toBe(8);
+    expect(new Set(codes).size).toBe(11);
     expect(
       DUPLICATE_RECEIPT_TARGETS.filter((t) => t.voucherType === 'RECEIPT'),
-    ).toHaveLength(7);
+    ).toHaveLength(10);
     expect(
       DUPLICATE_RECEIPT_TARGETS.filter((t) => t.voucherType === 'PAYMENT'),
     ).toHaveLength(1);
   });
 
-  it('tổng khớp plan: thu 99.548.990, chi 12.722.400', () => {
+  it('tổng khớp plan: thu 110.845.790, chi 12.722.400', () => {
     const sum = (type: string) =>
       DUPLICATE_RECEIPT_TARGETS.filter((t) => t.voucherType === type).reduce(
         (s, t) => s + t.amount,
         0,
       );
-    expect(sum('RECEIPT')).toBe(99548990);
+    expect(sum('RECEIPT')).toBe(110845790);
     expect(sum('PAYMENT')).toBe(12722400);
   });
 
