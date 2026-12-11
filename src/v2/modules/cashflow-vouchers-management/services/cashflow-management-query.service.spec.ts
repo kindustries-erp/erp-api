@@ -147,4 +147,19 @@ describe('CashflowManagementQueryService', () => {
       null,
     ]);
   });
+
+  it('gắn tên đối tác trong danh mục bằng một truy vấn, dòng không có partnerId giữ nguyên', async () => {
+    const query = jest
+      .spyOn(cap.dataSource.manager, 'query')
+      .mockResolvedValue([{ id: 'p1', name: 'NCC A' }]);
+
+    const out = await service.withPartnerNames([
+      { partnerId: 'p1' },
+      { partnerId: null },
+    ] as never);
+
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][1]).toEqual([['p1']]);
+    expect(out.map((r) => r.partnerMasterName)).toEqual(['NCC A', null]);
+  });
 });

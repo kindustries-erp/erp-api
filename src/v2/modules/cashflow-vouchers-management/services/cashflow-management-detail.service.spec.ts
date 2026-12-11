@@ -83,6 +83,7 @@ function setup(entity: unknown = ENTITY) {
     manager: { query: sql },
   };
   const query = {
+    withPartnerNames: jest.fn((rows: unknown[]) => Promise.resolve(rows)),
     withAccountNames: jest.fn((rows: CashflowManagementRow[]) =>
       Promise.resolve(rows.map((r) => ({ ...r, accountName: 'TCB 1903' }))),
     ),

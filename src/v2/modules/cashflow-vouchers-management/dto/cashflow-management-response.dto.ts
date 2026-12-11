@@ -31,6 +31,8 @@ export interface CashflowManagementRow {
   branchIds: string[];
   partnerId: string | null;
   partnerName: string | null;
+  /** Tên trong danh mục đối tác theo `partnerId` (nạp theo trang). */
+  partnerMasterName?: string | null;
   correspondentName: string | null;
   correspondentAccount: string | null;
   correspondentBank: string | null;
