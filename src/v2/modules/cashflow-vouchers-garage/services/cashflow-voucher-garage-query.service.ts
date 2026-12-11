@@ -62,6 +62,10 @@ const COLUMNS: TableColumnMap = {
     "(CASE WHEN v.voucher_type = 'PAYMENT' THEN 0 - v.amount ELSE v.amount END)",
     'number',
   ),
+  caseCode: col(
+    '(SELECT cg.case_code FROM cases_garage cg WHERE cg.id = v.case_id)',
+    'text',
+  ),
   licensePlate: col('v.license_plate', 'text'),
   paymentMethod: col('v.payment_method', 'text'),
   partnerName: col('v.partner_name', 'text'),
@@ -95,6 +99,7 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
   ];
   protected readonly searchColumns = [
     'v.voucher_code',
+    '(SELECT cg.case_code FROM cases_garage cg WHERE cg.id = v.case_id)',
     'v.license_plate',
     'v.partner_name',
     'v.payment_content',
