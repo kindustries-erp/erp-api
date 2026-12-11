@@ -1,10 +1,15 @@
 import { NotFoundException } from '@nestjs/common';
 import { KgaraCaseLookupService } from './kgara-case-lookup.service';
 import { notifyCaseProjector } from '../hub/case-projector.port';
+import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 
 jest.mock('../hub/case-projector.port', () => ({
   notifyCaseProjector: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../hub/ledger-projector.port', () => ({
+  notifyLedgerProjector: jest.fn().mockResolvedValue(undefined),
 }));
 
 describe('KgaraCaseLookupService', () => {
@@ -18,6 +23,7 @@ describe('KgaraCaseLookupService', () => {
 
   beforeEach(() => {
     (notifyCaseProjector as jest.Mock).mockClear();
+    (notifyLedgerProjector as jest.Mock).mockClear();
     jest
       .spyOn(EntityCustomFieldsHelper, 'enrichOne')
       .mockResolvedValue(undefined as any);
@@ -307,6 +313,31 @@ describe('KgaraCaseLookupService', () => {
         { hdPhieuDichVuChiTietId: 'line-1' },
         { giaVonPhuTung: 190000 },
       );
+    });
+
+    it('chiếu cả sổ nợ khi giá vốn về, để dòng PAYABLE được dựng (GR-PDV2611-0034)', async () => {
+      const mockCase = makeCase();
+      grossProfitRepoMock.findOne.mockResolvedValue(journal1541(380000));
+      const projectCase = jest.fn().mockResolvedValue(undefined);
+      (notifyLedgerProjector as jest.Mock).mockImplementationOnce(
+        async (_ref, _logger, call) => call({ projectCase }),
+      );
+
+      await service.enrichCostForCase(mockCase as any);
+
+      expect(notifyLedgerProjector).toHaveBeenCalledTimes(1);
+      expect(projectCase).toHaveBeenCalledWith('case-9');
+    });
+
+    it('không chiếu sổ nợ khi caller tắt notifyProjector', async () => {
+      const mockCase = makeCase();
+      grossProfitRepoMock.findOne.mockResolvedValue(journal1541(380000));
+
+      await service.enrichCostForCase(mockCase as any, {
+        notifyProjector: false,
+      });
+
+      expect(notifyLedgerProjector).not.toHaveBeenCalled();
     });
 
     it('phiếu đã làm giàu và journal không đổi thì bỏ qua (AC-6)', async () => {
