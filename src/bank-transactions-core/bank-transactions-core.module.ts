@@ -20,10 +20,12 @@ import { TransactionAccountingService } from './services/transaction-accounting.
 import { BankStatementExportBackgroundService } from './services/bank-statement-export-background.service';
 import { BankStatementExcelBuilder } from './services/bank-statement-excel.builder';
 import { ExportJobsBankStatementsModule } from '@/v2/modules/export-jobs-bank-statements';
+import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 
 @Module({
   imports: [
     ExportJobsBankStatementsModule,
+    CashflowVouchersManagementModule,
     TypeOrmModule.forFeature([
       ErpBankAccount,
       ErpCashBook,

@@ -1,0 +1,30 @@
+/** Thông tin hiển thị cho các dòng xuất (`$1` uuid[]): tài khoản NH, sổ quỹ, đối tác, tên mọi chi nhánh. */
+export const EXPORT_LOOKUP_SQL = `
+  SELECT v.id,
+         a.bank_code AS "bankCode", a.account_number AS "accountNumber",
+         c.name AS "cashBookName", p.name AS "partnerName",
+         COALESCE((SELECT string_agg(b.name, ', ' ORDER BY b.name)
+                     FROM branches_management b WHERE b.id = ANY(v.branch_ids)), '') AS "branchNames"
+    FROM cashflow_vouchers_management v
+    LEFT JOIN erp_bank_accounts a ON a.id = v.bank_account_id
+    LEFT JOIN erp_cash_books c ON c.id = v.cash_book_id
+    LEFT JOIN erp_business_partners p ON p.id = v.partner_id
+   WHERE v.id = ANY($1::uuid[])
+`;
+
+/** Hóa đơn cấn trừ V1 của các dòng xuất (`$1` uuid[]), cùng cột với file V1. */
+export const EXPORT_NETOFF_SQL = `
+  SELECT n.bank_transaction_id AS "bankTransactionId",
+         n.net_off_amount AS "netOffAmount",
+         i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.serial_no AS "serialNo",
+         i.invoice_date AS "invoiceDate", i.description AS "invoiceDescription",
+         i.direction, i.seller_name AS "sellerName", i.seller_tax_code AS "sellerTaxCode",
+         i.buyer_name AS "buyerName", i.buyer_tax_code AS "buyerTaxCode",
+         i.total_amount AS "totalAmount",
+         (SELECT string_agg(ib.name, ', ' ORDER BY ib.name)
+            FROM branches_management ib WHERE ib.id = ANY(i.branch_ids)) AS "invoiceBranchName"
+    FROM erp_invoice_voucher_netoff n
+    JOIN erp_invoices i ON i.id = n.invoice_id
+   WHERE n.bank_transaction_id = ANY($1::uuid[])
+   ORDER BY i.invoice_date ASC
+`;

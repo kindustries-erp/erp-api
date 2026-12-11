@@ -20,6 +20,7 @@ describe('BankTransactionsCoreService - accounting delegation', () => {
       {} as any,
       transactionAccountingService,
       {} as any,
+      { projectSafely: jest.fn() } as any,
     );
   });
 

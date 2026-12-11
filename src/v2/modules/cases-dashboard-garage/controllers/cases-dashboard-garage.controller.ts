@@ -26,8 +26,8 @@ const toListInput = (q: CaseDashboardListQueryDto) => ({
  * Dashboard garage V2 (chỉ đọc `cases_garage`). Mọi số XE là số biển khác nhau;
  * số lệnh và tiền cộng theo lệnh.
  *
- * Hai route: `GET /` (danh sách xe drill-down, phân trang theo xe) và `GET /overview`
- * (KPI kỳ và phễu, không đổi khi đổi trang nên tách riêng).
+ * Ba route: `GET /` (danh sách xe drill-down, phân trang theo xe), `GET /overview`
+ * (KPI kỳ và phễu, không đổi khi đổi trang nên tách riêng) và `GET /stats` (chip tab).
  */
 @ApiTags('cases-dashboard-garage')
 @ApiBearerAuth()
@@ -43,6 +43,13 @@ export class CasesDashboardGarageController {
   @Get('overview')
   overview(@Query() q: CaseDashboardOverviewQueryDto) {
     return this.dashboard.getOverview(q.date, q.date_from, q.date_to);
+  }
+
+  @RequirePermissions(DASHBOARD_READ)
+  @ApiOperation({ summary: 'Số liệu chip tab tháng hiện tại' })
+  @Get('stats')
+  stats() {
+    return this.dashboard.getStats();
   }
 
   @RequirePermissions(DASHBOARD_READ)

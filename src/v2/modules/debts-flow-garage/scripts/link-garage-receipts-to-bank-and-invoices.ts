@@ -37,6 +37,7 @@ import { BANK_LINK_TARGETS_T12 } from '../helpers/garage-bank-link.targets.t12';
 import { BANK_LINK_TARGETS_T12B } from '../helpers/garage-bank-link.targets.t12b';
 import { BANK_LINK_TARGETS_T12C } from '../helpers/garage-bank-link.targets.t12c';
 import { BANK_LINK_TARGETS_T12D } from '../helpers/garage-bank-link.targets.t12d';
+import { BANK_LINK_TARGETS_T12E } from '../helpers/garage-bank-link.targets.t12e';
 
 /** `--set=t10` (đợt 1, mặc định), `t8-10` (đợt 2), `t8-fix`, `t12`, `t12b` (Plan A, KINDU-3911). */
 const TARGET_SETS: Record<string, LinkTarget[]> = {
@@ -47,6 +48,7 @@ const TARGET_SETS: Record<string, LinkTarget[]> = {
   t12b: BANK_LINK_TARGETS_T12B,
   t12c: BANK_LINK_TARGETS_T12C,
   t12d: BANK_LINK_TARGETS_T12D,
+  t12e: BANK_LINK_TARGETS_T12E,
 };
 
 const argv = process.argv.slice(2);
@@ -244,7 +246,26 @@ async function applyTarget(
         },
         null,
       );
-      await flow.changeVoucherStatus(undefined, step.voucherId, 'PAID', null);
+      // Guard KGara: phiếu thu của phiếu dịch vụ đã xuất hóa đơn chỉ được PAID khi đã gắn sao kê,
+      // nên gắn sao kê trước rồi mới chuyển trạng thái; lỗi thì gỡ lại để không để lại gắn dở.
+      const hadBank = loaded.facts.voucher?.erpBankTransactionId != null;
+      if (!hadBank) {
+        await ds.query(
+          'UPDATE cashflow_vouchers_garage SET erp_bank_transaction_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND erp_bank_transaction_id IS NULL',
+          [step.voucherId, t.bankTxnId],
+        );
+      }
+      try {
+        await flow.changeVoucherStatus(undefined, step.voucherId, 'PAID', null);
+      } catch (e) {
+        if (!hadBank) {
+          await ds.query(
+            'UPDATE cashflow_vouchers_garage SET erp_bank_transaction_id = NULL, updated_at = now() WHERE id = $1::uuid AND erp_bank_transaction_id = $2::uuid',
+            [step.voucherId, t.bankTxnId],
+          );
+        }
+        throw e;
+      }
     } else if (step.kind === 'CREATE_PAID_RECEIPT') {
       const created = await flow.recordVoucher(
         undefined,

@@ -2,6 +2,7 @@ export interface CaseLinkCounts {
   total: number;
   outCount: number;
   inCount: number;
+  invoiceNumbers?: string[];
 }
 
 type Raw = Record<string, unknown> | null | undefined;

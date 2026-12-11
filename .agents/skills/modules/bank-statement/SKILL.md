@@ -518,3 +518,7 @@ src/modules/bank-statements/components/BankStatementsTab/
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `bank-statement-export-background.v2.spec.ts`.
+
+## Bản V2 (2026-12-10)
+- Sao kê/sổ quỹ V2: `api/v2/cashflow-vouchers-management` (skill `cashflow-vouchers-management`), bảng `cashflow_vouchers_management` cùng UUID với `erp_bank_transactions`. Lệnh ghi V2 mirror sang bảng V1 trong cùng transaction; lệnh ghi V1 (`bank-transactions-core.service.ts`, `transaction-import.service.ts`) gọi projector V1 → V2 sau commit (tắt bằng `CASHFLOW_V2_PROJECTOR_ENABLED=false`). Hành vi endpoint V1 không đổi.
+- Link dòng tiền ↔ HĐ không cấn trừ: `cashflow-links-flow-finance` (bảng `cashflow_invoice_links`). Cấn trừ vẫn chỉ ở V1 (`erp_invoice_voucher_netoff`).

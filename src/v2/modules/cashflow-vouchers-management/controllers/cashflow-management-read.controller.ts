@@ -1,0 +1,118 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
+import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
+import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import { ErpBranchId } from '@/v2/core/branches-core';
+import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import {
+  CashflowVouchersManagementFacade,
+  type CashflowManagementCaller,
+} from '../cashflow-vouchers-management.facade';
+import {
+  QueryCashflowManagementColumnOptionsDto,
+  QueryCashflowManagementDto,
+} from '../dto/query-cashflow-management.dto';
+
+interface RequestWithUser {
+  user?: { sub?: string };
+}
+
+/** Quyền đọc sao kê NH hoặc sổ quỹ; facade thu hẹp nguồn theo quyền thật của user. */
+const READ_ANY = [
+  { resource: ErpResource.BANK_STATEMENTS, action: ErpAction.READ },
+  { resource: ErpResource.CASH_STATEMENTS, action: ErpAction.READ },
+];
+
+/**
+ * Dòng tiền v2 (sao kê NH + sổ quỹ), phần đọc. Route tĩnh (`column-options`, `dashboard-stats`,
+ * `partner-stats`) đứng trước `:id`.
+ */
+@ApiTags('cashflow-vouchers-management')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, CoreRbacGuard)
+@Controller('api/v2/cashflow-vouchers-management')
+export class CashflowManagementReadController {
+  constructor(private readonly facade: CashflowVouchersManagementFacade) {}
+
+  private caller(
+    req: RequestWithUser,
+    branchId: string | undefined,
+  ): CashflowManagementCaller {
+    return { userId: req.user?.sub ?? '', branchId };
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({ summary: 'Danh sách dòng tiền (sao kê NH + sổ quỹ)' })
+  @Get()
+  list(
+    @Query() q: QueryCashflowManagementDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.list(this.caller(req, branchId), q);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({ summary: 'Gợi ý giá trị cột dòng tiền' })
+  @Get('column-options')
+  columnOptions(
+    @Query() q: QueryCashflowManagementColumnOptionsDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    const { column, search, page, pageSize, ...filters } = q;
+    return this.facade.columnOptions(
+      this.caller(req, branchId),
+      column,
+      { search, page: String(page ?? ''), pageSize: String(pageSize ?? '') },
+      filters,
+    );
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({
+    summary: 'Tổng quan dòng tiền: tổng thu chi, xu hướng 6 tháng, top',
+  })
+  @Get('dashboard-stats')
+  dashboardStats(
+    @Query() q: QueryCashflowManagementDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.dashboardStats(this.caller(req, branchId), q);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({ summary: 'Thu chi gom theo đối tác' })
+  @Get('partner-stats')
+  partnerStats(
+    @Query() q: QueryCashflowManagementDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.partnerStats(this.caller(req, branchId), q);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({
+    summary: 'Chi tiết dòng tiền kèm hóa đơn và phiếu garage liên kết',
+  })
+  @Get(':id')
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.findOne(this.caller(req, branchId), id);
+  }
+}

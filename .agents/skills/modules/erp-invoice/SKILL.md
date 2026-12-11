@@ -893,3 +893,7 @@ Script sửa mã đã gán sai: `src/erp-invoices-core/scripts/fix-vinfast-item-
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Sửa 2026-12-10: mã trạng thái khi nhập XML
+- `invoice-import.service.ts` gán trạng thái qua `resolveImportedTaxInvoiceStatus` (`helpers/invoice-tax-status.helper.ts`): nhắc "thay thế" hoặc `REPLACE` → 2, "điều chỉnh" hoặc `ADJUST` → 3, còn lại 1. Trước đây hai mã này bị gán ngược. Dữ liệu đã nhập không bị sửa tự động.
+- `syncRelatedInvoiceStatus`: HĐ hiện tại trạng thái 3 → HĐ gốc thành 5, còn lại (2) → HĐ gốc thành 4.

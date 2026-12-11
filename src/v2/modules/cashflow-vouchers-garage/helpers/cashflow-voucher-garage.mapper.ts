@@ -24,6 +24,7 @@ export function toCashflowVoucherRow(
     source: v.source,
     createdBy: v.createdBy ?? null,
     isAutoExpected: v.isAutoExpected,
+    cashflowManagementId: v.cashflowManagementId ?? null,
     createdAt: new Date(v.createdAt).toISOString(),
     qrCompanyAccountId: v.qrCompanyAccountId ?? null,
     qrBankBin: v.qrBankBin ?? null,

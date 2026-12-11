@@ -175,6 +175,15 @@ export class DebtsGarageController {
   }
 
   @RequirePermissions(DEBTS_READ)
+  @ApiOperation({
+    summary: 'Số liệu tổng quan công nợ phải thu/phải trả (chip tab)',
+  })
+  @Get('stats')
+  stats(@ErpBranchId() branchId: string | undefined) {
+    return this.analytics.getStats(branchId);
+  }
+
+  @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Tổng quan phân tích công nợ phải thu và phải trả' })
   @Get('analytics')
   analyticsOverview(

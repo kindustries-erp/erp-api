@@ -108,6 +108,8 @@ import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-p
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { CashflowPartnerGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-partner-garage.entity';
 import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-case-split-garage.entity';
+import { CashflowVoucherManagement } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
+import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-invoice-link.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
 import { VehicleReceptionGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception.entity';
@@ -264,6 +266,8 @@ const entities = [
   CashflowVoucherGarage,
   CashflowPartnerGarage,
   CashflowVoucherCaseSplitGarage,
+  CashflowVoucherManagement,
+  CashflowInvoiceLink,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,
   VehicleReceptionGarage,

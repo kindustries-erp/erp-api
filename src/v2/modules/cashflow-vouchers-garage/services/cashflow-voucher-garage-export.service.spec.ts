@@ -33,6 +33,7 @@ const row = (
   note: null,
   source: 'MANUAL',
   createdBy: null,
+  cashflowManagementId: null,
   isAutoExpected: false,
   createdAt: '2026-11-20T03:00:00.000Z',
   qrCompanyAccountId: null,

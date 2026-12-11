@@ -112,3 +112,61 @@ describe('CaseLineWriter', () => {
     );
   });
 });
+
+describe('CaseLineWriter.recompute: phiếu NATIVE có đầu phiếu báo giá', () => {
+  const nativeMake = (quoteDetail: Record<string, unknown> | null) => {
+    const m = {
+      find: jest
+        .fn()
+        .mockResolvedValue([
+          { amountBeforeTax: '100', amountWithTax: '110', partsCost: '30' },
+        ]),
+      findOne: jest.fn().mockResolvedValue({
+        id: 'c1',
+        origin: 'NATIVE',
+        status: 'COMPLETED',
+        paidAmount: '0',
+        customerPhone: '84912345678',
+        quoteDetail,
+      }),
+      update: jest.fn(),
+    };
+    return { m, writer: new CaseLineWriter() };
+  };
+
+  it('ghi tổng sau chiết khấu, chi phí gồm hoa hồng và các cột báo giá', async () => {
+    const { m, writer } = nativeMake({
+      isInsuranceVehicle: true,
+      insurerReceivableAmount: 50,
+      discountRate: 10,
+      brokerCommissionAmount: 5,
+      generalCommissionAmount: 1,
+    });
+    await writer.recompute(m as never, 'c1');
+    expect(m.update).toHaveBeenCalledWith(
+      CaseGarage,
+      { id: 'c1' },
+      expect.objectContaining({
+        totalAmountWithTax: '99.00',
+        revenue: '90.00',
+        cost: '36.00',
+        vatAmount: '9.00',
+        insurerReceivableAmount: '50.00',
+        customerReceivableAmount: '49.00',
+        kgaraCommissionAmount: '1.00',
+        quoteDetail: expect.objectContaining({
+          customerPhone: '84912345678',
+          totalPayableAmount: 99,
+        }),
+      }),
+    );
+  });
+
+  it('sai luật báo giá → 400, không ghi', async () => {
+    const { m, writer } = nativeMake({ insurerReceivableAmount: 50 });
+    await expect(writer.recompute(m as never, 'c1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(m.update).not.toHaveBeenCalled();
+  });
+});

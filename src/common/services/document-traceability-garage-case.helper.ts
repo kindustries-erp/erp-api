@@ -1,6 +1,7 @@
 /**
  * Chiều bank → phiếu dịch vụ garage cho đồ thị truy vết dòng sao kê.
- * Phiếu dịch vụ nối với sao kê qua `kgara_case_settlements.bank_transaction_id`
+ * Phiếu dịch vụ nối với sao kê qua `kgara_case_settlements.bank_transaction_id`, hoặc qua phiếu
+ * thu chi garage gắn dòng tiền V2 (`cashflow_vouchers_garage.cashflow_management_id`, gồm sổ quỹ)
  * (phiếu thu gắn sao kê, cấn trừ), không nhất thiết có hóa đơn.
  */
 
@@ -10,9 +11,20 @@ export const BANK_GARAGE_CASE_SQL = `
          c.tinh_trang_dich_vu, c.ten_tinh_trang_dich_vu, c.ngay_phat_sinh,
          SUM(s.amount) AS settled_amount,
          BOOL_OR(s.settlement_type = 'RECEIPT') AS is_receipt
-  FROM kgara_case_settlements s
+  FROM (
+    SELECT s.case_id, s.amount, s.settlement_type
+      FROM kgara_case_settlements s
+     WHERE s.bank_transaction_id = $1
+    UNION ALL
+    -- Phiếu garage gắn dòng tiền V2 (cả sổ quỹ, settlement không có bank_transaction_id)
+    SELECT s.case_id, s.amount, s.settlement_type
+      FROM kgara_case_settlements s
+      JOIN cashflow_vouchers_garage g ON g.id = s.cashflow_voucher_id
+     WHERE g.cashflow_management_id = $1 AND g.is_deleted = false
+       AND s.bank_transaction_id IS DISTINCT FROM $1
+  ) s
   JOIN kgara_cases c ON c.id = s.case_id
-  WHERE s.bank_transaction_id = $1 AND c.kgara_deleted_at IS NULL
+  WHERE c.kgara_deleted_at IS NULL
   GROUP BY c.id`;
 
 export interface BankGarageCaseRow {

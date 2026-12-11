@@ -1,0 +1,29 @@
+import { Module } from '@nestjs/common';
+
+import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
+
+import { CashflowInvoiceLinkStoreAdapter } from './adapters/cashflow-invoice-link-store.adapter';
+import { FinanceInvoiceLinkAdapter } from './adapters/finance-invoice-link.adapter';
+import { ManagementVoucherLinkAdapter } from './adapters/management-voucher-link.adapter';
+import { CashflowLinksFlowFinanceFacade } from './cashflow-links-flow-finance.facade';
+import { CashflowLinksFlowFinanceController } from './controllers/cashflow-links-flow-finance.controller';
+import { CashflowLinkSuggestionService } from './services/cashflow-link-suggestion.service';
+import { CashflowLinksFlowFinanceService } from './services/cashflow-links-flow-finance.service';
+
+/**
+ * Orchestrator link dòng tiền V2 ↔ hóa đơn (link-only), kế thừa `cashflow-links-flow-core`.
+ * Route `api/v2/cashflow-links-flow-finance`. Quyền theo nguồn lấy từ cashflow-vouchers-management.
+ */
+@Module({
+  imports: [CashflowVouchersManagementModule],
+  controllers: [CashflowLinksFlowFinanceController],
+  providers: [
+    CashflowLinksFlowFinanceFacade,
+    CashflowLinksFlowFinanceService,
+    CashflowLinkSuggestionService,
+    ManagementVoucherLinkAdapter,
+    FinanceInvoiceLinkAdapter,
+    CashflowInvoiceLinkStoreAdapter,
+  ],
+})
+export class CashflowLinksFlowFinanceModule {}

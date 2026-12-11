@@ -7,11 +7,14 @@ import type { EntityManager } from 'typeorm';
 import type { CaseServiceLineDto } from '../dto/case-service-line.dto';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
+import { CaseOrigin } from '../entities/case-garage.enums';
 import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
 import { isLineDeleted } from '../helpers/case-override.helper';
+import type { NativeQuote } from '../helpers/case-native-quote.helper';
 import {
   computeCaseTotals,
   computeLineAmounts,
+  computeNativeCaseAmounts,
 } from '../helpers/case-totals.helper';
 
 const num = (v: number | undefined) => (v == null ? null : v.toFixed(4));
@@ -142,15 +145,32 @@ export class CaseLineWriter {
     await this.recompute(m, caseId);
   }
 
-  /** Tính lại tổng header từ các dòng. `paid` giữ nguyên số đã lưu. */
+  /**
+   * Tính lại tổng header từ các dòng. `paid` giữ nguyên số đã lưu. Phiếu NATIVE tính thêm theo đầu phiếu
+   * báo giá (chiết khấu, BH trả, chi phí ngoài, hoa hồng) và ghi các cột báo giá; sai luật thì 400.
+   */
   async recompute(m: EntityManager, caseId: string): Promise<void> {
     const header = await m.findOne(CaseGarage, { where: { id: caseId } });
     if (!header) throw new BadRequestException('Vụ việc không tồn tại.');
     const lines = await m.find(CaseLineGarage, { where: { caseId } });
-    await m.update(
-      CaseGarage,
-      { id: caseId },
-      computeCaseTotals(lines, header.status, header.paidAmount) as never,
+    if (header.origin !== CaseOrigin.NATIVE) {
+      await m.update(
+        CaseGarage,
+        { id: caseId },
+        computeCaseTotals(lines, header.status, header.paidAmount) as never,
+      );
+      return;
+    }
+    const { totals, columns } = computeNativeCaseAmounts(
+      lines,
+      header.status,
+      header.paidAmount,
+      header.quoteDetail as NativeQuote | null,
+      header.customerPhone,
     );
+    await m.update(CaseGarage, { id: caseId }, {
+      ...totals,
+      ...columns,
+    } as never);
   }
 }
