@@ -17,6 +17,11 @@ export const TRANSACTED_AT_VN = `(v.transacted_at AT TIME ZONE 'Asia/Ho_Chi_Minh
 /** Số tiền có dấu: thu (credit) dương, chi (debit) âm. */
 export const SIGNED_AMOUNT_SQL = '(v.credit_amount - v.debit_amount)';
 
+/** Tên đối tác đúng như màn hình hiện: danh mục theo `partner_id`, rồi tên chép từ sao kê, rồi tên đối ứng. */
+export const PARTNER_DISPLAY_SQL = `COALESCE(
+  (SELECT NULLIF(bp.name, '') FROM erp_business_partners bp WHERE bp.id = v.partner_id),
+  NULLIF(v.partner_name, ''), v.correspondent_name)`;
+
 /**
  * Whitelist cột lọc/sắp xếp (bí danh `v`). SQL cố định, không lấy từ input.
  * `transDate` là cột `date` đã theo giờ VN; `transactedAt` đổi sang giờ VN khi lọc.
@@ -40,7 +45,7 @@ export const CASHFLOW_MANAGEMENT_COLUMNS: TableColumnMap = {
   correspondentName: col('v.correspondent_name', 'text'),
   correspondentAccount: col('v.correspondent_account', 'text'),
   correspondentBank: col('v.correspondent_bank', 'text'),
-  partnerName: col('v.partner_name', 'text'),
+  partnerName: col(PARTNER_DISPLAY_SQL, 'text'),
   cashflowClassification: col('v.cashflow_classification', 'status'),
   cashflowPurpose: col('v.cashflow_purpose', 'status'),
   paymentMethod: col('v.payment_method', 'text'),

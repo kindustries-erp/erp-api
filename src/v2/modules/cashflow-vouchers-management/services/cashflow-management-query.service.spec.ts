@@ -105,6 +105,22 @@ describe('CashflowManagementQueryService', () => {
     expect(params).toEqual(expect.arrayContaining(['%2156%']));
   });
 
+  it('lọc cột Đối tác theo tên đang hiện (danh mục, rồi tên sao kê), giá trị đi bằng tham số', async () => {
+    await service.findPage({
+      column_operators: JSON.stringify({
+        partnerName: { operator: 'contains', value: 'Bosch' },
+      }),
+      sort: 'partnerName',
+    });
+    const { sql, params } = cap.calls[0];
+    expect(whereOf(sql)).toContain('erp_business_partners');
+    expect(sql.slice(sql.indexOf(' ORDER BY '))).toContain(
+      'erp_business_partners',
+    );
+    expect(sql).not.toContain('Bosch');
+    expect(params.join(' ').toLowerCase()).toContain('bosch');
+  });
+
   it('withInvoices nạp một lần cho cả trang, dòng không có hóa đơn trả mảng rỗng', async () => {
     const query = jest
       .spyOn(cap.dataSource.manager, 'query')

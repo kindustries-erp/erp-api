@@ -21,7 +21,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Quyền theo nguồn (`CashflowSourceAccessService`): BANK → `ErpResource.BANK_STATEMENTS`, CASH → `CASH_STATEMENTS`. Không chọn nguồn thì list chỉ trả nguồn người dùng có quyền. Header `x-erp-branch-id` không bắt buộc; lọc theo `branch_id` hoặc `branch_ids`.
 - List v2: `{items, pagination, summaries: {creditAmount, debitAmount, amount}}`; filter qua whitelist `helpers/cashflow-management-columns.ts` (GMT+7, đa từ khóa, `__BLANK__`).
 - Detail: `linkedInvoices` = link-only (`kind: LINK`) ∪ cấn trừ V1 `erp_invoice_voucher_netoff` (`kind: NET_OFF`, chỉ đọc; không backfill vì garage vẫn tạo netoff hằng ngày); `linkedGarageVouchers` theo `cashflow_management_id`.
-- Mỗi dòng list có `invoices` (link ∪ cấn trừ, một truy vấn cho cả trang), `accountName`, `partnerMasterName`; cột lọc `linkStatus` (`LINKED`/`UNLINKED`) và `invoiceNo`. `partner_name` là tên đối ứng chép từ sao kê, không đổi khi sửa `partnerId`.
+- Mỗi dòng list có `invoices` (link ∪ cấn trừ, một truy vấn cho cả trang), `accountName`, `partnerMasterName`; cột lọc `linkStatus` (`LINKED`/`UNLINKED`) và `invoiceNo`. `partner_name` là tên đối ứng chép từ sao kê, không đổi khi sửa `partnerId`. Cột lọc/sắp `partnerName` dùng `PARTNER_DISPLAY_SQL` (danh mục theo `partner_id`, rồi `partner_name`, rồi `correspondent_name`).
 - `@AuditLog` actionType: CREATE_MANUAL, IMPORT_STATEMENT, ROLLBACK_BATCH, UPDATE_LABELS, POST_JOURNAL, UNPOST_JOURNAL (ghi `audit_logs` qua `GlobalAuditInterceptorV2`).
 
 ## 3. Ranh giới V1 (`legacy/`, gỡ khi tắt V1)

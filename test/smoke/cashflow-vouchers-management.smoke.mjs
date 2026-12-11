@@ -216,6 +216,38 @@ for (const column of ['linkStatus', 'invoiceNo']) {
   );
 }
 
+// --- A7. Cột Đối tác lọc/sắp theo tên đang hiện (danh mục, rồi tên chép từ sao kê, rồi tên đối ứng)
+const shownPartner = (r) =>
+  r.partnerMasterName || r.partnerName || r.correspondentName || '';
+const sorted = await call(`${V2}?${qs({ pageSize: 20, sort: 'partnerName' })}`);
+check(
+  'A7 sort partnerName 200',
+  sorted.ok,
+  `${sorted.status} ${sorted.message}`,
+);
+const sample = shownPartner(sorted.d?.items?.find(shownPartner) ?? {});
+const byPartner = await call(
+  `${V2}?${qs({ pageSize: 20, column_operators: JSON.stringify({ partnerName: { operator: 'contains', value: sample } }) })}`,
+);
+check(
+  'A7 lọc Đối tác chỉ trả dòng hiện tên đó',
+  sample &&
+    byPartner.ok &&
+    byPartner.d.items.length > 0 &&
+    byPartner.d.items.every((r) =>
+      shownPartner(r).toLowerCase().includes(sample.toLowerCase()),
+    ),
+  `${byPartner.status} ${byPartner.message} ${byPartner.d?.items?.length}`,
+);
+const partnerOptions = await call(
+  `${V2}/column-options?${qs({ column: 'partnerName' })}`,
+);
+check(
+  'A7 column-options partnerName',
+  partnerOptions.ok && (partnerOptions.d?.items ?? []).length > 0,
+  `${partnerOptions.status} ${partnerOptions.message}`,
+);
+
 if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   const send = async (method, path, body, extraHeaders = {}) => {
     const isForm = body instanceof FormData;
