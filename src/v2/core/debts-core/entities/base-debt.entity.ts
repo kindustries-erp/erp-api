@@ -3,9 +3,9 @@ import { CoreSoftDeletableEntity } from '../../base-core/entities/core-soft-dele
 import type { DebtDirection } from '../contracts/debt-account.contract';
 
 /**
- * Entity nền cho sổ công nợ: MỘT dòng cho mỗi (nguồn phát sinh, chiều, đối tượng nợ).
+ * Entity nền cho sổ công nợ: MỘT dòng cho mỗi (nguồn phát sinh, chiều, đối tượng nợ, khóa đối tượng).
  * KHÔNG gắn @Entity(): module con tự đặt tên bảng và khai báo index/unique tổ hợp
- * `(source_type, source_id, direction, party_type)`.
+ * `(source_type, source_id, direction, party_type, party_key)`.
  *
  * Số dư (`settled_amount`, `balance_amount`, `status`) chỉ đổi qua `DebtSettlementPort`,
  * không ghi trực tiếp từ nơi khác. `status` ở đây là trạng thái hiệu lực của dòng nợ
@@ -13,8 +13,18 @@ import type { DebtDirection } from '../contracts/debt-account.contract';
  */
 export abstract class BaseDebtEntity extends CoreSoftDeletableEntity {
   @Index()
-  @Column({ type: 'varchar', length: 100, name: 'branch_external_id' })
-  branchExternalId: string;
+  /** Đơn vị KGara (nguồn sync); null với chứng từ nhập ở ERP. Lọc chi nhánh dùng `branchId`. */
+  @Column({
+    type: 'varchar',
+    length: 100,
+    name: 'branch_external_id',
+    nullable: true,
+  })
+  branchExternalId: string | null;
+
+  /** Chi nhánh ERP (không bắt buộc); lọc chi nhánh trên V2 dùng cột này. */
+  @Column({ type: 'uuid', name: 'branch_id', nullable: true })
+  branchId: string | null;
 
   /** Loại chứng từ phát sinh nợ, ví dụ CASE, GOODS_RECEIPT, MANUAL. */
   @Column({ type: 'varchar', length: 30, name: 'source_type' })
@@ -39,6 +49,13 @@ export abstract class BaseDebtEntity extends CoreSoftDeletableEntity {
   @Index()
   @Column({ type: 'uuid', name: 'partner_id', nullable: true })
   partnerId?: string | null;
+
+  /**
+   * Tách nhiều khoản cùng loại đối tượng của một nguồn (ví dụ nhiều NCC gia công của một vụ việc).
+   * Rỗng là khoản mặc định (một khoản cho mỗi loại đối tượng).
+   */
+  @Column({ type: 'varchar', length: 100, name: 'party_key', default: '' })
+  partyKey: string;
 
   @Column({ type: 'varchar', length: 100, name: 'party_code' })
   partyCode: string;

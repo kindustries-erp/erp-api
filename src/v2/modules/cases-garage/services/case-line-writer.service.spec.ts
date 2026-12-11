@@ -3,7 +3,10 @@ import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import { CaseLineWriter } from './case-line-writer.service';
 
-const make = (lines: Array<Partial<CaseLineGarage>> = []) => {
+const make = (
+  lines: Array<Partial<CaseLineGarage>> = [],
+  status = 'COMPLETED',
+) => {
   const m = {
     create: jest.fn((_e: unknown, v: object) => ({ ...v })),
     save: jest.fn((_e: unknown, v: object) =>
@@ -16,7 +19,7 @@ const make = (lines: Array<Partial<CaseLineGarage>> = []) => {
     findOne: jest.fn((entity: unknown) =>
       Promise.resolve(
         entity === CaseGarage
-          ? { id: 'c1', paidAmount: '50' }
+          ? { id: 'c1', paidAmount: '50', status }
           : (lines[0] ?? null),
       ),
     ),
@@ -49,6 +52,25 @@ describe('CaseLineWriter', () => {
         totalAmountWithTax: '110.00',
         outstandingAmount: '60.00',
       }),
+    );
+  });
+
+  it('recompute: phiếu chưa hoàn thành để trống doanh thu, lãi, còn thu', async () => {
+    const { m, writer } = make(
+      [{ amountWithTax: '110.00', amountBeforeTax: '100.00', partsCost: '0' }],
+      'INTAKE',
+    );
+    await writer.recompute(m as never, 'c1');
+    expect(m.update).toHaveBeenCalledWith(
+      CaseGarage,
+      { id: 'c1' },
+      {
+        totalAmountWithTax: '110.00',
+        revenue: null,
+        cost: null,
+        profit: null,
+        outstandingAmount: null,
+      },
     );
   });
 
@@ -88,5 +110,63 @@ describe('CaseLineWriter', () => {
     await expect(writer.recompute(m as never, 'c1')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+});
+
+describe('CaseLineWriter.recompute: phiếu NATIVE có đầu phiếu báo giá', () => {
+  const nativeMake = (quoteDetail: Record<string, unknown> | null) => {
+    const m = {
+      find: jest
+        .fn()
+        .mockResolvedValue([
+          { amountBeforeTax: '100', amountWithTax: '110', partsCost: '30' },
+        ]),
+      findOne: jest.fn().mockResolvedValue({
+        id: 'c1',
+        origin: 'NATIVE',
+        status: 'COMPLETED',
+        paidAmount: '0',
+        customerPhone: '84912345678',
+        quoteDetail,
+      }),
+      update: jest.fn(),
+    };
+    return { m, writer: new CaseLineWriter() };
+  };
+
+  it('ghi tổng sau chiết khấu, chi phí gồm hoa hồng và các cột báo giá', async () => {
+    const { m, writer } = nativeMake({
+      isInsuranceVehicle: true,
+      insurerReceivableAmount: 50,
+      discountRate: 10,
+      brokerCommissionAmount: 5,
+      generalCommissionAmount: 1,
+    });
+    await writer.recompute(m as never, 'c1');
+    expect(m.update).toHaveBeenCalledWith(
+      CaseGarage,
+      { id: 'c1' },
+      expect.objectContaining({
+        totalAmountWithTax: '99.00',
+        revenue: '90.00',
+        cost: '36.00',
+        vatAmount: '9.00',
+        insurerReceivableAmount: '50.00',
+        customerReceivableAmount: '49.00',
+        kgaraCommissionAmount: '1.00',
+        quoteDetail: expect.objectContaining({
+          customerPhone: '84912345678',
+          totalPayableAmount: 99,
+        }),
+      }),
+    );
+  });
+
+  it('sai luật báo giá → 400, không ghi', async () => {
+    const { m, writer } = nativeMake({ insurerReceivableAmount: 50 });
+    await expect(writer.recompute(m as never, 'c1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(m.update).not.toHaveBeenCalled();
   });
 });

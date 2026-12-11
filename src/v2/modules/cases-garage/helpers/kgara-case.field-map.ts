@@ -25,6 +25,7 @@ export const KGARA_CASE_FIELD_MAP: readonly FieldMapEntry[] = [
   f('namSanXuat', 'manufactureYear', 'int'),
   f('khachHangCode', 'customerCode', 'text'),
   f('khachHangName', 'customerName', 'text'),
+  f('tenKhachHang', 'voucherCustomerName', 'text'),
   f('kgaraClassification', 'customerSourceName', 'text'),
   f('kgaraClassificationCode', 'customerSourceCode', 'text'),
   f('doiTuongThanhToanCode', 'payerCode', 'text'),
@@ -35,12 +36,6 @@ export const KGARA_CASE_FIELD_MAP: readonly FieldMapEntry[] = [
   f('ngayTiepNhan', 'receivedAt', 'vnLocalDateTime'),
   f('ngayHoanThanhCongViec', 'completedAt', 'vnLocalDateTime'),
   f('ngayGiaoXeFull', 'deliveredAt', 'vnLocalDateTime'),
-  f('tienCoThue', 'totalAmountWithTax', 'money'),
-  f('tienDaThanhToan', 'paidAmount', 'money'),
-  f('tienConPhaiThanhToan', 'outstandingAmount', 'money'),
-  f('doanhThu', 'revenue', 'money'),
-  f('chiPhi', 'cost', 'money'),
-  f('loiNhuan', 'profit', 'money'),
   f('categoryId', 'categoryId', 'copy'),
   f('classification', 'classification', 'text'),
   f('classificationManuallyCleared', 'classificationManuallyCleared', 'bool'),
@@ -63,6 +58,17 @@ export const KGARA_CASE_IGNORED_COLUMNS: readonly IgnoredColumn[] = [
     reason:
       'Payload thô KGara, v2 không lưu raw_data; nhóm tiến độ đọc riêng ở `kgaraRawProgress`',
   },
+  ...[
+    'tienCoThue',
+    'tienDaThanhToan',
+    'tienConPhaiThanhToan',
+    'doanhThu',
+    'chiPhi',
+    'loiNhuan',
+  ].map((property) => ({
+    property,
+    reason: 'Số tiền V1 tính sẵn: v2 tự tính trong `rules/`',
+  })),
   {
     property: 'kgaraDeleteCount',
     reason: 'Bộ đếm lần xóa phía KGara, v2 không dùng',

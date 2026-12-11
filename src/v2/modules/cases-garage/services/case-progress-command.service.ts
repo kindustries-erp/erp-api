@@ -1,11 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
+import { worksAtBranch } from '@/v2/modules/employees-management/helpers/employee-branch.rules';
 import type { UpdateCaseProgressDto } from '../dto/case-progress.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { markOverrides } from '../helpers/case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
+import { switchStageLog } from '../helpers/case-progress-stage.closer';
+import { isStageOf } from '../helpers/case-progress-stage.map';
 import { CaseCommandService } from './case-command.service';
 
 /**
@@ -21,13 +24,18 @@ export class CaseProgressCommandService {
   ) {}
 
   update(
-    branch: string,
+    branchId: string | undefined,
     id: string,
     dto: UpdateCaseProgressDto,
     actorId: string,
   ) {
     return this.dataSource.transaction(async (m) => {
-      const current = await this.cases.findOwned(m, branch, id, true);
+      const current = await this.cases.findOwned(m, branchId, id, true);
+      if (!isStageOf(current.status, dto.progressStage)) {
+        throw new BadRequestException(
+          `Công đoạn ${dto.progressStage} không thuộc trạng thái ${current.status}.`,
+        );
+      }
       if (dto.assigneeId) {
         const emp = await m.findOne(EmployeeManagement, {
           where: { id: dto.assigneeId, isDeleted: false },
@@ -35,11 +43,7 @@ export class CaseProgressCommandService {
         if (!emp) {
           throw new BadRequestException('Người phụ trách không tồn tại.');
         }
-        if (
-          current.branchId &&
-          emp.branchId &&
-          emp.branchId !== current.branchId
-        ) {
+        if (!worksAtBranch(emp, current.branchId)) {
           throw new BadRequestException(
             'Người phụ trách thuộc chi nhánh khác.',
           );
@@ -68,6 +72,13 @@ export class CaseProgressCommandService {
           current.overrides,
           CASE_OVERRIDABLE_KEYS,
         );
+      }
+      // Đổi công đoạn từ đây cũng ghi nhật ký để trang tiến độ xưởng khớp.
+      if (
+        dto.progressStage !== undefined &&
+        dto.progressStage !== current.progressStage
+      ) {
+        await switchStageLog(m, current, dto.progressStage, actorId);
       }
       await m.update(CaseGarage, { id }, {
         ...patch,

@@ -1,24 +1,39 @@
 import { toMoney, type UpsertDebtOriginCommand } from '@/v2/core/debts-core';
 import { resolveStoredNetPayable } from '@/kgara-api-core/utils/kgara-parser.util';
 import type { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
+import type { LedgerCommissionSplit } from '@/v2/modules/cases-garage/rules/case-commission.rules';
 import { insuranceReceivable } from '@/v2/modules/cases-garage/helpers/case-list.mapper';
 import { GARAGE_DEBT_BASELINE_DATE } from './garage-debt-sql.helper';
+import { splitCasePayable, STOCK_SUPPLIER_CODE } from './payable-split.rule';
 
 /** Hãng bảo hiểm / NCC chưa xác định; người dùng gán sau qua `PATCH ledger/:debtId/party`. */
 export const INSURER_UNKNOWN_CODE = 'BH_CHUA_XAC_DINH';
 export const SUPPLIER_UNKNOWN_CODE = 'NCC_CHUA_XAC_DINH';
+export const BROKER_UNKNOWN_CODE = 'MG_CHUA_XAC_DINH';
+export const ASSESSOR_UNKNOWN_CODE = 'GDV_CHUA_XAC_DINH';
+
+/** Dòng nợ hoa hồng theo đơn. HH chung không có dòng nợ phải trả: nó là phần KGara trừ cho khách. */
+const COMMISSION_LINES = [
+  {
+    kind: 'broker',
+    partyType: 'COMMISSION_BROKER',
+    partyCode: BROKER_UNKNOWN_CODE,
+  },
+  {
+    kind: 'assessor',
+    partyType: 'COMMISSION_ASSESSOR',
+    partyCode: ASSESSOR_UNKNOWN_CODE,
+  },
+] as const;
 
 export type CaseDebtKey = Pick<
   UpsertDebtOriginCommand,
-  'direction' | 'partyType'
+  'direction' | 'partyType' | 'partyKey'
 >;
 
-/** Ba khoản nợ tối đa một vụ việc có thể sinh ra. */
-export const CASE_DEBT_KEYS: ReadonlyArray<CaseDebtKey> = [
-  { direction: 'RECEIVABLE', partyType: 'CUSTOMER' },
-  { direction: 'RECEIVABLE', partyType: 'INSURER' },
-  { direction: 'PAYABLE', partyType: 'SUPPLIER' },
-];
+/** Khóa đầy đủ của dòng nợ trong một vụ việc; `partyKey` thiếu là ''. */
+export const caseDebtKeyOf = (k: CaseDebtKey): string =>
+  `${k.direction}|${k.partyType}|${k.partyKey ?? ''}`;
 
 type CaseDebtSource = Pick<
   KgaraCase,
@@ -30,7 +45,6 @@ type CaseDebtSource = Pick<
   | 'tinhTrangDichVu'
   | 'tenTinhTrangDichVu'
   | 'tienCoThue'
-  | 'chiPhi'
   | 'ngayHoanThanhCongViec'
   | 'ngayPhatSinh'
   | 'excludeFromReports'
@@ -59,12 +73,21 @@ function isCompleted(c: CaseDebtSource): boolean {
 /**
  * Nợ gốc của một vụ việc, đúng công thức lớp đọc hiện tại:
  * - Phải thu = số ròng sau chiết khấu; vụ bảo hiểm tách thành INSURER (chặn trên bằng tổng) + CUSTOMER (phần còn lại).
- * - Phải trả = `COALESCE(gp.chi_phi, c.chi_phi)` của phiếu đã Kết thúc (3).
- * Vụ việc không đủ điều kiện trả mảng rỗng; người gọi void các dòng cũ bằng `CASE_DEBT_KEYS`.
+ *   HH chung là tiền KGara trừ cho khách: dòng CUSTOMER trừ thêm HH chung (không âm), không tạo phiếu thu bù.
+ * - Phải trả = chi phí V2 của phiếu đã Kết thúc (3), người gọi tính bằng `resolveLegacyCasePayable`
+ *   (chiết khấu TK521 không phải chi phí). `commissions` là phần đứng tên người nhận hoa hồng; dòng NCC
+ *   bằng phần còn lại và vẫn giữ khi bằng 0 để khoản đã chi thường còn chỗ phân bổ.
+ * - Phần NCC tách theo bút toán (`splitCasePayable`): mỗi NCC gia công TK 331 một dòng (`partyKey` = mã),
+ *   phần còn lại ở dòng gốc `partyKey ''` (vật tư kho). Hoa hồng không tách; có đúng một dòng hoa hồng và
+ *   một người nhận TK 335 thì ghi tên người nhận.
+ * Vụ việc không đủ điều kiện trả mảng rỗng; người gọi void các dòng đang có mà không còn trong kết quả.
  */
 export function buildCaseDebtOrigins(
   c: CaseDebtSource,
-  gpChiPhi: number | string | null,
+  payableCost: number | string | null,
+  commissions: LedgerCommissionSplit | null = null,
+  journalItems: unknown = null,
+  generalCommission: number | string | null = null,
 ): UpsertDebtOriginCommand[] {
   if (!isCompleted(c) || !c.branchExternalId) return [];
   const dueBaseDate = dateOnly(c.ngayHoanThanhCongViec);
@@ -99,19 +122,56 @@ export function buildCaseDebtOrigins(
     partyType: 'CUSTOMER',
     partyCode: c.khachHangCode ?? '',
     partyName: c.khachHangName ?? null,
-    originalAmount: toMoney(net - insurance),
+    originalAmount: Math.max(
+      0,
+      toMoney(net - insurance - toMoney(generalCommission ?? 0)),
+    ),
   });
 
-  const cost = toMoney(gpChiPhi ?? c.chiPhi ?? 0);
+  const cost = toMoney(payableCost ?? 0);
   if (c.tinhTrangDichVu === 3 && cost > 0) {
+    const supplierAmount = Math.max(
+      0,
+      cost - (commissions?.broker ?? 0) - (commissions?.assessor ?? 0),
+    );
+    const split = splitCasePayable(journalItems, supplierAmount);
     out.push({
       ...common,
       direction: 'PAYABLE',
       partyType: 'SUPPLIER',
-      partyCode: SUPPLIER_UNKNOWN_CODE,
+      partyKey: '',
+      partyCode: split.stockFromJournal
+        ? STOCK_SUPPLIER_CODE
+        : SUPPLIER_UNKNOWN_CODE,
       partyName: null,
-      originalAmount: cost,
+      originalAmount: split.stock,
     });
+    for (const s of split.suppliers) {
+      out.push({
+        ...common,
+        direction: 'PAYABLE',
+        partyType: 'SUPPLIER',
+        partyKey: s.partyKey,
+        partyCode: s.partyCode,
+        partyName: s.partyName,
+        originalAmount: s.amount,
+      });
+    }
+    const lines = COMMISSION_LINES.filter(
+      (l) => toMoney(commissions?.[l.kind] ?? 0) > 0,
+    );
+    const recipient = lines.length === 1 ? split.commissionRecipient : null;
+    for (const line of lines) {
+      out.push({
+        ...common,
+        direction: 'PAYABLE',
+        partyType: line.partyType,
+        partyKey: '',
+        partyCode: recipient?.partyCode ?? line.partyCode,
+        partyName: recipient?.partyName ?? null,
+        originalAmount: toMoney(commissions?.[line.kind] ?? 0),
+      });
+    }
   }
   return out;
 }

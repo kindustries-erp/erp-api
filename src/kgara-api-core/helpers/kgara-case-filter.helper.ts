@@ -4,11 +4,66 @@ import {
   normalizedPlateSql,
 } from '@/common/utils/license-plate';
 import { KgaraCase } from '../entities/kgara_case.entity';
+import { CASE_DUE_BH_SQL, CASE_DUE_KH_SQL } from './kgara-case-dues-sql.helper';
+import {
+  CASE_COST_SQL,
+  CASE_MARGIN_PROFIT_SQL,
+  CASE_PAYABLE_SQL,
+  CASE_PROFIT_SQL,
+} from './kgara-case-money-sql.helper';
+import { casePaidCostSql } from './kgara-case-paid.helper';
 import { KgaraCaseService } from '../entities/kgara_case_service.entity';
 import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../common/utils/query-builder.util';
+import {
+  applyNumberSearchFilter,
+  parseFiniteNumber,
+} from '@/common/utils/table-query';
+
+export const KGARA_CASE_NUMERIC_COLUMNS = new Set([
+  'namSanXuat',
+  'doanhThu',
+  'chiPhi',
+  'loiNhuan',
+  'margin',
+  'bienLoiNhuan',
+  'totalAmount',
+  'tienCoThue',
+  'tongPhaiThu',
+  'totalReceivable',
+  'phaiThuBaoHiem',
+  'phaiThuBH',
+  'phaiThuKhachHang',
+  'phaiThuKH',
+  'paidAmount',
+  'tienDaThanhToan',
+  'balanceAmount',
+  'tienConPhaiThanhToan',
+  'conPhaiThu',
+  'remainingReceivable',
+  'tongPhaiTra',
+  'totalPayable',
+  'tienConPhaiChi',
+  'conPhaiTra',
+  'remainingPayable',
+]);
+
+export const KGARA_CASE_SERVICE_NUMERIC_COLUMNS = new Set([
+  'soLuongHoaDon',
+  'donGia',
+  'tienChuaThue',
+  'thueSuat',
+  'tienCoThue',
+  'soGioCongLam',
+  'tienDichVu',
+  'tienPhuTung',
+  'giaVonPhuTung',
+  'tyLeChietKhauCt',
+  'tienChietKhauCt',
+  'tienPhuPhi',
+]);
 import {
   AGING_HORIZON_COLUMN,
   applyAgingHorizonFilter,
@@ -23,6 +78,12 @@ export function quotationStatusSql(alias: string): string {
   const name = `"${alias}"."ten_tinh_trang_dich_vu"`;
   return `(${status} = 1 OR ${name} ILIKE '%báo giá%' OR ${name} ILIKE '%nháp%' OR ${name} ILIKE '%chờ%')`;
 }
+
+const CASE_MARGIN_SELECT_SQL = `CASE WHEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) > 0 THEN ROUND(((${CASE_MARGIN_PROFIT_SQL} / COALESCE("case"."doanh_thu", "gp"."doanh_thu")) * 100)::numeric, 1) ELSE NULL END`;
+
+/** Phải trả và đã chi của một phiếu trong bộ lọc tiến độ chi. */
+const PROGRESS_PAYABLE_SQL = `COALESCE(${CASE_PAYABLE_SQL}, 0)`;
+const PROGRESS_PAID_SQL = casePaidCostSql('case');
 
 /**
  * Ánh xạ tên cột sang biểu thức SQL cho truy vấn Vụ việc (KgaraCase)
@@ -39,6 +100,7 @@ export function getCaseColumnSelectExpr(column: string): string | null {
     khachHangCode: '"case"."khach_hang_code"',
     customerName: '"case"."khach_hang_name"',
     khachHangName: '"case"."khach_hang_name"',
+    tenKhachHang: '"case"."ten_khach_hang"',
     statusName: '"case"."ten_tinh_trang_dich_vu"',
     categoryId: '"case"."category_id"',
     categoryName: '"cat"."name"',
@@ -65,36 +127,29 @@ export function getCaseColumnSelectExpr(column: string): string | null {
     isInsuranceClaim:
       "CASE WHEN COALESCE((\"case\".\"raw_data\" ->> 'XeLamBaoHiem')::boolean, false) THEN 'yes' ELSE 'no' END",
     doanhThu: 'COALESCE("case"."doanh_thu", "gp"."doanh_thu")',
-    chiPhi: 'COALESCE("case"."chi_phi", "gp"."chi_phi")',
-    loiNhuan:
-      'COALESCE("case"."loi_nhuan", "gp"."loi_nhuan", CASE WHEN "case"."doanh_thu" IS NOT NULL OR "gp"."doanh_thu" IS NOT NULL THEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) - COALESCE("case"."chi_phi", "gp"."chi_phi", 0) ELSE NULL END)',
-    margin:
-      'CASE WHEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) > 0 THEN ROUND(((COALESCE("case"."loi_nhuan", "gp"."loi_nhuan", COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) - COALESCE("case"."chi_phi", "gp"."chi_phi", 0)) / COALESCE("case"."doanh_thu", "gp"."doanh_thu")) * 100)::numeric, 1) ELSE NULL END',
-    bienLoiNhuan:
-      'CASE WHEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) > 0 THEN ROUND(((COALESCE("case"."loi_nhuan", "gp"."loi_nhuan", COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) - COALESCE("case"."chi_phi", "gp"."chi_phi", 0)) / COALESCE("case"."doanh_thu", "gp"."doanh_thu")) * 100)::numeric, 1) ELSE NULL END',
+    chiPhi: CASE_COST_SQL,
+    loiNhuan: CASE_PROFIT_SQL,
+    margin: CASE_MARGIN_SELECT_SQL,
+    bienLoiNhuan: CASE_MARGIN_SELECT_SQL,
     totalAmount: '"case"."tien_co_thue"',
     tienCoThue: '"case"."tien_co_thue"',
     tongPhaiThu: '"case"."tien_co_thue"',
     totalReceivable: '"case"."tien_co_thue"',
-    phaiThuBaoHiem:
-      'CASE WHEN ("case"."raw_data" ->> \'TienThanhToanBH\') IS NOT NULL AND ("case"."raw_data" ->> \'TienThanhToanBH\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienThanhToanBH\')::numeric WHEN COALESCE(("case"."raw_data" ->> \'XeLamBaoHiem\')::boolean, false) IS TRUE AND ("case"."raw_data" ->> \'TienBaoHiemDuyet\') IS NOT NULL AND ("case"."raw_data" ->> \'TienBaoHiemDuyet\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienBaoHiemDuyet\')::numeric ELSE 0 END',
-    phaiThuBH:
-      'CASE WHEN ("case"."raw_data" ->> \'TienThanhToanBH\') IS NOT NULL AND ("case"."raw_data" ->> \'TienThanhToanBH\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienThanhToanBH\')::numeric WHEN COALESCE(("case"."raw_data" ->> \'XeLamBaoHiem\')::boolean, false) IS TRUE AND ("case"."raw_data" ->> \'TienBaoHiemDuyet\') IS NOT NULL AND ("case"."raw_data" ->> \'TienBaoHiemDuyet\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienBaoHiemDuyet\')::numeric ELSE 0 END',
-    phaiThuKhachHang:
-      'CASE WHEN ("case"."raw_data" ->> \'TienThanhToanKH\') IS NOT NULL AND ("case"."raw_data" ->> \'TienThanhToanKH\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienThanhToanKH\')::numeric WHEN COALESCE(("case"."raw_data" ->> \'XeLamBaoHiem\')::boolean, false) IS FALSE THEN COALESCE("case"."tien_co_thue", 0) ELSE GREATEST(0, COALESCE("case"."tien_co_thue", 0) - CASE WHEN ("case"."raw_data" ->> \'TienThanhToanBH\') IS NOT NULL AND ("case"."raw_data" ->> \'TienThanhToanBH\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienThanhToanBH\')::numeric WHEN ("case"."raw_data" ->> \'TienBaoHiemDuyet\') IS NOT NULL AND ("case"."raw_data" ->> \'TienBaoHiemDuyet\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienBaoHiemDuyet\')::numeric ELSE 0 END) END',
-    phaiThuKH:
-      'CASE WHEN ("case"."raw_data" ->> \'TienThanhToanKH\') IS NOT NULL AND ("case"."raw_data" ->> \'TienThanhToanKH\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienThanhToanKH\')::numeric WHEN COALESCE(("case"."raw_data" ->> \'XeLamBaoHiem\')::boolean, false) IS FALSE THEN COALESCE("case"."tien_co_thue", 0) ELSE GREATEST(0, COALESCE("case"."tien_co_thue", 0) - CASE WHEN ("case"."raw_data" ->> \'TienThanhToanBH\') IS NOT NULL AND ("case"."raw_data" ->> \'TienThanhToanBH\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienThanhToanBH\')::numeric WHEN ("case"."raw_data" ->> \'TienBaoHiemDuyet\') IS NOT NULL AND ("case"."raw_data" ->> \'TienBaoHiemDuyet\') ~ \'^[0-9.]+$\' THEN ("case"."raw_data" ->> \'TienBaoHiemDuyet\')::numeric ELSE 0 END) END',
+    phaiThuBaoHiem: CASE_DUE_BH_SQL,
+    phaiThuBH: CASE_DUE_BH_SQL,
+    phaiThuKhachHang: CASE_DUE_KH_SQL,
+    phaiThuKH: CASE_DUE_KH_SQL,
     paidAmount: '"case"."tien_da_thanh_toan"',
     tienDaThanhToan: '"case"."tien_da_thanh_toan"',
     balanceAmount: '"case"."tien_con_phai_thanh_toan"',
     tienConPhaiThanhToan: '"case"."tien_con_phai_thanh_toan"',
     conPhaiThu: '"case"."tien_con_phai_thanh_toan"',
     remainingReceivable: '"case"."tien_con_phai_thanh_toan"',
-    tongPhaiTra: 'COALESCE("case"."chi_phi", "gp"."chi_phi")',
-    totalPayable: 'COALESCE("case"."chi_phi", "gp"."chi_phi")',
-    tienConPhaiChi: 'COALESCE("case"."chi_phi", "gp"."chi_phi")',
-    conPhaiTra: 'COALESCE("case"."chi_phi", "gp"."chi_phi")',
-    remainingPayable: 'COALESCE("case"."chi_phi", "gp"."chi_phi")',
+    tongPhaiTra: CASE_PAYABLE_SQL,
+    totalPayable: CASE_PAYABLE_SQL,
+    tienConPhaiChi: CASE_PAYABLE_SQL,
+    conPhaiTra: CASE_PAYABLE_SQL,
+    remainingPayable: CASE_PAYABLE_SQL,
     caseDate:
       'TO_CHAR(COALESCE("case"."ngay_tiep_nhan", "case"."ngay_phat_sinh"), \'YYYY-MM-DD\')',
     ngayPhatSinh: 'TO_CHAR("case"."ngay_phat_sinh", \'YYYY-MM-DD\')',
@@ -177,6 +232,7 @@ export function applySingleCaseColumnFilter(
         [
           '"case"."khach_hang_name"',
           '"case"."khach_hang_code"',
+          '"case"."ten_khach_hang"',
           'CONCAT(COALESCE("case"."khach_hang_name", \'\'), \' \', COALESCE("case"."khach_hang_code", \'\'))',
         ],
         searchStr,
@@ -186,12 +242,21 @@ export function applySingleCaseColumnFilter(
     }
     const filterExpr = getCaseColumnSelectExpr(column);
     if (filterExpr) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${filterExpr} AS TEXT)`,
-        searchStr,
-        `${paramPrefix}_search`,
-      );
+      if (KGARA_CASE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(
+          qb,
+          filterExpr,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${filterExpr} AS TEXT)`,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      }
     }
     return;
   }
@@ -225,17 +290,17 @@ export function applySingleCaseColumnFilter(
     const conditions: string[] = [];
     if (values.includes('PAID')) {
       conditions.push(
-        "(COALESCE(case.chiPhi, 0) > 0 AND COALESCE(case.chiPhi, 0) <= COALESCE((SELECT SUM(amount) FROM kgara_case_settlements WHERE case_id = case.id AND settlement_type = 'PAYMENT'), 0))",
+        `(${PROGRESS_PAYABLE_SQL} > 0 AND ${PROGRESS_PAYABLE_SQL} <= ${PROGRESS_PAID_SQL})`,
       );
     }
     if (values.includes('PARTIAL')) {
       conditions.push(
-        "(COALESCE((SELECT SUM(amount) FROM kgara_case_settlements WHERE case_id = case.id AND settlement_type = 'PAYMENT'), 0) > 0 AND COALESCE(case.chiPhi, 0) > COALESCE((SELECT SUM(amount) FROM kgara_case_settlements WHERE case_id = case.id AND settlement_type = 'PAYMENT'), 0))",
+        `(${PROGRESS_PAID_SQL} > 0 AND ${PROGRESS_PAYABLE_SQL} > ${PROGRESS_PAID_SQL})`,
       );
     }
     if (values.includes('UNPAID')) {
       conditions.push(
-        "(COALESCE(case.chiPhi, 0) > 0 AND COALESCE((SELECT SUM(amount) FROM kgara_case_settlements WHERE case_id = case.id AND settlement_type = 'PAYMENT'), 0) <= 0)",
+        `(${PROGRESS_PAYABLE_SQL} > 0 AND ${PROGRESS_PAID_SQL} <= 0)`,
       );
     }
     if (conditions.length > 0) {
@@ -324,7 +389,7 @@ export function applySingleCaseColumnFilter(
 
   // 7. Cột đặc thù: margin / bienLoiNhuan (Biên lợi nhuận)
   if (column === 'margin' || column === 'bienLoiNhuan') {
-    const marginExpr = `(CASE WHEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) > 0 THEN ((COALESCE("case"."loi_nhuan", "gp"."loi_nhuan", COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) - COALESCE("case"."chi_phi", "gp"."chi_phi", 0)) / COALESCE("case"."doanh_thu", "gp"."doanh_thu")) * 100) ELSE 0 END)`;
+    const marginExpr = `(CASE WHEN COALESCE("case"."doanh_thu", "gp"."doanh_thu", 0) > 0 THEN ((${CASE_MARGIN_PROFIT_SQL} / COALESCE("case"."doanh_thu", "gp"."doanh_thu")) * 100) ELSE 0 END)`;
 
     const conditions: string[] = [];
     const hasBlank = values.includes('__BLANK__');
@@ -340,8 +405,8 @@ export function applySingleCaseColumnFilter(
       } else if (val === 'NEGATIVE') {
         conditions.push(`${marginExpr} < 0`);
       } else if (val !== '__BLANK__') {
-        const num = Number(val);
-        if (!isNaN(num)) {
+        const num = parseFiniteNumber(val);
+        if (num !== null) {
           numericVals.push(num);
         }
       }
@@ -374,7 +439,9 @@ export function applySingleCaseColumnFilter(
 
     const hasBlank = values.includes('__BLANK__');
     const realVals = values.filter((v) => v !== '__BLANK__');
-    const numericVals = realVals.map((v) => Number(v)).filter((v) => !isNaN(v));
+    const numericVals = realVals
+      .map((v) => parseFiniteNumber(v))
+      .filter((v): v is number => v !== null);
 
     const conditions: string[] = [];
     if (hasBlank) {
@@ -669,6 +736,7 @@ export function getCaseServiceColumnSelectExpr(column: string): string | null {
     khachHangCode: '"c"."khach_hang_code"',
     customerName: '"c"."khach_hang_name"',
     khachHangName: '"c"."khach_hang_name"',
+    tenKhachHang: '"c"."ten_khach_hang"',
     statusName: '"c"."ten_tinh_trang_dich_vu"',
     status: '"c"."tinh_trang_dich_vu"',
     classification: '"c"."classification"',
@@ -738,12 +806,21 @@ export function applySingleCaseServiceColumnFilter(
     }
     const filterExpr = getCaseServiceColumnSelectExpr(column);
     if (filterExpr) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${filterExpr} AS TEXT)`,
-        searchStr,
-        `${paramPrefix}_search`,
-      );
+      if (KGARA_CASE_SERVICE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(
+          qb,
+          filterExpr,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${filterExpr} AS TEXT)`,
+          searchStr,
+          `${paramPrefix}_search`,
+        );
+      }
     }
     return;
   }
@@ -760,27 +837,15 @@ export function applySingleCaseServiceColumnFilter(
   }
 
   // 3. Cột số tiền & số lượng
-  const numericColumns = [
-    'soLuongHoaDon',
-    'donGia',
-    'tienChuaThue',
-    'thueSuat',
-    'tienCoThue',
-    'soGioCongLam',
-    'tienDichVu',
-    'tienPhuTung',
-    'giaVonPhuTung',
-    'tyLeChietKhauCt',
-    'tienChietKhauCt',
-    'tienPhuPhi',
-  ];
-  if (numericColumns.includes(column)) {
+  if (KGARA_CASE_SERVICE_NUMERIC_COLUMNS.has(column)) {
     const filterExpr = getCaseServiceColumnSelectExpr(column);
     if (!filterExpr) return;
 
     const hasBlank = values.includes('__BLANK__');
     const realVals = values.filter((v) => v !== '__BLANK__');
-    const numericVals = realVals.map((v) => Number(v)).filter((v) => !isNaN(v));
+    const numericVals = realVals
+      .map((v) => parseFiniteNumber(v))
+      .filter((v): v is number => v !== null);
 
     const conditions: string[] = [];
     if (hasBlank) {

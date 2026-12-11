@@ -15,25 +15,23 @@ import {
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { BranchId } from '@/kgara-api-core/decorators/branch-id.decorator';
+import { ErpBranchId } from '@/v2/core/branches-core';
 import {
   CheckCashflowDuplicateGarageDto,
   QueryCashflowVoucherGarageDto,
 } from '../dto/query-cashflow-voucher-garage.dto';
+import { QueryCashflowPartnerGarageDto } from '../dto/query-cashflow-partner-garage.dto';
+import { CashflowPartnerGarageService } from '../services/cashflow-partner-garage.service';
+import { CashflowVoucherGarageAllocationService } from '../services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageInsightService } from '../services/cashflow-voucher-garage-insight.service';
 import { CashflowVoucherGarageQueryService } from '../services/cashflow-voucher-garage-query.service';
 
 const CASHFLOW = ErpResource.GARAGE_CASHFLOW;
 const READ = { resource: CASHFLOW, action: ErpAction.READ };
 
-function requireBranch(branchId: string | undefined): string {
-  if (!branchId) throw new BadRequestException('Thiếu chi nhánh.');
-  return branchId;
-}
-
 /**
  * Phiếu thu chi garage v2 (chỉ đọc). Lệnh ghi đi qua orchestrator `debts-flow-garage`.
- * Route cố định (`column-options`, `dashboard`, `duplicate-check`) đứng trước `:id`.
+ * Route cố định (`column-options`, `dashboard`, `stats`, `duplicate-check`, `partners`) đứng trước `:id`.
  */
 @ApiTags('cashflow-vouchers-garage')
 @ApiBearerAuth()
@@ -43,6 +41,8 @@ export class CashflowVouchersGarageController {
   constructor(
     private readonly query: CashflowVoucherGarageQueryService,
     private readonly insight: CashflowVoucherGarageInsightService,
+    private readonly allocations: CashflowVoucherGarageAllocationService,
+    private readonly partners: CashflowPartnerGarageService,
   ) {}
 
   @RequirePermissions(READ)
@@ -50,9 +50,9 @@ export class CashflowVouchersGarageController {
   @Get()
   list(
     @Query() q: QueryCashflowVoucherGarageDto,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.query.findPage({ ...q, branchId: requireBranch(branchId) });
+    return this.query.findPage({ ...q, branchId });
   }
 
   @RequirePermissions(READ)
@@ -60,7 +60,7 @@ export class CashflowVouchersGarageController {
   @Get('column-options')
   columnOptions(
     @Query('column') column: string,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
@@ -68,7 +68,7 @@ export class CashflowVouchersGarageController {
     return this.query.findColumnOptions(
       column,
       { search, page, pageSize },
-      { branchId: requireBranch(branchId) },
+      { branchId },
     );
   }
 
@@ -76,11 +76,25 @@ export class CashflowVouchersGarageController {
   @ApiOperation({ summary: 'Số tổng thu chi của kỳ' })
   @Get('dashboard')
   dashboard(
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
   ) {
-    return this.insight.getDashboard(requireBranch(branchId), {
+    return this.insight.getDashboard(branchId, {
+      from: dateFrom,
+      to: dateTo,
+    });
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Số liệu tổng quan thu chi theo kỳ (chip tab)' })
+  @Get('stats')
+  stats(
+    @ErpBranchId() branchId: string | undefined,
+    @Query('date_from') dateFrom?: string,
+    @Query('date_to') dateTo?: string,
+  ) {
+    return this.insight.getStats(branchId, {
       from: dateFrom,
       to: dateTo,
     });
@@ -94,15 +108,47 @@ export class CashflowVouchersGarageController {
   @Get('duplicate-check')
   duplicateCheck(
     @Query() q: CheckCashflowDuplicateGarageDto,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.insight.findPotentialDuplicates(requireBranch(branchId), q);
+    return this.insight.findPotentialDuplicates(branchId, q);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Phiếu đã trừ vào khoản nợ nào' })
+  @Get(':id/allocations')
+  allocationsOf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.allocations.findByVoucher(branchId, id);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary: 'Gợi ý đối tượng thu chi (tên không dấu hoặc số tài khoản)',
+  })
+  @Get('partners')
+  partnerSuggestions(@Query() q: QueryCashflowPartnerGarageDto) {
+    return this.partners.search(q.search, q.limit ?? 10);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({ summary: 'Chi tiết một phiếu theo số phiếu' })
+  @Get('by-code/:code')
+  byCode(
+    @Param('code') code: string,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.query.findByCode(branchId, code);
   }
 
   @RequirePermissions(READ)
   @ApiOperation({ summary: 'Chi tiết một phiếu' })
   @Get(':id')
-  detail(@Param('id', ParseUUIDPipe) id: string, @BranchId() branchId: string) {
-    return this.query.findOne(requireBranch(branchId), id);
+  detail(
+    @Param('id', ParseUUIDPipe) id: string,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.query.findOne(branchId, id);
   }
 }

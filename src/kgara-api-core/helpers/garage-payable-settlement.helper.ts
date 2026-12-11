@@ -1,3 +1,5 @@
+import { paidAdjustmentSql } from '../utils/kgara-commission.sql';
+
 /**
  * Join gộp tổng cấn trừ PAYMENT theo vụ việc (alias "pay").
  * Gộp trước khi join để không nhân bản dòng; cần alias "c" của kgara_cases.
@@ -14,7 +16,7 @@ export interface PayableSqlExprs {
   paidExpr: string;
   /** Còn phải trả của MỘT vụ việc = max(0, chi phí - đã chi); trả dư không bù sang vụ khác. */
   balanceExpr: string;
-  /** Giữ dòng có chi phí hoặc có khoản đã chi (kể cả chi phí = 0). */
+  /** Chỉ giữ dòng có chi phí > 0. Vụ chi phí 0 dù có khoản đã chi cũng không tính (khớp sổ nợ v2). */
   hasPayableCondition: string;
 }
 
@@ -23,6 +25,26 @@ export function buildPayableExprs(costExpr: string): PayableSqlExprs {
   return {
     paidExpr,
     balanceExpr: `GREATEST(${costExpr} - ${paidExpr}, 0)`,
-    hasPayableCondition: `(${costExpr} > 0 OR ${paidExpr} <> 0)`,
+    hasPayableCondition: `(${costExpr} > 0)`,
+  };
+}
+
+/**
+ * Phải trả của màn công nợ V1: chi phí KGara ghi nhận (đã gồm HH môi giới, giám định viên; HH chung
+ * tạm đứng ngoài công nợ); đã chi cộng phiếu chi 2 loại đó và khoản ghi nhận từ dữ liệu cũ, trừ phần
+ * chi thường vượt phần NCC ở phiếu đã tách dòng hoa hồng.
+ * Cần alias "c" và `PAYMENT_BY_CASE_JOIN`.
+ */
+export function buildCasePayableExprs(
+  recordedCostExpr: string,
+): PayableSqlExprs & { costExpr: string } {
+  const costExpr = `(${recordedCostExpr})::numeric`;
+  const base = buildPayableExprs(costExpr);
+  const paidExpr = `(${base.paidExpr} + ${paidAdjustmentSql('c', costExpr)})::numeric`;
+  return {
+    ...base,
+    costExpr,
+    paidExpr,
+    balanceExpr: `GREATEST(${costExpr} - ${paidExpr}, 0)`,
   };
 }

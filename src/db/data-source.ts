@@ -1,8 +1,9 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
+import { isPgSslDisabled, resolvePgConnection } from './pg-connection.helper';
 import { CoreUser } from '../users/entities/core-user.entity';
-import { CoreUserPreference } from '../users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from '@/v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from '@/v2/modules/table-preferences/entities/table-preference.entity';
 import { NotificationInbox } from '@/v2/modules/notifications-inbox/entities/notification-inbox.entity';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentSettings } from '@/v2/modules/file-attachments-management/entities/file-attachment-settings.entity';
@@ -39,6 +40,7 @@ import { ErpInvoiceItem } from '../erp-invoices-core/entities/erp_invoice_item.e
 import { ErpInvoiceVoucherNetOff } from '../erp-invoices-core/entities/erp_invoice_voucher_netoff.entity';
 import { ErpInvoiceAdjustmentNetOff } from '../erp-invoices-core/entities/erp_invoice_adjustment_netoff.entity';
 import { CompanyProfile } from '../company-profile/entities/company-profile.entity';
+import { CompanyProfileManagement } from '@/v2/modules/company-profile-management/entities/company-profile-management.entity';
 import { SysFile } from '../files/entities/sys-file.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpInventoryTrackingLot } from '../inventory-core/entities/erp_inventory_tracking_lot.entity';
@@ -102,7 +104,18 @@ import { DebtGarage } from '@/v2/modules/debts-garage/entities/debt-garage.entit
 import { DebtAllocationGarage } from '@/v2/modules/debts-garage/entities/debt-allocation-garage.entity';
 import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
+import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
+import { CashflowPartnerGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-partner-garage.entity';
+import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-case-split-garage.entity';
+import { CashflowVoucherManagement } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
+import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-invoice-link.entity';
+import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
+import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
+import { VehicleReceptionGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception.entity';
+import { VehicleReceptionCheckGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception-check.entity';
+import { VehicleReceptionPhotoGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception-photo.entity';
+import { CommissionSettlementGarage } from '@/v2/modules/debts-flow-garage/entities/commission-settlement-garage.entity';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { ApprovalSetting } from '@/v2/modules/approval-management/entities/approval-setting.entity';
 import { ProcurementRequest } from '@/v2/modules/procurement-requests-erp/entities/procurement-request.entity';
@@ -132,6 +145,12 @@ import { GarageItem } from '@/v2/modules/items-garage/entities/garage-item.entit
 import { AiHubUsageLog } from '@/v2/modules/ai-hub-gateway/entities/ai-hub-usage-log.entity'; // api-v2-module:ai-hub-gateway:entity-imports
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity'; // api-v2-module:users-management:entity-imports
 import { AuthSession } from '@/v2/modules/auth-sessions/entities/auth-session.entity'; // api-v2-module:auth-sessions:entity-imports
+import { GarageCustomer } from '@/v2/modules/garage-customers/entities/garage-customer.entity';
+import { CustomerCareSettingGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-setting-garage.entity';
+import { CustomerCareMessageGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-message-garage.entity';
+import { CustomerCareFeedbackGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-feedback-garage.entity';
+import { CustomerCareOptOutGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-opt-out-garage.entity';
+import { SpreadsheetPersonalEntity } from '@/v2/modules/spreadsheet-personal/entities';
 // plop:api-v2-entity-imports
 const entities = [
   ApprovalEvent,
@@ -147,8 +166,8 @@ const entities = [
   GarageProcurementOrderLine,
   GarageProcurementOrderAcceptance,
   CoreUser,
-  CoreUserPreference,
-  CoreUserTablePreference,
+  UserPreference,
+  TablePreference,
   CoreRefreshToken,
   RbacRole,
   RbacPermission,
@@ -187,6 +206,7 @@ const entities = [
   ErpInvoiceVoucherNetOff,
   ErpInvoiceAdjustmentNetOff,
   CompanyProfile,
+  CompanyProfileManagement,
   SysFile,
   ErpInventoryTrackingSerial,
   ErpInventoryTrackingLot,
@@ -244,8 +264,19 @@ const entities = [
   DebtGarage,
   DebtAllocationGarage,
   CashflowVoucherGarage,
+  CashflowPartnerGarage,
+  CashflowVoucherCaseSplitGarage,
+  CashflowVoucherManagement,
+  CashflowInvoiceLink,
+  OperatingExpenseGarage,
+  VehicleCheckTemplateGarage,
+  VehicleReceptionGarage,
+  VehicleReceptionCheckGarage,
+  VehicleReceptionPhotoGarage,
+  CommissionSettlementGarage,
   CaseGarage,
   CaseLineGarage,
+  CaseProgressLogGarage,
   GarageInventoryBalance,
   InventoryMovementsGarageReceiptLine,
   InventoryMovementsGarageIssueLine,
@@ -262,22 +293,28 @@ const entities = [
   AiHubUsageLog, // api-v2-module:ai-hub-gateway:entities
   UsersManagement, // api-v2-module:users-management:entities
   AuthSession, // api-v2-module:auth-sessions:entities
+  GarageCustomer,
+  CustomerCareSettingGarage,
+  CustomerCareMessageGarage,
+  CustomerCareFeedbackGarage,
+  CustomerCareOptOutGarage,
+  SpreadsheetPersonalEntity,
   // plop:api-v2-entities
 ];
 
 const databaseUrl = process.env.DATABASE_URL;
 
-const isSslDisabled =
-  process.env.DB_SSL === 'false' ||
-  (databaseUrl &&
-    (databaseUrl.includes('sslmode=disable') ||
-      databaseUrl.includes('ssl=false')));
+const isSslDisabled = isPgSslDisabled(databaseUrl, process.env.DB_SSL);
+// Bỏ sslmode khỏi URL để `ssl` dưới đây có hiệu lực (migration/script không qua main.ts nên không có NODE_TLS_REJECT_UNAUTHORIZED=0)
+const connection = databaseUrl
+  ? resolvePgConnection(databaseUrl, process.env.DB_SSL)
+  : null;
 
 export default new DataSource(
-  databaseUrl
+  connection
     ? {
         type: 'postgres',
-        url: databaseUrl,
+        url: connection.url,
         schema: 'public',
         entities,
         migrations: [

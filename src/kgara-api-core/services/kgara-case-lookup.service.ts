@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { notifyCaseProjector } from '../hub/case-projector.port';
+import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { KgaraCase } from '../entities/kgara_case.entity';
@@ -17,6 +18,7 @@ import { extractNetPayableAmount } from '../utils/kgara-parser.util';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
 import { KgaraCaseFinancialParserHelper } from '../helpers/kgara-case-financial-parser.helper';
+import { presentGrossProfitMoney } from '../helpers/kgara-case-money.presenter';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -109,33 +111,19 @@ export class KgaraCaseLookupService {
   }
 
   /**
-   * Tra cứu chi tiết vụ việc theo externalId (hdPhieuDichVuId hoặc UUID), tự động đồng bộ từ KGara nếu chưa có
+   * Tra cứu chi tiết vụ việc theo externalId (hdPhieuDichVuId hoặc UUID). Chỉ đọc DB;
+   * phiếu chưa có thì 404 (phiếu mới vào qua đồng bộ, không gọi KGara theo chi nhánh ở đây).
    */
-  async findCaseByExternalId(
-    externalId: string,
-    branchId?: string,
-  ): Promise<KgaraCase> {
+  async findCaseByExternalId(externalId: string): Promise<KgaraCase> {
     const isUuid = UUID_REGEX.test(externalId);
     const whereConditions = isUuid
       ? [{ id: externalId }, { hdPhieuDichVuId: externalId }]
       : [{ hdPhieuDichVuId: externalId }, { soChungTu: externalId }];
 
-    let caseData = await this.caseRepo.findOne({
+    const caseData = await this.caseRepo.findOne({
       where: whereConditions,
       relations: ['category'],
     });
-    if (!caseData && branchId) {
-      const freshData = await this.client.getCaseDetail(externalId, branchId);
-      if (freshData) {
-        const payload = freshData.data || freshData;
-        caseData = this.caseRepo.create({
-          hdPhieuDichVuId: externalId,
-          branchExternalId: branchId,
-          rawData: payload,
-        });
-        await this.caseRepo.save(caseData);
-      }
-    }
     if (!caseData) {
       throw new NotFoundException(
         `Case with externalId ${externalId} not found`,
@@ -206,7 +194,7 @@ export class KgaraCaseLookupService {
           targetCase.loiNhuan ?? targetCase.rawData?.LoiNhuan ?? rev - cost,
         );
         const margin = rev > 0 ? Number(((profit / rev) * 100).toFixed(1)) : 0;
-        return {
+        const view = {
           id: null,
           DoanhThu: rev,
           ChiPhi: cost,
@@ -225,6 +213,7 @@ export class KgaraCaseLookupService {
           },
           ...(targetCase.rawData as object),
         };
+        return presentGrossProfitMoney(view, targetCase);
       }
       return {
         id: null,
@@ -259,7 +248,9 @@ export class KgaraCaseLookupService {
     const margin =
       netRevenue > 0 ? Number(((profit / netRevenue) * 100).toFixed(1)) : 0;
 
-    return {
+    targetCase ??= await this.findCaseOfGrossProfit(grossProfit);
+
+    const view = {
       id: grossProfit.id,
       createdAt: grossProfit.createdAt,
       updatedAt: grossProfit.updatedAt,
@@ -276,6 +267,23 @@ export class KgaraCaseLookupService {
       BienLoiNhuan: margin,
       costBreakdown,
     };
+    return presentGrossProfitMoney(view, targetCase);
+  }
+
+  private findCaseOfGrossProfit(
+    grossProfit: KgaraGrossProfit,
+  ): Promise<KgaraCase | null> {
+    const where = [
+      ...(grossProfit.hdPhieuDichVuId
+        ? [{ hdPhieuDichVuId: grossProfit.hdPhieuDichVuId }]
+        : []),
+      ...(grossProfit.vuViecCode
+        ? [{ soChungTu: grossProfit.vuViecCode }]
+        : []),
+    ];
+    return where.length
+      ? this.caseRepo.findOne({ where })
+      : Promise.resolve(null);
   }
 
   /**
@@ -289,6 +297,17 @@ export class KgaraCaseLookupService {
    * - `notifyProjector` (mặc định true): chiếu lại sang V2 sau khi ghi.
    * Trả true nếu đã ghi giá vốn mới.
    */
+  /**
+   * Giá vốn đổi thì phải chiếu cả bảng vụ việc v2 (`cases_garage`) lẫn sổ nợ (`debts_garage`):
+   * dòng phải trả của vụ lấy giá vốn từ lãi gộp, nên chỉ chiếu vụ việc thì sổ nợ không có dòng PAYABLE.
+   */
+  private async projectToV2(caseId: string): Promise<void> {
+    await notifyCaseProjector(this.moduleRef, this.logger, caseId);
+    await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
+      p.projectCase(caseId),
+    );
+  }
+
   async enrichCostForCase(
     caseData: KgaraCase,
     opts: {
@@ -337,7 +356,7 @@ export class KgaraCaseLookupService {
         if (journalCost === lastCost) {
           // Giá vốn V1 đã đúng; vẫn chiếu lại V2 khi caller yêu cầu rõ (sync), vì V2 có thể chưa từng được chiếu.
           if (opts.notifyProjector === true) {
-            await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
+            await this.projectToV2(caseData.id);
           }
           return false;
         }
@@ -395,6 +414,19 @@ export class KgaraCaseLookupService {
 
       if (!journalItems || !Array.isArray(journalItems)) return false;
 
+      const detailIdOf = (line: any) =>
+        line.HdPhieuDichVuChiTietID || line.HdPhieuDichVuChiTietId || line.Id;
+      // Dòng lần trước được gán giá vốn xuất kho: nếu lần này không khớp thì phải ghi về 0
+      const previouslyIssued = new Set(
+        rawLines
+          .filter(
+            (l: any) =>
+              String(l.CostAllocationType ?? l.costAllocationType ?? '') ===
+              'WAREHOUSE_ISSUE',
+          )
+          .map(detailIdOf)
+          .filter(Boolean),
+      );
       const enriched = KgaraCostEnricherHelper.enrichCaseLines(
         rawLines,
         journalItems,
@@ -406,9 +438,11 @@ export class KgaraCaseLookupService {
       await this.caseRepo.save(caseData);
 
       for (const line of enriched.lines) {
-        const detailId =
-          line.HdPhieuDichVuChiTietID || line.HdPhieuDichVuChiTietId || line.Id;
-        if (detailId && line.GiaVonPhuTung > 0) {
+        const detailId = detailIdOf(line);
+        if (
+          detailId &&
+          (line.GiaVonPhuTung > 0 || previouslyIssued.has(detailId))
+        ) {
           await this.caseServiceRepo.update(
             { hdPhieuDichVuChiTietId: detailId },
             { giaVonPhuTung: line.GiaVonPhuTung },
@@ -417,7 +451,7 @@ export class KgaraCaseLookupService {
       }
 
       if (opts.notifyProjector !== false) {
-        await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
+        await this.projectToV2(caseData.id);
       }
       return true;
     } catch (err: any) {
@@ -467,7 +501,7 @@ export class KgaraCaseLookupService {
     caseData.rawData.ListPhieuDichVuChiTiet = rawLines;
     caseData.rawData.costEnriched = true;
     await this.caseRepo.save(caseData);
-    await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
+    await this.projectToV2(caseData.id);
     return caseData;
   }
 }

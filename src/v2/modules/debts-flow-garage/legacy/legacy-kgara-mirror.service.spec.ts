@@ -1,16 +1,21 @@
 import { CashflowVoucherGarageCommandService } from '../../cashflow-vouchers-garage/services/cashflow-voucher-garage-command.service';
+import { GarageVoucherCaseSplitService } from '../../cashflow-vouchers-garage/services/garage-voucher-case-split.service';
 import { GarageDebtSettlementService } from '../../debts-garage/services/garage-debt-settlement.service';
 import { GarageDebtAllocationFlowService } from '../services/garage-debt-allocation-flow.service';
 import { GarageDebtsFlowService } from '../services/garage-debts-flow.service';
 import { GarageVoucherAllocationService } from '../services/garage-voucher-allocation.service';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 import { LegacyKgaraMirrorService } from './legacy-kgara-mirror.service';
+import { LegacyAllocationSyncService } from './legacy-allocation-sync.service';
 import { toLegacyPaymentMethod } from './legacy-voucher.mapper';
 
 function setup() {
   const db = createInMemoryLedger();
   const hub = { handleCashflowSettled: jest.fn().mockResolvedValue({}) };
-  const mirror = new LegacyKgaraMirrorService(hub as never);
+  const mirror = new LegacyKgaraMirrorService(
+    hub as never,
+    new GarageVoucherCaseSplitService(),
+  );
   const settlement = new GarageDebtSettlementService();
   const projector = { projectCase: jest.fn().mockResolvedValue({}) };
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
@@ -20,13 +25,21 @@ function setup() {
   const alloc = new GarageVoucherAllocationService(
     settlement,
     projector as never,
+    new GarageVoucherCaseSplitService(),
   );
+  const partners = {
+    upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
+  };
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
     vouchers,
     alloc,
     mirror,
+    new LegacyAllocationSyncService(projector as never, settlement),
+
+    partners as never,
+    new GarageVoucherCaseSplitService(),
   );
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
@@ -51,6 +64,7 @@ const receipt = (over: object = {}) => ({
   transDate: '2026-11-17',
   caseId: 'case-1',
   paymentMethod: 'Chuyển khoản',
+  paymentContent: '2. Tất toán',
   ...over,
 });
 
@@ -87,6 +101,29 @@ describe('LegacyKgaraMirrorService (v2 → bảng V1, cùng transaction)', () =>
     );
   });
 
+  it('v2 xóa ghi chú, đối tác, biển số thì phiếu và settlement V1 cũng xóa', async () => {
+    const { db, flow } = setup();
+    const v = await flow.recordVoucher(
+      'B1',
+      receipt({ note: 'cũ', partnerName: 'Đối tác cũ' }),
+      null,
+    );
+    await flow.updateVoucher(
+      'B1',
+      v.id,
+      { note: null as never, partnerName: null as never },
+      null,
+    );
+    expect(db.v1Vouchers()[0]).toMatchObject({
+      note: null,
+      partnerName: null,
+    });
+    expect(db.v1Settlements()[0]).toMatchObject({
+      note: null,
+      partnerName: null,
+    });
+  });
+
   it('dự thu EXPECTED: có phiếu V1 nhưng không có settlement, vụ việc không đổi', async () => {
     const { db, flow } = setup();
     await flow.recordVoucher('B1', receipt({ status: 'EXPECTED' }), null);
@@ -100,12 +137,7 @@ describe('LegacyKgaraMirrorService (v2 → bảng V1, cùng transaction)', () =>
 
   it('sửa số tiền cập nhật settlement hiện có (không nhân đôi); đổi vụ việc tính lại cả vụ cũ', async () => {
     const { db, flow } = setup();
-    db.cases().push({
-      id: 'case-2',
-      branchExternalId: 'B1',
-      tienCoThue: 500,
-      rawData: {},
-    });
+    db.seedCase({ id: 'case-2', tienCoThue: 500, rawData: {} });
     const v = await flow.recordVoucher('B1', receipt(), null);
     await flow.updateVoucher('B1', v.id, { amount: 450 }, null);
     expect(db.v1Settlements()).toHaveLength(1);
@@ -217,7 +249,10 @@ describe('LegacyKgaraMirrorService.recalcCaseDebt: đã thu = RECEIPT-only', () 
           }
         : { find: jest.fn().mockResolvedValue(settlements) };
     const manager = { getRepository: repo };
-    const svc = new LegacyKgaraMirrorService({} as never);
+    const svc = new LegacyKgaraMirrorService(
+      {} as never,
+      new GarageVoucherCaseSplitService(),
+    );
     return svc.recalcCaseDebt(manager as never, 'c1').then(() => kCase);
   }
 

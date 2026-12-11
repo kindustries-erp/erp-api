@@ -5,11 +5,26 @@ import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraCaseService } from '../entities/kgara_case_service.entity';
 import { KgaraBranch } from '../entities/kgara_branch.entity';
 import { applyMultiKeywordFilter } from '../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '@/common/utils/table-query';
 import {
+  KGARA_CASE_SERVICE_NUMERIC_COLUMNS,
   getCaseServiceColumnSelectExpr,
   applyCaseServiceFilters,
   applySingleCaseServiceColumnFilter,
 } from '../helpers/kgara-case-filter.helper';
+
+/** Trần pageSize của API phân trang chi tiết hạng mục. */
+export const CASE_SERVICES_PAGE_SIZE_MAX = 100;
+/** Trần số dòng khi xuất Excel chi tiết hạng mục. */
+export const CASE_SERVICES_EXPORT_MAX_ROWS = 50000;
+
+/** pageSize hợp lệ: mặc định 20, tối thiểu 1, tối đa `max` (mặc định trần API 100). */
+export function resolveCaseServicesPageSize(
+  pageSize: number | string | undefined,
+  max: number = CASE_SERVICES_PAGE_SIZE_MAX,
+): number {
+  return Math.min(max, Math.max(1, Number(pageSize) || 20));
+}
 
 @Injectable()
 export class KgaraCaseServicesQueryService {
@@ -26,21 +41,28 @@ export class KgaraCaseServicesQueryService {
   ) {}
 
   /**
-   * Truy vấn danh sách chi tiết Hạng mục Dịch vụ & Phụ tùng phân trang có tính tổng và tổng lũy kế
+   * Truy vấn danh sách chi tiết Hạng mục Dịch vụ & Phụ tùng phân trang có tính tổng và tổng lũy kế.
+   * API phân trang giữ trần `CASE_SERVICES_PAGE_SIZE_MAX`; export truyền `options.maxPageSize` để lấy đủ dòng.
    */
-  async findCaseServices(params: {
-    branchId?: string;
-    page?: number | string;
-    pageSize?: number | string;
-    q?: string;
-    from?: string;
-    to?: string;
-    serviceType?: string;
-    filtersStr?: string;
-    sorts?: string | string[];
-  }) {
+  async findCaseServices(
+    params: {
+      branchId?: string;
+      page?: number | string;
+      pageSize?: number | string;
+      q?: string;
+      from?: string;
+      to?: string;
+      serviceType?: string;
+      filtersStr?: string;
+      sorts?: string | string[];
+    },
+    options: { maxPageSize?: number } = {},
+  ) {
     const page = Math.max(1, Number(params.page) || 1);
-    const pageSize = Math.min(100, Math.max(1, Number(params.pageSize) || 20));
+    const pageSize = resolveCaseServicesPageSize(
+      params.pageSize,
+      options.maxPageSize,
+    );
     const offset = (page - 1) * pageSize;
 
     this.logger.log(
@@ -114,6 +136,7 @@ export class KgaraCaseServicesQueryService {
             .orWhere('c.so_chung_tu ILIKE :q', { q: `%${query}%` })
             .orWhere('c.bien_so_xe ILIKE :q', { q: `%${query}%` })
             .orWhere('c.khach_hang_name ILIKE :q', { q: `%${query}%` })
+            .orWhere('c.ten_khach_hang ILIKE :q', { q: `%${query}%` })
             .orWhere('c.khach_hang_code ILIKE :q', { q: `%${query}%` });
         }),
       );
@@ -211,6 +234,7 @@ export class KgaraCaseServicesQueryService {
         'c.bien_so_xe AS "bienSoXe"',
         'c.khach_hang_code AS "khachHangCode"',
         'c.khach_hang_name AS "khachHangName"',
+        'c.ten_khach_hang AS "tenKhachHang"',
         'c.tinh_trang_dich_vu AS "status"',
         'c.ten_tinh_trang_dich_vu AS "statusName"',
         'c.classification AS "classification"',
@@ -233,6 +257,7 @@ export class KgaraCaseServicesQueryService {
       bienSoXe: r.bienSoXe,
       khachHangCode: r.khachHangCode,
       khachHangName: r.khachHangName,
+      tenKhachHang: r.tenKhachHang,
       caseDate: r.caseDate,
       completionDate: r.completionDate,
       branchExternalId: r.branchExternalId,
@@ -375,7 +400,7 @@ export class KgaraCaseServicesQueryService {
    * Lấy danh sách Distinct Filter Options cho cột của Hạng mục Dịch vụ
    */
   async getCaseServiceColumnOptions(
-    branchId: string,
+    branchId: string | undefined,
     column: string,
     search: string = '',
     page: number = 1,
@@ -473,12 +498,16 @@ export class KgaraCaseServicesQueryService {
     }
 
     if (search && search.trim()) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${colExpr} AS TEXT)`,
-        search.trim(),
-        'col_opt_search',
-      );
+      if (KGARA_CASE_SERVICE_NUMERIC_COLUMNS.has(column)) {
+        applyNumberSearchFilter(qb, colExpr, search.trim(), 'col_opt_search');
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${colExpr} AS TEXT)`,
+          search.trim(),
+          'col_opt_search',
+        );
+      }
     }
 
     qb.select(`DISTINCT CAST(${colExpr} AS TEXT)`, 'val').andWhere(

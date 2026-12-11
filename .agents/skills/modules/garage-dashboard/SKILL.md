@@ -234,7 +234,7 @@ Resource RBAC: `garage`
 | `GET` | `/pnl-trend` | `{ resource: 'garage', action: 'read' }` | `year`, `month`, `count` (mặc định 12, kẹp 1..24) | P&L nhiều tháng cũ→mới cho 2 chart web: `PnlTrendPoint[]` `{year, month, label, revenue, cogs, grossProfit, grossMarginRatio (null khi DT=0), ratios{cogs,nhanSu,matBang,vatTu,baoTri,khauHao,khac}}`; cùng nguồn `loadPnlMonthly` + `bucketOpex` với sheet Excel (`toPnlTrendPoint` trong `garage-pnl-month.helper.ts`, `GarageDashboardService.getPnlTrend`) |
 | `GET` | `/pnl-report/export` | `{ resource: 'garage', action: 'read' }`| `year`, `month` | Xuất file Excel Báo cáo P&L theo tháng |
 | `GET` | `/monthly-receivables-breakdown` | `{ resource: 'garage', action: 'read' }` | `month`, `branch_id` | Phân rã chi tiết Phải thu & Đã thu theo tháng: Thu KH, Thu BH, Từng Công ty Bảo hiểm & Cảnh báo VAT chưa xuất HĐ |
-| `GET` | `/debts-analytics` | `{ resource: 'garage', action: 'read' }` | `date_from`, `date_to`, `branch_id` | Phân tích tổng hợp công nợ KH vs NCC, mốc thời gian & dự báo IFRS 9 |
+| `GET` | `/debts-analytics` | `{ resource: 'garage', action: 'read' }` | `date_from`, `date_to`, `branch_id` | Phân tích tổng hợp công nợ KH vs NCC, mốc thời gian & dự báo IFRS 9. `summary` có thêm `overCollected`/`overCollectedCount`, `overPaid`/`overPaidCount` (tổng phần dư theo phiếu và số phiếu dư; còn thu, còn trả không bù phần dư nên `tổng − đã thu + thu dư = còn thu`) |
 | `GET` | `/time-horizons/:horizon/cases` | `{ resource: 'garage', action: 'read' }` | `horizon`, `date_from`, `date_to`, `branch_id`, pagination | Danh sách vụ việc chi tiết theo mốc thời gian cho Drawer |
 
 ---
@@ -248,6 +248,7 @@ Resource RBAC: `garage`
 2. **2. Chi phí giá vốn ($C_{COGS}$)**:
    $$C_{COGS} = \sum \text{COALESCE}(gp.\text{chi\_phi}, c.\text{chi\_phi}, 0) + \sum \text{DirectCosts}_{\text{nhập tay}}$$
    với $\text{DirectCosts}$ là các khoản OPEX có `category_key IN ('HOA_HONG_TRUC_TIEP', 'CHI_PHI_TRUC_TIEP_KHAC')`.
+   - Hoa hồng KGara (2026-11-30): chi phí phiếu đã gồm HH chung (`TienFeedback`, quy tắc `kgara-commission`); API trả thêm `cogsGeneralCommission` (cả phần `oj`), Excel P&L có dòng "2.1.2. Trong đó: HH chung (KGara)". Phiếu chi `4. HHBH` giữ nguyên; phiếu `6.1`/`6.2`/`6.3` không vào chi phí P&L (đã nằm trong chi phí phiếu).
 3. **3. Lợi nhuận gộp ($GP$) & Phân loại Phiếu dịch vụ (`c.classification`)**:
    - $GP = R - C_{COGS}, \quad \text{Gross Margin} = \frac{GP}{R} \times 100\%$
    - **Lợi nhuận gộp Ký gửi ($GP_{kg}$)**: Doanh thu - Chi phí của các phiếu có `c.classification IN ('KY_GUI_NOI_BO', 'KY_GUI', 'NOI_BO')` hoàn thành trong kỳ.
@@ -322,6 +323,11 @@ Một xe có thể có nhiều lệnh, nên mọi con số "xe" của dashboard 
   - `totalVehicles` = xe trong cửa sổ ngày (như `totalIntake` của V1), bỏ lệnh hủy. `totalCases` và tiền = lệnh hoàn thành trong kỳ (như `totalCount` của V1).
 - **Smoke đối chiếu V1 và V2** (chỉ đọc): `bun run test:smoke:garage-dashboard` (KPI kỳ, giai đoạn, phễu tháng). Chênh lệch số xe/tiền do NATIVE được ghi KỲ VỌNG; V2 nhỏ hơn V1 là LỖI.
 
+### 8.0. Excel báo cáo kỳ V2 (đợt 2, 2026-12-01, KINDU-2626, 2646–2650)
+- Route (`GARAGE:READ`, `CasesDashboardGarageExportController`): gốc `api/v2/cases-dashboard-garage/export/period`: `POST background` (body `{from, to, reportSections[]}`, mục: `overview`, `pnl`, `receivables`, `payables`, `overdue`, `cashflow`; chi nhánh qua `@ErpBranchId`, trống = mọi chi nhánh; `@AuditLog`), `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Job dùng `export-jobs-core`, tái dùng 10 phút khi cùng điều kiện.
+- Tên sheet, tên cột giữ như V1; workbook dựng bằng bộ dựng V1 `buildGaragePeriodReport` qua `legacy-source/legacy-period-workbook.port.ts`, chỉ thay nguồn số. Nguồn: lãi lỗ từ `cases_garage` (doanh thu, giá vốn trừ TK521; lãi gộp = V1) + chi phí vận hành, tài chính, hoa hồng qua `legacy-opex-summary.port.ts` (toàn công ty); phải thu, phải trả, nợ quá hạn từ sổ nợ `debts_garage` (từ 2026-07-01); thu chi đọc phiếu V1 qua `legacy-period-vouchers.reader.ts` (chuyển sang `cashflow_vouchers_garage` khi production đã nạp bù). Số đo và chênh lệch: web plan `cases-garage-v2-batch-2/period-report.md`.
+- Service: `period-pnl-query`, `period-debt-query`, `period-cashflow-query`, `period-report-builder` (chỉ tải nguồn của mục được chọn), `period-report-jobs`.
+
 ### 8.1. Drill-down theo XE (2026-11-20, Phase 5)
 
 - **V1 `GET /checkpoint-cases?group_by=case|vehicle`** (mặc định `case`, hợp đồng cũ không đổi). `group_by=vehicle`: mỗi item một xe `{vehicleKey, bienSoXe, khachHangName, classification, caseCount, soChungTus[], doanhThu, chiPhi, loiNhuan, tienCoThue, tienDaThanhToan, tienConPhaiThanhToan, hasInvoice, ngayHoanThanhCongViec, ngayPhatSinh, cases[]}`; `total`/`page`/`totalPages` tính theo xe; `summary`/`classificationSummary` giữ nguyên; response có `groupBy`. Sort theo xe: cột tiền = SUM, cột ngày = MAX, `soChungTu` = MIN, mặc định = mốc kỳ mới nhất (whitelist, không nối input vào SQL). Mỗi lệnh ở dạng theo-lệnh có thêm `vehicleKey`.
@@ -332,3 +338,9 @@ Một xe có thể có nhiều lệnh, nên mọi con số "xe" của dashboard 
 - **QC**: smoke `bun run test:smoke:garage-dashboard` (đọc `/overview` và `GET /`) kiểm số hàng drill-down = số xe của thẻ cùng giai đoạn (V1 4 giai đoạn, V2 3 giai đoạn), mỗi khóa xe một hàng, Σ `caseCount` = Σ lệnh lồng, và tìm biển không dấu gạch ra đúng xe.
 - Excel dashboard: Sheet 1 giữ mỗi dòng một lệnh; KPI "SỐ XE (N lệnh)" đếm xe distinct (xem 2.6.2).
 
+## Thanh tiến độ thu, chi (`/stats`: `collectionSummary`, `costPaymentSummary`) (2026-12)
+
+- Cùng số với thẻ `/debts-analytics`. Phải thu: vụ `exclude_from_debt = true` không vào đã thu (`DEBT_TRACKED_PAID_SQL`).
+- Phải trả tính theo từng phiếu bằng `loadDebtPayableBuckets` (`helpers/garage-dashboard-payable.helper.ts`), cùng `buildCasePayableExprs(DASHBOARD_RECORDED_COST)` với thẻ: chỉ phiếu theo dõi công nợ có chi phí ghi nhận > 0; phải trả = chi phí ghi nhận (chưa HH chung); đã trả = cấn trừ PAYMENT + hoa hồng đã trả − chi vượt phần NCC; còn trả = cộng từng phiếu max(0, …), trả dư không bù phiếu khác. Gom theo tháng × nhóm × hóa đơn.
+- Mỗi tháng trả `payableTotal` (+ `WithInvoice`/`NoInvoice`, theo 4 phân loại); `paidCost`, `payableCost`, `costPaymentRate` và các cột chia đều từ helper này. `costPaymentSummary` = `summarizeDebtPayable` (tỷ lệ như thẻ). Đối chiếu production 2026-12-02: 1.536.178.876 / 599.995.253 / 941.826.983 / 39,1%, khớp thẻ.
+- Cột `trend[].cost` vẫn là chi phí đủ (gồm HH chung, cả vụ không tính công nợ) cho lãi gộp; không dùng làm tổng phải trả.

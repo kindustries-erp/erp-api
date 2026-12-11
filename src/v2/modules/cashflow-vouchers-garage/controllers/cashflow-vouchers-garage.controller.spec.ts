@@ -14,15 +14,24 @@ function make() {
   };
   const insight = {
     getDashboard: jest.fn().mockResolvedValue({}),
+    getStats: jest
+      .fn()
+      .mockResolvedValue({ total: 0, groups: {}, metrics: {} }),
     findPotentialDuplicates: jest.fn().mockResolvedValue({}),
   };
+  const allocations = { findByVoucher: jest.fn().mockResolvedValue([]) };
+  const partners = { search: jest.fn().mockResolvedValue([]) };
   return {
     controller: new CashflowVouchersGarageController(
       query as never,
       insight as never,
+      allocations as never,
+      partners as never,
     ),
+    partners,
     query,
     insight,
+    allocations,
   };
 }
 
@@ -36,7 +45,15 @@ describe('CashflowVouchersGarageController', () => {
     const read = [
       { resource: ErpResource.GARAGE_CASHFLOW, action: ErpAction.READ },
     ];
-    for (const name of ['list', 'columnOptions', 'dashboard', 'detail']) {
+    for (const name of [
+      'list',
+      'columnOptions',
+      'dashboard',
+      'stats',
+      'detail',
+      'allocationsOf',
+      'partnerSuggestions',
+    ]) {
       expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[name])).toEqual(
         read,
       );
@@ -50,22 +67,14 @@ describe('CashflowVouchersGarageController', () => {
     );
   });
 
-  it('thiếu chi nhánh thì 400 và không chạm service', () => {
+  it('không gửi chi nhánh → service nhận undefined (mọi chi nhánh)', async () => {
     const { controller, query, insight } = make();
-    const none = undefined as never;
-    expect(() => controller.list({} as never, none)).toThrow(
-      BadRequestException,
-    );
-    expect(() => controller.columnOptions('status', none)).toThrow(
-      BadRequestException,
-    );
-    expect(() => controller.dashboard(none)).toThrow(BadRequestException);
-    expect(() =>
-      controller.duplicateCheck({ amount: 1 } as never, none),
-    ).toThrow(BadRequestException);
-    expect(() => controller.detail('id', none)).toThrow(BadRequestException);
-    expect(query.findPage).not.toHaveBeenCalled();
-    expect(insight.getDashboard).not.toHaveBeenCalled();
+    await controller.list({} as never, undefined);
+    expect(query.findPage.mock.calls[0][0].branchId).toBeUndefined();
+    await controller.dashboard(undefined);
+    expect(insight.getDashboard.mock.calls[0][0]).toBeUndefined();
+    await controller.detail('id', undefined);
+    expect(query.findOne).toHaveBeenCalledWith(undefined, 'id');
   });
 
   it('chuyển chi nhánh và kỳ xuống service', async () => {
@@ -79,10 +88,35 @@ describe('CashflowVouchersGarageController', () => {
       from: '2026-11-01',
       to: '2026-11-30',
     });
+    await controller.stats('b1', '2026-12-01', '2026-12-31');
+    expect(insight.getStats).toHaveBeenCalledWith('b1', {
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
     await controller.detail('11111111-1111-4111-8111-111111111111', 'b1');
     expect(query.findOne).toHaveBeenCalledWith(
       'b1',
       '11111111-1111-4111-8111-111111111111',
     );
+  });
+
+  it('phân bổ của phiếu: chuyển chi nhánh và id xuống service', async () => {
+    const { controller, allocations } = make();
+    await controller.allocationsOf(
+      '11111111-1111-4111-8111-111111111111',
+      'b1',
+    );
+    expect(allocations.findByVoucher).toHaveBeenCalledWith(
+      'b1',
+      '11111111-1111-4111-8111-111111111111',
+    );
+  });
+
+  it('partners: gọi tìm danh bạ với từ khóa, mặc định 10 dòng', async () => {
+    const { controller, partners } = make();
+    await controller.partnerSuggestions({ search: 'ncc' });
+    expect(partners.search).toHaveBeenCalledWith('ncc', 10);
+    await controller.partnerSuggestions({ search: '01', limit: 5 });
+    expect(partners.search).toHaveBeenLastCalledWith('01', 5);
   });
 });

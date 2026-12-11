@@ -11,6 +11,7 @@ import { InvoiceBranchService } from '../invoice-branch.service';
 import { TransactionAccountingService } from '../../../bank-transactions-core/services/transaction-accounting.service';
 import { readBranchIds } from '../../../common/utils/branch-ids.util';
 import { KHONG_MST } from '../../../common/utils/invoice-partner-key.util';
+import { assertNotBankLoanTransaction } from '../../../common/utils/bank-loan-counterparty';
 import {
   DebtNetOffAllocateDto,
   DebtNetOffAllocationDto,
@@ -82,6 +83,7 @@ export class InvoiceDebtsNetOffService {
           partnerTaxCode,
           dto.partnerType,
         );
+        await assertNotBankLoanTransaction(manager, dto.bankTransactionId);
         const unallocatedCents =
           toCents(this.transactionAmount(txn, dto.partnerType)) -
           toCents(txn.netOffAmount);
@@ -229,7 +231,7 @@ export class InvoiceDebtsNetOffService {
       ) a ON a.original_invoice_id = inv.id
       WHERE inv.id = ANY($1::uuid[])
         AND inv.is_deleted = false
-        AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status != 4)
+        AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status NOT IN (4, 6))
       ORDER BY inv.id
       FOR UPDATE OF inv
       `,
@@ -255,7 +257,7 @@ export class InvoiceDebtsNetOffService {
       const inv = byId.get(item.invoiceId);
       if (!inv) {
         throw new NotFoundException(
-          `Hóa đơn ${item.invoiceId} không tồn tại hoặc đã bị thay thế`,
+          `Hóa đơn ${item.invoiceId} không tồn tại, đã bị thay thế hoặc đã bị hủy`,
         );
       }
       if (inv.direction !== expectedDirection) {

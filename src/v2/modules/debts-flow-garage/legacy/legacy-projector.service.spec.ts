@@ -102,6 +102,64 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
     expect(customer.settledAmount).toBe('0.00');
   });
 
+  it('thu KH vượt dòng khách: phần vượt sang dòng bảo hiểm, tổng số dư phải thu = 0 như V1', async () => {
+    const { svc, customer, insurer, settle } = setup();
+    settle({ amount: 1500 });
+    await svc.projectCase('case-1');
+    expect(customer).toMatchObject({
+      settledAmount: '1000.00',
+      balanceAmount: '0.00',
+    });
+    expect(insurer).toMatchObject({
+      settledAmount: '500.00',
+      balanceAmount: '0.00',
+    });
+  });
+
+  it('dữ liệu cũ dồn hết vào dòng khách: chạy lại sync đảo phân bổ cũ và chia lại KH + BH', async () => {
+    const { db, svc, customer, insurer, settle } = setup();
+    db.allocations().push({
+      id: 'old-1',
+      debtId: customer.id,
+      origin: 'LEGACY',
+      amount: '1500.00',
+      idempotencyKey: `legacy:s-1:${customer.id}:1500.00:0`,
+      reversedAt: null,
+      reversalOfId: null,
+    });
+    Object.assign(customer, {
+      settledAmount: '1500.00',
+      balanceAmount: '0.00',
+      status: 'SETTLED',
+    });
+    settle({ amount: 1500 });
+    await svc.projectCase('case-1');
+    expect(
+      db.allocations().find((a) => a.id === 'old-1')?.reversedAt,
+    ).toBeTruthy();
+    expect(customer).toMatchObject({
+      settledAmount: '1000.00',
+      balanceAmount: '0.00',
+    });
+    expect(insurer).toMatchObject({
+      settledAmount: '500.00',
+      balanceAmount: '0.00',
+    });
+  });
+
+  it('chạy lại sau khi đã chia KH + BH không nhân đôi', async () => {
+    const { db, svc, customer, insurer, settle } = setup();
+    settle({ amount: 1500 });
+    await svc.projectCase('case-1');
+    await svc.projectCase('case-1');
+    const live = db
+      .allocations()
+      .filter((a) => !a.reversedAt && !a.reversalOfId);
+    expect(live).toHaveLength(2);
+    expect(customer.settledAmount).toBe('1000.00');
+    expect(insurer.settledAmount).toBe('500.00');
+  });
+
   it('removeVoucher: phiếu v2 thành CANCELLED và dựng lại vụ việc', async () => {
     const { db, svc, ledger } = setup();
     db.vouchers().push({ id: 'v-1', status: 'PAID', caseId: 'case-1' });
@@ -125,7 +183,9 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
     await svc.projectVoucher('v-9');
     expect(db.vouchers()[0]).toMatchObject({
       id: 'v-9',
-      branchExternalId: 'B1',
+      branchExternalId: 'KG1',
+      branchId: 'B1',
+      branchIds: ['B1'],
       source: 'LEGACY',
       status: 'PAID',
       payerType: 'BH',
@@ -137,7 +197,7 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
     });
   });
 
-  it('phiếu không vụ việc và không có chi nhánh mặc định thì báo lỗi, không ghi gì', async () => {
+  it('phiếu không vụ việc và không có chi nhánh mặc định vẫn chiếu, chi nhánh để trống', async () => {
     const { db, svc } = setup();
     delete process.env.GARAGE_DEFAULT_BRANCH_EXTERNAL_ID;
     db.v1Vouchers().push({
@@ -147,7 +207,95 @@ describe('LegacyProjectorService (V1 → sổ nợ v2)', () => {
       transDate: '2026-11-17',
       amount: 1,
     });
-    await expect(svc.projectVoucher('v-8')).rejects.toThrow('chi nhánh');
-    expect(db.vouchers()).toHaveLength(0);
+    await svc.projectVoucher('v-8');
+    expect(db.vouchers()[0]).toMatchObject({
+      id: 'v-8',
+      branchExternalId: null,
+      branchId: null,
+      branchIds: [],
+    });
+  });
+
+  it('phiếu V1 cũ không có trạng thái được chiếu là PAID', async () => {
+    const { db, svc } = setup();
+    db.v1Vouchers().push({
+      id: 'v-7',
+      voucherCode: 'PT-7',
+      voucherType: 'RECEIPT',
+      paymentStatus: null,
+      transDate: '2026-11-17',
+      amount: 1,
+      caseId: 'case-1',
+    });
+    await svc.projectVoucher('v-7');
+    expect(db.vouchers()[0].status).toBe('PAID');
+  });
+
+  describe('phải trả nhiều dòng NCC (vật tư kho + NCC gia công)', () => {
+    const payables = (db: ReturnType<typeof createInMemoryLedger>) => ({
+      stock: db.seedDebt({
+        direction: 'PAYABLE',
+        partyType: 'SUPPLIER',
+        partyKey: '',
+        partyCode: 'VAT_TU_KHO',
+        originalAmount: 300,
+      }),
+      ncc: db.seedDebt({
+        direction: 'PAYABLE',
+        partyType: 'SUPPLIER',
+        partyKey: 'NCC01',
+        partyCode: 'NCC01',
+        originalAmount: 200,
+      }),
+    });
+    const pay = (
+      db: ReturnType<typeof createInMemoryLedger>,
+      id: string,
+      amount: number,
+      transDate: string,
+    ) =>
+      db.v1Settlements().push({
+        id,
+        caseId: 'case-1',
+        settlementType: 'PAYMENT',
+        payerType: 'KH',
+        amount,
+        transDate,
+      });
+
+    it('tiền chi lấp vật tư kho trước, phần dư sang NCC gia công; chạy lại không đổi', async () => {
+      const { db, svc } = setup();
+      const { stock, ncc } = payables(db);
+      pay(db, 'p-1', 250, '2026-11-01');
+      pay(db, 'p-2', 150, '2026-11-05');
+      await svc.projectCase('case-1');
+      await svc.projectCase('case-1');
+      expect(stock).toMatchObject({ settledAmount: '300.00' });
+      expect(ncc).toMatchObject({
+        settledAmount: '100.00',
+        balanceAmount: '100.00',
+      });
+    });
+
+    it('chuyển dữ liệu cũ: phân bổ cũ dồn ở dòng gốc, phần vượt chuyển sang NCC bằng dòng đảo', async () => {
+      const { db, svc } = setup();
+      const { stock, ncc } = payables(db);
+      pay(db, 'p-1', 250, '2026-11-01');
+      pay(db, 'p-2', 150, '2026-11-05');
+      // Trạng thái trước khi tách: cả hai lần chi nằm ở dòng gốc.
+      ncc.status = 'VOID';
+      await svc.projectCase('case-1');
+      expect(stock).toMatchObject({ settledAmount: '400.00' });
+      ncc.status = 'OPEN';
+      await svc.projectCase('case-1');
+      expect(stock).toMatchObject({ settledAmount: '300.00' });
+      expect(ncc).toMatchObject({ settledAmount: '100.00' });
+      const total = [stock, ncc].reduce(
+        (sum, d) => sum + Number(d.settledAmount),
+        0,
+      );
+      expect(total).toBe(400);
+      expect(db.allocations().some((a) => a.reversalOfId)).toBe(true);
+    });
   });
 });

@@ -1,10 +1,15 @@
 import { NotFoundException } from '@nestjs/common';
 import { KgaraCaseLookupService } from './kgara-case-lookup.service';
 import { notifyCaseProjector } from '../hub/case-projector.port';
+import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 
 jest.mock('../hub/case-projector.port', () => ({
   notifyCaseProjector: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('../hub/ledger-projector.port', () => ({
+  notifyLedgerProjector: jest.fn().mockResolvedValue(undefined),
 }));
 
 describe('KgaraCaseLookupService', () => {
@@ -18,6 +23,7 @@ describe('KgaraCaseLookupService', () => {
 
   beforeEach(() => {
     (notifyCaseProjector as jest.Mock).mockClear();
+    (notifyLedgerProjector as jest.Mock).mockClear();
     jest
       .spyOn(EntityCustomFieldsHelper, 'enrichOne')
       .mockResolvedValue(undefined as any);
@@ -100,6 +106,32 @@ describe('KgaraCaseLookupService', () => {
       await expect(
         service.findCaseByCodeOrId('non-existent-code'),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('findCaseByExternalId', () => {
+    it('chỉ đọc DB, không gọi KGara theo chi nhánh', async () => {
+      const mockCase = { id: 'c1', hdPhieuDichVuId: 'ext-1', rawData: null };
+      caseRepoMock.findOne.mockResolvedValue(mockCase);
+
+      const result = await service.findCaseByExternalId('ext-1');
+
+      expect(caseRepoMock.findOne).toHaveBeenCalledWith({
+        where: [{ hdPhieuDichVuId: 'ext-1' }, { soChungTu: 'ext-1' }],
+        relations: ['category'],
+      });
+      expect(clientMock.getCaseDetail).not.toHaveBeenCalled();
+      expect(result).toBe(mockCase);
+    });
+
+    it('phiếu chưa có trong DB thì 404, không tạo phiếu mới', async () => {
+      caseRepoMock.findOne.mockResolvedValue(null);
+
+      await expect(service.findCaseByExternalId('ext-missing')).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(clientMock.getCaseDetail).not.toHaveBeenCalled();
+      expect(caseRepoMock.save).not.toHaveBeenCalled();
     });
   });
 
@@ -283,6 +315,31 @@ describe('KgaraCaseLookupService', () => {
       );
     });
 
+    it('chiếu cả sổ nợ khi giá vốn về, để dòng PAYABLE được dựng (GR-PDV2611-0034)', async () => {
+      const mockCase = makeCase();
+      grossProfitRepoMock.findOne.mockResolvedValue(journal1541(380000));
+      const projectCase = jest.fn().mockResolvedValue(undefined);
+      (notifyLedgerProjector as jest.Mock).mockImplementationOnce(
+        async (_ref, _logger, call) => call({ projectCase }),
+      );
+
+      await service.enrichCostForCase(mockCase as any);
+
+      expect(notifyLedgerProjector).toHaveBeenCalledTimes(1);
+      expect(projectCase).toHaveBeenCalledWith('case-9');
+    });
+
+    it('không chiếu sổ nợ khi caller tắt notifyProjector', async () => {
+      const mockCase = makeCase();
+      grossProfitRepoMock.findOne.mockResolvedValue(journal1541(380000));
+
+      await service.enrichCostForCase(mockCase as any, {
+        notifyProjector: false,
+      });
+
+      expect(notifyLedgerProjector).not.toHaveBeenCalled();
+    });
+
     it('phiếu đã làm giàu và journal không đổi thì bỏ qua (AC-6)', async () => {
       const mockCase = makeCase({
         costEnriched: true,
@@ -339,6 +396,72 @@ describe('KgaraCaseLookupService', () => {
 
       expect(res).toBe(true);
       expect(notifyCaseProjector).not.toHaveBeenCalled();
+    });
+
+    it('force ghi giá vốn 0 cho dòng lần trước gán nhầm, không đụng dòng chưa từng gán', async () => {
+      const mockCase = {
+        id: 'case-c',
+        soChungTu: 'GR-PDV2607-0018-Copy2',
+        hdPhieuDichVuId: 'ext-c',
+        rawData: {
+          costEnriched: true,
+          costBreakdown: { warehousePartsCost: 648000 },
+          ListPhieuDichVuChiTiet: [
+            {
+              HdPhieuDichVuChiTietID: 'loc',
+              LoaiSanPhamCode: 'PT',
+              SanPhamName: 'Lọc nhớt động cơ',
+              SoLuongHoaDon: 1,
+              GiaVonPhuTung: 648000,
+              CostAllocationType: 'WAREHOUSE_ISSUE',
+            },
+            {
+              HdPhieuDichVuChiTietID: 'nhot',
+              LoaiSanPhamCode: 'PT',
+              SanPhamName: 'Nhớt động cơ',
+              SoLuongHoaDon: 4.8,
+              GiaVonPhuTung: 0,
+            },
+            {
+              HdPhieuDichVuChiTietID: 'khac',
+              LoaiSanPhamCode: 'PT',
+              SanPhamName: 'Mỡ tra ắc thắng',
+              SoLuongHoaDon: 1,
+              GiaVonPhuTung: 0,
+            },
+          ],
+        } as any,
+      };
+      grossProfitRepoMock.findOne.mockResolvedValue({
+        rawData: {
+          journal_items: [
+            {
+              TaiKhoanNoCode: '1541',
+              ChiPhi: 648000,
+              NoiDung: '[61LD05581] - [Nhớt động cơ]',
+            },
+          ],
+        },
+      });
+
+      const res = await service.enrichCostForCase(mockCase as any, {
+        force: true,
+        notifyProjector: false,
+      });
+
+      expect(res).toBe(true);
+      expect(caseServiceRepoMock.update).toHaveBeenCalledWith(
+        { hdPhieuDichVuChiTietId: 'loc' },
+        { giaVonPhuTung: 0 },
+      );
+      expect(caseServiceRepoMock.update).toHaveBeenCalledWith(
+        { hdPhieuDichVuChiTietId: 'nhot' },
+        { giaVonPhuTung: 135000 },
+      );
+      expect(caseServiceRepoMock.update).not.toHaveBeenCalledWith(
+        { hdPhieuDichVuChiTietId: 'khac' },
+        expect.anything(),
+      );
     });
 
     it('should allow manual updating of line costs on ERP', async () => {

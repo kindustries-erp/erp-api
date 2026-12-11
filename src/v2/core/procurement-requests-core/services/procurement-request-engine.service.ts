@@ -131,9 +131,15 @@ export interface DraftLineInput {
   estUnitPrice?: number | null;
 }
 
-/** Dòng đề nghị: loại hàng hợp lệ và số lượng dương. */
-export function assertValidDraftLines(lines: DraftLineInput[]): void {
-  if (lines.length === 0) {
+/**
+ * Dòng đề nghị: loại hàng hợp lệ và số lượng dương.
+ * `allowEmpty` (họ Garage): cho phép đề nghị không có dòng nào.
+ */
+export function assertValidDraftLines(
+  lines: DraftLineInput[],
+  options: { allowEmpty?: boolean } = {},
+): void {
+  if (lines.length === 0 && !options.allowEmpty) {
     throw new BadRequestException('Đề nghị mua phải có ít nhất một dòng');
   }
   lines.forEach((l, i) => {

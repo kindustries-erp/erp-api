@@ -16,12 +16,12 @@ Các nghiệp vụ trọng tâm:
 - **Chi tiết Dòng Dịch vụ & Phụ tùng (`kgara_case_services`)**: Bóc tách chi tiết từng dòng công việc trong phiếu dịch vụ, phân biệt rõ dòng công lao động (`tien_dich_vu`, `so_gio_cong_lam`) và dòng phụ tùng vật tư (`tien_phu_tung`, `gia_von_phu_tung`, `kho_code`).
 - **Đồng bộ Dữ liệu Tự động & Tăng dần (Incremental Watermark Sync)**: Kết nối với API KGara bằng cơ chế Bearer Token tự động làm mới, hỗ trợ đồng bộ theo dải ngày (`from`, `to`) hoặc đồng bộ tăng dần (`updatedSince`) với bộ đệm lùi thời gian (10 phút) tránh mất mát dữ liệu.
 - **Phát hiện & Quản lý Xóa mềm Vụ việc (Soft-delete & Deletion Counter)**: Thuật toán kiểm đếm số lần vắng mặt (`kgara_delete_count`). Khi vụ việc không còn tồn tại trên KGara qua 2 lần quét liên tiếp, hệ thống sẽ đánh dấu xóa mềm (`kgara_deleted_at`). Nếu vụ việc xuất hiện trở lại, hệ thống tự động phục hồi.
-- **Cảnh báo Thông minh & Giám sát Tự động (5-Slot Heartbeat Scheduler & Notifications)**: Scheduler chạy tự động tại 5 mốc giờ (`09:15`, `15:15`, `16:15`, `17:15`, `21:15` Asia/Ho_Chi_Minh) theo cơ chế Heartbeat 30s kết hợp `@Cron` dự phòng, quét dữ liệu 2 tháng gần nhất cho từng chi nhánh, tự động nạp chi tiết phụ tùng/công thợ (`syncCaseDetailsBatch`), và gửi thông báo an toàn qua RBAC (`CorePermission`/`CoreUserRole`) tới tài khoản có quyền khi phát hiện phiếu bị xóa hoặc có cảnh báo.
+- **Cảnh báo Thông minh & Giám sát Tự động (Heartbeat Scheduler 30 phút & Notifications)**: Scheduler chạy tự động mỗi 30 phút từ `08:00` đến `21:30` Asia/Ho_Chi_Minh (28 mốc/ngày, từ 2026-12-07) theo cơ chế Heartbeat 30s kết hợp `@Cron` dự phòng, quét dữ liệu 3 tháng gần nhất cho từng chi nhánh KGara đã liên kết chi nhánh ERP (`findSyncableBranches`), tự động nạp chi tiết phụ tùng/công thợ (`syncCaseDetailsBatch`), và gửi thông báo an toàn qua RBAC (`CorePermission`/`CoreUserRole`) tới tài khoản có quyền khi phát hiện phiếu bị xóa hoặc có cảnh báo.
 - **Tổng hợp & Báo cáo Lợi Nhuận Gộp Vụ Việc (`kgara_gross_profit`)**: Bóc tách chỉ số tài chính $\text{Lợi Nhuận Gộp (LoiNhuan)} = \text{Doanh Thu (DoanhThu)} - \text{Chi Phí / Giá Vốn (ChiPhi)}$ theo từng vụ việc, tính tổng hợp kỳ báo cáo (`TongCong: { DoanhThu, ChiPhi, LaiGop }`), waterfall sync các tháng có phát sinh và đối soát với hóa đơn thuế GTGT.
 - **Liên kết Hóa đơn Điện tử & Sổ sách ERP (`kgara_case_linked_invoice`)**: Hỗ trợ liên kết 2 chiều giữa vụ việc dịch vụ / bản ghi lợi nhuận gộp với hóa đơn điện tử (`erp_invoices`) phục vụ công tác đối soát kế toán và quyết toán chi phí.
 - **Truy xuất Báo cáo Chi tiết & Sổ Nhật ký KGara (Gross Profit Journal Proxy)**: Tích hợp proxy gọi trực tiếp sang API báo cáo sổ nhật ký chi tiết (`/reports/gross-profit-detail/journal`) của KGara để kiểm tra từng bút toán chi phí gốc.
 - **Quản lý Sổ Công nợ Phải thu & Phải trả (`kgara_receivables`, `kgara_payables`)**: Đồng bộ và lưu trữ sổ công nợ khách hàng (phải thu theo vụ việc) và công nợ nhà cung cấp phụ tùng/đối tác theo tài khoản kế toán 331.
-- **Tự động Điều phối Dự Thu Dòng Tiền (`GarageCaseForecastService` qua `GarageHubService`)**: Khi vụ việc chuyển sang Hoàn tất (`tinh_trang_dich_vu = 3`), hệ thống tự động sinh hoặc cập nhật phiếu dự thu `DT-GARA-YYMMDD-XXX` (`payment_status = 'EXPECTED'`, `is_auto_expected = true`) với hạn thu `ngay_hoan_thanh_cong_viec + 7 ngày` cho số tiền còn lại. Nếu phiếu đã thu đủ (`tien_con_phai_thanh_toan <= 0`), hệ thống bỏ qua không sinh phiếu dự thu 0 đ. Nếu vụ việc đổi trạng thái không còn là Hoàn tất, hệ thống tự động chuyển trạng thái phiếu dự thu sang `CANCELLED` (bảo vệ tuyệt đối các phiếu đã `PAID` hoặc `APPROVED`). Hỗ trợ công cụ backfill lịch sử qua `scripts/backfill-garage-forecast.ts`.
+- **Tự động Điều phối Dự Thu Dòng Tiền (`GarageCaseForecastService` qua `GarageHubService`)**: **Tự sinh dự thu ĐÃ TẮT từ 2026-12-07** (`AUTO_CREATE_EXPECTED_RECEIPT = false`, KINDU-3614): không tạo phiếu dự thu mới và không mở lại phiếu tự sinh đã `CANCELLED`; code tạo giữ ở `createExpectedReceipt` (`@deprecated`). Phiếu tự sinh đang `EXPECTED` vẫn được cập nhật số tiền/hạn thu theo còn phải thu và tự hủy như mô tả dưới đây. Dự chi tự sinh (hoa hồng, P&L) và phiếu "Dự thu" tạo tay ở V2 không bị ảnh hưởng. Mô tả hành vi khi cờ bật: khi vụ việc chuyển sang Hoàn tất (`tinh_trang_dich_vu = 3`), hệ thống tự động sinh hoặc cập nhật phiếu dự thu `DT-GARA-YYMMDD-XXX` (`payment_status = 'EXPECTED'`, `is_auto_expected = true`) với hạn thu `ngay_hoan_thanh_cong_viec + 7 ngày` cho số tiền còn lại. Nếu phiếu đã thu đủ (`tien_con_phai_thanh_toan <= 0`), hệ thống bỏ qua không sinh phiếu dự thu 0 đ. Nếu vụ việc đổi trạng thái không còn là Hoàn tất, hệ thống tự động chuyển trạng thái phiếu dự thu sang `CANCELLED` (bảo vệ tuyệt đối các phiếu đã `PAID` hoặc `APPROVED`). Hỗ trợ công cụ backfill lịch sử qua `scripts/backfill-garage-forecast.ts`.
 
 ---
 
@@ -36,7 +36,8 @@ Các nghiệp vụ trọng tâm:
 | `so_chung_tu` | `varchar(100)` | YES | `NULL` | Số chứng từ phiếu dịch vụ (vd: `PDV-202607-001`) |
 | `bien_so_xe` | `varchar(50)` | YES | `NULL` | Biển số xe tiếp nhận sửa chữa |
 | `khach_hang_code` | `varchar(100)` | YES | `NULL` | Mã định danh khách hàng |
-| `khach_hang_name` | `varchar(255)` | YES | `NULL` | Tên khách hàng / chủ phương tiện |
+| `khach_hang_name` | `varchar(255)` | YES | `NULL` | Tên khách danh mục (KGara `KhachHangName`, không lấy `TenKhachHang` thay thế) |
+| `ten_khach_hang` | `varchar(255)` | YES | `NULL` | Tên khách in trên phiếu (KGara `TenKhachHang`); export bảng kê, lãi lỗ, hạng mục có cột "Tên trên phiếu" ngay sau "Tên khách hàng" (bảng kê mặc định 31 cột); tìm/lọc/sắp xếp theo `tenKhachHang` |
 | `tinh_trang_dich_vu` | `int` | YES | `NULL` | Mã trạng thái: 0: Tiếp nhận, 1: Báo giá, 2: Đang sửa, 3: Hoàn tất, 9: Hủy |
 | `ten_tinh_trang_dich_vu` | `varchar(100)`| YES | `NULL` | Tên hiển thị trạng thái dịch vụ |
 | `tien_co_thue` | `numeric(18,2)` | YES | `NULL` | Tổng giá trị phiếu đã bao gồm thuế (VNĐ) |
@@ -55,7 +56,7 @@ Các nghiệp vụ trọng tâm:
 | `category_id` | `uuid` | YES | `NULL` | Khóa ngoại danh mục phân loại (`FK -> erp_module_categories.id`) (**Index**) |
 | `classification` | `varchar(100)` | YES | `NULL` | Mã phân loại nghiệp vụ ERP: `'SUA_CHUA_CHUNG'`, `'KY_GUI_NOI_BO'`, `'OJ'`, `'KHAC'` (**Index**). Đã chuẩn hóa toàn bộ `'OJ_NGOAI'` về `'OJ'`. |
 | `exclude_from_reports` | `boolean` | NO | `false` | Cờ loại trừ khỏi báo cáo P&L xưởng & Dashboard (**Index**) |
-| `exclude_from_debt` | `boolean` | NO | `false` | Cờ loại trừ khỏi tính toán công nợ khách hàng (**Index**). Khi phân loại là `'OJ'`, hệ thống tự động kích hoạt `exclude_from_debt = true`. |
+| `exclude_from_debt` | `boolean` | NO | `false` | Cờ loại trừ khỏi tính toán công nợ khách hàng (**Index**). Phiếu `'OJ'`: cờ do hệ thống tính theo hóa đơn đầu ra (mục 5.18), không đặt tay. |
 | `erp_notes` | `varchar` | YES | `NULL` | Ghi chú nghiệp vụ nội bộ trên ERP |
 | `kgara_deleted_at` | `timestamptz` | YES | `NULL` | Thời điểm đánh dấu phiếu bị xóa trên KGara (**Index**) |
 | `kgara_delete_count` | `integer` | NO | `0` | Bộ đếm số lần vắng mặt trong các kỳ sync (**Index**) |
@@ -221,7 +222,13 @@ src/kgara-api-core/
 ├── utils/
 │   └── kgara-parser.util.ts                # Parser helpers (parseSafeDate, extractNetPayableAmount)
 ├── helpers/
-│   ├── kgara-excel-style.helper.ts         # Layout helper xuất Excel chuẩn hóa (SUM, SUBTOTAL, Freeze, COMPLETED_CASES_COLUMNS, CASE_PNL_COLUMNS & buildGarageCaseExportFileName)
+│   ├── kgara-excel-style.helper.ts         # Barrel re-export (giữ đường dẫn cũ) của 6 file dưới
+│   ├── kgara-excel-layout.helper.ts        # ExcelReportColumnDef, border, initSheetStructure, applyStandardExcelReportLayout (SUM, SUBTOTAL, Freeze)
+│   ├── kgara-excel-column-styles.helper.ts # Palette nhóm cột, applyColumnGroupStyles, applyForecastColumnStyle, styleMarginCell
+│   ├── kgara-completed-cases-columns.const.ts # COMPLETED_CASES_COLUMNS (+ OPTIONAL, ALL, EXPORT_COLUMN_KEYS)
+│   ├── kgara-case-pnl-columns.const.ts     # CASE_PNL_COLUMNS
+│   ├── kgara-case-services-columns.const.ts # COMPLETED_CASE_SERVICES_COLUMNS, CASE_SERVICES_EXPORT_COLUMNS
+│   ├── kgara-export-file-name.helper.ts    # buildGarageCaseExportFileName
 │   ├── kgara-completed-cases-sheet.builder.ts # Sheet Builders cho file xuất Excel đa sheets (Sheet 1: Thu/Trả P1, Sheet 2: Theo dõi PnL, Sheet 3: Chi tiết DV/PT)
 │   ├── kgara-case-filter.helper.ts         # Helper chuẩn hóa bộ lọc SQL cho Vụ việc (hỗ trợ caseCode lọc theo cả Số chứng từ VÀ Biển số xe, lọc cột & distinct options)
 │   └── kgara-case-filter.helper.spec.ts    # Unit test cho KgaraCaseFilterHelper
@@ -229,14 +236,15 @@ src/kgara-api-core/
 ├── kgara-api-core.module.ts                # Module NestJS đăng ký TypeORM, Sub-Controllers và Providers
 ├── kgara-auth.service.ts                   # Service quản lý xác thực token KGara và mutex refresh
 ├── kgara-client.service.ts                 # HTTP Client giao tiếp API KGara (kèm retry khi 401, gross profit proxies)
-├── kgara-sync.scheduler.ts                 # Cron Scheduler định kỳ hàng giờ quét dữ liệu 2 tháng và gửi thông báo
+├── kgara-sync.scheduler.ts                 # Cron Scheduler: mỗi 30 phút 08:00–21:30 VN, 3 tháng mỗi lượt, mốc 21:30 quét 6 tháng tách tháng; gửi thông báo
+│   (helpers/kgara-sync-schedule.helper.ts)  # Lịch KGara riêng (mốc, khung giờ, cửa sổ 3 tháng); tách khỏi SYNC_HOURS của cron hóa đơn
 ├── kgara-sync.service.ts                   # Facade Service đồng bộ dữ liệu KGara
 ├── kgara-sync.service.spec.ts              # Bộ Unit Test kiểm thử logic sync và soft-delete
 └── services/
     ├── kgara-case-export.service.ts        # Facade Service (< 50 LoC) điều phối xuất Excel theo chuẩn erp-api-structure
     ├── kgara-completed-cases-export.service.ts # Sub-Service chuyên trách xuất file Excel 3 Sheets bảng kê phiếu kết thúc, theo dõi PnL và chi tiết DV/PT (< 300 LoC)
     ├── kgara-case-services-export.service.ts # Sub-Service chuyên trách xuất riêng bảng kê chi tiết dịch vụ & phụ tùng (< 150 LoC)
-    ├── garage-export-jobs.service.ts       # Giữ 3 `ExportJobRunner` (cases, công nợ KH, công nợ NCC); fingerprint gồm branchId; reuse file ≤ 10 phút
+    ├── garage-export-jobs.service.ts       # Giữ 3 `ExportJobRunner` (cases, công nợ KH, công nợ NCC); fingerprint theo payload (V1 không còn chi nhánh, `branchId` luôn rỗng); reuse file ≤ 10 phút
     ├── garage-debts-export.service.ts      # Xuất Excel công nợ phải thu (KH) / phải trả (NCC), 1 sheet, dòng SUM/SUBTOTAL
     ├── kgara-customers-debt-query.service.ts # SQL công nợ KH (gom theo biển số xe), dùng chung list + export (`unpaged`); hằng `GARAGE_DEBT_BASELINE_DATE`
     ├── (helpers/) garage-debts-export.helper.ts # Sheet `Dashboard` + sheet chi tiết công nợ (đã bỏ cột Chi nhánh); `buildGarageDebtReport`
@@ -261,18 +269,18 @@ src/kgara-api-core/
 ## 4. Danh sách API Endpoints & RBAC Contract
 
 Controller Base Route: `/api/v1/greenway`  
-Header nhận diện Chi nhánh: `x-kgara-branch-id` hoặc `x-greenway-branch-id`
+Header chi nhánh KGara (`x-kgara-branch-id` hoặc `x-greenway-branch-id`, đọc bằng `@BranchId()`) **chỉ còn dùng cho đồng bộ (`/sync/*`, `/sync-runs`) và 3 endpoint gọi thẳng KGara** (`/dashboard`, `/reports/gross-profit-detail`, `/reports/gross-profit-detail/journal`; thiếu header trả `{ success: false }`). Từ 2026-11-25 mọi endpoint đọc, báo cáo, công nợ và xuất Excel của V1 **không nhận chi nhánh** và luôn trả toàn bộ phiếu (MAIN + OJ); xe OJ tách bằng phân loại `classification='OJ'`. Lịch đồng bộ và đồng bộ hàng loạt chỉ quét chi nhánh KGara đã liên kết chi nhánh ERP (`helpers/syncable-branches.helper.ts` → `findSyncableBranches`, bảng `branches_management_external_links` source `KGARA`); chưa có liên kết nào thì quét tất cả và ghi cảnh báo.
 
 ### 4.1. Nhóm Vụ Việc & Dòng Dịch Vụ
 | Method | Endpoint | Tham số / Header | Mô tả Nghiệp vụ |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/branches` | — | Lấy danh sách tất cả các chi nhánh xưởng dịch vụ |
-| `GET` | `/cases` | `@BranchId()`, `page`, `pageSize`, `q`, `from`, `to`, `filtersStr`, `includeDeleted`, `sorts` | Lấy danh sách vụ việc có phân trang, tìm kiếm đa trường, lọc nâng cao (`statusTab`, `classification`, `hasInvoice`, `hasLinkedInvoice`, `collectionProgress`, `costProgress`, `margin`), bóc tách số lượng hóa đơn liên kết (`linkedInvoiceCount`, `linkedInvoiceOutCount`, `linkedInvoiceInCount`), hỗ trợ sắp xếp đa cột server-side qua `sorts`, và trả về `totals` (`grandTotal`, `cumulative`) phục vụ thanh tổng hợp SubtotalSummaryCell. `totals.grandTotalPaidCost` và `grandTotalRemainingPayable` (Còn phải trả) lấy từ `KgaraSuppliersDebtQueryEngine.getSuppliersDebt` cùng phạm vi và công thức sàn 0 theo vụ việc với Dashboard công nợ NCC (`buildPayableExprs`), không còn cộng từ danh sách hiển thị |
-| `GET` | `/cases/export/excel` | `branchId`, `date_from`, `date_to`, `date_type`, `classification`, `status`, `q` | Xuất file Excel 3 Sheets chuyên nghiệp (`Bảng kê phiếu kết thúc` & công nợ hai chiều Thu/Trả, `Theo dõi PnL` phân tích lợi nhuận gộp/biên LN/đánh giá sinh lời, và `Chi tiết DV & Phụ tùng`) cho các vụ việc đã kết thúc theo kỳ, gắn công thức Excel động tự động tính cấn trừ Phải - Đã. Giá vốn phụ tùng được làm giàu **trong bộ nhớ** từ `journal_items` đã lưu ở `kgara_gross_profit.raw_data` (khớp TK 1541 qua `KgaraCostEnricherHelper`), không gọi KGara và không ghi DB. Sheet `Chi tiết DV & Phụ tùng` có 2 cột `Đơn giá vốn` (= `giaVonPhuTung`) và `Tổng vốn` (= `tongVon` hoặc đơn giá × SL); sheet `Bảng kê` lấy **tổng vốn** làm Chi phí phụ tùng. Phiếu chưa có `journal_items` đã lưu vẫn xuất giá vốn = 0 (journal chỉ được lưu khi mở drawer phiếu và KGara truy cập được) |
-| `GET` | `/cases/column-options` | `@BranchId()`, `column`, `search`, `page`, `pageSize`, `filtersStr` | Lấy danh sách giá trị distinct phân trang cho bộ lọc từng cột của bảng (hỗ trợ `caseCode` ghép Số chứng từ + Biển số xe, `hasInvoice` đồng bộ theo `TienThueKH > 0`, `hasLinkedInvoice`, `statusName`, `classification`, `soChungTu`, `bienSoXe`, `khachHangName`...) |
+| `GET` | `/cases` | `page`, `pageSize`, `q`, `from`, `to`, `filtersStr`, `includeDeleted`, `sorts` | Lấy danh sách vụ việc có phân trang, tìm kiếm đa trường, lọc nâng cao (`statusTab`, `classification`, `hasInvoice`, `hasLinkedInvoice`, `collectionProgress`, `costProgress`, `margin`), bóc tách số lượng hóa đơn liên kết (`linkedInvoiceCount`, `linkedInvoiceOutCount`, `linkedInvoiceInCount`), hỗ trợ sắp xếp đa cột server-side qua `sorts`, và trả về `totals` (`grandTotal`, `cumulative`) phục vụ thanh tổng hợp SubtotalSummaryCell. `totals.grandTotalPaidCost` và `grandTotalRemainingPayable` (Còn phải trả) lấy từ `KgaraSuppliersDebtQueryEngine.getSuppliersDebt` cùng phạm vi và công thức sàn 0 theo vụ việc với Dashboard công nợ NCC (`buildPayableExprs`), không còn cộng từ danh sách hiển thị |
+| `GET` | `/cases/export/excel` | `date_from`, `date_to`, `date_type`, `classification`, `status`, `q` | Xuất file Excel 3 Sheets chuyên nghiệp (`Bảng kê phiếu kết thúc` & công nợ hai chiều Thu/Trả, `Theo dõi PnL` phân tích lợi nhuận gộp/biên LN/đánh giá sinh lời, và `Chi tiết DV & Phụ tùng`) cho các vụ việc đã kết thúc theo kỳ, gắn công thức Excel động tự động tính cấn trừ Phải - Đã. Giá vốn phụ tùng được làm giàu **trong bộ nhớ** từ `journal_items` đã lưu ở `kgara_gross_profit.raw_data` (khớp TK 1541 qua `KgaraCostEnricherHelper`), không gọi KGara và không ghi DB. Sheet `Chi tiết DV & Phụ tùng` có 2 cột `Đơn giá vốn` (= `giaVonPhuTung`) và `Tổng vốn` (= `tongVon` hoặc đơn giá × SL); sheet `Bảng kê` lấy **tổng vốn** làm Chi phí phụ tùng. Phiếu chưa có `journal_items` đã lưu vẫn xuất giá vốn = 0 (journal chỉ được lưu khi mở drawer phiếu và KGara truy cập được) |
+| `GET` | `/cases/column-options` | `column`, `search`, `page`, `pageSize`, `filtersStr` | Lấy danh sách giá trị distinct phân trang cho bộ lọc từng cột của bảng (hỗ trợ `caseCode` ghép Số chứng từ + Biển số xe, `hasInvoice` đồng bộ theo `TienThueKH > 0`, `hasLinkedInvoice`, `statusName`, `classification`, `soChungTu`, `bienSoXe`, `khachHangName`...) |
 | `GET` | `/cases/:id` | `id` (UUID ERP) | Lấy chi tiết một vụ việc theo khóa chính nội bộ ERP (được bảo vệ bởi Regex UUID guard tránh nuốt các route con) |
 | `GET` | `/cases/by-code/:code`| `code` (`so_chung_tu` hoặc UUID `id`/`hd_phieu_dich_vu_id`) | Tra cứu vụ việc theo số chứng từ hoặc UUID (xử lý qua `KgaraCaseLookupService`: tự nhận diện UUID để query theo `id`/`soChungTu`/`hdPhieuDichVuId`, nạp quan hệ `category` chuẩn Module Config, EAV custom fields, và tự động fetch detail từ KGara nếu thiếu dòng) |
-| `GET` | `/cases/external/:externalId` | `externalId` (`hd_phieu_dich_vu_id`), `branchId` | Tra cứu vụ việc theo ID KGara (tự động kích hoạt sync detail nếu chưa có trong DB) |
+| `GET` | `/cases/external/:externalId` | `externalId` (`hd_phieu_dich_vu_id`) | Tra cứu vụ việc theo ID KGara (chỉ đọc DB, không có thì 404; không còn tự gọi KGara) |
 | `PATCH`| `/cases/:id/lines-cost` | `id`, Body: `{ lines: [{ detailId, giaVonPhuTung }] }` | Cập nhật giá vốn thủ công cho từng dòng phụ tùng của vụ việc (lưu vào `kgara_case_services` và `rawData`) |
 | `PATCH`| `/cases/:id/config` | `id`, Body: `UpdateCaseConfigDto` (`categoryId`, `classification`, `excludeFromReports`, `excludeFromDebt`, `erpNotes`, `customAttributes`, `attributes`, `globalAttributes`) | Cập nhật phân loại danh mục Module Config, 2 cờ loại trừ (báo cáo, công nợ), ghi chú và thuộc tính động cho vụ việc |
 | `PATCH`| `/cases/:id/erp-notes` | `id`, Body: `{ erpNotes: string \| null }` | Cập nhật ghi chú nghiệp vụ nội bộ của ERP cho vụ việc (Legacy alias) |
@@ -283,9 +291,9 @@ Header nhận diện Chi nhánh: `x-kgara-branch-id` hoặc `x-greenway-branch-i
 | `DELETE`| `/cases/:id/linked-invoices/:linkedId` | `id`, `linkedId` | Xóa liên kết hóa đơn khỏi vụ việc |
 | `GET` | `/invoices/:invoiceId/linked-cases` | `invoiceId` (UUID ERP Invoice) | Tra cứu ngược danh sách các vụ việc dịch vụ đang liên kết với hóa đơn này |
 | `GET` | `/cases/:id/traceability-graph` | `id` (UUID Case) | Lấy cây phả hệ mạng lưới chứng từ liên đới (Phiếu DV -> Hóa đơn -> Sao kê/Sổ quỹ -> Sổ cái GL) |
-| `GET` | `/cases/:id/financial-summary` | `id` (UUID Case) | Ma trận tài chính 3 tầng (Doanh thu, Chi phí, Đã thu đa kênh, Còn phải thu, Lãi thực tế, Đối soát KGara) |
-| `GET` | `/cases/customers-debt` | `@BranchId()`, Query: `page`, `pageSize`, `q`, `from`, `to`, `sorts`, `column_filters`, `column_search` | Tổng hợp công nợ khách hàng theo phiếu DV, tính tuổi nợ (Aging 0-30, 31-60, 61-90, >90), phân bổ chi nhánh, lọc HAVING theo `paymentProgress` (PAID, PARTIAL, UNPAID), `maxAgingDays`, `caseCount` (số lượng phiếu), `totalAmount` (phân khoảng <10m, 10-20m, 20-50m, >50m), mốc baseline 07/2026 |
-| `GET` | `/cases/customers-debt/column-options` | `@BranchId()`, Query: `column`, `search`, `page`, `pageSize`, `filtersStr` | Danh sách options phân trang distinct cho bộ lọc cột bảng công nợ khách hàng (`customerCode`, `customerName`, `branchName`, `paymentProgress`, `maxAgingDays`, `caseCount`, `totalAmount`) |
+| `GET` | `/cases/:id/financial-summary` | `id` (UUID Case) | Ma trận tài chính 3 tầng (Doanh thu, Chi phí, Đã thu đa kênh, Còn phải thu, Lãi thực tế, Đối soát KGara) `commissionStatus[]` (`kind`, `voucherContent`, `amount`, `paid`, `remaining`) cho form phiếu chi `6.x`; rỗng khi phiếu không có hoa hồng. |
+| `GET` | `/cases/customers-debt` | Query: `page`, `pageSize`, `q`, `from`, `to`, `sorts`, `column_filters`, `column_search` | Tổng hợp công nợ khách hàng theo phiếu DV, tính tuổi nợ (Aging 0-30, 31-60, 61-90, >90), phân bổ chi nhánh, lọc HAVING theo `paymentProgress` (PAID, PARTIAL, UNPAID), `maxAgingDays`, `caseCount` (số lượng phiếu), `totalAmount` (phân khoảng <10m, 10-20m, 20-50m, >50m), mốc baseline 07/2026 |
+| `GET` | `/cases/customers-debt/column-options` | Query: `column`, `search`, `page`, `pageSize`, `filtersStr` | Danh sách options phân trang distinct cho bộ lọc cột bảng công nợ khách hàng (`customerCode`, `customerName`, `branchName`, `paymentProgress`, `maxAgingDays`, `caseCount`, `totalAmount`) |
 | `GET` | `/cases/:id/smart-settlement-suggestions` | `id` (UUID Case), Query: `type` (`RECEIPT` \| `PAYMENT`) | Gợi ý đối soát sao kê thông minh từ DB cho Vụ việc (Khớp Tiền + Số chứng từ + Biển số xe + Khách hàng) |
 | `GET` | `/cases/:id/smart-invoice-suggestions` | `id` (UUID Case), Query: `direction` (`OUT` \| `IN`) | Gợi ý đối soát hóa đơn VAT thông minh từ DB cho Vụ việc (Khớp Tiền + Số chứng từ/Lệnh quyết toán + Biển số xe + Tên khách/Nhà cung cấp + Cùng tháng) |
 | `POST`| `/cases/:id/settlements` | `id`, Body: `{ bankTransactionId, settlementType, sourceChannel, category, amount, transDate, partnerName, note }` | Ghi nhận cấn trừ giao dịch dòng tiền (ERP hoặc ngoài sổ sách) |
@@ -295,7 +303,7 @@ Header nhận diện Chi nhánh: `x-kgara-branch-id` hoặc `x-greenway-branch-i
 ### 4.2. Nhóm Lợi Nhuận Gộp & Đối Soát Báo Cáo
 | Method | Endpoint | Tham số / Body | Mô tả Nghiệp vụ |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/cases/gross-profit-report` | `@BranchId()`, Query: `from`, `to` | Lấy báo cáo tổng hợp lợi nhuận gộp kèm chi tiết từng vụ việc và tính tổng hợp (`TongCong`), sắp xếp `ngayPhatSinh DESC` |
+| `GET` | `/cases/gross-profit-report` | Query: `from`, `to` | Lấy báo cáo tổng hợp lợi nhuận gộp kèm chi tiết từng vụ việc và tính tổng hợp (`TongCong`), sắp xếp `ngayPhatSinh DESC` |
 | `GET` | `/cases/by-code/:code/gross-profit` | `code` (`so_chung_tu` hoặc UUID `id`/`hd_phieu_dich_vu_id`) | Tra cứu nhanh chỉ số Doanh thu / Chi phí / Lợi nhuận theo mã vụ việc hoặc UUID (xử lý qua `KgaraCaseLookupService`) |
 | `POST`| `/sync/gross-profit` | `@BranchId()`, Query/Body: `from`, `to` | Kích hoạt tác vụ đồng bộ lợi nhuận gộp từ KGara theo chi nhánh và khoảng ngày |
 | `GET` | `/reports/gross-profit-detail` | `@BranchId()`, Query: `from`, `to` | Proxy gọi trực tiếp API báo cáo chi tiết lợi nhuận gộp từ máy chủ KGara |
@@ -307,9 +315,9 @@ Header nhận diện Chi nhánh: `x-kgara-branch-id` hoặc `x-greenway-branch-i
 ### 4.3. Nhóm Đồng Bộ & Sổ Kế Toán
 | Method | Endpoint | Tham số / Header | Mô tả Nghiệp vụ |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/cases/services` | `@BranchId()`, `page`, `pageSize`, `q`, `from`, `to`, `serviceType` (`ALL` \| `DV` \| `PT`), `filtersStr`, `sorts` | Lấy danh sách dòng chi tiết phụ tùng & công dịch vụ phân trang toàn hệ thống, lọc theo phân hệ `serviceType`, tính tổng cộng Grand Total và tổng lũy kế Cumulative |
-| `GET` | `/cases/services/column-options` | `@BranchId()`, `column`, `search`, `page`, `pageSize`, `filtersStr`, `serviceType` | Lấy danh sách options phân trang distinct cho bộ lọc cột của bảng Chi tiết dòng dịch vụ & Phụ tùng |
-| `GET` | `/cases/services/export/excel` | `branchId`, `from`, `to`, `serviceType`, `filtersStr`, `sorts`, `q` | Xuất file Excel bảng kê chi tiết phụ tùng và công thợ dịch vụ (`Chi_tiet_phieu_dich_vu_YYYYMMDD_HHmmss.xlsx`) |
+| `GET` | `/cases/services` | `page`, `pageSize`, `q`, `from`, `to`, `serviceType` (`ALL` \| `DV` \| `PT`), `filtersStr`, `sorts` | Lấy danh sách dòng chi tiết phụ tùng & công dịch vụ phân trang toàn hệ thống, lọc theo phân hệ `serviceType`, tính tổng cộng Grand Total và tổng lũy kế Cumulative |
+| `GET` | `/cases/services/column-options` | `column`, `search`, `page`, `pageSize`, `filtersStr`, `serviceType` | Lấy danh sách options phân trang distinct cho bộ lọc cột của bảng Chi tiết dòng dịch vụ & Phụ tùng |
+| `GET` | `/cases/services/export/excel` | `from`, `to`, `serviceType`, `filtersStr`, `sorts`, `q` | Xuất file Excel bảng kê chi tiết phụ tùng và công thợ dịch vụ (`Chi_tiet_phieu_dich_vu_YYYYMMDD_HHmmss.xlsx`) |
 | `POST`| `/sync/case-details` | `@BranchId()`, Query/Body: `from`, `to`, `force`, `concurrency`, `account` (`MAIN`\|`OJ`, tùy chọn) | Kích hoạt tác vụ đồng bộ hàng loạt (Batch Sync) chi tiết dòng phụ tùng & công thợ cho toàn bộ các vụ việc từ KGara API về ERP. Không truyền `account` thì mỗi phiếu dùng account của chính nó |
 | `POST`| `/sync/all` | `@BranchId()`, Body: `{ branchId, from, to, includeDetails, forceDetails }` | Chạy chuỗi đồng bộ toàn diện All-in-One: Chi nhánh -> Vụ việc -> Lợi nhuận gộp -> Chi tiết vật tư phụ tùng & công thợ (tùy chọn) |
 | `POST`| `/sync/branches` | — | Đồng bộ danh mục chi nhánh từ KGara |
@@ -319,8 +327,8 @@ Header nhận diện Chi nhánh: `x-kgara-branch-id` hoặc `x-greenway-branch-i
 | `POST`| `/sync/receivables` | `@BranchId()`, Query/Body: `from`, `to` | Đồng bộ sổ công nợ phải thu từ KGara |
 | `POST`| `/sync/payables` | `@BranchId()`, Query/Body: `from`, `to` | Đồng bộ sổ công nợ phải trả theo TK 331 |
 | `GET` | `/sync-runs` | `@BranchId()`, `take` (mặc định 50) | Lấy lịch sử nhật ký các lần chạy đồng bộ gần nhất |
-| `GET` | `/receivables` | `@BranchId()` | Lấy danh sách công nợ phải thu đã đồng bộ |
-| `GET` | `/payables` | `@BranchId()` | Lấy danh sách công nợ phải trả đã đồng bộ |
+| `GET` | `/receivables` | — | Lấy danh sách công nợ phải thu đã đồng bộ |
+| `GET` | `/payables` | — | Lấy danh sách công nợ phải trả đã đồng bộ |
 | `GET` | `/dashboard` | `@BranchId()`, `from`, `to` | Lấy dữ liệu tổng quan dashboard vụ việc trực tiếp từ KGara |
 
 ### 4.4. Nhóm Sổ Thu Chi Xưởng (Garage Cashflow)
@@ -383,14 +391,15 @@ Cơ chế dùng chung `ExportJobRunner` (`src/common/export-jobs/export-job-runn
 5. Nếu `kgara_delete_count >= 2`: Đánh dấu `kgara_deleted_at = now()`.
 6. Nếu một vụ việc đã bị xóa mềm sau đó xuất hiện trở lại trong danh sách sync: Hệ thống tự động đặt lại `kgara_deleted_at = null` và `kgara_delete_count = 0` (Restoration).
 
-### 5.4. Lịch Quét Tự Động 5 Mốc Giờ 2 Tháng Gần Nhất & Cảnh Báo An Toàn (`KgaraSyncScheduler`)
-- Chạy tự động tại 5 mốc thời gian cố định: **`09:15`**, **`15:15`**, **`16:15`**, **`17:15`**, **`21:15`** (Asia/Ho_Chi_Minh).
+### 5.4. Lịch Quét Tự Động Mỗi 30 Phút 08:00–21:30 (3 tháng; mốc 21:30 quét 6 tháng tách tháng) & Cảnh Báo An Toàn (`KgaraSyncScheduler`)
+- Từ 2026-12-07 (KINDU-3607): chạy mỗi 30 phút từ **`08:00`** đến **`21:30`** (Asia/Ho_Chi_Minh), 28 mốc/ngày. Lịch nằm ở `helpers/kgara-sync-schedule.helper.ts` (`KGARA_SYNC_START`, `KGARA_SYNC_LAST`, `KGARA_SYNC_INTERVAL_MIN`, `KGARA_WINDOW_MONTHS`), **tách khỏi** `SYNC_HOURS`/`SYNC_MINUTE` của `cron.util.ts` (cron hóa đơn GDT/Sinvoice vẫn dùng lịch cũ).
 - **Cơ chế lập lịch kép (Heartbeat 30s + @Cron)**:
-  - Heartbeat `setInterval` (30s) trong `onModuleInit()` kiểm tra `isWithinSyncWindow()` với cửa sổ 45 phút giúp bù giờ nếu server khởi động lại trễ.
-  - Decorator `@Cron('0 15 9,15,16,17,21 * * *')` làm lớp kích hoạt dự phòng song song với khóa slot `lastExecutedSlotKey` chống chạy lặp.
-- **Cửa sổ đồng bộ 2 tháng gần nhất & Kéo chi tiết**:
-  - Quét dữ liệu trong phạm vi 2 tháng gần nhất tính từ thời điểm chạy (`firstDayTwoMonthsAgo` đến `now`) cho tất cả chi nhánh.
-  - Tự động gọi `syncCaseDetailsBatch` (`force: false`) nạp dòng phụ tùng & công thợ cho các vụ việc chưa có chi tiết.
+  - Heartbeat `setInterval` (30s) trong `onModuleInit()` kiểm tra `isWithinKgaraSyncWindow()` (08:00–21:59) rồi lấy mốc `getKgaraSlot()` (`YYYY-MM-DD_HHMM`, phút làm tròn xuống 00/30), giúp bù giờ nếu server khởi động lại trễ trong mốc.
+  - Decorator `@Cron('0 0,30 8-21 * * *')` (`runCronSlot`) làm lớp dự phòng và đi qua cùng `checkAndTriggerScheduledSync`, nên khóa `lastExecutedSlotKey` bảo đảm mỗi mốc chạy một lần. Lượt đang chạy (`isRunning`) hoặc đồng bộ tay đang giữ `tryLock` thì mốc trùng bị bỏ qua. Lượt thường đo trên production khoảng 15 phút (2026-12-07).
+- **Cửa sổ đồng bộ & Kéo chi tiết**:
+  - Lượt thường (mọi mốc trừ 21:30): quét **3 tháng gần nhất** tính tới hôm nay theo giờ VN (`kgaraWindowRange` = `recentMonthsRange(today, 3)`, ví dụ 2026-12-08 → `2026-09-08..2026-12-08`) cho tất cả chi nhánh, kèm watermark (`syncBranchWindow`). Lượt này truyền `{ exactRange: true }`, nên KGara nhận đúng `from..to` của cửa sổ; thiếu cờ này `syncCasesForBranch` sẽ lùi `from` về ngày 1 của 2 tháng trước, thành khoảng 5 tháng.
+  - Lượt cuối ngày (chỉ mốc **21:30**, `isLastSlotOfDay` → `isLastKgaraSlot`; mốc 21:00 là lượt thường): quét **6 tháng gần nhất** (`recentMonthsRange`, từ đúng ngày này 6 tháng trước đến hôm nay), tách theo tháng dương lịch bằng `splitMonthlyRanges` (`helpers/sync-range-chunks.helper.ts`), tháng mới trước (`syncBranchDeep`). Mỗi tháng gọi `syncCasesForBranch(..., { exactRange: true })`, không watermark, rồi GP + chi tiết cho đúng tháng đó (`syncGpAndDetails`). Tháng lỗi được ghi log và bỏ qua, các tháng sau vẫn chạy.
+  - Tự động gọi `syncCaseDetailsBatch` (`force: false`) nạp dòng phụ tùng & công thợ cho các vụ việc chưa có chi tiết hoặc chi tiết đã cũ (`needsDetailSync`, xem mục "Phiếu cũ").
 - **Cảnh báo Thông minh Zero-Crash**:
   - Tra cứu người nhận thông báo an toàn thông qua quyền RBAC `CorePermission` (`resource IN ('garage', '*')`) và `CoreUserRole`. Bọc `try/catch` độc lập không làm gián đoạn luồng sync DB chính.
   - Gửi thông báo loại `WARNING` tới người dùng có quyền nếu vụ việc bị xóa đang có hóa đơn liên kết; gửi thông báo loại `INFO` nếu không có hóa đơn liên kết.
@@ -592,6 +601,32 @@ Cơ chế dùng chung `ExportJobRunner` (`src/common/export-jobs/export-job-runn
 
 ---
 
+### 5.18. Công nợ xe ngoài (OJ) theo hóa đơn đầu ra (KINDU-2262, cập nhật 2026-11-28)
+
+- **Luật** (nguồn duy nhất `helpers/kgara-oj-debt-rule.helper.ts`): phiếu OJ (`OJ`/`OJ_NGOAI`) đã gắn hóa đơn đầu ra còn hiệu lực thì `exclude_from_debt=false`; chưa gắn thì `true`, kể cả khi phiếu có VAT. "Còn hiệu lực": link `OUT`, hóa đơn chưa xóa, `tax_invoice_status` không phải 4 (bị thay thế) hay 6 (hủy), `status` khác `CANCELLED`; 5 (bị điều chỉnh) vẫn tính.
+- **Nơi áp dụng**: `SyncCaseService` (list và chi tiết), `KgaraCaseConfigService.updateCaseConfig` (bỏ qua cờ client gửi), `KgaraCaseFinancialController` gắn/gỡ link (`refreshOjDebtFlag` → chiếu V2 → sổ nợ). Không thêm phân loại hay cột DB.
+- **API**: list V1, list và chi tiết V2 trả `ojHasInvoice` (`true`/`false`; `null` khi không phải OJ). Bảng kê Excel đổi nhãn phân loại thành `Xe ngoài (OJ) · Có hóa đơn`, kể cả nhóm ở dashboard.
+- **Giới hạn**: hóa đơn bị xóa hoặc hủy ở module hóa đơn không đi qua nút gỡ link, cờ chỉ tính lại khi sync phiếu hoặc chạy đối soát. `backfill-kgara-classification.ts` dùng đúng luật này (từ KINDU-2274); `import-omoda-cases.ts`, `update-cases-classification.ts` **vẫn ép OJ `excludeFromDebt=true`**; chạy lại thì phải đối soát cờ sau đó.
+- **Dữ liệu cũ**: chưa tính lại cờ trên production (chờ deploy, KINDU-2271). Riêng 8 phiếu GR không thuộc OJ đã chuyển sang Sửa chữa chung trên production ngày 2026-11-28 (KINDU-2278).
+
+### 5.19. Tự phân loại phiếu "Nội Bộ PQ" (KINDU-2274, cập nhật 2026-11-28)
+
+Chỉ áp dụng khi `classification` đang trống và người dùng chưa chủ động bỏ phân loại (zero-overwrite). Nguồn duy nhất: `utils/kgara-parser.util.ts` (`mapKgaraClassificationToErp`) và `helpers/kgara-internal-pq-classification.helper.ts`. Dùng ở sync list, sync chi tiết và `backfill-kgara-classification.ts`.
+
+| Điều kiện (xét theo thứ tự) | Kết quả |
+|---|---|
+| Tài khoản KGara OJ (phiếu GN) | `OJ` |
+| NBPQ, ngày phát sinh trước 01/08/2026 | `SUA_CHUA_CHUNG` |
+| NBPQ, hãng / dòng xe / biển số có từ khóa `OMODA`, `JAECOO`, `J5`, `J7`, `C5` (nguyên từ) | `OJ` |
+| NBPQ, có hãng hoặc dòng xe, không có từ khóa | `SUA_CHUA_CHUNG` |
+| NBPQ, chưa có hãng và dòng xe | trống, chờ sync chi tiết hoặc chọn tay |
+| KGara ghi loại khác | Sales tặng → `KHAC`, còn lại → `KY_GUI_NOI_BO` |
+| KGara để trống | trống, chọn tay (kể cả xe Omoda/Jaecoo) |
+
+- Không suy ra OJ từ từ khóa khi KGara để trống hoặc ghi loại khác: dữ liệu thật có nhiều xe Omoda không phải OJ. `Ký gửi PQ` không nằm trong luật.
+- `KgaraCaseConfigService.updateCaseConfig` chiếu V2 **rồi cập nhật sổ nợ**, nên đổi phân loại hay cờ loại trừ có hiệu lực công nợ ngay. Đổi phiếu OJ sang loại khác phải gửi kèm `excludeFromDebt: false`, nếu không cờ loại trừ của OJ còn nguyên (web chưa tự làm việc này: kiểm tra lại cờ sau khi đổi tay).
+- Cổng chiếu chỉ ghi log khi lỗi: script ghi dữ liệu phải đối chiếu lại số trên `debts_garage`.
+
 ## 6. Tích hợp Liên Module
 
 - **`erp-invoices-core`**:
@@ -623,7 +658,7 @@ Module tuân thủ nghiêm ngặt tiêu chuẩn `erp-api-structure` (Pattern B +
 - **Pure Helpers & Sheet Builders (Pattern C)**:
   - `kgara-case-financial-parser.helper.ts`: Pure parser engine bóc tách 18 chỉ số tài chính, hoa hồng, bảo hiểm, khấu trừ, chế tài, GCN và lợi nhuận dự kiến từ raw_data JSONB của phiếu dịch vụ.
   - `kgara-completed-cases-sheet.builder.ts`: Sheet rendering engine chuyên trách dựng 3 sheets (Sheet 1: Bảng kê kết thúc & công nợ hai chiều Thu/Trả P1, Sheet 2: Theo dõi PnL phân tích lợi nhuận, Sheet 3: Chi tiết DV & Phụ tùng).
-  - `kgara-excel-style.helper.ts`: Pure styling engine (`applyStandardExcelReportLayout`, `initSheetStructure`, `COMPLETED_CASES_COLUMNS`, `CASE_PNL_COLUMNS`, `COMPLETED_CASE_SERVICES_COLUMNS`, `CASE_SERVICES_EXPORT_COLUMNS`).
+  - `kgara-excel-style.helper.ts`: barrel re-export (KINDU-1393, 2026-11-27). Code nằm ở `kgara-excel-layout.helper.ts` (layout), `kgara-excel-column-styles.helper.ts` (tô màu), `kgara-*-columns.const.ts` (định nghĩa cột) và `kgara-export-file-name.helper.ts`. Hành vi khóa bằng `kgara-excel-style.snapshot.spec.ts`; đổi cột/style thì chạy `jest -u` có chủ đích và review diff snapshot.
   - `kgara-case-filter.helper.ts`: Pure SQL mapping và query filter parsers (`applyCaseListFilters`, `applyCaseServiceFilters`, `getCaseColumnSelectExpr`, `getCaseServiceColumnSelectExpr`).
 
 ### 8.2. Cấu Trúc Báo Cáo Excel Chuẩn Hóa (3 Sheets & 6 Dải Màu Biên LN Tương Phản Cao)
@@ -936,8 +971,8 @@ Nhằm tinh gọn tối đa thanh công cụ (Toolbar) và đồng bộ trải n
 
 - **Mặc định (built-in)**: `categoryId`, `classification`, `excludeFromReports`, `excludeFromDebt` nằm ở **cột `kgara_cases`**, là nguồn duy nhất cho báo cáo/công nợ/sync. 44 dòng EAV `exclude_from_*` cũ đã bị xóa (migration `20261014130000`); không còn ghi đôi. 2 def hệ thống `exclude_from_*` trong `erp_module_attribute_defs` đã xóa cứng (migration `20261019100000`), không còn hiện ở Trường tùy chỉnh. Client gửi 2 cờ này ở top-level của `updateCaseConfig`, không đưa vào `customAttributes`; `isBuiltinCode` (module-field-registry) bỏ qua chúng nếu lỡ gửi.
 - **Tùy chỉnh**: EAV qua `StrictCustomFieldsHelper` (xem skill `module-config` mục 10).
-- `KgaraCaseConfigService.updateCaseConfig` nhận diện OJ theo `ErpModuleCategory.semanticKey === 'OJ'` (không theo `code`); giá trị `classification` lưu vẫn là `OJ`/`KY_GUI_NOI_BO`/`SUA_CHUA_CHUNG`/`KHAC` để báo cáo không đổi. Category OJ → tự bật `excludeFromDebt` nếu client không gửi.
-- `SyncCaseService` map category OJ theo `semanticKey` (giữ alias `OJ`/`OJ_NGOAI`).
+- `KgaraCaseConfigService.updateCaseConfig` nhận diện OJ theo `ErpModuleCategory.semanticKey === 'OJ'` (không theo `code`); giá trị `classification` lưu vẫn là `OJ`/`KY_GUI_NOI_BO`/`SUA_CHUA_CHUNG`/`KHAC` để báo cáo không đổi. Category OJ → `excludeFromDebt` tính theo hóa đơn đầu ra (mục 5.18), bỏ qua giá trị client gửi. Đổi theo `classification` phải gán cả quan hệ `category` (case nạp kèm `relations: ['category']`, chỉ gán `categoryId` thì save giữ danh mục cũ; sửa 2026-11-26). Đổi phân loại hàng loạt: gọi `updateCaseConfig` qua Nest application context (mẫu script trong `scripts/`, thư mục bị gitignore); 2026-11-26 đã đổi 6 phiếu GR sang OJ trên production theo cách này.
+- `SyncCaseService` map category OJ theo `semanticKey` (giữ alias `OJ`/`OJ_NGOAI`). Xe tài khoản OJ (sync list và sync chi tiết) luôn được gán `classification=OJ` **và danh mục OJ** (cờ công nợ theo mục 5.18), kể cả khi đã có danh mục khác (từ 2026-11-26; trước đó chỉ gán khi trống nên phiếu MAIN bị sync OJ ghi nhầm, ví dụ GR-PDV2606-0015, mang phân loại OJ + danh mục Ký gửi / Nội bộ). Phiếu MAIN phân loại OJ chỉ được bổ sung danh mục khi trống.
 - Response case thêm `builtin` + `custom.byCode` (giữ alias `customAttributes`/`attributes`/`attributeValues` 1 release).
 - `PUT /module-config/values/GARAGE_CASE/:id` bị từ chối (400); chỉ dùng `PATCH /cases/:id/config` (`GARAGE:UPDATE`).
 
@@ -978,8 +1013,9 @@ Nhằm tinh gọn tối đa thanh công cụ (Toolbar) và đồng bộ trải n
 
 - **Hợp đồng đồng bộ (cập nhật)**:
   - `POST /greenway/sync/branches[?account=MAIN|OJ]` trả `{ success, accounts: [{ accountKey, ok, error? }], message }`. `success=false` khi có tài khoản lỗi; scheduler gom lỗi này và gửi thông báo ERROR cho admin.
-  - `POST /greenway/sync/all-branches` `{ scope: all|cases|gross-profit|case-details, from?, to?, includeDetails?, forceDetails? }` (GARAGE CREATE): khởi động job nền trên mọi chi nhánh của tài khoản đã cấu hình, trả ngay trạng thái. Job làm mới chi nhánh trước (`syncBranchesForAccounts`), rồi chạy tuần tự từng chi nhánh theo `scope`; lỗi một chi nhánh không dừng các chi nhánh còn lại.
-  - `GET /greenway/sync/all-branches/status` (GARAGE READ): `{ status: idle|running|completed|failed, scope, startedAt, finishedAt, totalBranches, completedBranches, currentBranch, accounts, results[], message }`.
+  - `POST /greenway/sync/all-branches` `{ scope: all|cases|gross-profit|case-details, from?, to?, includeDetails?, forceDetails? }` (GARAGE CREATE): khởi động job nền trên mọi chi nhánh của tài khoản đã cấu hình, trả ngay trạng thái. Job làm mới chi nhánh trước (`syncBranchesForAccounts`), rồi chạy tuần tự từng chi nhánh theo `scope`; lỗi một chi nhánh không dừng các chi nhánh còn lại. Có `from` + `to`: khoảng được tách theo tháng dương lịch (`splitMonthlyRanges`, tháng mới trước, nghỉ `chunkDelayMs` = 1s giữa các đoạn); mỗi đoạn chạy với `exactRange: true` nên `syncCasesForBranch` gọi KGara và phát hiện xóa đúng khoảng của tháng đó, không lùi thêm 2 tháng. Tháng lỗi ghi vào `failedChunks` và job chạy tiếp; chi nhánh chỉ `ok` khi không tháng nào lỗi. Không có `from`/`to`: một lượt như cũ (`exactRange: false`).
+  - `GET /greenway/sync/all-branches/status` (GARAGE READ): `{ status: idle|running|completed|failed, scope, startedAt, finishedAt, totalBranches, completedBranches, currentBranch, totalChunks, completedChunks, currentChunk: {from,to}|null, failedChunks: [{ branchExternalId, accountKey, from, to, error }], accounts, results[], message }`.
+  - `syncCasesForBranch(branch, from, to, updatedSince, accountKey, options?: { exactRange?: boolean })`: mặc định lùi về đầu tháng của 2 tháng trước `from`; `exactRange` giữ nguyên `from..to`. `syncAllInOne` nhận `exactRange` và chuyển xuống. Đo trên staging (2026-11-25): 6 tháng × 5 cặp chi nhánh/tài khoản = 35 đoạn, khoảng 5 phút.
   - Khóa `KgaraBulkSyncService.tryLock()` dùng chung với cron: đang có job thì `start` trả 409 `Conflict`, cron bỏ qua lượt. Trạng thái nằm trong bộ nhớ (một instance).
 
 - **Cơ chế Phân loại Tự động & Quản lý Công nợ Phân khúc OJ**:
@@ -987,7 +1023,7 @@ Nhằm tinh gọn tối đa thanh công cụ (Toolbar) và đồng bộ trải n
     - Tự động gán `classification = 'OJ'`.
     - Tự động gán `accountKey = 'OJ'`.
     - Tự động tra cứu và gán `categoryId` trỏ tới danh mục nghiệp vụ OJ (`semanticKey = 'OJ'` hoặc `code IN ('OJ', 'OJ_NGOAI')`).
-    - Tự động kích hoạt cờ `exclude_from_debt = true` (theo Phương án A: không ghi nhận công nợ dịch vụ garage chung của xưởng, trừ khi người dùng chủ động gỡ bỏ cờ trên UI).
+    - Cờ `exclude_from_debt` tính theo hóa đơn đầu ra (mục 5.18): chưa gắn thì loại khỏi công nợ.
 
 - **Tích Hợp Bảng Phân Tích Kết Quả Kinh Doanh (`garage-cases?tab=dashboard`)**:
   - `GaragePnlService.getPnlReport`: Tự động cộng gộp doanh thu, giá vốn của các case có `classification = 'OJ'` vào tổng thể xưởng dịch vụ.
@@ -1036,15 +1072,30 @@ Nhằm tinh gọn tối đa thanh công cụ (Toolbar) và đồng bộ trải n
 - **Header chi nhánh** cho V1, V2 và sync (gọi KGara) là `externalId` của chi nhánh, không phải id nội bộ. `POST sync/gross-profit` với chi nhánh nhiều tài khoản cần `account` (MAIN/OJ).
 - **Luồng sync**: `SyncGrossProfitService.syncGrossProfitForBranch` (từng tháng) → `persistItem` (upsert lãi gộp, GIỮ `raw_data.journal_items`) → `SyncGrossProfitJournalService.syncJournalForRange` (merge `journal_items` bằng `raw_data || jsonb_build_object(...)`, không thay cả `raw_data`) → `KgaraCaseFinalizeService.finalizePeriod` (làm giàu giá vốn từng dòng + chiếu V2). Response `sync/gross-profit`: `{ journalCases, enrichedCases, projected, failed }`.
 - **Quy tắc không ghi đè**: mọi chỗ upsert `kgara_gross_profit` phải đi qua `persistItem`; không được `rawData: item`. `kgara_gross_profit.hd_phieu_dich_vu_id` KHÔNG trùng `kgara_cases.hd_phieu_dich_vu_id`: ghép theo `vu_viec_code` ↔ `so_chung_tu`. `report_from/report_to` lưu giờ VN nên lệch 1 ngày khi so với ngày thuần (finalize nới ±1 ngày).
-- **`KgaraCaseFinalizeService`**: `finalizeCase` (sau sync chi tiết 1 phiếu, dùng journal đã lưu, không gọi KGara) và `finalizePeriod`. `enrichCostForCase(c, {force, skipRemote, notifyProjector})`: làm mới khi tổng TK 1541 trong journal khác `costBreakdown.warehousePartsCost`; khi V1 đã đúng nhưng `notifyProjector: true` vẫn chiếu lại V2 (V2 có thể chưa từng được chiếu).
+- **`KgaraCaseFinalizeService`**: `finalizeCase` (sau sync chi tiết 1 phiếu, dùng journal đã lưu, không gọi KGara) và `finalizePeriod`. `enrichCostForCase(c, {force, skipRemote, notifyProjector})`: làm mới khi tổng TK 1541 trong journal khác `costBreakdown.warehousePartsCost`; khi V1 đã đúng nhưng `notifyProjector: true` vẫn chiếu lại V2 (V2 có thể chưa từng được chiếu). Chiếu V2 gồm cả `cases_garage` lẫn sổ nợ (`notifyLedgerProjector` → `projectCase`, từ 2026-12-11, KINDU-4144): dòng PAYABLE lấy giá vốn từ lãi gộp nên nếu chỉ chiếu `cases_garage` thì `debts_garage` thiếu dòng phải trả (vụ `GR-PDV2611-0034`, `reconcile` báo `MISMATCH` cột `cost`/`bal`).
+- **Khớp tên giá vốn xuất kho (từ 2026-11-26)**: `enrichCaseLines` khớp tên journal TK 1541 (`cleanName`) với dòng phụ tùng theo 2 vòng: vòng 1 khớp đúng tên (`SanPhamName` hoặc `NoiDungChiTiet`) cho mọi dòng, vòng 2 mới khớp gần đúng (tên > 5 ký tự chứa nhau), ưu tiên tên journal dài nhất; mỗi mục journal dùng một lần. Trước đây hai loại khớp chạy chung một vòng nên phụ thuộc thứ tự journal và tráo giá vốn giữa tên chứa nhau (THANH TRUYỀN/BẠC THANH TRUYỀN, BULONG/BULONG NẮP QUY LÁT, Nhớt/Lọc nhớt hộp số). Dòng `WAREHOUSE_ISSUE` của lần trước bị xóa giá vốn rồi khớp lại; `enrichCostForCase` ghi `gia_von_phu_tung` cả khi về 0 cho các dòng này (dòng chưa từng được gán thì không đụng). Mục journal bằng 0 không vào pool khớp. Đơn giá vốn = tổng vốn / SL thật khi SL > 0 (kể cả SL lẻ dưới 1 như 0,2 lít); SL thiếu, 0 hoặc âm thì chia 1. Quét lệch chỉ đọc: `scripts/scan-garage-cost-name-match.ts` (gitignored).
 - **Giá vốn thủ công** (`CostAllocationType = 'MANUAL_ERP'`): `enrichCaseLines` bỏ qua dòng này; `carryOverManualLines` giữ lại khi payload KGara thay `rawData`; `reconcileCaseLines` không để giá vốn > 0 bị đưa về 0.
-- **Phiếu cũ**: `rawData.__detailSnapshot {tinhTrang, tienCoThue, ngayHoanThanh}` so với cột list; lệch thì `syncCaseDetailsBatch` làm mới (phiếu chưa có snapshot không bị coi là cũ).
+- **Phiếu cũ** (`utils/kgara-detail-snapshot.util.ts`, sửa 2026-12-07, KINDU-3608): sync danh sách ghi đè `raw_data.TienCoThue` nhưng giữ cột `tien_co_thue` khi dòng danh sách thiếu `TongTienThanhToan`/`TienChietKhau` (`resolveStoredRevenue`), nên tiền phải so ở `raw_data`, không so ở cột. `rawData.__detailSnapshot {tinhTrang, tienCoThue, ngayHoanThanh, headerTienCoThue}` ghi lúc tải chi tiết (`headerTienCoThue` = `raw_data.TienCoThue` lúc đó). `isDetailStale` = trạng thái/tiền cột/ngày hoàn thành khác snapshot, **hoặc** `raw_data.TienCoThue` khác `headerTienCoThue` (sai số 1 đồng). Phiếu chưa có snapshot hoặc snapshot cũ thiếu `headerTienCoThue`: cũ khi `headerOutOfSync` (có `TongTienThanhToan` và `TongTienThanhToan ≠ TienCoThue − TienChietKhau`, cùng công thức cảnh báo `HEADER_STALE` của cases-garage V2). Sau khi tải lại, snapshot có `headerTienCoThue` nên phiếu KGara lệch sẵn chỉ bị tải lại một lần. Trước bản sửa, 8 phiếu production (có 2 phiếu hoàn thành lệch tiền) không bao giờ được tải lại chi tiết. Lọc phiếu cho `syncCaseDetailsBatch` (không `force`) dùng `needsDetailSync` (2026-12-08, KINDU-3693): tải khi chưa có mảng chi tiết, khi mảng rỗng mà chưa có snapshot, hoặc khi `isDetailStale`. Mảng rỗng đã có snapshot là phiếu KGara không có hạng mục (báo giá trống, phiếu hủy): không tải lại ở mọi lượt nữa (trước đó 4 phiếu production bị gọi `/detail/` mỗi lượt). Hạng mục 0 đồng thêm vào phiếu rỗng mà không đổi trạng thái/tiền thì cần đồng bộ tay hoặc `forceDetails`.
 - **Export** (`kgara-case-services-export.service.ts`): lỗi làm giàu được log warn, không nuốt im lặng.
 - **Smoke**: `test/smoke/garage-cost-export.smoke.mjs` (chỉ staging; từ chối DB có "prod"): sync tháng → export > 0, V2 `partsCost` > 0, V1 = V2, không đổi sau mở drawer, vẫn > 0 sau sync lại chi tiết.
 
 ## Chiết khấu 521, ngày V2 giờ VN, tách sheet công/OJ (KINDU-1623, cập nhật 2026-11-21)
 - **TK 521 là giảm trừ doanh thu**: `journalItemCostAmount(item, tk)` (`kgara-case-financial-parser.helper.ts`) dùng `ChiPhi ?? ChiPhiVon`; `GiaTriTien` chỉ dự phòng cho TK 1541/1542/1543/521, TK khác chỉ tính khi `ChiPhi > 0` (hàng doanh thu Nợ 131 có `ChiPhi=0`, `GiaTriTien>0` không còn lọt vào `otherCost`). `parseJournalCostBreakdown` và `KgaraCostEnricherHelper.enrichCaseLines` tách 521 ra `discountCost`, không vào `totalCost`/`otherCost`/`unallocatedCost`. `GET cases/by-code/:code/gross-profit`: `DoanhThu - discountCost - totalCost = LoiNhuan`, thêm `DoanhThuThuan`, `BienLoiNhuan` theo doanh thu thuần; `ChiPhi`/`LoiNhuan` thô của KGara giữ nguyên (ChiPhi thô đã gồm 521). Phiếu đã làm giàu trước đây chưa có `discountCost` đúng đến khi `force` làm giàu lại.
-- **Excel tách sheet**: `isLaborUnit(ĐVT)` (`kgara-labor-unit.helper.ts`, chuẩn hóa bỏ dấu: `Công`, `cõng`, `Cọng`, `Công - 1`, `giờ công`...) chỉ dựa ĐVT, không xét Loại DV/PT. `buildItemizedSheets` (bảng kê phiếu kết thúc) và `KgaraCaseServicesExportService` (export hạng mục) chia 4 sheet: "Chi tiết DV & Phụ tùng", "Chi tiết Công", "Chi tiết DV & PT (OJ)", "Chi tiết Công (OJ)" theo `accountKey` (OJ) × công; sheet MAIN gốc luôn có, ba sheet còn lại chỉ tạo khi có dòng; mỗi sheet có tổng riêng. `findCaseServices` trả thêm `accountKey`.
+- **Excel tách sheet**: `isLaborUnit(ĐVT)` (`kgara-labor-unit.helper.ts`, chuẩn hóa bỏ dấu: `Công`, `cõng`, `Cọng`, `Công - 1`, `giờ công`...) chỉ dựa ĐVT, không xét Loại DV/PT. `buildItemizedSheets` (bảng kê phiếu kết thúc) và `KgaraCaseServicesExportService` (export hạng mục) chia 4 sheet: "Chi tiết DV & Phụ tùng", "Chi tiết Công", "Chi tiết DV & PT (OJ)", "Chi tiết Công (OJ)" theo OJ × công. Phiếu OJ (`isOjCase`, từ 2026-11-26) = tài khoản `accountKey=OJ` HOẶC phân loại hiệu lực (`category.code`, không có thì `classification`) là `OJ`/`OJ_NGOAI`, nên xe tài khoản MAIN được phân loại OJ cũng vào sheet OJ. Sheet MAIN gốc luôn có, ba sheet còn lại chỉ tạo khi có dòng; mỗi sheet có tổng riêng. `findCaseServices` trả thêm `accountKey`, export hạng mục truyền cả `classification`. `findCaseServices` giữ trần pageSize 100 cho API phân trang (`resolveCaseServicesPageSize`); export truyền `{ maxPageSize: CASE_SERVICES_EXPORT_MAX_ROWS }` (50000) để lấy đủ dòng (trước 2026-11-26 file Excel hạng mục bị cắt ở 100 dòng). Smoke `test/smoke/garage-date-parity.smoke.mjs` (chỉ staging/dev) kiểm ngày V1/V2 và tách sheet, B5 so tổng dòng file với `pagination.total` của API.
 - **Bun**: `CashflowClassification`/`CashflowPurpose` trong `bank-transactions-core` import bằng `import type` (kiểu thuần, bun không nạp được dưới dạng giá trị); `bun -e "import('./src/app.module.ts')"` chạy được.
-- **Ngoài phạm vi (chưa làm)**: URL in "Lợi nhuận dự kiến" của KGara; `GREENWAY_STAGING_WEB_API_BASE_URL`; 10 phiếu GN đơn giá 0.
+- **Việc ngoài phạm vi (rà lại 2026-11-26, comment trên KINDU-1386)**:
+  - URL in "Lợi nhuận dự kiến" của KGara: đóng. Giá vốn từng dòng đã lấy bằng khớp journal TK 1541 theo tên. 72 phiếu chỉ có giá cost toàn đơn cần story riêng nếu muốn xử lý.
+  - `GREENWAY_STAGING_WEB_API_BASE_URL`: pipeline staging không dùng; đã bỏ khỏi file env local.
+  - Phiếu GN đơn giá 0: mã đúng là `GN-PDV2610-*`/`GN-PDV2611-*` (tài khoản OJ), 31 phiếu, 39 dòng, đa số là dòng công. ERP phản chiếu đúng KGara, không phải lỗi code; chờ vận hành rà trên KGara.
+- **Bảng sao lưu `_mig_kgara_branch_pq_backup`, `_mig_kgara_branch_snapshot_backup`** (migration `KgaraBranchToPhoQuang20261126110000`, `KgaraBranchSnapshotToPhoQuang20261126120000`): lưu `branch_id` GR/GN cũ để `down()` hoàn lại khi chuyển xe KGara sang chi nhánh ERP Phổ Quang. Quyết định 2026-11-26: **giữ**, không đặt lịch xóa; chỉ xóa khi user yêu cầu (backup DB trước).
 
+
+## Hoa hồng KGara theo đơn ở V1 (plan `garage-kgara-commission`, 2026-11-30)
+- **Tính lúc đọc**: quy tắc ở `utils/kgara-commission.util.ts` (hàm thuần) và `utils/kgara-commission.sql.ts` (bản SQL cùng quy tắc). Không ghi đè cột tiền `kgara_*`; chỉ phiếu hoàn thành có hoa hồng.
+  - HH chung (`TienFeedback`) chưa nằm trong chi phí KGara: `adjustRecordedCost` / `caseCostSql` cộng vào chi phí, `adjustRecordedProfit` / `caseProfitSql` trừ khỏi lãi.
+  - HH giám định viên (`TienHoaHongBaoHiem`), môi giới (`TienHoaHongMoiGioi`) đã nằm trong chi phí.
+  - Phải thu giữ số KH/BH của KGara; HH chung "chưa phân bên" (`unassignedGeneralCommissionSql`). **Tạm**: HH chung không vào công nợ phải trả (`PAYABLE_COMMISSION_KINDS` chỉ có môi giới, giám định viên).
+  - Đã chi từng loại: phiếu chi `6.1`/`6.2`/`6.3` đã chi gắn phiếu dịch vụ + khoản `commission_settlements_garage` (`OUTSIDE`), chặn trên bằng số hoa hồng (`allocateCommissionPaid`, `commissionPaidSql`). Chi vượt phần NCC (D15): `supplierExcessSql`.
+- **Chặn sót**: `utils/kgara-commission.scan.spec.ts` quét mọi file đọc chi phí/lãi ghi nhận; file mới phải import quy tắc, hoặc nằm trong `RECORDED_ON_PURPOSE`. Danh sách `PENDING` phải rỗng.
+- **Đổi quy tắc**: sửa cả util và SQL, rồi chạy `KGARA_PARITY_DATABASE_URL=<DB test> bunx jest kgara-commission.parity` (bộ ca ở `kgara-commission.cases.ts`, V2 dùng chung bộ ca).
+- Drawer, danh sách, dashboard, công nợ, Excel và P&L đều đi qua quy tắc này; bản đồ điểm đọc ở `erp-web/.agents/plans/garage-kgara-commission/sites.md`.

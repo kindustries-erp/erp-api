@@ -14,6 +14,13 @@ import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/base-core/helpers/extra-data.util';
+import { assertBranchIdsExist } from '@/v2/core/branches-core';
+import { assertBankActive } from '@/v2/core/banks-core';
+import { assertEmployeeBankAccount } from '../helpers/employee-bank.rules';
+import {
+  EMPLOYEE_CODE_LOCK_KEY,
+  nextEmployeeCode,
+} from '../helpers/employee-code.helper';
 
 const PG_UNIQUE_VIOLATION = '23505';
 const PG_FK_VIOLATION = '23503';
@@ -25,18 +32,6 @@ export class EmployeeCommandService {
     @InjectRepository(EmployeeManagement)
     private readonly repo: Repository<EmployeeManagement>,
   ) {}
-
-  /** Mã so khớp không phân biệt hoa thường, bỏ qua bản ghi đã xóa mềm và `excludeId` (khi sửa). */
-  async assertCodeAvailable(code: string, excludeId?: string): Promise<void> {
-    const qb = this.repo
-      .createQueryBuilder('e')
-      .where('LOWER(e.employeeCode) = LOWER(:code)', { code })
-      .andWhere('e.isDeleted = :isDeleted', { isDeleted: false });
-    if (excludeId) qb.andWhere('e.id != :excludeId', { excludeId });
-    if (await qb.getOne()) {
-      throw new ConflictException(`Mã nhân viên "${code}" đã tồn tại`);
-    }
-  }
 
   async assertNationalIdAvailable(
     nationalId: string,
@@ -56,12 +51,27 @@ export class EmployeeCommandService {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     const fields = toEmployeeManagementEntityFields(dto);
     assertEmployeeDates(fields);
-    const entity = this.repo.create({
-      ...fields,
-      isDeleted: false,
-      extraData: dto.extraData ?? {},
+    assertEmployeeBankAccount(fields);
+    await assertBranchIdsExist(this.repo.manager, fields.branchIds);
+    await assertBankActive(this.repo.manager, fields.bankId);
+    // Cấp mã trong transaction có khóa (chung với import) để hai lượt tạo không lấy cùng một mã
+    return this.repo.manager.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        EMPLOYEE_CODE_LOCK_KEY,
+      ]);
+      const repo = manager.getRepository(EmployeeManagement);
+      const codes = await repo
+        .createQueryBuilder('e')
+        .select('e.employeeCode', 'code')
+        .getRawMany<{ code: string }>();
+      const entity = repo.create({
+        ...fields,
+        employeeCode: nextEmployeeCode(codes.map((r) => r.code)),
+        isDeleted: false,
+        extraData: dto.extraData ?? {},
+      });
+      return this.save(entity, repo);
     });
-    return this.save(entity);
   }
 
   async update(
@@ -78,9 +88,16 @@ export class EmployeeCommandService {
       startDate: pick('startDate'),
       leaveDate: pick('leaveDate'),
     });
+    assertEmployeeBankAccount({
+      bankId: fields.bankId !== undefined ? fields.bankId : entity.bankId,
+      bankAccountNumber:
+        fields.bankAccountNumber !== undefined
+          ? fields.bankAccountNumber
+          : entity.bankAccountNumber,
+    });
+    await assertBranchIdsExist(this.repo.manager, fields.branchIds);
+    await assertBankActive(this.repo.manager, fields.bankId);
     Object.assign(entity, fields);
-    // `branch` đã nạp sẵn sẽ ghi đè `branchId` khi lưu; bỏ đi để cột branch_id là nguồn duy nhất
-    if (fields.branchId !== undefined) entity.branch = undefined;
     if (dto.extraData !== undefined) {
       entity.extraData = mergeExtraData(entity.extraData, dto.extraData);
     }
@@ -104,18 +121,22 @@ export class EmployeeCommandService {
     return this.save(entity);
   }
 
-  /** Dịch lỗi ràng buộc DB (đua ghi đồng thời, chi nhánh không tồn tại) sang lỗi 4xx. */
-  private async save(entity: EmployeeManagement): Promise<EmployeeManagement> {
+  /** Dịch lỗi ràng buộc DB (đua ghi đồng thời trùng mã/CCCD) sang lỗi 4xx. */
+  private async save(
+    entity: EmployeeManagement,
+    repo: Repository<EmployeeManagement> = this.repo,
+  ): Promise<EmployeeManagement> {
     try {
-      return await this.repo.save(entity);
+      return await repo.save(entity);
     } catch (error) {
       const code = (error as { driverError?: { code?: string } }).driverError
         ?.code;
       if (error instanceof QueryFailedError && code === PG_UNIQUE_VIOLATION) {
         throw new ConflictException('Mã nhân viên hoặc CCCD đã tồn tại');
       }
+      // Ngân hàng vừa bị xóa giữa lúc kiểm tra và lúc ghi
       if (error instanceof QueryFailedError && code === PG_FK_VIOLATION) {
-        throw new BadRequestException('Chi nhánh không tồn tại');
+        throw new BadRequestException('Ngân hàng không tồn tại');
       }
       throw error;
     }

@@ -155,3 +155,11 @@ Quyền resource: `garage_procurement_orders`. Seed từ `garage_purchase_orders
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## 17. Cập nhật 2026-12-08: PO từ đề nghị không có dòng
+
+- `RequestLinkPort.isLineless` (tùy chọn): đề nghị nguồn không có dòng thì PO nhập dòng tự do, dòng mang `requestLineId` bị từ chối 400. Đề nghị có dòng giữ luật cũ. Họ ERP không cài hàm này.
+
+## 18. Cập nhật 2026-12-08: thống kê tab
+
+- `GET /stats` (READ, khai báo trước `:id`): `total`, `byStatus`, `byFulfillmentStatus`, `byPaymentStatus`, `totalAmount`. Chỉ tính đơn chưa xóa; tổng tiền bỏ `CANCELLED`/`REJECTED`.

@@ -24,10 +24,21 @@ export interface CaseServiceResponse {
   lineDiscountAmount: number | null;
   surchargeAmount: number | null;
   warehouseCode: string | null;
+  /** Nhóm in trên báo giá. */
+  printGroupName: string | null;
+  /** Null với dòng nhập tay. */
+  isInsurance: boolean | null;
+  insuranceApprovedAmount: number | null;
+  /** Tổng vốn của dòng do ERP khớp hoặc nhập tay; không dùng làm chi phí phiếu. */
+  totalCost: number | null;
+  /** `WAREHOUSE_ISSUE` hoặc `MANUAL_ERP`. */
+  costAllocationType: string | null;
   externalDeletedAt: string | null;
   extraData: Record<string, unknown>;
   /** Khóa field đã sửa đè ở v2 (khác giá trị sync từ KGara). */
   overriddenFields: string[];
+  /** Giá trị KGara (snapshot) của các field trong `overriddenFields`; không override thì `{}`. */
+  sourceValues: Record<string, unknown>;
 }
 
 /** Vụ việc garage v2. Không có `raw_data`; `origin` phân biệt xe nhập tay và xe sync từ V1. */
@@ -36,7 +47,7 @@ export interface CaseResponse {
   origin: CaseOrigin;
   caseCode: string;
   externalId: string | null;
-  branchExternalId: string;
+  branchExternalId: string | null;
   accountKey: string;
   branchId: string | null;
   licensePlate: string | null;
@@ -46,8 +57,14 @@ export interface CaseResponse {
   vehicleModelCode: string | null;
   vehicleModelName: string | null;
   manufactureYear: number | null;
+  /** Khách garage (`garage_customers`). */
+  customerId: string | null;
+  /** SĐT khách dạng `84` + 9 số. */
+  customerPhone: string | null;
   customerCode: string | null;
   customerName: string | null;
+  /** Tên khách in trên phiếu KGara, có thể khác `customerName` (danh mục). */
+  voucherCustomerName: string | null;
   customerSourceName: string | null;
   customerSourceCode: string | null;
   payerCode: string | null;
@@ -85,6 +102,8 @@ export interface CaseResponse {
   externalDeletedAt: string | null;
   /** Khóa field đã sửa đè ở v2 (khác giá trị sync từ KGara). */
   overriddenFields: string[];
+  /** Giá trị KGara (snapshot) của các field trong `overriddenFields`; không override thì `{}`. */
+  sourceValues: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
   extraData: Record<string, unknown>;

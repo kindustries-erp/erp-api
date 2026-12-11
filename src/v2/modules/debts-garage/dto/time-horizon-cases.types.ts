@@ -5,6 +5,8 @@ export interface TimeHorizonCaseItem {
   caseId: string | null;
   soChungTu: string | null;
   bienSoXe: string | null;
+  /** Tài khoản KGara; khách = (accountKey, customerCode). */
+  accountKey: string;
   customerCode: string | null;
   customerName: string | null;
   direction: 'OUT';
@@ -25,14 +27,21 @@ export interface TimeHorizonSummary {
   receivableTotalAmount: number;
   receivedAmount: number;
   receivableCount: number;
-  topPartners: Array<{
-    partnerCode: string;
-    partnerName: string;
-    partnerType: 'CUSTOMER';
-    balanceAmount: number;
-    caseCount: number;
-    sharePercentage: number;
-  }>;
+  topPartners: TimeHorizonTopPartner[];
+}
+
+/** Một dòng top của mốc. V2 (sổ nợ) có `groupBy` + `groupKey` để mở chi tiết; mặc định theo xe. */
+export interface TimeHorizonTopPartner {
+  groupBy?: 'vehicle' | 'customer' | 'party';
+  groupKey?: string;
+  licensePlates?: string[];
+  accountKey: string;
+  partnerCode: string;
+  partnerName: string;
+  partnerType: 'CUSTOMER' | 'VEHICLE' | 'PARTY';
+  balanceAmount: number;
+  caseCount: number;
+  sharePercentage: number;
 }
 
 /** Response v2: `items` + `pagination`, phần tổng hợp của mốc nằm trong `extraData.summary`. */

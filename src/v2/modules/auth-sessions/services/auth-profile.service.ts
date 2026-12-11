@@ -3,6 +3,7 @@ import { AppConfigService } from '@/app-config/app-config.service';
 import { AuditWriterService } from '@/v2/modules/audit-logs/services/audit-writer.service';
 import { RbacAccessService } from '@/v2/core/rbac-core';
 import { UsersAuthService } from '../../users-management/services/users-auth.service';
+import { resolveEffectiveUserProfile } from '../../users-management/helpers/user-profile-override.helper';
 import type { UpdateProfileDto } from '../dto/update-profile.dto';
 import type { ProfileDto, UpdatedProfileDto } from '../dto/auth-response.dto';
 import {
@@ -32,14 +33,22 @@ export class AuthProfileService {
   async profile(userId: string): Promise<ProfileDto> {
     const user = await this.users.findById(userId);
     if (!user) throw new UnauthorizedException('Token không hợp lệ');
-    const [employee, permissions, preferences] = await Promise.all([
+    const [employee, permissions, roleNames, preferences] = await Promise.all([
       this.users.getEmployee(user.employeeId),
       this.rbac.getUserPermissions(user.id),
+      this.rbac.getUserRoleNames(user.id),
       this.appConfig.getUserPreferences(user.id),
     ]);
+    const effective = resolveEffectiveUserProfile(user, employee);
     return {
       ...toAuthUser(user),
+      fullName: effective.fullName,
+      phone: effective.phone,
+      department: effective.department,
+      notes: effective.notes,
+      overriddenFields: effective.overriddenFields,
       employee: employee ? toProfileEmployee(employee) : null,
+      roleName: roleNames.length > 0 ? roleNames.join(', ') : null,
       permissions: permissions.map((p) => ({
         resource: p.resource,
         action: p.action,
@@ -60,9 +69,10 @@ export class AuthProfileService {
     return {
       id: result.user.id,
       email: result.user.email,
-      fullName: result.employee?.fullName ?? null,
-      phone: result.employee?.phone ?? null,
-      notes: result.employee?.notes ?? null,
+      fullName: result.user.fullName ?? null,
+      phone: result.user.phone ?? null,
+      department: result.user.department ?? null,
+      notes: result.user.notes ?? null,
     };
   }
 

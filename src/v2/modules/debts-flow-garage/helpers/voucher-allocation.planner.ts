@@ -20,7 +20,8 @@ const PAYER_PARTY: Record<string, string> = { KH: 'CUSTOMER', BH: 'INSURER' };
 /**
  * Chia số tiền của một phiếu PAID cho các khoản nợ của vụ việc (thuần, không DB):
  * - Phiếu thu: dòng của bên trả (KH → CUSTOMER, BH → INSURER) trước, dòng còn lại sau.
- * - Phiếu chi: dòng phải trả (SUPPLIER).
+ * - Phiếu chi thường: chỉ dòng SUPPLIER. Dòng hoa hồng chỉ trừ bằng phiếu 6.x và khoản ghi nhận từ dữ
+ *   liệu cũ (`legacy/legacy-commission-plan.helper.ts`).
  * - Mỗi dòng nhận tối đa số dư còn lại; phần dư cuối cùng dồn vào dòng đầu tiên với `allowOverpay`.
  * Không có khoản nợ nào thì trả mảng rỗng (phiếu vẫn ghi, chưa có nợ để phân bổ).
  */
@@ -31,7 +32,11 @@ export function planVoucherAllocation(input: {
   candidates: AllocationCandidate[];
 }): PlannedAllocation[] {
   const direction = input.voucherType === 'RECEIPT' ? 'RECEIVABLE' : 'PAYABLE';
-  const pool = input.candidates.filter((c) => c.direction === direction);
+  const pool = input.candidates.filter(
+    (c) =>
+      c.direction === direction &&
+      (direction === 'RECEIVABLE' || c.partyType === 'SUPPLIER'),
+  );
   if (pool.length === 0) return [];
 
   const primary = PAYER_PARTY[input.payerType] ?? 'CUSTOMER';

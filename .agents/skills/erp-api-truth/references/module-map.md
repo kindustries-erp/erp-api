@@ -19,14 +19,19 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `bom-core` | Module tri thức Định mức vật tư (BOM - Bill of Materials) trong erp-api |
 | `branches-core` | Contract hiện hành của chi nhánh ERP trong kiến trúc API v2 core + management module |
 | `business-partners-core` | Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phía API erp-api (src/v2/core/business-partners-core & src/v2/modules/business-partners-… |
+| `calendar-events-management` | Module Backend V2 Lịch sự kiện toàn công ty (`calendar_events`, `/api/v2/calendar-events` + `/api/v2/calendar-events/:id/attachments`), tích… |
 | `cases-core` | Lõi đa ngành `src/v2/core/cases-core` (BaseCaseEntity, BaseCaseLineEntity) cho vụ việc/phiếu dịch vụ, chỉ abstract, không bảng |
 | `cases-garage` | Module vụ việc garage v2 (api/v2/cases-garage), CRUD trên bảng cases_garage + case_lines_garage, xe NATIVE nhập tay và xe KGARA_SYNC chiếu t… |
 | `cashflow-dashboard` | Module tri thức Báo cáo, Phân tích & Dự báo Dòng tiền (Cashflow Dashboard & Forecast) trong ERP (dashboard-core & bank-transactions-core) |
-| `cashflow-vouchers-core` | Lõi phiếu thu chi dùng chung v2 (src/v2/core/cashflow-vouchers-core) - entity base BaseCashflowVoucherEntity, kiểu loại và trạng thái phiếu |
-| `cashflow-vouchers-garage` | Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách, column-options, dashboard, kiểm tra trùng; kế thừa ca… |
+| `cashflow-links-flow-finance` | Orchestrator link dòng tiền V2 ↔ hóa đơn (api/v2/cashflow-links-flow-finance) trên lõi cashflow-links-flow-core - link-only qua cashflow_inv… |
+| `cashflow-vouchers-core` | Lõi phiếu thu chi dùng chung v2 (src/v2/core/cashflow-vouchers-core) - entity base BaseCashflowVoucherEntity đa ngành (branch_id + branch_id… |
+| `cashflow-vouchers-garage` | Module phiếu thu chi garage v2 (api/v2/cashflow-vouchers-garage) phần đọc - danh sách (summary Thu/Chi và thu − chi, cột tính cashflowKind/s… |
+| `cashflow-vouchers-management` | Module dòng tiền V2 (api/v2/cashflow-vouchers-management) - sao kê ngân hàng và sổ quỹ trên bảng cashflow_vouchers_management, kế thừa cashf… |
+| `company-profile-management` | Hồ sơ công ty V2 (API): singleton `company_profile_management`, core `company-profile-core`, route `/api/v2/company-profile-management`, mir… |
+| `customer-care-garage` | Chăm sóc khách garage qua Zalo OA (ZBS template gửi theo SĐT) |
 | `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/debts-core) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abstr… |
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu và phân bổ trong một transaction, mirror sang bảng V1 cùng UUID, projector chiếu thay đ… |
-| `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - công nợ phải thu khách hàng, phải trả nhà cung cấp, analytics, time-horizon, export nền |
+| `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), ana… |
 | `employees-core` | Module tri thức Nhân viên V2 trong erp-api gồm lõi base-only src/v2/core/employees-core (BaseEmployeeEntity, EmployeeRef) và module src/v2/m… |
 | `erp-inventory-adjustments` | Module tri thức Quản lý Kiểm kê & Điều chỉnh Kho trong ERP |
 | `erp-inventory-items` | Module tri thức Danh mục Mặt hàng & Master Data Kho trong ERP |
@@ -44,7 +49,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `garage-bank-reconciliation` | Module tri thức Đối Soát Sao Kê Ngân Hàng Với Phiếu Dịch Vụ Garage & Tạo Phiếu Thu Xưởng (Bank Statement to Garage Case Reconciliation & Cas… |
 | `garage-cases` | Module tri thức Quản lý Vụ việc Dịch vụ Garage & Sửa chữa xe (Garage Cases, Service Lines, Receivables, Payables, Auto-Sync & Gross Profit A… |
 | `garage-cashflow` | Module tri thức Quản lý Thu Chi Xưởng (Garage Cashflow) trong erp-api (kgara-api-core) |
-| `garage-customers` | Module tri thức Quản lý Hồ sơ & Sổ Công nợ Khách Hàng Garage (Garage Customers Debt, Aging Buckets, Pure Cashflow Settlements & Detail Drawe… |
+| `garage-customers` | Khách garage |
 | `garage-dashboard` | Module tri thức Dashboard, Báo cáo Hiệu quả Garage, Quản lý Chi phí vận hành (OPEX) & Báo cáo Lợi nhuận (P&L) trong erp-api (kgara-api-core) |
 | `garage-goods-receipts` | Module tri thức Quản lý Nhập kho và Quản lý kho Garage (Garage Goods Receipts & Inventory) trong erp-api (v2/modules/goods-receipts-garage) … |
 | `garage-invoice-reconciliation` | Module tri thức Đối soát & Cấn trừ Đa chiều giữa Phiếu Dịch Vụ Garage (kgara_cases), Hóa đơn Điện tử VAT (erp_invoices) và Sao kê Ngân hàng … |
@@ -63,6 +68,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `loans-tool` | Module tri thức Quản lý Khoản Vay & Dự báo Dòng Tiền Tương Lai (Loans & Cashflow Simulator V2) trong erp-api (v2/core/loans-core và v2/modul… |
 | `module-config` | Module tri thức Quản lý Cấu hình Danh mục, Thuộc tính động & Thuộc tính chung Đa Module (Dynamic Module Categories, Custom Fields & Global A… |
 | `notifications-inbox` | Module backend thông báo theo user (v2) tại /api/v2/notifications-inbox, bảng notifications_inbox, chạy song song v1 /notifications |
+| `operating-expenses-garage` | Module chi phí vận hành garage v2 (api/v2/operating-expenses-garage), bảng operating_expenses_garage (kỳ năm/tháng, nhóm chi phí OPEX/COGS/C… |
 | `operating-expenses` | Module tri thức Quản lý Chi phí Vận hành (Operating Expenses), Hạch toán Trích trước & Tất toán Hóa đơn chống Double Chi phí trong erp-api (… |
 | `procurement-flow-garage` | Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → sổ tồn garage_stock_*, kèm thông báo sau commit) |
 | `production-core` | Module tri thức Quản lý Lệnh sản xuất (Production Orders / Manufacturing Orders) trong erp-api |
@@ -72,6 +78,12 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `sales-report-dashboard` | Module tri thức Dashboard & Báo cáo Bán hàng trong erp-api (reports-core) |
 | `scheduler-jobs` | Module v2 điều phối job định kỳ (cron) với một cổng ENABLE_CRON duy nhất, chống chạy chồng, cô lập lỗi và đo trạng thái |
 | `settings-accounts` | Module tri thức Quản lý Hệ thống Tài khoản Kế toán (Settings Accounts / Chart of Accounts) trong erp-api (accounting-core) |
+| `spreadsheet-core` | Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/spreadsheet-core - enum style ô (định dạng, căn lề, viền), type sheet/cell, BaseSpr… |
+| `spreadsheet-personal` | Module backend V2 Bảng tính cá nhân (bảng spreadsheet_personal, /api/v2/spreadsheet-personal) kế thừa lõi spreadsheet-core; cách ly tuyệt đố… |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |
+| `user-preferences` | Module V2 quản lý cấu hình giao diện người dùng (GET/PATCH /api/v2/user-preferences) lưu trong core_user_preferences.ui_configs (fontSize sm… |
+| `vehicle-check-templates-garage` | Module v2 Setting checklist phiếu tiếp nhận xe garage (bảng vehicle_check_templates_garage, route api/v2/vehicle-check-templates-garage, res… |
+| `vehicle-receptions-garage` | Module v2 phiếu tiếp nhận và bàn giao xe garage (bảng vehicle_receptions_garage, route api/v2/vehicle-receptions-garage, resource garage_veh… |
 | `vinfast-parts-dashboard` | Module tri thức Báo cáo & Dashboard Phân tích Phụ tùng VinFast trong erp-api (reports-core) |
 | `vinfast-parts-stock` | Module tri thức Quản lý Tồn kho Phụ tùng VinFast (Stock, FIFO Ledger, Sync, Background Export) trong erp-api |
+| `xlsx-core` | Lõi base-only src/v2/core/xlsx-core cho Excel - helper chart/dashboard khi export và bộ import dùng chung (schema cột, dò header, ép kiểu VN… |

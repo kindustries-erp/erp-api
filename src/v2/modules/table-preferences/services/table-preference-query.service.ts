@@ -1,21 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CoreUserTablePreference } from '../entities/core-user-table-preference.entity';
+import { TablePreference } from '../entities/table-preference.entity';
 import { escapeLikePattern } from '@/v2/core/table-preferences-core';
 
 @Injectable()
 export class TablePreferenceQueryService {
   constructor(
-    @InjectRepository(CoreUserTablePreference)
-    private readonly repo: Repository<CoreUserTablePreference>,
+    @InjectRepository(TablePreference)
+    private readonly repo: Repository<TablePreference>,
   ) {}
 
   /** Các cấu hình bảng của user, tùy chọn lọc theo tiền tố tableId */
   listForUser(
     userId: string,
     tableIdPrefix?: string,
-  ): Promise<CoreUserTablePreference[]> {
+  ): Promise<TablePreference[]> {
     const qb = this.repo
       .createQueryBuilder('t')
       .where('t.userId = :userId', { userId })
@@ -34,7 +34,7 @@ export class TablePreferenceQueryService {
   findOneForUser(
     userId: string,
     tableId: string,
-  ): Promise<CoreUserTablePreference | null> {
+  ): Promise<TablePreference | null> {
     return this.repo.findOne({ where: { userId, tableId } });
   }
 }

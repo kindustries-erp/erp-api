@@ -203,7 +203,7 @@ Guards: `JwtAuthGuard`, `CoreRbacGuard`
 | | `DELETE`| `/cash-books/:id` | `{ resource: 'cash_statements', action: 'delete' }` | Xóa mềm sổ quỹ |
 | **Transactions** | `GET` | `/transactions` | `bank_statements` OR `cash_statements` (`read`) | Danh sách giao dịch (hỗ trợ phân trang, lọc đa cột) |
 | | `GET` | `/transactions/:id` | `bank_statements` OR `cash_statements` (`read`) | Chi tiết giao dịch (kèm trạng thái hạch toán & cấn trừ). `description` là diễn giải gốc của ngân hàng (không bị posting ghi đè); mô tả bút toán nằm ở `postingDescription`. |
-| | `GET` | `/transactions/:id/traceability-graph` | `bank_statements` OR `cash_statements` (`read`) | Lấy đồ thị mạng lưới chứng từ liên kết đa tầng kèm Zero-Trust RBAC mask |
+| | `GET` | `/transactions/:id/traceability-graph` | `bank_statements` OR `cash_statements` (`read`) | Lấy đồ thị mạng lưới chứng từ liên kết đa tầng kèm Zero-Trust RBAC mask. Từ dòng sao kê đi theo: cấn trừ hóa đơn (`erp_invoice_voucher_netoff`), bút toán, và phiếu dịch vụ garage qua `kgara_case_settlements.bank_transaction_id` (kể cả phiếu không có hóa đơn; helper `common/services/document-traceability-garage-case.helper.ts`). Phiếu thu/chi garage (`cashflow_vouchers_garage`) không có node riêng, hiện qua settlement |
 | | `GET` | `/transactions/:id/posting` | `bank_statements` OR `cash_statements` (`read`) | Lấy thông tin bút toán kế toán hiện thời |
 | | `POST` | `/transactions/:id/net-off-invoices` | `bank_statements` OR `cash_statements` (`update`) | Ghép nối cấn trừ hóa đơn vào giao dịch ngân hàng |
 | | `DELETE`| `/transactions/:id/net-off-invoices/:netOffId` | `bank_statements` OR `cash_statements` (`update`) | Gỡ bỏ liên kết cấn trừ hóa đơn |
@@ -518,3 +518,7 @@ src/modules/bank-statements/components/BankStatementsTab/
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `bank-statement-export-background.v2.spec.ts`.
+
+## Bản V2 (2026-12-10)
+- Sao kê/sổ quỹ V2: `api/v2/cashflow-vouchers-management` (skill `cashflow-vouchers-management`), bảng `cashflow_vouchers_management` cùng UUID với `erp_bank_transactions`. Lệnh ghi V2 mirror sang bảng V1 trong cùng transaction; lệnh ghi V1 (`bank-transactions-core.service.ts`, `transaction-import.service.ts`) gọi projector V1 → V2 sau commit (tắt bằng `CASHFLOW_V2_PROJECTOR_ENABLED=false`). Hành vi endpoint V1 không đổi.
+- Link dòng tiền ↔ HĐ không cấn trừ: `cashflow-links-flow-finance` (bảng `cashflow_invoice_links`). Cấn trừ vẫn chỉ ở V1 (`erp_invoice_voucher_netoff`).

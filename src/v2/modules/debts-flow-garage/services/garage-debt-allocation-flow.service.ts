@@ -4,6 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+
+import { CASE_LINKED_PAYMENT_CONTENTS } from '@/kgara-api-core/helpers/garage-cashflow-payment-rules';
+import { branchWhere } from '@/v2/core/branches-core';
 import {
   AbstractDebtFlowService,
   toMoney,
@@ -34,16 +37,21 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
   }
 
   allocate(
-    branchId: string,
+    branchId: string | undefined,
     dto: AllocateDebtDto,
     idempotencyKey: string,
     actorId: string | null,
   ): Promise<DebtSettlementResult> {
     return this.runInTransaction(async (manager, emit) => {
       const debt = await manager.getRepository(DebtGarage).findOne({
-        where: { id: dto.debtId, branchExternalId: branchId, isDeleted: false },
+        where: { id: dto.debtId, ...branchWhere(branchId), isDeleted: false },
       });
       if (!debt) throw new NotFoundException('Không có khoản nợ');
+      if (debt.partyType.startsWith('COMMISSION_')) {
+        throw new ConflictException(
+          'Dòng nợ hoa hồng chỉ trừ bằng phiếu chi 6.1 hoặc 6.2',
+        );
+      }
 
       if (dto.voucherId) {
         const voucher = await this.vouchers.lock(
@@ -53,6 +61,13 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
         );
         if (voucher.status !== 'PAID') {
           throw new ConflictException('Chỉ phân bổ từ phiếu đã thu chi (PAID)');
+        }
+        if (
+          CASE_LINKED_PAYMENT_CONTENTS.includes(voucher.paymentContent ?? '')
+        ) {
+          throw new ConflictException(
+            `Phiếu "${voucher.paymentContent}" không phân bổ tay vào công nợ`,
+          );
         }
         const used = await manager
           .getRepository(DebtAllocationGarage)
@@ -94,7 +109,7 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
   }
 
   reverseAllocation(
-    branchId: string,
+    branchId: string | undefined,
     allocationId: string,
     idempotencyKey: string,
     actorId: string | null,
@@ -102,7 +117,7 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
     return this.runInTransaction(async (manager, emit) => {
       const allocation = await manager
         .getRepository(DebtAllocationGarage)
-        .findOne({ where: { id: allocationId, branchExternalId: branchId } });
+        .findOne({ where: { id: allocationId, ...branchWhere(branchId) } });
       if (!allocation) throw new NotFoundException('Không có phân bổ');
       const debt = await manager
         .getRepository(DebtGarage)

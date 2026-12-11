@@ -7,6 +7,12 @@ import type {
 } from './dto/case-response.types';
 import type { CaseServiceLineDto } from './dto/case-service-line.dto';
 import type { CreateCaseDto, UpdateCaseDto } from './dto/case-write.dto';
+import type { UpdateCaseConfigDto } from './dto/case-config-write.dto';
+import { splitCaseUpdate } from './helpers/case-update.split';
+import {
+  CaseConfigChange,
+  CaseConfigCommandService,
+} from './services/case-config-command.service';
 import { CaseGarage } from './entities/case-garage.entity';
 import type { CaseStatus } from './entities/case-garage.enums';
 import { toCaseResponse } from './helpers/case-response.mapper';
@@ -15,6 +21,9 @@ import { CaseLineCommandService } from './services/case-line-command.service';
 import { CaseProgressCommandService } from './services/case-progress-command.service';
 import { CaseRevertService } from './services/case-revert.service';
 import type { UpdateCaseProgressDto } from './dto/case-progress.dto';
+
+/** Nhận ảnh chụp trước và sau của field ERP để ghi nhật ký. */
+export type CaseConfigAudit = (change: CaseConfigChange) => void;
 
 const wrap = (message: string, c: CaseGarage): CaseMutationResponse => ({
   message,
@@ -30,6 +39,7 @@ export class CasesGarageService {
     private readonly lineCommands: CaseLineCommandService,
     private readonly reverts: CaseRevertService,
     private readonly progress: CaseProgressCommandService,
+    private readonly config: CaseConfigCommandService,
   ) {}
 
   async nextCode(): Promise<{ caseCode: string }> {
@@ -39,33 +49,86 @@ export class CasesGarageService {
     return { caseCode };
   }
 
-  async create(branch: string, dto: CreateCaseDto, actorId: string) {
+  async create(
+    branch: string | undefined,
+    dto: CreateCaseDto,
+    actorId: string,
+  ) {
     return wrap(
       'Đã tạo vụ việc',
       await this.commands.create(branch, dto, actorId),
     );
   }
 
-  async update(branch: string, id: string, dto: UpdateCaseDto) {
+  /** Field ERP và field header ghi trong cùng một transaction; sổ nợ gọi sau commit. */
+  async update(
+    branch: string | undefined,
+    id: string,
+    dto: UpdateCaseDto,
+    audit?: CaseConfigAudit,
+  ) {
+    const { config, rest } = splitCaseUpdate(dto);
+    if (!config) {
+      return wrap(
+        'Đã cập nhật vụ việc',
+        await this.commands.update(branch, id, dto),
+      );
+    }
+    const { saved, change } = await this.dataSource.transaction(async (m) => {
+      const current = await this.commands.findOwned(m, branch, id, true);
+      const applied = await this.config.applyInTransaction(m, current, config);
+      return {
+        change: applied,
+        // Luồng header đọc lại phiếu nên thấy snapshot, sửa đè vừa ghi.
+        saved: rest
+          ? await this.commands.update(branch, id, rest, m)
+          : await this.commands.reload(m, id),
+      };
+    });
+    await this.config.afterCommit(id, change);
+    audit?.(change);
+    return wrap('Đã cập nhật vụ việc', saved);
+  }
+
+  async updateConfig(
+    branch: string | undefined,
+    id: string,
+    dto: UpdateCaseConfigDto,
+    audit?: CaseConfigAudit,
+  ) {
+    const change = await this.config.updateConfig(branch, id, dto);
+    audit?.(change);
     return wrap(
-      'Đã cập nhật vụ việc',
-      await this.commands.update(branch, id, dto),
+      'Đã cập nhật cấu hình vụ việc',
+      await this.commands.reload(this.dataSource.manager, id),
     );
   }
 
-  async updateStatus(branch: string, id: string, status: CaseStatus) {
+  async updateStatus(
+    branch: string | undefined,
+    id: string,
+    status: CaseStatus,
+    actorId = '',
+  ) {
     return wrap(
       'Đã đổi trạng thái',
-      await this.commands.updateStatus(branch, id, status),
+      await this.commands.updateStatus(branch, id, status, actorId),
     );
   }
 
-  async remove(branch: string, id: string): Promise<{ message: string }> {
+  async remove(
+    branch: string | undefined,
+    id: string,
+  ): Promise<{ message: string }> {
     await this.commands.softDelete(branch, id);
     return { message: 'Đã xóa vụ việc' };
   }
 
-  async addLine(branch: string, id: string, dto: CaseServiceLineDto) {
+  async addLine(
+    branch: string | undefined,
+    id: string,
+    dto: CaseServiceLineDto,
+  ) {
     return wrap(
       'Đã thêm hạng mục',
       await this.lineCommands.add(branch, id, dto),
@@ -73,7 +136,7 @@ export class CasesGarageService {
   }
 
   async replaceLine(
-    branch: string,
+    branch: string | undefined,
     id: string,
     lineId: string,
     dto: CaseServiceLineDto,
@@ -84,7 +147,7 @@ export class CasesGarageService {
     );
   }
 
-  async removeLine(branch: string, id: string, lineId: string) {
+  async removeLine(branch: string | undefined, id: string, lineId: string) {
     return wrap(
       'Đã xóa hạng mục',
       await this.lineCommands.remove(branch, id, lineId),
@@ -92,7 +155,7 @@ export class CasesGarageService {
   }
 
   async updateProgress(
-    branch: string,
+    branch: string | undefined,
     id: string,
     dto: UpdateCaseProgressDto,
     actorId: string,
@@ -103,15 +166,20 @@ export class CasesGarageService {
     );
   }
 
-  async revertCase(branch: string, id: string, fields?: string[]) {
+  async revertCase(
+    branch: string | undefined,
+    id: string,
+    fields?: string[],
+    actorId = '',
+  ) {
     return wrap(
       'Đã về giá trị KGara',
-      await this.reverts.revertCase(branch, id, fields),
+      await this.reverts.revertCase(branch, id, fields, actorId),
     );
   }
 
   async revertLine(
-    branch: string,
+    branch: string | undefined,
     id: string,
     lineId: string,
     fields?: string[],
@@ -123,7 +191,7 @@ export class CasesGarageService {
   }
 
   async updatePartsCost(
-    branch: string,
+    branch: string | undefined,
     id: string,
     lineId: string,
     partsCost: number,

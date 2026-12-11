@@ -1,4 +1,9 @@
 import { vehicleKey } from '@/common/utils/vehicle-count-sql';
+import {
+  adjustRecordedCost,
+  adjustRecordedProfit,
+  getKgaraCommissions,
+} from '@/kgara-api-core/utils/kgara-commission.util';
 
 /** Một lệnh (phiếu) trong danh sách `checkpoint-cases`. */
 export interface CheckpointCaseItem {
@@ -9,6 +14,8 @@ export interface CheckpointCaseItem {
   bienSoXe: string | null;
   khachHangCode: string | null;
   khachHangName: string | null;
+  /** Tên khách in trên phiếu (có thể khác tên danh mục). */
+  tenKhachHang: string | null;
   tinhTrangDichVu: number | null;
   tenTinhTrangDichVu: string | null;
   classification: string;
@@ -66,8 +73,11 @@ function normalizeClass(c: any): string {
 export function toCheckpointCaseItem(c: any): CheckpointCaseItem {
   const gp = c.grossProfit;
   const rev = Number(gp?.doanhThu ?? c.doanhThu ?? c.tienCoThue ?? 0);
-  const cost = Number(gp?.chiPhi ?? c.chiPhi ?? 0);
-  const profit = Number(gp?.loiNhuan ?? c.loiNhuan ?? rev - cost);
+  const recordedCost = Number(gp?.chiPhi ?? c.chiPhi ?? 0);
+  const recordedProfit = Number(
+    gp?.loiNhuan ?? c.loiNhuan ?? rev - recordedCost,
+  );
+  const commissions = getKgaraCommissions(c);
   const tienThueKH = Number((c.rawData || {}).TienThueKH ?? 0);
 
   return {
@@ -77,12 +87,13 @@ export function toCheckpointCaseItem(c: any): CheckpointCaseItem {
     bienSoXe: c.bienSoXe,
     khachHangCode: c.khachHangCode,
     khachHangName: c.khachHangName,
+    tenKhachHang: c.tenKhachHang ?? null,
     tinhTrangDichVu: c.tinhTrangDichVu,
     tenTinhTrangDichVu: c.tenTinhTrangDichVu,
     classification: normalizeClass(c),
     doanhThu: rev,
-    chiPhi: cost,
-    loiNhuan: profit,
+    chiPhi: adjustRecordedCost(recordedCost, commissions),
+    loiNhuan: adjustRecordedProfit(recordedProfit, commissions),
     tienCoThue: Number(c.tienCoThue ?? 0),
     tienDaThanhToan: Number(c.tienDaThanhToan ?? 0),
     tienConPhaiThanhToan: Number(c.tienConPhaiThanhToan ?? 0),

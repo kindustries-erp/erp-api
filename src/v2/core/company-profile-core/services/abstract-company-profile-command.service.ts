@@ -1,0 +1,50 @@
+import type { DataSource, EntityManager, Repository } from 'typeorm';
+import {
+  assertValidExtraData,
+  mergeExtraData,
+} from '../../base-core/helpers/extra-data.util';
+import type { BaseUpdateCompanyProfileDto } from '../dto/base-update-company-profile.dto';
+import type { BaseCompanyProfileEntity } from '../entities/base-company-profile.entity';
+import { toCompanyProfileUpdateFields } from '../helpers/company-profile-mapper.helper';
+import type { AbstractCompanyProfileQueryService } from './abstract-company-profile-query.service';
+
+/**
+ * Logic cập nhật singleton hồ sơ công ty trong transaction, chuẩn hóa `extraData`.
+ */
+export abstract class AbstractCompanyProfileCommandService<
+  TEntity extends BaseCompanyProfileEntity,
+> {
+  protected constructor(
+    protected readonly dataSource: DataSource,
+    protected readonly repository: Repository<TEntity>,
+    protected readonly queryService: AbstractCompanyProfileQueryService<TEntity>,
+  ) {}
+
+  async updateSingleton(dto: BaseUpdateCompanyProfileDto): Promise<TEntity> {
+    if (dto.extraData !== undefined) {
+      assertValidExtraData(dto.extraData);
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(this.repository.target);
+      const profile = await this.queryService.getOrCreateSingleton(manager);
+
+      const updates = toCompanyProfileUpdateFields(dto);
+      Object.assign(profile, updates);
+
+      if (dto.extraData !== undefined) {
+        profile.extraData = mergeExtraData(profile.extraData, dto.extraData);
+      }
+
+      const saved = await repo.save(profile);
+      await this.afterSave(manager, saved);
+      return saved;
+    });
+  }
+
+  /** Hook cho module con đồng bộ bổ sung trong cùng transaction (vd mirror legacy). */
+  protected async afterSave(
+    _manager: EntityManager,
+    _saved: TEntity,
+  ): Promise<void> {}
+}

@@ -11,11 +11,16 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { BranchId } from '@/kgara-api-core/decorators/branch-id.decorator';
-import { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
+import { ErpBranchId } from '@/v2/core/branches-core';
+import {
+  QueryDebtGroupCasesDto,
+  QueryGarageDebtDto,
+} from '../dto/query-garage-debt.dto';
 import { QueryTimeHorizonCasesDto } from '../dto/query-time-horizon-cases.dto';
+import { assertGroupBy } from '../helpers/debt-group.sql';
 import { parseOptionsFilters } from '../helpers/column-options-filters.helper';
 import { CustomerDebtQueryService } from '../services/customer-debt-query.service';
+import { DebtGroupDetailService } from '../services/debt-group-detail.service';
 import { DebtsAnalyticsService } from '../services/debts-analytics.service';
 import { SupplierDebtQueryService } from '../services/supplier-debt-query.service';
 import { TimeHorizonCasesService } from '../services/time-horizon-cases.service';
@@ -39,14 +44,21 @@ export const TIME_HORIZONS = [
   'defaultRiskProvision',
 ] as const;
 
-/** Chi nhánh lấy từ header; công nợ luôn phải cách ly theo chi nhánh. */
-function requireBranch(branchId: string | undefined): string {
-  if (!branchId) throw new BadRequestException('Thiếu chi nhánh.');
-  return branchId;
+/** Phạm vi gợi ý giá trị cột: cùng cách gộp và phạm vi với bảng đang xem (giá trị lạ -> 400). */
+function optionsScope(
+  branchId: string | undefined,
+  groupBy?: string,
+  scope?: string,
+) {
+  return {
+    branchId,
+    groupBy: groupBy ? assertGroupBy(groupBy) : undefined,
+    scope: scope === 'outstanding' ? ('outstanding' as const) : undefined,
+  };
 }
 
 /**
- * Công nợ garage v2 (chỉ đọc). Route cố định (`column-options`, `analytics`) đứng trước route có tham số.
+ * Công nợ garage v2 (chỉ đọc). Route cố định (`column-options`, `customers/cases`, `suppliers/cases`, `analytics`) đứng trước route có tham số.
  * Response list: `{ items, pagination, summaries }`.
  */
 @ApiTags('debts-garage')
@@ -56,24 +68,40 @@ function requireBranch(branchId: string | undefined): string {
 export class DebtsGarageController {
   constructor(
     private readonly customers: CustomerDebtQueryService,
+    private readonly groupDetail: DebtGroupDetailService,
     private readonly suppliers: SupplierDebtQueryService,
     private readonly analytics: DebtsAnalyticsService,
     private readonly horizons: TimeHorizonCasesService,
   ) {}
 
   @RequirePermissions(DEBTS_READ)
-  @ApiOperation({ summary: 'Công nợ phải thu khách hàng (gom theo biển số)' })
+  @ApiOperation({
+    summary: 'Công nợ phải thu, gộp theo groupBy (mặc định theo xe)',
+  })
   @Get('customers')
   customersList(
     @Query() query: QueryGarageDebtDto,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
   ) {
     return this.customers.findPage({
       ...query,
-      branchId: requireBranch(branchId),
+      branchId,
       from: query.date_from,
       to: query.date_to,
     });
+  }
+
+  @RequirePermissions(DEBTS_READ)
+  @ApiOperation({
+    summary:
+      'Chi tiết phải thu của một nhóm (xe, khách, đối tượng): phiếu, dòng tổng, bảng phụ',
+  })
+  @Get('customers/cases')
+  customerCases(
+    @Query() query: QueryDebtGroupCasesDto,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.groupCases('RECEIVABLE', query, branchId);
   }
 
   @RequirePermissions(DEBTS_READ)
@@ -81,32 +109,49 @@ export class DebtsGarageController {
   @Get('customers/column-options')
   customersColumnOptions(
     @Query('column') column: string,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('filters') filters?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('scope') scope?: string,
   ) {
     return this.customers.findColumnOptions(
       column,
       { search, page, pageSize, filters: parseOptionsFilters(filters) },
-      { branchId: requireBranch(branchId) },
+      optionsScope(branchId, groupBy, scope),
     );
   }
 
   @RequirePermissions(DEBTS_READ)
-  @ApiOperation({ summary: 'Công nợ phải trả nhà cung cấp (gom theo biển số)' })
+  @ApiOperation({
+    summary: 'Công nợ phải trả, gộp theo groupBy (mặc định theo xe)',
+  })
   @Get('suppliers')
   suppliersList(
     @Query() query: QueryGarageDebtDto,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
   ) {
     return this.suppliers.findPage({
       ...query,
-      branchId: requireBranch(branchId),
+      branchId,
       from: query.date_from,
       to: query.date_to,
     });
+  }
+
+  @RequirePermissions(DEBTS_READ)
+  @ApiOperation({
+    summary:
+      'Chi tiết phải trả của một nhóm (xe, khách, đối tượng): phiếu, dòng tổng, bảng phụ',
+  })
+  @Get('suppliers/cases')
+  supplierCases(
+    @Query() query: QueryDebtGroupCasesDto,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.groupCases('PAYABLE', query, branchId);
   }
 
   @RequirePermissions(DEBTS_READ)
@@ -114,31 +159,44 @@ export class DebtsGarageController {
   @Get('suppliers/column-options')
   suppliersColumnOptions(
     @Query('column') column: string,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('filters') filters?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('scope') scope?: string,
   ) {
     return this.suppliers.findColumnOptions(
       column,
       { search, page, pageSize, filters: parseOptionsFilters(filters) },
-      { branchId: requireBranch(branchId) },
+      optionsScope(branchId, groupBy, scope),
     );
+  }
+
+  @RequirePermissions(DEBTS_READ)
+  @ApiOperation({
+    summary: 'Số liệu tổng quan công nợ phải thu/phải trả (chip tab)',
+  })
+  @Get('stats')
+  stats(@ErpBranchId() branchId: string | undefined) {
+    return this.analytics.getStats(branchId);
   }
 
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Tổng quan phân tích công nợ phải thu và phải trả' })
   @Get('analytics')
   analyticsOverview(
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
+    @Query('groupBy') groupBy?: string,
   ) {
     return this.analytics.getAnalytics({
-      branchId: requireBranch(branchId),
+      branchId,
       dateFrom,
       dateTo,
+      groupBy: groupBy ? assertGroupBy(groupBy) : undefined,
     });
   }
 
@@ -148,14 +206,14 @@ export class DebtsGarageController {
   horizonCases(
     @Param('horizon') horizon: string,
     @Query() query: QueryTimeHorizonCasesDto,
-    @BranchId() branchId: string,
+    @ErpBranchId() branchId: string | undefined,
   ) {
     if (!(TIME_HORIZONS as readonly string[]).includes(horizon)) {
       throw new BadRequestException('Mốc thời gian không hợp lệ.');
     }
     return this.horizons.findCases({
       horizon,
-      branchId: requireBranch(branchId),
+      branchId,
       dateFrom: query.date_from,
       dateTo: query.date_to,
       search: query.search,
@@ -163,6 +221,22 @@ export class DebtsGarageController {
       pageSize: query.pageSize,
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
+      groupBy: query.groupBy,
+    });
+  }
+
+  private groupCases(
+    direction: 'RECEIVABLE' | 'PAYABLE',
+    query: QueryDebtGroupCasesDto,
+    branchId: string | undefined,
+  ) {
+    return this.groupDetail.findGroupCases({
+      ...query,
+      direction,
+      groupBy: query.groupBy ?? 'vehicle',
+      branchId,
+      from: query.date_from,
+      to: query.date_to,
     });
   }
 }

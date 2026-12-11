@@ -15,6 +15,7 @@ export function toCashflowVoucherRow(
     transDate: v.transDate,
     amount: toMoney(v.amount),
     caseId: v.caseId ?? null,
+    caseCode: null,
     licensePlate: v.licensePlate ?? null,
     paymentMethod: v.paymentMethod ?? null,
     paymentContent: v.paymentContent ?? null,
@@ -24,6 +25,14 @@ export function toCashflowVoucherRow(
     source: v.source,
     createdBy: v.createdBy ?? null,
     isAutoExpected: v.isAutoExpected,
+    cashflowManagementId: v.cashflowManagementId ?? null,
     createdAt: new Date(v.createdAt).toISOString(),
+    qrCompanyAccountId: v.qrCompanyAccountId ?? null,
+    qrBankBin: v.qrBankBin ?? null,
+    qrBankCode: v.qrBankCode ?? null,
+    qrAccountNumber: v.qrAccountNumber ?? null,
+    qrAccountName: v.qrAccountName ?? null,
+    qrTransferContent: v.qrTransferContent ?? null,
+    warnings: [],
   };
 }

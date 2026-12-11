@@ -1,10 +1,15 @@
+import { FindOperator } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { KgaraCashflowVoucher } from '@/kgara-api-core/entities/kgara_cashflow_voucher.entity';
 import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
+import { CaseGarage } from '../../cases-garage/entities/case-garage.entity';
 import { CashflowVoucherGarage } from '../../cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
 import { DebtAllocationGarage } from '../../debts-garage/entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../../debts-garage/entities/debt-garage.entity';
+
+/** Id chi nhánh ERP coi như không tồn tại trong DB giả. */
+export const MISSING_BRANCH_ID = '00000000-0000-4000-8000-00000000dead';
 
 export type Row = Record<string, any>;
 
@@ -19,13 +24,19 @@ export function createInMemoryLedger() {
     [DebtAllocationGarage, []],
     [CashflowVoucherGarage, []],
     [KgaraCase, []],
+    [CaseGarage, []],
     [KgaraCashflowVoucher, []],
     [KgaraCaseSettlement, []],
   ]);
   let seq = 0;
+  // Giống TypeORM 0.3: `null`/`undefined` trong where bị bỏ qua; muốn lọc rỗng phải dùng `IsNull()`.
   const matches = (row: Row, where: Row = {}) =>
     Object.entries(where).every(([k, v]) =>
-      v === null ? row[k] == null : row[k] === v,
+      v == null
+        ? true
+        : v instanceof FindOperator && v.type === 'isNull'
+          ? row[k] == null
+          : row[k] === v,
     );
 
   const repo = (entity: unknown) => {
@@ -94,8 +105,8 @@ export function createInMemoryLedger() {
               (r) =>
                 r.id === (params.debtId ?? params.id) &&
                 !r.isDeleted &&
-                (params.branchExternalId === undefined ||
-                  r.branchExternalId === params.branchExternalId),
+                (params.branchId === undefined ||
+                  r.branchId === params.branchId),
             ) ?? null,
           getRawOne: async () => {
             if (!selected) return null;
@@ -113,7 +124,15 @@ export function createInMemoryLedger() {
 
   const manager = {
     getRepository: (e: unknown) => repo(e),
+    findOne: (e: unknown, options: { where?: Row }) => repo(e).findOne(options),
     delete: (e: unknown, where: Row) => repo(e).delete(where),
+    // Kiểm chi nhánh ERP tồn tại: mọi id có thật, trừ `MISSING_BRANCH_ID`.
+    // Kiểm hóa đơn của vụ việc (luật phiếu thu phải có sao kê) và sao kê vay vốn: không có.
+    query: async (sql: string, params: unknown[] = []) =>
+      /kgara_case_linked_invoice|erp_bank_transactions/.test(sql) ||
+      params[0] === MISSING_BRANCH_ID
+        ? []
+        : [{ exists: 1 }],
   } as unknown as EntityManager;
   const snapshot = () =>
     new Map([...tables].map(([k, v]) => [k, v.map((r) => ({ ...r }))]));
@@ -138,11 +157,17 @@ export function createInMemoryLedger() {
     cases: () => tables.get(KgaraCase) as Row[],
     v1Vouchers: () => tables.get(KgaraCashflowVoucher) as Row[],
     v1Settlements: () => tables.get(KgaraCaseSettlement) as Row[],
+    v2Cases: () => tables.get(CaseGarage) as Row[],
+    rows: (entity: unknown) => {
+      if (!tables.has(entity)) tables.set(entity, []);
+      return tables.get(entity) as Row[];
+    },
     seedDebt: (over: Row): Row => {
       const original = Number(over.originalAmount ?? 1000);
       const row = {
         id: `d-${over.partyType ?? 'CUSTOMER'}-${++seq}`,
-        branchExternalId: 'B1',
+        branchExternalId: 'KG1',
+        branchId: 'B1',
         sourceType: 'CASE',
         sourceId: 'case-1',
         caseId: 'case-1',
@@ -160,12 +185,23 @@ export function createInMemoryLedger() {
       (tables.get(DebtGarage) as Row[]).push(row);
       return row;
     },
-    seedCase: (over: Row = {}) =>
+    /** Vụ việc V1 và bản chiếu V2 cùng id (`branchId` = chi nhánh ERP, `branchExternalId` = UUID KGara). */
+    seedCase: (over: Row = {}) => {
+      const id = (over.id as string) ?? 'case-1';
       (tables.get(KgaraCase) as Row[]).push({
-        id: 'case-1',
-        branchExternalId: 'B1',
+        id,
+        branchExternalId: 'KG1',
         bienSoXe: '30A-1',
         ...over,
-      }),
+      });
+      (tables.get(CaseGarage) as Row[]).push({
+        id,
+        branchId: (over.branchId as string) ?? 'B1',
+        branchExternalId: 'KG1',
+        licensePlate: (over.bienSoXe as string) ?? '30A-1',
+        customerName: (over.customerName as string) ?? null,
+        isDeleted: false,
+      });
+    },
   };
 }

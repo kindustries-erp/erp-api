@@ -176,6 +176,35 @@ describe('KgaraCaseConfigService', () => {
       expect(result.categoryId).toBe('cat-uuid-2');
     });
 
+    it('đổi classification khi quan hệ category cũ đã nạp: danh mục đổi theo, không giữ danh mục cũ', async () => {
+      const oldCategory = {
+        id: 'cat-uuid-1',
+        code: 'SUA_CHUA_CHUNG',
+        moduleKey: 'GARAGE_CASE',
+      } as ErpModuleCategory;
+      const ojCategory = {
+        id: 'cat-oj-id',
+        code: 'OJ_NGOAI',
+        moduleKey: 'GARAGE_CASE',
+      } as ErpModuleCategory;
+      const existingCase = {
+        ...mockCase,
+        category: oldCategory,
+      } as KgaraCase;
+      caseRepo.findOne.mockResolvedValue(existingCase);
+      categoryRepo.findOne.mockResolvedValue(ojCategory);
+
+      const result = await service.updateCaseConfig(existingCase.id, {
+        classification: 'OJ',
+      });
+
+      expect(result.classification).toBe('OJ');
+      expect(result.categoryId).toBe('cat-oj-id');
+      expect(result.category).toBe(ojCategory);
+      const saved = mockManager.save.mock.calls[0][1];
+      expect(saved.category?.id).toBe('cat-oj-id');
+    });
+
     it('should normalize OJ_NGOAI to OJ and automatically set excludeFromDebt = true', async () => {
       const existingCase = { ...mockCase, excludeFromDebt: false } as KgaraCase;
       caseRepo.findOne.mockResolvedValue(existingCase);
@@ -246,6 +275,69 @@ describe('KgaraCaseConfigService', () => {
 
       expect(result.classification).toBe('OJ');
       expect(result.excludeFromDebt).toBe(true);
+    });
+
+    it('OJ đã gắn hóa đơn đầu ra: luôn tính công nợ, bỏ qua cờ client gửi', async () => {
+      const existingCase = {
+        ...mockCase,
+        classification: 'OJ',
+        excludeFromDebt: true,
+      } as KgaraCase;
+      caseRepo.findOne.mockResolvedValue(existingCase);
+      (dataSource.query as jest.Mock).mockResolvedValue([{ has: true }]);
+
+      const result = await service.updateCaseConfig(existingCase.id, {
+        excludeFromDebt: true,
+      });
+
+      expect(result.excludeFromDebt).toBe(false);
+    });
+
+    it('OJ chưa gắn hóa đơn: không bật được công nợ bằng tay', async () => {
+      const existingCase = {
+        ...mockCase,
+        classification: 'OJ',
+        excludeFromDebt: true,
+      } as KgaraCase;
+      caseRepo.findOne.mockResolvedValue(existingCase);
+
+      const result = await service.updateCaseConfig(existingCase.id, {
+        excludeFromDebt: false,
+      });
+
+      expect(result.excludeFromDebt).toBe(true);
+    });
+
+    it('lưu xong thì chiếu V2 rồi cập nhật sổ nợ của vụ việc', async () => {
+      const calls: string[] = [];
+      mockManager.save.mockImplementation((_entity: unknown, data: unknown) => {
+        calls.push('save');
+        return Promise.resolve(data);
+      });
+      const moduleRef = {
+        get: jest.fn((token: string) => ({
+          projectCase: jest.fn(async (id: string) => {
+            calls.push(`${token}:${id}`);
+          }),
+        })),
+      };
+      const withProjectors = new KgaraCaseConfigService(
+        caseRepo,
+        categoryRepo,
+        dataSource,
+        moduleRef as any,
+      );
+      caseRepo.findOne.mockResolvedValue({ ...mockCase } as KgaraCase);
+
+      await withProjectors.updateCaseConfig(mockCase.id as string, {
+        excludeFromDebt: true,
+      });
+
+      expect(calls).toEqual([
+        'save',
+        `GARAGE_CASE_PROJECTOR:${mockCase.id}`,
+        `GARAGE_LEDGER_PROJECTOR:${mockCase.id}`,
+      ]);
     });
 
     it('should save only custom attributes via StrictCustomFieldsHelper', async () => {

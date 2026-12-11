@@ -16,6 +16,7 @@ import { CreateErpInvoiceDto } from '../dto/create-erp-invoice.dto';
 import { UpdateErpInvoiceDto } from '../dto/update-erp-invoice.dto';
 import { PostInvoiceDto } from '../dto/post-invoice.dto';
 import { extractInvoiceMetadata } from '../helpers/invoice-metadata.helper';
+import { assertNetoffChangeAllowed } from '../helpers/invoice-tax-status.helper';
 import { toInvoiceDto } from '../helpers/invoice-mapper.helper';
 import { resolvePurchaseDebitAccountCode } from '../helpers/invoice-tax-code-accounting.helper';
 import { R2Service } from '../../r2/r2.service';
@@ -781,6 +782,13 @@ export class InvoiceLifecycleService {
         {
           where: { invoiceId, bankTransactionId: p.bankTransactionId },
         },
+      );
+
+      assertNetoffChangeAllowed(
+        invoice.taxInvoiceStatus,
+        Number(existing?.netOffAmount ?? 0),
+        Number(p.netOffAmount ?? 0),
+        `${invoice.serialNo ?? ''}-${invoice.invoiceNo} `,
       );
 
       if (existing) {

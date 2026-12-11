@@ -6,20 +6,22 @@ import { toMoney } from '@/v2/core/debts-core';
 import type {
   TimeHorizonCaseItem,
   TimeHorizonCasesResponse,
+  TimeHorizonTopPartner,
 } from '../dto/time-horizon-cases.types';
-import {
-  GARAGE_DEBT_BASELINE_DATE,
-  SUPPLIER_CASE_CONDITIONS,
-} from '../helpers/garage-debt-sql.helper';
-import {
-  getHorizonCaseSqlCondition,
-  getHorizonTitle,
-} from '../helpers/garage-debts-horizon.helper';
+import { toTextArray } from '../helpers/debt-group-row.mapper';
+import type { DebtGroupBy } from '../helpers/debt-group.sql';
+import { getHorizonTitle } from '../helpers/garage-debts-horizon.helper';
 import { parseDebtDate } from '../helpers/garage-debt-date.helper';
+import {
+  buildHorizonCasesQuery,
+  buildHorizonTopQuery,
+} from '../helpers/ledger-horizon.helper';
+import { debtLedgerScope } from './debt-group-query.service';
 
 export interface TimeHorizonCasesFilter {
   horizon: string;
-  branchId: string;
+  /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
+  branchId?: string;
   dateFrom?: string;
   dateTo?: string;
   search?: string;
@@ -27,23 +29,34 @@ export interface TimeHorizonCasesFilter {
   pageSize?: number;
   sortBy?: string;
   sortOrder?: string;
+  /** Cách gộp bảng top; mặc định theo xe. */
+  groupBy?: DebtGroupBy;
 }
 
-/** Cột sắp xếp cho phép (alias SQL). Giá trị lạ dùng `agingDays`. */
+/** Cột sắp xếp cho phép (alias của `g`). Giá trị lạ dùng `agingDays`. */
 const SORT_COLUMNS: Record<string, string> = {
-  agingDays: '"agingDays"',
-  totalAmount: '"totalAmount"',
-  balanceAmount: '"balanceAmount"',
-  completionDate: '"completionDate"',
-  soChungTu: '"soChungTu"',
-  customerName: '"customerName"',
+  agingDays: 'g."agingDays"',
+  totalAmount: 'g."totalAmount"',
+  balanceAmount: 'g."balanceAmount"',
+  completionDate: 'g."completionDate"',
+  soChungTu: 'g."soChungTu"',
+  customerName: 'g."customerName"',
 };
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => toMoney(v as string | number | null);
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
+const text = (v: unknown) => str(v) ?? '';
+const PARTNER_TYPE = {
+  vehicle: 'VEHICLE',
+  customer: 'CUSTOMER',
+  party: 'PARTY',
+} as const;
 
-/** Danh sách vụ việc còn nợ theo mốc thời gian (drawer analytics). Chỉ phải thu, như V1. */
+/**
+ * Phiếu phải thu theo mốc thời gian (drawer analytics), đọc sổ nợ `debts_garage`. Mốc tính trên ngày tính
+ * nợ, cùng cách với thẻ mốc của analytics. Bản cũ: `legacyKgaraTimeHorizonCases` (@deprecated).
+ */
 @Injectable()
 export class TimeHorizonCasesService {
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
@@ -51,103 +64,100 @@ export class TimeHorizonCasesService {
   async findCases(
     input: TimeHorizonCasesFilter,
   ): Promise<TimeHorizonCasesResponse> {
-    const f: TimeHorizonCasesFilter = {
-      ...input,
-      dateFrom: parseDebtDate(input.dateFrom, 'date_from'),
-      dateTo: parseDebtDate(input.dateTo, 'date_to'),
-    };
-    const page = Math.max(1, Math.floor(f.page ?? 1) || 1);
+    const scope = debtLedgerScope({
+      branchId: input.branchId,
+      from: parseDebtDate(input.dateFrom, 'date_from'),
+      to: parseDebtDate(input.dateTo, 'date_to'),
+    });
+    const page = Math.max(1, Math.floor(input.page ?? 1) || 1);
     const pageSize = Math.min(
       200,
-      Math.max(1, Math.floor(f.pageSize ?? 20) || 20),
+      Math.max(1, Math.floor(input.pageSize ?? 20) || 20),
     );
-    const from =
-      f.dateFrom && f.dateFrom > GARAGE_DEBT_BASELINE_DATE
-        ? f.dateFrom
-        : GARAGE_DEBT_BASELINE_DATE;
+    const groupBy = input.groupBy ?? 'vehicle';
 
-    const params: unknown[] = [from, f.branchId];
-    const conds = [
-      ...SUPPLIER_CASE_CONDITIONS,
-      'c.ngay_hoan_thanh_cong_viec IS NOT NULL',
-      'c.ngay_hoan_thanh_cong_viec >= $1',
-      'c.branch_external_id = $2',
-      getHorizonCaseSqlCondition(f.horizon, 'c'),
-    ];
-    if (f.dateTo) {
-      params.push(
-        f.dateTo.length === 10 ? `${f.dateTo} 23:59:59.999` : f.dateTo,
-      );
-      conds.push(`c.ngay_hoan_thanh_cong_viec <= $${params.length}`);
-    }
-    if (f.search) {
-      params.push(`%${f.search}%`);
-      const n = params.length;
-      conds.push(
-        `(c.so_chung_tu ILIKE $${n} OR c.khach_hang_name ILIKE $${n} OR c.bien_so_xe ILIKE $${n})`,
+    const base = buildHorizonCasesQuery(this.ds, scope, input.horizon);
+    const keyword = input.search?.trim();
+    if (keyword) {
+      base.where(
+        '(g."soChungTu" ILIKE :kw OR g."customerName" ILIKE :kw OR g."bienSoXe" ILIKE :kw)',
+        { kw: `%${keyword}%` },
       );
     }
-    const where = conds.join(' AND ');
-    const sort = SORT_COLUMNS[f.sortBy ?? ''] ?? SORT_COLUMNS.agingDays;
-    const dir = (f.sortOrder ?? '').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
+    const sort = SORT_COLUMNS[input.sortBy ?? ''] ?? SORT_COLUMNS.agingDays;
+    const dir =
+      (input.sortOrder ?? '').toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
-    const [sumRows, items, top] = await Promise.all([
-      this.ds.query<Row[]>(
-        `SELECT COALESCE(SUM(c.tien_co_thue),0)::numeric AS total, COALESCE(SUM(c.tien_da_thanh_toan),0)::numeric AS paid,
-          COALESCE(SUM(c.tien_con_phai_thanh_toan),0)::numeric AS balance, COUNT(c.id)::int AS cnt
-         FROM kgara_cases c WHERE ${where}`,
-        params,
-      ),
-      this.ds.query<Row[]>(
-        `SELECT c.id, c.hd_phieu_dich_vu_id AS "caseId", c.so_chung_tu AS "soChungTu", c.bien_so_xe AS "bienSoXe",
-          c.khach_hang_code AS "customerCode", c.khach_hang_name AS "customerName",
-          COALESCE(c.tien_co_thue,0)::numeric AS "totalAmount", COALESCE(c.tien_da_thanh_toan,0)::numeric AS "paidAmount",
-          COALESCE(c.tien_con_phai_thanh_toan,0)::numeric AS "balanceAmount",
-          TO_CHAR(c.ngay_hoan_thanh_cong_viec, 'YYYY-MM-DD"T"HH24:MI:SS') AS "completionDate",
-          COALESCE(CURRENT_DATE - DATE(c.ngay_hoan_thanh_cong_viec),0)::int AS "agingDays",
-          c.branch_external_id AS "branchExternalId", COALESCE(c.ten_tinh_trang_dich_vu,'Hoàn tất') AS status,
-          COALESCE(c.erp_notes,'') AS description
-         FROM kgara_cases c WHERE ${where} ORDER BY ${sort} ${dir}, c.id ASC LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-        params,
-      ),
-      this.ds.query<Row[]>(
-        `SELECT COALESCE(c.khach_hang_code,'UNKNOWN') AS code, MAX(COALESCE(c.khach_hang_name,'Khách hàng')) AS name,
-          COALESCE(SUM(c.tien_con_phai_thanh_toan),0)::numeric AS balance, COUNT(c.id)::int AS cnt
-         FROM kgara_cases c WHERE ${where} AND c.tien_con_phai_thanh_toan > 0
-         GROUP BY 1 ORDER BY balance DESC LIMIT 5`,
-        params,
-      ),
+    const [sum, items, top] = await Promise.all([
+      base
+        .clone()
+        .select('COALESCE(SUM(g."totalAmount"), 0)::numeric', 'total')
+        .addSelect('COALESCE(SUM(g."paidAmount"), 0)::numeric', 'paid')
+        .addSelect('COALESCE(SUM(g."balanceAmount"), 0)::numeric', 'balance')
+        .addSelect('COUNT(*)::int', 'cnt')
+        .getRawOne<Row>(),
+      base
+        .clone()
+        .select('g.*')
+        .orderBy(sort, dir)
+        .addOrderBy('g.id', 'ASC')
+        .offset((page - 1) * pageSize)
+        .limit(pageSize)
+        .getRawMany<Row>(),
+      buildHorizonTopQuery(
+        this.ds,
+        scope,
+        input.horizon,
+        groupBy,
+      ).getRawMany<Row>(),
     ]);
 
-    const s = sumRows[0] ?? {};
-    const balance = num(s.balance);
-    const total = Number(s.cnt) || 0;
+    const balance = num(sum?.balance);
+    const total = Number(sum?.cnt) || 0;
     return {
       items: items.map(toItem),
       pagination: buildPagination(page, pageSize, total),
       extraData: {
         summary: {
-          horizon: f.horizon,
-          horizonLabel: getHorizonTitle(f.horizon),
+          horizon: input.horizon,
+          horizonLabel: getHorizonTitle(input.horizon),
           receivableAmount: balance,
-          receivableTotalAmount: num(s.total),
-          receivedAmount: num(s.paid),
+          receivableTotalAmount: num(sum?.total),
+          receivedAmount: num(sum?.paid),
           receivableCount: total,
-          topPartners: top.map((r) => ({
-            partnerCode: String(r.code),
-            partnerName: String(r.name),
-            partnerType: 'CUSTOMER' as const,
-            balanceAmount: num(r.balance),
-            caseCount: Number(r.cnt) || 0,
-            sharePercentage:
-              balance > 0
-                ? Math.round((num(r.balance) / balance) * 1000) / 10
-                : 0,
-          })),
+          topPartners: top.map((r) => toTopPartner(r, groupBy, balance)),
         },
       },
     };
   }
+}
+
+function toTopPartner(
+  r: Row,
+  groupBy: DebtGroupBy,
+  horizonBalance: number,
+): TimeHorizonTopPartner {
+  const key = String(r.group_key);
+  const balance = num(r.balance);
+  const code = groupBy === 'vehicle' ? key : key.slice(key.indexOf('|') + 1);
+  return {
+    groupBy,
+    groupKey: key,
+    licensePlates: toTextArray(r.license_plates),
+    accountKey: text(r.account_key),
+    partnerCode: code.startsWith('case:') ? 'UNKNOWN' : code,
+    partnerName:
+      groupBy === 'vehicle'
+        ? text(r.customer_names) || text(r.group_label)
+        : text(r.group_label),
+    partnerType: PARTNER_TYPE[groupBy],
+    balanceAmount: balance,
+    caseCount: Number(r.cnt) || 0,
+    sharePercentage:
+      horizonBalance > 0
+        ? Math.round((balance / horizonBalance) * 1000) / 10
+        : 0,
+  };
 }
 
 function toItem(r: Row): TimeHorizonCaseItem {
@@ -156,6 +166,7 @@ function toItem(r: Row): TimeHorizonCaseItem {
     caseId: str(r.caseId),
     soChungTu: str(r.soChungTu),
     bienSoXe: str(r.bienSoXe),
+    accountKey: text(r.accountKey),
     customerCode: str(r.customerCode),
     customerName: str(r.customerName),
     direction: 'OUT',
@@ -165,7 +176,7 @@ function toItem(r: Row): TimeHorizonCaseItem {
     completionDate: str(r.completionDate),
     agingDays: Number(r.agingDays) || 0,
     branchExternalId: str(r.branchExternalId),
-    status: String(r.status),
-    description: String(r.description),
+    status: text(r.status),
+    description: text(r.description),
   };
 }

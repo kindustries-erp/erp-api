@@ -22,18 +22,13 @@ export abstract class AbstractDebtOriginService implements DebtOriginPort {
       sourceId: c.sourceId,
       direction: c.direction,
       partyType: c.partyType,
+      partyKey: c.partyKey ?? '',
     };
-    const found = await repo
-      .createQueryBuilder('d')
-      .setLock('pessimistic_write')
-      .where(
-        'd.sourceType = :sourceType AND d.sourceId = :sourceId AND d.direction = :direction AND d.partyType = :partyType',
-        key,
-      )
-      .getOne();
+    const found = await this.lockByKey(manager, key);
 
     const fields = {
       branchExternalId: c.branchExternalId,
+      ...(c.branchId !== undefined ? { branchId: c.branchId } : {}),
       caseId: c.caseId ?? null,
       partnerId: c.partnerId ?? null,
       partyCode: c.partyCode,
@@ -68,18 +63,30 @@ export abstract class AbstractDebtOriginService implements DebtOriginPort {
     c: VoidDebtOriginCommand,
   ): Promise<boolean> {
     const repo = manager.getRepository(this.debtTarget);
-    const found = await repo
-      .createQueryBuilder('d')
-      .setLock('pessimistic_write')
-      .where(
-        'd.sourceType = :sourceType AND d.sourceId = :sourceId AND d.direction = :direction AND d.partyType = :partyType',
-        c,
-      )
-      .getOne();
+    const found = await this.lockByKey(manager, {
+      ...c,
+      partyKey: c.partyKey ?? '',
+    });
     if (!found) return false;
     found.status = 'VOID';
     await repo.save(found);
     return true;
+  }
+
+  /** Khóa ghi dòng nợ theo khóa đầy đủ (nguồn, chiều, đối tượng, `partyKey`). */
+  private lockByKey(
+    manager: EntityManager,
+    key: Required<VoidDebtOriginCommand>,
+  ): Promise<BaseDebtEntity | null> {
+    return manager
+      .getRepository(this.debtTarget)
+      .createQueryBuilder('d')
+      .setLock('pessimistic_write')
+      .where(
+        'd.sourceType = :sourceType AND d.sourceId = :sourceId AND d.direction = :direction AND d.partyType = :partyType AND d.partyKey = :partyKey',
+        key,
+      )
+      .getOne();
   }
 
   /** Giữ nguyên `settledAmount`, chỉ tính lại dư và trạng thái bằng engine. */

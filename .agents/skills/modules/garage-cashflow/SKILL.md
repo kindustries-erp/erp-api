@@ -19,21 +19,13 @@ Module **Garage Cashflow** quản lý luồng tiền thu/chi đặc thù của x
 - `trans_date` (date) - Ngày giao dịch
 - `case_id` (uuid, FK -> `kgara_cases`, nullable) - Tham chiếu Phiếu dịch vụ liên quan
 - `license_plate` (varchar 50, nullable) - Biển số xe gắn với phiếu (auto sync từ `kgara_cases.bien_so_xe` hoặc nhập tay)
-- `payment_method` (varchar 50, nullable) - Phương thức thanh toán thuần túy (Tiền mặt, Chuyển khoản, Thẻ tín dụng, Khác)
-- `payment_content` (varchar 100, nullable) - Nội dung thanh toán / mục đích thu chi. Chuẩn hóa 13 options có số thứ tự từ 1 đến 13:
-  1. `1. KH thanh toán`
-  2. `2. Tất toán`
-  3. `3. BH thanh toán`
-  4. `4. HHBH`
-  5. `5. HH Bán hàng`
-  6. `6. HH Xưởng` (Hoa hồng cho DV xưởng, tính từ 10% Lợi nhuận ròng P&L)
-  7. `7. Ứng trước`
-  8. `8. Cấn trừ`
-  9. `9. Phụ tùng / vật tư`
-  10. `10. Vật tư tiêu hao` (ghi nhận tự động vào garage-opex nhóm Giá vốn)
-  11. `11. Chi phí vận hành`
-  12. `12. Hoàn ứng`
-  13. `13. Khác`
+- `payment_method` (varchar 50, nullable) - Phương thức thanh toán thuần túy (Tiền mặt, Chuyển khoản, Chuyển khoản khác, Thẻ tín dụng, Khác)
+- `payment_content` (varchar 100, nullable) - Nội dung thanh toán / mục đích thu chi. Danh mục chuẩn ở `kgara-api-core/helpers/garage-cashflow-catalog.ts` (số thứ tự là dữ liệu đang lưu, không đánh lại).
+  - **Phiếu thu**: `1. KH thanh toán`, `2. Tất toán`, `3. BH thanh toán`, `8. Cấn trừ`, `12. Hoàn ứng`, `13. Khác`.
+  - **Phiếu chi**: `4. HHBH`, `5. HH Bán hàng`, `6. HH Xưởng` (hoa hồng DV xưởng, 10% lợi nhuận ròng P&L), `6.1. HH môi giới`, `6.2. HH giám định viên`, `6.3. HH chung` (hoa hồng theo đơn từ KGara), `7. Ứng trước`, `8. Cấn trừ`, `9. Phụ tùng / vật tư`, `10. Vật tư tiêu hao`, `11. Chi phí vận hành`, `12. Chi ngoài phiếu dịch vụ`, `13. Khác`.
+    - "Chi vượt phần NCC" (D15): ở phiếu dịch vụ đã tách dòng hoa hồng trên `debts_garage`, tiền chi thường quá phần NCC không tính là đã chi, còn phải trả. V1: `supplierExcessSql` (`utils/kgara-commission.sql.ts`), mọi màn đọc qua `helpers/kgara-case-paid.helper.ts` / `buildCasePayableExprs`; API trả `chiVuotNcc` (danh sách phiếu, công nợ theo khách) và `breakdown.payments.supplierExcess` (tóm tắt tài chính). V2: `LEGACY_SUPPLIER_EXCESS_SQL`; `supplierExcessAmount`, `payable.supplierExcess`. Số tiền thực chi (sổ quỹ, lãi tiền mặt) vẫn gồm khoản này. Sửa một bản phải sửa bản kia, bộ ca `kgara-supplier-excess.cases.ts`.
+  - `6.1`, `6.2`, `6.3`, `12` bắt buộc gắn phiếu dịch vụ (`CASE_LINKED_PAYMENT_CONTENTS`). `6.x` còn bị chặn nếu phiếu không có khoản đó trên KGara.
+  - `10` và `12` (cùng `4. HHBH`) không sinh settlement, được ghi vào garage-opex (`OPEX_ROUTED_PAYMENT_CONTENTS`) khi Đã duyệt hoặc Đã chi; `10`, `12` thuộc Giá vốn. `12. Chi ngoài phiếu dịch vụ` (2026-11-30) dùng cho khoản chi cho một phiếu nhưng không nằm trong chi phí phiếu: không đổi chi phí, lãi, đã chi, còn phải trả của phiếu.
   *(Đã chạy migration `20261018150000-RenameHhThuongToHhXuong` đổi nhãn 6. HH Thưởng thành 6. HH Xưởng trong DB).*
 - `is_auto_commission` (boolean, default false) - Đánh dấu phiếu hoa hồng sinh tự động từ P&L report.
 - `pnl_period_year` (smallint, nullable) - Năm kỳ P&L nguồn.
@@ -45,7 +37,7 @@ Module **Garage Cashflow** quản lý luồng tiền thu/chi đặc thù của x
     - `PENDING`: "Chờ duyệt" (mặc định khi tạo mới phiếu chi hoặc khi P&L bơm tự động)
     - `APPROVED`: "Đã duyệt"
     - `PAID`: "Đã chi" (chỉ khi Đã chi mới tạo settlement trừ công nợ nếu không thuộc nhóm OPEX hoặc nhóm Hoa hồng).
-    - **Quy tắc Settlements Guard**: Mọi nội dung thanh toán thuộc nhóm Hoa hồng (`4. HHBH`, `5. HH Bán hàng`, `6. HH Xưởng`), dù có gắn `case_id` để theo dõi, khi sang `PAID` **TUYỆT ĐỐI KHÔNG cấn trừ vào phiếu dịch vụ / không sinh settlement**.
+    - **Quy tắc Settlements Guard**: Mọi nội dung thanh toán thuộc nhóm Hoa hồng (`4. HHBH`, `5. HH Bán hàng`, `6. HH Xưởng`, `6.1`, `6.2`, `6.3`), dù có gắn `case_id` để theo dõi, khi sang `PAID` **TUYỆT ĐỐI KHÔNG cấn trừ vào phiếu dịch vụ / không sinh settlement**.
     - **Quy tắc Delta Lock**: Phiếu hoa hồng đã `PAID` không bao giờ bị sửa `amount`. Khi P&L thay đổi tạo chênh lệch, hệ thống tự động tách phiếu mới ở trạng thái `PENDING` cho phần `delta`.
   - **Phiếu thu (RECEIPT)**:
     - `EXPECTED`: "Dự thu" (tiền chưa vào quỹ/tài khoản, **KHÔNG** tạo bản ghi cấn trừ `kgara_case_settlements` và không trừ công nợ của Case). Hỗ trợ tự sinh tự động từ `GarageCaseForecastService` khi phiếu dịch vụ hoàn thành (`newStatus === 3`).
@@ -154,7 +146,7 @@ src/kgara-api-core/
 ## 6. Tích hợp Liên Module
 - **erp-bank-transactions**: Lưu tham chiếu qua trường `erpBankTransactionId` (không ràng buộc cứng business logic, chỉ dùng cho tra cứu chéo/đối soát). Khi get list hoặc view detail, queryBuilder `leftJoin` chọn lọc `id`, `transactionCode`, `transDate`, `amount`.
 - **erp-cash-vouchers**: Lưu tham chiếu qua trường `erpCashVoucherId`.
-- **kgara-cases**: Lấy thông tin khách hàng (`khachHangName`) từ `KgaraCase` để gán `partnerName` vào phiếu cấn trừ `KgaraCaseSettlement`. Hiển thị `soChungTu` qua selective join.
+- **kgara-cases**: Chỉ phiếu THU lấy `khachHangName` từ `KgaraCase` làm đối tác mặc định (xem mục "Luật phiếu theo loại"). Hiển thị `soChungTu` qua selective join.
 
 ## 7. Cấu trúc Source Code Frontend (Web)
 Tuân thủ nghiêm ngặt **Atomic UI** (Folder-per-Component, < 180 LoC/file, co-located tests, No Blue Mandate) theo `/erp-ui-structure`:
@@ -205,8 +197,11 @@ src/modules/garage/components/
   - **Dọn dẹp Dead Code**: Trang tổng quan `GarageCashflowDashboard` và file `GarageCashflowPage.tsx` đã được xóa bỏ hoàn toàn. Route alias `"garage-cashflow"` trong `App.tsx` tự động chuyển tiếp sang `() => <GaragePartners initialTab="cashflow" />`.
   - **Chuẩn Hóa Column Filter & Query Engine (`GarageCashflowQueryEngine`)**:
     - Hỗ trợ lọc ngày độc lập `transDate` (`from..to`) và `createdAt`.
-    - Hỗ trợ lọc tiền vào (`thu`: `voucher_type = 'RECEIPT'`) và tiền ra (`chi`: `voucher_type = 'PAYMENT'`) theo khoảng tiền `min..max` hoặc danh sách số tiền chính xác.
+    - Hỗ trợ lọc tiền vào (`thu`: `voucher_type = 'RECEIPT'`) và tiền ra (`chi`: `voucher_type = 'PAYMENT'`) theo khoảng tiền `min..max` hoặc danh sách số tiền chính xác. Helper `applyAmountColumnFilter` trong `garage-cashflow-query.engine.ts` xử lý cả hai cột.
+    - `__BLANK__` trên cột `thu`/`chi` nghĩa là phiếu thuộc loại còn lại: Tiền vào trống = phiếu chi (`voucher_type <> 'RECEIPT'`), Tiền ra trống = phiếu thu (`voucher_type <> 'PAYMENT'`). Kết hợp với số tiền bằng OR; khoảng `min..max` vẫn giới hạn đúng loại phiếu của cột.
     - Hỗ trợ lọc rỗng `__BLANK__` cho các trường nullable (`caseCode`, `licensePlate`, `note`).
+    - Sentinel `__ALL_MATCHING__` (popover "Chọn tất cả kết quả tìm kiếm") không bao giờ đi vào SQL: engine bỏ qua mảng có phần tử đầu là sentinel; FE hook cũng loại bỏ trước khi gửi. Cột Trạng thái, Phương thức TT, Nội dung TT dùng `enableSelectAllMatching: false`.
+    - Giá trị lọc `paymentStatus` (`applyPaymentStatusFilter`): tab Dự thu/Dự chi dùng `EXPECTED`, `PENDING`, `APPROVED` (Đã duyệt, chỉ ở tab này); tab Thu/Chi dùng `RECEIPT_PAID` (Đã thu) và `PAYMENT_PAID` (Đã chi). `PAID` cũ vẫn chạy như cả hai nhóm "đã".
     - Phía client: cột `paymentMethod` sử dụng Client Select Filter (`filterOptions`).
   - **Sidebar GARAGE Phẳng Hóa**: Section GARAGE trên Sidebar đã được phẳng hóa thành 3 mục trực tiếp (không còn popup submenu trung gian):
     - **Mục 1**: `Phiếu dịch vụ` (`garage-cases` | Icon: `FileSpreadsheet`)
@@ -386,7 +381,7 @@ Nguồn quy tắc: `helpers/garage-cashflow-payment-rules.ts` (có spec). Áp d�
 - Test: `helpers/garage-ledger-classifier.spec.ts`, `hub/handlers/garage-period-ledger.handler.spec.ts`, `helpers/garage-period-summary.builder.spec.ts`, `helpers/garage-period-series.helper.spec.ts`.
 - **Plan v2 (2026-10-18)**: `Dự chi` = `PENDING` + `APPROVED` ở mọi nơi (thẻ KPI web `pendingOut*`, `PLANNED_OUT_SQL`, Excel báo cáo kỳ, Excel danh sách Thu chi). `isReceiptSettled` loại `CANCELLED`, nên phiếu thu đã hủy không tạo settlement.
 - **Excel danh sách Thu chi** (`GarageCashflowExcelBuilder`): cột Thu, Dự thu, Chi, Dự chi; chọn Thu/Chi thì tự kèm Dự thu/Dự chi. Nhãn Trạng thái: Đã thu, Dự thu, Đã chi, Dự chi (Chờ duyệt | Đã duyệt), Đã hủy. Phiếu chi không có trạng thái (phiếu cũ) hiện "Đã chi" (trước đây để trống). Phân loại dùng trực tiếp `classifyVoucher`, không gọi Hub (danh sách lọc theo bộ lọc người dùng).
-- **Plan v3 (2026-10-18)**: cột Dự thu/Dự chi trong Excel (sheet `Thu chi trong kỳ`, Excel danh sách Thu chi, Bảng kê phiếu dịch vụ) tô nền amber (`applyForecastColumnStyle` trong `helpers/kgara-excel-style.helper.ts`) để phân biệt với cột thực tế. Dự thu thực tế là phiếu tự sinh `is_auto_expected`.
+- **Plan v3 (2026-10-18)**: cột Dự thu/Dự chi trong Excel (sheet `Thu chi trong kỳ`, Excel danh sách Thu chi, Bảng kê phiếu dịch vụ) tô nền amber (`applyForecastColumnStyle` trong `helpers/kgara-excel-column-styles.helper.ts`, re-export qua `kgara-excel-style.helper.ts`) để phân biệt với cột thực tế. Dự thu thực tế là phiếu tự sinh `is_auto_expected`.
 - **Đồng bộ Dự thu khi thu một phần**: sau khi tạo, sửa hoặc xóa phiếu gắn phiếu dịch vụ, `GarageCashflowTransactionService` gọi `GarageHubService.handleCaseReceiptChanged(caseId)` (sau commit, lỗi chỉ log). Nếu case đang Hoàn tất, phiếu Dự thu được đặt bằng `max(0, tien_con_phai_thanh_toan)` của case: thu 8tr trên dự thu 10tr thì còn 2tr; về 0 thì phiếu chuyển `CANCELLED`.
 - **Phiếu tự sinh đã Đã thu/Đã duyệt không còn chặn sinh Dự thu**: `GarageCaseForecastService` chỉ cập nhật phiếu `EXPECTED`/`CANCELLED` mới nhất; phần còn lại tạo phiếu mới.
 - Lưu ý: nếu người dùng tự sửa số tiền phiếu Dự thu mà vẫn để trạng thái Dự thu, lần đồng bộ kế tiếp sẽ đặt lại theo còn phải thu.
@@ -401,3 +396,28 @@ Nguồn quy tắc: `helpers/garage-cashflow-payment-rules.ts` (có spec). Áp d�
 - Đã thu của phiếu = tổng settlement `RECEIPT` nếu phiếu có ít nhất một RECEIPT; chỉ có `PAYMENT` hoặc không có settlement thì giữ `tien_da_thanh_toan` đã lưu (Kgara báo). Dùng `hasReceiptSettlement` / `computeCaseRemaining` (`kgara-case-remaining.helper.ts`), tham số `hasReceipt`. Không dùng `settlements.length > 0` hay `setInfo !== undefined` để chọn nguồn đã thu.
 - Còn phải thu = max(0, số ròng − đã thu). Số ròng của entity đã lưu lấy bằng `resolveStoredNetPayable`, không dùng `extractNetPayableAmount` trên entity (chỉ dùng trên payload Kgara).
 - V1 (`kgara-case-list-query`, `kgara-customer-cases-detail`, sheet xuất) và V2 (`cases-garage`: `CaseSettlementSums.hasReceipt`) cùng quy tắc.
+
+## Thông tin thanh toán và mã QR của phiếu (KINDU-2096, 2026-11-26)
+
+- **DB**: `kgara_cashflow_vouchers` có 6 cột nullable `qr_company_account_id` (uuid), `qr_bank_bin` varchar(10), `qr_bank_code` varchar(50), `qr_account_number` varchar(50), `qr_account_name` varchar(255), `qr_transfer_content` varchar(255). Migration `20261126233000-add-payment-qr-kgara-cashflow-vouchers.ts` (`ADD/DROP COLUMN IF EXISTS`, không backfill). Không có cột số tiền QR: số tiền QR luôn bằng `amount` của phiếu.
+- **DTO**: `GarageCashflowQrFieldsDto` (`dto/garage-cashflow-qr.dto.ts`) là lớp cha của `CreateKgaraCashflowVoucherDto`/`UpdateKgaraCashflowVoucherDto`. Mọi field optional, gửi `null` để xóa; `@TrimToNull` cắt khoảng trắng hai đầu và đổi chuỗi rỗng thành `null` trước validator. Validate khớp `transfer-qr-core` phía web: `qrBankBin` 6 chữ số, `qrAccountNumber` 1-19 ký tự chữ/số, `qrCompanyAccountId` UUID; sai trả 400.
+- **Service**: `pickVoucherQrFields(dto)` (`helpers/garage-cashflow-qr.helper.ts`) chỉ giữ key được gửi, trim, chuỗi rỗng thành `null`; dùng ở `createVoucher` và `updateVoucher` (merge), nên PUT một phần không ghi đè field không gửi.
+- **Response**: `toKgaraCashflowVoucherResponse` liệt kê field tường minh; thêm field mới cho phiếu phải thêm vào `KgaraCashflowVoucherResponseDto` và mapper, nếu không web không nhận được (list, create, update đều đi qua mapper). Spec: `dto/garage-cashflow-response.mapper.spec.ts`.
+- **Web**: drawer chỉ sửa được thông tin thanh toán ở chế độ EDIT; giá trị ghi vào `formData` và lưu cùng phiếu. In phiếu (footer drawer hoặc menu dòng) tự dựng VietQR từ thông tin đã lưu; phiếu thu cũ chưa lưu dùng tài khoản công ty đầu tiên, phiếu chi chưa lưu in không có QR. Chi tiết UI: skill web `garage-dashboard` mục D.
+- **Kiểm thử**: smoke `bun run test:smoke:garage-cashflow-qr` (11 kiểm tra) và E2E web `bun run e2e:garage-cashflow-qr` (19 kiểm tra). Tab "Phiếu thu chi" chỉ hiện phiếu thực thu/chi; phiếu `PENDING` chỉ thấy khi `tab=all`.
+
+## Luật phiếu theo loại, đối tác và quá hạn (2026-11-28, dùng chung v1 và v2)
+
+Nằm ở `src/kgara-api-core/helpers/`; web có bản sao ở `modules/garage/utils/` (đổi một bên phải đổi cả hai và hai bảng test).
+
+- **Danh mục** (`garage-cashflow-catalog.ts`): nội dung theo loại phiếu, phương thức (có `Chuyển khoản khác`, settlement `BANK_TRANSFER`), danh sách nội dung cần phiếu dịch vụ (1, 3, 8; kế toán đổi tại hằng này).
+  - Thu: 1, 2, 3, `8. Cấn trừ`, 12, 13. Chi: 4, 5, 6, 7, `8. Cấn trừ`, 9, 10, 11, 13. `Dự thu hoàn tất phiếu dịch vụ` chỉ hợp lệ cho phiếu thu `EXPECTED`.
+  - Nhãn cũ `8. Vật tư tiêu hao`, `6. HH Thưởng` giữ được khi không đổi loại và nội dung.
+- **Luật** (`garage-cashflow-voucher-rules.ts`, kiểm trên trạng thái sau merge, trả 400): R1 số tiền > 0 (phiếu `CANCELLED` bỏ qua mọi luật); R2 phiếu đã thu/chi (`PAID`, phiếu thu `null`) phải có phương thức và nội dung; R3 nội dung đúng loại khi tạo hoặc đổi loại/nội dung/trạng thái, phương thức trong danh sách khi tạo hoặc đổi phương thức; R4 nội dung cần phiếu dịch vụ mà không có thì bắt buộc ghi chú lý do.
+- Hệ quả R2: phiếu cũ trống nội dung phải chọn nội dung ở lần sửa kế tiếp. Phiếu hệ thống tự sinh ghi thẳng repository nên không qua luật.
+- **Đối tác** (`garage-cashflow-partner.ts`): chỉ phiếu THU fallback tên khách của phiếu dịch vụ (tạo, hiển thị, lọc, export). Phiếu chi nhập tay. PUT: không gửi field = giữ nguyên, `null` = xóa. Sắp xếp theo đối tác và ô tìm kiếm chung không đổi.
+- **Quá hạn** (`garage-cashflow-overdue.helper.ts`): số ngày = hôm nay (giờ VN) trừ `trans_date`, chỉ áp cho thu `EXPECTED` và chi `PENDING`/`APPROVED`. Nhóm `NOT_DUE` (<= 0), `D1_30`, `D31_90`, `D90_PLUS`; v1 lọc bằng `column_filters.overdueDays` (list, tổng, tùy chọn cột, export).
+- Breakdown theo phương thức của `GET dashboard` suy từ `erp_bank_transaction_id`, không tách `Chuyển khoản khác`.
+
+## Gắn sao kê và cấn trừ HĐ cho phiếu thu (2026-12-07, KINDU-3522)
+Quy trình đối chiếu sao kê với phiếu thu và HĐ nằm ở skill `debts-flow-garage` (mục "Dọn phiếu thu"). Quy tắc nghiệp vụ: một giao dịch sao kê chỉ gắn một phiếu thu và cấn trừ không vượt số tiền sao kê hay tổng HĐ; dòng "Chuyển vốn nội bộ" không phải tiền khách trả; nội dung "3. BH thanh toán" ↔ `payer_type = BH`, "1. KH thanh toán" ↔ `KH`.

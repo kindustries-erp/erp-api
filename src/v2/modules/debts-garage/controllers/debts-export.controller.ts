@@ -22,12 +22,12 @@ import {
   exportProgressStream,
   sendReadyExportFile,
 } from '@/v2/core/export-jobs-core';
-import { BranchId } from '@/kgara-api-core/decorators/branch-id.decorator';
-import { GarageDebtsExportDto } from '@/kgara-api-core/dto/garage-export.dto';
-import type { GarageDebtExportKind } from '@/kgara-api-core/helpers/garage-debts-export.helper';
+import { ErpBranchId } from '@/v2/core/branches-core';
+import { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
 import {
   DEBTS_EXPORT_KINDS,
   DebtsExportJobsService,
+  type DebtExportKind,
 } from '../services/debts-export-jobs.service';
 
 const DEBTS_READ = {
@@ -43,7 +43,8 @@ interface AuthedRequest {
 }
 
 /**
- * Xuất Excel nền công nợ garage v2. `kind` là customers, suppliers hoặc all. Đường dẫn cố định
+ * Xuất Excel nền công nợ garage v2 (đọc sổ nợ, body = query của bảng kèm `groupBy`, mặc định theo xe).
+ * `kind` là customers, suppliers hoặc all. Đường dẫn cố định
  * `export/...` nên không đụng route `:id` của các endpoint đọc.
  */
 @ApiTags('debts-garage')
@@ -63,9 +64,9 @@ export class DebtsExportController {
   @ApiOperation({ summary: 'Bắt đầu job xuất Excel công nợ' })
   @Post(':kind')
   start(
-    @Param('kind', KIND_PIPE) kind: GarageDebtExportKind,
-    @Body() dto: GarageDebtsExportDto,
-    @BranchId() branchId: string,
+    @Param('kind', KIND_PIPE) kind: DebtExportKind,
+    @Body() dto: QueryGarageDebtDto,
+    @ErpBranchId() branchId: string | undefined,
     @Request() req: AuthedRequest,
   ) {
     return this.jobs.start(kind, dto, branchId, this.userId(req));
@@ -75,7 +76,7 @@ export class DebtsExportController {
   @ApiOperation({ summary: 'Lịch sử job xuất của người dùng' })
   @Get(':kind/history')
   history(
-    @Param('kind', KIND_PIPE) kind: GarageDebtExportKind,
+    @Param('kind', KIND_PIPE) kind: DebtExportKind,
     @Request() req: AuthedRequest,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
@@ -93,7 +94,7 @@ export class DebtsExportController {
   @ApiOperation({ summary: 'Tải file đã xuất' })
   @Get(':kind/:jobId/download')
   download(
-    @Param('kind', KIND_PIPE) kind: GarageDebtExportKind,
+    @Param('kind', KIND_PIPE) kind: DebtExportKind,
     @Param('jobId') jobId: string,
     @Request() req: AuthedRequest,
     @Res() res: Response,
@@ -105,7 +106,7 @@ export class DebtsExportController {
   @ApiOperation({ summary: 'Luồng tiến độ (SSE)' })
   @Sse(':kind/progress')
   progress(
-    @Param('kind', KIND_PIPE) kind: GarageDebtExportKind,
+    @Param('kind', KIND_PIPE) kind: DebtExportKind,
     @Request() req: AuthedRequest,
   ) {
     return exportProgressStream(this.jobs.runner(kind), this.userId(req));

@@ -55,6 +55,33 @@ describe('GarageCashflowQueryEngine', () => {
     engine = new GarageCashflowQueryEngine(mockRepo);
   });
 
+  describe('lọc nhóm quá hạn', () => {
+    const filters = JSON.stringify({ overdueDays: ['D31_90'] });
+    const overdueCall = () =>
+      qb.andWhere.mock.calls.find(([sql]: [string]) =>
+        sql.includes(':overdue_D31_90_from'),
+      );
+
+    it('listVouchers áp điều kiện trước khi tính tổng', async () => {
+      await engine.listVouchers({ tab: 'forecast', column_filters: filters });
+      expect(overdueCall()).toBeDefined();
+      const overdueOrder = qb.andWhere.mock.invocationCallOrder.at(-1);
+      expect(overdueOrder).toBeLessThan(qb.clone.mock.invocationCallOrder[0]);
+    });
+
+    it('tùy chọn của cột khác cũng theo bộ lọc quá hạn', async () => {
+      await engine.getColumnOptions(
+        'partnerName',
+        '',
+        1,
+        20,
+        filters,
+        'forecast',
+      );
+      expect(overdueCall()).toBeDefined();
+    });
+  });
+
   describe('listVouchers - Default Sorting', () => {
     it('applies transDate DESC as primary order by when sorts is undefined', async () => {
       const result = await engine.listVouchers({});
@@ -169,6 +196,225 @@ describe('GarageCashflowQueryEngine', () => {
       const calls = qb.andWhere.mock.calls;
       const hasTabClause = calls.some((c: any[]) => c[0]?.includes('EXPECTED'));
       expect(hasTabClause).toBe(false);
+    });
+  });
+
+  describe('listVouchers - amount columns thu/chi with __BLANK__', () => {
+    const whereSql = (): string[] =>
+      qb.andWhere.mock.calls.map((c: any[]) => String(c[0]));
+
+    beforeEach(() => qb.andWhere.mockClear());
+
+    it('blank-only Tiền vào means PAYMENT vouchers', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({ thu: ['__BLANK__'] }),
+      });
+      const clause = whereSql().find((s) => s.includes('<> '));
+      expect(clause).toContain("voucher.voucher_type <> 'RECEIPT'");
+      expect(clause).not.toContain('amount IN');
+    });
+
+    it('blank-only Tiền ra means RECEIPT vouchers', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({ chi: ['__BLANK__'] }),
+      });
+      const clause = whereSql().find((s) => s.includes('<> '));
+      expect(clause).toContain("voucher.voucher_type <> 'PAYMENT'");
+    });
+
+    it('combines blank with specific amounts using OR', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({ thu: ['__BLANK__', '1000', '2000'] }),
+      });
+      const clause = whereSql().find((s) => s.includes('IN'));
+      expect(clause).toContain(
+        "voucher.voucher_type = 'RECEIPT' AND voucher.amount IN",
+      );
+      expect(clause).toContain("voucher.voucher_type <> 'RECEIPT'");
+      expect(clause).toContain(' OR ');
+      const params = qb.andWhere.mock.calls.find((c: any[]) =>
+        String(c[0]).includes('IN'),
+      )[1];
+      expect(params).toEqual({ fthuAmounts: [1000, 2000] });
+    });
+
+    it('keeps range a..b restricted to the column voucher type', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({ chi: ['100..500'] }),
+      });
+      const clause = whereSql().find((s) => s.includes('>='));
+      expect(clause).toContain("voucher.voucher_type = 'PAYMENT'");
+      expect(clause).toContain('voucher.amount <= :fchiTo');
+      expect(clause).not.toContain('<>');
+    });
+  });
+
+  describe('listVouchers - column filters (__ALL_MATCHING__ & paymentStatus)', () => {
+    const whereSql = (): string[] =>
+      qb.andWhere.mock.calls.map((c: any[]) => String(c[0]));
+
+    it('drops __ALL_MATCHING__ sentinel so it never reaches SQL', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({
+          paymentStatus: ['__ALL_MATCHING__', ''],
+        }),
+      });
+
+      expect(whereSql().some((s) => s.includes('__ALL_MATCHING__'))).toBe(
+        false,
+      );
+      expect(JSON.stringify(qb.andWhere.mock.calls)).not.toContain(
+        '__ALL_MATCHING__',
+      );
+    });
+
+    it('maps forecast statuses (EXPECTED, PENDING, APPROVED) per voucher type', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({
+          paymentStatus: ['EXPECTED', 'PENDING', 'APPROVED'],
+        }),
+      });
+
+      const clause = whereSql().find((s) => s.includes("'EXPECTED'"));
+      expect(clause).toBeDefined();
+      expect(clause).toContain("voucher.payment_status = 'PENDING'");
+      expect(clause).toContain("voucher.payment_status = 'APPROVED'");
+      expect(clause).toContain("voucher.voucher_type = 'PAYMENT'");
+    });
+
+    it('maps voucher statuses RECEIPT_PAID and PAYMENT_PAID separately', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({
+          paymentStatus: ['RECEIPT_PAID'],
+        }),
+      });
+      const receiptOnly = whereSql().find((s) => s.includes('NOT IN'));
+      expect(receiptOnly).toContain("voucher.voucher_type = 'RECEIPT'");
+      expect(receiptOnly).not.toContain("voucher.payment_status = 'PAID'");
+
+      qb.andWhere.mockClear();
+      await engine.listVouchers({
+        column_filters: JSON.stringify({ paymentStatus: ['PAYMENT_PAID'] }),
+      });
+      const paymentOnly = whereSql().find((s) =>
+        s.includes("voucher.payment_status = 'PAID'"),
+      );
+      expect(paymentOnly).toContain("voucher.voucher_type = 'PAYMENT'");
+    });
+
+    it('keeps legacy PAID value working as both paid groups', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({ paymentStatus: ['PAID'] }),
+      });
+
+      const clause = whereSql().find((s) => s.includes('NOT IN'));
+      expect(clause).toContain("voucher.voucher_type = 'PAYMENT'");
+      expect(clause).toContain("voucher.payment_status = 'PAID'");
+    });
+  });
+
+  describe('column-options & column_search cho cột tiền (thu / chi)', () => {
+    it('getColumnOptions cho thu/chi dùng applyNumberSearchFilter hỗ trợ 1.500.000, số gõ dở và -1.500.000 đ', async () => {
+      await engine.getColumnOptions(
+        'thu',
+        '1.500.000',
+        1,
+        20,
+        undefined,
+        'vouchers',
+      );
+      const bracketsThu = qb.andWhere.mock.calls.find(
+        ([sql]: [unknown]) => typeof (sql as any)?.whereFactory === 'function',
+      )?.[0];
+      expect(bracketsThu).toBeDefined();
+
+      const nestedThu: any = {
+        calls: [] as Array<[string, Record<string, unknown>]>,
+        where(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+        orWhere(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+      };
+      bracketsThu.whereFactory(nestedThu);
+      expect(nestedThu.calls[0][1]).toEqual({
+        search_num_0: 1500000,
+        search_like_0: '%1500000%',
+      });
+
+      qb.andWhere.mockClear();
+      await engine.getColumnOptions(
+        'chi',
+        '-1.500.000 đ',
+        1,
+        20,
+        undefined,
+        'forecast',
+      );
+      const bracketsChi = qb.andWhere.mock.calls.find(
+        ([sql]: [unknown]) => typeof (sql as any)?.whereFactory === 'function',
+      )?.[0];
+      const nestedChi: any = {
+        calls: [] as Array<[string, Record<string, unknown>]>,
+        where(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+        orWhere(sql: string, params: Record<string, unknown>) {
+          this.calls.push([sql, params]);
+          return this;
+        },
+      };
+      bracketsChi.whereFactory(nestedChi);
+      expect(nestedChi.calls[0][1]).toEqual({
+        search_num_0: 1500000,
+        search_like_0: '%1500000%',
+      });
+    });
+
+    it('listVouchers áp dụng column_search cho thu (RECEIPT) và chi (PAYMENT) với số đa định dạng', async () => {
+      await engine.listVouchers({
+        column_search: JSON.stringify({
+          thu: '1.500.000; 10,5',
+          chi: '-250.000',
+        }),
+      });
+
+      const thuCall = qb.andWhere.mock.calls.find(([sql]: [unknown]) =>
+        String(sql).includes("voucher.voucher_type = 'RECEIPT' AND"),
+      );
+      const chiCall = qb.andWhere.mock.calls.find(([sql]: [unknown]) =>
+        String(sql).includes("voucher.voucher_type = 'PAYMENT' AND"),
+      );
+      expect(thuCall?.[1]).toEqual({
+        sthu_num_0: 1500000,
+        sthu_like_0: '%1500000%',
+        sthu_num_1: 10.5,
+        sthu_like_1: '%10.5%',
+      });
+      expect(chiCall?.[1]).toEqual({
+        schi_num_0: 250000,
+        schi_like_0: '%250000%',
+      });
+    });
+
+    it('applyAmountColumnFilter parse được khoảng có dấu phân cách hàng ngàn và thập phân', async () => {
+      await engine.listVouchers({
+        column_filters: JSON.stringify({
+          thu: ['1.000.000..2,500,000.5'],
+        }),
+      });
+
+      const rangeCall = qb.andWhere.mock.calls.find(([sql]: [unknown]) =>
+        String(sql).includes('fthuFrom'),
+      );
+      expect(rangeCall?.[1]).toEqual({
+        fthuFrom: 1000000,
+        fthuTo: 2500000.5,
+      });
     });
   });
 });

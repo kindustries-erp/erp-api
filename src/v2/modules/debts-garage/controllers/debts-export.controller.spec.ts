@@ -15,15 +15,20 @@ function makeController() {
 }
 
 describe('DebtsExportController', () => {
-  it('start chuyển kind, chi nhánh và user cho service', () => {
+  it('start chuyển kind, query bảng, chi nhánh ERP và user cho service', () => {
     const { controller, jobs } = makeController();
 
-    const res = controller.start('customers', {}, 'b1', {
+    const res = controller.start('customers', { groupBy: 'vehicle' }, 'b1', {
       user: { sub: 'u1' },
     });
 
     expect(res).toEqual({ jobId: 'j1' });
-    expect(jobs.start).toHaveBeenCalledWith('customers', {}, 'b1', 'u1');
+    expect(jobs.start).toHaveBeenCalledWith(
+      'customers',
+      { groupBy: 'vehicle' },
+      'b1',
+      'u1',
+    );
   });
 
   it('thiếu user trong token thì từ chối', () => {

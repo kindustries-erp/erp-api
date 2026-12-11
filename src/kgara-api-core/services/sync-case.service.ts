@@ -18,13 +18,14 @@ import { KgaraCaseFinalizeService } from './kgara-case-finalize.service';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
 import {
   buildDetailSnapshot,
-  isDetailStale,
+  needsDetailSync,
 } from '../utils/kgara-detail-snapshot.util';
 import { GarageCaseForecastService } from './garage-case-forecast.service';
 import { GarageHubService } from '../hub/garage-hub.service';
 import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { notifyCaseProjector } from '../hub/case-projector.port';
 import { resolveCompletionDate } from '../helpers/kgara-completion-date.helper';
+import { resolveOjExcludeFromDebt } from '../helpers/kgara-oj-debt-rule.helper';
 import {
   buildGuidMap,
   KgaraReceivableRow,
@@ -34,6 +35,7 @@ import {
   applyDetailVehicle,
   applyListVehicle,
 } from '../helpers/kgara-case-vehicle.helper';
+import { toClassificationContext } from '../helpers/kgara-internal-pq-classification.helper';
 import {
   KgaraCaseLineInput,
   reconcileCaseLines,
@@ -147,6 +149,7 @@ export class SyncCaseService {
     to?: string,
     updatedSince?: string,
     accountKey: KgaraAccountKey = KgaraAccountKey.MAIN,
+    options?: { exactRange?: boolean },
   ): Promise<{ deletedCount: number; withLinkedInvoices: string[] }> {
     this.logger.log(
       `Syncing cases for branch ${branchExternalId} (account: ${accountKey})...`,
@@ -159,14 +162,17 @@ export class SyncCaseService {
     let skippedCount = 0;
     let conflictCount = 0;
 
-    // Compute effective lookback date range (look back 2 months to catch cross-month ongoing service cases)
+    // Compute effective lookback date range (look back 2 months to catch cross-month ongoing service cases).
+    // `exactRange` (đồng bộ tách theo tháng): gọi KGara đúng from..to, không lùi.
     let effectiveFrom: string | undefined = from;
     let effectiveTo: string | undefined = to;
 
     const parsedFrom = parseSafeDate(from);
     const parsedTo = parseSafeDate(to);
 
-    if (parsedFrom) {
+    if (options?.exactRange && from && to) {
+      // giữ nguyên from..to
+    } else if (parsedFrom) {
       const lookbackFrom = new Date(
         parsedFrom.getFullYear(),
         parsedFrom.getMonth() - 2,
@@ -284,7 +290,10 @@ export class SyncCaseService {
           gwCase.soChungTu = c.SoChungTu;
           gwCase.bienSoXe = c.BienSoXe;
           gwCase.khachHangCode = c.KhachHangCode;
-          gwCase.khachHangName = c.KhachHangName || c.TenKhachHang;
+          // Tên danh mục và tên trên phiếu là hai field riêng của KGara, không gộp.
+          gwCase.khachHangName = c.KhachHangName;
+          if (c.TenKhachHang !== undefined)
+            gwCase.tenKhachHang = c.TenKhachHang || null;
           gwCase.tinhTrangDichVu = newStatus;
           gwCase.tenTinhTrangDichVu = c.TenTinhTrangDichVu;
           gwCase.tienCoThue = resolveStoredRevenue(
@@ -386,12 +395,17 @@ export class SyncCaseService {
           gwCase.rawData = { ...(gwCase.rawData ?? {}), ...c };
 
           if (accountKey === KgaraAccountKey.OJ) {
+            // Xe tài khoản OJ luôn là OJ: gán cả danh mục, không giữ danh mục cũ (tránh lệch phân loại/danh mục)
             gwCase.classification = 'OJ';
-            gwCase.excludeFromDebt = true;
-            if (!gwCase.categoryId) {
-              gwCase.categoryId =
-                categoryMap.get('OJ') || categoryMap.get('OJ_NGOAI') || null;
-            }
+            gwCase.excludeFromDebt = await resolveOjExcludeFromDebt(
+              this.caseRepo.manager,
+              gwCase.id,
+            );
+            gwCase.categoryId =
+              categoryMap.get('OJ') ||
+              categoryMap.get('OJ_NGOAI') ||
+              gwCase.categoryId ||
+              null;
           } else {
             // KGara Classification extraction & Zero-Overwrite auto-mapping
             const { kgaraClassification, kgaraClassificationCode } =
@@ -410,6 +424,7 @@ export class SyncCaseService {
                 gwCase.classification = mapKgaraClassificationToErp(
                   kgaraClassificationCode,
                   kgaraClassification,
+                  toClassificationContext(gwCase),
                 );
                 if (!gwCase.categoryId && gwCase.classification) {
                   gwCase.categoryId =
@@ -423,7 +438,10 @@ export class SyncCaseService {
               gwCase.classification === 'OJ_NGOAI'
             ) {
               gwCase.classification = 'OJ';
-              gwCase.excludeFromDebt = true;
+              gwCase.excludeFromDebt = await resolveOjExcludeFromDebt(
+                this.caseRepo.manager,
+                gwCase.id,
+              );
               if (!gwCase.categoryId) {
                 gwCase.categoryId =
                   categoryMap.get('OJ') || categoryMap.get('OJ_NGOAI') || null;
@@ -763,7 +781,9 @@ export class SyncCaseService {
       gwCase.soChungTu = caseData.SoChungTu;
       gwCase.bienSoXe = caseData.BienSoXe;
       gwCase.khachHangCode = caseData.KhachHangCode;
-      gwCase.khachHangName = caseData.KhachHangName || caseData.TenKhachHang;
+      gwCase.khachHangName = caseData.KhachHangName;
+      if (caseData.TenKhachHang !== undefined)
+        gwCase.tenKhachHang = caseData.TenKhachHang || null;
       gwCase.tinhTrangDichVu = newStatus;
       gwCase.tenTinhTrangDichVu = caseData.TenTinhTrangDichVu;
       gwCase.tienCoThue = netPayable;
@@ -863,7 +883,6 @@ export class SyncCaseService {
 
       if (effectiveAccountKey === KgaraAccountKey.OJ) {
         gwCase.classification = 'OJ';
-        gwCase.excludeFromDebt = true;
       }
 
       // KGara Classification extraction & Zero-Overwrite auto-mapping
@@ -882,6 +901,7 @@ export class SyncCaseService {
           gwCase.classification = mapKgaraClassificationToErp(
             detailClassificationCode,
             detailClassification,
+            toClassificationContext(gwCase),
           );
           if (!gwCase.categoryId && gwCase.classification) {
             const cat =
@@ -917,8 +937,12 @@ export class SyncCaseService {
         gwCase.classification === 'OJ_NGOAI'
       ) {
         gwCase.classification = 'OJ';
-        gwCase.excludeFromDebt = true;
-        if (!gwCase.categoryId) {
+        gwCase.excludeFromDebt = await resolveOjExcludeFromDebt(
+          this.caseRepo.manager,
+          gwCase.id,
+        );
+        // Tài khoản OJ: luôn gán danh mục OJ; phiếu khác chỉ bổ sung khi chưa có danh mục
+        if (!gwCase.categoryId || effectiveAccountKey === KgaraAccountKey.OJ) {
           const cat =
             typeof this.caseRepo.manager?.findOne === 'function'
               ? await this.caseRepo.manager.findOne(ErpModuleCategory, {
@@ -1047,7 +1071,8 @@ export class SyncCaseService {
       linesCount = linesResult.upserted;
       // Khôi phục giá vốn từ journal đã lưu (payload KGara không có giá vốn), rồi mới chiếu V2
       await this.finalizer?.finalizeCase(gwCase);
-      await this.projectCaseToV2(targetCaseId);
+      // Cổng chiếu tìm theo `kgara_cases.id`, không theo mã phiếu KGara (`targetCaseId`)
+      await this.projectCaseToV2(gwCase.id);
       if (linesResult.conflicts.length > 0) {
         this.logger.warn(
           `Case ${targetCaseId}: ${linesResult.conflicts.length} line(s) belong to another case, not moved: ${linesResult.conflicts.join(', ')}`,
@@ -1142,16 +1167,8 @@ export class SyncCaseService {
     // Determine target cases to fetch
     let targetCases = allCases;
     if (!options?.force) {
-      // Prioritize cases that do not have ListPhieuDichVuChiTiet in rawData or do not have services in DB
-      targetCases = allCases.filter((c) => {
-        const rawList =
-          c.rawData?.ListPhieuDichVuChiTiet ||
-          c.rawData?.PhieuDichVuChiTiet ||
-          c.rawData?.HoaDonChiTiet;
-        return (
-          !Array.isArray(rawList) || rawList.length === 0 || isDetailStale(c)
-        );
-      });
+      // Chưa có chi tiết, chưa từng tải, hoặc đã đổi so với lần tải trước (needsDetailSync)
+      targetCases = allCases.filter((c) => needsDetailSync(c));
     }
 
     this.logger.log(

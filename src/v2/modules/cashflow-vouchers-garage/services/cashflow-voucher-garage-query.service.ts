@@ -1,21 +1,44 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
-import type { TableColumnMap } from '@/common/utils/table-query';
+
+import { applyBranchScope, branchWhere } from '@/v2/core/branches-core';
+import { applyGarageOverdueFilter } from '@/kgara-api-core/helpers/garage-cashflow-overdue.helper';
+import {
+  parseListFilterPayload,
+  type TableColumnMap,
+} from '@/common/utils/table-query';
 import {
   AbstractCashflowVoucherQueryService,
   type CashflowVoucherListQuery,
+  type CashflowVoucherListResult,
 } from '@/v2/core/cashflow-vouchers-core';
+import { CASE_VOUCHER_ROWS_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-warning.sql';
+import type {
+  CaseVoucherCase,
+  CaseVoucherRow,
+} from '@/v2/modules/cases-garage/rules/case-voucher-warning.rules';
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { GARAGE_VOUCHER_STATUSES } from '../dto/create-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper';
+import {
+  toCaseSplitRow,
+  VOUCHER_CASE_SPLITS_SQL,
+  type VoucherCaseSplitSqlRow,
+} from '../helpers/voucher-case-splits.sql';
+import {
+  attachVoucherWarnings,
+  VOUCHER_WARNING_CASES_SQL,
+} from '../helpers/cashflow-voucher-garage.warnings';
 
 export interface CashflowVoucherGarageListQuery extends CashflowVoucherListQuery {
-  branchId: string;
+  /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
+  branchId?: string;
   voucherType?: string;
   status?: string;
   caseId?: string;
+  overdueBucket?: string;
   date_from?: string;
   date_to?: string;
 }
@@ -29,6 +52,20 @@ const COLUMNS: TableColumnMap = {
   status: col('v.status', 'text'),
   transDate: col('v.trans_date', 'date'),
   amount: col('v.amount', 'number'),
+  /** Loại hiển thị 4 giá trị: RECEIPT, PAYMENT, EXPECTED_RECEIPT, EXPECTED_PAYMENT. */
+  cashflowKind: col(
+    "(CASE WHEN v.status = 'EXPECTED' THEN 'EXPECTED_' || v.voucher_type ELSE v.voucher_type END)",
+    'text',
+  ),
+  /** Số tiền có dấu: thu dương, chi âm. */
+  signedAmount: col(
+    "(CASE WHEN v.voucher_type = 'PAYMENT' THEN 0 - v.amount ELSE v.amount END)",
+    'number',
+  ),
+  caseCode: col(
+    '(SELECT cg.case_code FROM cases_garage cg WHERE cg.id = v.case_id)',
+    'text',
+  ),
   licensePlate: col('v.license_plate', 'text'),
   paymentMethod: col('v.payment_method', 'text'),
   partnerName: col('v.partner_name', 'text'),
@@ -44,9 +81,25 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
   CashflowVoucherGarage
 > {
   protected readonly columns = COLUMNS;
-  protected readonly summaryColumns = [{ key: 'amount', sql: 'v.amount' }];
+  /** `receiptAmount` / `paymentAmount`: tổng Thu và Chi tách riêng; `signedAmount`: thu − chi. Đều không tính phiếu đã hủy. */
+  protected readonly summaryColumns = [
+    { key: 'amount', sql: 'v.amount' },
+    {
+      key: 'receiptAmount',
+      sql: "CASE WHEN v.voucher_type = 'RECEIPT' AND v.status <> 'CANCELLED' THEN v.amount ELSE 0 END",
+    },
+    {
+      key: 'paymentAmount',
+      sql: "CASE WHEN v.voucher_type = 'PAYMENT' AND v.status <> 'CANCELLED' THEN v.amount ELSE 0 END",
+    },
+    {
+      key: 'signedAmount',
+      sql: "CASE WHEN v.status = 'CANCELLED' THEN 0 WHEN v.voucher_type = 'PAYMENT' THEN 0 - v.amount ELSE v.amount END",
+    },
+  ];
   protected readonly searchColumns = [
     'v.voucher_code',
+    '(SELECT cg.case_code FROM cases_garage cg WHERE cg.id = v.case_id)',
     'v.license_plate',
     'v.partner_name',
     'v.payment_content',
@@ -70,8 +123,8 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     const q = query as CashflowVoucherGarageListQuery;
     const qb = this.vouchers
       .createQueryBuilder('v')
-      .where('v.is_deleted = false')
-      .andWhere('v.branch_external_id = :cfBranch', { cfBranch: q.branchId });
+      .where('v.is_deleted = false');
+    applyBranchScope(qb, 'v', q.branchId, 'cfBranch');
     if (q.voucherType)
       qb.andWhere('v.voucher_type = :cfType', { cfType: q.voucherType });
     if (
@@ -84,6 +137,17 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     if (q.date_from)
       qb.andWhere('v.trans_date >= :cfFrom', { cfFrom: q.date_from });
     if (q.date_to) qb.andWhere('v.trans_date <= :cfTo', { cfTo: q.date_to });
+    // Nhóm quá hạn từ tham số rời hoặc từ lọc cột `overdueBucket` (cột tính, không có trong COLUMNS).
+    const overdueBuckets = [
+      ...(q.overdueBucket ? [q.overdueBucket] : []),
+      ...(parseListFilterPayload(q).columnFilters?.overdueBucket ?? []),
+    ];
+    if (overdueBuckets.length) {
+      applyGarageOverdueFilter(qb, overdueBuckets, {
+        alias: 'v',
+        statusColumn: 'status',
+      });
+    }
     return qb;
   }
 
@@ -91,14 +155,65 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     return toCashflowVoucherRow(entity);
   }
 
+  async findPage(
+    query: CashflowVoucherListQuery,
+  ): Promise<CashflowVoucherListResult<CashflowVoucherGarageRow>> {
+    const page = await super.findPage(query);
+    return { ...page, items: await this.withWarnings(page.items) };
+  }
+
+  /** Cảnh báo nghi nhập sai theo mọi phiếu (chưa xóa mềm) của các phiếu DV trong trang: hai truy vấn gộp. */
+  private async withWarnings(
+    rows: CashflowVoucherGarageRow[],
+  ): Promise<CashflowVoucherGarageRow[]> {
+    const caseIds = [
+      ...new Set(rows.map((r) => r.caseId).filter((id): id is string => !!id)),
+    ];
+    if (!caseIds.length) return rows;
+    const db = this.vouchers.manager;
+    const [cases, vouchers]: [
+      (CaseVoucherCase & { id: string })[],
+      (CaseVoucherRow & { caseId: string })[],
+    ] = await Promise.all([
+      db.query(VOUCHER_WARNING_CASES_SQL, [caseIds]),
+      db.query(CASE_VOUCHER_ROWS_SQL, [caseIds]),
+    ]);
+    const byCase = new Map<string, CaseVoucherRow[]>();
+    for (const { caseId, ...v } of vouchers) {
+      byCase.set(caseId, [...(byCase.get(caseId) ?? []), v]);
+    }
+    return attachVoucherWarnings(
+      rows,
+      new Map(cases.map(({ id, ...c }) => [id, c])),
+      byCase,
+    );
+  }
+
+  /** Chi tiết theo số phiếu (unique toàn bảng), cùng phạm vi chi nhánh với `findOne`. */
+  async findByCode(
+    branchId: string | undefined,
+    voucherCode: string,
+  ): Promise<CashflowVoucherGarageRow> {
+    const row = await this.vouchers.findOne({
+      select: { id: true },
+      where: { voucherCode, ...branchWhere(branchId), isDeleted: false },
+    });
+    if (!row) throw new NotFoundException('Không có phiếu thu chi');
+    return this.findOne(branchId, row.id);
+  }
+
   async findOne(
-    branchId: string,
+    branchId: string | undefined,
     id: string,
   ): Promise<CashflowVoucherGarageRow> {
     const row = await this.vouchers.findOne({
-      where: { id, branchExternalId: branchId, isDeleted: false },
+      where: { id, ...branchWhere(branchId), isDeleted: false },
     });
     if (!row) throw new NotFoundException('Không có phiếu thu chi');
-    return toCashflowVoucherRow(row);
+    const [item] = await this.withWarnings([toCashflowVoucherRow(row)]);
+    const splits = (await this.vouchers.manager.query(VOUCHER_CASE_SPLITS_SQL, [
+      id,
+    ])) as VoucherCaseSplitSqlRow[];
+    return { ...item, caseSplits: splits.map(toCaseSplitRow) };
   }
 }

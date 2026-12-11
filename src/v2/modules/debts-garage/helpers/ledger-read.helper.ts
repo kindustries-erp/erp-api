@@ -1,20 +1,23 @@
 import type { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { agingSumColumns } from './garage-debt-sql.helper';
+import { applyBranchScope } from '@/v2/core/branches-core';
+import { LEDGER_COUNTED_PAID_SQL } from './garage-debt-sql.helper';
 
-/** Cờ đọc công nợ từ sổ nợ (`debts_garage`) thay vì tính từ `kgara_*`. Mặc định tắt; chỉ bật sau khi đối soát lệch = 0. */
-export function isLedgerReadEnabled(): boolean {
-  return process.env.DEBTS_GARAGE_LEDGER_READ === 'true';
-}
+/*
+ * Lớp đọc công nợ v2 từ sổ nợ `debts_garage`. Từ 2026-11-28 là nguồn đọc duy nhất (bỏ cờ
+ * `DEBTS_GARAGE_LEDGER_READ`); logic tính từ `kgara_*` cũ giữ ở `legacy-kgara-debt-read.helper.ts`.
+ */
 
 export interface LedgerReadScope {
-  branchId: string;
+  /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */
+  branchId?: string;
   /** Ngày mốc từ (đã kẹp theo mốc theo dõi). */
   from: string;
   to?: string;
 }
 
 /** Điều kiện chung của khoản nợ còn hiệu lực. Bí danh `d`. */
-function ledgerWhere(
+export function ledgerWhere(
   sub: SelectQueryBuilder<ObjectLiteral>,
   direction: 'RECEIVABLE' | 'PAYABLE',
   scope: LedgerReadScope,
@@ -25,10 +28,8 @@ function ledgerWhere(
     .andWhere("d.status <> 'VOID'")
     .andWhere('d.excluded = false')
     .andWhere('d.direction = :ledgerDir', { ledgerDir: direction })
-    .andWhere('d.branch_external_id = :ledgerBranch', {
-      ledgerBranch: scope.branchId,
-    })
     .andWhere('d.due_base_date >= :ledgerFrom', { ledgerFrom: scope.from });
+  applyBranchScope(sub, 'd', scope.branchId, 'ledgerBranch');
   if (scope.to) {
     sub.andWhere('d.due_base_date <= :ledgerTo', {
       ledgerTo: scope.to.slice(0, 10),
@@ -38,7 +39,10 @@ function ledgerWhere(
 
 const PLATE = `COALESCE(TRIM(d.license_plate), '')`;
 
-/** Truy vấn phải thu khách hàng từ sổ nợ, cùng tên cột (`g.*`) với truy vấn đọc từ `kgara_*`. */
+/**
+ * Truy vấn phải thu gộp theo BIỂN SỐ, cùng tên cột (`g.*`) với truy vấn đọc từ `kgara_*`. Chỉ còn báo cáo kỳ
+ * (`cases-dashboard-garage`) dùng; danh sách V2 gộp theo `groupBy` ở `debt-group-ledger.helper.ts`.
+ */
 export function buildCustomerLedgerQuery(
   ds: DataSource,
   scope: LedgerReadScope,
@@ -91,7 +95,10 @@ export function buildSupplierLedgerQuery(
       .addSelect('COUNT(DISTINCT d.case_id)::int', 'case_count')
       .addSelect(`COUNT(DISTINCT ${PLATE})::int`, 'vehicle_count')
       .addSelect('COALESCE(SUM(d.original_amount), 0)::numeric', 'cost_amount')
-      .addSelect('COALESCE(SUM(d.settled_amount), 0)::numeric', 'paid_amount')
+      .addSelect(
+        `COALESCE(SUM(${LEDGER_COUNTED_PAID_SQL}), 0)::numeric`,
+        'paid_amount',
+      )
       .addSelect(
         'COALESCE(SUM(d.balance_amount), 0)::numeric',
         'balance_amount',

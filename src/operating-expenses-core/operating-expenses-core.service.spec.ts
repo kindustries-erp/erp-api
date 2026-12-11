@@ -197,6 +197,28 @@ describe('OperatingExpensesCoreService', () => {
       expect(result.items).toEqual(['Chi phí văn phòng', 'Lương']);
       expect(result.total).toBe(2);
     });
+
+    it('uses applyNumberSearchFilter for totalAmount column options', async () => {
+      mockQueryBuilder.andWhere.mockClear();
+      mockQueryBuilder.getRawMany.mockResolvedValueOnce([{ value: '1500000' }]);
+
+      const result = await service.getColumnOptions(
+        'totalAmount',
+        '1.500.000 đ',
+      );
+      expect(result.items).toEqual(['1500000']);
+
+      const bracketArg = mockQueryBuilder.andWhere.mock.calls.find(
+        ([sql]: [unknown]) => typeof (sql as any)?.whereFactory === 'function',
+      )?.[0];
+      expect(bracketArg).toBeDefined();
+      const sqb: any = { where: jest.fn(), orWhere: jest.fn() };
+      bracketArg.whereFactory(sqb);
+      expect(sqb.where).toHaveBeenCalledWith(
+        expect.stringContaining('exp.total_amount = :colSearch_num_0'),
+        { colSearch_num_0: 1500000, colSearch_like_0: '%1500000%' },
+      );
+    });
   });
 
   describe('findOne', () => {

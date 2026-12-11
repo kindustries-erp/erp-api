@@ -21,6 +21,9 @@ import { ItemsGarageModule } from '@/v2/modules/items-garage/items-garage.module
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import { ProcurementRequestBranchLinkSource } from './link-sources/branch.link-source';
 import { ProcurementRequestLinkEngine } from './services/procurement-request-link.engine';
+import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management';
+import { GarageProcurementRequestAttachmentsController } from './controllers/procurement-request-attachments.controller';
+import { GarageProcurementRequestFileOwnerPolicy } from './helpers/procurement-request-file-owner.policy';
 
 const GarageProcurementRequestApprovalConfigController =
   createApprovalConfigController({
@@ -43,11 +46,13 @@ const GarageProcurementRequestApprovalConfigController =
     ApprovalManagementModule,
     NotificationsInboxModule,
     ItemsGarageModule,
+    FileAttachmentsModule,
   ],
   controllers: [
     GarageProcurementRequestController,
     GarageProcurementRequestWorkflowController,
     GarageProcurementRequestApprovalConfigController,
+    GarageProcurementRequestAttachmentsController,
   ],
   providers: [
     GarageProcurementRequestCommandService,
@@ -59,6 +64,7 @@ const GarageProcurementRequestApprovalConfigController =
     GarageProcurementRequestOrderRefService,
     ProcurementRequestBranchLinkSource,
     ProcurementRequestLinkEngine,
+    GarageProcurementRequestFileOwnerPolicy,
   ],
   exports: [
     GarageProcurementRequestCommandService,

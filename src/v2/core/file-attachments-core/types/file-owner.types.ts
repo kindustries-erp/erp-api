@@ -1,6 +1,10 @@
 /** Loại chứng từ sở hữu file. Thêm owner mới (vd. Garage PR) chỉ cần thêm giá trị ở đây và đăng ký owner policy. */
 export const FileOwnerType = {
   INVOICE: 'INVOICE',
+  CALENDAR_EVENT: 'CALENDAR_EVENT',
+  GARAGE_VEHICLE_RECEPTION: 'GARAGE_VEHICLE_RECEPTION',
+  GARAGE_CASHFLOW_VOUCHER: 'GARAGE_CASHFLOW_VOUCHER',
+  GARAGE_PROCUREMENT_REQUEST: 'GARAGE_PROCUREMENT_REQUEST',
 } as const;
 export type FileOwnerType = (typeof FileOwnerType)[keyof typeof FileOwnerType];
 
@@ -9,6 +13,8 @@ export const FileCategory = {
   HOA_DON: 'HOA_DON',
   BANG_KE: 'BANG_KE',
   HOP_DONG: 'HOP_DONG',
+  /** Ảnh tình trạng xe (phiếu tiếp nhận garage). */
+  ANH_XE: 'ANH_XE',
   KHAC: 'KHAC',
 } as const;
 export type FileCategory = (typeof FileCategory)[keyof typeof FileCategory];

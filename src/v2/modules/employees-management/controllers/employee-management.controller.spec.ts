@@ -79,6 +79,19 @@ describe('EmployeeManagementController', () => {
     );
   });
 
+  it('GET catalog trả danh mục phòng ban, hình thức (không bị hiểu thành :id)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v2/employees/catalog')
+      .expect(200);
+    expect(res.body.departments).toHaveLength(11);
+    expect(res.body.departments[0]).toEqual({
+      code: 'BOARD',
+      label: 'Ban Giám đốc',
+    });
+    expect(res.body.employmentTypes).toHaveLength(3);
+    expect(service.findOne).not.toHaveBeenCalled();
+  });
+
   it('id không phải UUID trả 400, không gọi service', async () => {
     await request(app.getHttpServer()).get('/api/v2/employees/abc').expect(400);
     await request(app.getHttpServer())
@@ -100,8 +113,16 @@ describe('EmployeeManagementController', () => {
     await post({ fullName: 'A', email: 'khong-phai-email' }).expect(400);
     await post({ fullName: 'A', nationalId: '12345678' }).expect(400);
     await post({ fullName: 'A', userId: ID }).expect(400);
-    await post({ fullName: 'A', branchId: 'x' }).expect(400);
+    await post({ fullName: 'A', branchIds: ['x'] }).expect(400);
+    await post({ fullName: 'A', branchIds: ID }).expect(400);
+    await post({ fullName: 'A', branchIds: [ID, ID] }).expect(400);
+    await post({ fullName: 'A', branchId: ID }).expect(400);
     await post({ fullName: 'A', birthDate: 'hôm qua' }).expect(400);
+    await post({ fullName: 'A', bankId: 'x' }).expect(400);
+    await post({ fullName: 'A', bankAccountNumber: '12' }).expect(400);
+    await post({ fullName: 'A', bankAccountNumber: '12@34' }).expect(400);
+    await post({ fullName: 'A', department: 'Xưởng' }).expect(400);
+    await post({ fullName: 'A', employmentType: 'Cộng tác' }).expect(400);
     expect(service.create).not.toHaveBeenCalled();
   });
 
@@ -112,13 +133,19 @@ describe('EmployeeManagementController', () => {
         fullName: 'Nguyễn Văn A',
         nationalId: '001234567890',
         birthDate: '1990-04-30T17:00:00.000Z',
-        branchId: ID,
+        branchIds: [ID],
         jobTitle: 'Thợ',
-        department: 'Xưởng',
+        department: 'BODY_PAINT',
+        employmentType: 'PROBATION',
       })
       .expect(201);
     expect(service.create).toHaveBeenCalledWith(
-      expect.objectContaining({ nationalId: '001234567890', branchId: ID }),
+      expect.objectContaining({
+        nationalId: '001234567890',
+        branchIds: [ID],
+        department: 'BODY_PAINT',
+        employmentType: 'PROBATION',
+      }),
     );
   });
 
@@ -131,9 +158,11 @@ describe('EmployeeManagementController', () => {
       .post(`/api/v2/employees/${ID}/status`)
       .send({ status: 'INACTIVE' })
       .expect(201);
-    expect(service.updateStatus).toHaveBeenCalledWith(ID, {
-      status: 'INACTIVE',
-    });
+    expect(service.updateStatus).toHaveBeenCalledWith(
+      ID,
+      { status: 'INACTIVE' },
+      expect.objectContaining({ httpMethod: 'POST' }),
+    );
   });
 
   it('mỗi route gắn đúng quyền employees (CCCD đầy đủ cần UPDATE)', () => {
@@ -147,6 +176,7 @@ describe('EmployeeManagementController', () => {
       ['findAll', ErpAction.READ],
       ['columnOptions', ErpAction.READ],
       ['getNextCode', ErpAction.READ],
+      ['getCatalog', ErpAction.READ],
       ['findOne', ErpAction.READ],
       ['getNationalId', ErpAction.UPDATE],
       ['create', ErpAction.CREATE],

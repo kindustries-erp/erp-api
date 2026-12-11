@@ -106,6 +106,8 @@ export abstract class AbstractPurchaseRequestCommandService<
   protected abstract readonly numberPrefix: string;
   /** Bật ở họ Garage: người duyệt được chỉ định chỉ duyệt/từ chối được (xem assertApproverOnlyDecides). */
   protected readonly restrictApproverToDecision: boolean = false;
+  /** Bật ở họ Garage: đề nghị được lưu, gửi duyệt khi chưa có dòng nào. */
+  protected readonly allowEmptyLines: boolean = false;
 
   constructor(
     protected readonly dataSource: DataSource,
@@ -134,6 +136,7 @@ export abstract class AbstractPurchaseRequestCommandService<
 
         if (action === 'submit') {
           assertCreatorOnly(actor.id, header.createdBy, 'gửi duyệt');
+          await this.assertSubmittable(header, manager);
         }
         if (action === 'recall') {
           assertCreatorOnly(actor.id, header.createdBy, 'thu hồi');
@@ -192,6 +195,12 @@ export abstract class AbstractPurchaseRequestCommandService<
       },
     );
   }
+
+  /** Luật riêng của họ con trước khi gửi duyệt. Mặc định không ràng buộc thêm. */
+  protected assertSubmittable(
+    _header: H,
+    _manager: EntityManager,
+  ): void | Promise<void> {}
 
   /**
    * Nhân bản đề nghị ĐÃ TỪ CHỐI hoặc ĐÃ HỦY thành nháp mới: số phiếu mới, người tạo là
@@ -255,7 +264,7 @@ export abstract class AbstractPurchaseRequestCommandService<
     lines: Array<DraftLineInput & DraftLineFields>,
     outerManager?: EntityManager,
   ): Promise<H> {
-    assertValidDraftLines(lines);
+    assertValidDraftLines(lines, { allowEmpty: this.allowEmptyLines });
     if (input.extraData !== undefined) assertValidExtraData(input.extraData);
     return runInOptionalTransaction(
       this.dataSource,
@@ -320,7 +329,7 @@ export abstract class AbstractPurchaseRequestCommandService<
     lines: Array<DraftLineInput & DraftLineFields>,
     outerManager?: EntityManager,
   ): Promise<H> {
-    assertValidDraftLines(lines);
+    assertValidDraftLines(lines, { allowEmpty: this.allowEmptyLines });
     return runInOptionalTransaction(
       this.dataSource,
       outerManager,

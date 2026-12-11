@@ -2,6 +2,11 @@
  * Phần phải thu của một phiếu Kgara theo từng bên (KH / BH).
  * Dùng chung cho bảng phân tích công nợ, writer phiếu thu và script backfill payer_type.
  */
+import {
+  getKgaraCommissions,
+  getUnassignedGeneralCommission,
+  type CommissionCaseLike,
+} from '../utils/kgara-commission.util';
 
 export interface CaseDues {
   dueKH: number;
@@ -43,4 +48,16 @@ export function getCaseReceivableDues(
   }
 
   return { dueKH, dueBH };
+}
+
+/** HH chung chưa phân bên của phiếu: phần tổng phải thu mà KH, BH của KGara chưa gồm. */
+export function getCaseUnassignedDue(
+  kase: CommissionCaseLike,
+  netRevenue: number | string | null | undefined,
+): number {
+  return getUnassignedGeneralCommission(
+    getCaseReceivableDues(kase.rawData as RawData, netRevenue),
+    Number(netRevenue) || 0,
+    getKgaraCommissions(kase),
+  );
 }

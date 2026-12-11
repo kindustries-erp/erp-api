@@ -7,9 +7,9 @@ import {
   MaxLength,
 } from 'class-validator';
 
-/** Gán hãng bảo hiểm (hoặc NCC) cho một dòng nợ. */
+/** Gán hãng bảo hiểm, NCC hoặc người nhận hoa hồng cho một dòng nợ. */
 export class AssignDebtPartyDto {
-  @ApiProperty({ description: 'Mã hãng / NCC' })
+  @ApiProperty({ description: 'Mã hãng / NCC / người nhận hoa hồng' })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)

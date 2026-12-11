@@ -7,7 +7,7 @@ const BRANCH = '0b4d6d3a-55df-492b-abaf-377d84b61d05';
 const OJ_GUID = 'uuid-oj-1';
 const MAIN_GUID = 'uuid-main-1';
 
-function buildService() {
+function buildService(moduleRef?: unknown) {
   const lineManager = {
     getRepository: jest.fn(() => ({
       find: jest.fn().mockResolvedValue([]),
@@ -26,6 +26,7 @@ function buildService() {
     create: jest.fn((d) => ({ ...d })),
     manager: {
       find: jest.fn().mockResolvedValue([]),
+      query: jest.fn().mockResolvedValue([{ has: false }]),
       transaction: jest.fn((cb) => cb(lineManager)),
     },
     ...overrides,
@@ -78,7 +79,7 @@ function buildService() {
     syncGrossProfit as any,
     undefined,
     undefined,
-    undefined,
+    moduleRef as any,
     finalizer as any,
   );
 
@@ -186,6 +187,33 @@ describe('SyncCaseService giá vốn', () => {
   });
 });
 
+describe('SyncCaseService chiếu V2 sau sync chi tiết', () => {
+  it('gọi cổng chiếu bằng kgara_cases.id, không bằng mã phiếu KGara', async () => {
+    const projector = { projectCase: jest.fn(async () => undefined) };
+    const ctx = buildService({ get: jest.fn(() => projector) });
+    ctx.caseRepo.findOne.mockResolvedValue({
+      id: 'case-1',
+      hdPhieuDichVuId: MAIN_GUID,
+      tinhTrangDichVu: 1,
+      rawData: {},
+    });
+    ctx.client.getCaseDetail.mockResolvedValue({
+      data: {
+        HdPhieuDichVuID: MAIN_GUID,
+        SoChungTu: 'GR-PDV2610-0001',
+        TinhTrangDichVu: 1,
+        ListPhieuDichVuChiTiet: [],
+      },
+      dataAsOf: '2026-11-03T00:00:00Z',
+    });
+
+    await ctx.service.syncCaseDetail(BRANCH, MAIN_GUID, KgaraAccountKey.MAIN);
+
+    expect(projector.projectCase).toHaveBeenCalledWith('case-1');
+    expect(projector.projectCase).not.toHaveBeenCalledWith(MAIN_GUID);
+  });
+});
+
 describe('SyncCaseService gross profit', () => {
   it('gross profit đi qua persistItem (giữ journal), không upsert trực tiếp', async () => {
     const ctx = buildService();
@@ -263,6 +291,66 @@ describe('SyncCaseService (Kgara account scope)', () => {
     );
 
     expect(ctx.caseRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('exactRange: gọi KGara đúng from..to (không lùi 2 tháng) và phát hiện xóa đúng khoảng đó', async () => {
+    const ctx = buildService();
+    ctx.client.getCases.mockResolvedValue({
+      data: [],
+      pagination: { totalPages: 1 },
+    });
+
+    await ctx.service.syncCasesForBranch(
+      BRANCH,
+      '2026-08-01',
+      '2026-08-31',
+      undefined,
+      KgaraAccountKey.MAIN,
+      { exactRange: true },
+    );
+
+    expect(ctx.client.getCases).toHaveBeenCalledWith(
+      BRANCH,
+      '2026-08-01',
+      '2026-08-31',
+      undefined,
+      1,
+      200,
+      KgaraAccountKey.MAIN,
+    );
+    expect(ctx.syncDeletion.detectAndMarkDeletedCases).toHaveBeenCalledWith(
+      BRANCH,
+      '2026-08-01',
+      '2026-08-31',
+      expect.any(Set),
+      KgaraAccountKey.MAIN,
+    );
+  });
+
+  it('không exactRange: vẫn lùi 2 tháng từ đầu tháng của from', async () => {
+    const ctx = buildService();
+    ctx.client.getCases.mockResolvedValue({
+      data: [],
+      pagination: { totalPages: 1 },
+    });
+
+    await ctx.service.syncCasesForBranch(
+      BRANCH,
+      '2026-09-01',
+      '2026-09-30',
+      undefined,
+      KgaraAccountKey.MAIN,
+    );
+
+    expect(ctx.client.getCases).toHaveBeenCalledWith(
+      BRANCH,
+      '2026-07-01',
+      '2026-09-30',
+      undefined,
+      1,
+      200,
+      KgaraAccountKey.MAIN,
+    );
   });
 
   it('skips deletion detection when rows were skipped, so unmapped rows are not marked deleted', async () => {
@@ -601,6 +689,134 @@ describe('SyncCaseService (số khung & đối tượng thanh toán)', () => {
     expect(ctx.caseRepo.save).toHaveBeenCalled();
   });
 
+  it('list tài khoản OJ: xe đã có danh mục khác vẫn được gán danh mục OJ', async () => {
+    const ctx = buildService();
+    ctx.caseRepo.manager.find.mockResolvedValue([
+      { id: 'cat-oj', code: 'OJ', moduleKey: 'GARAGE_CASE' },
+      { id: 'cat-ky-gui', code: 'KY_GUI_NOI_BO', moduleKey: 'GARAGE_CASE' },
+    ]);
+    ctx.client.getCases.mockResolvedValue({
+      data: [
+        {
+          ID: 1,
+          SoChungTu: 'GN-PDV2610-0007',
+          HdPhieuDichVuID: OJ_GUID,
+          TinhTrangDichVu: 3,
+        },
+      ],
+      pagination: { totalPages: 1 },
+    });
+    ctx.caseRepo.findOne.mockResolvedValue({
+      id: 'case-oj',
+      hdPhieuDichVuId: OJ_GUID,
+      accountKey: 'OJ',
+      classification: 'OJ',
+      categoryId: 'cat-ky-gui',
+      excludeFromDebt: false,
+    } as unknown as KgaraCase);
+
+    await ctx.service.syncCasesForBranch(
+      BRANCH,
+      '2026-10-01',
+      '2026-10-31',
+      undefined,
+      KgaraAccountKey.OJ,
+    );
+
+    expect(ctx.caseRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        classification: 'OJ',
+        categoryId: 'cat-oj',
+        excludeFromDebt: true,
+      }),
+    );
+  });
+
+  it('detail tài khoản OJ: gán danh mục OJ dù đã có danh mục khác; MAIN giữ danh mục đã có', async () => {
+    const detail = (guid: string, so: string) => ({
+      data: {
+        HdPhieuDichVuID: guid,
+        SoChungTu: so,
+        TinhTrangDichVu: 1,
+        ListPhieuDichVuChiTiet: [],
+      },
+      dataAsOf: '2026-11-03T10:00:00+07:00',
+    });
+
+    const oj = buildService();
+    (oj.caseRepo.manager as any).findOne = jest
+      .fn()
+      .mockResolvedValue({ id: 'cat-oj', code: 'OJ' });
+    oj.client.getCaseDetail.mockResolvedValue(
+      detail(OJ_GUID, 'GN-PDV2610-0007'),
+    );
+    oj.caseRepo.findOne.mockResolvedValue({
+      id: 'case-oj',
+      hdPhieuDichVuId: OJ_GUID,
+      accountKey: 'OJ',
+      classification: 'OJ',
+      categoryId: 'cat-ky-gui',
+    } as unknown as KgaraCase);
+    await oj.service.syncCaseDetail(BRANCH, OJ_GUID, KgaraAccountKey.OJ);
+    const savedOj = oj.caseRepo.save.mock.calls[0][0];
+    expect(savedOj.classification).toBe('OJ');
+    expect(savedOj.categoryId).toBe('cat-oj');
+
+    const main = buildService();
+    (main.caseRepo.manager as any).findOne = jest
+      .fn()
+      .mockResolvedValue({ id: 'cat-oj', code: 'OJ' });
+    main.client.getCaseDetail.mockResolvedValue(
+      detail(MAIN_GUID, 'GR-PDV2610-0012'),
+    );
+    main.caseRepo.findOne.mockResolvedValue({
+      id: 'case-main',
+      hdPhieuDichVuId: MAIN_GUID,
+      accountKey: 'MAIN',
+      classification: 'OJ',
+      categoryId: 'cat-oj-custom',
+    } as unknown as KgaraCase);
+    await main.service.syncCaseDetail(BRANCH, MAIN_GUID, KgaraAccountKey.MAIN);
+    expect(main.caseRepo.save.mock.calls[0][0].categoryId).toBe(
+      'cat-oj-custom',
+    );
+  });
+
+  it.each([
+    ['OJ', OJ_GUID, KgaraAccountKey.OJ],
+    ['MAIN', MAIN_GUID, KgaraAccountKey.MAIN],
+  ])(
+    'tài khoản %s: phiếu OJ đã gắn hóa đơn đầu ra thì sync giữ cờ tính công nợ',
+    async (_label, guid, accountKey) => {
+      const ctx = buildService();
+      (ctx.caseRepo.manager as any).findOne = jest
+        .fn()
+        .mockResolvedValue({ id: 'cat-oj', code: 'OJ' });
+      ctx.caseRepo.manager.query.mockResolvedValue([{ has: true }]);
+      ctx.client.getCaseDetail.mockResolvedValue({
+        data: {
+          HdPhieuDichVuID: guid,
+          SoChungTu: 'GR-PDV2610-0012',
+          TinhTrangDichVu: 1,
+          ListPhieuDichVuChiTiet: [],
+        },
+        dataAsOf: '2026-11-03T10:00:00+07:00',
+      });
+      ctx.caseRepo.findOne.mockResolvedValue({
+        id: 'case-invoiced',
+        hdPhieuDichVuId: guid,
+        accountKey,
+        classification: 'OJ',
+        categoryId: 'cat-oj',
+        excludeFromDebt: true,
+      } as unknown as KgaraCase);
+
+      await ctx.service.syncCaseDetail(BRANCH, guid, accountKey);
+
+      expect(ctx.caseRepo.save.mock.calls[0][0].excludeFromDebt).toBe(false);
+    },
+  );
+
   it('detail có DoiTuongThanhToanCode/Name thì lưu cột typed', async () => {
     const ctx = buildService();
     ctx.client.getCaseDetail.mockResolvedValue({
@@ -654,6 +870,60 @@ describe('SyncCaseService (số khung & đối tượng thanh toán)', () => {
     const saved = ctx.caseRepo.save.mock.calls[0][0];
     expect(saved.doiTuongThanhToanCode).toBe('BH-DBV');
     expect(saved.doiTuongThanhToanName).toBe('Bảo hiểm DBV');
+  });
+
+  it('detail: tên danh mục và tên trên phiếu lưu riêng, không gộp (phiếu nhân bản)', async () => {
+    const ctx = buildService();
+    ctx.client.getCaseDetail.mockResolvedValue({
+      data: {
+        HdPhieuDichVuID: MAIN_GUID,
+        SoChungTu: 'GR-PDV2608-0099-Copy1',
+        TinhTrangDichVu: 1,
+        KhachHangCode: 'KH-ACTR',
+        KhachHangName: 'ACTR',
+        TenKhachHang: 'SAILUN',
+        ListPhieuDichVuChiTiet: [],
+      },
+      dataAsOf: '2026-11-26T10:00:00+07:00',
+    });
+    ctx.caseRepo.findOne.mockResolvedValue({
+      id: 'case-row-1',
+      hdPhieuDichVuId: MAIN_GUID,
+      accountKey: 'MAIN',
+      khachHangName: 'ACTR',
+      tenKhachHang: null,
+    } as unknown as KgaraCase);
+
+    await ctx.service.syncCaseDetail(BRANCH, MAIN_GUID, KgaraAccountKey.MAIN);
+
+    const saved = ctx.caseRepo.save.mock.calls[0][0];
+    expect(saved.khachHangName).toBe('ACTR');
+    expect(saved.tenKhachHang).toBe('SAILUN');
+  });
+
+  it('detail thiếu KhachHangName không lấy TenKhachHang làm tên danh mục', async () => {
+    const ctx = buildService();
+    ctx.client.getCaseDetail.mockResolvedValue({
+      data: {
+        HdPhieuDichVuID: MAIN_GUID,
+        SoChungTu: 'GR-PDV2608-0100',
+        TinhTrangDichVu: 1,
+        TenKhachHang: 'Khách lẻ',
+        ListPhieuDichVuChiTiet: [],
+      },
+      dataAsOf: '2026-11-26T10:00:00+07:00',
+    });
+    ctx.caseRepo.findOne.mockResolvedValue({
+      id: 'case-row-1',
+      hdPhieuDichVuId: MAIN_GUID,
+      accountKey: 'MAIN',
+    } as unknown as KgaraCase);
+
+    await ctx.service.syncCaseDetail(BRANCH, MAIN_GUID, KgaraAccountKey.MAIN);
+
+    const saved = ctx.caseRepo.save.mock.calls[0][0];
+    expect(saved.khachHangName).toBeUndefined();
+    expect(saved.tenKhachHang).toBe('Khách lẻ');
   });
 
   it('list có hãng/dòng xe thì lưu; list rỗng không xóa giá trị đã có', async () => {
@@ -769,5 +1039,43 @@ describe('SyncCaseService (số khung & đối tượng thanh toán)', () => {
     await expect(
       ctx.service.syncCaseDetail(BRANCH, MAIN_GUID, KgaraAccountKey.MAIN),
     ).rejects.toThrow(/detail not found on Kgara: .*Thiếu thông chi nhánh/);
+  });
+});
+
+describe('SyncCaseService phân loại NBPQ từ dòng danh sách', () => {
+  it.each([
+    ['OMODA', 'OJ'],
+    ['MAZDA', 'SUA_CHUA_CHUNG'],
+  ])('xe %s thì phân loại %s', async (brand, expected) => {
+    const ctx = buildService();
+    ctx.client.getCases.mockResolvedValue({
+      data: [
+        {
+          HdPhieuDichVuID: MAIN_GUID,
+          SoChungTu: 'GR-PDV2609-0001',
+          NgayPhatSinhFull: '2026-09-15T08:00:00',
+          TenHdHangSanXuat: brand,
+          NguonGocKhachHangCode: 'NBPQ',
+          NguonGocKhachHangName: 'Nội Bộ PQ',
+          TinhTrangDichVu: 1,
+        },
+      ],
+      pagination: { totalPages: 1 },
+    });
+
+    await ctx.service.syncCasesForBranch(
+      BRANCH,
+      '2026-09-01',
+      '2026-09-30',
+      undefined,
+      KgaraAccountKey.MAIN,
+    );
+
+    expect(ctx.caseRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hdPhieuDichVuId: MAIN_GUID,
+        classification: expected,
+      }),
+    );
   });
 });

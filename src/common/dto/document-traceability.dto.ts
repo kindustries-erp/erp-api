@@ -13,6 +13,8 @@ export type TraceabilityNodeType =
 
 export type TraceabilityRelationType =
   | 'NET_OFF'
+  /** Dòng tiền V2 ↔ hóa đơn chỉ liên kết tra cứu (`cashflow_invoice_links`), không cấn trừ. */
+  | 'CASHFLOW_LINK'
   | 'INVOICED_FROM'
   | 'EXPENSE_FOR'
   | 'RECEIPT_OF'

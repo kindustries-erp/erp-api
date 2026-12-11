@@ -1,41 +1,36 @@
 import { createSqlCapture } from '@/common/testing/sql-capture.testing';
 import { CustomerDebtQueryService } from '../services/customer-debt-query.service';
 import { SupplierDebtQueryService } from '../services/supplier-debt-query.service';
-import { isLedgerReadEnabled } from './ledger-read.helper';
 
-describe('cờ DEBTS_GARAGE_LEDGER_READ', () => {
+/** Không còn cờ: phải thu và phải trả luôn đọc sổ nợ, kể cả khi env cũ vẫn đặt DEBTS_GARAGE_LEDGER_READ. */
+describe('ledger-read.helper (đọc sổ nợ mặc định)', () => {
   const OLD = process.env.DEBTS_GARAGE_LEDGER_READ;
   afterEach(() => {
     if (OLD === undefined) delete process.env.DEBTS_GARAGE_LEDGER_READ;
     else process.env.DEBTS_GARAGE_LEDGER_READ = OLD;
   });
 
-  it('mặc định tắt; chỉ bật khi đúng chuỗi "true"', () => {
-    delete process.env.DEBTS_GARAGE_LEDGER_READ;
-    expect(isLedgerReadEnabled()).toBe(false);
-    process.env.DEBTS_GARAGE_LEDGER_READ = '1';
-    expect(isLedgerReadEnabled()).toBe(false);
-    process.env.DEBTS_GARAGE_LEDGER_READ = 'true';
-    expect(isLedgerReadEnabled()).toBe(true);
-  });
+  it.each(['false', undefined])(
+    'env cũ DEBTS_GARAGE_LEDGER_READ=%s không còn tác dụng: vẫn đọc debts_garage',
+    async (value) => {
+      if (value === undefined) delete process.env.DEBTS_GARAGE_LEDGER_READ;
+      else process.env.DEBTS_GARAGE_LEDGER_READ = value;
+      const cap = await createSqlCapture();
+      await new CustomerDebtQueryService(cap.dataSource).findPage({
+        branchId: 'b1',
+      });
+      await new SupplierDebtQueryService(cap.dataSource).findPage({
+        branchId: 'b1',
+      });
+      expect(cap.calls.length).toBeGreaterThan(0);
+      for (const { sql } of cap.calls) {
+        expect(sql).toContain('FROM "debts_garage" "d"');
+        expect(sql).not.toContain('FROM "kgara_cases"');
+      }
+    },
+  );
 
-  it('cờ tắt: phải thu và phải trả vẫn đọc từ kgara_*, không chạm debts_garage', async () => {
-    delete process.env.DEBTS_GARAGE_LEDGER_READ;
-    const cap = await createSqlCapture();
-    await new CustomerDebtQueryService(cap.dataSource).findPage({
-      branchId: 'b1',
-    });
-    await new SupplierDebtQueryService(cap.dataSource).findPage({
-      branchId: 'b1',
-    });
-    for (const { sql } of cap.calls) {
-      expect(sql).toContain('kgara_cases');
-      expect(sql).not.toContain('debts_garage');
-    }
-  });
-
-  it('cờ bật, phải thu: đọc sổ nợ RECEIVABLE, lọc chi nhánh, bỏ VOID/excluded, kẹp mốc theo dõi', async () => {
-    process.env.DEBTS_GARAGE_LEDGER_READ = 'true';
+  it('phải thu: đọc sổ nợ RECEIVABLE, lọc chi nhánh, bỏ VOID/excluded, kẹp mốc theo dõi', async () => {
     const cap = await createSqlCapture();
     await new CustomerDebtQueryService(cap.dataSource).findPage({
       branchId: 'b1',
@@ -49,7 +44,8 @@ describe('cờ DEBTS_GARAGE_LEDGER_READ', () => {
       expect(sql).not.toContain('kgara_cases');
       expect(sql).toContain("d.status <> 'VOID'");
       expect(sql).toContain('d.excluded = false');
-      expect(sql).toContain('g.con_phai_thu > 0');
+      expect(sql).toContain('g.balance_amount > 0');
+      expect(sql).toContain('LEFT JOIN "cases_garage" "cg"');
       expect(params).toEqual(
         expect.arrayContaining([
           'RECEIVABLE',
@@ -62,8 +58,7 @@ describe('cờ DEBTS_GARAGE_LEDGER_READ', () => {
     }
   });
 
-  it('cờ bật, phải trả: đọc sổ nợ PAYABLE, giữ tên cột response', async () => {
-    process.env.DEBTS_GARAGE_LEDGER_READ = 'true';
+  it('phải trả: đọc sổ nợ PAYABLE, giữ tên cột response', async () => {
     const cap = await createSqlCapture();
     await new SupplierDebtQueryService(cap.dataSource).findPage({
       branchId: 'b1',
@@ -74,9 +69,10 @@ describe('cờ DEBTS_GARAGE_LEDGER_READ', () => {
     expect(first.sql).toContain('g.balance_amount > 0');
     expect(first.params).toEqual(expect.arrayContaining(['PAYABLE', 'b1']));
     for (const alias of [
-      'license_plate',
-      'cost_amount',
+      'group_key',
+      'license_plates',
       'paid_amount',
+      'supplier_balance',
       'aging_over_90',
     ]) {
       expect(first.sql).toContain(alias);

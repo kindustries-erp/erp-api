@@ -21,6 +21,7 @@ const totalsOf = (r: Row): GarageAgingTotals => ({
 });
 
 const toPartner = (r: Row): GarageTopDebtPartner => ({
+  accountKey: String(r.account_key),
   partnerCode: String(r.partner_code),
   partnerName: String(r.partner_name),
   totalAmount: num(r.total_amount),

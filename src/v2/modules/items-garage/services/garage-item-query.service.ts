@@ -33,6 +33,10 @@ const TABLE_COLUMNS: TableColumnMap = {
   unit: { sql: 'e.unit', type: 'text' },
   itemType: { sql: 'e.itemType', type: 'text' },
   item_type: { sql: 'e.itemType', type: 'text' },
+  itemGroup: { sql: 'e.itemGroup', type: 'text' },
+  item_group: { sql: 'e.itemGroup', type: 'text' },
+  unitPrice: { sql: 'e.unitPrice', type: 'number' },
+  unit_price: { sql: 'e.unitPrice', type: 'number' },
   source: { sql: 'e.source', type: 'text' },
 };
 
@@ -46,6 +50,7 @@ const SEARCH_COLUMNS: string[] = [
   'e.nameNormalized',
   'e.unit',
   'e.itemType',
+  'e.itemGroup',
   'e.source',
 ];
 

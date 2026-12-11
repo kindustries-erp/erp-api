@@ -175,3 +175,15 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 - Endpoint mới (quyền `UPDATE`, chỉ khi DRAFT): `POST :id/links/:field/revert` (về snapshot, không gọi nguồn) và `POST :id/links/:field/refresh` (đọc lại chi nhánh). `field` hợp lệ hiện chỉ `branchName`, khác trả 400. Response có `overriddenFields` và `sourceSnapshot`.
 - Web: drawer dùng `V2LinkedField` (`ProcurementBranchLinkedField`, hook `useProcurementRequestBranchLink`); API client `createProcurementApi(..., { supportsLinkOverride: true })` có `refreshLink` (không có `revertLink`: khôi phục theo nguồn làm ở client). Ô tên điền TÊN THUẦN, không phải nhãn "mã — tên".
 - Smoke: `bun run test:smoke:link-override` (24 kiểm tra). E2E web: `bun run e2e:garage-link-override` (17 kiểm tra, trong `erp-web`).
+
+## 19. Cập nhật 2026-12-08: dòng hàng tùy chọn, tệp đính kèm, luật gửi duyệt
+
+- Dòng hàng không bắt buộc (`allowEmptyLines = true`; DTO `lines` là tùy chọn). Đề nghị không dòng: PO tạo từ đó nhập dòng tự do (không có `requestLineId`), đề nghị chuyển `orderingStatus = FULL`; hủy/xóa PO thì về `NONE`.
+- Đính kèm: `:id/attachments` (GET, POST, `:attachmentId/download-url`, `:attachmentId/content`, DELETE), owner `GARAGE_PROCUREMENT_REQUEST`, tối đa 5 tệp, chặn khi `CANCELLED`/`CLOSED`. Tải lên và xóa cần quyền `UPDATE`.
+- Gửi duyệt bắt buộc `title` và `neededDate` không trước `requestDate` (`assertSubmittable`), áp dụng cả gửi từ danh sách. Lưu nháp không đổi.
+- Gửi duyệt còn bắt buộc ≥ 1 tệp còn hiệu lực (loại bất kỳ), đếm trong cùng transaction. Vì vậy `POST save-and-submit` cho đề nghị mới luôn trả 400. Loại tệp: `HOA_DON`, `BANG_KE`, `HOP_DONG`, `KHAC`.
+
+## 20. Cập nhật 2026-12-08: số đếm trên danh sách và thống kê tab
+
+- `GET /` trả thêm `attachmentCount`, `lineCount` mỗi dòng (truy vấn gộp theo id của trang). Cột `approvedAt` lọc và sắp xếp được.
+- `GET /stats` (READ): `total`, `byStatus`, `byOrderingStatus`, `awaitingMyApproval`, `estimatedTotal`. Chỉ tính phiếu chưa xóa; tổng tiền bỏ `CANCELLED`/`REJECTED`. Helper `common/utils/count-by.ts`.

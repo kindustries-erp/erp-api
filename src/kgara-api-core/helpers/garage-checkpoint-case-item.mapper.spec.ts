@@ -64,6 +64,22 @@ describe('garage-checkpoint-case-item.mapper', () => {
       });
     });
 
+    it('phiếu hoàn thành có HH chung: cộng vào chi phí, trừ khỏi lãi', () => {
+      const completed = { tinhTrangDichVu: 3, rawData: { TienFeedback: 100 } };
+
+      expect(toCheckpointCaseItem(entity(completed))).toMatchObject({
+        doanhThu: 900,
+        chiPhi: 400,
+        loiNhuan: 500,
+      });
+      expect(
+        toCheckpointCaseItem(entity({ ...completed, loiNhuan: null })),
+      ).toMatchObject({ chiPhi: 400, loiNhuan: 500 });
+      expect(
+        toCheckpointCaseItem(entity({ ...completed, tinhTrangDichVu: 2 })),
+      ).toMatchObject({ chiPhi: 300, loiNhuan: 600 });
+    });
+
     it('chuẩn hóa phân loại: mã GN- hoặc OJ thành OJ_NGOAI, mã lạ thành KHAC', () => {
       expect(
         toCheckpointCaseItem(entity({ classification: null })).classification,

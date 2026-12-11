@@ -5,6 +5,7 @@ import {
   CaseStatus,
   DEFAULT_CASE_ACCOUNT_KEY,
 } from './case-garage.enums';
+import type { CaseQuoteDetail } from './case-quote-detail.type';
 import type { CaseLineGarage } from './case-line-garage.entity';
 
 /**
@@ -18,14 +19,13 @@ import type { CaseLineGarage } from './case-line-garage.entity';
   unique: true,
   where: '"external_id" IS NOT NULL',
 })
-@Index(
-  'UQ_cases_garage_case_code_active',
-  ['branchExternalId', 'accountKey', 'caseCode'],
-  {
-    unique: true,
-    where: '"is_deleted" = false AND "external_deleted_at" IS NULL',
-  },
-)
+@Index('UQ_cases_garage_case_code_active', ['accountKey', 'caseCode'], {
+  unique: true,
+  where: '"is_deleted" = false AND "external_deleted_at" IS NULL',
+})
+@Index('IDX_cases_garage_branch_tracked', ['branchId', 'workshopTrackedAt'], {
+  where: '"workshop_tracked_at" IS NOT NULL',
+})
 export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   // ── Định danh và nguồn ────────────────────────────────────────────────────
   @Index()
@@ -36,10 +36,16 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   @Column({ type: 'varchar', length: 100, name: 'external_id', nullable: true })
   externalId: string | null;
 
-  // ── Chi nhánh (giống V1: chi nhánh KGara + tài khoản) ─────────────────────
+  // ── Nguồn KGara (chỉ dùng khi đồng bộ; lọc chi nhánh dùng `branchId` ERP) ──
+  /** Đơn vị KGara (DonViID) của phiếu sync; null với xe nhập tay. GR/GN dùng chung UUID nên không dùng để lọc. */
   @Index()
-  @Column({ type: 'varchar', length: 100, name: 'branch_external_id' })
-  branchExternalId: string;
+  @Column({
+    type: 'varchar',
+    length: 100,
+    name: 'branch_external_id',
+    nullable: true,
+  })
+  branchExternalId: string | null;
 
   @Column({
     type: 'varchar',
@@ -104,6 +110,28 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   @Column({ type: 'smallint', name: 'manufacture_year', nullable: true })
   manufactureYear: number | null;
 
+  /** Khách garage (`garage_customers`). Phiếu KGara và phiếu cũ để trống. */
+  @Column({ type: 'uuid', name: 'customer_id', nullable: true })
+  customerId: string | null;
+
+  /** SĐT khách dạng `84` + 9 số; bắt buộc với phiếu tạo trên ERP. */
+  @Column({
+    type: 'varchar',
+    length: 30,
+    name: 'customer_phone',
+    nullable: true,
+  })
+  customerPhone: string | null;
+
+  /** Tên khách in trên phiếu KGara (V1 `ten_khach_hang`), có thể khác `customerName` (danh mục). */
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'voucher_customer_name',
+    nullable: true,
+  })
+  voucherCustomerName: string | null;
+
   /** Nguồn khách theo KGara (V1 `kgara_classification`), chỉ đọc. */
   @Column({
     type: 'varchar',
@@ -127,6 +155,54 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
 
   @Column({ type: 'varchar', length: 100, name: 'status_name', nullable: true })
   statusName: string | null;
+
+  // ── Tiền và đầu phiếu báo giá (chiếu từ KGara) ────────────────────────────
+  /** Thuế GTGT của phiếu. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'vat_amount',
+    nullable: true,
+  })
+  vatAmount: string | null;
+
+  /** Phần khách hàng phải trả. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'customer_receivable_amount',
+    nullable: true,
+  })
+  customerReceivableAmount: string | null;
+
+  /** Phần bảo hiểm phải trả. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'insurer_receivable_amount',
+    nullable: true,
+  })
+  insurerReceivableAmount: string | null;
+
+  /** Hoa hồng chung (KGara `TienFeedback`), đã cộng vào chi phí và trừ khỏi lãi. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'kgara_commission_amount',
+    default: 0,
+  })
+  kgaraCommissionAmount: string;
+
+  @Column({ type: 'jsonb', name: 'quote_detail', nullable: true })
+  quoteDetail: CaseQuoteDetail | null;
+
+  /** Mã cảnh báo dữ liệu do quy tắc tính của V2 ghi. */
+  @Column({ type: 'jsonb', name: 'data_warnings', default: () => "'[]'" })
+  dataWarnings: string[];
 
   // ── Quy tắc báo cáo ───────────────────────────────────────────────────────
   /** User chủ động chọn "Chưa phân loại": sync không tự gán lại. */
@@ -164,6 +240,15 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
     nullable: true,
   })
   advisorName: string | null;
+
+  // ── Bảng tiến độ xưởng ────────────────────────────────────────────────────
+  /** Thời điểm nhân viên xưởng đưa xe vào bảng tiến độ; NULL là không có trên bảng. */
+  @Column({ type: 'timestamptz', name: 'workshop_tracked_at', nullable: true })
+  workshopTrackedAt: Date | null;
+
+  /** Người đưa xe vào bảng (`users.id`, trỏ mềm, không FK). */
+  @Column({ type: 'uuid', name: 'workshop_tracked_by', nullable: true })
+  workshopTrackedBy: string | null;
 
   // ── Override v2 trên dữ liệu sync ─────────────────────────────────────────
   /** Giá trị mới nhất sync từ v1 (khóa camelCase). */

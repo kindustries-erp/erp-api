@@ -14,6 +14,15 @@ function makeController() {
   const services = { findPage: jest.fn().mockResolvedValue({ items: [] }) };
   const grossProfit = { getReport: jest.fn().mockResolvedValue({ items: [] }) };
   const progress = { findPage: jest.fn().mockResolvedValue({ items: [] }) };
+  const customer = {
+    findByCase: jest.fn().mockResolvedValue({}),
+    findByGarageCustomer: jest.fn().mockResolvedValue({}),
+  };
+  const garageCustomers = {
+    findOne: jest
+      .fn()
+      .mockResolvedValue({ id: 'g1', code: 'KHG-0001', name: 'An' }),
+  };
   const controller = new CasesGarageController(
     list as never,
     options as never,
@@ -21,8 +30,20 @@ function makeController() {
     services as never,
     grossProfit as never,
     progress as never,
+    customer as never,
+    garageCustomers as never,
   );
-  return { controller, list, options, detail, services, grossProfit, progress };
+  return {
+    controller,
+    list,
+    options,
+    detail,
+    services,
+    grossProfit,
+    progress,
+    customer,
+    garageCustomers,
+  };
 }
 
 describe('CasesGarageController', () => {
@@ -38,6 +59,7 @@ describe('CasesGarageController', () => {
       'grossProfitReport',
       'progressBoard',
       'byCode',
+      'customerCases',
       'byId',
     ]) {
       const meta = Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[name]) as
@@ -47,6 +69,24 @@ describe('CasesGarageController', () => {
         { resource: ErpResource.GARAGE, action: ErpAction.READ },
       ]);
     }
+  });
+
+  it('phiếu cùng khách nhận tham số bảng chuẩn; chi nhánh lấy từ header, không lấy từ query', async () => {
+    const { controller, customer } = makeController();
+    await controller.customerCases(
+      'c1',
+      { page: 2, date_from: '2026-01-01', summary_keys: 'outstandingAmount' },
+      'b1',
+    );
+    expect(customer.findByCase).toHaveBeenCalledWith(
+      'b1',
+      'c1',
+      expect.objectContaining({
+        page: 2,
+        from: '2026-01-01',
+        summaryKeys: 'outstandingAmount',
+      }),
+    );
   });
 
   it('route cố định khai báo trước `:id`', () => {
@@ -72,18 +112,14 @@ describe('CasesGarageController', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('thiếu chi nhánh thì từ chối, không chạm service', () => {
+  it('không gửi chi nhánh → service nhận undefined, không từ chối', async () => {
     const { controller, list, detail, grossProfit } = makeController();
-    expect(() => controller.listCases({}, '')).toThrow(BadRequestException);
-    expect(() => controller.byId('x', undefined as never)).toThrow(
-      BadRequestException,
-    );
-    expect(() => controller.grossProfitReport({}, '')).toThrow(
-      BadRequestException,
-    );
-    expect(list.findPage).not.toHaveBeenCalled();
-    expect(detail.findById).not.toHaveBeenCalled();
-    expect(grossProfit.getReport).not.toHaveBeenCalled();
+    await controller.listCases({}, undefined);
+    expect(list.findPage.mock.calls[0][0].branchId).toBeUndefined();
+    await controller.byId('x', undefined);
+    expect(detail.findById).toHaveBeenCalledWith(undefined, 'x');
+    await controller.grossProfitReport({}, undefined);
+    expect(grossProfit.getReport.mock.calls[0][0].branchId).toBeUndefined();
   });
 
   it('list đổi tên tham số query sang filter của service', async () => {
@@ -107,6 +143,16 @@ describe('CasesGarageController', () => {
         summaryKeys: 'tienCoThue',
         serviceType: 'DV',
       }),
+    );
+  });
+  it('phiếu của khách garage: tra khách rồi lọc theo customer_id', async () => {
+    const { controller, customer, garageCustomers } = makeController();
+    await controller.garageCustomerCases('g1', { page: 1 });
+
+    expect(garageCustomers.findOne).toHaveBeenCalledWith('g1');
+    expect(customer.findByGarageCustomer).toHaveBeenCalledWith(
+      { id: 'g1', code: 'KHG-0001', name: 'An' },
+      expect.objectContaining({ page: 1 }),
     );
   });
 });

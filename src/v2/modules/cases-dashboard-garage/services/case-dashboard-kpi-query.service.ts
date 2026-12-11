@@ -8,6 +8,10 @@ import {
 import { CaseGarage } from '../../cases-garage/entities/case-garage.entity';
 import { CaseStatus } from '../../cases-garage/entities/case-garage.enums';
 import {
+  OUTSTANDING_SQL,
+  PAID_SQL,
+} from '../../cases-garage/helpers/case-query.money';
+import {
   CASE_DASHBOARD_CLASSES,
   CASE_DASHBOARD_STAGES,
   CASE_DASHBOARD_STAGE_STATUS,
@@ -91,13 +95,14 @@ function periodSelectParts(): SelectPart[] {
       alias: 'totalAmountWithTax',
       expr: `SUM(CASE WHEN ${TOTAL_IN_PERIOD} THEN COALESCE(c.total_amount_with_tax, 0) ELSE 0 END)`,
     },
+    // Đã thu, còn thu tính lúc đọc từ cấn trừ, cùng biểu thức với danh sách để hai tab bằng nhau.
     {
       alias: 'paidAmount',
-      expr: `SUM(CASE WHEN ${TOTAL_IN_PERIOD} THEN COALESCE(c.paid_amount, 0) ELSE 0 END)`,
+      expr: `SUM(CASE WHEN ${TOTAL_IN_PERIOD} THEN ${PAID_SQL} ELSE 0 END)`,
     },
     {
       alias: 'outstandingAmount',
-      expr: `SUM(CASE WHEN ${TOTAL_IN_PERIOD} THEN COALESCE(c.outstanding_amount, 0) ELSE 0 END)`,
+      expr: `SUM(CASE WHEN ${TOTAL_IN_PERIOD} THEN ${OUTSTANDING_SQL} ELSE 0 END)`,
     },
   ];
   for (const stage of CASE_DASHBOARD_STAGES) {

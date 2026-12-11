@@ -10,6 +10,7 @@ import { ErpModuleCategory } from '../entities/erp_module_category.entity';
 import { ErpModuleAttributeDef } from '../entities/erp_module_attribute_def.entity';
 import { SaveEntityValuesDto } from '../dto/save-entity-values.dto';
 import { getModuleFieldRegistry } from '../registry/module-field-registry';
+import { LegacyBankTransactionProjectorService } from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-bank-transaction-projector.service';
 
 @Injectable()
 export class ModuleEntityValueService {
@@ -21,6 +22,7 @@ export class ModuleEntityValueService {
     @InjectRepository(ErpModuleAttributeDef)
     private readonly attrDefRepo: Repository<ErpModuleAttributeDef>,
     private readonly dataSource: DataSource,
+    private readonly cashflowProjector: LegacyBankTransactionProjectorService,
   ) {}
 
   /**
@@ -243,7 +245,7 @@ export class ModuleEntityValueService {
 
     const { categoryId, attributes = {}, globalAttributes = {} } = dto;
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       // 1. Check required GLOBAL attributes (Soft check without throwing exception)
       const globalDefs = await manager.find(ErpModuleAttributeDef, {
         where: [
@@ -496,5 +498,10 @@ export class ModuleEntityValueService {
         await manager.save(ErpEntityAttributeValue, newEntities);
       }
     });
+    // Chiếu sang dòng tiền v2 sau khi commit; lỗi chiếu chỉ ghi log
+    if (upperType === 'BANK_TXN') {
+      await this.cashflowProjector.projectSafely([entityId]);
+    }
+    return result;
   }
 }

@@ -1,4 +1,5 @@
 import type { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
+import { departmentLabel } from '@/v2/modules/employees-management/helpers/employee-org.catalog';
 import type { UsersManagement } from '../../users-management/entities/users-management.entity';
 import type {
   AuthPreferencesDto,
@@ -31,6 +32,10 @@ export function toProfileEmployee(e: EmployeeManagement): ProfileEmployeeDto {
     fullName: e.fullName,
     email: e.email ?? null,
     phone: e.phone ?? null,
+    department: e.department ?? null,
+    departmentLabel: departmentLabel(e.department) ?? null,
+    jobTitle: e.jobTitle ?? null,
+    notes: e.notes ?? null,
     status: e.status,
     userId: e.userId ?? null,
   };

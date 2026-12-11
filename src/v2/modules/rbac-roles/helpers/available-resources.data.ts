@@ -28,6 +28,10 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
   { resource: 'email_ingest', label: 'Email Ingest / Hộp thư' },
   { resource: 'journal_entries', label: 'Journal Entries (Kế toán)' },
   { resource: 'garage', label: 'Garage (Xưởng dịch vụ)' },
+  {
+    resource: ErpResource.GARAGE_WORKSHOP,
+    label: 'Tiến độ xưởng Garage (công đoạn, nhật ký, người làm)',
+  },
   { resource: 'garage_debts', label: 'Công nợ Garage' },
   { resource: 'garage_cashflow', label: 'Thu chi xưởng (Garage Cashflow)' },
   {
@@ -107,15 +111,19 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
   { resource: 'attachments', label: 'Attachments / Quản lý tài liệu' },
   { resource: 'garage_items', label: 'Danh mục mã hàng Garage (Garage Items)' },
   {
+    resource: ErpResource.GARAGE_VEHICLE_RECEPTIONS,
+    label: 'Phiếu tiếp nhận và bàn giao xe Garage',
+  },
+  {
+    resource: ErpResource.GARAGE_VEHICLE_CHECK_TEMPLATES,
+    label: 'Setting checklist tiếp nhận xe Garage',
+  },
+  {
     resource: 'ai_hub_garage',
     label: 'Trợ lý AI Garage: đọc hóa đơn tạo đề nghị mua',
   },
   {
     resource: 'ai_hub_gateway',
     label: 'AI Hub: usage log và kiểm tra gateway',
-  },
-  {
-    resource: ErpResource.LOANS,
-    label: 'Khoản vay & Lãi suất (Loans Tool)',
   },
 ];

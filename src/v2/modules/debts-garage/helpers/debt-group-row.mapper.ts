@@ -1,0 +1,73 @@
+import { toMoney } from '@/v2/core/debts-core';
+import type {
+  DebtAmounts,
+  DebtGroupBreakdownRow,
+  DebtGroupCaseRow,
+  DebtGroupRow,
+} from '../dto/debt-group-row.dto';
+import type { DebtGroupBy } from './debt-group.sql';
+
+type Raw = Record<string, unknown>;
+const text = (v: unknown) => (typeof v === 'string' ? v : '');
+const num = (v: unknown) => toMoney(v as string | number | null);
+const date = (v: unknown) =>
+  v instanceof Date ? v.toISOString().slice(0, 10) : ((v as string) ?? null);
+
+/** `ARRAY_AGG` có thể về mảng (pg) hoặc chuỗi `{a,b}` tùy driver. */
+export function toTextArray(v: unknown): string[] {
+  if (Array.isArray(v)) return v.filter((x): x is string => !!x);
+  const s = text(v).replace(/^\{|\}$/g, '');
+  return s ? s.split(',').map((x) => x.replace(/^"|"$/g, '')) : [];
+}
+
+function toAmounts(r: Raw): DebtAmounts {
+  return {
+    caseCount: Number(r.case_count) || 0,
+    totalAmount: num(r.total_amount),
+    paidAmount: num(r.paid_amount),
+    balanceAmount: num(r.balance_amount),
+    customerBalance: num(r.customer_balance),
+    insurerBalance: num(r.insurer_balance),
+    supplierBalance: num(r.supplier_balance),
+    commissionBalance: num(r.commission_balance),
+    latestDate: date(r.latest_date),
+    oldestDate: date(r.oldest_date),
+    maxAgingDays: Number(r.max_aging_days) || 0,
+    aging0_30: num(r.aging_0_30),
+    aging31_60: num(r.aging_31_60),
+    aging61_90: num(r.aging_61_90),
+    agingOver90: num(r.aging_over_90),
+  };
+}
+
+export const toDebtGroupRow = (r: Raw): DebtGroupRow => ({
+  groupBy: text(r.group_by) as DebtGroupBy,
+  groupKey: text(r.group_key),
+  groupLabel: text(r.group_label),
+  licensePlates: toTextArray(r.license_plates),
+  customerNames: text(r.customer_names),
+  partyNames: text(r.party_names),
+  accountKey: text(r.account_key),
+  branchExternalId: (r.branch_external_id as string | null) ?? null,
+  ...toAmounts(r),
+});
+
+export function toDebtGroupCaseRow(r: Raw): DebtGroupCaseRow {
+  return {
+    caseId: (r.case_id as string | null) ?? null,
+    caseCode: text(r.case_code),
+    statusName: text(r.status_name),
+    licensePlate: text(r.license_plate),
+    customerName: text(r.customer_name),
+    partyNames: text(r.party_names),
+    ...toAmounts(r),
+  };
+}
+
+export const toDebtGroupBreakdownRow = (r: Raw): DebtGroupBreakdownRow => ({
+  groupBy: text(r.group_by) as DebtGroupBy,
+  groupKey: text(r.group_key),
+  groupLabel: text(r.group_label),
+  partyType: text(r.party_type),
+  ...toAmounts(r),
+});

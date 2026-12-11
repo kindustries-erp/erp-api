@@ -16,6 +16,8 @@ export enum ErpResource {
   EMAIL_INGEST = 'email_ingest',
   JOURNAL_ENTRIES = 'journal_entries',
   GARAGE = 'garage',
+  /** Trang tiến độ xưởng: xem board/nhật ký (`read`), ghi công đoạn và nhật ký (`update`). */
+  GARAGE_WORKSHOP = 'garage_workshop',
   GARAGE_DEBTS = 'garage_debts',
   GARAGE_CASHFLOW = 'garage_cashflow',
   ACCOUNTING_CONFIGS = 'accounting_configs',
@@ -42,10 +44,21 @@ export enum ErpResource {
   GARAGE_STOCK_ADJUSTMENTS = 'garage_stock_adjustments', // api-v2-module:inventory-movements-garage-adjustments:rbac-resource
   GARAGE_STOCK_VOUCHERS = 'garage_stock_vouchers', // api-v2-module:inventory-movements-garage-vouchers:rbac-resource
   GARAGE_STOCK_LEDGER = 'garage_stock_ledger', // api-v2-module:inventory-movements-garage-ledger:rbac-resource
+  /** @deprecated Chuyển sang nhóm CÁ NHÂN (mặc định mở cho mọi user, không qua RBAC). */
   LOANS = 'loans', // api-v2-module:loans:rbac-resource
   GARAGE_ITEMS = 'garage_items', // api-v2-module:items-garage:rbac-resource
   AI_HUB_GATEWAY = 'ai_hub_gateway', // api-v2-module:ai-hub-gateway:rbac-resource
   AI_HUB_GARAGE = 'ai_hub_garage', // api-v2-module:ai-hub-garage:rbac-resource
   BANKS = 'banks',
+  COMPANY_PROFILE = 'company_profile',
+  CALENDAR_EVENTS = 'calendar_events',
+  /** Phiếu tiếp nhận và bàn giao xe garage. */
+  GARAGE_VEHICLE_RECEPTIONS = 'garage_vehicle_receptions',
+  /** Setting khối, hạng mục, góc chụp của phiếu tiếp nhận xe. */
+  GARAGE_VEHICLE_CHECK_TEMPLATES = 'garage_vehicle_check_templates',
+  /** Danh mục khách garage. */
+  GARAGE_CUSTOMERS = 'garage_customers',
+  /** Chăm sóc khách garage qua Zalo (cài đặt chiến dịch, nhật ký tin, đánh giá, cờ không nhận tin). */
+  GARAGE_CUSTOMER_CARE = 'garage_customer_care',
   // plop:api-v2-resources
 }

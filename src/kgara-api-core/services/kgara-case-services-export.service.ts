@@ -2,7 +2,10 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as ExcelJS from 'exceljs';
-import { KgaraCaseServicesQueryService } from './kgara-case-services-query.service';
+import {
+  CASE_SERVICES_EXPORT_MAX_ROWS,
+  KgaraCaseServicesQueryService,
+} from './kgara-case-services-query.service';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
 import {
@@ -97,11 +100,11 @@ export class KgaraCaseServicesExportService {
   async exportCaseServicesExcel(
     params: CaseServicesExportParams,
   ): Promise<Buffer> {
-    const result = await this.caseServicesQueryService.findCaseServices({
-      ...params,
-      page: 1,
-      pageSize: 50000,
-    });
+    // API phân trang chặn 100 dòng; export cần đủ dòng nên truyền trần riêng
+    const result = await this.caseServicesQueryService.findCaseServices(
+      { ...params, page: 1, pageSize: CASE_SERVICES_EXPORT_MAX_ROWS },
+      { maxPageSize: CASE_SERVICES_EXPORT_MAX_ROWS },
+    );
 
     const items = await this.enrichItemsWithJournal(result.data || []);
 
@@ -109,10 +112,13 @@ export class KgaraCaseServicesExportService {
     workbook.creator = 'ERP';
     workbook.created = new Date();
 
-    // Tách công khỏi DV/PT (theo ĐVT) và OJ khỏi MAIN; mỗi dòng đúng một sheet.
+    // Tách công khỏi DV/PT (theo ĐVT) và OJ (tài khoản hoặc phân loại OJ) khỏi MAIN; mỗi dòng đúng một sheet.
     const groups = new Map<ItemizedSheetKey, any[]>();
     for (const item of items) {
-      const key = itemizedSheetKeyOf({ accountKey: item.accountKey }, item);
+      const key = itemizedSheetKeyOf(
+        { accountKey: item.accountKey, classification: item.classification },
+        item,
+      );
       const list = groups.get(key) ?? [];
       list.push(item);
       groups.set(key, list);
@@ -183,6 +189,7 @@ export class KgaraCaseServicesExportService {
         soChungTu: item.soChungTu || '—',
         bienSoXe: item.bienSoXe || '—',
         khachHangName: item.khachHangName || '—',
+        tenKhachHang: item.tenKhachHang || '—',
         loaiHienThi,
         sanPhamCode: item.sanPhamCode || '—',
         sanPhamName: item.sanPhamName || '—',

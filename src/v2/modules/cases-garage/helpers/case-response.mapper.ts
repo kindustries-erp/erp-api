@@ -4,7 +4,12 @@ import type {
 } from '../dto/case-response.types';
 import type { CaseGarage } from '../entities/case-garage.entity';
 import type { CaseLineGarage } from '../entities/case-line-garage.entity';
-import { isLineDeleted, overriddenFields } from './case-override.helper';
+import {
+  isLineDeleted,
+  overriddenFields,
+  sourceValues,
+} from './case-override.helper';
+import { caseStatusName } from './case-status-label.helper';
 
 const num = (v: string | number | null | undefined): number | null =>
   v == null || v === '' ? null : Number(v);
@@ -35,9 +40,15 @@ export function toCaseServiceResponse(s: CaseLineGarage): CaseServiceResponse {
     lineDiscountAmount: num(s.lineDiscountAmount),
     surchargeAmount: num(s.surchargeAmount),
     warehouseCode: s.warehouseCode ?? null,
+    printGroupName: s.printGroupName ?? null,
+    isInsurance: s.isInsurance ?? null,
+    insuranceApprovedAmount: num(s.insuranceApprovedAmount),
+    totalCost: num(s.totalCost),
+    costAllocationType: s.costAllocationType ?? null,
     externalDeletedAt: iso(s.externalDeletedAt),
     extraData: s.extraData ?? {},
     overriddenFields: overriddenFields(s.overrides),
+    sourceValues: sourceValues(s.sourceSnapshot, s.overrides),
   };
 }
 
@@ -58,15 +69,18 @@ export function toCaseResponse(c: CaseGarage): CaseResponse {
     vehicleModelCode: c.vehicleModelCode ?? null,
     vehicleModelName: c.vehicleModelName ?? null,
     manufactureYear: c.manufactureYear ?? null,
+    customerId: c.customerId ?? null,
+    customerPhone: c.customerPhone ?? null,
     customerCode: c.customerCode ?? null,
     customerName: c.customerName ?? null,
+    voucherCustomerName: c.voucherCustomerName ?? null,
     customerSourceName: c.customerSourceName ?? null,
     customerSourceCode: c.customerSourceCode ?? null,
     payerCode: c.payerCode ?? null,
     payerName: c.payerName ?? null,
     status: c.status,
     kgaraStatusCode: c.kgaraStatusCode ?? null,
-    statusName: c.statusName ?? null,
+    statusName: caseStatusName(c.statusName, c.status),
     issuedAt: iso(c.issuedAt),
     receivedAt: iso(c.receivedAt),
     startedAt: iso(c.startedAt),
@@ -99,6 +113,7 @@ export function toCaseResponse(c: CaseGarage): CaseResponse {
     updatedAt: iso(c.updatedAt) ?? '',
     extraData: c.extraData ?? {},
     overriddenFields: overriddenFields(c.overrides),
+    sourceValues: sourceValues(c.sourceSnapshot, c.overrides),
   };
   if (c.services) {
     base.services = c.services
