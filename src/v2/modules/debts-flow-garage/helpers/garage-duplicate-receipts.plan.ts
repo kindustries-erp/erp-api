@@ -8,10 +8,15 @@ export interface DuplicateTarget {
   caseCode: string;
   voucherType: 'RECEIPT' | 'PAYMENT';
   amount: number;
-  /** Phiếu giữ lại: phải còn hiệu lực và đã gắn giao dịch sao kê. */
-  keepVoucherCode: string;
+  /** Phiếu giữ lại: phải còn hiệu lực và đã gắn giao dịch sao kê. Bắt buộc trừ khi `onCancelledCase`. */
+  keepVoucherCode?: string;
   /** Phiếu giữ có thể thuộc phiếu dịch vụ khác (phiếu gắn nhầm vụ việc). */
   keepInOtherCase?: boolean;
+  /**
+   * Phiếu còn PAID trên phiếu dịch vụ đã hủy (không có bản Copy giữ khoản này): không cần phiếu giữ,
+   * nhưng phiếu dịch vụ phải đang CANCELLED (KINDU-4109).
+   */
+  onCancelledCase?: boolean;
 }
 
 export interface VoucherRow {
@@ -22,6 +27,8 @@ export interface VoucherRow {
   amount: number;
   isDeleted: boolean;
   caseCode: string | null;
+  /** Trạng thái phiếu dịch vụ của phiếu (null khi phiếu không gắn phiếu dịch vụ). */
+  caseStatus: string | null;
   erpBankTransactionId: string | null;
 }
 
@@ -62,15 +69,25 @@ function check(
   if (Math.round(voucher.amount) !== Math.round(target.amount)) {
     return error(`Số tiền ${voucher.amount}, mong đợi ${target.amount}`);
   }
-  const keep = rows.get(target.keepVoucherCode);
-  if (!keep || keep.isDeleted || !ALIVE_STATUSES.includes(keep.status)) {
-    return error(`Phiếu giữ ${target.keepVoucherCode} không còn hiệu lực`);
-  }
-  if (!keep.erpBankTransactionId) {
-    return error(`Phiếu giữ ${target.keepVoucherCode} chưa gắn sao kê`);
-  }
-  if (!target.keepInOtherCase && keep.caseCode !== target.caseCode) {
-    return error(`Phiếu giữ thuộc ${keep.caseCode}, khác ${target.caseCode}`);
+  if (target.onCancelledCase) {
+    if (voucher.caseStatus !== 'CANCELLED') {
+      return error(
+        `Phiếu dịch vụ ${voucher.caseCode} đang ${voucher.caseStatus ?? '-'}, chỉ hủy khi CANCELLED`,
+      );
+    }
+  } else {
+    const keepCode = target.keepVoucherCode;
+    if (!keepCode) return error('Thiếu phiếu giữ (keepVoucherCode)');
+    const keep = rows.get(keepCode);
+    if (!keep || keep.isDeleted || !ALIVE_STATUSES.includes(keep.status)) {
+      return error(`Phiếu giữ ${keepCode} không còn hiệu lực`);
+    }
+    if (!keep.erpBankTransactionId) {
+      return error(`Phiếu giữ ${keepCode} chưa gắn sao kê`);
+    }
+    if (!target.keepInOtherCase && keep.caseCode !== target.caseCode) {
+      return error(`Phiếu giữ thuộc ${keep.caseCode}, khác ${target.caseCode}`);
+    }
   }
   if (voucher.status === 'CANCELLED') {
     return { target, voucher, action: 'SKIP_ALREADY', reason: 'Đã hủy' };

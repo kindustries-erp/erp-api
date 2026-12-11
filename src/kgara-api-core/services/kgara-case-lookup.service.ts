@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { notifyCaseProjector } from '../hub/case-projector.port';
+import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { KgaraCase } from '../entities/kgara_case.entity';
@@ -296,6 +297,17 @@ export class KgaraCaseLookupService {
    * - `notifyProjector` (mặc định true): chiếu lại sang V2 sau khi ghi.
    * Trả true nếu đã ghi giá vốn mới.
    */
+  /**
+   * Giá vốn đổi thì phải chiếu cả bảng vụ việc v2 (`cases_garage`) lẫn sổ nợ (`debts_garage`):
+   * dòng phải trả của vụ lấy giá vốn từ lãi gộp, nên chỉ chiếu vụ việc thì sổ nợ không có dòng PAYABLE.
+   */
+  private async projectToV2(caseId: string): Promise<void> {
+    await notifyCaseProjector(this.moduleRef, this.logger, caseId);
+    await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
+      p.projectCase(caseId),
+    );
+  }
+
   async enrichCostForCase(
     caseData: KgaraCase,
     opts: {
@@ -344,7 +356,7 @@ export class KgaraCaseLookupService {
         if (journalCost === lastCost) {
           // Giá vốn V1 đã đúng; vẫn chiếu lại V2 khi caller yêu cầu rõ (sync), vì V2 có thể chưa từng được chiếu.
           if (opts.notifyProjector === true) {
-            await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
+            await this.projectToV2(caseData.id);
           }
           return false;
         }
@@ -439,7 +451,7 @@ export class KgaraCaseLookupService {
       }
 
       if (opts.notifyProjector !== false) {
-        await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
+        await this.projectToV2(caseData.id);
       }
       return true;
     } catch (err: any) {
@@ -489,7 +501,7 @@ export class KgaraCaseLookupService {
     caseData.rawData.ListPhieuDichVuChiTiet = rawLines;
     caseData.rawData.costEnriched = true;
     await this.caseRepo.save(caseData);
-    await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
+    await this.projectToV2(caseData.id);
     return caseData;
   }
 }

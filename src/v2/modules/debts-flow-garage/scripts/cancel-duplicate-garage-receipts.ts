@@ -39,7 +39,7 @@ Object.assign(process.env, scriptEnv.config);
 
 const VOUCHER_SQL = `
 SELECT v.id::text AS id, v.voucher_code, v.voucher_type, v.status,
-       v.amount::numeric AS amount, v.is_deleted, c.case_code,
+       v.amount::numeric AS amount, v.is_deleted, c.case_code, c.status AS case_status,
        v.erp_bank_transaction_id::text AS erp_bank_transaction_id
 FROM cashflow_vouchers_garage v
 LEFT JOIN cases_garage c ON c.id = v.case_id
@@ -69,10 +69,11 @@ async function main(): Promise<void> {
 
     const codes = [
       ...new Set(
-        DUPLICATE_RECEIPT_TARGETS.flatMap((t) => [
-          t.voucherCode,
-          t.keepVoucherCode,
-        ]),
+        DUPLICATE_RECEIPT_TARGETS.flatMap((t) =>
+          t.keepVoucherCode
+            ? [t.voucherCode, t.keepVoucherCode]
+            : [t.voucherCode],
+        ),
       ),
     ];
     const rows: VoucherRow[] = (
@@ -85,6 +86,7 @@ async function main(): Promise<void> {
       amount: Number(r.amount),
       isDeleted: Boolean(r.is_deleted),
       caseCode: r.case_code ? (r.case_code as string) : null,
+      caseStatus: r.case_status ? (r.case_status as string) : null,
       erpBankTransactionId: r.erp_bank_transaction_id
         ? (r.erp_bank_transaction_id as string)
         : null,
@@ -101,7 +103,7 @@ async function main(): Promise<void> {
         'Phiếu dịch vụ': p.target.caseCode,
         'Số tiền': fmt(p.target.amount),
         'Trạng thái': p.voucher?.status ?? '-',
-        'Phiếu giữ': p.target.keepVoucherCode,
+        'Phiếu giữ': p.target.keepVoucherCode ?? '-',
         'Hành động': p.action,
         'Ghi chú': p.reason ?? '',
       })),

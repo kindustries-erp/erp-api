@@ -51,3 +51,4 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 ## Gắn dòng tiền V2 (2026-12-10, KINDU-4043)
 - Cột `cashflow_management_id` (FK `cashflow_vouchers_management`); mapper trả `cashflowManagementId` (cột V1 `erpBankTransactionId`/`erpCashVoucherId` vẫn không trả ra API). Lệnh gắn/gỡ nằm ở `debts-flow-garage` (`:id/management-link`).
 - Cột `branch_ids` và `partner_id` kế thừa từ lõi; `partner_id` hiện để trống (khách garage nhận diện bằng tài khoản KGara + mã khách).
+- Cập nhật 2026-12-11 (KINDU-4134 / KINDU-4135): `CashflowVoucherGarageRow` trả thêm `caseCode` (lấy qua `VOUCHER_WARNING_CASES_SQL` cùng lúc tính warnings, không thêm query); `CashflowVoucherGarageQueryService` hỗ trợ lọc, sắp xếp, `column-options` và `searchColumns` theo `caseCode` (`(SELECT cg.case_code FROM cases_garage cg WHERE cg.id = v.case_id)`).

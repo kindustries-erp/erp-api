@@ -25,6 +25,7 @@ const row = (
   transDate: '2026-11-20',
   amount: 1500000,
   caseId: 'c1',
+  caseCode: null,
   licensePlate: '51A12345',
   paymentMethod: 'Tiền mặt',
   paymentContent: 'Thu tiền sửa chữa',
