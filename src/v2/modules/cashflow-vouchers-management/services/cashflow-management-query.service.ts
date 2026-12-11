@@ -8,7 +8,10 @@ import {
   type CashflowVoucherListQuery,
   type CashflowVoucherListResult,
 } from '@/v2/core/cashflow-vouchers-core';
-import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
+import type {
+  CashflowManagementRow,
+  CashflowRowInvoice,
+} from '../dto/cashflow-management-response.dto';
 import {
   CashflowVoucherManagement,
   type CashflowManagementSourceType,
@@ -18,6 +21,7 @@ import {
   CASHFLOW_MANAGEMENT_SEARCH,
   CASHFLOW_MANAGEMENT_SUMMARIES,
 } from '../helpers/cashflow-management-columns';
+import { PAGE_INVOICES_SQL } from '../helpers/cashflow-management-links.sql';
 import { toCashflowManagementRow } from '../helpers/cashflow-management.mapper';
 
 export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
@@ -117,7 +121,24 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     query: CashflowVoucherListQuery,
   ): Promise<CashflowVoucherListResult<CashflowManagementRow>> {
     const page = await super.findPage(query);
-    return { ...page, items: await this.withAccountNames(page.items) };
+    const named = await this.withAccountNames(page.items);
+    return { ...page, items: await this.withInvoices(named) };
+  }
+
+  /** Gắn hóa đơn đã link (link v2 và cấn trừ V1) cho cả trang bằng một truy vấn. */
+  async withInvoices(
+    rows: CashflowManagementRow[],
+  ): Promise<CashflowManagementRow[]> {
+    if (!rows.length) return rows;
+    const found: (CashflowRowInvoice & { voucherId: string })[] =
+      await this.vouchers.manager.query(PAGE_INVOICES_SQL, [
+        rows.map((r) => r.id),
+      ]);
+    const byRow = new Map<string, CashflowRowInvoice[]>();
+    for (const { voucherId, ...invoice } of found) {
+      byRow.set(voucherId, [...(byRow.get(voucherId) ?? []), invoice]);
+    }
+    return rows.map((r) => ({ ...r, invoices: byRow.get(r.id) ?? [] }));
   }
 
   /** Gắn tên tài khoản NH / sổ quỹ cho cả trang bằng một truy vấn. */

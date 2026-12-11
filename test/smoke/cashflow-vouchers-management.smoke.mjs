@@ -174,6 +174,48 @@ check(
 const badId = await call(`${V2}/not-a-uuid`);
 check('A5 id sai định dạng 400', badId.status === 400, String(badId.status));
 
+// --- A6. Cột hóa đơn: lọc đã/chưa link (link v2 và cấn trừ V1), lọc số hóa đơn
+const byStatus = async (value) =>
+  call(
+    `${V2}?${qs({ pageSize: 20, column_filters: JSON.stringify({ linkStatus: [value] }) })}`,
+  );
+const linkedRows = await byStatus('LINKED');
+const unlinkedRows = await byStatus('UNLINKED');
+check(
+  'A6 LINKED + UNLINKED = tất cả',
+  linkedRows.ok &&
+    unlinkedRows.ok &&
+    linkedRows.d.pagination.total + unlinkedRows.d.pagination.total === total,
+  `${linkedRows.d?.pagination?.total}+${unlinkedRows.d?.pagination?.total} vs ${total} ${linkedRows.message}`,
+);
+check(
+  'A6 dòng LINKED có hóa đơn, UNLINKED rỗng',
+  (linkedRows.d?.items ?? []).every((r) => r.invoices?.length > 0) &&
+    (unlinkedRows.d?.items ?? []).every((r) => r.invoices?.length === 0),
+  JSON.stringify(linkedRows.d?.items?.[0]?.invoices ?? null).slice(0, 200),
+);
+const invoiceNo = linkedRows.d?.items?.[0]?.invoices?.[0]?.invoiceNo;
+const byNo = await call(
+  `${V2}?${qs({ pageSize: 20, column_operators: JSON.stringify({ invoiceNo: { operator: 'contains', value: invoiceNo ?? '' } }) })}`,
+);
+check(
+  'A6 lọc số hóa đơn chỉ trả dòng chứa số đó',
+  byNo.ok &&
+    byNo.d.items.length > 0 &&
+    byNo.d.items.every((r) =>
+      r.invoices.some((i) => i.invoiceNo?.includes(invoiceNo)),
+    ),
+  `${invoiceNo} ${byNo.status} ${byNo.message}`,
+);
+for (const column of ['linkStatus', 'invoiceNo']) {
+  const o = await call(`${V2}/column-options?${qs({ column })}`);
+  check(
+    `A6 column-options ${column}`,
+    o.ok && (o.d?.items ?? []).length > 0,
+    `${o.status} ${o.message}`,
+  );
+}
+
 if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   const send = async (method, path, body, extraHeaders = {}) => {
     const isForm = body instanceof FormData;

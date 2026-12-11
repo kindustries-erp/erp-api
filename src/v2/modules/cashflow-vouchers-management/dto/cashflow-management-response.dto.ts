@@ -42,6 +42,15 @@ export interface CashflowManagementRow {
   source: string;
   importBatchId: string | null;
   createdAt: string;
+  /** Hóa đơn đã link của dòng (chỉ có ở list). */
+  invoices?: CashflowRowInvoice[];
+}
+
+export interface CashflowRowInvoice {
+  invoiceId: string;
+  kind: LinkedInvoiceKind;
+  invoiceNo: string | null;
+  serialNo: string | null;
 }
 
 /** Nguồn link hóa đơn: link tra cứu v2 hoặc cấn trừ V1 (chỉ đọc). */

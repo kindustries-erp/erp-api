@@ -10,6 +10,7 @@ import { ModuleConfigService } from './module-config.service';
 import { ModuleCategoryService } from './services/module-category.service';
 import { ModuleAttributeDefService } from './services/module-attribute-def.service';
 import { ModuleEntityValueService } from './services/module-entity-value.service';
+import { LegacyBankTransactionProjectorService } from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-bank-transaction-projector.service';
 import { ErpModuleCategory } from './entities/erp_module_category.entity';
 import { ErpModuleAttributeDef } from './entities/erp_module_attribute_def.entity';
 import { ErpEntityAttributeValue } from './entities/erp_entity_attribute_value.entity';
@@ -69,6 +70,10 @@ describe('ModuleConfigService', () => {
         ModuleCategoryService,
         ModuleAttributeDefService,
         ModuleEntityValueService,
+        {
+          provide: LegacyBankTransactionProjectorService,
+          useValue: { projectSafely: jest.fn() },
+        },
         ModuleConfigService,
         {
           provide: getRepositoryToken(ErpModuleCategory),

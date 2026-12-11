@@ -90,6 +90,37 @@ describe('CashflowManagementQueryService', () => {
     expect(sql).toContain("<> 'CANCELLED'");
   });
 
+  it('lọc linkStatus và invoiceNo gồm cả link v2 và cấn trừ V1, giá trị đi bằng tham số', async () => {
+    await service.findPage({
+      column_filters: JSON.stringify({ linkStatus: ['UNLINKED'] }),
+      column_operators: JSON.stringify({
+        invoiceNo: { operator: 'contains', value: '2156' },
+      }),
+    });
+    const { sql, params } = cap.calls[0];
+    expect(whereOf(sql)).toContain('cashflow_invoice_links');
+    expect(whereOf(sql)).toContain('erp_invoice_voucher_netoff');
+    expect(whereOf(sql)).toContain('"v"."id"');
+    expect(sql).not.toContain('2156');
+    expect(params).toEqual(expect.arrayContaining(['%2156%']));
+  });
+
+  it('withInvoices nạp một lần cho cả trang, dòng không có hóa đơn trả mảng rỗng', async () => {
+    const query = jest
+      .spyOn(cap.dataSource.manager, 'query')
+      .mockResolvedValue([
+        { voucherId: '1', invoiceId: 'i1', kind: 'LINK' },
+        { voucherId: '1', invoiceId: 'i2', kind: 'NET_OFF' },
+      ]);
+    const out = await service.withInvoices([
+      { id: '1' },
+      { id: '2' },
+    ] as CashflowManagementRow[]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(out[0].invoices?.map((i) => i.kind)).toEqual(['LINK', 'NET_OFF']);
+    expect(out[1].invoices).toEqual([]);
+  });
+
   it('column-options cột ngoài whitelist trả trang rỗng, không chạy SQL', async () => {
     const page = await service.findColumnOptions('password', {});
     expect(page.items).toEqual([]);

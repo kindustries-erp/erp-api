@@ -4,6 +4,11 @@ import type {
   TableSummaryColumn,
 } from '@/common/utils/table-query';
 
+import {
+  ROW_INVOICE_NOS_SQL,
+  ROW_LINK_STATUS_SQL,
+} from './cashflow-management-links.sql';
+
 const col = (sql: string, type: TableColumnType) => ({ sql, type });
 
 /** Thời điểm giao dịch theo giờ VN (cột lưu timestamptz). */
@@ -42,6 +47,8 @@ export const CASHFLOW_MANAGEMENT_COLUMNS: TableColumnMap = {
   note: col('v.note', 'text'),
   source: col('v.source', 'status'),
   importBatchId: col('v.import_batch_id', 'text'),
+  linkStatus: col(ROW_LINK_STATUS_SQL, 'status'),
+  invoiceNo: col(ROW_INVOICE_NOS_SQL, 'text'),
 };
 
 /** Tổng của list; không tính dòng đã hủy. */
