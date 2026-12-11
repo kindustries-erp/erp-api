@@ -102,14 +102,18 @@ jobs:
           #   server_name: elite
           #   ip: 100.75.67.115
           #   port: 10016
-          - host: dev
-            server_name: dev
-            ip: 100.90.103.19
+          # - host: dev
+          #   server_name: dev
+          #   ip: 100.90.103.19
+          #   port: 10016
+          - host: ops-01
+            server_name: ops-01
+            ip: 100.125.149.46
             port: 10016
     env:
       KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
       KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
-      KOMODO_URL: ${{ vars.KOMODO_URL || secrets.KOMODO_URL || 'http://100.75.67.115:9120' }}
+      KOMODO_URL: ${{ vars.KOMODO_URL || secrets.KOMODO_URL || 'https://komodo.liouni.com' }}
       BRANCH: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
@@ -158,8 +162,8 @@ jobs:
           echo "Resolved Server $SERVER_NAME -> $server_id"
 
           # 2. Compose contents from templates
-          api_compose="$(sed -e "s/__TARGET_IP__/$TARGET_IP/g" -e "s/__TARGET_PORT__/$TARGET_PORT/g" .github/compose/api.compose.yaml)"
-          migrate_compose="$(cat .github/compose/migrate.compose.yaml)"
+          api_compose="$(sed -e "s/__TARGET_IP__/$TARGET_IP/g" -e "s/__TARGET_PORT__/$TARGET_PORT/g" .github/compose/api.production.compose.yaml)"
+          migrate_compose="$(cat .github/compose/migrate.production.compose.yaml)"
 
           ensure_stack() {
             local sname="$1"
@@ -181,7 +185,7 @@ jobs:
             echo "Configuring stack $sname (ID: $sid_found)..."
             local update_payload
             update_payload="$(jq -nc --arg id "$sid_found" --arg sid "$sid" --arg run_dir "/opt/stacks/$sname" \
-              '{id:$id, config:{server_id:$sid, files_on_host:true, run_directory:$run_dir, file_paths:["compose.yaml"], env_file_path:".env", auto_pull:true}}')"
+              '{id:$id, config:{server_id:$sid, files_on_host:true, run_directory:$run_dir, file_paths:["compose.yaml"], env_file_path:".env", auto_pull:true, registry_provider:"ghcr.io", registry_account:"kindustries2026"}}')"
             local updated=false
             for attempt in $(seq 1 12); do
               local resp=""
