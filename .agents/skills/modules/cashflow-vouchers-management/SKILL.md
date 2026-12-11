@@ -21,11 +21,15 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Quyền theo nguồn (`CashflowSourceAccessService`): BANK → `ErpResource.BANK_STATEMENTS`, CASH → `CASH_STATEMENTS`. Không chọn nguồn thì list chỉ trả nguồn người dùng có quyền. Header `x-erp-branch-id` không bắt buộc; lọc theo `branch_id` hoặc `branch_ids`.
 - List v2: `{items, pagination, summaries: {creditAmount, debitAmount, amount}}`; filter qua whitelist `helpers/cashflow-management-columns.ts` (GMT+7, đa từ khóa, `__BLANK__`).
 - Detail: `linkedInvoices` = link-only (`kind: LINK`) ∪ cấn trừ V1 `erp_invoice_voucher_netoff` (`kind: NET_OFF`, chỉ đọc; không backfill vì garage vẫn tạo netoff hằng ngày); `linkedGarageVouchers` theo `cashflow_management_id`.
+- Mỗi dòng list có `invoices` (link ∪ cấn trừ, một truy vấn cho cả trang), `accountName`, `partnerMasterName`; cột lọc `linkStatus` (`LINKED`/`UNLINKED`) và `invoiceNo`. `partner_name` là tên đối ứng chép từ sao kê, không đổi khi sửa `partnerId`.
 - `@AuditLog` actionType: CREATE_MANUAL, IMPORT_STATEMENT, ROLLBACK_BATCH, UPDATE_LABELS, POST_JOURNAL, UNPOST_JOURNAL (ghi `audit_logs` qua `GlobalAuditInterceptorV2`).
 
 ## 3. Ranh giới V1 (`legacy/`, gỡ khi tắt V1)
 - `LegacyBankTransactionMirrorService` (V2 → V1): upsert `erp_bank_transactions` cùng UUID trong `manager` của transaction lệnh ghi (tạo tay, sửa, import lô, xóa mềm lô). 34 file V1 còn đọc bảng này (công nợ HĐ, dashboard, kgara).
 - `LegacyBankTransactionProjectorService` (V1 → V2): gọi sau commit ở `bank-transactions-core.service.ts` và `transaction-import.service.ts`; transaction riêng, idempotent theo id, lỗi chỉ log. Tắt bằng `CASHFLOW_V2_PROJECTOR_ENABLED=false`.
+- Đổi category ở `module-config` (`module-entity-value.service.ts`, loại `BANK_TXN`) cũng gọi `projectSafely` sau commit.
+- Script chạy tay (ghi chú, netoff) vẫn ghi thẳng bảng V1, không qua projector: sau khi chạy cần chiếu lại sang V2.
+- UI: erp-web `src/v2/modules/cashflow-vouchers-management` (route `/cashflow-management-v2`, chỉ admin).
 - Parser BIDV/TCB/Cash dùng lại của V1 qua `legacy/legacy-statement-parsers.ts`; khử trùng theo `referenceNumber`/fingerprint, mỗi lô có `importBatchId`.
 
 ## 4. Thành phần
