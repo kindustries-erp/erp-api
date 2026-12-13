@@ -34,7 +34,7 @@
     "type:check": "NODE_OPTIONS=\"--max-old-space-size=3072\" tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/type-check.tsbuildinfo",
     "check:style": "NODE_OPTIONS=\"--max-old-space-size=3072\" eslint \"{src,apps,libs,test}/**/*.ts\" --max-warnings=0 && prettier --check \"src/**/*.ts\"",
     "check:ci": "NODE_OPTIONS=\"--max-old-space-size=3072\" tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc/type-check.tsbuildinfo && NODE_OPTIONS=\"--max-old-space-size=3072\" eslint \"{src,apps,libs,test}/**/*.ts\" --max-warnings=0 --cache --cache-strategy content --cache-location node_modules/.cache/eslint/check-ci.cache --rule '{\"prettier/prettier\":\"off\"}' && prettier --check --cache --cache-strategy content --cache-location node_modules/.cache/prettier/.prettier-cache \"src/**/*.ts\"",
-    "check:ci:local": "flock /tmp/erp-check-ci.lock nice -n 19 ionice -c3 bun run check:ci",
+    "check:ci:local": "flock /tmp/erp-check-ci.lock sh -c 'if command -v systemd-run >/dev/null 2>&1 && systemd-run -q --user --scope -p CPUQuota=800% -p MemoryHigh=3500M -p MemoryMax=4500M true >/dev/null 2>&1; then exec systemd-run -q --user --scope -p CPUQuota=800% -p MemoryHigh=3500M -p MemoryMax=4500M nice -n 19 ionice -c3 bun run check:ci; else exec nice -n 19 ionice -c3 bun run check:ci; fi'",
     "verify:final": "bash ./scripts/final-gate.sh",
     "test": "jest",
     "test:watch": "jest --watch",
