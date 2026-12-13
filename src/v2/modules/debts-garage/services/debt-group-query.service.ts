@@ -27,8 +27,12 @@ const col = (sql: string, type: 'text' | 'number' | 'date') => ({ sql, type });
 /** Cột chung của dòng đã gộp (bí danh `g`). */
 const COLUMNS: TableColumnMap = {
   groupLabel: col('g.group_label', 'text'),
-  licensePlates: col('g.license_plates_text', 'text'),
-  customerNames: col('g.customer_names', 'text'),
+  licensePlates: col('g.vehicle_filter', 'text'),
+  chassisNumbers: col('g.chassis_numbers', 'text'),
+  vehicleBrandNames: col('g.vehicle_brand_names', 'text'),
+  vehicleInfo: col('g.vehicle_info_filter', 'text'),
+  customerNames: col('g.customer_filter', 'text'),
+  customerCodes: col('g.customer_codes', 'text'),
   partyNames: col('g.party_names', 'text'),
   accountKey: col('g.account_key', 'text'),
   branchExternalId: col('g.branch_external_id', 'text'),
@@ -93,7 +97,11 @@ export abstract class DebtGroupQueryService extends AbstractDebtQueryService<
   protected readonly searchColumns = [
     'g.group_label',
     'g.license_plates_text',
+    'g.chassis_numbers',
+    'g.vehicle_brand_names',
+    'g.vehicle_model_names',
     'g.customer_names',
+    'g.customer_codes',
     'g.party_names',
   ];
   protected readonly defaultSort = {
@@ -104,6 +112,17 @@ export abstract class DebtGroupQueryService extends AbstractDebtQueryService<
 
   constructor(protected readonly dataSource: DataSource) {
     super();
+  }
+
+  protected override resolveColumns(query: DebtListQuery): TableColumnMap {
+    const groupBy = (query as DebtGroupListQuery).groupBy ?? 'vehicle';
+    if (groupBy === 'vehicle') {
+      return { ...this.columns, groupLabel: col('g.vehicle_filter', 'text') };
+    }
+    if (groupBy === 'customer') {
+      return { ...this.columns, groupLabel: col('g.customer_filter', 'text') };
+    }
+    return this.columns;
   }
 
   protected createBaseQuery(

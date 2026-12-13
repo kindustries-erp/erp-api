@@ -13,13 +13,25 @@ const blankSql = (column: string): string => {
 };
 
 describe('CASE_COLUMNS.customer', () => {
-  it('cắt khoảng trắng nối để phiếu thiếu cả tên lẫn mã là chuỗi rỗng', () => {
-    expect(CASE_COLUMNS.customer.sql).toMatch(/^TRIM\(CONCAT\(.+\)\)$/);
+  it('để mã khách hàng trong ngoặc đơn và giữ chuỗi rỗng khi thiếu cả tên lẫn mã', () => {
+    expect(CASE_COLUMNS.customer.sql).toContain(
+      '\' (\' || TRIM("c"."customer_code") || \')\'',
+    );
   });
 
-  it('lọc (Trống) so biểu thức đã TRIM với chuỗi rỗng', () => {
+  it('lọc (Trống) so biểu thức với chuỗi rỗng', () => {
     const { sql } = CASE_COLUMNS.customer;
     expect(blankSql('customer')).toBe(`(${sql} IS NULL OR ${sql} = '')`);
+  });
+});
+
+describe('CASE_COLUMNS.licensePlate & vehicleInfo', () => {
+  it('licensePlate để số khung trong ngoặc đơn và vehicleInfo để dòng xe trong ngoặc đơn', () => {
+    expect(CASE_COLUMNS.licensePlate.sql).toContain(
+      '\' (\' || TRIM("c"."chassis_number") || \')\'',
+    );
+    expect(CASE_COLUMNS.vehicleInfo.sql).toContain('vehicle_model_name');
+    expect(CASE_COLUMNS.vehicleInfo.sql).toContain('vehicle_brand_name');
   });
 });
 

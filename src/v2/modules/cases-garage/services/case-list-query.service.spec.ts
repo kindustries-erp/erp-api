@@ -110,7 +110,8 @@ describe('CaseListQueryService', () => {
     });
     const sqlText = cap.calls.map((c) => c.sql).join('\n');
     expect(sqlText).not.toContain('drop table');
-    expect(sqlText).toContain('"c"."license_plate" DESC');
+    expect(sqlText).toContain('"c"."license_plate"');
+    expect(sqlText).toContain('DESC NULLS LAST');
   });
 
   it('bộ lọc cột xe/payer bằng tên EN; cột VN cũ bị bỏ qua', async () => {
