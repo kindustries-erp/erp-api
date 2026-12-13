@@ -24,7 +24,10 @@ import type {
 } from '../contracts/netoff-flow-core.contract';
 import { evaluateNetoff, toCents } from '../engines/netoff-validation.engine';
 
+/** Trần một lần cấn tay. */
 export const MAX_NETOFF_LINES = 500;
+/** Trần một lô file đối chiếu: file 5000 dòng, mỗi ô sửa gồm dòng đảo và dòng mới. */
+export const MAX_NETOFF_BATCH_LINES = 10_000;
 
 export type NetoffEmit = (event: NetoffFlowEvent) => void;
 
@@ -65,7 +68,10 @@ export abstract class AbstractNetoffFlowService {
   }
 
   /** Xem trước: chạy đúng đường ghi rồi rollback; trả lỗi thay vì ném. */
-  async preview(command: NetoffCommand): Promise<NetoffOutcome> {
+  async preview(
+    command: NetoffCommand,
+    limits: Pick<NetoffMeta, 'maxLines'> = {},
+  ): Promise<NetoffOutcome> {
     try {
       await this.dataSource.transaction(async (manager) => {
         throw new PreviewRollback(
@@ -73,7 +79,7 @@ export abstract class AbstractNetoffFlowService {
             manager,
             () => undefined,
             command,
-            { actorId: null },
+            { ...limits, actorId: null },
             true,
           ),
         );
@@ -246,10 +252,9 @@ export abstract class AbstractNetoffFlowService {
     if (!lines.length && !reversalIds.length) {
       throw new BadRequestException('Chưa có dòng cấn trừ nào');
     }
-    if (lines.length + reversalIds.length > MAX_NETOFF_LINES) {
-      throw new BadRequestException(
-        `Tối đa ${MAX_NETOFF_LINES} dòng mỗi lần cấn trừ`,
-      );
+    const max = meta.maxLines ?? MAX_NETOFF_LINES;
+    if (lines.length + reversalIds.length > max) {
+      throw new BadRequestException(`Tối đa ${max} dòng mỗi lần cấn trừ`);
     }
     if (!dryRun && lines.length && !meta.idempotencyKey) {
       throw new BadRequestException('Thiếu Idempotency-Key');

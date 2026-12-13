@@ -138,6 +138,8 @@ export interface NetoffMeta {
   reason?: string | null;
   /** Lô file đối chiếu chứa lệnh này. */
   batchId?: string | null;
+  /** Trần số dòng (gồm dòng đảo) của lệnh; bỏ trống là `MAX_NETOFF_LINES`. */
+  maxLines?: number;
 }
 
 export type NetoffErrorCode =

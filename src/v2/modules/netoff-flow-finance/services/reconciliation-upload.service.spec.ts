@@ -83,6 +83,9 @@ describe('ReconciliationUploadService', () => {
     const { service, input, batches, flow, files } = setup();
     const result = await service.preview(input as never);
     expect(flow.refresh).toHaveBeenCalledWith(['v1']);
+    expect(flow.preview).toHaveBeenCalledWith(expect.anything(), {
+      maxLines: 10_000,
+    });
     expect(result.changes).toMatchObject([
       { entityId: 'v1', linkId: 'i1', after: '700.00' },
     ]);

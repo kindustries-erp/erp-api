@@ -12,6 +12,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 - `preview` chạy đúng đường ghi rồi rollback. `refresh`/`refreshWithin` đồng bộ V1 trước khi đọc. `executeWithin` dùng khi nằm trong transaction lớn hơn.
 - Cổng: `NetoffSourcePort`, `NetoffTargetPort{targetType, pool, allOrNothing, lock}`, `NetoffLedgerPort`, `NetoffBridgePort`. Thêm loại đích = viết adapter rồi khai trong `targets`, không sửa lõi.
 - Hạn mức tách theo `pool`: cấn đủ hóa đơn vẫn gắn được phiếu garage.
+- Số dòng mỗi lệnh: cấn tay tối đa 500; lô đối chiếu tối đa 10.000 (`MAX_NETOFF_BATCH_LINES`, truyền qua `meta.maxLines`). Sổ lưu theo `chunk: 500`. Lô không chia nhỏ, vẫn một transaction. Thời gian áp/hoàn tác 660 dòng trên `erp_demo` đo được 1,7s đến 120s, chưa rõ nguyên nhân chênh lệch.
 
 ## 2. Sổ và V1
 - `finance_netoff_allocations` không sửa, không xóa: đổi số = đảo rồi ghi mới. `origin` NATIVE/LEGACY, `batch_id` của lô đối chiếu.

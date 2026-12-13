@@ -11,7 +11,10 @@ import type {
   NetoffTarget,
   NetoffTargetPort,
 } from '../contracts/netoff-flow-core.contract';
-import { AbstractNetoffFlowService } from './abstract-netoff-flow.service';
+import {
+  AbstractNetoffFlowService,
+  MAX_NETOFF_BATCH_LINES,
+} from './abstract-netoff-flow.service';
 
 /** Sổ trong bộ nhớ có rollback, để kiểm hợp đồng của lõi mà không cần DB. */
 class MemoryLedger implements NetoffLedgerPort {
@@ -247,5 +250,17 @@ describe('AbstractNetoffFlowService (hợp đồng lõi)', () => {
         meta(),
       ),
     ).rejects.toThrow('Chưa hỗ trợ');
+  });
+
+  it('cấn tay chặn trên 500 dòng; lô đối chiếu được nới trần', async () => {
+    const { flow } = setup();
+    const big = allocate(Array.from({ length: 501 }, () => invoice('i1', 1)));
+
+    await expect(flow.preview(big)).rejects.toThrow('Tối đa 500 dòng');
+    await expect(flow.execute(big, meta())).rejects.toThrow('Tối đa 500 dòng');
+    const out = await flow.preview(big, {
+      maxLines: MAX_NETOFF_BATCH_LINES,
+    });
+    expect(out.errors.length).toBeGreaterThan(0);
   });
 });

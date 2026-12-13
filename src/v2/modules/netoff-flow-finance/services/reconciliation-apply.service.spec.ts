@@ -90,6 +90,9 @@ describe('ReconciliationApplyService', () => {
       reversalIds: ['a1'],
       lines: [{ sourceId: 'v1', targetId: 'i1', amount: 700 }],
     });
+    expect(flow.executeWithin.mock.calls[0][3]).toMatchObject({
+      maxLines: 10_000,
+    });
     expect(vouchers.updateWithin).toHaveBeenCalledWith(
       expect.anything(),
       'v1',

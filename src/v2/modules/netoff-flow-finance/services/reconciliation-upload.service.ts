@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { MAX_NETOFF_BATCH_LINES } from '@/v2/core/netoff-flow-core';
+
 import {
   diffReconciliation,
   type ReconRowError,
@@ -107,7 +109,9 @@ export class ReconciliationUploadService {
       (c) => Number(c.after),
     );
     if (!command.lines.length && !command.reversalIds.length) return [];
-    const outcome = await this.flow.preview(command);
+    const outcome = await this.flow.preview(command, {
+      maxLines: MAX_NETOFF_BATCH_LINES,
+    });
     return outcome.errors.map((error) => ({
       rowNumber:
         changes.find(

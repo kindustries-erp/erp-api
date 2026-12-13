@@ -26,6 +26,9 @@ export function toNetoffRecord(row: NetoffAllocation): NetoffAllocationRecord {
   };
 }
 
+/** Chia lệnh INSERT để lô lớn không vượt giới hạn 65535 tham số của PostgreSQL. */
+const INSERT_CHUNK = 500;
+
 const SUM_SQL = (groupBy: string, where: string) => `
 SELECT ${groupBy} AS key, sum(amount)::float8 AS total
   FROM finance_netoff_allocations
@@ -103,6 +106,7 @@ export class NetoffLedgerAdapter implements NetoffLedgerPort {
           mirroredAt: new Date(),
         }),
       ),
+      { chunk: INSERT_CHUNK },
     );
     return saved.map(toNetoffRecord);
   }
@@ -139,6 +143,7 @@ export class NetoffLedgerAdapter implements NetoffLedgerPort {
           actorId: meta.actorId,
         }),
       ),
+      { chunk: INSERT_CHUNK },
     );
   }
 

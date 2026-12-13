@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
-import type { NetoffEmit } from '@/v2/core/netoff-flow-core';
+import {
+  MAX_NETOFF_BATCH_LINES,
+  type NetoffEmit,
+} from '@/v2/core/netoff-flow-core';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
 import { CashflowPartnerJournalService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-partner-journal.service';
 
@@ -168,6 +171,7 @@ export class ReconciliationApplyService {
         note: plan.note,
         reason: plan.note,
         batchId: plan.batchId,
+        maxLines: MAX_NETOFF_BATCH_LINES,
       });
     }
     const patches = toLabelPatches(plan.changes, (c) =>

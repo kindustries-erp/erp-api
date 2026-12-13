@@ -142,3 +142,24 @@ describe('cầu sang V1', () => {
     });
   });
 });
+
+describe('sổ cấn trừ', () => {
+  it('lô lớn được chèn theo từng khối 500 dòng', async () => {
+    const save = jest.fn(async () => []);
+    const manager = {
+      create: (_: unknown, value: object) => value,
+      find: jest.fn(async () => [{ id: 'a1' }]),
+      update: jest.fn(),
+      save,
+    } as unknown as EntityManager;
+    const ledger = new NetoffLedgerAdapter();
+
+    await ledger.apply(manager, [{ amount: 1 } as never]);
+    await ledger.reverse(manager, ['a1'], { actorId: null, reason: null });
+
+    expect(save.mock.calls.map((call: unknown[]) => call[2])).toEqual([
+      { chunk: 500 },
+      { chunk: 500 },
+    ]);
+  });
+});
