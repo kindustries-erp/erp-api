@@ -120,5 +120,6 @@ export async function buildImportTemplate<T extends object>(
   }
 
   (options.referenceSheets ?? []).forEach((ref) => addReferenceSheet(wb, ref));
+  options.decorate?.(wb, ws);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

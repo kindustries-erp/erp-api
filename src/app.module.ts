@@ -86,6 +86,7 @@ import { CashflowVouchersGarageModule } from './v2/modules/cashflow-vouchers-gar
 import { DebtsFlowGarageModule } from './v2/modules/debts-flow-garage/debts-flow-garage.module'; // api-v2-module:debts-flow-garage:app-imports
 import { CashflowVouchersManagementModule } from './v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module'; // api-v2-module:cashflow-vouchers-management:app-imports
 import { CashflowLinksFlowFinanceModule } from './v2/modules/cashflow-links-flow-finance/cashflow-links-flow-finance.module'; // api-v2-module:cashflow-links-flow-finance:app-imports
+import { NetoffFlowFinanceModule } from './v2/modules/netoff-flow-finance/netoff-flow-finance.module';
 import { CasesGarageModule } from './v2/modules/cases-garage/cases-garage.module'; // api-v2-module:cases-garage:app-imports
 import { OperatingExpensesGarageModule } from './v2/modules/operating-expenses-garage/operating-expenses-garage.module'; // api-v2-module:operating-expenses-garage:app-imports
 import { VehicleCheckTemplatesGarageModule } from './v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.module';
@@ -241,6 +242,7 @@ import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/cust
     DebtsFlowGarageModule, // api-v2-module:debts-flow-garage:app-modules
     CashflowVouchersManagementModule, // api-v2-module:cashflow-vouchers-management:app-modules
     CashflowLinksFlowFinanceModule, // api-v2-module:cashflow-links-flow-finance:app-modules
+    NetoffFlowFinanceModule,
     CasesGarageModule, // api-v2-module:cases-garage:app-modules
     OperatingExpensesGarageModule, // api-v2-module:operating-expenses-garage:app-modules
     VehicleCheckTemplatesGarageModule,

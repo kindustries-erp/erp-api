@@ -1,7 +1,7 @@
 import type {
   CashflowLinkTarget,
   CashflowLinkVoucher,
-} from '@/v2/core/cashflow-links-flow-core';
+} from '../contracts/cashflow-links-flow-core.contract';
 
 /** Dòng tiền cần gợi ý: thêm diễn giải để dò số hóa đơn. */
 export interface SuggestionVoucher extends CashflowLinkVoucher {

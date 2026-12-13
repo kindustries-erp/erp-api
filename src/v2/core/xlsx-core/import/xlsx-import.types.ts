@@ -153,4 +153,9 @@ export interface ImportTemplateOptions<T extends object> {
   referenceSheets?: ImportReferenceSheet[];
   /** Số dòng áp dropdown enum (mặc định 1000). */
   validationRows?: number;
+  /** Chỉnh thêm sau khi dựng (khóa màu cột, dropdown theo dòng, sheet ẩn, named range). */
+  decorate?: (
+    workbook: import('exceljs').Workbook,
+    sheet: import('exceljs').Worksheet,
+  ) => void;
 }

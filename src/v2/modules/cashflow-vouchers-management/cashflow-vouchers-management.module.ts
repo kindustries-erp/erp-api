@@ -66,6 +66,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementQueryService,
     CashflowSourceAccessService,
     LegacyBankTransactionProjectorService,
+    CashflowManagementCommandService,
   ],
 })
 export class CashflowVouchersManagementModule {}

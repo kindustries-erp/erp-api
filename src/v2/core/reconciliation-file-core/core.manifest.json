@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "family": "reconciliation-file-core",
+  "entity": "ReconciliationFile",
+  "style": "engine",
+  "barrel": "src/v2/core/reconciliation-file-core/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {},
+  "serviceFile": null,
+  "permissionPattern": "reconciliation-file-core",
+  "requiredModuleFiles": []
+}

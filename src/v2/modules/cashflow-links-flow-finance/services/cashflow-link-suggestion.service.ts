@@ -11,7 +11,7 @@ import {
 import {
   rankInvoiceSuggestions,
   type SuggestionCandidate,
-} from '../helpers/cashflow-invoice-link-scorer.helper';
+} from '@/v2/core/cashflow-links-flow-core';
 import { INVOICE_SUGGESTION_CANDIDATES_SQL } from '../helpers/finance-invoice-link.sql';
 
 export const DEFAULT_SUGGESTION_LIMIT = 10;
