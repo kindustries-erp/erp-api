@@ -90,8 +90,8 @@ async function bootstrap() {
     },
   });
 
-  // Dev (`start:dev`) đặt API_HOST=127.0.0.1 để không mở API ra mạng; container production không đặt nên vẫn nghe mọi địa chỉ.
-  const host = process.env.API_HOST;
+  // Dev (`start:dev`) đặt API_HOST_DEFAULT=127.0.0.1 (ghi đè được bằng API_HOST trong .env) để không mở 0.0.0.0 ra mạng; container production không đặt nên vẫn nghe mọi địa chỉ.
+  const host = process.env.API_HOST || process.env.API_HOST_DEFAULT;
   await (host ? app.listen(port, host) : app.listen(port));
   logger.log(`🚀 Swagger UI đang chạy tại http://localhost:${port}/api/docs`);
   logger.log(
