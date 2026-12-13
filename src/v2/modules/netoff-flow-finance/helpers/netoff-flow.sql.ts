@@ -1,3 +1,5 @@
+import { invoiceSearchCondition } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+
 /** Dòng tiền V2 theo id, khóa `FOR UPDATE` theo thứ tự id. $1 uuid[]. */
 export const LOCK_NETOFF_SOURCES_SQL = `
 SELECT v.id, v.voucher_code, v.status, v.is_deleted,
@@ -115,7 +117,7 @@ const INVOICE_INFO = `
        i.invoice_no,
        to_char(i.invoice_date, 'YYYY-MM-DD') AS issue_date,
        coalesce(i.total_amount, 0)::float8 AS total_amount,
-       CASE i.direction WHEN 'OUT' THEN i.buyer_name ELSE i.seller_name END AS partner_name,
+       CASE i.direction WHEN 'OUT' THEN coalesce(nullif(i.buyer_name, ''), i.buyer_personal_name) ELSE i.seller_name END AS partner_name,
        (${INVOICE_REMAINING})::float8 AS remaining`;
 
 /** Phân bổ còn hiệu lực của một dòng tiền, kèm thông tin hóa đơn. $1 id dòng tiền. */
@@ -131,9 +133,9 @@ SELECT al.id, al.target_type, al.target_id, al.amount::float8 AS amount,
 /**
  * Hóa đơn còn dư để cấn với một dòng tiền: đúng chiều, không điều chỉnh/thay thế/hủy, chưa cấn
  * với dòng này. Không có từ khóa thì lọc theo dấu hiệu (đối tác, tiền lệch ≤ 5%, số HĐ trong
- * diễn giải) trong [-365, +30] ngày; có từ khóa thì tìm theo số HĐ hoặc tên đối tác.
+ * diễn giải) trong [-365, +30] ngày; có từ khóa thì tìm theo trường của `invoiceSearchCondition`.
  * $1 chiều tiền, $2 ngày giao dịch, $3 partner_id, $4 số tiền còn lại, $5 id dòng tiền,
- * $6 diễn giải, $7 mẫu ILIKE (null = gợi ý).
+ * $6 diễn giải, $7 mẫu ILIKE (null = gợi ý), $8 mẫu số tiền (null = không so số).
  */
 export const NETOFF_CANDIDATES_SQL = `
 SELECT i.id, p.id AS partner_id,
@@ -157,8 +159,7 @@ SELECT i.id, p.id AS partner_id,
               OR abs((${INVOICE_REMAINING}) - $4::numeric) <= $4::numeric * 0.05
               OR (i.invoice_no ~ '^[0-9]{3,}$'
                   AND coalesce($6::text, '') ~ ('(^|\\D)0*' || ltrim(i.invoice_no, '0') || '(\\D|$)')))
-       ELSE concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) ILIKE $7::text
-            OR CASE i.direction WHEN 'OUT' THEN i.buyer_name ELSE i.seller_name END ILIKE $7::text
+       ELSE ${invoiceSearchCondition({ text: '$7', amount: '$8' }, [`(${INVOICE_REMAINING})`])}
        END
  ORDER BY i.invoice_date DESC, i.id
  LIMIT 300`;

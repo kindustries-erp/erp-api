@@ -21,6 +21,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 ## 3. Route và quyền
 - `GET sources/:id`, `GET sources/:id/suggestions`, `POST preview`, `POST allocations` (header `Idempotency-Key`, tối đa 80 ký tự), `POST allocations/:id/reverse`.
 - `POST reconciliation/export|preview` (preview nhận multipart `file`), `POST reconciliation/:id/apply|revert` (`dryRun`), `GET reconciliation/history|:id|:id/file`.
+- Tìm hóa đơn ứng viên (`search` của gợi ý): `v2/core/invoices-core/helpers/invoice-search.sql.ts`, dùng chung với mục liên kết: số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (kèm số còn phải cấn); số tiền chỉ so khi từ khóa là số từ 3 chữ số, bỏ `.` `,`.
 - Quyền theo nguồn thật BANK/CASH (đọc: READ; ghi: UPDATE) cộng `INVOICES:READ`; ngoài chi nhánh đang chọn trả 404.
 
 ## 4. File đối chiếu

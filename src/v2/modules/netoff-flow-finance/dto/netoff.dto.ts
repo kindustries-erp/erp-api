@@ -70,7 +70,9 @@ export class ReverseNetoffDto {
 }
 
 export class QueryNetoffSuggestionsDto {
-  @ApiPropertyOptional({ description: 'Tìm theo số hóa đơn hoặc tên đối tác' })
+  @ApiPropertyOptional({
+    description: 'Số HĐ, ký hiệu, đối tác, MST, diễn giải hoặc số tiền',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(100)

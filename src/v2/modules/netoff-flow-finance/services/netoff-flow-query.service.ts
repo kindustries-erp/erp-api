@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
 import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
+import { invoiceSearchTerms } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
 
 import {
   CASHFLOW_SOURCE_TYPE,
@@ -55,7 +56,7 @@ export class NetoffFlowQueryService {
     voucher: SuggestionVoucher,
     query: { search?: string; limit?: number },
   ) {
-    const search = query.search?.trim();
+    const terms = invoiceSearchTerms(query.search);
     const limit = query.limit ?? DEFAULT_NETOFF_SUGGESTIONS;
     const source = await this.source(voucher.id);
     const rows = (await this.dataSource.query(NETOFF_CANDIDATES_SQL, [
@@ -65,12 +66,13 @@ export class NetoffFlowQueryService {
       source.remaining,
       voucher.id,
       voucher.description,
-      search ? `%${search.replace(/[\\%_]/g, '\\$&')}%` : null,
+      terms.text,
+      terms.amount,
     ])) as NetoffCandidateRow[];
     const items = toNetoffSuggestions(
       { ...voucher, amount: source.remaining },
       rows,
-      { searching: !!search, limit },
+      { searching: !!terms.text, limit },
     );
     return {
       items,

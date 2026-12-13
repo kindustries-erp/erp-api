@@ -70,6 +70,7 @@ export class CashflowLinksFlowFinanceController {
       this.caller(req, branchId),
       voucherId,
       query.limit,
+      query.search,
     );
   }
 
