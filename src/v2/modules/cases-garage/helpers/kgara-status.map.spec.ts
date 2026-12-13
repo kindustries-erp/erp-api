@@ -27,14 +27,17 @@ describe('kgara-status.map', () => {
       canTransition(CaseStatus.QUOTED, CaseStatus.INTAKE, CaseOrigin.NATIVE),
     ).toBe(false);
   });
-  it('xe KGARA_SYNC đổi tự do, trừ đổi sang chính nó', () => {
+  it('xe KGARA_SYNC áp dụng cùng bảng chuyển trạng thái như NATIVE', () => {
     const sync = CaseOrigin.KGARA_SYNC;
     expect(canTransition(CaseStatus.QUOTED, CaseStatus.INTAKE, sync)).toBe(
-      true,
+      false,
     );
     expect(canTransition(CaseStatus.COMPLETED, CaseStatus.QUOTED, sync)).toBe(
-      true,
+      false,
     );
+    expect(
+      canTransition(CaseStatus.COMPLETED, CaseStatus.IN_PROGRESS, sync),
+    ).toBe(true);
     expect(canTransition(CaseStatus.QUOTED, CaseStatus.QUOTED, sync)).toBe(
       false,
     );

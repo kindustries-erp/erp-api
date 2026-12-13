@@ -272,19 +272,33 @@ describe('CaseCommandService', () => {
     );
   });
 
-  it('updateStatus: xe sync lùi QUOTED → INTAKE, giữ trạng thái KGara; xe NATIVE bị chặn', async () => {
-    const sync = make({
+  it('updateStatus: xe sync và xe NATIVE đều chặn lùi QUOTED → INTAKE; xe sync mở lại COMPLETED → IN_PROGRESS vẫn giữ trạng thái KGara', async () => {
+    const syncBlocked = make({
       ...owned(CaseOrigin.KGARA_SYNC, CaseStatus.QUOTED),
       kgaraStatusCode: 1,
       sourceSnapshot: { status: 'QUOTED' },
       overrides: {},
     });
-    await sync.svc.updateStatus('B1', 'c1', CaseStatus.INTAKE);
-    const patch = sync.manager.update.mock.calls[0][2] as Record<
+    await expect(
+      syncBlocked.svc.updateStatus('B1', 'c1', CaseStatus.INTAKE),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(syncBlocked.manager.update).not.toHaveBeenCalled();
+
+    const syncReopen = make({
+      ...owned(CaseOrigin.KGARA_SYNC, CaseStatus.COMPLETED),
+      kgaraStatusCode: 3,
+      sourceSnapshot: { status: 'COMPLETED' },
+      overrides: {},
+    });
+    await syncReopen.svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS);
+    const patch = syncReopen.manager.update.mock.calls[0][2] as Record<
       string,
       unknown
     >;
-    expect(patch).toEqual({ status: 'INTAKE', overrides: { status: true } });
+    expect(patch).toEqual({
+      status: 'IN_PROGRESS',
+      overrides: { status: true },
+    });
     expect(patch).not.toHaveProperty('kgaraStatusCode');
 
     const native = make(owned(CaseOrigin.NATIVE, CaseStatus.QUOTED));
