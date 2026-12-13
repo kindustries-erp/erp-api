@@ -543,11 +543,26 @@ describe('CaseCommandService: đầu phiếu báo giá (quote)', () => {
     expect(lines.recompute).not.toHaveBeenCalled();
   });
 
-  it('update phiếu KGara gửi quote → 400, không ghi', async () => {
-    const { svc, manager } = make(owned(CaseOrigin.KGARA_SYNC));
-    await expect(
-      svc.update('B1', 'c1', { quote: { driverName: 'X' } } as never),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    expect(manager.update).not.toHaveBeenCalled();
+  it('update phiếu KGara gửi quote → gộp quoteDetail và đánh dấu overrides.quoteDetail', async () => {
+    const { svc, manager } = make({
+      ...owned(CaseOrigin.KGARA_SYNC),
+      quoteDetail: { driverName: 'An', insurerCommissionAmount: 100000 },
+      sourceSnapshot: {
+        quoteDetail: { driverName: 'An', insurerCommissionAmount: 100000 },
+      },
+      overrides: {},
+    });
+    await svc.update('B1', 'c1', {
+      quote: { assessorName: 'Binh', brokerCommissionAmount: 50000 },
+    } as never);
+    const patch = manager.update.mock.calls[0][2] as Record<string, unknown>;
+    expect(patch.quote).toBeUndefined();
+    expect(patch.quoteDetail).toMatchObject({
+      driverName: 'An',
+      insurerCommissionAmount: 100000,
+      assessorName: 'Binh',
+      brokerCommissionAmount: 50000,
+    });
+    expect(patch.overrides).toMatchObject({ quoteDetail: true });
   });
 });
