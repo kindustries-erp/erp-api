@@ -28,3 +28,24 @@ export const EXPORT_NETOFF_SQL = `
    WHERE n.bank_transaction_id = ANY($1::uuid[])
    ORDER BY i.invoice_date ASC
 `;
+
+/**
+ * Hóa đơn link tra cứu v2 (`cashflow_invoice_links`, không cấn trừ) của các dòng xuất (`$1` uuid[]).
+ * Cùng alias cột với `EXPORT_NETOFF_SQL`; `netOffAmount` = 0 vì link không trừ công nợ nên không đổi cột
+ * "Số tiền cấn trừ" và "Còn lại" của file. Bỏ link đã xóa mềm.
+ */
+export const EXPORT_LINKS_SQL = `
+  SELECT l.cashflow_voucher_id AS "bankTransactionId",
+         0::numeric AS "netOffAmount",
+         i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.serial_no AS "serialNo",
+         i.invoice_date AS "invoiceDate", i.description AS "invoiceDescription",
+         i.direction, i.seller_name AS "sellerName", i.seller_tax_code AS "sellerTaxCode",
+         i.buyer_name AS "buyerName", i.buyer_tax_code AS "buyerTaxCode",
+         i.total_amount AS "totalAmount",
+         (SELECT string_agg(ib.name, ', ' ORDER BY ib.name)
+            FROM branches_management ib WHERE ib.id = ANY(i.branch_ids)) AS "invoiceBranchName"
+    FROM cashflow_invoice_links l
+    JOIN erp_invoices i ON i.id = l.invoice_id
+   WHERE l.cashflow_voucher_id = ANY($1::uuid[]) AND l.is_deleted = false
+   ORDER BY i.invoice_date ASC
+`;

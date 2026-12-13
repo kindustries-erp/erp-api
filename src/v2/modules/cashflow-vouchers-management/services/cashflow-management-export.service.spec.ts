@@ -6,6 +6,7 @@ import { buildStatementExcel } from '../legacy/legacy-statement-excel';
 import {
   CashflowManagementExportService,
   exportFileName,
+  mergeInvoiceDetails,
   parseSelectedColumns,
 } from './cashflow-management-export.service';
 import type { CashflowManagementQueryService } from './cashflow-management-query.service';
@@ -22,6 +23,39 @@ describe('parseSelectedColumns', () => {
     expect(parseSelectedColumns('["a","b"]')).toEqual(['a', 'b']);
     expect(parseSelectedColumns('a, b,')).toEqual(['a', 'b']);
     expect(parseSelectedColumns(undefined)).toBeUndefined();
+  });
+});
+
+describe('mergeInvoiceDetails', () => {
+  const item = (tx: string, inv: string, amount: number, date?: string) => ({
+    bankTransactionId: tx,
+    invoiceId: inv,
+    invoiceNo: inv,
+    netOffAmount: amount,
+    invoiceDate: date,
+  });
+
+  it('chỉ link: giữ nguyên và sắp theo ngày hóa đơn', () => {
+    const out = mergeInvoiceDetails(
+      [],
+      [item('t', 'b', 0, '2026-11-02'), item('t', 'a', 0, '2026-11-01')],
+    );
+    expect(out.map((i) => i.invoiceId)).toEqual(['a', 'b']);
+  });
+
+  it('chỉ cấn trừ: không đổi', () => {
+    const netOff = [item('t', 'a', 5)];
+    expect(mergeInvoiceDetails(netOff, [])).toEqual(netOff);
+  });
+
+  it('cả hai nguồn cho cùng HĐ và dòng: chỉ giữ dòng cấn trừ; khác dòng tiền thì giữ cả hai', () => {
+    const out = mergeInvoiceDetails(
+      [item('t1', 'a', 5)],
+      [item('t1', 'a', 0), item('t2', 'a', 0)],
+    );
+    expect(out).toHaveLength(2);
+    expect(out.find((i) => i.bankTransactionId === 't1')?.netOffAmount).toBe(5);
+    expect(out.find((i) => i.bankTransactionId === 't2')?.netOffAmount).toBe(0);
   });
 });
 
@@ -73,6 +107,22 @@ describe('CashflowManagementExportService', () => {
               accountNumber: '8680073168',
               partnerName: 'CTY A',
               branchNames: 'CN1',
+            },
+          ]);
+        }
+        if (sql.includes('cashflow_invoice_links')) {
+          return Promise.resolve([
+            {
+              bankTransactionId: 'r1',
+              netOffAmount: 0,
+              invoiceId: 'i1',
+              invoiceNo: '1',
+            },
+            {
+              bankTransactionId: 'r1',
+              netOffAmount: 0,
+              invoiceId: 'i2',
+              invoiceNo: '2',
             },
           ]);
         }
@@ -139,7 +189,11 @@ describe('CashflowManagementExportService', () => {
       expect.objectContaining({
         sourceType: 'BANK',
         selectedColumns: ['a', 'b'],
-        netOffDetails: [expect.objectContaining({ bankTransactionId: 'r1' })],
+        // HĐ i1 có cả cấn trừ lẫn link: giữ dòng cấn trừ; i2 chỉ link: thêm với số tiền 0.
+        netOffDetails: [
+          expect.objectContaining({ invoiceId: 'i1', netOffAmount: 10 }),
+          expect.objectContaining({ invoiceId: 'i2', netOffAmount: 0 }),
+        ],
         rows: [
           expect.objectContaining({
             id: 'r1',

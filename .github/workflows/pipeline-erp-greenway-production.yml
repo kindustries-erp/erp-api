@@ -99,14 +99,18 @@ jobs:
           #   server_name: elite
           #   ip: 100.75.67.115
           #   port: 10014
-          - host: dev
-            server_name: dev
-            ip: 100.90.103.19
+          # - host: dev
+          #   server_name: dev
+          #   ip: 100.90.103.19
+          #   port: 10014
+          - host: ops-01
+            server_name: ops-01
+            ip: 100.125.149.46
             port: 10014
     env:
       KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
       KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
-      KOMODO_URL: ${{ vars.KOMODO_URL || secrets.KOMODO_URL || 'http://100.75.67.115:9120' }}
+      KOMODO_URL: ${{ vars.KOMODO_URL || secrets.KOMODO_URL || 'https://komodo.liouni.com' }}
       BRANCH: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
@@ -155,8 +159,8 @@ jobs:
           echo "Resolved Server $SERVER_NAME -> $server_id"
 
           # 2. Compose contents from templates
-          api_compose="$(sed -e "s/__TARGET_IP__/$TARGET_IP/g" -e "s/__TARGET_PORT__/$TARGET_PORT/g" .github/compose/api.compose.yaml)"
-          migrate_compose="$(cat .github/compose/migrate.compose.yaml)"
+          api_compose="$(sed -e "s/__TARGET_IP__/$TARGET_IP/g" -e "s/__TARGET_PORT__/$TARGET_PORT/g" .github/compose/api.production.compose.yaml)"
+          migrate_compose="$(cat .github/compose/migrate.production.compose.yaml)"
 
           ensure_stack() {
             local sname="$1"
@@ -176,8 +180,28 @@ jobs:
             fi
 
             echo "Configuring stack $sname (ID: $sid_found)..."
-            call /write/UpdateStack "$(jq -nc --arg id "$sid_found" --arg sid "$sid" --arg run_dir "/opt/stacks/$sname" \
-              '{id:$id, config:{server_id:$sid, files_on_host:true, run_directory:$run_dir, file_paths:["compose.yaml"], env_file_path:".env", auto_pull:true, registry_provider:"ghcr.io", registry_account:"kindustries2026"}}')" >/dev/null
+            local update_payload
+            update_payload="$(jq -nc --arg id "$sid_found" --arg sid "$sid" --arg run_dir "/opt/stacks/$sname" \
+              '{id:$id, config:{server_id:$sid, files_on_host:true, run_directory:$run_dir, file_paths:["compose.yaml"], env_file_path:".env", auto_pull:true, registry_provider:"ghcr.io", registry_account:"kindustries2026"}}')"
+            local updated=false
+            for attempt in $(seq 1 12); do
+              local resp=""
+              if resp="$(call /write/UpdateStack "$update_payload" 2>&1)"; then
+                updated=true
+                break
+              fi
+              if [[ "$resp" == *"Stack busy"* ]] || [[ "$resp" == *"Resource is busy"* ]]; then
+                echo "::warning::Stack $sname is busy on UpdateStack (attempt $attempt/12). Waiting 10s..."
+                sleep 10
+              else
+                echo "::error::UpdateStack failed for $sname: $resp" >&2
+                exit 1
+              fi
+            done
+            if [ "$updated" != "true" ]; then
+              echo "::error::UpdateStack for $sname remained busy after 12 attempts." >&2
+              exit 1
+            fi
 
             call /write/WriteStackFileContents "$(jq -nc --arg stack "$sname" --arg contents "$compose_text" \
               '{stack:$stack, file_path:"compose.yaml", contents:$contents}')" >/dev/null
@@ -221,16 +245,28 @@ jobs:
           pull_resp="$(call /execute/PullStack "$(jq -n --arg stack "$MIGRATE_STACK" '{stack:$stack}')" || true)"
           pull_id="$(jq -r '.id // ._id."$oid" // empty' <<<"$pull_resp")"
           if [ -n "$pull_id" ]; then
+            pull_done=false
             for i in $(seq 1 120); do
               pstate="$(call /read/GetUpdate "$(jq -nc --arg id "$pull_id" '{id:$id}')" || true)"
               pstatus="$(jq -r '.status // empty' <<<"$pstate")"
               psuccess="$(jq -r '.success // false' <<<"$pstate")"
               if [ "$pstatus" = Complete ]; then
-                echo "Pull completed successfully (attempt $i/120, success=$psuccess)"
-                break
+                if [ "$psuccess" = "true" ]; then
+                  echo "Pull completed successfully (attempt $i/120)"
+                  pull_done=true
+                  break
+                else
+                  pstderr="$(jq -r '.logs[]?.stderr // empty' <<<"$pstate")"
+                  echo "::error::PullStack failed for $MIGRATE_STACK: $pstderr"
+                  exit 1
+                fi
               fi
               sleep 5
             done
+            if [ "$pull_done" != "true" ]; then
+              echo "::error::PullStack timed out for $MIGRATE_STACK after 10 minutes."
+              exit 1
+            fi
           fi
 
           # 2. Execute migration container with retry on Resource is busy
@@ -281,16 +317,9 @@ jobs:
 
       - name: Pull and deploy API through Komodo
         env:
+          IMAGE_SHA: ${{ needs.build-and-push.outputs.sha }}
           API_STACK: ${{ steps.provision.outputs.api_stack }}
-        run: |
-          set -euo pipefail
-          call() {
-            curl --fail-with-body --silent --show-error -X POST "$KOMODO_URL$1" \
-              -H "X-Api-Key: $KOMODO_API_KEY" -H "X-Api-Secret: $KOMODO_API_SECRET" \
-              -H 'Content-Type: application/json' --data "$2"
-          }
-          call /execute/PullStack "$(jq -n --arg stack "$API_STACK" '{stack:$stack}')" >/dev/null
-          call /execute/DeployStack "$(jq -n --arg stack "$API_STACK" '{stack:$stack}')" >/dev/null
+        run: bash .github/scripts/komodo-deploy.sh "$API_STACK" api "${IMAGE_NAME}:${IMAGE_SHA}"
 
       - name: Verify API on Tailscale endpoint
         run: |
