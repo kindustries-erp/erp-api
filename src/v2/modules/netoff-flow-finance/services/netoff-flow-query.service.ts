@@ -81,7 +81,8 @@ export class NetoffFlowQueryService {
     };
   }
 
-  private async source(sourceId: string): Promise<NetoffSourceDto> {
+  /** Số dư cấn trừ hóa đơn của một dòng tiền. */
+  async source(sourceId: string): Promise<NetoffSourceDto> {
     const [source] = await this.dataSource.transaction((manager) =>
       this.sources.lock(manager, [sourceId]),
     );

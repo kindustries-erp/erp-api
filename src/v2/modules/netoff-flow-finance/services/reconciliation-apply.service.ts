@@ -8,6 +8,7 @@ import type { EntityManager } from 'typeorm';
 
 import type { NetoffEmit } from '@/v2/core/netoff-flow-core';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
+import { CashflowPartnerJournalService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-partner-journal.service';
 
 import { ReconciliationBatch } from '../entities/reconciliation-batch.entity';
 import {
@@ -31,6 +32,8 @@ interface WritePlan {
   batchId: string;
   key: string;
   note: string;
+  /** Nhận id dòng tiền bị đổi đối tượng, để làm mới bút toán sau commit. */
+  repartnered: string[];
 }
 
 const entityIds = (changes: ReconStoredChange[]) => [
@@ -47,10 +50,12 @@ export class ReconciliationApplyService {
     private readonly data: ReconciliationDataService,
     private readonly flow: NetoffFlowCommandService,
     private readonly vouchers: CashflowManagementCommandService,
+    private readonly journals: CashflowPartnerJournalService,
   ) {}
 
-  apply(batchId: string, changeIds: string[], caller: ReconWriteCaller) {
-    return this.flow.runInTransaction(async (manager, emit) => {
+  async apply(batchId: string, changeIds: string[], caller: ReconWriteCaller) {
+    const repartnered: string[] = [];
+    const result = await this.flow.runInTransaction(async (manager, emit) => {
       const batch = await this.lockBatch(manager, batchId, 'PREVIEWED');
       const all = batch.changes as ReconStoredChange[];
       const wanted = new Set(changeIds);
@@ -74,6 +79,7 @@ export class ReconciliationApplyService {
         batchId: batch.id,
         key: `batch:${batch.id}`,
         note: 'Áp file đối chiếu',
+        repartnered,
       });
       await manager.update(ReconciliationBatch, batch.id, {
         status: 'APPLIED',
@@ -82,11 +88,14 @@ export class ReconciliationApplyService {
       });
       return { batchId: batch.id, applied: selected.length };
     });
+    await this.journals.refresh(repartnered);
+    return result;
   }
 
   /** Chỉ trả lại mục mà hệ thống còn đúng giá trị lô đã ghi; mục đã bị sửa sau đó thì liệt kê. */
-  revert(batchId: string, dryRun: boolean, caller: ReconWriteCaller) {
-    return this.flow.runInTransaction(async (manager, emit) => {
+  async revert(batchId: string, dryRun: boolean, caller: ReconWriteCaller) {
+    const repartnered: string[] = [];
+    const result = await this.flow.runInTransaction(async (manager, emit) => {
       const batch = await this.lockBatch(manager, batchId, 'APPLIED');
       const applied = (
         batch.changes as (ReconStoredChange & { applied?: boolean })[]
@@ -131,12 +140,15 @@ export class ReconciliationApplyService {
         batchId: reverted.id,
         key: `revert:${batch.id}`,
         note: 'Hoàn tác file đối chiếu',
+        repartnered,
       });
       await manager.update(ReconciliationBatch, batch.id, {
         status: 'REVERTED',
       });
       return { batchId: reverted.id, revertable, skipped };
     });
+    await this.journals.refresh(repartnered);
+    return result;
   }
 
   private async write(
@@ -163,6 +175,7 @@ export class ReconciliationApplyService {
     );
     for (const [id, patch] of patches) {
       await this.vouchers.updateWithin(manager, id, patch, caller.branchId);
+      if (patch.partnerId !== undefined) plan.repartnered.push(id);
     }
   }
 

@@ -46,7 +46,12 @@ export interface CashflowManagementRow {
   createdAt: string;
   /** Hóa đơn đã link của dòng (chỉ có ở list). */
   invoices?: CashflowRowInvoice[];
+  /** Số chưa cấn vào hóa đơn (chỉ có ở list). */
+  unnettedAmount?: number;
+  netoffStatus?: CashflowNetoffStatus;
 }
+
+export type CashflowNetoffStatus = 'NONE' | 'PARTIAL' | 'FULL';
 
 export interface CashflowRowInvoice {
   invoiceId: string;

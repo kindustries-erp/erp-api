@@ -17,6 +17,7 @@ import {
 } from './services/netoff-access.service';
 import { NetoffFlowCommandService } from './services/netoff-flow-command.service';
 import { NetoffFlowQueryService } from './services/netoff-flow-query.service';
+import { NetoffPartnerService } from './services/netoff-partner.service';
 
 export type { NetoffCaller };
 
@@ -37,6 +38,7 @@ export class NetoffFlowFinanceService {
     private readonly query: NetoffFlowQueryService,
     private readonly ledger: NetoffLedgerAdapter,
     private readonly access: NetoffAccessService,
+    private readonly partners: NetoffPartnerService,
   ) {}
 
   async detail(caller: NetoffCaller, sourceId: string) {
@@ -55,6 +57,20 @@ export class NetoffFlowFinanceService {
       ErpAction.READ,
     );
     return this.query.suggestions(voucher, query);
+  }
+
+  async partner(caller: NetoffCaller, sourceId: string) {
+    const [voucher] = await this.access.assertVouchers(
+      caller,
+      [sourceId],
+      ErpAction.READ,
+    );
+    return this.partners.overview(voucher);
+  }
+
+  async history(caller: NetoffCaller, sourceId: string) {
+    await this.access.assertVouchers(caller, [sourceId], ErpAction.READ);
+    return this.partners.history(sourceId);
   }
 
   async preview(caller: NetoffCaller, dto: NetoffCommandDto) {

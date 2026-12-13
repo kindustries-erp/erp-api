@@ -65,12 +65,14 @@ function setup(options: {
     executeWithin: jest.fn(),
   };
   const vouchers = { updateWithin: jest.fn() };
+  const journals = { refresh: jest.fn() };
   const service = new ReconciliationApplyService(
     data as never,
     flow as never,
     vouchers as never,
+    journals as never,
   );
-  return { service, manager, flow, vouchers };
+  return { service, manager, flow, vouchers, journals };
 }
 
 const caller = { userId: 'u1', branchId: undefined };

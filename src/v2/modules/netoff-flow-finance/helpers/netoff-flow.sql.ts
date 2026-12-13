@@ -105,14 +105,14 @@ SELECT v.id, coalesce(v.branch_ids, '{}') AS branch_ids
  WHERE v.id = ANY($1::uuid[])`;
 
 /** Số còn phải cấn của hóa đơn `i`: tổng − cấn trừ (V1 khớp sổ V2) − bù điều chỉnh. */
-const INVOICE_REMAINING = `
+export const INVOICE_REMAINING = `
        coalesce(i.total_amount, 0)
        - coalesce((SELECT sum(n.net_off_amount) FROM erp_invoice_voucher_netoff n
                     WHERE n.invoice_id = i.id), 0)
        - coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
                     WHERE a.original_invoice_id = i.id), 0)`;
 
-const INVOICE_INFO = `
+export const INVOICE_INFO = `
        concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code,
        i.invoice_no,
        to_char(i.invoice_date, 'YYYY-MM-DD') AS issue_date,

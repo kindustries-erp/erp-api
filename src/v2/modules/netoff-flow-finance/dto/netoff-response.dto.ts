@@ -41,3 +41,34 @@ export interface NetoffSuggestionDto {
   grade: string | null;
   reasons: string[];
 }
+
+export interface NetoffPartnerDto {
+  id: string;
+  name: string;
+  taxCode: string | null;
+}
+
+export interface NetoffOpenInvoiceDto {
+  invoiceId: string;
+  code: string;
+  issueDate: string | null;
+  totalAmount: number;
+  remaining: number;
+  /** Số đề xuất khi phân bổ từ hóa đơn cũ nhất; 0 nếu không tới lượt. */
+  proposed: number;
+}
+
+export interface NetoffHistoryDto {
+  id: string;
+  code: string;
+  amount: number;
+  origin: string;
+  createdAt: string;
+  createdBy: string | null;
+  /** null nếu phân bổ còn hiệu lực. */
+  reversedAt: string | null;
+  reversedBy: string | null;
+  reverseReason: string | null;
+  /** Tên file đối chiếu đã sinh ra phân bổ, nếu có. */
+  batchFileName: string | null;
+}

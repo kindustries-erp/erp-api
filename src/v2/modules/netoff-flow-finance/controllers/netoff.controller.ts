@@ -96,6 +96,30 @@ export class NetoffController {
     return this.facade.suggestions(this.caller(req, branchId), sourceId, query);
   }
 
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({
+    summary: 'Đối tượng của dòng tiền, hóa đơn còn nợ và đề xuất phân bổ',
+  })
+  @Get('sources/:sourceId/partner')
+  partner(
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.partner(this.caller(req, branchId), sourceId);
+  }
+
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Lịch sử cấn trừ, gồm cả phân bổ đã đảo' })
+  @Get('sources/:sourceId/history')
+  history(
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.history(this.caller(req, branchId), sourceId);
+  }
+
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Xem trước cấn trừ, không ghi' })
   @Post('preview')

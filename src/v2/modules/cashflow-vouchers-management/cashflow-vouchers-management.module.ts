@@ -19,6 +19,7 @@ import { CashflowAnalyticsService } from './services/cashflow-analytics.service'
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowMasterService } from './services/cashflow-master.service';
+import { CashflowPartnerJournalService } from './services/cashflow-partner-journal.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
@@ -58,6 +59,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowMasterService,
     CashflowMasterBalanceService,
     CashflowPostingService,
+    CashflowPartnerJournalService,
     CashflowManagementExportService,
     LegacyBankTransactionMirrorService,
     LegacyBankTransactionProjectorService,
@@ -67,6 +69,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowSourceAccessService,
     LegacyBankTransactionProjectorService,
     CashflowManagementCommandService,
+    CashflowPartnerJournalService,
   ],
 })
 export class CashflowVouchersManagementModule {}

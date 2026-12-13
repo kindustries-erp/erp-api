@@ -28,6 +28,7 @@ function setup(options: {
     {} as never,
     { findByIds: async () => options.reversed ?? [] } as never,
     guard,
+    {} as never,
   );
   return { service, flow, access };
 }

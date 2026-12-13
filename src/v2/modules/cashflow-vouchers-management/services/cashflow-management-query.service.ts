@@ -8,6 +8,7 @@ import {
   type CashflowVoucherListQuery,
   type CashflowVoucherListResult,
 } from '@/v2/core/cashflow-vouchers-core';
+import { toMoney } from '@/v2/core/debts-core';
 import type {
   CashflowManagementRow,
   CashflowRowInvoice,
@@ -21,7 +22,10 @@ import {
   CASHFLOW_MANAGEMENT_SEARCH,
   CASHFLOW_MANAGEMENT_SUMMARIES,
 } from '../helpers/cashflow-management-columns';
-import { PAGE_INVOICES_SQL } from '../helpers/cashflow-management-links.sql';
+import {
+  PAGE_INVOICES_SQL,
+  PAGE_NETTED_SQL,
+} from '../helpers/cashflow-management-links.sql';
 import { toCashflowManagementRow } from '../helpers/cashflow-management.mapper';
 
 export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
@@ -127,7 +131,8 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     const page = await super.findPage(query);
     const named = await this.withAccountNames(page.items);
     const partnered = await this.withPartnerNames(named);
-    return { ...page, items: await this.withInvoices(partnered) };
+    const linked = await this.withInvoices(partnered);
+    return { ...page, items: await this.withNetoff(linked) };
   }
 
   /** Gắn hóa đơn đã link (link v2 và cấn trừ V1) cho cả trang bằng một truy vấn. */
@@ -144,6 +149,27 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
       byRow.set(voucherId, [...(byRow.get(voucherId) ?? []), invoice]);
     }
     return rows.map((r) => ({ ...r, invoices: byRow.get(r.id) ?? [] }));
+  }
+
+  /** Gắn số chưa cấn và trạng thái cấn trừ cho cả trang bằng một truy vấn. */
+  async withNetoff(
+    rows: CashflowManagementRow[],
+  ): Promise<CashflowManagementRow[]> {
+    if (!rows.length) return rows;
+    const found: { voucherId: string; netted: number }[] =
+      await this.vouchers.manager.query(PAGE_NETTED_SQL, [
+        rows.map((r) => r.id),
+      ]);
+    const netted = new Map(found.map((f) => [f.voucherId, Number(f.netted)]));
+    return rows.map((r) => {
+      const used = netted.get(r.id) ?? 0;
+      return {
+        ...r,
+        unnettedAmount: Math.max(toMoney(r.amount - used), 0),
+        netoffStatus:
+          used <= 0 ? 'NONE' : used >= r.amount ? 'FULL' : 'PARTIAL',
+      };
+    });
   }
 
   /** Gắn tên tài khoản NH / sổ quỹ cho cả trang bằng một truy vấn. */

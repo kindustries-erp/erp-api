@@ -6,6 +6,7 @@ import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-manag
 import type { CashflowImportService } from './services/cashflow-import.service';
 import type { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import type { CashflowManagementQueryService } from './services/cashflow-management-query.service';
+import type { CashflowPartnerJournalService } from './services/cashflow-partner-journal.service';
 import type { CashflowPostingService } from './services/cashflow-posting.service';
 import type { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 
@@ -47,14 +48,16 @@ function setup(allowed = true) {
       allowed ? Promise.resolve() : Promise.reject(new ForbiddenException()),
     ),
   };
+  const journals = { refresh: jest.fn() };
   const facade = new CashflowVouchersManagementWriteFacade(
     commands as unknown as CashflowManagementCommandService,
     imports as unknown as CashflowImportService,
     posting as unknown as CashflowPostingService,
     query as unknown as CashflowManagementQueryService,
     access as unknown as CashflowSourceAccessService,
+    journals as unknown as CashflowPartnerJournalService,
   );
-  return { facade, commands, imports, posting, query, access };
+  return { facade, commands, imports, posting, query, access, journals };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
@@ -147,5 +150,13 @@ describe('CashflowVouchersManagementWriteFacade', () => {
       ErpAction.DELETE,
     );
     expect(imports.rollbackBatch).toHaveBeenCalledWith('batch', 'b1');
+  });
+
+  it('đổi đối tượng thì làm mới bút toán, sửa trường khác thì không', async () => {
+    const { facade, journals } = setup();
+    await facade.update(caller, 'r1', { note: 'a' });
+    expect(journals.refresh).not.toHaveBeenCalled();
+    await facade.update(caller, 'r1', { partnerId: 'p1' });
+    expect(journals.refresh).toHaveBeenCalledWith(['r1']);
   });
 });
