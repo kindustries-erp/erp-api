@@ -310,16 +310,9 @@ jobs:
 
       - name: Pull and deploy API through Komodo
         env:
+          IMAGE_SHA: ${{ needs.build-and-push.outputs.sha }}
           API_STACK: ${{ steps.provision.outputs.api_stack }}
-        run: |
-          set -euo pipefail
-          call() {
-            curl --fail-with-body --silent --show-error -X POST "$KOMODO_URL$1" \
-              -H "X-Api-Key: $KOMODO_API_KEY" -H "X-Api-Secret: $KOMODO_API_SECRET" \
-              -H 'Content-Type: application/json' --data "$2"
-          }
-          call /execute/PullStack "$(jq -n --arg stack "$API_STACK" '{stack:$stack}')" >/dev/null
-          call /execute/DeployStack "$(jq -n --arg stack "$API_STACK" '{stack:$stack}')" >/dev/null
+        run: bash .github/scripts/komodo-deploy.sh "$API_STACK" api "${IMAGE_NAME}:${IMAGE_SHA}"
 
       - name: Verify API on Tailscale endpoint
         run: |
