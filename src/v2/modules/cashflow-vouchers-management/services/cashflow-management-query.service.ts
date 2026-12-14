@@ -172,21 +172,27 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     });
   }
 
+  /** Tra tên tài khoản NH / sổ quỹ theo danh sách `id`. */
+  async resolveAccountNames(ids: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!unique.length) return new Map();
+    const found: { id: string; name: string | null }[] =
+      await this.vouchers.manager.query(ACCOUNT_NAMES_SQL, [unique]);
+    return new Map(
+      found.flatMap((f) => (f.name ? [[f.id, f.name] as const] : [])),
+    );
+  }
+
   /** Gắn tên tài khoản NH / sổ quỹ cho cả trang bằng một truy vấn. */
   async withAccountNames(
     rows: CashflowManagementRow[],
   ): Promise<CashflowManagementRow[]> {
-    const ids = [
-      ...new Set(
-        rows
-          .map((r) => r.bankAccountId ?? r.cashBookId)
-          .filter((id): id is string => !!id),
-      ),
-    ];
-    if (!ids.length) return rows;
-    const found: { id: string; name: string | null }[] =
-      await this.vouchers.manager.query(ACCOUNT_NAMES_SQL, [ids]);
-    const names = new Map(found.map((f) => [f.id, f.name || null]));
+    const names = await this.resolveAccountNames(
+      rows
+        .map((r) => r.bankAccountId ?? r.cashBookId)
+        .filter((id): id is string => !!id),
+    );
+    if (!names.size) return rows;
     return rows.map((r) => ({
       ...r,
       accountName: names.get(r.bankAccountId ?? r.cashBookId ?? '') ?? null,

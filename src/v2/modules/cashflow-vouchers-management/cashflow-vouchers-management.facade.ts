@@ -69,6 +69,13 @@ export class CashflowVouchersManagementFacade {
     );
   }
 
+  async tabStats(
+    caller: CashflowManagementCaller,
+    dto: QueryCashflowManagementDto,
+  ) {
+    return this.analytics.getTabStats(await this.scope(caller, dto));
+  }
+
   async dashboardStats(
     caller: CashflowManagementCaller,
     dto: QueryCashflowManagementDto,

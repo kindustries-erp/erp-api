@@ -17,6 +17,7 @@ describe('CashflowManagementReadController', () => {
   const facade = {
     list: jest.fn().mockResolvedValue('list'),
     columnOptions: jest.fn().mockResolvedValue('opts'),
+    tabStats: jest.fn().mockResolvedValue('stats'),
     dashboardStats: jest.fn().mockResolvedValue('dash'),
     partnerStats: jest.fn().mockResolvedValue('partners'),
     findOne: jest.fn().mockResolvedValue('one'),
@@ -35,6 +36,11 @@ describe('CashflowManagementReadController', () => {
   it('truyền user và chi nhánh header xuống facade', async () => {
     await ctrl.list({ sourceType: 'BANK' }, req, 'b1');
     expect(facade.list).toHaveBeenCalledWith(
+      { userId: 'u-1', branchId: 'b1' },
+      { sourceType: 'BANK' },
+    );
+    await ctrl.stats({ sourceType: 'BANK' }, req, 'b1');
+    expect(facade.tabStats).toHaveBeenCalledWith(
       { userId: 'u-1', branchId: 'b1' },
       { sourceType: 'BANK' },
     );
@@ -67,6 +73,7 @@ describe('CashflowVouchersManagementFacade', () => {
       findOne: jest.fn().mockResolvedValue({ id: 'm-1', sourceType: 'CASH' }),
     };
     const analytics = {
+      getTabStats: jest.fn(),
       getDashboardStats: jest.fn(),
       getPartnerStats: jest.fn(),
     };

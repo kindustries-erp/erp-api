@@ -25,6 +25,7 @@ describe('InvoicesService', () => {
     findItems: jest.Mock;
     findExistingBranchIds: jest.Mock;
     findBranches: jest.Mock;
+    getStats: jest.Mock;
   };
   let command: {
     create: jest.Mock;
@@ -44,6 +45,7 @@ describe('InvoicesService', () => {
       findItems: jest.fn().mockResolvedValue([]),
       findExistingBranchIds: jest.fn(),
       findBranches: jest.fn().mockResolvedValue(new Map()),
+      getStats: jest.fn(),
     };
     command = {
       create: jest.fn(),

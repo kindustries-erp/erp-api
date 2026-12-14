@@ -63,6 +63,10 @@ export class FinanceInvoicesService {
     );
   }
 
+  getStats() {
+    return this.query.getStats();
+  }
+
   async findOne(id: string) {
     const entity = await this.requireById(id);
     const [items, branches, suggestions] = await Promise.all([
