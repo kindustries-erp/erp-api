@@ -1,4 +1,4 @@
-// Smoke `api/v2/vehicle-receptions-garage` (phiếu tiếp nhận và bàn giao xe) trên API đang chạy.
+// Smoke `api/v2/cases-garage/receptions` (phiếu tiếp nhận và bàn giao xe) trên API đang chạy.
 // Chỉ chạy trên staging/dev, KHÔNG production. Xóa mềm các phiếu đã tạo ở cuối script.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc).
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -10,7 +10,7 @@ if (!PASSWORD) {
   console.error('Thiếu E2E_PASSWORD.');
   process.exit(2);
 }
-const ROOT = `${BASE}/api/v2/vehicle-receptions-garage`;
+const ROOT = `${BASE}/api/v2/cases-garage/receptions`;
 const tag = String(Date.now()).slice(-6);
 const results = [];
 const check = (name, ok, detail = '') => {

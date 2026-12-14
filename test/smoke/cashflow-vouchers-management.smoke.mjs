@@ -645,7 +645,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   );
 
   // --- D. Gắn phiếu thu garage ↔ dòng tiền (debts-flow-garage), rồi gỡ về trạng thái cũ
-  const GARAGE = '/api/v2/cashflow-vouchers-garage';
+  const GARAGE = '/api/v2/cashflow-garage/vouchers';
   const receipts = await call(
     `${GARAGE}?${qs({ voucherType: 'RECEIPT', status: 'PAID', pageSize: 100 })}`,
   );

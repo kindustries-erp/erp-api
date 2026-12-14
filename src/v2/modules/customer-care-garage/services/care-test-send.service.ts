@@ -8,7 +8,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DataSource } from 'typeorm';
 
-import { normalizeVnPhone } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+import { normalizeVnPhone } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import { ZaloZbsClient } from '@/v2/modules/zalo-oa';
 import type { TestSendCareDto } from '../dto/customer-care-settings.dto';
 import { CustomerCareMessageGarage } from '../entities/customer-care-message-garage.entity';

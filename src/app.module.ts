@@ -81,17 +81,13 @@ import { SpreadsheetPersonalModule } from './v2/modules/spreadsheet-personal/spr
 import { ItemsGarageModule } from './v2/modules/items-garage/items-garage.module'; // api-v2-module:items-garage:app-imports
 import { AiHubGatewayModule } from './v2/modules/ai-hub-gateway/ai-hub-gateway.module'; // api-v2-module:ai-hub-gateway:app-imports
 import { AiHubGarageModule } from './v2/modules/ai-hub-garage/ai-hub-garage.module'; // api-v2-module:ai-hub-garage:app-imports
-import { DebtsGarageModule } from './v2/modules/debts-garage/debts-garage.module'; // api-v2-module:debts-garage:app-imports
-import { CashflowVouchersGarageModule } from './v2/modules/cashflow-vouchers-garage/cashflow-vouchers-garage.module'; // api-v2-module:cashflow-vouchers-garage:app-imports
-import { DebtsFlowGarageModule } from './v2/modules/debts-flow-garage/debts-flow-garage.module'; // api-v2-module:debts-flow-garage:app-imports
+import { CashflowGarageModule } from './v2/modules/cashflow-garage/cashflow-garage.module'; // api-v2-module:cashflow-garage:app-imports
 import { CashflowVouchersManagementModule } from './v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module'; // api-v2-module:cashflow-vouchers-management:app-imports
 import { CashflowLinksFlowFinanceModule } from './v2/modules/cashflow-links-flow-finance/cashflow-links-flow-finance.module'; // api-v2-module:cashflow-links-flow-finance:app-imports
 import { NetoffFlowFinanceModule } from './v2/modules/netoff-flow-finance/netoff-flow-finance.module';
 import { CasesGarageModule } from './v2/modules/cases-garage/cases-garage.module'; // api-v2-module:cases-garage:app-imports
 import { OperatingExpensesGarageModule } from './v2/modules/operating-expenses-garage/operating-expenses-garage.module'; // api-v2-module:operating-expenses-garage:app-imports
 import { VehicleCheckTemplatesGarageModule } from './v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.module';
-import { VehicleReceptionsGarageModule } from './v2/modules/vehicle-receptions-garage/vehicle-receptions-garage.module';
-import { CasesDashboardGarageModule } from './v2/modules/cases-dashboard-garage/cases-dashboard-garage.module'; // api-v2-module:cases-dashboard-garage:app-imports
 import { UsersManagementModule } from './v2/modules/users-management/users-management.module'; // api-v2-module:users-management:app-imports
 import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.module'; // api-v2-module:auth-sessions:app-imports
 import { CompanyProfileManagementModule } from './v2/modules/company-profile-management/company-profile-management.module'; // api-v2-module:company-profile-management:app-imports
@@ -99,7 +95,7 @@ import {
   isPgSslDisabled,
   resolvePgConnection,
 } from './db/pg-connection.helper';
-import { GarageCustomersModule } from './v2/modules/garage-customers/garage-customers.module';
+import { GarageCustomersModule } from './v2/modules/customers-garage/garage-customers.module';
 import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/customer-care-garage.module';
 import { ChartOfAccountsManagementModule } from './v2/modules/chart-of-accounts-management/chart-of-accounts-management.module'; // api-v2-module:chart-of-accounts-management:app-imports
 import { JournalEntriesFinanceModule } from './v2/modules/journal-entries-finance/journal-entries-finance.module';
@@ -241,17 +237,13 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     ItemsGarageModule, // api-v2-module:items-garage:app-modules
     AiHubGatewayModule, // api-v2-module:ai-hub-gateway:app-modules
     AiHubGarageModule, // api-v2-module:ai-hub-garage:app-modules
-    DebtsGarageModule, // api-v2-module:debts-garage:app-modules
-    CashflowVouchersGarageModule, // api-v2-module:cashflow-vouchers-garage:app-modules
-    DebtsFlowGarageModule, // api-v2-module:debts-flow-garage:app-modules
+    CashflowGarageModule, // api-v2-module:cashflow-garage:app-modules
     CashflowVouchersManagementModule, // api-v2-module:cashflow-vouchers-management:app-modules
     CashflowLinksFlowFinanceModule, // api-v2-module:cashflow-links-flow-finance:app-modules
     NetoffFlowFinanceModule,
     CasesGarageModule, // api-v2-module:cases-garage:app-modules
     OperatingExpensesGarageModule, // api-v2-module:operating-expenses-garage:app-modules
     VehicleCheckTemplatesGarageModule,
-    VehicleReceptionsGarageModule,
-    CasesDashboardGarageModule, // api-v2-module:cases-dashboard-garage:app-modules
     UsersManagementModule, // api-v2-module:users-management:app-modules
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
     CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules

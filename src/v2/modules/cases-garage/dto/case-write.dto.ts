@@ -19,8 +19,8 @@ import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
 import {
   GARAGE_PHONE_MESSAGE,
   toGaragePhone,
-} from '@/v2/modules/garage-customers/dto/garage-customer.dto';
-import { GARAGE_PHONE_PATTERN } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+} from '@/v2/modules/customers-garage/dto/garage-customer.dto';
+import { GARAGE_PHONE_PATTERN } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { CaseQuoteInputDto } from './case-quote-input.dto';
 import { CaseServiceLineDto } from './case-service-line.dto';

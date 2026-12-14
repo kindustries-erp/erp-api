@@ -1,4 +1,4 @@
-// Smoke trang thu chi garage V2 (`/api/v2/cashflow-vouchers-garage`). CÓ GHI DB: tạo phiếu thử rồi hủy
+// Smoke trang thu chi garage V2 (`/api/v2/cashflow-garage/vouchers`). CÓ GHI DB: tạo phiếu thử rồi hủy
 // (hủy là soft, phiếu ở lại trạng thái CANCELLED, phần trừ nợ được đảo). Chỉ chạy trên DB test, không chạy production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -45,8 +45,8 @@ async function call(path, method = 'GET', body) {
   };
 }
 
-const V2 = '/api/v2/cashflow-vouchers-garage';
-const LEDGER = '/api/v2/debts-garage/ledger';
+const V2 = '/api/v2/cashflow-garage/vouchers';
+const LEDGER = '/api/v2/cashflow-garage/debts/ledger';
 const today = new Date().toISOString().slice(0, 10);
 const activeTotal = (rows) =>
   (rows ?? [])

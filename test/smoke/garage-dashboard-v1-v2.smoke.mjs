@@ -1,6 +1,6 @@
 // Smoke ĐỌC-ONLY đối chiếu dashboard garage V1 và V2 cùng một kỳ. Không ghi DB.
 // Phạm vi:
-//  V2 chỉ có 2 endpoint: `GET /api/v2/cases-dashboard-garage/overview` ({period, funnel}) và `GET /api/v2/cases-dashboard-garage` (danh sách xe).
+//  V2 chỉ có 2 endpoint: `GET /api/v2/cases-garage/overview` ({period, funnel}) và `GET /api/v2/cases-garage/overview/vehicles` (danh sách xe).
 //  (1) KPI kỳ (tháng/tuần/ngày): V1 `/api/v1/greenway/dashboard/checkpoint-kpis` so với V2 `overview.period`.
 //  (2) Giai đoạn tháng hiện tại: V1 `checkpoint-kpis.month.stages` so với V2 `overview.period.month.stages`.
 //  (3) Phễu tháng hiện tại: V1 `/api/v1/greenway/dashboard/stats` (conversionFunnelByMonth) so với V2 `overview.funnel`.
@@ -51,7 +51,7 @@ const monthTo = `${ym}-${String(lastDay).padStart(2, '0')}`;
 
 const v1 = await get('/api/v1/greenway/dashboard/checkpoint-kpis');
 const v2Overview = await get(
-  `/api/v2/cases-dashboard-garage/overview?date_from=${monthFrom}&date_to=${monthTo}`,
+  `/api/v2/cases-garage/overview?date_from=${monthFrom}&date_to=${monthTo}`,
 );
 const v2 = { status: v2Overview.status, data: v2Overview.data?.period };
 const v1Stats = await get(
@@ -207,7 +207,7 @@ for (const [label, extra, expected] of [
 }
 const v2Drill = async (extra = '') =>
   get(
-    `/api/v2/cases-dashboard-garage?date_from=${monthFrom}&date_to=${monthTo}&pageSize=100${extra}`,
+    `/api/v2/cases-garage/overview/vehicles?date_from=${monthFrom}&date_to=${monthTo}&pageSize=100${extra}`,
   );
 for (const [label, extra, expected] of [
   ['Tổng tiếp nhận', '', v2Overall.totalVehicles],
