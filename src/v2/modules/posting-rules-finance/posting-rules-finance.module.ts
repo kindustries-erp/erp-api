@@ -4,6 +4,7 @@ import { PostingRuleController } from './controllers/posting-rule.controller';
 import { PostingRuleLineEntity } from './entities/posting-rule-line.entity';
 import { PostingRuleEntity } from './entities/posting-rule.entity';
 import { PostingRuleCommandService } from './services/posting-rule-command.service';
+import { PostingRuleCoverageService } from './services/posting-rule-coverage.service';
 import { PostingRuleQueryService } from './services/posting-rule-query.service';
 import { PostingRuleReaderService } from './services/posting-rule-reader.service';
 import { PostingSuggestionBookService } from './services/posting-suggestion-book.service';
@@ -16,6 +17,7 @@ import { PostingSuggestionBookService } from './services/posting-suggestion-book
   controllers: [PostingRuleController],
   providers: [
     PostingRuleCommandService,
+    PostingRuleCoverageService,
     PostingRuleQueryService,
     PostingRuleReaderService,
     PostingSuggestionBookService,

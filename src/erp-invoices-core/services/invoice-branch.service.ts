@@ -2,7 +2,6 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { ErpInvoice } from '../entities/erp_invoice.entity';
-import { AccountingCoreService } from '../../accounting-core/services/accounting-core.service';
 import {
   normalizeBranchColumns,
   readBranchIds,
@@ -14,15 +13,14 @@ export interface AssignBranchOptions {
 }
 
 /**
- * Gán chi nhánh cho hóa đơn. Ghi cả `branch_ids` và `branch_id`, và với hóa đơn đã ghi sổ
- * tái phân bổ bút toán trong cùng transaction: lỗi ở bất kỳ bước nào thì rollback toàn bộ.
+ * Gán chi nhánh cho hóa đơn, ghi cả `branch_ids` và `branch_id` trong một transaction.
+ * Bút toán sổ cũ giữ nguyên chi nhánh lúc ghi.
  */
 @Injectable()
 export class InvoiceBranchService {
   constructor(
     @InjectRepository(ErpInvoice)
     private readonly repo: Repository<ErpInvoice>,
-    private readonly accountingCoreService: AccountingCoreService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -53,15 +51,6 @@ export class InvoiceBranchService {
         }
 
         await manager.update(ErpInvoice, { id: invoice.id }, target);
-        if (invoice.postingStatus === 'POSTED') {
-          await this.accountingCoreService.reallocateJournalEntriesBySource(
-            invoice.id,
-            'INVOICE',
-            target.branchIds,
-            invoice.direction === 'IN' ? 'HĐM' : 'HĐB',
-            manager,
-          );
-        }
         updated.push(invoice.id);
       }
       return { updated, skipped };

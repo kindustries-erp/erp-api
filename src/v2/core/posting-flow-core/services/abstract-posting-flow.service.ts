@@ -90,6 +90,34 @@ export abstract class AbstractPostingFlowService {
     return result;
   }
 
+  /**
+   * Dựng lại bút toán của chứng từ vừa đổi. Chỉ đụng chứng từ đã có bút toán chờ duyệt hoặc đã ghi sổ
+   * (đã ghi sổ hay sửa tay chỉ đánh dấu lệch nguồn); không tạo mới, không dựng lại cái đã từ chối.
+   */
+  async refresh(
+    scope: PostingScope,
+    ids: string[],
+    actorId: string | null,
+  ): Promise<PostingSyncResult['errors']> {
+    const port = this.sourcePort(scope);
+    const manager = this.dataSource.manager;
+    const rules = await this.rules.rules(manager, scope);
+    const defaults = await this.rules.defaults(manager);
+    const sourceType = scope === 'INVOICE' ? 'INVOICE' : 'BANK';
+    const errors: PostingSyncResult['errors'] = [];
+    for (const id of [...new Set(ids)]) {
+      try {
+        // Cổng dòng tiền nhận cả `BANK` lẫn `CASH` và trả đúng loại của dòng.
+        const source = await port.load(manager, sourceType, id);
+        if (!source) continue;
+        await this.syncOne(source, rules, defaults, actorId, true);
+      } catch (error) {
+        errors.push({ sourceId: id, message: message(error) });
+      }
+    }
+    return errors;
+  }
+
   async approve(
     ids: string[],
     options: { acceptStale?: boolean },
@@ -150,6 +178,7 @@ export abstract class AbstractPostingFlowService {
     rules: PostingRule[],
     defaults: PostingDefaults,
     actorId: string | null,
+    onlyExisting = false,
   ): Promise<{ outcome: SyncOutcome; draft: PostingDraft }> {
     const draft: PostingDraft = {
       ...buildPosting(source, rules, defaults),
@@ -163,6 +192,8 @@ export abstract class AbstractPostingFlowService {
         source.sourceId,
       );
       const changed = !!latest && latest.fingerprint !== draft.fingerprint;
+      const live = latest?.status === 'PENDING' || latest?.status === 'POSTED';
+      if (onlyExisting && !live) return done('unchanged');
       if (!latest || latest.status === 'CANCELLED') {
         await this.journal.createPending(manager, source, draft, actorId);
         return done('created');

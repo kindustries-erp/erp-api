@@ -65,21 +65,21 @@ function setup(options: {
     executeWithin: jest.fn(),
   };
   const vouchers = { updateWithin: jest.fn() };
-  const journals = { refresh: jest.fn() };
+  const postingFlow = { refreshQuietly: jest.fn() };
   const service = new ReconciliationApplyService(
     data as never,
     flow as never,
     vouchers as never,
-    journals as never,
+    postingFlow as never,
   );
-  return { service, manager, flow, vouchers, journals };
+  return { service, manager, flow, vouchers, postingFlow };
 }
 
 const caller = { userId: 'u1', branchId: undefined };
 
 describe('ReconciliationApplyService', () => {
   it('đảo phân bổ cũ, ghi số mới và sửa nhãn', async () => {
-    const { service, flow, vouchers } = setup({
+    const { service, flow, vouchers, postingFlow } = setup({
       status: 'PREVIEWED',
       changes: [change({}), noteChange],
       amount: 400,
@@ -98,6 +98,11 @@ describe('ReconciliationApplyService', () => {
       'v1',
       { note: 'mới' },
       undefined,
+    );
+    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
+      'CASHFLOW',
+      ['v1'],
+      'u1',
     );
   });
 

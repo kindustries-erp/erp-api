@@ -161,3 +161,31 @@ describe('AbstractPostingFlowService.approve', () => {
     expect(accepted.ok).toBe(true);
   });
 });
+
+describe('AbstractPostingFlowService.refresh', () => {
+  it('dựng lại bút toán chờ duyệt của chứng từ vừa đổi', async () => {
+    const { flow, journal } = setup(entry());
+    await expect(flow.refresh('INVOICE', ['s1'], 'u1')).resolves.toEqual([]);
+    expect(journal.replacePending).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['chưa có', null],
+    ['đã từ chối', entry({ status: 'REJECTED', fingerprint: 'old' })],
+    ['đã hủy', entry({ status: 'CANCELLED' })],
+  ])('bút toán %s thì không tạo mới', async (_, current) => {
+    const { flow, journal } = setup(current);
+    await flow.refresh('INVOICE', ['s1'], 'u1');
+    expect(journal.createPending).not.toHaveBeenCalled();
+    expect(journal.replacePending).not.toHaveBeenCalled();
+  });
+
+  it('bút toán đã ghi sổ chỉ bị đánh dấu lệch nguồn', async () => {
+    const { flow, journal } = setup(
+      entry({ status: 'POSTED', fingerprint: 'old' }),
+    );
+    await flow.refresh('INVOICE', ['s1'], 'u1');
+    expect(journal.setStale).toHaveBeenCalledWith({}, 'e1', true);
+    expect(journal.replacePending).not.toHaveBeenCalled();
+  });
+});

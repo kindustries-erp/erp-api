@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/rbac-core';
+import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import type { CashflowManagementCaller } from './cashflow-vouchers-management.facade';
 import type {
@@ -14,7 +15,6 @@ import type { StatementFile } from './legacy/legacy-statement-parsers';
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
-import { CashflowPartnerJournalService } from './services/cashflow-partner-journal.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 
@@ -34,7 +34,7 @@ export class CashflowVouchersManagementWriteFacade {
     private readonly posting: CashflowPostingService,
     private readonly query: CashflowManagementQueryService,
     private readonly access: CashflowSourceAccessService,
-    private readonly journals: CashflowPartnerJournalService,
+    private readonly postingFlow: PostingFlowService,
   ) {}
 
   async createManual(
@@ -58,8 +58,7 @@ export class CashflowVouchersManagementWriteFacade {
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
     const saved = await this.commands.update(id, dto, caller.branchId);
-    // Web chỉ gửi trường đã đổi, nên có `partnerId` nghĩa là đối tượng vừa đổi.
-    if (dto.partnerId !== undefined) await this.journals.refresh([id]);
+    await this.postingFlow.refreshQuietly('CASHFLOW', [id], caller.userId);
     return toCashflowManagementRow(saved);
   }
 

@@ -15,6 +15,10 @@ import { PostingFlowService } from './services/posting-flow.service';
     InvoicePostingSourceAdapter,
     CashflowPostingSourceAdapter,
   ],
-  exports: [CashflowPostingSourceAdapter, InvoicePostingSourceAdapter],
+  exports: [
+    CashflowPostingSourceAdapter,
+    InvoicePostingSourceAdapter,
+    PostingFlowService,
+  ],
 })
 export class PostingFlowFinanceModule {}

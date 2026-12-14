@@ -30,7 +30,7 @@ Module `bank-statement` (đặt tại `src/bank-transactions-core/`) là trung t
     - Khi cấn trừ với Hóa đơn Bán ra (`OUT`): Chiều đối ứng `T0001` tự động biến đổi thành `131` (Phải thu KH).
     - Khi tháo gỡ cấn trừ: Chiều đối ứng tự động hoàn nguyên về `T0001`.
     - Phần tiền còn lại (nếu có): Tiếp tục treo ở `T0001`.
-  - **Guard An Toàn `ENABLE_LIVE_AUTO_POSTING`**: Hệ thống kiểm tra biến môi trường; nếu chưa bật và giao dịch chưa từng có bút toán trước đó, hệ thống sẽ không tự tiện ghi live vào Nhật ký chung nhằm phục vụ an toàn trong giai đoạn backfill số liệu lịch sử.
+  - Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`). Các mô tả đổi đối ứng ở trên chỉ áp cho bút toán lịch sử.
 
 ---
 
@@ -210,7 +210,7 @@ Guards: `JwtAuthGuard`, `CoreRbacGuard`
 | | `GET` | `/transactions/column-options` | `bank_statements` OR `cash_statements` (`read`) | Lấy danh sách options duy nhất cho bộ lọc dropdown |
 | | `POST` | `/transactions/manual` | `bank_statements` OR `cash_statements` (`create`) | Tạo giao dịch thu/chi thủ công |
 | | `PATCH`| `/transactions/:id` | `bank_statements` OR `cash_statements` (`update`) | Cập nhật ghi chú/thông tin đối tác giao dịch |
-| | `POST` | `/transactions/:id/post` | `bank_statements` OR `cash_statements` (`update`) | Hạch toán ghi nhận bút toán kế toán |
+| | `POST` | `/transactions/:id/post` | `bank_statements` OR `cash_statements` (`update`) | Trả 409 (sổ cũ đã đóng) |
 | | `POST` | `/transactions/:id/unpost` | `bank_statements` OR `cash_statements` (`update`) | Hủy hạch toán bút toán kế toán |
 | | `POST` | `/transactions/import` | `bank_statements` OR `cash_statements` (`create`) | Upload file sao kê (Multipart: tối đa 5 file .csv/.xlsx) |
 | | `DELETE`| `/transactions/batch/:batchId` | `bank_statements` OR `cash_statements` (`delete`) | Rollback (xóa) toàn bộ giao dịch theo lô import |
@@ -239,13 +239,8 @@ Guards: `JwtAuthGuard`, `CoreRbacGuard`
    - Nếu trùng khớp hoàn toàn: Tăng biến đếm bỏ qua (`skippedCount`).
 6. Gán `importBatchId = randomUUID()` cho toàn bộ các bản ghi tạo mới để phục vụ tính năng Rollback khi cần.
 
-### 5.2. Nguyên tắc Hạch toán Kế toán Kép (`TransactionAccountingService`)
-- Khi người dùng thực hiện `POST /transactions/:id/post`:
-  1. Kiểm tra chi nhánh (`branchId`) và tính hợp lệ của từng dòng định khoản.
-  2. Bắt buộc mỗi dòng chỉ được có `debit > 0` HOẶC `credit > 0` (không được đồng thời cả 2 hoặc âm).
-  3. Kiểm tra tính cân đối tổng thể:
-     $$|\sum \text{debit} - \sum \text{credit}| < 0.01$$
-  4. Tạo hoặc cập nhật chứng từ `erp_journal_entries` với mã tham chiếu nguồn `sourceId = txn.id`, `sourceType = 'BANK'` hoặc `'CASH'`.
+### 5.2. Hạch toán
+- Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`).
 
 ### 5.3. Thuật toán Bộ Lọc Nâng Cao, Sắp Xếp Tự Động & Xử Lý Giá Trị Trống (`TransactionQueryService`)
 - **Sắp xếp Tự động Server-Side (Default Server-side Sorting)**:
@@ -427,7 +422,6 @@ src/modules/bank-statements/components/BankStatementsTab/
 - **Quản lý Cập nhật Giao dịch**:
   - Cho phép chỉnh sửa Chi nhánh (`branchIds` qua `V2MultiCombobox`) và **Ghi chú ERP** (`note` qua `BufferedTextarea`). "Diễn giải ngân hàng" (`description`) hiển thị chỉ đọc.
   - Tự động lưu qua `bankStatementApi.updateTransaction(transactionId, { branchIds?, note, cashflowClassification, cashflowPurpose })`. FE không gửi `description`; backend `updateTransaction` xóa `description` khỏi payload và `UpdateBankTransactionDto` đã omit `description`.
-  - Hạch toán (`POST /transactions/:id/post`) không ghi đè Ghi chú ERP: `dto.description` chỉ dùng làm diễn giải bút toán.
 - **Cấu trúc Cột Phải (Right Panel) 2 Tầng Chuẩn Hóa**:
   1. **Tầng 1 — `THÔNG TIN CHUNG` (`BankTransactionGeneralInfoSection`)**:
      - View mode: Icon `<Building2>` (Đối tác), `<MapPin>` (Chi nhánh kèm tên tường minh), `<CreditCard>` (Tài khoản nguồn), `<Calendar>` (Ngày GD), `<FileText>` (Diễn giải ngân hàng chỉ đọc + Ghi chú ERP), `<EntityTagSelector>` (Thẻ nhãn) kèm nút Copy.

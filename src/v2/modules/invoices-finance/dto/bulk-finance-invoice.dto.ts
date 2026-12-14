@@ -6,6 +6,7 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class BulkSetBranchDto {
@@ -19,6 +20,19 @@ export class BulkSetBranchDto {
   @IsArray()
   @IsUUID('all', { each: true })
   branchIds: string[];
+}
+
+export class BulkSetCategoryDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsUUID('all', { each: true })
+  ids: string[];
+
+  @ApiProperty({ nullable: true, description: '`null` = bỏ phân loại' })
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID()
+  categoryId: string | null;
 }
 
 export class BulkSetNotesDto {

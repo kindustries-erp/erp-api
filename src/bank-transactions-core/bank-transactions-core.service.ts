@@ -17,7 +17,6 @@ import {
   UpdateCashBookBalanceDto,
 } from './dto/create-cash-book-balance.dto';
 import { CreateBankTransactionDto } from './dto/create-bank-transaction.dto';
-import { PostBankTransactionDto } from './dto/post-bank-transaction.dto';
 import { BankAccountLifecycleService } from './services/bank-account-lifecycle.service';
 import { CashBookLifecycleService } from './services/cash-book-lifecycle.service';
 import { BalanceStatementLifecycleService } from './services/balance-statement-lifecycle.service';
@@ -98,15 +97,6 @@ export class BankTransactionsCoreService {
     return this.transactionAccountingService.getTransactionPosting(id);
   }
 
-  async postTransaction(id: string, dto: PostBankTransactionDto) {
-    const result = await this.transactionAccountingService.postTransaction(
-      id,
-      dto,
-    );
-    await this.cashflowProjector.projectSafely([id]);
-    return result;
-  }
-
   async unpostTransaction(id: string) {
     const result =
       await this.transactionAccountingService.unpostTransaction(id);
@@ -161,17 +151,6 @@ export class BankTransactionsCoreService {
     );
     await this.cashflowProjector.projectSafely([id]);
     return result;
-  }
-
-  /**
-   * Re-generates journal entries for a bank transaction.
-   * Handles split entries when multiple invoices with different subjects
-   * are linked to the same bank transaction.
-   */
-  async refreshJournalEntriesForBankTransaction(txnId: string): Promise<void> {
-    return this.transactionAccountingService.refreshJournalEntriesForBankTransaction(
-      txnId,
-    );
   }
 
   async importFiles(

@@ -1,12 +1,12 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/rbac-core';
+import type { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
 import type { CashflowImportService } from './services/cashflow-import.service';
 import type { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import type { CashflowManagementQueryService } from './services/cashflow-management-query.service';
-import type { CashflowPartnerJournalService } from './services/cashflow-partner-journal.service';
 import type { CashflowPostingService } from './services/cashflow-posting.service';
 import type { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 
@@ -48,16 +48,16 @@ function setup(allowed = true) {
       allowed ? Promise.resolve() : Promise.reject(new ForbiddenException()),
     ),
   };
-  const journals = { refresh: jest.fn() };
+  const postingFlow = { refreshQuietly: jest.fn() };
   const facade = new CashflowVouchersManagementWriteFacade(
     commands as unknown as CashflowManagementCommandService,
     imports as unknown as CashflowImportService,
     posting as unknown as CashflowPostingService,
     query as unknown as CashflowManagementQueryService,
     access as unknown as CashflowSourceAccessService,
-    journals as unknown as CashflowPartnerJournalService,
+    postingFlow as unknown as PostingFlowService,
   );
-  return { facade, commands, imports, posting, query, access, journals };
+  return { facade, commands, imports, posting, query, access, postingFlow };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
@@ -152,11 +152,13 @@ describe('CashflowVouchersManagementWriteFacade', () => {
     expect(imports.rollbackBatch).toHaveBeenCalledWith('batch', 'b1');
   });
 
-  it('đổi đối tượng thì làm mới bút toán, sửa trường khác thì không', async () => {
-    const { facade, journals } = setup();
-    await facade.update(caller, 'r1', { note: 'a' });
-    expect(journals.refresh).not.toHaveBeenCalled();
-    await facade.update(caller, 'r1', { partnerId: 'p1' });
-    expect(journals.refresh).toHaveBeenCalledWith(['r1']);
+  it('sửa dòng tiền thì dựng lại bút toán chờ duyệt', async () => {
+    const { facade, postingFlow } = setup();
+    await facade.update(caller, 'r1', { cashflowPurpose: 'TAX' });
+    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
+      'CASHFLOW',
+      ['r1'],
+      'u1',
+    );
   });
 });

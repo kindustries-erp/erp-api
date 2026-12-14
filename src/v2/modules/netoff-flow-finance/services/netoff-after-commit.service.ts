@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { TransactionAccountingService } from '@/bank-transactions-core/services/transaction-accounting.service';
 import { InvoiceBranchService } from '@/erp-invoices-core/services/invoice-branch.service';
 import type {
   NetoffFlowEvent,
   NetoffFlowEventPort,
 } from '@/v2/core/netoff-flow-core';
+import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { SOURCE_BRANCHES_SQL } from '../helpers/netoff-flow.sql';
 
@@ -15,7 +15,7 @@ const message = (error: unknown) =>
 
 /**
  * Việc sau khi cấn trừ đã commit, giữ đúng như V1: gán chi nhánh cho hóa đơn chưa có (khi dòng
- * tiền có đúng một chi nhánh) và làm mới bút toán của dòng tiền. Lỗi chỉ ghi log.
+ * tiền có đúng một chi nhánh) và dựng lại bút toán chờ duyệt (V2) của dòng tiền. Lỗi chỉ ghi log.
  */
 @Injectable()
 export class NetoffAfterCommitService implements NetoffFlowEventPort {
@@ -24,7 +24,7 @@ export class NetoffAfterCommitService implements NetoffFlowEventPort {
   constructor(
     private readonly dataSource: DataSource,
     private readonly invoiceBranch: InvoiceBranchService,
-    private readonly accounting: TransactionAccountingService,
+    private readonly postingFlow: PostingFlowService,
   ) {}
 
   async publish(events: NetoffFlowEvent[]): Promise<void> {
@@ -37,15 +37,9 @@ export class NetoffAfterCommitService implements NetoffFlowEventPort {
     await this.assignBranches(events).catch((error) =>
       this.logger.warn(`Không gán được chi nhánh: ${message(error)}`),
     );
-    for (const id of new Set(events.map((e) => e.documentId))) {
-      try {
-        await this.accounting.refreshJournalEntriesForBankTransaction(id);
-      } catch (error) {
-        this.logger.warn(
-          `Không làm mới được bút toán ${id}: ${message(error)}`,
-        );
-      }
-    }
+    await this.postingFlow.refreshQuietly('CASHFLOW', [
+      ...new Set(events.map((e) => e.documentId)),
+    ]);
   }
 
   private async assignBranches(events: NetoffFlowEvent[]): Promise<void> {

@@ -7,6 +7,7 @@ description: Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn v
 
 - Module `src/v2/modules/posting-rules-finance/`. Bảng `posting_rules_finance`, `posting_rule_lines_finance`.
 - Khóa quy tắc: `scope` (`INVOICE`/`CASHFLOW`), `direction`, `classificationCode`; `*` là quy tắc mặc định.
+- `GET coverage`: phân loại (danh mục hóa đơn, `classification:purpose` dòng tiền) chưa có quy tắc đang dùng, kèm số chứng từ và `inactiveRuleId`.
 - Dòng: `side` (`DEBIT`/`CREDIT`), `accountSource` (`FIXED`/`MONEY` = tài khoản tiền của chứng từ), `amountBase` (`TOTAL`/`PRE_VAT`/`VAT`).
 - Kiểm hợp lệ dòng: `helpers/posting-rule.helper.ts` (`findRuleLinesError`).
 - `PostingRuleReaderService` cấp quy tắc và tài khoản mặc định cho engine; `PostingSuggestionBookService` cấp gợi ý tài khoản cho hóa đơn và dòng tiền.

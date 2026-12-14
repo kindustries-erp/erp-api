@@ -50,7 +50,7 @@ import {
   CreateCashBookBalanceDto,
   UpdateCashBookBalanceDto,
 } from './dto/create-cash-book-balance.dto';
-import { PostBankTransactionDto } from './dto/post-bank-transaction.dto';
+import { rejectLegacyPosting } from '../accounting-core/helpers/legacy-posting.helper';
 
 @ApiTags('bank-transactions-core')
 @ApiBearerAuth()
@@ -254,11 +254,8 @@ export class BankTransactionsCoreController {
     { resource: ErpResource.CASH_STATEMENTS, action: ErpAction.UPDATE },
   )
   @Post('transactions/:id/post')
-  postTransaction(
-    @Param('id') id: string,
-    @Body() dto: PostBankTransactionDto,
-  ) {
-    return this.service.postTransaction(id, dto);
+  postTransaction() {
+    rejectLegacyPosting();
   }
 
   @RequireAnyPermissions(

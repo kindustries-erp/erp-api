@@ -12,7 +12,7 @@ import {
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AccountingCoreService } from '../services/accounting-core.service';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { UpdateJournalEntryDto } from '../dto/update-journal-entry.dto';
+import { rejectLegacyPosting } from '../helpers/legacy-posting.helper';
 
 @ApiTags('AccountingCore')
 @ApiBearerAuth()
@@ -55,12 +55,8 @@ export class AccountingCoreController {
   }
 
   @Patch('journal-entries/:id')
-  async updateJournalEntry(
-    @Param('id') id: string,
-    @Body() dto: UpdateJournalEntryDto,
-  ) {
-    const data = await this.accountingCoreService.updateJournalEntry(id, dto);
-    return { message: 'Updated', data };
+  updateJournalEntry() {
+    rejectLegacyPosting();
   }
 
   @Get('chart-of-accounts')

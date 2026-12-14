@@ -38,6 +38,10 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
     type: 'text',
   },
   description: { sql: 'e.description', type: 'text' },
+  category: {
+    sql: '(SELECT cm.name FROM categories_management cm WHERE cm.id = e.categoryId)',
+    type: 'text',
+  },
   invoiceType: { sql: 'e.invoiceType', type: 'text' },
   invoice_type: { sql: 'e.invoiceType', type: 'text' },
   invoiceCategory: { sql: 'e.invoiceCategory', type: 'text' },

@@ -13,4 +13,5 @@ description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiề
 - Thiếu quy tắc vẫn tạo bút toán bằng tài khoản tạm `T000x`; còn tài khoản tạm thì không duyệt được.
 - Thêm nguồn mới (kho): viết adapter theo hợp đồng nguồn, đăng ký vào service, không đổi engine.
 - Tự hạch toán sau này: gọi `sync` từ sự kiện sau commit hoặc job.
-- V1: `INVOICE_AUTOPOST_ENABLED=false` chặn autopost hóa đơn V1 tạo bút toán mới, AI vẫn phân loại.
+- `refresh(scope, ids)`: dựng lại bút toán chờ duyệt khi chứng từ đổi phân loại, chiều hoặc số tiền; không tạo mới, lỗi không làm hỏng lệnh lưu.
+- Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`). Cửa ghi cũ trả 409 qua `accounting-core/helpers/legacy-posting.helper.ts`; `legacy-posting-boundary.spec.ts` chặn code ghi lại.

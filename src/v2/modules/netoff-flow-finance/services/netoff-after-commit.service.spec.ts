@@ -15,18 +15,18 @@ function setup() {
     ]),
   };
   const invoiceBranch = { assign: jest.fn() };
-  const accounting = { refreshJournalEntriesForBankTransaction: jest.fn() };
+  const postingFlow = { refreshQuietly: jest.fn() };
   const service = new NetoffAfterCommitService(
     dataSource as never,
     invoiceBranch as never,
-    accounting as never,
+    postingFlow as never,
   );
-  return { service, dataSource, invoiceBranch, accounting };
+  return { service, dataSource, invoiceBranch, postingFlow };
 }
 
 describe('NetoffAfterCommitService', () => {
-  it('gán chi nhánh khi dòng tiền có đúng một chi nhánh, làm mới mỗi bút toán một lần', async () => {
-    const { service, invoiceBranch, accounting } = setup();
+  it('gán chi nhánh khi dòng tiền có đúng một chi nhánh, dựng lại mỗi bút toán một lần', async () => {
+    const { service, invoiceBranch, postingFlow } = setup();
     await service.publish([
       event('v1', 'i1'),
       event('v1', 'i2'),
@@ -36,17 +36,15 @@ describe('NetoffAfterCommitService', () => {
     expect(invoiceBranch.assign).toHaveBeenCalledWith(['i1', 'i2'], ['b1'], {
       onlyIfUnassigned: true,
     });
-    expect(
-      accounting.refreshJournalEntriesForBankTransaction.mock.calls,
-    ).toEqual([['v1'], ['v2']]);
+    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith('CASHFLOW', [
+      'v1',
+      'v2',
+    ]);
   });
 
   it('lỗi sau commit không ném ra ngoài', async () => {
-    const { service, dataSource, accounting } = setup();
+    const { service, dataSource } = setup();
     dataSource.query.mockRejectedValueOnce(new Error('db'));
-    accounting.refreshJournalEntriesForBankTransaction.mockRejectedValueOnce(
-      new Error('kế toán'),
-    );
     await expect(
       service.publish([event('v1', 'i1')] as never),
     ).resolves.toBeUndefined();

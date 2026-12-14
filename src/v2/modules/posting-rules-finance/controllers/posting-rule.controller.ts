@@ -22,6 +22,7 @@ import {
 } from '../dto/posting-rule.dto';
 import { QueryPostingRuleDto } from '../dto/query-posting-rule.dto';
 import { PostingRuleCommandService } from '../services/posting-rule-command.service';
+import { PostingRuleCoverageService } from '../services/posting-rule-coverage.service';
 import { PostingRuleQueryService } from '../services/posting-rule-query.service';
 
 const can = (action: ErpAction) => ({
@@ -37,6 +38,7 @@ export class PostingRuleController {
   constructor(
     private readonly query: PostingRuleQueryService,
     private readonly command: PostingRuleCommandService,
+    private readonly coverage: PostingRuleCoverageService,
   ) {}
 
   @RequirePermissions(can(ErpAction.READ))
@@ -63,6 +65,13 @@ export class PostingRuleController {
       Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
       filters,
     );
+  }
+
+  @RequirePermissions(can(ErpAction.READ))
+  @ApiOperation({ summary: 'Phân loại chưa có quy tắc hạch toán' })
+  @Get('coverage')
+  async findMissing() {
+    return { message: 'OK', data: await this.coverage.findMissing() };
   }
 
   @RequirePermissions(can(ErpAction.READ))

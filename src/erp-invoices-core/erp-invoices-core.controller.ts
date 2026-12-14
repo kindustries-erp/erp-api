@@ -33,7 +33,6 @@ import type {
 } from './erp-invoices-core.service';
 import { CreateErpInvoiceDto } from './dto/create-erp-invoice.dto';
 import { UpdateErpInvoiceDto } from './dto/update-erp-invoice.dto';
-import { PostInvoiceDto } from './dto/post-invoice.dto';
 import { PortalFetchDto } from './dto/portal-invoice.dto';
 import { PortalTokenDto } from './dto/portal-token.dto';
 import { BulkDownloadXmlDto } from './dto/bulk-download-xml.dto';
@@ -43,6 +42,7 @@ import { NotificationsPublisherService } from '@/v2/modules/notifications-inbox'
 import { DocumentTraceabilityService } from '../common/services/document-traceability.service';
 import { InvoiceAdjustmentService } from './services/sub-services/invoice-adjustment.service';
 import { ExecuteAdjustmentNetoffDto } from './dto/invoice-adjustment-reconciliation.dto';
+import { rejectLegacyPosting } from '../accounting-core/helpers/legacy-posting.helper';
 
 @ApiTags('erp_invoices')
 @ApiBearerAuth()
@@ -379,8 +379,8 @@ export class ErpInvoicesCoreController {
     action: ErpAction.UPDATE,
   })
   @Post(':id/post')
-  postInvoice(@Param('id') id: string, @Body() dto: PostInvoiceDto) {
-    return this.service.postInvoice(id, dto);
+  postInvoice() {
+    rejectLegacyPosting();
   }
 
   @RequirePermissions({
@@ -397,8 +397,8 @@ export class ErpInvoicesCoreController {
     action: ErpAction.UPDATE,
   })
   @Post(':id/auto-post-standard')
-  autoPostStandard(@Param('id') id: string) {
-    return this.service.autoPostStandard(id);
+  autoPostStandard() {
+    rejectLegacyPosting();
   }
 
   @RequirePermissions({

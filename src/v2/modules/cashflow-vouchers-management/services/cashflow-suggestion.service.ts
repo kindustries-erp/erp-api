@@ -33,6 +33,8 @@ export class CashflowSuggestionService {
           row.cashflowClassification && row.cashflowPurpose
             ? `${row.cashflowClassification}:${row.cashflowPurpose}`
             : null,
+        // Cùng cách chọn quy tắc với flow hạch toán: không khớp mã thì dùng `*`
+        useDefault: true,
         moneyAccountId: money.get(row.bankAccountId ?? row.cashBookId ?? ''),
       }),
     }));

@@ -30,7 +30,11 @@ import {
   QueryInvoiceDto,
 } from '../dto/query-finance-invoice.dto';
 import { UpdateInvoiceDto } from '../dto/update-invoice.dto';
-import { BulkSetBranchDto, BulkSetNotesDto } from '../dto/bulk-invoice.dto';
+import {
+  BulkSetBranchDto,
+  BulkSetCategoryDto,
+  BulkSetNotesDto,
+} from '../dto/bulk-invoice.dto';
 
 /** JWT payload đưa vào `req.user` bởi JwtStrategy (`sub` = id người dùng). */
 interface RequestWithUser {
@@ -119,6 +123,16 @@ export class FinanceInvoiceController {
   @Patch('bulk-set-branch')
   bulkSetBranch(@Body() dto: BulkSetBranchDto) {
     return this.service.bulkSetBranch(dto.ids, dto.branchIds);
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.INVOICES,
+    action: ErpAction.UPDATE,
+  })
+  @ApiOperation({ summary: 'Set the category of many invoices' })
+  @Patch('bulk-set-category')
+  bulkSetCategory(@Body() dto: BulkSetCategoryDto) {
+    return this.service.bulkSetCategory(dto.ids, dto.categoryId);
   }
 
   @RequirePermissions({

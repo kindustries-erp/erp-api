@@ -215,6 +215,25 @@ export class FinanceInvoiceCommandService {
     });
   }
 
+  /**
+   * Gán cùng một phân loại cho nhiều hóa đơn. Được cả với hóa đơn đã ghi sổ: phân loại không sửa
+   * bút toán đã duyệt, lần tạo bút toán sau chỉ đánh dấu lệch nguồn.
+   */
+  async bulkSetCategory(
+    ids: string[],
+    categoryId: string | null,
+  ): Promise<{ updated: number; ids: string[] }> {
+    const targets = await this.repo.find({
+      where: { id: In(ids), isDeleted: false },
+      select: ['id'],
+    });
+    const validIds = targets.map((invoice) => invoice.id);
+    if (validIds.length) {
+      await this.repo.update({ id: In(validIds) }, { categoryId });
+    }
+    return { updated: validIds.length, ids: validIds };
+  }
+
   /** Đặt ghi chú cho nhiều hóa đơn. Chuỗi rỗng được lưu thành null. */
   async bulkSetNotes(
     ids: string[],

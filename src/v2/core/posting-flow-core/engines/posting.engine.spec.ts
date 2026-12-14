@@ -1,4 +1,3 @@
-import { buildInvoiceJournalLines } from '@/erp-invoices-core/helpers/invoice-journal-lines.helper';
 import type {
   PostingDefaults,
   PostingRule,
@@ -63,25 +62,40 @@ const flat = (lines: { accountId: string; debit: number; credit: number }[]) =>
 
 describe('buildPosting', () => {
   it.each([
-    ['tách được thuế', { total: 1100, preVat: 1000, vat: 100 }],
-    ['không có thuế', { total: 1000, preVat: 1000, vat: 0 }],
-    ['thuế lệch quá 1đ', { total: 1200, preVat: 1000, vat: 100 }],
-  ])('hóa đơn mua giống autopost V1: %s', (_, money) => {
-    const v1 = buildInvoiceJournalLines({
-      debitAccountId: '1561',
-      vatAccountId: '1331',
-      apAccountId: '331',
-      invoiceRef: 'HD1',
-      defaultDesc: 'x',
-      ...money,
-    });
+    [
+      'tách được thuế',
+      { total: 1100, preVat: 1000, vat: 100 },
+      [
+        ['1561', 1000, 0],
+        ['1331', 100, 0],
+        ['331', 0, 1100],
+      ],
+    ],
+    [
+      'không có thuế',
+      { total: 1000, preVat: 1000, vat: 0 },
+      [
+        ['1561', 1000, 0],
+        ['331', 0, 1000],
+      ],
+    ],
+  ])('hóa đơn mua: %s', (_, money, expected) => {
     const { lines, warnings } = buildPosting(
       source(money),
       [purchase],
       defaults,
     );
-    expect(flat(lines)).toEqual(flat(v1));
+    expect(flat(lines)).toEqual(expected);
     expect(warnings).toEqual([]);
+  });
+
+  it('thuế lệch quá 1đ vẫn cân Nợ Có', () => {
+    const { lines } = buildPosting(
+      source({ total: 1200, preVat: 1000, vat: 100 }),
+      [purchase],
+      defaults,
+    );
+    expect(isBalanced(lines)).toBe(true);
   });
 
   it('dồn phần lệch dưới 1đ vào tiền trước thuế để cân', () => {
