@@ -187,9 +187,9 @@ describe('DebtsGarageController', () => {
     expect(analytics.getAnalytics).toHaveBeenLastCalledWith(
       expect.objectContaining({ branchId: 'b1', groupBy: 'customer' }),
     );
-    expect(() =>
+    await expect(
       controller.analyticsOverview('b1', undefined, undefined, 'x; DROP'),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('mốc thời gian lạ bị từ chối', () => {

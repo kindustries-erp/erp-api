@@ -18,6 +18,7 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
   let kpi: { getPeriodKpis: jest.Mock };
   let funnel: { getFunnel: jest.Mock };
   let vehicles: { listVehicles: jest.Mock };
+  let pnl: { loadMonthly: jest.Mock };
 
   beforeEach(() => {
     kpi = { getPeriodKpis: jest.fn().mockResolvedValue({ ok: 'kpi' }) };
@@ -25,10 +26,12 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
     vehicles = {
       listVehicles: jest.fn().mockResolvedValue({ ok: 'vehicles' }),
     };
+    pnl = { loadMonthly: jest.fn().mockResolvedValue([]) };
     service = new CasesDashboardGarageService(
       kpi as any,
       funnel as any,
       vehicles as any,
+      pnl as any,
     );
   });
 
@@ -84,7 +87,11 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
     it('trả {period, funnel} từ hai query service, mỗi bên gọi đúng một lần', async () => {
       await expect(
         service.getOverview('2026-11-18', '2026-11-01', '2026-11-05', NOW),
-      ).resolves.toEqual({ period: { ok: 'kpi' }, funnel: { ok: 'funnel' } });
+      ).resolves.toEqual({
+        period: { ok: 'kpi' },
+        funnel: { ok: 'funnel' },
+        pnlMonths: [],
+      });
 
       expect(kpi.getPeriodKpis).toHaveBeenCalledTimes(1);
       expect(funnel.getFunnel).toHaveBeenCalledTimes(1);
@@ -125,6 +132,7 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
       await expect(pending).resolves.toEqual({
         period: { ok: 'kpi' },
         funnel: { ok: 'funnel' },
+        pnlMonths: [],
       });
     });
 

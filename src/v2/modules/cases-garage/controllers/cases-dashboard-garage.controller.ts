@@ -1,5 +1,6 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { toV2OverviewResponse } from '@/v2/core/base-core';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
@@ -41,8 +42,28 @@ export class CasesDashboardGarageController {
     summary: 'KPI tháng/tuần/ngày, dự thu và phễu giai đoạn trong một lần gọi',
   })
   @Get('overview')
-  overview(@Query() q: CaseDashboardOverviewQueryDto) {
-    return this.dashboard.getOverview(q.date, q.date_from, q.date_to);
+  async overview(@Query() q: CaseDashboardOverviewQueryDto) {
+    const data = await this.dashboard.getOverview(
+      q.date,
+      q.date_from,
+      q.date_to,
+    );
+    const m = data.period?.month;
+    return toV2OverviewResponse(
+      {
+        monthVehicles: m?.totalVehicles ?? 0,
+        monthCases: m?.totalCases ?? 0,
+        monthRevenue: m?.revenue ?? 0,
+        monthProfit: m?.profit ?? 0,
+        projectedTodayAmount: data.period?.projectedToday?.totalAmount ?? 0,
+        projectedMonthAmount: data.period?.projectedMonth?.totalAmount ?? 0,
+      },
+      {
+        period: data.period,
+        funnel: data.funnel,
+        pnlMonths: data.pnlMonths,
+      },
+    );
   }
 
   @RequirePermissions(DASHBOARD_READ)

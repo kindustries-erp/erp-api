@@ -138,7 +138,8 @@ check(
   `${a1.status}/${a2.status}`,
 );
 const A1 = unwrap(a1.body),
-  A2 = unwrap(a2.body);
+  A2_RAW = unwrap(a2.body),
+  A2 = A2_RAW?.sections ?? A2_RAW;
 for (const k of [
   'summary',
   'agingComparison',

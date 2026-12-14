@@ -1,4 +1,5 @@
 import { CaseStatus } from '../entities/case-garage.enums';
+import type { PeriodPnlMonthRow } from './period-report.types';
 
 /**
  * Giai đoạn checkpoint của dashboard garage V2.
@@ -186,8 +187,9 @@ export interface CaseDashboardPeriodKpis {
   projectedMonth: CaseDashboardProjectedDto;
 }
 
-/** Phản hồi `GET /overview`: KPI kỳ và phễu trong một lần gọi (dữ liệu không đổi khi đổi trang drill-down). */
+/** Phản hồi `GET /overview`: KPI kỳ, phễu và chuỗi 12 tháng P&L trong một lần gọi. */
 export interface CaseDashboardOverviewDto {
   period: CaseDashboardPeriodKpis;
   funnel: CaseDashboardFunnelDto;
+  pnlMonths: PeriodPnlMonthRow[];
 }

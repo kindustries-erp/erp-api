@@ -12,6 +12,7 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
+import { toV2OverviewResponse } from '@/v2/core/base-core';
 import {
   QueryDebtGroupCasesDto,
   QueryGarageDebtDto,
@@ -186,18 +187,33 @@ export class DebtsGarageController {
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Tổng quan phân tích công nợ phải thu và phải trả' })
   @Get('overview')
-  analyticsOverview(
+  async analyticsOverview(
     @ErpBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
     @Query('groupBy') groupBy?: string,
   ) {
-    return this.analytics.getAnalytics({
+    const data = await this.analytics.getAnalytics({
       branchId,
       dateFrom,
       dateTo,
       groupBy: groupBy ? assertGroupBy(groupBy) : undefined,
     });
+    const s = data.summary;
+    return toV2OverviewResponse(
+      {
+        totalReceivable: s?.totalReceivable ?? 0,
+        paidReceivable: s?.paidReceivable ?? 0,
+        remainingReceivable: s?.remainingReceivable ?? 0,
+        totalPayable: s?.totalPayable ?? 0,
+        paidPayable: s?.paidPayable ?? 0,
+        remainingPayable: s?.remainingPayable ?? 0,
+        netBalance: s?.netBalance ?? 0,
+        collectionRate: s?.collectionRate ?? 0,
+        paymentRate: s?.paymentRate ?? 0,
+      },
+      data as unknown as Record<string, unknown>,
+    );
   }
 
   @RequirePermissions(DEBTS_READ)

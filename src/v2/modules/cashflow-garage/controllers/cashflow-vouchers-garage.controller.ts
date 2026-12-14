@@ -16,6 +16,7 @@ import {
 } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
+import { toV2OverviewResponse } from '@/v2/core/base-core';
 import {
   CheckCashflowDuplicateGarageDto,
   QueryCashflowVoucherGarageDto,
@@ -75,15 +76,27 @@ export class CashflowVouchersGarageController {
   @RequirePermissions(READ)
   @ApiOperation({ summary: 'Số tổng thu chi của kỳ' })
   @Get('overview')
-  dashboard(
+  async dashboard(
     @ErpBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
   ) {
-    return this.insight.getDashboard(branchId, {
+    const data = await this.insight.getDashboard(branchId, {
       from: dateFrom,
       to: dateTo,
     });
+    return toV2OverviewResponse(
+      {
+        receiptPaid: data.receiptPaid ?? 0,
+        paymentPaid: data.paymentPaid ?? 0,
+        receiptExpected: data.receiptExpected ?? 0,
+        paymentExpected: data.paymentExpected ?? 0,
+        netPaid: (data.receiptPaid ?? 0) - (data.paymentPaid ?? 0),
+        netExpected: (data.receiptExpected ?? 0) - (data.paymentExpected ?? 0),
+        voucherCount: data.voucherCount ?? 0,
+      },
+      {},
+    );
   }
 
   @RequirePermissions(READ)

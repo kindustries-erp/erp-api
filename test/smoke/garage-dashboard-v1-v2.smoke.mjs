@@ -53,13 +53,14 @@ const v1 = await get('/api/v1/greenway/dashboard/checkpoint-kpis');
 const v2Overview = await get(
   `/api/v2/cases-garage/overview?date_from=${monthFrom}&date_to=${monthTo}`,
 );
-const v2 = { status: v2Overview.status, data: v2Overview.data?.period };
+const v2Sections = v2Overview.data?.sections ?? v2Overview.data;
+const v2 = { status: v2Overview.status, data: v2Sections?.period };
 const v1Stats = await get(
   `/api/v1/greenway/dashboard/stats?date_from=${monthFrom}&date_to=${monthTo}`,
 );
 const v2Funnel = {
   status: v2Overview.status,
-  data: v2Overview.data?.funnel,
+  data: v2Sections?.funnel,
 };
 if (
   v1.status !== 200 ||

@@ -61,7 +61,10 @@ describe('CasesDashboardGarageController (v2 dashboard garage)', () => {
         date_from: '2026-11-01',
         date_to: '2026-11-05',
       }),
-    ).resolves.toEqual({ period: { kpi: true }, funnel: { funnel: true } });
+    ).resolves.toMatchObject({
+      metrics: expect.any(Object),
+      sections: { period: { kpi: true }, funnel: { funnel: true } },
+    });
 
     expect(facade.getOverview).toHaveBeenCalledWith(
       '2026-11-18',

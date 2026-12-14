@@ -14,6 +14,7 @@ import {
 import { CaseDashboardFunnelQueryService } from './case-dashboard-funnel-query.service';
 import { CaseDashboardVehiclesQueryService } from './case-dashboard-vehicles-query.service';
 import { CaseDashboardKpiQueryService } from './case-dashboard-kpi-query.service';
+import { PeriodPnlQueryService } from './period-pnl-query.service';
 
 export interface CaseDashboardListInput {
   dateFrom?: string;
@@ -34,6 +35,7 @@ export class CasesDashboardGarageService {
     private readonly kpiQuery: CaseDashboardKpiQueryService,
     private readonly funnelQuery: CaseDashboardFunnelQueryService,
     private readonly vehiclesQuery: CaseDashboardVehiclesQueryService,
+    private readonly pnlQuery: PeriodPnlQueryService,
   ) {}
 
   /** KPI tháng/tuần/ngày và dự thu, quanh ngày gốc (mặc định hôm nay). */
@@ -66,11 +68,19 @@ export class CasesDashboardGarageService {
     // Kiểm tra cả hai nhóm tham số trước khi chạy truy vấn: tham số sai thì không truy vấn nào được khởi động.
     const periodRanges = this.periodRanges(date, now);
     const funnelRange = resolveDayRange(dateFrom, dateTo, now);
-    const [period, funnel] = await Promise.all([
+    const refDay = date ? parseDay(date, 'date') : now;
+    const [y, m] = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+    })
+      .format(refDay)
+      .split('-')
+      .map(Number);
+    const [period, funnel, pnlMonths] = await Promise.all([
       this.kpiQuery.getPeriodKpis(periodRanges),
       this.funnelQuery.getFunnel(funnelRange),
+      this.pnlQuery.loadMonthly({ year: y, month: m }, 12),
     ]);
-    return { period, funnel };
+    return { period, funnel, pnlMonths };
   }
 
   /** Số liệu chip tab tháng hiện tại theo khung V2StatsResponse. */
