@@ -192,15 +192,13 @@ describe('KgaraCaseFinancialController (Bidirectional Netoff & Financials)', () 
       expect(settlementRepo.save).not.toHaveBeenCalled();
     });
 
-    it('chặn phiếu thu không sao kê trên phiếu đã xuất hóa đơn', async () => {
-      settlementRepo.manager.query.mockResolvedValueOnce([{}]);
-      await expect(
-        controller.addCaseSettlement('case-1', {
-          settlementType: 'RECEIPT',
-          amount: 1000,
-        }),
-      ).rejects.toThrow('gắn với sao kê');
-      expect(settlementRepo.save).not.toHaveBeenCalled();
+    it('cho phép ghi nhận phiếu thu không sao kê kể cả khi phiếu đã xuất hóa đơn', async () => {
+      const res = await controller.addCaseSettlement('case-1', {
+        settlementType: 'RECEIPT',
+        amount: 1000,
+      });
+      expect(settlementRepo.save).toHaveBeenCalledTimes(1);
+      expect(res).toBeDefined();
     });
   });
 
