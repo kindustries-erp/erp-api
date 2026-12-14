@@ -897,3 +897,10 @@ Script sửa mã đã gán sai: `src/erp-invoices-core/scripts/fix-vinfast-item-
 ## Sửa 2026-12-10: mã trạng thái khi nhập XML
 - `invoice-import.service.ts` gán trạng thái qua `resolveImportedTaxInvoiceStatus` (`helpers/invoice-tax-status.helper.ts`): nhắc "thay thế" hoặc `REPLACE` → 2, "điều chỉnh" hoặc `ADJUST` → 3, còn lại 1. Trước đây hai mã này bị gán ngược. Dữ liệu đã nhập không bị sửa tự động.
 - `syncRelatedInvoiceStatus`: HĐ hiện tại trạng thái 3 → HĐ gốc thành 5, còn lại (2) → HĐ gốc thành 4.
+
+## Tài khoản gợi ý theo phân loại (v2, 2026-12-13)
+
+- `GET /api/v2/invoices` và `GET /api/v2/invoices/:id` trả `suggestedAccounting` = `{ debit, credit, vat, isFallback } | null`.
+- Khớp theo `code` của `category_id` (`erp_module_categories`); không khớp thì dùng quy tắc `*` và `isFallback=true`. Cột `invoice_category` không dùng.
+- Quản lý quy tắc: `GET|POST|PATCH :ruleId|DELETE :ruleId` tại `/api/v2/invoices/account-mappings` (đọc: `INVOICES` READ; ghi: `ACCOUNTING_CONFIGS`). Controller đăng ký trước controller có `:id`.
+- Code: `services/invoice-suggestion.service.ts`, `services/invoice-rule-*.service.ts`. Chi tiết dữ liệu: skill `settings-accounts` mục 0.

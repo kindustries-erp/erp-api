@@ -11,20 +11,41 @@ import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
+import { InvoiceAccountMappingController } from './controllers/invoice-account-mapping.controller';
+import { InvoiceRuleCommandService } from './services/invoice-rule-command.service';
+import { InvoiceRuleQueryService } from './services/invoice-rule-query.service';
+import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
+import {
+  AccountClassificationRule,
+  ChartOfAccount,
+} from '@/v2/modules/chart-of-accounts-management';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([FinanceInvoice, FinanceInvoiceItem]),
+    TypeOrmModule.forFeature([
+      FinanceInvoice,
+      FinanceInvoiceItem,
+      AccountClassificationRule,
+      ChartOfAccount,
+    ]),
     InvoicesCoreModule,
     R2Module,
     FileAttachmentsModule,
   ],
-  controllers: [FinanceInvoiceController, InvoiceAttachmentsController],
+  // `account-mappings` đứng trước controller có `GET :id`.
+  controllers: [
+    InvoiceAccountMappingController,
+    FinanceInvoiceController,
+    InvoiceAttachmentsController,
+  ],
   providers: [
     FinanceInvoicesService,
     FinanceInvoiceQueryService,
     FinanceInvoiceCommandService,
     InvoiceFileOwnerPolicy,
+    InvoiceRuleQueryService,
+    InvoiceRuleCommandService,
+    InvoiceSuggestionService,
   ],
   exports: [FinanceInvoicesService],
 })

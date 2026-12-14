@@ -14,6 +14,7 @@ import {
   type CashflowManagementListQuery,
 } from './services/cashflow-management-query.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
+import { CashflowSuggestionService } from './services/cashflow-suggestion.service';
 
 /** Ngữ cảnh gọi: user (để giới hạn nguồn theo quyền) và chi nhánh từ header. */
 export interface CashflowManagementCaller {
@@ -33,6 +34,7 @@ export class CashflowVouchersManagementFacade {
     private readonly analytics: CashflowAnalyticsService,
     private readonly access: CashflowSourceAccessService,
     private readonly exporter: CashflowManagementExportService,
+    private readonly suggestion: CashflowSuggestionService,
   ) {}
 
   private async scope(
@@ -50,7 +52,8 @@ export class CashflowVouchersManagementFacade {
     caller: CashflowManagementCaller,
     dto: QueryCashflowManagementDto,
   ) {
-    return this.query.findPage(await this.scope(caller, dto));
+    const page = await this.query.findPage(await this.scope(caller, dto));
+    return { ...page, items: await this.suggestion.attach(page.items) };
   }
 
   async columnOptions(
@@ -86,7 +89,8 @@ export class CashflowVouchersManagementFacade {
   ): Promise<CashflowManagementDetail> {
     const item = await this.detail.findOne(caller.branchId, id);
     await this.access.assertSource(caller.userId, item.sourceType);
-    return item;
+    const [suggested] = await this.suggestion.attach([item]);
+    return suggested;
   }
 
   /** Xuất Excel nền theo đúng bộ lọc danh sách (đã áp chi nhánh + nguồn theo quyền). */

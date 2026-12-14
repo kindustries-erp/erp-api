@@ -5,6 +5,19 @@ description: Module tri thức Quản lý Hệ thống Tài khoản Kế toán (
 
 # 📚 Module Tri Thức: Hệ Thống Tài Khoản Kế Toán (Settings Accounts / Chart of Accounts) - Backend (`erp-api`)
 
+## 0. Trạng thái V2 (2026-12-13)
+
+Nơi ghi danh mục tài khoản là module `src/v2/modules/chart-of-accounts-management/` (bảng `chart_of_accounts_management`, route `/api/v2/chart-of-accounts-management`, quyền `ACCOUNTING_CONFIGS`). Lõi base: `src/v2/core/chart-of-accounts-core/`.
+
+- Mỗi lệnh ghi soi một chiều sang `erp_chart_of_accounts` (cùng `id`) trong một transaction, qua `legacy/legacy-chart-of-account-mirror.service.ts`. 7 FK V1 vẫn trỏ bảng V1.
+- Ba hàm ghi COA trong `AccountingCoreService` ủy quyền sang V2; hợp đồng HTTP `/api/v1/accounting-core/chart-of-accounts` giữ nguyên (trùng mã vẫn 400). Không ghi thẳng bảng V1.
+- `account_code` unique toàn phần, kể cả dòng đã xóa mềm. Không xóa được tài khoản còn con hoặc còn quy tắc phân loại.
+- Bảng `account_classification_rules`: mỗi `(scope, direction, classification_code)` một quy tắc (`scope` = `INVOICE` | `CASHFLOW`). API nằm ở module nghiệp vụ: `/api/v2/invoices/account-mappings`, `/api/v2/cashflow-vouchers-management/account-mappings`; ghi cần `ACCOUNTING_CONFIGS`.
+- `suggestedAccounting` tính lúc đọc, không ghi DB, không sinh bút toán. Autopost V1 vẫn dùng map cứng và cấu hình cũ, nên gợi ý có thể lệch bút toán.
+- `scripts/seed-chart-of-accounts-*.ts` còn ghi thẳng bảng V1: không chạy trên DB đã có migration `20261213120000`.
+
+Các mục dưới đây mô tả API và logic V1.
+
 ## 1. Tổng quan Nghiệp vụ
 
 Module `settings-accounts` (thuộc phân hệ `accounting-core`) quản lý toàn bộ Hệ thống Tài khoản Kế toán (Chart of Accounts - COA) của doanh nghiệp trên hệ sinh thái ERP.

@@ -13,6 +13,7 @@ import { resolveBranchIds } from './helpers/invoice-branch.helper';
 import { INVOICE_MESSAGES } from './invoice-messages';
 import { InvoiceCommandService } from './services/finance-invoice-command.service';
 import { InvoiceQueryService } from './services/finance-invoice-query.service';
+import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
 import { R2Service } from '@/r2/r2.service';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 
@@ -25,13 +26,20 @@ export class FinanceInvoicesService {
     private readonly query: InvoiceQueryService,
     private readonly command: InvoiceCommandService,
     private readonly r2: R2Service,
+    private readonly suggestion: InvoiceSuggestionService,
   ) {}
 
   async findAll(dto: QueryInvoiceDto) {
     const page = await this.query.findAll(dto);
-    const branches = await this.query.findBranches(page.items);
+    const [branches, suggestions] = await Promise.all([
+      this.query.findBranches(page.items),
+      this.suggestion.suggestFor(page.items),
+    ]);
     return toPaginatedResult(
-      page.items.map((item) => toInvoiceListItem(item, branches)),
+      page.items.map((item) => ({
+        ...toInvoiceListItem(item, branches),
+        suggestedAccounting: suggestions.get(item.id) ?? null,
+      })),
       page.page,
       page.pageSize,
       page.total,
@@ -57,13 +65,17 @@ export class FinanceInvoicesService {
 
   async findOne(id: string) {
     const entity = await this.requireById(id);
-    const [items, branches] = await Promise.all([
+    const [items, branches, suggestions] = await Promise.all([
       this.query.findItems(id),
       this.query.findBranches([entity]),
+      this.suggestion.suggestFor([entity]),
     ]);
     return {
       message: INVOICE_MESSAGES.FETCHED,
-      data: toInvoiceResponse(entity, items, branches),
+      data: {
+        ...toInvoiceResponse(entity, items, branches),
+        suggestedAccounting: suggestions.get(entity.id) ?? null,
+      },
     };
   }
 

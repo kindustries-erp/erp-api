@@ -42,3 +42,11 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 ## 5. Kiểm thử
 - Jest: `bunx jest src/v2/modules/cashflow-vouchers-management`.
 - Smoke (CÓ GHI DB, không chạy production): `test/smoke/cashflow-vouchers-management.smoke.mjs` phần A (đọc), B (tạo tay → mirror V1 → import → rollback), C (link HĐ), D (link phiếu garage). Dòng thử bị xóa mềm. Có thêm mục C2b (xuất Excel kèm hóa đơn LINK). Kết quả 2026-12-12 trên `erp_demo`: 61/61.
+
+## 6. Tài khoản gợi ý theo phân loại (2026-12-13)
+
+- List và detail trả `suggestedAccounting` = `{ debit, credit, vat, isFallback } | null`.
+- Mã = `CLASSIFICATION:PURPOSE`; chiều `IN` khi `credit_amount > 0`. Không có quy tắc mặc định: chưa phân loại thì `null`.
+- Quy tắc chỉ lưu vế đối ứng; vế tiền lấy `accounting_account_id` của `erp_bank_accounts` hoặc `erp_cash_books`.
+- Quản lý quy tắc: `/api/v2/cashflow-vouchers-management/account-mappings` (đọc: quyền sao kê hoặc sổ quỹ; ghi: `ACCOUNTING_CONFIGS`).
+- Không hạch toán, không cấn trừ. Mọi cấn trừ đi qua `netoff-flow-finance`; `netoff-write-boundary.spec.ts` chặn đường ghi khác trong `src/v2`.

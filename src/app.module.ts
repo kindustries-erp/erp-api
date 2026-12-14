@@ -101,6 +101,7 @@ import {
 } from './db/pg-connection.helper';
 import { GarageCustomersModule } from './v2/modules/garage-customers/garage-customers.module';
 import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/customer-care-garage.module';
+import { ChartOfAccountsManagementModule } from './v2/modules/chart-of-accounts-management/chart-of-accounts-management.module'; // api-v2-module:chart-of-accounts-management:app-imports
 // plop:api-v2-imports
 
 @Module({
@@ -253,6 +254,7 @@ import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/cust
     CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
     GarageCustomersModule,
     CustomerCareGarageModule,
+    ChartOfAccountsManagementModule, // api-v2-module:chart-of-accounts-management:app-modules
     // plop:api-v2-modules
   ],
   controllers: [AppController],

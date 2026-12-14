@@ -86,6 +86,7 @@ describe('CashflowVouchersManagementFacade', () => {
       analytics as unknown as CashflowAnalyticsService,
       access as unknown as CashflowSourceAccessService,
       exporter as unknown as CashflowManagementExportService,
+      { attach: jest.fn((rows: unknown[]) => Promise.resolve(rows)) } as never,
     );
     return { facade, query, analytics, access, exporter };
   }

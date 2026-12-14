@@ -191,6 +191,8 @@ async function main() {
       ds.getRepository(ErpJournalEntry),
       ds.getRepository(ErpJournalEntryLine),
       ds.getRepository(ErpDocumentSequence),
+      // Script chỉ sinh bút toán, không ghi danh mục tài khoản.
+      undefined as never,
     );
     const autopost = new InvoiceCategoryAutopostService(
       ds.getRepository(ErpInvoice),
