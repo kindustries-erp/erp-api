@@ -9,6 +9,10 @@ export const GARAGE_CUSTOMER_TABLE_COLUMNS: TableColumnMap = {
   address: { sql: 'c.address', type: 'text' },
   birthDate: { sql: 'c.birthDate', type: 'date' },
   birth_date: { sql: 'c.birthDate', type: 'date' },
+  customerType: { sql: 'c.customerType', type: 'text' },
+  customer_type: { sql: 'c.customerType', type: 'text' },
+  identityNumber: { sql: 'c.identityNumber', type: 'text' },
+  identity_number: { sql: 'c.identityNumber', type: 'text' },
   taxCode: { sql: 'c.taxCode', type: 'text' },
   tax_code: { sql: 'c.taxCode', type: 'text' },
   createdAt: { sql: 'c.createdAt', type: 'date' },
@@ -25,4 +29,5 @@ export const GARAGE_CUSTOMER_SEARCH_COLUMNS = [
   'c.phone',
   'c.email',
   'c.taxCode',
+  'c.identityNumber',
 ];

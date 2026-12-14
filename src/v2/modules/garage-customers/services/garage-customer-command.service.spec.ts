@@ -2,9 +2,11 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { GarageCustomerType } from '../enums/garage-customer-type.enum';
 import {
   GarageCustomerCommandService,
   assertBirthDateNotFuture,
+  clearOtherTypeFields,
 } from './garage-customer-command.service';
 
 const makeService = (opts: {
@@ -133,5 +135,117 @@ describe('GarageCustomerCommandService', () => {
     expect(() => assertBirthDateNotFuture('2026-12-06', '2026-12-05')).toThrow(
       BadRequestException,
     );
+  });
+
+  it('create mặc định khách cá nhân, lưu CCCD và bỏ MST', async () => {
+    const { service } = makeService({ findOne: [null, null] });
+    const saved = await service.create({
+      name: 'An',
+      phone: '84912345678',
+      identityNumber: '001090012345',
+      taxCode: '0312345678',
+    });
+
+    expect(saved).toMatchObject({
+      customerType: GarageCustomerType.INDIVIDUAL,
+      identityNumber: '001090012345',
+      taxCode: null,
+    });
+  });
+
+  it('create khách công ty giữ MST, bỏ CCCD và ngày sinh', async () => {
+    const { service } = makeService({ findOne: [null, null] });
+    const saved = await service.create({
+      name: 'Công ty A',
+      phone: '84912345678',
+      customerType: GarageCustomerType.COMPANY,
+      taxCode: '0312345678-001',
+      identityNumber: '001090012345',
+      birthDate: '1990-05-21',
+    });
+
+    expect(saved).toMatchObject({
+      customerType: GarageCustomerType.COMPANY,
+      taxCode: '0312345678-001',
+      identityNumber: null,
+      birthDate: null,
+    });
+  });
+
+  it('create với CCCD đã có khách thì 409 kèm mã khách', async () => {
+    const { service } = makeService({
+      findOne: [null, { code: 'KHG-0007', name: 'Bình' }],
+    });
+    await expect(
+      service.create({
+        name: 'An',
+        phone: '84912345678',
+        identityNumber: '001090012345',
+      }),
+    ).rejects.toThrow('CCCD đã thuộc khách KHG-0007');
+  });
+
+  it('create với MST đã có khách thì 409', async () => {
+    const { service } = makeService({
+      findOne: [null, { code: 'KHG-0008', name: 'Công ty B' }],
+    });
+    await expect(
+      service.create({
+        name: 'Công ty A',
+        phone: '84912345678',
+        customerType: GarageCustomerType.COMPANY,
+        taxCode: '0312345678',
+      }),
+    ).rejects.toThrow('Mã số thuế đã thuộc khách KHG-0008');
+  });
+
+  it('update đổi sang công ty thì xóa CCCD và ngày sinh, kiểm trùng MST trừ chính khách', async () => {
+    const current = {
+      id: 'c1',
+      phone: '84900000000',
+      customerType: GarageCustomerType.INDIVIDUAL,
+      identityNumber: '001090012345',
+      birthDate: '1990-05-21',
+    };
+    const { service, findOne } = makeService({ findOne: [current, null] });
+    const saved = await service.update('c1', {
+      customerType: GarageCustomerType.COMPANY,
+      taxCode: '0312345678',
+    });
+
+    expect(findOne).toHaveBeenCalledTimes(2);
+    expect(saved).toMatchObject({
+      customerType: GarageCustomerType.COMPANY,
+      taxCode: '0312345678',
+      identityNumber: null,
+      birthDate: null,
+    });
+  });
+
+  it('lỗi 23505 của index MST đổi thành 409 đúng thông báo', async () => {
+    const { service } = makeService({
+      findOne: [null, null],
+      saveError: Object.assign(new Error('dup'), {
+        code: '23505',
+        constraint: 'UQ_garage_customers_tax_code',
+      }),
+    });
+    await expect(
+      service.create({
+        name: 'Công ty A',
+        phone: '84912345678',
+        customerType: GarageCustomerType.COMPANY,
+        taxCode: '0312345678',
+      }),
+    ).rejects.toThrow('Mã số thuế đã thuộc khách khác');
+  });
+
+  it('clearOtherTypeFields chỉ xóa field của loại kia', () => {
+    expect(
+      clearOtherTypeFields(
+        { taxCode: '0312345678', email: 'a@b.vn' },
+        GarageCustomerType.INDIVIDUAL,
+      ),
+    ).toEqual({ taxCode: null, email: 'a@b.vn' });
   });
 });

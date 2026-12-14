@@ -12,6 +12,7 @@ import {
   UpdateGarageCustomerDto,
 } from '../dto/garage-customer.dto';
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { GarageCustomerType } from '../enums/garage-customer-type.enum';
 import { toNameSearch } from '../helpers/garage-customer-phone';
 import { nextGarageCustomerCode } from './garage-customer-resolver.service';
 
@@ -19,9 +20,25 @@ const OPTIONAL_KEYS = [
   'email',
   'address',
   'birthDate',
+  'identityNumber',
   'taxCode',
   'notes',
 ] as const;
+
+/** Field chỉ thuộc một loại khách: đổi sang loại kia thì xóa về null. */
+const FIELDS_BY_TYPE: Record<
+  GarageCustomerType,
+  ReadonlyArray<'identityNumber' | 'birthDate' | 'taxCode'>
+> = {
+  [GarageCustomerType.INDIVIDUAL]: ['taxCode'],
+  [GarageCustomerType.COMPANY]: ['identityNumber', 'birthDate'],
+};
+
+const UNIQUE_MESSAGES: Record<string, string> = {
+  UQ_garage_customers_phone: 'Số điện thoại đã thuộc khách khác',
+  UQ_garage_customers_tax_code: 'Mã số thuế đã thuộc khách khác',
+  UQ_garage_customers_identity_number: 'CCCD đã thuộc khách khác',
+};
 
 /** Ghi khách garage từ màn hình quản lý. SĐT trùng khách khác (chưa xóa) thì 409. */
 @Injectable()
@@ -31,11 +48,15 @@ export class GarageCustomerCommandService {
   create(dto: CreateGarageCustomerDto, actorId?: string) {
     return this.dataSource.transaction(async (m) => {
       await assertPhoneFree(m, dto.phone);
+      const customerType = dto.customerType ?? GarageCustomerType.INDIVIDUAL;
+      const optional = clearOtherTypeFields(pickOptional(dto), customerType);
+      await assertDocumentsFree(m, optional);
       const code = await nextGarageCustomerCode(m);
       return saveOrConflict(
         m,
         m.create(GarageCustomer, {
-          ...pickOptional(dto),
+          ...optional,
+          customerType,
           code,
           name: dto.name,
           nameSearch: toNameSearch(dto.name),
@@ -59,7 +80,14 @@ export class GarageCustomerCommandService {
         current.name = dto.name;
         current.nameSearch = toNameSearch(dto.name);
       }
-      Object.assign(current, pickOptional(dto), { updatedBy: actorId ?? null });
+      if (dto.customerType !== undefined)
+        current.customerType = dto.customerType;
+      const optional = clearOtherTypeFields(
+        pickOptional(dto),
+        current.customerType,
+      );
+      await assertDocumentsFree(m, optional, id);
+      Object.assign(current, optional, { updatedBy: actorId ?? null });
       return saveOrConflict(m, current);
     });
   }
@@ -82,6 +110,15 @@ function pickOptional(dto: Partial<CreateGarageCustomerDto>) {
     if (value !== undefined) out[key] = value === '' ? null : value;
   }
   assertBirthDateNotFuture(out.birthDate);
+  return out;
+}
+
+/** Bỏ field không thuộc loại khách: cá nhân không có MST, công ty không có CCCD và ngày sinh. */
+export function clearOtherTypeFields(
+  out: Partial<GarageCustomer>,
+  customerType: GarageCustomerType,
+): Partial<GarageCustomer> {
+  for (const key of FIELDS_BY_TYPE[customerType] ?? []) out[key] = null;
   return out;
 }
 
@@ -127,13 +164,47 @@ async function assertPhoneFree(
   }
 }
 
-/** Hai request cùng lúc vượt qua `assertPhoneFree`: unique index chặn, đổi lỗi 23505 thành 409. */
+/** CCCD và MST duy nhất trong các khách chưa xóa; trùng thì 409 kèm mã khách. */
+async function assertDocumentsFree(
+  m: EntityManager,
+  values: Partial<GarageCustomer>,
+  exceptId?: string,
+) {
+  const checks = [
+    { key: 'identityNumber', label: 'CCCD' },
+    { key: 'taxCode', label: 'Mã số thuế' },
+  ] as const;
+  for (const { key, label } of checks) {
+    const value = values[key];
+    if (!value) continue;
+    const taken = await m.findOne(GarageCustomer, {
+      where: {
+        [key]: value,
+        isDeleted: false,
+        ...(exceptId ? { id: Not(exceptId) } : {}),
+      },
+    });
+    if (taken) {
+      throw new ConflictException(
+        `${label} đã thuộc khách ${taken.code} - ${taken.name}`,
+      );
+    }
+  }
+}
+
+/** Hai request cùng lúc vượt qua bước kiểm trùng: unique index chặn, đổi lỗi 23505 thành 409 theo constraint. */
 async function saveOrConflict(m: EntityManager, entity: GarageCustomer) {
   try {
     return await m.save(GarageCustomer, entity);
   } catch (error) {
-    if ((error as { code?: string }).code === '23505') {
-      throw new ConflictException('Số điện thoại đã thuộc khách khác');
+    const { code, constraint } = error as {
+      code?: string;
+      constraint?: string;
+    };
+    if (code === '23505') {
+      throw new ConflictException(
+        UNIQUE_MESSAGES[constraint ?? ''] ?? 'Dữ liệu đã thuộc khách khác',
+      );
     }
     throw error;
   }

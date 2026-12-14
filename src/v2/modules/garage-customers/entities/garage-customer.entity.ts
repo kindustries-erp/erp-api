@@ -2,10 +2,13 @@ import { Column, Entity, Index } from 'typeorm';
 
 import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
 
+import { GarageCustomerType } from '../enums/garage-customer-type.enum';
+
 /**
  * Khách garage (bảng `garage_customers`), tách khỏi `erp_business_partners`.
  * `phone` dạng Zalo OA (`84` + 9 số), duy nhất trong các khách chưa xóa.
  * `nameSearch` là tên bỏ dấu, chữ thường (service tự tính khi ghi).
+ * CCCD (`identityNumber`) và MST (`taxCode`) duy nhất trong các khách chưa xóa.
  */
 @Entity('garage_customers')
 @Index('UQ_garage_customers_code', ['code'], {
@@ -15,6 +18,14 @@ import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
 @Index('UQ_garage_customers_phone', ['phone'], {
   unique: true,
   where: '"is_deleted" = false',
+})
+@Index('UQ_garage_customers_tax_code', ['taxCode'], {
+  unique: true,
+  where: '"is_deleted" = false AND "tax_code" IS NOT NULL',
+})
+@Index('UQ_garage_customers_identity_number', ['identityNumber'], {
+  unique: true,
+  where: '"is_deleted" = false AND "identity_number" IS NOT NULL',
 })
 export class GarageCustomer extends CoreSoftDeletableEntity {
   @Column({ type: 'varchar', length: 30, name: 'code' })
@@ -39,6 +50,24 @@ export class GarageCustomer extends CoreSoftDeletableEntity {
   @Column({ type: 'date', name: 'birth_date', nullable: true })
   birthDate: string | null;
 
+  @Column({
+    type: 'varchar',
+    length: 20,
+    name: 'customer_type',
+    default: GarageCustomerType.INDIVIDUAL,
+  })
+  customerType: GarageCustomerType;
+
+  /** CCCD (12 số), chỉ dùng cho khách cá nhân. */
+  @Column({
+    type: 'varchar',
+    length: 20,
+    name: 'identity_number',
+    nullable: true,
+  })
+  identityNumber: string | null;
+
+  /** Mã số thuế, chỉ dùng cho khách công ty. */
   @Column({ type: 'varchar', length: 50, name: 'tax_code', nullable: true })
   taxCode: string | null;
 

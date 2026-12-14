@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsEmail,
+  IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -17,6 +18,11 @@ import {
   GARAGE_PHONE_PATTERN,
   normalizeVnPhone,
 } from '../helpers/garage-customer-phone';
+import {
+  GarageCustomerType,
+  IDENTITY_NUMBER_PATTERN,
+  TAX_CODE_PATTERN,
+} from '../enums/garage-customer-type.enum';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -68,11 +74,36 @@ export class CreateGarageCustomerDto {
   @Matches(BIRTH_DATE_PATTERN, { message: 'Ngày sinh cần dạng YYYY-MM-DD' })
   birthDate?: string | null;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    enum: GarageCustomerType,
+    default: GarageCustomerType.INDIVIDUAL,
+    description: 'Cá nhân dùng CCCD, công ty dùng MST',
+  })
+  @IsOptional()
+  @IsEnum(GarageCustomerType)
+  customerType?: GarageCustomerType;
+
+  @ApiPropertyOptional({
+    example: '001090012345',
+    description: 'CCCD 12 số, chỉ khách cá nhân; "" hoặc null để xóa',
+  })
   @IsOptional()
   @Transform(trim)
   @IsString()
-  @MaxLength(50)
+  @Matches(IDENTITY_NUMBER_PATTERN, { message: 'CCCD cần đủ 12 số' })
+  identityNumber?: string | null;
+
+  @ApiPropertyOptional({
+    example: '0312345678',
+    description:
+      'MST 10 số hoặc 10 số-3 số, chỉ khách công ty; "" hoặc null để xóa',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Matches(TAX_CODE_PATTERN, {
+    message: 'Mã số thuế cần 10 số hoặc dạng 10 số-3 số',
+  })
   taxCode?: string | null;
 
   @ApiPropertyOptional()
