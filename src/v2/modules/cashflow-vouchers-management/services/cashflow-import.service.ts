@@ -58,7 +58,10 @@ const BATCH_IN_USE_SQL = `
     (SELECT count(*)::int FROM erp_invoice_voucher_netoff n
       WHERE n.bank_transaction_id = ANY($1::uuid[])) AS "netOffs",
     (SELECT count(*)::int FROM cashflow_vouchers_garage g
-      WHERE g.cashflow_management_id = ANY($1::uuid[]) AND g.is_deleted = false) AS "garageVouchers"
+      WHERE g.cashflow_management_id = ANY($1::uuid[]) AND g.is_deleted = false) AS "garageVouchers",
+    (SELECT count(*)::int FROM journal_entries_finance j
+      WHERE j.source_type IN ('BANK', 'CASH') AND j.source_id = ANY($1::uuid[])
+        AND j.is_deleted = false AND j.status IN ('PENDING', 'POSTED')) AS "journals"
 `;
 
 /**
@@ -205,12 +208,17 @@ export class CashflowImportService {
       }
       const ids = rows.map((r) => r.id);
       const [usage] = (await manager.query(BATCH_IN_USE_SQL, [ids])) as Record<
-        'invoiceLinks' | 'netOffs' | 'garageVouchers',
+        'invoiceLinks' | 'netOffs' | 'garageVouchers' | 'journals',
         number
       >[];
       if (usage.invoiceLinks || usage.netOffs || usage.garageVouchers) {
         throw new BadRequestException(
           `Lô có dòng đang dùng (link hóa đơn: ${usage.invoiceLinks}, cấn trừ: ${usage.netOffs}, phiếu garage: ${usage.garageVouchers}). Gỡ liên kết trước khi rollback.`,
+        );
+      }
+      if (usage.journals) {
+        throw new BadRequestException(
+          `Lô có ${usage.journals} bút toán. Từ chối (chờ duyệt) hoặc hủy (đã ghi sổ) ở Nhật ký chung trước khi rollback.`,
         );
       }
       await manager.query(

@@ -22,6 +22,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 ## 3. Route và quyền
 - `GET sources/:id`, `GET sources/:id/suggestions`, `POST preview`, `POST allocations` (header `Idempotency-Key`, tối đa 80 ký tự), `POST allocations/:id/reverse`.
 - `GET sources/:id/partner`: đối tượng của dòng, hóa đơn mở cũ trước (tối đa 200, tổng và số lượng tính trên toàn bộ), đề xuất rải số còn lại (`allocateOldestFirst` của lõi), tiền chưa phân bổ theo MST (`null` khi không có MST), `otherPartnerCodes` là HĐ đã cấn với dòng nhưng thuộc đối tượng khác. Tiền thu khớp HĐ bán, tiền chi khớp HĐ mua; khớp MST, không có MST thì theo tên.
+- `GET targets/:targetId/allocations` (tab Cấn trừ của hóa đơn V2): làm mới V1 → sổ cho các dòng liên quan rồi trả phân bổ còn hiệu lực kèm `canReverse`; tiền của dòng ngoài quyền hoặc ngoài chi nhánh chỉ cộng vào `extraData.hiddenAmount`. Cấn từ hóa đơn dùng chung `POST allocations` (nhiều dòng tiền, một hóa đơn), đảo dùng `POST allocations/:id/reverse`.
 - `GET sources/:id/history`: mọi phân bổ kể cả đã đảo, người làm (tên, thiếu tên thì email), lý do, file đối chiếu.
 - "Để trên đối tượng" không có đường ghi riêng: chỉ cần dòng tiền đã gắn đối tượng và không cấn, số đó tự vào "chưa phân bổ" của trang công nợ. Nợ không có hóa đơn (số dư đầu kỳ) chưa hỗ trợ.
 - Đổi `partnerId` của dòng (sửa nhãn hoặc áp/hoàn tác file đối chiếu) không tạo hay sửa bút toán sổ cũ.

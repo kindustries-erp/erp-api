@@ -26,6 +26,7 @@ import { NetoffAfterCommitService } from './services/netoff-after-commit.service
 import { NetoffFlowCommandService } from './services/netoff-flow-command.service';
 import { NetoffFlowQueryService } from './services/netoff-flow-query.service';
 import { NetoffPartnerService } from './services/netoff-partner.service';
+import { NetoffTargetQueryService } from './services/netoff-target-query.service';
 import { ReconciliationApplyService } from './services/reconciliation-apply.service';
 import { ReconciliationDataService } from './services/reconciliation-data.service';
 import { ReconciliationExportService } from './services/reconciliation-export.service';
@@ -66,6 +67,7 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     NetoffFlowCommandService,
     NetoffFlowQueryService,
     NetoffPartnerService,
+    NetoffTargetQueryService,
     NetoffAfterCommitService,
     CashflowNetoffSourceAdapter,
     InvoiceNetoffTargetAdapter,

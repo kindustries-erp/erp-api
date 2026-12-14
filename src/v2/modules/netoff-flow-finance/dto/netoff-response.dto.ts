@@ -72,3 +72,17 @@ export interface NetoffHistoryDto {
   /** Tên file đối chiếu đã sinh ra phân bổ, nếu có. */
   batchFileName: string | null;
 }
+
+/** Một phân bổ còn hiệu lực của hóa đơn, nhìn từ phía chứng từ đích. */
+export interface NetoffTargetAllocationDto {
+  id: string;
+  sourceId: string;
+  sourceType: 'BANK' | 'CASH';
+  code: string;
+  transDate: string | null;
+  description: string;
+  amount: number;
+  /** NATIVE (ghi ở V2) hoặc LEGACY (kéo từ V1). */
+  origin: string;
+  canReverse: boolean;
+}

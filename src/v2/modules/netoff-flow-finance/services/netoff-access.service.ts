@@ -60,8 +60,8 @@ export class NetoffAccessService {
     await this.assertInvoices(caller);
   }
 
-  async allowedSources(caller: NetoffCaller) {
-    const allowed = await this.access.allowedSources(caller.userId);
+  async allowedSources(caller: NetoffCaller, action?: ErpAction) {
+    const allowed = await this.access.allowedSources(caller.userId, action);
     if (!allowed.length) {
       throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này');
     }

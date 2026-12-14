@@ -254,4 +254,13 @@ describe('CashflowImportService.rollbackBatch', () => {
     await expect(svc.rollbackBatch('x')).rejects.toThrow('cấn trừ: 1');
     expect(mirror.mirror).not.toHaveBeenCalled();
   });
+
+  it('chặn khi dòng trong lô còn bút toán', async () => {
+    const { svc, mirror } = setup({
+      batch: [{ id: 'a', inScope: true }],
+      usage: { journals: 2 },
+    });
+    await expect(svc.rollbackBatch('x')).rejects.toThrow('2 bút toán');
+    expect(mirror.mirror).not.toHaveBeenCalled();
+  });
 });
