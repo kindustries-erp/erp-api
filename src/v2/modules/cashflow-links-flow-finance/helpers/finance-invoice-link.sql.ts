@@ -1,3 +1,5 @@
+import { invoiceSearchCondition } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+
 /**
  * Cột chung của hóa đơn đích (alias `i`):
  * - `cash_direction`: HĐ bán (OUT) ứng với tiền thu (IN), HĐ mua (IN) ứng với tiền chi (OUT).
@@ -11,6 +13,7 @@ SELECT i.id,
        coalesce(i.total_amount, 0)::float8 AS amount,
        to_char(i.invoice_date, 'YYYY-MM-DD') AS issue_date,
        i.tax_invoice_status,
+       CASE i.direction WHEN 'OUT' THEN coalesce(nullif(i.buyer_name, ''), i.buyer_personal_name) ELSE i.seller_name END AS partner_name,
        p.id AS partner_id
   FROM erp_invoices i
   LEFT JOIN LATERAL (
@@ -49,6 +52,24 @@ export const INVOICE_SUGGESTION_CANDIDATES_SQL = `${INVOICE_TARGET_SELECT}
                     WHERE n.bank_transaction_id = $5::uuid AND n.invoice_id = i.id)
  ORDER BY abs(coalesce(i.total_amount, 0) - $4::numeric), i.invoice_date DESC
  LIMIT 300`;
+
+/**
+ * Tìm hóa đơn để liên kết theo từ khóa: cả HĐ bán và mua (đúng chiều xếp trước), bỏ HĐ bị thay thế
+ * hoặc hủy và HĐ đã link/cấn với dòng tiền này.
+ * $1 chiều tiền, $2 id dòng tiền, $3 mẫu ILIKE, $4 mẫu số tiền, $5 số kết quả.
+ */
+export const INVOICE_LINK_SEARCH_SQL = `${INVOICE_TARGET_SELECT}
+ WHERE i.is_deleted = false
+   AND i.direction IN ('IN', 'OUT')
+   AND coalesce(i.tax_invoice_status, 0) NOT IN (4, 6)
+   AND ${invoiceSearchCondition({ text: '$3', amount: '$4' })}
+   AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
+                    WHERE l.cashflow_voucher_id = $2::uuid AND l.invoice_id = i.id AND l.is_deleted = false)
+   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
+                    WHERE n.bank_transaction_id = $2::uuid AND n.invoice_id = i.id)
+ ORDER BY (CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END = $1::text) DESC,
+          i.invoice_date DESC, i.id
+ LIMIT $5::int`;
 
 /**
  * Dòng tiền V2 (sao kê/sổ quỹ) trong phạm vi chi nhánh: $1 uuid[] id, $2 chi nhánh header (null = mọi chi nhánh).

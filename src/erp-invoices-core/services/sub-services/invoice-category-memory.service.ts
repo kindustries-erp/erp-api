@@ -36,7 +36,7 @@ export class InvoiceCategoryMemoryService {
         await this.invoiceRepo.manager.query(
           `SELECT c.code AS category_code, COUNT(*)::int AS n
              FROM erp_invoices i
-             JOIN erp_module_categories c ON c.id = i.category_id
+             JOIN categories_management c ON c.id = i.category_id
             WHERE i.direction = 'IN' AND i.is_deleted = false
               AND i.seller_tax_code = $1
               AND c.module_key = 'INVOICE' AND c.is_deleted = false

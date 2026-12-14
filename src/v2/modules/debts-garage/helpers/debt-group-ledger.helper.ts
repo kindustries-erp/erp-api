@@ -4,6 +4,7 @@ import {
   LEDGER_COUNTED_PAID_SQL,
 } from './garage-debt-sql.helper';
 import {
+  CUSTOMER_FILTER_SQL,
   distinctText,
   groupKeySql,
   groupLabelSql,
@@ -11,6 +12,10 @@ import {
   PARTY_DISPLAY_SQL,
   PARTY_BALANCE_COLUMNS,
   PLATE_SQL,
+  VEHICLE_BRAND_SQL,
+  VEHICLE_FILTER_SQL,
+  VEHICLE_INFO_FILTER_SQL,
+  VEHICLE_MODEL_SQL,
   type DebtDirection,
   type DebtGroupBy,
 } from './debt-group.sql';
@@ -65,7 +70,14 @@ function contextColumns(sub: SelectQueryBuilder<ObjectLiteral>): void {
       'license_plates',
     )
     .addSelect(distinctText(PLATE_SQL), 'license_plates_text')
+    .addSelect(distinctText('cg.chassis_number'), 'chassis_numbers')
+    .addSelect(distinctText(VEHICLE_BRAND_SQL), 'vehicle_brand_names')
+    .addSelect(distinctText(VEHICLE_MODEL_SQL), 'vehicle_model_names')
+    .addSelect(distinctText(VEHICLE_FILTER_SQL), 'vehicle_filter')
+    .addSelect(distinctText(VEHICLE_INFO_FILTER_SQL), 'vehicle_info_filter')
     .addSelect(distinctText('cg.customer_name'), 'customer_names')
+    .addSelect(distinctText('cg.customer_code'), 'customer_codes')
+    .addSelect(distinctText(CUSTOMER_FILTER_SQL), 'customer_filter')
     .addSelect(distinctText(PARTY_DISPLAY_SQL), 'party_names')
     .addSelect(`COALESCE(MAX(cg.account_key), '')`, 'account_key')
     .addSelect('MAX(d.branch_external_id)', 'branch_external_id');

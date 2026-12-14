@@ -40,6 +40,15 @@ describe('GET /api/v2/inventory-movements-garage-vouchers', () => {
       extraData: { typeCounts: { ISSUE: 2 } },
     })),
     columnOptions: jest.fn(async () => ({ items: [], pagination })),
+    stats: jest.fn(async () => ({
+      total: 4,
+      metrics: { totalAmount: 100000 },
+      groups: {
+        status: { POSTED: 4 },
+        type: { ISSUE: 4 },
+        amountByType: { ISSUE: 100000 },
+      },
+    })),
   };
   let app: INestApplication;
 
@@ -93,5 +102,21 @@ describe('GET /api/v2/inventory-movements-garage-vouchers', () => {
       .get('/api/v2/inventory-movements-garage-vouchers')
       .expect(403);
     expect(facade.list).not.toHaveBeenCalled();
+  });
+
+  it('serves stats with permission and rejects 403 without permission', async () => {
+    app = await boot(true, facade);
+    const res = await request(app.getHttpServer())
+      .get('/api/v2/inventory-movements-garage-vouchers/stats')
+      .expect(200);
+    expect(res.body.total).toBe(4);
+    expect(res.body.metrics.totalAmount).toBe(100000);
+    expect(facade.stats).toHaveBeenCalledTimes(1);
+    await app.close();
+
+    app = await boot(false, facade);
+    await request(app.getHttpServer())
+      .get('/api/v2/inventory-movements-garage-vouchers/stats')
+      .expect(403);
   });
 });

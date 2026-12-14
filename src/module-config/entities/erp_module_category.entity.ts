@@ -12,10 +12,14 @@ import {
 import type { ErpModuleAttributeDef } from './erp_module_attribute_def.entity';
 import { ErpChartOfAccount } from '../../accounting-core/entities/erp_chart_of_account.entity';
 
-@Entity({ name: 'erp_module_categories' })
-@Index(['moduleKey', 'code'], { unique: true })
+@Entity({ name: 'categories_management' })
+@Index('UQ_categories_management_module_key_code', ['moduleKey', 'code'], {
+  unique: true,
+})
 export class ErpModuleCategory {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryGeneratedColumn('uuid', {
+    primaryKeyConstraintName: 'PK_categories_management',
+  })
   id: string;
 
   @Column({ type: 'varchar', length: 50, name: 'module_key', default: 'BOM' })
@@ -41,7 +45,10 @@ export class ErpModuleCategory {
   defaultDebitAccountId: string | null;
 
   @ManyToOne(() => ErpChartOfAccount, { nullable: true, eager: false })
-  @JoinColumn({ name: 'default_debit_account_id' })
+  @JoinColumn({
+    name: 'default_debit_account_id',
+    foreignKeyConstraintName: 'FK_categories_management_default_debit_account',
+  })
   defaultDebitAccount: ErpChartOfAccount | null;
 
   @Column({ type: 'boolean', name: 'is_active', default: true })

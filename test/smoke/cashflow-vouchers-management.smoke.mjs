@@ -568,6 +568,39 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     ) && netoffsOf(after.d) === netoffsOf(before.d),
     JSON.stringify(after.d?.linkedInvoices ?? []).slice(0, 200),
   );
+  // C2b. Xuất Excel khi dòng đang có link-only: số hóa đơn phải xuất hiện, số tiền cấn trừ vẫn 0.
+  // Dùng danh sách cột riêng để fingerprint khác B6 (job trùng fingerprint được tái dùng file cũ).
+  const linkedNo = (after.d?.linkedInvoices ?? []).find(
+    (l) => l.kind === 'LINK' && l.invoiceId === invoice,
+  )?.invoiceNo;
+  const linkJob = await send('POST', `${V2}/export/excel/background`, {
+    sourceType: 'CASH',
+    search: `[SMOKE] sửa ${stamp}`,
+    selected_columns: ['stt', 'description', 'netOffAmount', 'invoiceNo'],
+  });
+  let linkReady = false;
+  for (let i = 0; i < 30 && !linkReady; i += 1) {
+    await new Promise((r) => setTimeout(r, 500));
+    const h = await call(`${V2}/export/excel/background/history`);
+    linkReady = (h.d?.items ?? []).some(
+      (x) => x.jobId === linkJob.d?.jobId && x.canDownload,
+    );
+  }
+  const linkFile = await fetch(
+    `${BASE}${V2}/export/excel/background/${linkJob.d?.jobId}/download`,
+    { headers: { Authorization: `Bearer ${TOKEN}` } },
+  );
+  const linkBook = new ExcelJS.Workbook();
+  await linkBook.xlsx.load(Buffer.from(await linkFile.arrayBuffer()));
+  const linkText = JSON.stringify(
+    linkBook.worksheets.map((w) => w.getSheetValues()),
+  );
+  check(
+    'C2b xuất Excel có số hóa đơn link-only',
+    linkReady && !!linkedNo && linkText.includes(String(linkedNo)),
+    `ready=${linkReady} invoiceNo=${linkedNo}`,
+  );
+
   const relinked = await send(
     'POST',
     `${LINKS}/invoices/${invoice}/voucher-links`,

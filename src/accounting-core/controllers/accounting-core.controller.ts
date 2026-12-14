@@ -7,12 +7,16 @@ import {
   Delete,
   Body,
   Param,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AccountingCoreService } from '../services/accounting-core.service';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UpdateJournalEntryDto } from '../dto/update-journal-entry.dto';
 
 @ApiTags('AccountingCore')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller({
   path: 'accounting-core',
   version: '1',

@@ -14,6 +14,7 @@ import type { StatementFile } from './legacy/legacy-statement-parsers';
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
+import { CashflowPartnerJournalService } from './services/cashflow-partner-journal.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 
@@ -33,6 +34,7 @@ export class CashflowVouchersManagementWriteFacade {
     private readonly posting: CashflowPostingService,
     private readonly query: CashflowManagementQueryService,
     private readonly access: CashflowSourceAccessService,
+    private readonly journals: CashflowPartnerJournalService,
   ) {}
 
   async createManual(
@@ -55,9 +57,10 @@ export class CashflowVouchersManagementWriteFacade {
     dto: UpdateCashflowManagementDto,
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
-    return toCashflowManagementRow(
-      await this.commands.update(id, dto, caller.branchId),
-    );
+    const saved = await this.commands.update(id, dto, caller.branchId);
+    // Web chỉ gửi trường đã đổi, nên có `partnerId` nghĩa là đối tượng vừa đổi.
+    if (dto.partnerId !== undefined) await this.journals.refresh([id]);
+    return toCashflowManagementRow(saved);
   }
 
   async getPosting(caller: CashflowManagementCaller, id: string) {

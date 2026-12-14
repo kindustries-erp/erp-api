@@ -49,6 +49,24 @@ export const ROW_LINK_STATUS_SQL = `(CASE WHEN EXISTS (${ROW_INVOICE_IDS}) THEN 
 export const ROW_INVOICE_NOS_SQL = `(SELECT string_agg(i.invoice_no, ', ' ORDER BY i.invoice_no)
     FROM erp_invoices i WHERE i.id IN (${ROW_INVOICE_IDS}))`;
 
+/** Số đã cấn vào hóa đơn của dòng `v` (bảng V1 được soi từ sổ cấn trừ V2). */
+const ROW_NETTED_SQL = `coalesce((SELECT sum(n.net_off_amount) FROM erp_invoice_voucher_netoff n
+    WHERE n.bank_transaction_id = v.id), 0)`;
+
+export const ROW_UNNETTED_SQL = `greatest(v.amount - ${ROW_NETTED_SQL}, 0)`;
+
+/** `NONE` chưa cấn, `PARTIAL` cấn một phần, `FULL` cấn đủ số tiền của dòng. */
+export const ROW_NETOFF_STATUS_SQL = `(CASE WHEN ${ROW_NETTED_SQL} <= 0 THEN 'NONE'
+    WHEN ${ROW_NETTED_SQL} >= v.amount THEN 'FULL' ELSE 'PARTIAL' END)`;
+
+/** Số đã cấn của cả trang list. $1 uuid[] id dòng tiền. */
+export const PAGE_NETTED_SQL = `
+  SELECT bank_transaction_id AS "voucherId", sum(net_off_amount)::float8 AS netted
+    FROM erp_invoice_voucher_netoff
+   WHERE bank_transaction_id = ANY($1::uuid[])
+   GROUP BY 1
+`;
+
 /** Hóa đơn của cả trang list. $1 uuid[] id dòng tiền. */
 export const PAGE_INVOICES_SQL = `
   SELECT x.voucher_id AS "voucherId", x.invoice_id AS "invoiceId", x.kind,

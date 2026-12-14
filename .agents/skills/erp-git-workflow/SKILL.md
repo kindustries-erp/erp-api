@@ -19,7 +19,7 @@ Skill này định nghĩa quy trình chuẩn chỉnh và an toàn tuyệt đối
 2. **🛡️ Test-First Guard (phân tầng)**:
    - **Commit**: `pre-commit` (lint-staged) tự chạy eslint, prettier và `jest --findRelatedTests` trên file staged. Không chạy full test thủ công trước commit.
    - **Push**: `pre-push` chạy `bun run type:check`. Không push khi type-check lỗi.
-   - **Full test / build / check:ci**: chạy trên GitHub CI. Không push tiếp khi CI của nhánh đang đỏ.
+   - **Full test / build / check:ci**: chạy trên GitHub CI. Không push tiếp khi CI của nhánh đang đỏ. Khi cần chạy check CI ở local trước khi push, dùng `bun run check:ci:local` (bọc `flock`, giới hạn CPU/RAM qua `systemd-run` và `nice -n 19 ionice -c3`) thay vì `bun run check:ci`.
 3. **Không bao giờ làm mất / ghi đè code (No Override)**:
    - Khi có local changes (chưa commit), **BẮT BUỘC commit trước khi pull**. Tuyệt đối không pull khi working tree chưa commit để tránh rủi ro override hoặc mất code.
 4. **Không commit file nhạy cảm**:
@@ -143,7 +143,7 @@ graph TD
    * Nếu có conflict (`CONFLICT (content): Merge conflict in ...`):
      1. Kiểm tra danh sách file bị conflict: `git status`
      2. Đọc và chỉnh sửa thủ công từng file bị conflict, giữ lại logic đúng nhất.
-     3. Kiểm tra typecheck sau khi sửa: `bun run check:ci`
+     3. Kiểm tra typecheck/lint/format sau khi sửa: `bun run check:ci:local`
      4. Đánh dấu đã giải quyết: `git add <file-da-resolve>`
      5. Tiếp tục rebase:
         ```bash
@@ -167,7 +167,7 @@ graph TD
     S1["Bước 1: Review Module Skills, Run Tests & Commit local changes"] --> S2["Bước 2: Pull --rebase từ remote"]
     S2 --> S3{"Có conflict không?"}
     S3 -- Có --> S4["Bước 3: Resolve conflict & rebase --continue"]
-    S3 -- Không --> S5["Bước 4: QC Kiểm tra: check:ci & Unit Tests (FIX LỖI)"]
+    S3 -- Không --> S5["Bước 4: QC Kiểm tra: check:ci:local & Unit Tests (FIX LỖI)"]
     S4 --> S5
     S5 --> S6["Bước 5: git push lên remote"]
 ```
@@ -213,5 +213,5 @@ git push $REMOTE_NAME $CURRENT_BRANCH
 - [ ] **Test Guard**: `pre-commit` pass khi commit; `pre-push` (type:check) pass khi push; CI GitHub của commit đã push xanh (test, check, build).
 - [ ] Mọi local changes đều đã được commit an toàn trước khi pull rebase.
 - [ ] `git pull --rebase` đã thành công, không còn trạng thái conflict dở dang.
-- [ ] `bun run check:ci` đã pass sạch lỗi (TypeScript + ESLint + Prettier).
+- [ ] `bun run check:ci:local` (hoặc CI `check:ci`) đã pass sạch lỗi (TypeScript + ESLint + Prettier).
 - [ ] Push thành công lên đúng branch trên remote `$REMOTE_NAME`.

@@ -103,7 +103,7 @@ erp_bank_transactions (Sổ giao dịch dòng tiền)
 | `correspondent_name` | `varchar(255)` | `NULL` | Tên đối tác / Người thụ hưởng đối ứng |
 | `correspondent_bank` | `varchar(255)` | `NULL` | Ngân hàng của đối tác |
 | `correspondent_accounting_account_id` | `uuid` | `FK -> erp_chart_of_accounts(id)`, `NULL` | Tài khoản kế toán đối ứng (vd: 331, 131) |
-| `category_id` | `uuid` | `FK -> erp_module_categories(id)`, `NULL` | Danh mục phân loại giao dịch (`module_key = 'BANK_TXN'`) |
+| `category_id` | `uuid` | `FK -> categories_management(id)`, `NULL` | Danh mục phân loại giao dịch (`module_key = 'BANK_TXN'`) |
 | `import_batch_id` | `varchar(50)` | `NULL` | Mã UUID của đợt upload file sao kê |
 | `is_deleted` | `boolean` | `default: false` | Cờ xóa mềm (hoặc khi rollback batch) |
 
@@ -128,7 +128,7 @@ erp_bank_transactions (Sổ giao dịch dòng tiền)
 - **Backfill theo kỳ** (`scripts/classify-bank-period.ts --from=YYYY-MM-DD --to=YYYY-MM-DD`, dùng cho Q2/2026 trở đi): chỉ ghi dòng đang NULL cả hai cột. Thứ tự: (1) rule nội dung `utils/cashflow-rule-classifier.ts`; bảo hiểm → `OPERATING/CUSTOMER_PAYMENT` + ghi chú `Bảo hiểm`; (2) nếu rule không khớp thì theo hướng HĐ cấn trừ liên kết (`utils/cashflow-invoice-link-classifier.ts`: HĐ OUT ↔ tiền vào → `CUSTOMER_PAYMENT`, HĐ IN ↔ tiền ra → `SUPPLIER_PAYMENT`, lệch hướng → NULL); (3) còn lại giữ NULL và ghi chú nối thêm `; check lại`. Ghi chú: chỉ bỏ câu hỏi "Thu tiền của đối tượng nào? Hóa đơn số bao nhiêu?" (`utils/temp-note-question.ts`), phần còn lại giữ nguyên. Rule đã thêm: `HOMEBANKING`/`PHI QLTK` → `BANK_FEE`, `DIEN NUOC` → `OPEX`; Q3: `TT POS` (thu → `CUSTOMER_PAYMENT`, chi → `BANK_FEE`, cờ `flagForCheck` nối `check lại`), `CHUYEN TIEN NOI BO` → `INTERNAL_TRANSFER`, `CONG DOAN`/`KPCD` → `SOCIAL_INSURANCE`, chi đúng 110.000 với nội dung chỉ là số TK (886111) → `BANK_FEE`. Dry-run mặc định, `--apply --confirm=erp_greenway_production --backup=<csv>` để ghi.
   - Kết quả Q2/2026 trên `erp_greenway_production` (đã ghi 2026-10-26): 467 dòng gán (302 thu khách hàng, 41 chi NCC, 28 OPEX, 27 vay, 26 chuyển nội bộ, …), 10 dòng NULL có ghi chú `check lại` chờ kế toán duyệt tay.
   - Kết quả Q3/2026 (đã ghi): 429 dòng gán, 8 dòng NULL có ghi chú `check lại`, 10 dòng POS có ghi chú `check lại`; không có dòng nào sai hướng.
-- Hai cột cố định trên `erp_bank_transactions` (nullable, không backfill dữ liệu cũ, không FK, không đi qua `erp_module_categories`/EAV):
+- Hai cột cố định trên `erp_bank_transactions` (nullable, không backfill dữ liệu cũ, không FK, không đi qua `categories_management`/EAV):
   - `cashflow_classification` varchar(50) — `OPERATING` | `INVESTING` | `FINANCING` | `OTHER` (không có `INTERNAL_TRANSFER`; mục này nằm ở Mục đích)
   - `cashflow_purpose` varchar(50) — 19 giá trị, **phụ thuộc Phân loại** (cascading, không có migration riêng; ánh xạ nằm trong code):
     - `OPERATING`: `CUSTOMER_PAYMENT`, `SUPPLIER_PAYMENT`, `SALARY`, `TAX`, `SOCIAL_INSURANCE`, `BANK_FEE`, `RENT`, `INSURANCE_CLAIM`, `ADVANCE`, `REFUND`, `OPEX`, `OTHER`

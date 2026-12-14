@@ -220,10 +220,10 @@ cd erp/erp-api && bun run migration:run
 
 Sau khi migration hoàn tất, chạy các câu lệnh SQL sau trên Production Database để nghiệm thu:
 
-#### 1. Kiểm tra Bảng Danh mục Module (`erp_module_categories`)
+#### 1. Kiểm tra Bảng Danh mục Module (`categories_management`)
 ```sql
 SELECT module_key, count(*) as total_categories
-FROM erp_module_categories 
+FROM categories_management 
 WHERE is_deleted = false
 GROUP BY module_key;
 ```

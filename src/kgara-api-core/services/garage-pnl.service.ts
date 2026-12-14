@@ -49,7 +49,7 @@ export class GaragePnlService {
     // 1. Tổng hợp Doanh thu & Chi phí giá vốn từ các vụ việc hoàn thành trong tháng
     const qb = this.caseRepo
       .createQueryBuilder('c')
-      .leftJoin('erp_module_categories', 'cat', 'cat.id = c.category_id')
+      .leftJoin('categories_management', 'cat', 'cat.id = c.category_id')
       .leftJoin(
         KgaraGrossProfit,
         'gp',

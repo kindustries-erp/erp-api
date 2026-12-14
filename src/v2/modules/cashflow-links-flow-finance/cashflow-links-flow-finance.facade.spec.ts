@@ -118,6 +118,9 @@ describe('CashflowLinksFlowFinanceFacade', () => {
     await expect(noInvoice.facade.suggest(caller, 'v1')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+    await expect(
+      noInvoice.facade.suggest(caller, 'v1', 5, '123456'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
     expect(noInvoice.suggestions.suggest).not.toHaveBeenCalled();
   });
 
@@ -129,7 +132,11 @@ describe('CashflowLinksFlowFinanceFacade', () => {
       'BANK',
       ErpAction.READ,
     );
-    expect(suggestions.suggest).toHaveBeenCalledWith({ id: 'v1' }, 5);
+    expect(suggestions.suggest).toHaveBeenCalledWith(
+      { id: 'v1' },
+      5,
+      undefined,
+    );
     await expect(facade.unlink(caller, 'v1', 'i1')).resolves.toEqual({
       voucherId: 'v1',
       targetId: 'i1',

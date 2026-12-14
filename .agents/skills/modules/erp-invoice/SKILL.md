@@ -102,7 +102,7 @@ Các nghiệp vụ trọng tâm:
 | `description` | `text` | YES | `NULL` | Trích yếu / Diễn giải hóa đơn |
 | `invoice_type` | `varchar(255)` | YES | `NULL` | Phân loại nghiệp vụ (vd: `VINFAST_PARTS`, `INSURANCE`,...) |
 | `invoice_category` | `varchar(255)` | YES | `NULL` | Danh mục hóa đơn (legacy text field) |
-| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_module_categories.id` (`module_key = 'INVOICE'`) |
+| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `categories_management.id` (`module_key = 'INVOICE'`) |
 | `pre_vat_amount` | `numeric(18,2)`| NO | `0` | Tổng tiền trước thuế (VNĐ) |
 | `vat_rate` | `numeric(9,4)` | YES | `NULL` | Thuế suất VAT chung (nếu đồng nhất) |
 | `vat_amount` | `numeric(18,2)`| NO | `0` | Tổng tiền thuế GTGT (VNĐ) |
@@ -476,7 +476,7 @@ Ghi chú payload SSE `portal/progress`: thêm trường tùy chọn `currentItem
 
 ### 5.5. Tích hợp Thuộc tính Động & Thuộc tính Chung (Dynamic Custom & Global Attributes)
 - **Tự động nhúng trong DTO response**: Toàn bộ endpoint lấy danh sách (`GET /api/v1/erp-invoices`) và chi tiết (`GET /api/v1/erp-invoices/:id`) đều tự động nạp và trả về:
-  - `category`: Thông tin chi tiết danh mục (`erp_module_categories`).
+  - `category`: Thông tin chi tiết danh mục (`categories_management`).
   - `categoryId`: ID danh mục liên kết.
   - `attributes`: Key-value map các thuộc tính theo danh mục.
   - `globalAttributes`: Key-value map các thuộc tính chung toàn phân hệ (`module_key = 'INVOICE'`).
@@ -897,3 +897,10 @@ Script sửa mã đã gán sai: `src/erp-invoices-core/scripts/fix-vinfast-item-
 ## Sửa 2026-12-10: mã trạng thái khi nhập XML
 - `invoice-import.service.ts` gán trạng thái qua `resolveImportedTaxInvoiceStatus` (`helpers/invoice-tax-status.helper.ts`): nhắc "thay thế" hoặc `REPLACE` → 2, "điều chỉnh" hoặc `ADJUST` → 3, còn lại 1. Trước đây hai mã này bị gán ngược. Dữ liệu đã nhập không bị sửa tự động.
 - `syncRelatedInvoiceStatus`: HĐ hiện tại trạng thái 3 → HĐ gốc thành 5, còn lại (2) → HĐ gốc thành 4.
+
+## Tài khoản gợi ý theo phân loại (v2, 2026-12-13)
+
+- `GET /api/v2/invoices` và `GET /api/v2/invoices/:id` trả `suggestedAccounting` = `{ debit, credit, vat, isFallback } | null`.
+- Khớp theo `code` của `category_id` (`categories_management`); không khớp thì dùng quy tắc `*` và `isFallback=true`. Cột `invoice_category` không dùng.
+- Quản lý quy tắc: `GET|POST|PATCH :ruleId|DELETE :ruleId` tại `/api/v2/invoices/account-mappings` (đọc: `INVOICES` READ; ghi: `ACCOUNTING_CONFIGS`). Controller đăng ký trước controller có `:id`.
+- Code: `services/invoice-suggestion.service.ts`, `services/invoice-rule-*.service.ts`. Chi tiết dữ liệu: skill `settings-accounts` mục 0.

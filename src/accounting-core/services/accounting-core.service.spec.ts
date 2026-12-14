@@ -1,3 +1,4 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { AccountingCoreService } from './accounting-core.service';
 
 describe('AccountingCoreService', () => {
@@ -6,9 +7,15 @@ describe('AccountingCoreService', () => {
   let journalEntryRepo: any;
   let journalEntryLineRepo: any;
   let sequenceRepo: any;
+  let chartOfAccounts: any;
 
   beforeEach(() => {
-    chartOfAccountRepo = {};
+    chartOfAccountRepo = { findOne: jest.fn().mockResolvedValue({ id: 'a1' }) };
+    chartOfAccounts = {
+      create: jest.fn().mockResolvedValue({ data: { id: 'a1' } }),
+      update: jest.fn().mockResolvedValue({ data: { id: 'a1' } }),
+      remove: jest.fn().mockResolvedValue({}),
+    };
     sequenceRepo = {};
 
     journalEntryRepo = {
@@ -33,7 +40,39 @@ describe('AccountingCoreService', () => {
       journalEntryRepo,
       journalEntryLineRepo,
       sequenceRepo,
+      chartOfAccounts,
     );
+  });
+
+  describe('ghi tài khoản ủy quyền sang V2', () => {
+    it('tạo: đổi tên trường V1, trả bản ghi V1', async () => {
+      await expect(
+        service.createChartOfAccount({
+          account_code: ' 341 ',
+          account_name: 'Vay',
+          account_type: 'liability',
+        }),
+      ).resolves.toEqual({ id: 'a1' });
+      expect(chartOfAccounts.create).toHaveBeenCalledWith({
+        accountCode: '341',
+        accountName: 'Vay',
+        accountType: 'LIABILITY',
+        parentId: null,
+        isActive: true,
+      });
+    });
+
+    it('trùng mã vẫn trả 400 như V1', async () => {
+      chartOfAccounts.update.mockRejectedValue(new ConflictException('trùng'));
+      await expect(
+        service.updateChartOfAccount('a1', { accountCode: '111' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('xóa đi qua V2', async () => {
+      await service.deleteChartOfAccount('a1');
+      expect(chartOfAccounts.remove).toHaveBeenCalledWith('a1');
+    });
   });
 
   describe('createJournalEntry', () => {

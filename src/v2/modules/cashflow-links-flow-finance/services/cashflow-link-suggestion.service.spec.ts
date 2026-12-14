@@ -5,8 +5,14 @@ import type {
   ManagementLinkVoucher,
   ManagementVoucherLinkAdapter,
 } from '../adapters/management-voucher-link.adapter';
-import { INVOICE_SUGGESTION_CANDIDATES_SQL } from '../helpers/finance-invoice-link.sql';
-import { CashflowLinkSuggestionService } from './cashflow-link-suggestion.service';
+import {
+  INVOICE_LINK_SEARCH_SQL,
+  INVOICE_SUGGESTION_CANDIDATES_SQL,
+} from '../helpers/finance-invoice-link.sql';
+import {
+  CashflowLinkSuggestionService,
+  SEARCH_RESULT_LIMIT,
+} from './cashflow-link-suggestion.service';
 
 const voucher: ManagementLinkVoucher = {
   id: 'v1',
@@ -88,6 +94,33 @@ describe('CashflowLinkSuggestionService', () => {
     });
     expect(out.pagination).toMatchObject({ page: 1, pageSize: 5, total: 2 });
     expect(out.extraData).toEqual({ voucherId: 'v1', candidateCount: 2 });
+  });
+
+  it('có từ khóa: tìm toàn bộ, giữ thứ tự SQL, trả đối tác và chiều HĐ', async () => {
+    const { service, query } = setup([
+      invoiceRow({
+        id: 'i9',
+        cash_direction: 'OUT',
+        partner_id: null,
+        partner_name: 'NCC B',
+        amount: 5,
+      }),
+      invoiceRow({ partner_name: 'Công ty A' }),
+    ]);
+    const out = await service.suggest(voucher, 5, '1.500.000');
+    expect(query).toHaveBeenCalledWith(INVOICE_LINK_SEARCH_SQL, [
+      'IN',
+      'v1',
+      '%1.500.000%',
+      '%1500000%',
+      SEARCH_RESULT_LIMIT,
+    ]);
+    expect(out.items.map((i) => i.invoiceId)).toEqual(['i9', 'i1']);
+    expect(out.items[0]).toMatchObject({
+      partnerName: 'NCC B',
+      invoiceDirection: 'IN',
+    });
+    expect(out.items[1]).toMatchObject({ invoiceDirection: 'OUT' });
   });
 
   it('ứng viên bị chặn (4/6) bị loại khỏi gợi ý', async () => {

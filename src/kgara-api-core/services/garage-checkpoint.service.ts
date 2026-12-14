@@ -304,7 +304,7 @@ export class GarageCheckpointService {
     // 4. Dự thu & Pipeline xe đang làm (Chưa có ngày hoàn thành, không bị hủy)
     const inProgressCasesQb = this.caseRepo
       .createQueryBuilder('c')
-      .leftJoin('erp_module_categories', 'cat', 'cat.id = c.category_id')
+      .leftJoin('categories_management', 'cat', 'cat.id = c.category_id')
       .select(
         `CASE 
           WHEN COALESCE(cat.code, c.classification) = 'SUA_CHUA_CHUNG' THEN 'SUA_CHUA_CHUNG'
@@ -596,7 +596,7 @@ export class GarageCheckpointService {
     // 3.1 Truy vấn Summary Toàn Kỳ (Không bị phân trang)
     const summaryQb = this.caseRepo
       .createQueryBuilder('c')
-      .leftJoin('erp_module_categories', 'cat', 'cat.id = c.category_id')
+      .leftJoin('categories_management', 'cat', 'cat.id = c.category_id')
       .leftJoin(
         KgaraGrossProfit,
         'gp',
@@ -654,7 +654,7 @@ export class GarageCheckpointService {
     // 3.2 Phân rã theo Phân loại ERP toàn kỳ
     const classificationSummaryRaw = await this.caseRepo
       .createQueryBuilder('c')
-      .leftJoin('erp_module_categories', 'cat', 'cat.id = c.category_id')
+      .leftJoin('categories_management', 'cat', 'cat.id = c.category_id')
       .select(
         `CASE 
           WHEN COALESCE(cat.code, c.classification) = 'SUA_CHUA_CHUNG' THEN 'SUA_CHUA_CHUNG'

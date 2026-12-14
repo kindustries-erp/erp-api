@@ -145,45 +145,52 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     dto: UpdateCashflowManagementDto,
     branchId?: string,
   ): Promise<CashflowVoucherManagement> {
-    return this.dataSource.transaction(async (manager) => {
-      const row = await this.lock(manager, id, branchId);
-      const classification =
-        dto.cashflowClassification !== undefined
-          ? dto.cashflowClassification
-          : row.cashflowClassification;
-      const purpose =
-        dto.cashflowPurpose !== undefined
-          ? dto.cashflowPurpose
-          : row.cashflowPurpose;
-      this.assertPair(classification, purpose);
-      await this.assertRefs(manager, {
-        branch: dto.branchIds,
-        partner: dto.partnerId ? [dto.partnerId] : [],
-      });
-      if (dto.branchIds !== undefined) {
-        Object.assign(
-          row,
-          normalizeBranchColumns({ branchIds: dto.branchIds }),
-        );
-      }
-      for (const key of [
-        'note',
-        'partnerId',
-        'categoryId',
-        'cashflowClassification',
-        'cashflowPurpose',
-      ] as const) {
-        if (dto[key] !== undefined) row[key] = dto[key] ?? null;
-      }
-      const saved = await manager
-        .getRepository(CashflowVoucherManagement)
-        .save(row);
-      if (dto.branchIds !== undefined) {
-        await this.posting.reallocate(manager, saved);
-      }
-      await this.mirror.mirror(manager, [saved.id]);
-      return saved;
+    return this.dataSource.transaction((manager) =>
+      this.updateWithin(manager, id, dto, branchId),
+    );
+  }
+
+  /** Như `update` nhưng nằm trong transaction của người gọi (vd. áp file đối chiếu). */
+  async updateWithin(
+    manager: EntityManager,
+    id: string,
+    dto: UpdateCashflowManagementDto,
+    branchId?: string,
+  ): Promise<CashflowVoucherManagement> {
+    const row = await this.lock(manager, id, branchId);
+    const classification =
+      dto.cashflowClassification !== undefined
+        ? dto.cashflowClassification
+        : row.cashflowClassification;
+    const purpose =
+      dto.cashflowPurpose !== undefined
+        ? dto.cashflowPurpose
+        : row.cashflowPurpose;
+    this.assertPair(classification, purpose);
+    await this.assertRefs(manager, {
+      branch: dto.branchIds,
+      partner: dto.partnerId ? [dto.partnerId] : [],
     });
+    if (dto.branchIds !== undefined) {
+      Object.assign(row, normalizeBranchColumns({ branchIds: dto.branchIds }));
+    }
+    for (const key of [
+      'note',
+      'partnerId',
+      'categoryId',
+      'cashflowClassification',
+      'cashflowPurpose',
+    ] as const) {
+      if (dto[key] !== undefined) row[key] = dto[key] ?? null;
+    }
+    const saved = await manager
+      .getRepository(CashflowVoucherManagement)
+      .save(row);
+    if (dto.branchIds !== undefined) {
+      await this.posting.reallocate(manager, saved);
+    }
+    await this.mirror.mirror(manager, [saved.id]);
+    return saved;
   }
 
   private assertPair(

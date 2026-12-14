@@ -68,6 +68,10 @@ describe('CashflowManagementQueryService', () => {
         '2026-11-30',
       ]),
     );
+    // `trans_date` là cột date (ngày giờ VN): so sánh bao gồm hai đầu, nên date_to ngày trần gồm cả ngày cuối
+    // (list và xuất Excel dùng chung bộ lọc này).
+    expect(sql).toMatch(/"v"\."trans_date" >= \$\d/);
+    expect(sql).toMatch(/"v"\."trans_date" <= \$\d/);
   });
 
   it('sourceType ngoài BANK/CASH bị bỏ qua, OUT lọc debit', async () => {

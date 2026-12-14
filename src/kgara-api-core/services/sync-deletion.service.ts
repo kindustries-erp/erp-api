@@ -41,7 +41,7 @@ export class SyncDeletionService {
 
     const qb = this.caseRepo
       .createQueryBuilder('case')
-      .leftJoin('erp_module_categories', 'cat', 'cat.id = case.category_id')
+      .leftJoin('categories_management', 'cat', 'cat.id = case.category_id')
       .where('case.branchExternalId = :branchExternalId', { branchExternalId })
       .andWhere('case.kgaraDeletedAt IS NULL');
 

@@ -10,7 +10,7 @@ import { BaseEntityCustomFieldsDto } from '../../module-config/dto/base-entity-c
 
 export class UpdateCaseConfigDto extends BaseEntityCustomFieldsDto {
   @ApiPropertyOptional({
-    description: 'ID danh mục phân loại vụ việc (FK -> erp_module_categories)',
+    description: 'ID danh mục phân loại vụ việc (FK -> categories_management)',
     example: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
   })
   @IsOptional()

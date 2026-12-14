@@ -66,3 +66,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Kỳ vọng phải khớp quy tắc nghiệp vụ hiện tại. Ví dụ: PO garage duyệt tắt thì `submit` đi thẳng sang APPROVED; PO submit cần `supplierId` (UUID); PATCH phiếu không phải DRAFT trả 409; từ chối chuyển REJECTED, không về DRAFT.
 
 - Bước nhận hàng GR (mục 7b của `procurement.smoke.mjs`): route GR (`/api/v2/garage-goods-receipts`, phản hồi bọc `{ message, data }`), GR phải cùng NCC và chi nhánh với PO, PO phải ISSUED. Sổ tồn kiểm bằng SQL trên `garage_stock_transactions` (document_type `GOODS_RECEIPT_GARAGE`: dòng `RECEIPT` khi post, `RECEIPT_CANCEL` khi cancel) và `garage_stock_balances`; smoke là HTTP nên không đọc DB.
+
+## Smoke danh mục tài khoản V2
+
+`test/smoke/chart-of-accounts-management.smoke.mjs`: cần `E2E_PASSWORD`, `COA_SMOKE_WRITE=1` (ghi DB dev/demo, tự dọn bằng xóa mềm).

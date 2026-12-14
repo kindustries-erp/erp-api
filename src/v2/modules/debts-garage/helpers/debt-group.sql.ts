@@ -74,3 +74,15 @@ export const MAX_AGING_SQL =
 /** Danh sách không trùng, bỏ rỗng, nối bằng dấu phẩy (để tìm kiếm, lọc cột). */
 export const distinctText = (sql: string) =>
   `COALESCE(STRING_AGG(DISTINCT NULLIF(TRIM(${sql}), ''), ', '), '')`;
+
+/** Tên kèm mã khách hàng trong ngoặc đơn (để filter cột Khách hàng). */
+export const CUSTOMER_FILTER_SQL = `CASE WHEN NULLIF(TRIM(cg.customer_code), '') IS NOT NULL THEN TRIM(COALESCE(cg.customer_name, '')) || ' (' || TRIM(cg.customer_code) || ')' ELSE NULLIF(TRIM(cg.customer_name), '') END`;
+
+/** Biển số kèm số khung trong ngoặc đơn (để filter cột Xe). */
+export const VEHICLE_FILTER_SQL = `CASE WHEN NULLIF(TRIM(cg.chassis_number), '') IS NOT NULL THEN COALESCE(${PLATE_SQL}, '') || ' (' || TRIM(cg.chassis_number) || ')' ELSE ${PLATE_SQL} END`;
+
+export const VEHICLE_BRAND_SQL = `COALESCE(NULLIF(TRIM(cg.vehicle_brand_name), ''), NULLIF(TRIM(cg.vehicle_brand_code), ''))`;
+export const VEHICLE_MODEL_SQL = `COALESCE(NULLIF(TRIM(cg.vehicle_model_name), ''), NULLIF(TRIM(cg.vehicle_model_code), ''))`;
+
+/** Hãng xe kèm dòng xe trong ngoặc đơn (để filter cột Hãng / Dòng xe). */
+export const VEHICLE_INFO_FILTER_SQL = `CASE WHEN ${VEHICLE_MODEL_SQL} IS NOT NULL THEN COALESCE(${VEHICLE_BRAND_SQL}, '') || ' (' || ${VEHICLE_MODEL_SQL} || ')' ELSE ${VEHICLE_BRAND_SQL} END`;

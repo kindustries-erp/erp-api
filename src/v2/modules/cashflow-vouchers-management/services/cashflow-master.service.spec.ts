@@ -1,4 +1,7 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+
+import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
+import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management';
 import type { DataSource } from 'typeorm';
 
 import { masterBalancesSql } from '../helpers/cashflow-master.sql';
@@ -14,6 +17,8 @@ function setup(
     rows?: unknown[];
     found?: Record<string, unknown> | null;
     balance?: Record<string, unknown> | null;
+    account?: object | null;
+    branch?: object | null;
   } = {},
 ) {
   const saved: { target: unknown; row: Record<string, unknown> }[] = [];
@@ -23,13 +28,19 @@ function setup(
       saved.push({ target, row });
       return Promise.resolve({ id: row.id ?? 'new-id', ...row });
     }),
-    findOne: jest.fn(() =>
-      Promise.resolve(
+    findOne: jest.fn(() => {
+      if (target === ChartOfAccount) {
+        return Promise.resolve(opts.account === undefined ? {} : opts.account);
+      }
+      if (target === BranchManagement) {
+        return Promise.resolve(opts.branch === undefined ? {} : opts.branch);
+      }
+      return Promise.resolve(
         target === ErpBankAccountBalance
           ? (opts.balance ?? null)
           : (opts.found ?? null),
-      ),
-    ),
+      );
+    }),
   });
   const repos = new Map<unknown, ReturnType<typeof repoFor>>();
   const manager = {
@@ -113,6 +124,35 @@ describe('CashflowMasterService ghi danh mục', () => {
       openingBalance: 9,
     });
     expect(saved[1].row).toMatchObject({ id: 'bal-1', openingBalance: 9 });
+  });
+
+  it('không gán được tài khoản kế toán đã xóa hoặc chi nhánh không tồn tại', async () => {
+    const book = { branchId: 'b', name: 'Quỹ', accountingAccountId: 'acc' };
+    await expect(
+      setup({ account: null }).svc.create('CASH', book as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      setup({ branch: null }).svc.create('CASH', book as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('giữ nguyên tài khoản cũ thì không kiểm lại', async () => {
+    const { svc, saved } = setup({
+      found: {
+        id: 'cb',
+        branchId: 'b',
+        accountingAccountId: 'gone',
+        isDeleted: false,
+      },
+      account: null,
+      branch: null,
+    });
+    await svc.update('CASH', 'cb', {
+      branchId: 'b',
+      accountingAccountId: 'gone',
+      name: 'Đổi tên',
+    } as never);
+    expect(saved[0].row).toMatchObject({ name: 'Đổi tên' });
   });
 
   it('xóa mềm; không có thì 404', async () => {

@@ -69,7 +69,7 @@ export async function listCheckpointVehicles(
     applyCheckpointCaseFilters(
       caseRepo
         .createQueryBuilder('c')
-        .leftJoin('erp_module_categories', 'cat', 'cat.id = c.category_id')
+        .leftJoin('categories_management', 'cat', 'cat.id = c.category_id')
         .where('c.kgara_deleted_at IS NULL')
         .andWhere('(c.exclude_from_reports IS NOT TRUE)'),
       filters,

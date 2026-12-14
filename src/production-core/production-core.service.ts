@@ -244,7 +244,7 @@ export class ProductionCoreService {
       `SELECT b.id, b.bom_code, b.bom_name, b.version, b.status, b.category_id,
               c.code as category_code, c.name as category_name
        FROM public.erp_boms b
-       LEFT JOIN public.erp_module_categories c ON b.category_id = c.id
+       LEFT JOIN public.categories_management c ON b.category_id = c.id
        WHERE b.id = $1::uuid AND b.is_deleted = false`,
       [bomId],
     );

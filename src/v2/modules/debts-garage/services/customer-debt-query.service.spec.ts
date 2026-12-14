@@ -93,7 +93,11 @@ describe.each([
               group_key: '51A-1',
               group_label: '51A-1',
               license_plates: ['51A-1'],
+              chassis_numbers: 'RLNVF1234',
+              vehicle_brand_names: 'VinFast',
+              vehicle_model_names: 'VF8',
               customer_names: 'An',
+              customer_codes: 'KH001',
               party_names: 'An, Bảo Việt',
               balance_amount: '200.00',
               customer_balance: '50',
@@ -113,6 +117,11 @@ describe.each([
       groupBy: 'vehicle',
       groupKey: '51A-1',
       licensePlates: ['51A-1'],
+      chassisNumbers: 'RLNVF1234',
+      vehicleBrandNames: 'VinFast',
+      vehicleModelNames: 'VF8',
+      customerNames: 'An',
+      customerCodes: 'KH001',
       balanceAmount: 200,
       customerBalance: 50,
       insurerBalance: 150,
@@ -137,5 +146,49 @@ describe.each([
     await service.findColumnOptions('licensePlates', {}, { branchId: 'b1' });
     expect(cap.calls.length).toBeGreaterThan(0);
     for (const { params } of cap.calls) expect(params).toContain('b1');
+  });
+
+  it('column-options cột Khách hàng dùng g.customer_filter (Tên (Mã)) ở cả customerNames và groupLabel khi groupBy=customer', async () => {
+    cap.calls.length = 0;
+    await service.findColumnOptions(
+      'customerNames',
+      { search: 'KH001' },
+      { branchId: 'b1', groupBy: 'vehicle' },
+    );
+    expect(cap.calls.some((c) => c.sql.includes('g.customer_filter'))).toBe(
+      true,
+    );
+
+    cap.calls.length = 0;
+    await service.findColumnOptions(
+      'groupLabel',
+      { search: 'KH001' },
+      { branchId: 'b1', groupBy: 'customer' },
+    );
+    expect(cap.calls.some((c) => c.sql.includes('g.customer_filter'))).toBe(
+      true,
+    );
+  });
+
+  it('column-options cột Xe và Hãng/Dòng xe dùng g.vehicle_filter và g.vehicle_info_filter', async () => {
+    cap.calls.length = 0;
+    await service.findColumnOptions(
+      'groupLabel',
+      { search: 'RLN' },
+      { branchId: 'b1', groupBy: 'vehicle' },
+    );
+    expect(cap.calls.some((c) => c.sql.includes('g.vehicle_filter'))).toBe(
+      true,
+    );
+
+    cap.calls.length = 0;
+    await service.findColumnOptions(
+      'vehicleInfo',
+      { search: 'VF8' },
+      { branchId: 'b1', groupBy: 'vehicle' },
+    );
+    expect(cap.calls.some((c) => c.sql.includes('g.vehicle_info_filter'))).toBe(
+      true,
+    );
   });
 });

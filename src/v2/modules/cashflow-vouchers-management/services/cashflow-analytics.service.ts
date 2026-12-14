@@ -31,6 +31,12 @@ export interface CashflowFlowTotals {
   net: number;
 }
 
+export interface CashflowV2StatsResponse {
+  total: number | null;
+  groups: Record<string, Record<string, number>>;
+  metrics: Record<string, number>;
+}
+
 export interface CashflowDashboardStats {
   totalCashIn: number;
   totalCashOut: number;
@@ -74,6 +80,105 @@ export function todayVn(now = new Date()): string {
 @Injectable()
 export class CashflowAnalyticsService {
   constructor(private readonly query: CashflowManagementQueryService) {}
+
+  /** Số liệu chip tab theo khung chuẩn `V2StatsResponse` (tách riêng từng tài khoản NH và sổ quỹ). */
+  async getTabStats(
+    q: CashflowManagementListQuery,
+  ): Promise<CashflowV2StatsResponse> {
+    const scoped = () => this.query.createScopedQuery(q);
+    type SourceRow = FlowRaw & { sourceType: string; count: unknown };
+    type AccountRow = FlowRaw & { accountId: string; count: unknown };
+
+    const [sources, bankRows, cashRows]: [
+      SourceRow[],
+      AccountRow[],
+      AccountRow[],
+    ] = await Promise.all([
+      scoped()
+        .select('v.source_type', 'sourceType')
+        .addSelect(`SUM(${IN})`, 'cashIn')
+        .addSelect(`SUM(${OUT})`, 'cashOut')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('v.source_type')
+        .getRawMany(),
+      scoped()
+        .andWhere("v.source_type = 'BANK' AND v.bank_account_id IS NOT NULL")
+        .select('v.bank_account_id', 'accountId')
+        .addSelect(`SUM(${IN})`, 'cashIn')
+        .addSelect(`SUM(${OUT})`, 'cashOut')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('v.bank_account_id')
+        .getRawMany(),
+      scoped()
+        .andWhere("v.source_type = 'CASH' AND v.cash_book_id IS NOT NULL")
+        .select('v.cash_book_id', 'accountId')
+        .addSelect(`SUM(${IN})`, 'cashIn')
+        .addSelect(`SUM(${OUT})`, 'cashOut')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('v.cash_book_id')
+        .getRawMany(),
+    ]);
+
+    const names = await this.query.resolveAccountNames([
+      ...bankRows.map((r) => r.accountId),
+      ...cashRows.map((r) => r.accountId),
+    ]);
+
+    const sourceCount: Record<string, number> = {};
+    const sourceCashIn: Record<string, number> = {};
+    const sourceCashOut: Record<string, number> = {};
+    let total = 0;
+    let totalCashIn = 0;
+    let totalCashOut = 0;
+
+    for (const r of sources) {
+      const count = num(r.count);
+      const cashIn = num(r.cashIn);
+      const cashOut = num(r.cashOut);
+      sourceCount[r.sourceType] = count;
+      sourceCashIn[r.sourceType] = cashIn;
+      sourceCashOut[r.sourceType] = cashOut;
+      total += count;
+      totalCashIn += cashIn;
+      totalCashOut += cashOut;
+    }
+
+    const packAccounts = (rows: AccountRow[]) => {
+      const count: Record<string, number> = {};
+      const cashIn: Record<string, number> = {};
+      const cashOut: Record<string, number> = {};
+      for (const r of rows) {
+        const label = names.get(r.accountId) ?? r.accountId;
+        count[label] = (count[label] ?? 0) + num(r.count);
+        cashIn[label] = (cashIn[label] ?? 0) + num(r.cashIn);
+        cashOut[label] = (cashOut[label] ?? 0) + num(r.cashOut);
+      }
+      return { count, cashIn, cashOut };
+    };
+
+    const bank = packAccounts(bankRows);
+    const cash = packAccounts(cashRows);
+
+    return {
+      total,
+      groups: {
+        sourceCount,
+        sourceCashIn,
+        sourceCashOut,
+        bankAccountCount: bank.count,
+        bankAccountCashIn: bank.cashIn,
+        bankAccountCashOut: bank.cashOut,
+        cashBookCount: cash.count,
+        cashBookCashIn: cash.cashIn,
+        cashBookCashOut: cash.cashOut,
+      },
+      metrics: {
+        totalCashIn,
+        totalCashOut,
+        netCashFlow: totalCashIn - totalCashOut,
+      },
+    };
+  }
 
   async getDashboardStats(
     q: CashflowManagementListQuery,

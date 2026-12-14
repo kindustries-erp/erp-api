@@ -79,6 +79,19 @@ export class FinanceInvoiceController {
     resource: ErpResource.INVOICES,
     action: ErpAction.READ,
   })
+  @ApiOperation({
+    summary:
+      'Số liệu chip tab hóa đơn tháng hiện tại theo khung V2StatsResponse',
+  })
+  @Get('stats')
+  getStats() {
+    return this.service.getStats();
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.INVOICES,
+    action: ErpAction.READ,
+  })
   @ApiOperation({ summary: 'Get one invoice' })
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
