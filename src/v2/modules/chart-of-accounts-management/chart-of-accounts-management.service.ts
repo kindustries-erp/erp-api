@@ -27,6 +27,22 @@ export class ChartOfAccountsManagementService {
     );
   }
 
+  async findOptions(isActive?: string) {
+    const rows = await this.query.findOptions(
+      isActive === 'true' ? true : isActive === 'false' ? false : undefined,
+    );
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        accountCode: row.accountCode,
+        accountName: row.accountName,
+        accountType: row.accountType,
+        parentId: row.parentId ?? null,
+        isActive: row.isActive,
+      })),
+    };
+  }
+
   findColumnOptions(
     column: string,
     search: string | undefined,

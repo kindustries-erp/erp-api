@@ -26,7 +26,7 @@ const d = (sql: string) => ({ sql, type: 'date' as const });
 const b = (sql: string) => t(`CAST(${sql} AS TEXT)`);
 const col = (c: string) => `"c"."${c}"`;
 
-/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = erp_module_categories. */
+/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = categories_management. */
 export const CASE_COLUMNS: TableColumnMap = {
   origin: t(col('origin')),
   caseCode: t(col('case_code')),

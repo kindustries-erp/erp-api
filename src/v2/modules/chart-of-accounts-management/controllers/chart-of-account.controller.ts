@@ -13,12 +13,23 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
-import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+} from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ChartOfAccountsManagementService } from '../chart-of-accounts-management.service';
 import { CreateChartOfAccountDto } from '../dto/create-chart-of-account.dto';
 import { QueryChartOfAccountDto } from '../dto/query-chart-of-account.dto';
 import { UpdateChartOfAccountDto } from '../dto/update-chart-of-account.dto';
+
+/** Màn hình nào chọn tài khoản cũng đọc được danh sách rút gọn, không cần quyền cấu hình kế toán. */
+const OPTION_READERS = [
+  ErpResource.ACCOUNTING_CONFIGS,
+  ErpResource.INVOICES,
+  ErpResource.BANK_STATEMENTS,
+  ErpResource.CASH_STATEMENTS,
+].map((resource) => ({ resource, action: ErpAction.READ }));
 
 @ApiTags('api/v2/chart-of-accounts-management')
 @ApiBearerAuth()
@@ -60,6 +71,14 @@ export class ChartOfAccountController {
       Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
       filters,
     );
+  }
+
+  // Cũng đặt trước `:id`
+  @RequireAnyPermissions(...OPTION_READERS)
+  @ApiOperation({ summary: 'Toàn bộ tài khoản (rút gọn) cho ô chọn' })
+  @Get('options')
+  options(@Query('isActive') isActive?: string) {
+    return this.service.findOptions(isActive);
   }
 
   @RequirePermissions({

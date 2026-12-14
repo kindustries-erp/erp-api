@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { ChartOfAccount } from '../entities/chart-of-account.entity';
 import { QueryChartOfAccountDto } from '../dto/query-chart-of-account.dto';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
@@ -35,6 +35,13 @@ const TABLE_COLUMNS: TableColumnMap = {
   parentAccount: { sql: 'parent.accountCode', type: 'text' },
   parent_account: { sql: 'parent.accountCode', type: 'text' },
   description: { sql: 'e.description', type: 'text' },
+};
+
+/** Sắp xếp thêm được theo trạng thái; lọc trạng thái đi qua tham số `isActive`. */
+const SORT_COLUMNS: TableColumnMap = {
+  ...TABLE_COLUMNS,
+  isActive: { sql: 'e.isActive', type: 'status' },
+  is_active: { sql: 'e.isActive', type: 'status' },
 };
 
 /** Cột số được tổng qua `summary_keys` (whitelist SQL; key ngoài danh sách trả `null`). */
@@ -88,7 +95,7 @@ export class ChartOfAccountQueryService {
     applyTableSort(
       qb,
       query.sort,
-      TABLE_COLUMNS,
+      SORT_COLUMNS,
       { sql: 'e.accountCode', direction: 'ASC' },
       'e.id',
     );
@@ -133,7 +140,47 @@ export class ChartOfAccountQueryService {
       'col_opt',
       column,
     );
-    return findTableColumnOptions(qb, def, search, page, pageSize);
+    const options = await findTableColumnOptions(
+      qb,
+      def,
+      search,
+      page,
+      pageSize,
+    );
+    return def.sql === TABLE_COLUMNS.parentAccount.sql
+      ? this.withAccountNames(options)
+      : options;
+  }
+
+  /** Mọi tài khoản còn dùng, xếp theo mã; không phân trang (danh mục nhỏ). */
+  findOptions(isActive?: boolean): Promise<ChartOfAccount[]> {
+    return this.repo.find({
+      where: {
+        isDeleted: false,
+        ...(isActive === undefined ? {} : { isActive }),
+      },
+      order: { accountCode: 'ASC' },
+    });
+  }
+
+  /** Nhãn "mã — tên" cho gợi ý lọc tài khoản mẹ; giá trị lọc vẫn là mã. */
+  private async withAccountNames(
+    page: TableOptionsPage,
+  ): Promise<TableOptionsPage> {
+    if (!page.items.length) return page;
+    const found = await this.repo.find({
+      where: { accountCode: In(page.items.map((i) => i.value)) },
+    });
+    const names = new Map(found.map((a) => [a.accountCode, a.accountName]));
+    return {
+      ...page,
+      items: page.items.map((i) => ({
+        ...i,
+        label: names.has(i.value)
+          ? `${i.value} — ${names.get(i.value)}`
+          : i.label,
+      })),
+    };
   }
 
   findById(id: string): Promise<ChartOfAccount | null> {

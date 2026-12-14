@@ -56,7 +56,7 @@ export class InvoiceSuggestionService {
     ];
     if (!ids.length) return new Map();
     const found: { id: string; code: string }[] = await this.dataSource.query(
-      `SELECT id, code FROM erp_module_categories WHERE id = ANY($1::uuid[])`,
+      `SELECT id, code FROM categories_management WHERE id = ANY($1::uuid[])`,
       [ids],
     );
     return new Map(found.map((c) => [c.id, c.code]));

@@ -34,15 +34,15 @@ Module BOM quản lý cấu trúc định mức nguyên vật liệu (Bill of Ma
 
 ```mermaid
 erDiagram
-    erp_module_categories ||--o{ erp_module_attribute_defs : "has many"
-    erp_module_categories ||--o{ erp_boms : "categorizes"
+    categories_management ||--o{ erp_module_attribute_defs : "has many"
+    categories_management ||--o{ erp_boms : "categorizes"
     erp_boms ||--o{ erp_bom_lines : "contains"
     erp_boms ||--o{ erp_entity_attribute_values : "has dynamic values"
     erp_module_attribute_defs ||--o{ erp_entity_attribute_values : "defines"
     erp_boms ||--o{ erp_production_orders : "executes in"
 ```
 
-### 2.1. Bảng `erp_module_categories` (Danh mục BOM & Đa Module)
+### 2.1. Bảng `categories_management` (Danh mục BOM & Đa Module)
 
 | Cột | Kiểu | Nullable | Mặc định | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- |
@@ -61,7 +61,7 @@ erDiagram
 | Cột | Kiểu | Nullable | Mặc định | Ghi chú |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | `gen_random_uuid()` | Primary Key |
-| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_module_categories.id` |
+| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `categories_management.id` |
 | `code` | `varchar(100)` | NO | | Mã thuộc tính |
 | `name` | `varchar(255)` | NO | | Tên hiển thị của thuộc tính |
 | `field_type` | `varchar(50)` | NO | | `TEXT`, `NUMBER`, `SELECT`, `DATE`, `CHECKBOX` |
@@ -80,7 +80,7 @@ erDiagram
 | `id` | `uuid` | NO | `gen_random_uuid()` | Primary Key |
 | `entity_type` | `varchar(50)` | NO | | Phân hệ (`'BOM'`) |
 | `entity_id` | `uuid` | NO | | ID thực thể (FK `erp_boms.id`) |
-| `category_id` | `uuid` | YES | `NULL` | FK `erp_module_categories.id` |
+| `category_id` | `uuid` | YES | `NULL` | FK `categories_management.id` |
 | `attr_def_id` | `uuid` | NO | | FK `erp_module_attribute_defs.id` |
 | `value_text` | `text` | YES | `NULL` | Giá trị text thực tế |
 | `created_at` | `timestamptz` | NO | `now()` | Thời gian tạo |
@@ -95,7 +95,7 @@ erDiagram
 | `id` | `uuid` | NO | `gen_random_uuid()` | Primary Key |
 | `bom_code` | `varchar(255)` | NO | | Mã BOM duy nhất (Unique Index `IDX_4b5651bad5828ff8baf279728c`) |
 | `bom_name` | `varchar(255)` | NO | | Tên định mức |
-| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_module_categories.id` (ON DELETE SET NULL) |
+| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `categories_management.id` (ON DELETE SET NULL) |
 | `finished_good_item_id` | `uuid` | YES | `NULL` | FK tới `erp_inventory_items.id` (Thành phẩm) |
 | `version` | `varchar(255)` | NO | `'1.0'` | Phiên bản định mức (vd: "1.0", "01") |
 | `status` | `varchar(255)` | NO | `'ACTIVE'` | Trạng thái (`ACTIVE`, `INACTIVE`, `DRAFT`) |
@@ -143,7 +143,7 @@ src/
 │   └── bom-core.module.ts              # Module đăng ký TypeORM và Service
 ├── module-config/                      # Phân hệ Cấu hình Danh mục & Thuộc tính động chung toàn hệ thống
 │   ├── entities/
-│   │   ├── erp_module_category.entity.ts      # Entity danh mục (erp_module_categories)
+│   │   ├── erp_module_category.entity.ts      # Entity danh mục (categories_management)
 │   │   ├── erp_module_attribute_def.entity.ts # Entity định nghĩa thuộc tính động (erp_module_attribute_defs)
 │   │   └── erp_entity_attribute_value.entity.ts # Entity lưu giá trị EAV (erp_entity_attribute_values)
 │   ├── dto/

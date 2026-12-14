@@ -72,6 +72,49 @@ describe('ChartOfAccountQueryService', () => {
     expect(qb.andWhere).toHaveBeenCalledTimes(1);
   });
 
+  it('sorts by status', async () => {
+    await service.findAll({ sort: '-isActive' } as QueryChartOfAccountDto);
+
+    expect(qb.orderBy).toHaveBeenCalledWith('e.isActive', 'DESC');
+  });
+
+  it('returns every live account for dropdowns, optionally only active', async () => {
+    const find = jest.fn().mockResolvedValue([]);
+    Object.assign(repo, { find });
+
+    await service.findOptions();
+    await service.findOptions(true);
+
+    expect(find).toHaveBeenNthCalledWith(1, {
+      where: { isDeleted: false },
+      order: { accountCode: 'ASC' },
+    });
+    expect(find).toHaveBeenNthCalledWith(2, {
+      where: { isDeleted: false, isActive: true },
+      order: { accountCode: 'ASC' },
+    });
+  });
+
+  it('labels parent options with code and name', async () => {
+    Object.assign(repo, {
+      find: jest
+        .fn()
+        .mockResolvedValue([{ accountCode: '111', accountName: 'Tiền mặt' }]),
+    });
+    qb.getRawOne.mockResolvedValue({ total: 1 });
+    qb.getRawMany.mockResolvedValue([{ value: '111' }]);
+
+    const result = await service.findColumnOptions(
+      'parentAccount',
+      undefined,
+      1,
+      20,
+      undefined,
+    );
+
+    expect(result.items).toEqual([{ value: '111', label: '111 — Tiền mặt' }]);
+  });
+
   it('finds an active row by id', async () => {
     repo.findOne.mockResolvedValue({ id: 'id-1' });
 

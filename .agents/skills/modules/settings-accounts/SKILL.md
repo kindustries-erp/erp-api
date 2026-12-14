@@ -18,6 +18,10 @@ Nơi ghi danh mục tài khoản là module `src/v2/modules/chart-of-accounts-ma
 - `suggestedAccounting` tính lúc đọc, không ghi DB, không sinh bút toán. Autopost V1 vẫn dùng map cứng và cấu hình cũ, nên gợi ý có thể lệch bút toán.
 - `scripts/seed-chart-of-accounts-*.ts` còn ghi thẳng bảng V1: không chạy trên DB đã có migration `20261213120000`.
 
+- `GET /api/v2/chart-of-accounts-management/options` (`?isActive=`): toàn bộ tài khoản, không phân trang, cho ô chọn. Quyền đọc một trong `ACCOUNTING_CONFIGS`, `INVOICES`, `BANK_STATEMENTS`, `CASH_STATEMENTS`. Mọi dropdown tài khoản trên web gọi endpoint này.
+- Controller `/api/v1/accounting-core` có `JwtAuthGuard` (chỉ xác thực, không kiểm quyền).
+- Web: trang `/settings-accounts` là `erp-web/src/v2/modules/chart-of-accounts-management/`, lõi `src/v2/core/chart-of-accounts/`. Trang V1 đã xóa.
+
 Các mục dưới đây mô tả API và logic V1.
 
 ## 1. Tổng quan Nghiệp vụ
@@ -173,8 +177,9 @@ Khi sửa đổi module `settings-accounts`:
   ```bash
   bunx jest --forceExit
   ```
-- **Frontend Unit Tests**:
+- **Frontend**:
   ```bash
   cd ./erp-web
-  bunx vitest --run src/pages/finance/__tests__/ChartOfAccountsPage.test.tsx
+  bunx vitest --run src/v2/core/chart-of-accounts src/v2/modules/chart-of-accounts-management
+  bun run e2e:chart-of-accounts
   ```

@@ -55,6 +55,16 @@ describe('ChartOfAccountController', () => {
     );
   });
 
+  it('delegates dropdown options', async () => {
+    Object.assign(service, { findOptions: jest.fn() });
+
+    await controller.options('true');
+
+    expect(
+      (service as unknown as { findOptions: jest.Mock }).findOptions,
+    ).toHaveBeenCalledWith('true');
+  });
+
   it('delegates detail, create, update and remove with the id and DTO', async () => {
     const createDto = {} as CreateChartOfAccountDto;
     const updateDto = {} as UpdateChartOfAccountDto;

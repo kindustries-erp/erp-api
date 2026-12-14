@@ -53,7 +53,7 @@ Các nghiệp vụ trọng tâm:
 | `so_khung` | `varchar(100)` | YES | `NULL` | Số khung / VIN của phương tiện |
 | `branch_external_id` | `varchar(100)` | YES | `NULL` | Mã chi nhánh KGara quản lý (**Index**) |
 | `data_as_of` | `timestamptz` | YES | `NULL` | Dấu mốc thời gian phản hồi từ máy chủ KGara |
-| `category_id` | `uuid` | YES | `NULL` | Khóa ngoại danh mục phân loại (`FK -> erp_module_categories.id`) (**Index**) |
+| `category_id` | `uuid` | YES | `NULL` | Khóa ngoại danh mục phân loại (`FK -> categories_management.id`) (**Index**) |
 | `classification` | `varchar(100)` | YES | `NULL` | Mã phân loại nghiệp vụ ERP: `'SUA_CHUA_CHUNG'`, `'KY_GUI_NOI_BO'`, `'OJ'`, `'KHAC'` (**Index**). Đã chuẩn hóa toàn bộ `'OJ_NGOAI'` về `'OJ'`. |
 | `exclude_from_reports` | `boolean` | NO | `false` | Cờ loại trừ khỏi báo cáo P&L xưởng & Dashboard (**Index**) |
 | `exclude_from_debt` | `boolean` | NO | `false` | Cờ loại trừ khỏi tính toán công nợ khách hàng (**Index**). Phiếu `'OJ'`: cờ do hệ thống tính theo hóa đơn đầu ra (mục 5.18), không đặt tay. |
