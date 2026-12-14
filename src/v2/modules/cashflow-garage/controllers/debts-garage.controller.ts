@@ -58,7 +58,7 @@ function optionsScope(
 }
 
 /**
- * Công nợ garage v2 (chỉ đọc). Route cố định (`column-options`, `customers/cases`, `suppliers/cases`, `analytics`) đứng trước route có tham số.
+ * Công nợ garage v2 (chỉ đọc). Route cố định (`column-options`, `customers/cases`, `suppliers/cases`, `overview`) đứng trước route có tham số.
  * Response list: `{ items, pagination, summaries }`.
  */
 @ApiTags('cashflow-garage')
@@ -185,7 +185,7 @@ export class DebtsGarageController {
 
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Tổng quan phân tích công nợ phải thu và phải trả' })
-  @Get('analytics')
+  @Get('overview')
   analyticsOverview(
     @ErpBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
@@ -202,7 +202,7 @@ export class DebtsGarageController {
 
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Vụ việc còn nợ theo mốc thời gian' })
-  @Get('analytics/time-horizons/:horizon/cases')
+  @Get('overview/time-horizons/:horizon/cases')
   horizonCases(
     @Param('horizon') horizon: string,
     @Query() query: QueryTimeHorizonCasesDto,

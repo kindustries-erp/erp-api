@@ -211,7 +211,7 @@ if (idA) {
 // 6. Công nợ và thu chi V2 không cần header.
 for (const path of [
   '/cashflow-garage/debts/customers?pageSize=1',
-  '/cashflow-garage/debts/analytics',
+  '/cashflow-garage/debts/overview',
   '/cashflow-garage/debts/ledger?pageSize=1',
   '/cashflow-garage/vouchers?pageSize=1',
 ]) {

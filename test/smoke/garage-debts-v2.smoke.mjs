@@ -52,7 +52,7 @@ const total1 = (b) => b?.pagination?.total ?? b?.total;
 for (const p of [
   'cashflow-garage/debts/customers',
   'cashflow-garage/debts/suppliers',
-  'cashflow-garage/debts/analytics',
+  'cashflow-garage/debts/overview',
   'cases-garage',
   'cases-garage/services',
   'cases-garage/gross-profit-report',
@@ -131,7 +131,7 @@ check(
 // 4. Analytics: tổng, tuổi nợ, mốc thời gian, dự báo khớp V1. Top (v2 theo xe) và dòng tiền chi theo tháng
 //    (V1 cộng dư phần chi của phiếu không có chi phí) khác có chủ đích nên không so.
 const a1 = await get('/api/v1/greenway/dashboard/debts-analytics');
-const a2 = await get('/api/v2/cashflow-garage/debts/analytics');
+const a2 = await get('/api/v2/cashflow-garage/debts/overview');
 check(
   'analytics status 200',
   a1.status === 200 && a2.status === 200,
@@ -316,7 +316,8 @@ for (const dir of ['customers', 'suppliers']) {
 }
 check(
   'groupBy lạ -> 400',
-  (await get('/api/v2/cashflow-garage/debts/customers?groupBy=plate')).status === 400,
+  (await get('/api/v2/cashflow-garage/debts/customers?groupBy=plate'))
+    .status === 400,
 );
 check(
   'cases thiếu groupKey -> 400',
@@ -333,7 +334,7 @@ check(
 
 // 10. Mốc thời gian: tổng drawer = thẻ trên analytics.
 const h = await get(
-  '/api/v2/cashflow-garage/debts/analytics/time-horizons/overdue31To60/cases?pageSize=5',
+  '/api/v2/cashflow-garage/debts/overview/time-horizons/overdue31To60/cases?pageSize=5',
 );
 check(
   'time-horizon 200, tổng = thẻ analytics',
@@ -358,7 +359,9 @@ check(
 );
 let job = null;
 for (let i = 0; i < 30 && jobId; i++) {
-  const hist = await get('/api/v2/cashflow-garage/debts/export/all/history?pageSize=20');
+  const hist = await get(
+    '/api/v2/cashflow-garage/debts/export/all/history?pageSize=20',
+  );
   job = (hist.body?.items ?? hist.body?.data?.items ?? []).find(
     (x) => x.jobId === jobId || x.id === jobId,
   );
