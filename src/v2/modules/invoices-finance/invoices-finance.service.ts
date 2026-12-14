@@ -15,6 +15,7 @@ import { InvoiceCommandService } from './services/finance-invoice-command.servic
 import { InvoiceQueryService } from './services/finance-invoice-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
 import { R2Service } from '@/r2/r2.service';
+import { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 
 /** Facade của module: điều phối query/command và luôn trả response DTO, không lộ entity. */
@@ -27,18 +28,21 @@ export class FinanceInvoicesService {
     private readonly command: InvoiceCommandService,
     private readonly r2: R2Service,
     private readonly suggestion: InvoiceSuggestionService,
+    private readonly journal: JournalEntryQueryService,
   ) {}
 
   async findAll(dto: QueryInvoiceDto) {
     const page = await this.query.findAll(dto);
-    const [branches, suggestions] = await Promise.all([
+    const [branches, suggestions, posting] = await Promise.all([
       this.query.findBranches(page.items),
       this.suggestion.suggestFor(page.items),
+      this.postingStates(page.items.map((item) => item.id)),
     ]);
     return toPaginatedResult(
       page.items.map((item) => ({
         ...toInvoiceListItem(item, branches),
         suggestedAccounting: suggestions.get(item.id) ?? null,
+        postingStatus: posting(item.id),
       })),
       page.page,
       page.pageSize,
@@ -69,16 +73,18 @@ export class FinanceInvoicesService {
 
   async findOne(id: string) {
     const entity = await this.requireById(id);
-    const [items, branches, suggestions] = await Promise.all([
+    const [items, branches, suggestions, posting] = await Promise.all([
       this.query.findItems(id),
       this.query.findBranches([entity]),
       this.suggestion.suggestFor([entity]),
+      this.postingStates([id]),
     ]);
     return {
       message: INVOICE_MESSAGES.FETCHED,
       data: {
         ...toInvoiceResponse(entity, items, branches),
         suggestedAccounting: suggestions.get(entity.id) ?? null,
+        postingStatus: posting(entity.id),
       },
     };
   }
@@ -97,10 +103,16 @@ export class FinanceInvoicesService {
     const entity = await this.requireById(id);
     await this.assertBranchesExist(resolveBranchIds(dto));
     const saved = await this.command.update(entity, dto);
-    const branches = await this.query.findBranches([saved]);
+    const [branches, posting] = await Promise.all([
+      this.query.findBranches([saved]),
+      this.postingStates([id]),
+    ]);
     return {
       message: INVOICE_MESSAGES.UPDATED,
-      data: toInvoiceResponse(saved, undefined, branches),
+      data: {
+        ...toInvoiceResponse(saved, undefined, branches),
+        postingStatus: posting(id),
+      },
     };
   }
 
@@ -136,6 +148,12 @@ export class FinanceInvoicesService {
   async bulkSetNotes(ids: string[], notes: string | null) {
     const result = await this.command.bulkSetNotes(ids, notes);
     return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
+  }
+
+  /** Trạng thái ghi sổ theo nhật ký chung V2: `UNPOSTED`, `PENDING` hoặc `POSTED`. */
+  private async postingStates(ids: string[]): Promise<(id: string) => string> {
+    const live = await this.journal.liveStatusBySources('INVOICE', ids);
+    return (id) => live.get(id)?.status ?? 'UNPOSTED';
   }
 
   private async requireById(id: string): Promise<Invoice> {

@@ -4,9 +4,9 @@ import {
   suggestAccounting,
   type SuggestedAccounting,
 } from '@/v2/core/chart-of-accounts-core';
+import { PostingSuggestionBookService } from '@/v2/modules/posting-rules-finance/services/posting-suggestion-book.service';
 import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
 import { CashflowMasterLookupService } from './cashflow-master-lookup.service';
-import { CashflowRuleQueryService } from './cashflow-rule-query.service';
 
 /**
  * Tài khoản gợi ý theo phân loại dòng tiền (`CLASSIFICATION:PURPOSE`), tính lúc đọc cho cả trang.
@@ -15,7 +15,7 @@ import { CashflowRuleQueryService } from './cashflow-rule-query.service';
 @Injectable()
 export class CashflowSuggestionService {
   constructor(
-    private readonly rules: CashflowRuleQueryService,
+    private readonly books: PostingSuggestionBookService,
     private readonly masters: CashflowMasterLookupService,
   ) {}
 
@@ -24,7 +24,7 @@ export class CashflowSuggestionService {
   ): Promise<(T & { suggestedAccounting: SuggestedAccounting | null })[]> {
     if (!rows.length) return [];
     const money = await this.moneyAccounts(rows);
-    const book = await this.rules.loadSuggestionBook([...money.values()]);
+    const book = await this.books.load('CASHFLOW', [...money.values()]);
     return rows.map((row) => ({
       ...row,
       suggestedAccounting: suggestAccounting(book, {

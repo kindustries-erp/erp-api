@@ -12,9 +12,9 @@ import {
   CashflowMasterLookupService,
   type CashflowMasterUsage,
 } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-master-lookup.service';
+import { PostingRuleLineEntity } from '@/v2/modules/posting-rules-finance/entities/posting-rule-line.entity';
 import { CreateChartOfAccountDto } from '../dto/create-chart-of-account.dto';
 import { UpdateChartOfAccountDto } from '../dto/update-chart-of-account.dto';
-import { AccountClassificationRule } from '../entities/account-classification-rule.entity';
 import { ChartOfAccount } from '../entities/chart-of-account.entity';
 import { LegacyChartOfAccountMirrorService } from '../legacy/legacy-chart-of-account-mirror.service';
 
@@ -96,18 +96,12 @@ export class ChartOfAccountCommandService {
       if (children) {
         throw new ConflictException('Tài khoản còn tài khoản con');
       }
-      const rules = await manager
-        .getRepository(AccountClassificationRule)
-        .count({
-          where: [
-            { debitAccountId: id, isDeleted: false },
-            { creditAccountId: id, isDeleted: false },
-            { vatAccountId: id, isDeleted: false },
-          ],
-        });
+      const rules = await manager.getRepository(PostingRuleLineEntity).count({
+        where: { accountId: id, rule: { isDeleted: false } },
+      });
       if (rules) {
         throw new ConflictException(
-          'Tài khoản đang được dùng trong quy tắc phân loại',
+          'Tài khoản đang được dùng trong quy tắc hạch toán',
         );
       }
       const used = await this.masters.listUsingAccount(id, manager);

@@ -1,0 +1,20 @@
+import { Module } from '@nestjs/common';
+import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
+import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
+import { CashflowPostingSourceAdapter } from './adapters/cashflow-posting-source.adapter';
+import { InvoicePostingSourceAdapter } from './adapters/invoice-posting-source.adapter';
+import { PostingFlowController } from './controllers/posting-flow.controller';
+import { PostingFlowService } from './services/posting-flow.service';
+
+/** Điều phối hạch toán: chứng từ → quy tắc → nhật ký chờ duyệt. Không sở hữu bảng. */
+@Module({
+  imports: [JournalEntriesFinanceModule, PostingRulesFinanceModule],
+  controllers: [PostingFlowController],
+  providers: [
+    PostingFlowService,
+    InvoicePostingSourceAdapter,
+    CashflowPostingSourceAdapter,
+  ],
+  exports: [CashflowPostingSourceAdapter, InvoicePostingSourceAdapter],
+})
+export class PostingFlowFinanceModule {}

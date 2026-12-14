@@ -1,6 +1,10 @@
 import { NO_BRANCH_FILTER } from '@/common/utils/branch-ids-filter.util';
 import { TableColumnMap, TableFilterPayload } from '@/common/utils/table-query';
 import { REMAINING_AMOUNT_SQL, NET_OFF_SUM_SQL } from './invoice-netoff.helper';
+import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/journal-status.sql';
+
+/** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
+const POSTING_STATE_SQL = journalStatusSql('INVOICE', 'e.id');
 
 /**
  * Cột lọc, sắp xếp và tổng (whitelist, không nhận biểu thức từ client).
@@ -52,9 +56,9 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   remainingAmount: { sql: REMAINING_AMOUNT_SQL, type: 'number' },
   taxInvoiceStatus: { sql: 'e.taxInvoiceStatus', type: 'number' },
   taxProcessStatus: { sql: 'e.taxProcessStatus', type: 'number' },
-  postingStatus: { sql: 'e.postingStatus', type: 'text' },
+  postingStatus: { sql: POSTING_STATE_SQL, type: 'text' },
   // Alias theo key cột của bảng V2 (`posting`, `note`)
-  posting: { sql: 'e.postingStatus', type: 'text' },
+  posting: { sql: POSTING_STATE_SQL, type: 'text' },
   note: { sql: 'e.notes', type: 'text' },
   settlementOrder: { sql: 'e.settlementOrder', type: 'text' },
   licensePlate: { sql: 'e.licensePlate', type: 'text' },

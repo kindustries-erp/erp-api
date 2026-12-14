@@ -238,6 +238,14 @@ export class InvoiceCategoryAutopostService {
       }
     }
 
+    // Đã chuyển sang nhật ký chung V2 (chờ duyệt): tắt cờ thì chỉ giữ phân loại, không tạo bút toán V1 mới.
+    if (process.env.INVOICE_AUTOPOST_ENABLED === 'false') {
+      this.logger.log(
+        `INVOICE_AUTOPOST_ENABLED=false: không tạo bút toán V1 cho hóa đơn ${invoice.invoiceNo}`,
+      );
+      return invoice;
+    }
+
     // 3. Nếu hóa đơn CHƯA POST -> Tạo mới Journal Entry
     // Đảm bảo có branchId
     // Chưa có chi nhánh vẫn hạch toán (bút toán branch NULL); gán chi nhánh sau sẽ tái phân bổ

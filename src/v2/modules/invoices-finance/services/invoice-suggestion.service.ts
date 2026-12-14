@@ -7,7 +7,7 @@ import {
   type ClassificationDirection,
   type SuggestedAccounting,
 } from '@/v2/core/chart-of-accounts-core';
-import { InvoiceRuleQueryService } from './invoice-rule-query.service';
+import { PostingSuggestionBookService } from '@/v2/modules/posting-rules-finance/services/posting-suggestion-book.service';
 
 export interface InvoiceSuggestionRow {
   id: string;
@@ -22,7 +22,7 @@ export interface InvoiceSuggestionRow {
 @Injectable()
 export class InvoiceSuggestionService {
   constructor(
-    private readonly rules: InvoiceRuleQueryService,
+    private readonly books: PostingSuggestionBookService,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
@@ -31,7 +31,7 @@ export class InvoiceSuggestionService {
   ): Promise<Map<string, SuggestedAccounting | null>> {
     if (!rows.length) return new Map();
     const [book, codes] = await Promise.all([
-      this.rules.loadSuggestionBook(),
+      this.books.load('INVOICE'),
       this.categoryCodes(rows),
     ]);
     return new Map(

@@ -155,6 +155,10 @@ import { CustomerCareOptOutGarage } from '@/v2/modules/customer-care-garage/enti
 import { SpreadsheetPersonalEntity } from '@/v2/modules/spreadsheet-personal/entities';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity'; // api-v2-module:chart-of-accounts-management:entity-imports
 import { AccountClassificationRule } from '@/v2/modules/chart-of-accounts-management/entities/account-classification-rule.entity';
+import { PostingRuleEntity } from '@/v2/modules/posting-rules-finance/entities/posting-rule.entity';
+import { PostingRuleLineEntity } from '@/v2/modules/posting-rules-finance/entities/posting-rule-line.entity';
+import { JournalEntryEntity } from '@/v2/modules/journal-entries-finance/entities/journal-entry.entity';
+import { JournalEntryLineEntity } from '@/v2/modules/journal-entries-finance/entities/journal-entry-line.entity';
 // plop:api-v2-entity-imports
 const entities = [
   ApprovalEvent,
@@ -307,6 +311,10 @@ const entities = [
   SpreadsheetPersonalEntity,
   ChartOfAccount, // api-v2-module:chart-of-accounts-management:entities
   AccountClassificationRule,
+  PostingRuleEntity,
+  PostingRuleLineEntity,
+  JournalEntryEntity,
+  JournalEntryLineEntity,
   // plop:api-v2-entities
 ];
 

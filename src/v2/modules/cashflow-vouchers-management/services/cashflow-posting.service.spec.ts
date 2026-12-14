@@ -1,7 +1,14 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
-import type { AccountingCoreService } from '@/accounting-core/services/accounting-core.service';
+import { fingerprintSource } from '@/v2/core/posting-flow-core';
+import type { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
+import type { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
+import type { CashflowPostingSourceAdapter } from '@/v2/modules/posting-flow-finance/adapters/cashflow-posting-source.adapter';
 
 import type { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 import { CashflowPostingService } from './cashflow-posting.service';
@@ -10,26 +17,48 @@ const ROW = {
   id: 'row-1',
   sourceType: 'BANK',
   branchIds: ['b1', 'b2'],
-  transDate: '2026-12-01',
-  transactedAt: new Date('2026-12-01T03:00:00Z'),
-  creditAmount: '100.0000',
-  debitAmount: '0',
+  categoryId: null,
   note: null,
   description: 'KH CK',
-  referenceNumber: 'FT1',
-  correspondentName: 'CTY A',
-  categoryId: null,
+};
+const SOURCE = {
+  sourceType: 'BANK',
+  sourceId: 'row-1',
+  direction: 'IN',
+  classificationCode: null,
+  total: 100,
+  preVat: 100,
+  vat: 0,
+  moneyAccountId: 'm',
+  settlements: [],
+  date: '2026-12-01',
+  description: 'KH CK',
 };
 const LINES = [
   { accountId: 'a1', debit: 100, credit: 0 },
   { accountId: 'a2', debit: 0, credit: 100 },
 ];
+const line = (
+  id: string,
+  accountId: string,
+  debit: number,
+  credit: number,
+) => ({
+  id,
+  accountId,
+  debit,
+  credit,
+  accountCode: null,
+  accountName: null,
+  description: '',
+});
 
 function setup(
   opts: {
     row?: Record<string, unknown> | null;
-    accounts?: number;
-    entries?: unknown[];
+    source?: object | null;
+    latest?: { status: string } | null;
+    entry?: object | null;
   } = {},
 ) {
   const locks: string[] = [];
@@ -44,54 +73,54 @@ function setup(
     createQueryBuilder: () => qb,
     save: jest.fn((r: unknown) => Promise.resolve(r)),
   };
-  const manager = {
-    getRepository: () => repo,
-    query: jest.fn(() =>
-      Promise.resolve(Array(opts.accounts ?? 2).fill({ id: 'x' })),
-    ),
-  };
+  const manager = { getRepository: () => repo };
   const dataSource = {
+    manager,
     transaction: jest.fn((fn: (m: unknown) => unknown) =>
       Promise.resolve(fn(manager)),
     ),
   };
-  const accounting = {
-    deleteJournalEntryBySource: jest.fn().mockResolvedValue(undefined),
-    createJournalEntriesForBranches: jest.fn().mockResolvedValue({ id: 'je' }),
-    getJournalEntriesBySource: jest.fn().mockResolvedValue(opts.entries ?? []),
-    reallocateJournalEntriesBySource: jest.fn().mockResolvedValue(null),
+  const journal = {
+    postManual: jest.fn().mockResolvedValue('je'),
+    findLatest: jest.fn().mockResolvedValue(opts.latest ?? null),
+    unpostSource: jest.fn().mockResolvedValue(undefined),
+    reallocate: jest.fn().mockResolvedValue(undefined),
+  };
+  const entries = {
+    findLiveBySource: jest.fn().mockResolvedValue(opts.entry ?? null),
+  };
+  const sources = {
+    load: jest
+      .fn()
+      .mockResolvedValue(opts.source === undefined ? SOURCE : opts.source),
   };
   const mirror = { mirror: jest.fn().mockResolvedValue(undefined) };
   const svc = new CashflowPostingService(
     dataSource as unknown as DataSource,
-    accounting as unknown as AccountingCoreService,
+    journal as unknown as JournalEntryCommandService,
+    entries as unknown as JournalEntryQueryService,
+    sources as unknown as CashflowPostingSourceAdapter,
     mirror as unknown as LegacyBankTransactionMirrorService,
   );
-  return { svc, accounting, mirror, manager, repo, locks };
+  return { svc, journal, mirror, manager, repo, locks };
 }
 
 describe('CashflowPostingService', () => {
-  it('post: khóa dòng, xóa bút toán cũ, tạo bút toán chia theo branchIds trong cùng transaction', async () => {
-    const { svc, accounting, manager, locks, mirror } = setup();
-    await svc.post('row-1', { lines: LINES, description: ' Thu KH ' });
-    expect(locks).toEqual(['pessimistic_write']);
-    expect(accounting.deleteJournalEntryBySource).toHaveBeenCalledWith(
+  it('post: khóa dòng và tạo bút toán chờ duyệt, giữ dấu vân tay của chứng từ gốc', async () => {
+    const { svc, journal, manager, locks, mirror } = setup();
+    await svc.post(
       'row-1',
-      'BANK',
-      manager,
+      { lines: LINES, description: ' Thu KH ', postingDate: '2026-12-05' },
+      undefined,
+      'u1',
     );
-    expect(accounting.createJournalEntriesForBranches).toHaveBeenCalledWith(
-      expect.objectContaining({
-        branchIds: ['b1', 'b2'],
-        date: new Date('2026-12-01'),
-        description: 'Thu KH',
-        sourceType: 'BANK',
-        sourceId: 'row-1',
-        reference: 'FT1',
-        isReceipt: true,
-        subjectName: 'CTY A',
-      }),
+    expect(locks).toEqual(['pessimistic_write']);
+    expect(journal.postManual).toHaveBeenCalledWith(
       manager,
+      expect.objectContaining({ date: '2026-12-05', description: 'Thu KH' }),
+      expect.arrayContaining([expect.objectContaining({ accountId: 'a1' })]),
+      fingerprintSource(SOURCE as never),
+      'u1',
     );
     expect(mirror.mirror).not.toHaveBeenCalled();
   });
@@ -105,43 +134,56 @@ describe('CashflowPostingService', () => {
     expect(mirror.mirror).toHaveBeenCalledWith(manager, ['row-1']);
   });
 
-  it('post chặn tài khoản kế toán không tồn tại, không xóa bút toán cũ', async () => {
-    const { svc, accounting } = setup({ accounts: 1 });
+  it('post chặn dòng tiền chưa phát sinh', async () => {
+    const { svc, journal } = setup({ source: null });
     await expect(svc.post('row-1', { lines: LINES })).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    expect(accounting.deleteJournalEntryBySource).not.toHaveBeenCalled();
+    expect(journal.postManual).not.toHaveBeenCalled();
   });
 
-  it('unpost xóa bút toán theo nguồn; không có dòng thì 404', async () => {
-    const { svc, accounting, manager } = setup();
-    await expect(svc.unpost('row-1')).resolves.toMatchObject({
-      postingStatus: 'UNPOSTED',
+  it('getPosting gộp dòng chia chi nhánh và báo chờ duyệt', async () => {
+    const { svc } = setup({
+      entry: {
+        id: 'je',
+        status: 'PENDING',
+        entryDate: '2026-12-01',
+        lines: [
+          line('1', 'a1', 50, 0),
+          line('2', 'a1', 50, 0),
+          line('3', 'a2', 0, 100),
+        ],
+      },
     });
-    expect(accounting.deleteJournalEntryBySource).toHaveBeenCalledWith(
-      'row-1',
-      'BANK',
-      manager,
+    await expect(svc.getPosting('row-1')).resolves.toMatchObject({
+      postingStatus: 'PENDING',
+      totalDebit: 100,
+      lines: [{ accountId: 'a1', debit: 100 }, { accountId: 'a2' }],
+    });
+  });
+
+  it('unpost bỏ bút toán chờ duyệt, từ chối bút toán đã ghi sổ', async () => {
+    const pending = setup({ latest: { status: 'PENDING' } });
+    await pending.svc.unpost('row-1');
+    expect(pending.journal.unpostSource).toHaveBeenCalled();
+
+    const posted = setup({ latest: { status: 'POSTED' } });
+    await expect(posted.svc.unpost('row-1')).rejects.toBeInstanceOf(
+      ConflictException,
     );
+    expect(posted.journal.unpostSource).not.toHaveBeenCalled();
+
     await expect(setup({ row: null }).svc.unpost('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });
 
-  it('reallocate chỉ chạy khi dòng đã có bút toán', async () => {
-    const a = setup();
-    await a.svc.reallocate(a.manager as never, ROW as never);
-    expect(
-      a.accounting.reallocateJournalEntriesBySource,
-    ).not.toHaveBeenCalled();
-    const b = setup({ entries: [{ id: 'je' }] });
-    await b.svc.reallocate(b.manager as never, ROW as never);
-    expect(b.accounting.reallocateJournalEntriesBySource).toHaveBeenCalledWith(
-      'row-1',
-      'BANK',
-      ['b1', 'b2'],
-      undefined,
-      b.manager,
-    );
+  it('reallocate chia lại trên sổ V2', async () => {
+    const { svc, journal, manager } = setup();
+    await svc.reallocate(manager as never, ROW as never);
+    expect(journal.reallocate).toHaveBeenCalledWith(manager, 'BANK', 'row-1', [
+      'b1',
+      'b2',
+    ]);
   });
 });

@@ -74,7 +74,12 @@ export class CashflowVouchersManagementWriteFacade {
     dto: PostCashflowManagementDto,
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
-    const result = await this.posting.post(id, dto, caller.branchId);
+    const result = await this.posting.post(
+      id,
+      dto,
+      caller.branchId,
+      caller.userId,
+    );
     this.logger.log(
       `user=${caller.userId} hạch toán dòng tiền ${id} (${dto.lines.length} dòng)`,
     );

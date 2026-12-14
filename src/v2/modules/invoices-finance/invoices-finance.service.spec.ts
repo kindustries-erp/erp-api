@@ -60,6 +60,7 @@ describe('InvoicesService', () => {
       command as unknown as InvoiceCommandService,
       r2 as unknown as R2Service,
       { suggestFor: jest.fn().mockResolvedValue(new Map()) } as never,
+      { liveStatusBySources: jest.fn().mockResolvedValue(new Map()) } as never,
     );
   });
 

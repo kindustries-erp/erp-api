@@ -64,6 +64,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `invoice-netoff` | Module tri thức Quản lý Cấn trừ Hóa đơn & Chứng từ Thanh toán (Smart Net-Off Engine / Invoice-Voucher Net-Off) trong ERP (erp-invoices-core … |
 | `items-core` | Lõi v2 danh mục mã hàng (src/v2/core/items-core): entity nền, hàm mã và khớp thuần, khung AbstractItemMatchService và cổng ItemCatalogPort |
 | `items-garage` | Module v2 danh mục mã hàng garage (bảng items_garage, route api/v2/items-garage, resource garage_items), kế thừa lõi items-core |
+| `journal-entries-finance` | Nhật ký chung V2 (sổ riêng, không dùng erp_journal_entries) |
 | `journal-entry` | Module tri thức Sổ Nhật Ký Chung & Bút toán Tổng hợp (General Journal & Journal Entries) trong erp-api (accounting-core) và erp-web |
 | `loans-tool` | Module tri thức Quản lý Khoản Vay & Dự báo Dòng Tiền Tương Lai (Loans & Cashflow Simulator V2) trong erp-api (v2/core/loans-core và v2/modul… |
 | `module-config` | Module tri thức Quản lý Cấu hình Danh mục, Thuộc tính động & Thuộc tính chung Đa Module (Dynamic Module Categories, Custom Fields & Global A… |
@@ -71,6 +72,8 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `notifications-inbox` | Module backend thông báo theo user (v2) tại /api/v2/notifications-inbox, bảng notifications_inbox, chạy song song v1 /notifications |
 | `operating-expenses-garage` | Module chi phí vận hành garage v2 (api/v2/operating-expenses-garage), bảng operating_expenses_garage (kỳ năm/tháng, nhóm chi phí OPEX/COGS/C… |
 | `operating-expenses` | Module tri thức Quản lý Chi phí Vận hành (Operating Expenses), Hạch toán Trích trước & Tất toán Hóa đơn chống Double Chi phí trong erp-api (… |
+| `posting-flow-finance` | Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy |
+| `posting-rules-finance` | Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn và dòng tiền |
 | `procurement-flow-garage` | Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → sổ tồn garage_stock_*, kèm thông báo sau commit) |
 | `production-core` | Module tri thức Quản lý Lệnh sản xuất (Production Orders / Manufacturing Orders) trong erp-api |
 | `purchasing-report-dashboard` | Module tri thức Dashboard & Báo cáo Mua hàng trong erp-api (reports-core) |

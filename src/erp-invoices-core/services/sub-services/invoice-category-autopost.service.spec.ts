@@ -204,6 +204,27 @@ describe('InvoiceCategoryAutopostService', () => {
     );
   });
 
+  it('INVOICE_AUTOPOST_ENABLED=false: không tạo bút toán mới', async () => {
+    mockInvoiceRepo.findOne.mockResolvedValue({
+      id: 'inv-flag',
+      invoiceNo: '1',
+      direction: 'IN',
+      totalAmount: 110,
+      postingStatus: 'UNPOSTED',
+    });
+    mockJeRepo.findOne.mockResolvedValue(null);
+    process.env.INVOICE_AUTOPOST_ENABLED = 'false';
+    try {
+      const result = await service.autoPostInvoiceByCategory('inv-flag', null);
+      expect(result.postingStatus).toBe('UNPOSTED');
+      expect(
+        mockAccountingService.createJournalEntriesForBranches,
+      ).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.INVOICE_AUTOPOST_ENABLED;
+    }
+  });
+
   it('should fallback to Debit T0003 when category is null or unknown', async () => {
     mockInvoiceRepo.findOne.mockResolvedValue({
       id: 'inv-2',

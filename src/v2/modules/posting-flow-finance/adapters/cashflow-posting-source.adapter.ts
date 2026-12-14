@@ -1,0 +1,128 @@
+import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+import type {
+  JournalSourceType,
+  PostingSettlement,
+  PostingSource,
+  PostingSourcePort,
+  PostingSyncRange,
+} from '@/v2/core/posting-flow-core';
+import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
+import {
+  invoiceRefOf,
+  toCashflowSource,
+  type CashflowSourceRow,
+} from '../helpers/posting-source.mapper';
+
+/** Tài khoản tiền lấy từ ngân hàng hoặc sổ quỹ, thiếu thì `1121` / `1111`. */
+const selectSql = (where: string) => `
+  SELECT v.id, v.source_type, v.voucher_type, v.voucher_code,
+         to_char(v.trans_date, 'YYYY-MM-DD') AS trans_date,
+         to_char(v.transacted_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS document_date,
+         v.amount, v.note, v.description, v.reference_number,
+         v.correspondent_name, v.partner_name,
+         v.cashflow_classification AS classification, v.cashflow_purpose AS purpose,
+         v.branch_ids, v.branch_id,
+         coalesce(m.id, f.id) AS money_account_id
+    FROM cashflow_vouchers_management v
+    LEFT JOIN erp_bank_accounts ba ON ba.id = v.bank_account_id
+    LEFT JOIN erp_cash_books cb ON cb.id = v.cash_book_id
+    LEFT JOIN chart_of_accounts_management m
+      ON m.id = coalesce(ba.accounting_account_id, cb.accounting_account_id)
+     AND m.is_deleted = false
+    LEFT JOIN chart_of_accounts_management f
+      ON f.account_code = CASE WHEN v.source_type = 'CASH' THEN '1111' ELSE '1121' END
+     AND f.is_deleted = false
+   WHERE v.is_deleted = false
+     AND v.status IN ('PAID', 'APPROVED')
+     AND v.amount > 0
+     ${where}
+`;
+
+const SETTLEMENTS_SQL = `
+  SELECT n.bank_transaction_id AS voucher_id, i.direction, i.invoice_no, i.serial_no,
+         n.net_off_amount
+    FROM erp_invoice_voucher_netoff n
+    JOIN erp_invoices i ON i.id = n.invoice_id AND i.is_deleted = false
+   WHERE n.bank_transaction_id = ANY($1::uuid[])
+   ORDER BY n.created_at, n.id
+`;
+
+interface SettlementRow {
+  voucher_id: string;
+  direction: string;
+  invoice_no: string;
+  serial_no: string | null;
+  net_off_amount: string | number;
+}
+
+/**
+ * Nguồn hạch toán: dòng tiền V2 (sao kê, sổ quỹ) kèm số đã cấn hóa đơn, chỉ đọc.
+ * Sổ cấn trừ V2 soi cặp hóa đơn sang bảng này nên đây là số đầy đủ của cả V1 và V2.
+ */
+@Injectable()
+export class CashflowPostingSourceAdapter implements PostingSourcePort {
+  readonly scope = 'CASHFLOW' as const;
+
+  constructor(private readonly rules: PostingRuleReaderService) {}
+
+  async find(
+    manager: EntityManager,
+    range: PostingSyncRange,
+    limit: number,
+  ): Promise<PostingSource[]> {
+    const rows: CashflowSourceRow[] = await manager.query(
+      `${selectSql(
+        `AND v.trans_date BETWEEN $1 AND $2
+         AND ($3::uuid[] IS NULL OR v.id = ANY($3::uuid[]))`,
+      )} ORDER BY v.trans_date, v.id LIMIT $4`,
+      [
+        range.dateFrom,
+        range.dateTo,
+        range.ids?.length ? range.ids : null,
+        limit,
+      ],
+    );
+    return this.withSettlements(manager, rows);
+  }
+
+  async load(
+    manager: EntityManager,
+    sourceType: JournalSourceType,
+    sourceId: string,
+  ): Promise<PostingSource | null> {
+    if (sourceType !== 'BANK' && sourceType !== 'CASH') return null;
+    const rows: CashflowSourceRow[] = await manager.query(
+      selectSql('AND v.id = $1'),
+      [sourceId],
+    );
+    const [source] = await this.withSettlements(manager, rows);
+    return source ?? null;
+  }
+
+  private async withSettlements(
+    manager: EntityManager,
+    rows: CashflowSourceRow[],
+  ): Promise<PostingSource[]> {
+    if (!rows.length) return [];
+    const netted: SettlementRow[] = await manager.query(SETTLEMENTS_SQL, [
+      rows.map((r) => r.id),
+    ]);
+    const byVoucher = new Map<string, PostingSettlement[]>();
+    if (netted.length) {
+      const { receivableId, payableId } = await this.rules.defaults(manager);
+      for (const item of netted) {
+        const list = byVoucher.get(item.voucher_id) ?? [];
+        list.push({
+          accountId: item.direction === 'IN' ? payableId : receivableId,
+          amount: Number(item.net_off_amount) || 0,
+          description: `Cấn trừ hóa đơn ${invoiceRefOf(item)}`,
+        });
+        byVoucher.set(item.voucher_id, list);
+      }
+    }
+    return rows.map((row) =>
+      toCashflowSource(row, byVoucher.get(row.id) ?? []),
+    );
+  }
+}
