@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -14,6 +15,7 @@ import {
   applyMultiKeywordMultiFieldFilter,
 } from '../../common/utils/query-builder.util';
 import { UpdateJournalEntryDto } from '../dto/update-journal-entry.dto';
+import { ChartOfAccountsManagementService } from '@/v2/modules/chart-of-accounts-management';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -41,6 +43,7 @@ export class AccountingCoreService {
     private readonly journalEntryLineRepo: Repository<ErpJournalEntryLine>,
     @InjectRepository(ErpDocumentSequence)
     private readonly sequenceRepo: Repository<ErpDocumentSequence>,
+    private readonly chartOfAccounts: ChartOfAccountsManagementService,
   ) {}
 
   /**
@@ -1697,6 +1700,10 @@ export class AccountingCoreService {
     return account;
   }
 
+  /**
+   * Ba lệnh ghi tài khoản ủy quyền sang `chart-of-accounts-management` (V2 ghi, soi về
+   * bảng V1 cùng transaction). Hợp đồng HTTP V1 giữ nguyên: trùng mã vẫn trả 400.
+   */
   async createChartOfAccount(dto: any) {
     const code = (dto.account_code || dto.accountCode)?.trim();
     if (!code) {
@@ -1707,81 +1714,52 @@ export class AccountingCoreService {
       throw new BadRequestException('Tên tài khoản là bắt buộc');
     }
 
-    const existing = await this.chartOfAccountRepo.findOne({
-      where: { accountCode: code, isDeleted: false },
-    });
-    if (existing) {
-      throw new BadRequestException(
-        `Mã tài khoản "${code}" đã tồn tại trên hệ thống`,
-      );
-    }
-
-    const account = this.chartOfAccountRepo.create({
-      accountCode: code,
-      accountName: name,
-      accountType: (
-        dto.account_type ||
-        dto.accountType ||
-        'ASSET'
-      ).toUpperCase(),
-      parentId: dto.parent_account_id ?? dto.parentId ?? null,
-      isActive: dto.is_active ?? dto.isActive ?? true,
-    });
-    return this.chartOfAccountRepo.save(account);
+    const { data } = await this.asLegacyError(
+      this.chartOfAccounts.create({
+        accountCode: code,
+        accountName: name,
+        accountType: (
+          dto.account_type ||
+          dto.accountType ||
+          'ASSET'
+        ).toUpperCase(),
+        parentId: dto.parent_account_id ?? dto.parentId ?? null,
+        isActive: dto.is_active ?? dto.isActive ?? true,
+      }),
+    );
+    return this.chartOfAccountRepo.findOne({ where: { id: data.id } });
   }
 
   async updateChartOfAccount(id: string, dto: any) {
-    const account = await this.chartOfAccountRepo.findOne({
-      where: { id, isDeleted: false },
-    });
-    if (!account) {
-      throw new NotFoundException('Tài khoản kế toán không tồn tại');
-    }
-
-    if (dto.account_code || dto.accountCode) {
-      const newCode = (dto.account_code || dto.accountCode).trim();
-      if (newCode !== account.accountCode) {
-        const existing = await this.chartOfAccountRepo.findOne({
-          where: { accountCode: newCode, isDeleted: false },
-        });
-        if (existing && existing.id !== id) {
-          throw new BadRequestException(`Mã tài khoản "${newCode}" đã tồn tại`);
-        }
-        account.accountCode = newCode;
-      }
-    }
-    if (dto.account_name || dto.accountName) {
-      account.accountName = (dto.account_name || dto.accountName).trim();
-    }
-    if (dto.account_type || dto.accountType) {
-      account.accountType = (dto.account_type || dto.accountType).toUpperCase();
-    }
-    if (dto.parent_account_id !== undefined || dto.parentId !== undefined) {
-      const newParentId =
-        dto.parent_account_id !== undefined
-          ? dto.parent_account_id
-          : dto.parentId;
-      if (newParentId === id) {
-        throw new BadRequestException(
-          'Tài khoản không thể tự làm tài khoản mẹ của chính mình',
-        );
-      }
-      account.parentId = newParentId || null;
-    }
-    if (dto.is_active !== undefined || dto.isActive !== undefined) {
-      account.isActive =
-        dto.is_active !== undefined ? dto.is_active : dto.isActive;
-    }
-    return this.chartOfAccountRepo.save(account);
+    const accountType = dto.account_type || dto.accountType;
+    const parentId =
+      dto.parent_account_id !== undefined
+        ? dto.parent_account_id
+        : dto.parentId;
+    await this.asLegacyError(
+      this.chartOfAccounts.update(id, {
+        accountCode: dto.account_code || dto.accountCode || undefined,
+        accountName: dto.account_name || dto.accountName || undefined,
+        accountType: accountType ? accountType.toUpperCase() : undefined,
+        parentId: parentId === undefined ? undefined : parentId || null,
+        isActive: dto.is_active ?? dto.isActive,
+      }),
+    );
+    return this.chartOfAccountRepo.findOne({ where: { id } });
   }
 
   async deleteChartOfAccount(id: string) {
-    const account = await this.chartOfAccountRepo.findOne({
-      where: { id, isDeleted: false },
-    });
-    if (!account) {
-      throw new NotFoundException('Tài khoản kế toán không tồn tại');
+    await this.chartOfAccounts.remove(id);
+  }
+
+  private async asLegacyError<T>(work: Promise<T>): Promise<T> {
+    try {
+      return await work;
+    } catch (error) {
+      if (error instanceof ConflictException) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
     }
-    return this.chartOfAccountRepo.update(id, { isDeleted: true });
   }
 }

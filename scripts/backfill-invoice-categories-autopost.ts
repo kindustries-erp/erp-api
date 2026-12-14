@@ -75,7 +75,7 @@ interface Outcome {
   reason: string;
 }
 
-const INVOICE_CATEGORY_SUBQUERY = `(SELECT id FROM erp_module_categories WHERE module_key = 'INVOICE')`;
+const INVOICE_CATEGORY_SUBQUERY = `(SELECT id FROM categories_management WHERE module_key = 'INVOICE')`;
 const UNCATEGORIZED = `(inv.category_id IS NULL OR inv.category_id NOT IN ${INVOICE_CATEGORY_SUBQUERY})`;
 const NOT_POSTED = `(inv.journal_entry_id IS NULL AND (inv.posting_status IS NULL OR inv.posting_status <> 'POSTED'))`;
 const JE_DEBIT_ONLY_FALLBACK = `
@@ -191,6 +191,8 @@ async function main() {
       ds.getRepository(ErpJournalEntry),
       ds.getRepository(ErpJournalEntryLine),
       ds.getRepository(ErpDocumentSequence),
+      // Script chỉ sinh bút toán, không ghi danh mục tài khoản.
+      undefined as never,
     );
     const autopost = new InvoiceCategoryAutopostService(
       ds.getRepository(ErpInvoice),

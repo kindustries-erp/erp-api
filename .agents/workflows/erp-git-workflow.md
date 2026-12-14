@@ -17,7 +17,7 @@ Workflow này hướng dẫn quy trình chuẩn và an toàn tuyệt đối cho 
    - Luôn `cd` vào repo con: `./erp-api` (Backend) hoặc `./erp-web` (Frontend).
 3. **🛡️ Test-First Guard (Kiểm Thử Phân Tầng & Chống Chạy Lặp)**:
    - **Khi Commit**: Husky `pre-commit` tự động chạy `lint-staged` (< 2s). Chỉ test scoped các file thay đổi (`--findRelatedTests`), TUYỆT ĐỐI KHÔNG chạy full test suite cho mỗi commit nhỏ.
-   - **Khi Push `erp-master`**: `pre-push` chạy `bun run type:check` (bypass: `SKIP_TESTS=1`). Full test/build/check:ci chạy trên GitHub CI (job `check`, `test`, `build`); CI của commit cuối phải xanh. `bun run verify:final` là lệnh local tùy chọn.
+   - **Khi Push `erp-master`**: `pre-push` chạy `bun run type:check` (bypass: `SKIP_TESTS=1`). Full test/build/check:ci chạy trên GitHub CI (job `check`, `test`, `build`); CI của commit cuối phải xanh. Nếu chạy check CI ở local trước khi push, dùng `bun run check:ci:local` (giới hạn CPU/RAM qua `systemd-run` + `flock` + `nice`/`ionice`) thay vì `bun run check:ci`. `bun run verify:final` là lệnh local tùy chọn.
 4. **🛡️ Module Knowledge Sync Guard**:
    - Khi có thay đổi DB Schema, DTOs, API Endpoints, Permissions hoặc Business Logic của module, **BẮT BUỘC** rà soát và cập nhật file `.agents/skills/modules/<module-name>/SKILL.md` trước khi commit.
 5. **Không bao giờ ghi đè / làm mất code (No Override)**:

@@ -26,14 +26,21 @@ const d = (sql: string) => ({ sql, type: 'date' as const });
 const b = (sql: string) => t(`CAST(${sql} AS TEXT)`);
 const col = (c: string) => `"c"."${c}"`;
 
-/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = erp_module_categories. */
+/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = categories_management. */
 export const CASE_COLUMNS: TableColumnMap = {
   origin: t(col('origin')),
   caseCode: t(col('case_code')),
   externalId: t(col('external_id')),
   branchExternalId: t(col('branch_external_id')),
   accountKey: t(col('account_key')),
-  licensePlate: t(col('license_plate')),
+  // Biển số (Số khung) để lọc/tìm kiếm theo cả biển số lẫn số khung.
+  licensePlate: t(
+    `CASE WHEN NULLIF(TRIM("c"."chassis_number"), '') IS NOT NULL THEN TRIM(COALESCE("c"."license_plate", '')) || ' (' || TRIM("c"."chassis_number") || ')' ELSE TRIM(COALESCE("c"."license_plate", '')) END`,
+  ),
+  // Hãng xe (Dòng xe) để lọc/tìm kiếm theo cả hãng lẫn dòng xe.
+  vehicleInfo: t(
+    `CASE WHEN NULLIF(TRIM(COALESCE("c"."vehicle_model_name", "c"."vehicle_model_code")), '') IS NOT NULL THEN TRIM(COALESCE("c"."vehicle_brand_name", "c"."vehicle_brand_code", '')) || ' (' || TRIM(COALESCE("c"."vehicle_model_name", "c"."vehicle_model_code")) || ')' ELSE TRIM(COALESCE("c"."vehicle_brand_name", "c"."vehicle_brand_code", '')) END`,
+  ),
   chassisNumber: t(col('chassis_number')),
   vehicleBrandCode: t(col('vehicle_brand_code')),
   vehicleBrandName: t(col('vehicle_brand_name')),
@@ -43,9 +50,9 @@ export const CASE_COLUMNS: TableColumnMap = {
   customerCode: t(col('customer_code')),
   customerName: t(col('customer_name')),
   voucherCustomerName: t(col('voucher_customer_name')),
-  // TRIM để phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
+  // Mã khách hàng để trong ngoặc đơn; phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
   customer: t(
-    `TRIM(CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", '')))`,
+    `CASE WHEN NULLIF(TRIM("c"."customer_code"), '') IS NOT NULL THEN TRIM(COALESCE("c"."customer_name", '')) || ' (' || TRIM("c"."customer_code") || ')' ELSE TRIM(COALESCE("c"."customer_name", '')) END`,
   ),
   customerSourceName: t(col('customer_source_name')),
   customerSourceCode: t(col('customer_source_code')),

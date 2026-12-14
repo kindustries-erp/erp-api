@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "family": "chart-of-accounts-core",
+  "entity": "ChartOfAccount",
+  "style": "engine",
+  "barrel": "src/v2/core/chart-of-accounts-core/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseChartOfAccountEntity",
+    "createDto": "BaseCreateChartOfAccountDto",
+    "contract": "BaseChartOfAccountContract",
+    "service": "AbstractClassificationRuleCommandService"
+  },
+  "serviceFile": "abstract-classification-rule-command.service.ts",
+  "permissionPattern": "chart-of-accounts-core",
+  "requiredModuleFiles": [
+    "contracts",
+    "controllers",
+    "dto",
+    "entities",
+    "services"
+  ]
+}
+

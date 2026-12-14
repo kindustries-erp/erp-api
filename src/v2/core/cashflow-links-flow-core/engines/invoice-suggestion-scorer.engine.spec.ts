@@ -4,7 +4,7 @@ import {
   scoreInvoiceSuggestion,
   type SuggestionCandidate,
   type SuggestionVoucher,
-} from './cashflow-invoice-link-scorer.helper';
+} from './invoice-suggestion-scorer.engine';
 
 const voucher: SuggestionVoucher = {
   id: 'v1',

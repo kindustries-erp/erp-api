@@ -18,7 +18,7 @@ describe('CashflowLinksFlowFinanceController', () => {
     await expect(
       controller.suggest('v1', { limit: 3 }, req, 'b1'),
     ).resolves.toBe('s');
-    expect(facade.suggest).toHaveBeenCalledWith(caller, 'v1', 3);
+    expect(facade.suggest).toHaveBeenCalledWith(caller, 'v1', 3, undefined);
 
     const dto = { invoiceIds: ['i1'] };
     await expect(controller.linkInvoices('v1', dto, req, 'b1')).resolves.toBe(

@@ -57,4 +57,12 @@ export class QueryInvoiceSuggestionsDto {
   @Min(1)
   @Max(50)
   limit?: number;
+
+  @ApiPropertyOptional({
+    description: 'Số HĐ, ký hiệu, đối tác, MST, diễn giải hoặc số tiền',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }

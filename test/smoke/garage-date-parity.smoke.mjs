@@ -150,7 +150,7 @@ if (ex.status === 200) {
     (
       await db.query(
         `SELECT c.so_chung_tu FROM kgara_cases c
-           LEFT JOIN erp_module_categories cat ON cat.id = c.category_id
+           LEFT JOIN categories_management cat ON cat.id = c.category_id
           WHERE c.account_key = 'OJ' OR COALESCE(cat.code, c.classification) IN ('OJ', 'OJ_NGOAI')`,
       )
     ).rows.map((r) => r.so_chung_tu),

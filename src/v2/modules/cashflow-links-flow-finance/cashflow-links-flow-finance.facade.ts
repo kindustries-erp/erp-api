@@ -95,13 +95,14 @@ export class CashflowLinksFlowFinanceFacade {
     caller: CashflowLinksCaller,
     voucherId: string,
     limit?: number,
+    search?: string,
   ) {
     await this.guard(caller, [voucherId], ErpAction.READ);
     const voucher = await this.suggestions.voucherOrThrow(
       voucherId,
       caller.branchId ?? null,
     );
-    return this.suggestions.suggest(voucher, limit);
+    return this.suggestions.suggest(voucher, limit, search);
   }
 
   /** Dòng tiền phải thuộc phạm vi chi nhánh, user có quyền theo nguồn và quyền xem hóa đơn. */

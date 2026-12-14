@@ -170,7 +170,7 @@ describe('CaseProgressQueryService', () => {
     const call = a.qb.andWhere.mock.calls.find((c) =>
       String(c[0]).includes('c.classification'),
     );
-    expect(String(call?.[0])).toContain('erp_module_categories');
+    expect(String(call?.[0])).toContain('categories_management');
     expect(call?.[1]).toEqual({ cls: 'OJ' });
     const b = make([]);
     await b.svc.findPage(undefined, { status: 'ALL' }, now);

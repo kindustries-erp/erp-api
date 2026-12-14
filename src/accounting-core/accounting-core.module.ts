@@ -7,6 +7,7 @@ import { ErpDocumentSequence } from './entities/erp_document_sequence.entity';
 import { AccountingCoreController } from './controllers/accounting-core.controller';
 import { AccountingCoreService } from './services/accounting-core.service';
 import { CommonModule } from '../common/common.module';
+import { ChartOfAccountsManagementModule } from '@/v2/modules/chart-of-accounts-management';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { CommonModule } from '../common/common.module';
       ErpDocumentSequence,
     ]),
     CommonModule,
+    ChartOfAccountsManagementModule,
   ],
   controllers: [AccountingCoreController],
   providers: [AccountingCoreService],

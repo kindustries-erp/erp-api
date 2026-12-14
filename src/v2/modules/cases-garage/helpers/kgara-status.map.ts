@@ -40,14 +40,13 @@ const TRANSITIONS: Readonly<Record<CaseStatus, readonly CaseStatus[]>> = {
 };
 
 /**
- * Xe `KGARA_SYNC` đổi trạng thái tự do (trừ đổi sang chính nó): v2 chỉ ghi đè, trạng thái KGara vẫn
- * giữ ở snapshot và hoàn lại được bằng revert. Xe `NATIVE` (mặc định) theo bảng `TRANSITIONS`.
+ * Bảng chuyển trạng thái đồng nhất cho mọi phiếu (cả `NATIVE` và `KGARA_SYNC`): chặn bước lùi,
+ * chỉ cho phép mở lại `COMPLETED → IN_PROGRESS` và `CANCELLED → INTAKE`.
  */
 export function canTransition(
   from: CaseStatus,
   to: CaseStatus,
-  origin: CaseOrigin = CaseOrigin.NATIVE,
+  _origin: CaseOrigin = CaseOrigin.NATIVE,
 ): boolean {
-  if (origin === CaseOrigin.KGARA_SYNC) return from !== to;
   return TRANSITIONS[from]?.includes(to) ?? false;
 }

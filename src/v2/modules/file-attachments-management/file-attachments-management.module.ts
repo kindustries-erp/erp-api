@@ -73,6 +73,7 @@ import { LegacyFileRegistrarService } from './services/legacy-file-registrar.ser
     FileAttachmentCommandService,
     FileOwnerRegistry,
     STORAGE_POLICY_PROVIDER,
+    FileStorageGateway,
   ],
 })
 export class FileAttachmentsModule {}

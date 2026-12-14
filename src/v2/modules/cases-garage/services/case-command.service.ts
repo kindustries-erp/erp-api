@@ -185,6 +185,11 @@ export class CaseCommandService {
       const fields = { ...headerFields(patch), ...customer?.fields };
       try {
         if (current.origin === CaseOrigin.KGARA_SYNC) {
+          if (dto.quote !== undefined)
+            fields.quoteDetail = mergeNativeQuote(
+              current.quoteDetail,
+              dto.quote,
+            );
           // Sửa đè ở v2: ghi cột hiệu lực + `overrides`, không ghi ngược `kgara_*`.
           const overrides = markOverrides(
             fields as Record<string, unknown>,

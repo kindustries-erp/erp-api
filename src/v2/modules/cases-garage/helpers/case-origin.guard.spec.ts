@@ -13,7 +13,7 @@ describe('case-origin.guard', () => {
     ).not.toThrow();
   });
 
-  it('SYNC: field override được (kể cả trạng thái, biển số, ngày) qua; extraData qua', () => {
+  it('SYNC: field override được (kể cả trạng thái, biển số, ngày, quote) qua; extraData qua', () => {
     expect(() =>
       assertHeaderPatchAllowed(CaseOrigin.KGARA_SYNC, {
         licensePlate: 'x',
@@ -21,6 +21,7 @@ describe('case-origin.guard', () => {
         receivedAt: '2026-01-01',
         internalNotes: 'n',
         extraData: {},
+        quote: { assessorName: 'A', insurerCommissionAmount: 100000 },
         classification: undefined,
       }),
     ).not.toThrow();

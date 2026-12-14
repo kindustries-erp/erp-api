@@ -28,7 +28,7 @@ export interface CheckpointCaseFilters {
   classification?: string;
 }
 
-/** Điều kiện SQL theo phân loại ERP (cần join `erp_module_categories` với alias `cat`). */
+/** Điều kiện SQL theo phân loại ERP (cần join `categories_management` với alias `cat`). */
 function classificationSql(classification: string): string | null {
   switch (classification) {
     case 'SUA_CHUA_CHUNG':

@@ -1,4 +1,5 @@
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { GarageCustomerType } from '../enums/garage-customer-type.enum';
 
 export interface GarageCustomerResponse {
   id: string;
@@ -10,6 +11,10 @@ export interface GarageCustomerResponse {
   address: string | null;
   /** `YYYY-MM-DD`. */
   birthDate: string | null;
+  customerType: GarageCustomerType;
+  /** CCCD, chỉ khách cá nhân. */
+  identityNumber: string | null;
+  /** MST, chỉ khách công ty. */
   taxCode: string | null;
   notes: string | null;
   createdAt: string | null;
@@ -30,6 +35,8 @@ export function toGarageCustomerResponse(
     email: row.email ?? null,
     address: row.address ?? null,
     birthDate: row.birthDate ?? null,
+    customerType: row.customerType ?? GarageCustomerType.INDIVIDUAL,
+    identityNumber: row.identityNumber ?? null,
     taxCode: row.taxCode ?? null,
     notes: row.notes ?? null,
     createdAt: iso(row.createdAt),

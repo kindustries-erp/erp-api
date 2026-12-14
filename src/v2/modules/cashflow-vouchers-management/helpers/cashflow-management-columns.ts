@@ -7,6 +7,8 @@ import type {
 import {
   ROW_INVOICE_NOS_SQL,
   ROW_LINK_STATUS_SQL,
+  ROW_NETOFF_STATUS_SQL,
+  ROW_UNNETTED_SQL,
 } from './cashflow-management-links.sql';
 
 const col = (sql: string, type: TableColumnType) => ({ sql, type });
@@ -54,6 +56,8 @@ export const CASHFLOW_MANAGEMENT_COLUMNS: TableColumnMap = {
   importBatchId: col('v.import_batch_id', 'text'),
   linkStatus: col(ROW_LINK_STATUS_SQL, 'status'),
   invoiceNo: col(ROW_INVOICE_NOS_SQL, 'text'),
+  netoffStatus: col(ROW_NETOFF_STATUS_SQL, 'status'),
+  unnettedAmount: col(ROW_UNNETTED_SQL, 'number'),
 };
 
 /** Tổng của list; không tính dòng đã hủy. */

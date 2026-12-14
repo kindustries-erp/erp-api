@@ -25,7 +25,11 @@ export interface DebtGroupRow extends DebtAmounts {
   groupKey: string;
   groupLabel: string;
   licensePlates: string[];
+  chassisNumbers: string;
+  vehicleBrandNames: string;
+  vehicleModelNames: string;
   customerNames: string;
+  customerCodes: string;
   partyNames: string;
   accountKey: string;
   branchExternalId: string | null;
