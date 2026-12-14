@@ -3,6 +3,8 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
 import { CreateCaseDto } from '@/v2/modules/cases-garage/dto/case-write.dto';
+import { CaseStatus } from '@/v2/modules/cases-garage/entities/case-garage.enums';
+import { trackCaseOnWorkshopBoard } from '@/v2/modules/cases-garage/helpers/case-workshop-board.helper';
 import { CaseCommandService } from '@/v2/modules/cases-garage/services/case-command.service';
 import { VehicleReceptionGarage } from '../entities/vehicle-reception.entity';
 import { assertCanCreateCase } from '../helpers/reception-case-link.rules';
@@ -18,6 +20,8 @@ import { lockReception } from './vehicle-reception-command.service';
  * - `createCase`: tạo RO từ dữ liệu người dùng đã chỉnh trên form và gắn `case_id`, trong một transaction:
  *   khóa phiếu, kiểm trạng thái và chưa gắn RO, tạo RO qua `CaseCommandService` (cùng transaction,
  *   lỗi thì rollback cả hai), rồi gắn RO vào phiếu. `extraData.reception` luôn do server ghi.
+ *   RO tạo từ phiếu tiếp nhận vào thẳng Báo giá (`QUOTED`) và lên bảng tiến độ xưởng: thẻ tiếp nhận
+ *   ở cột Tiếp nhận biến mất, xe hiện ở cột Báo giá.
  */
 @Injectable()
 export class VehicleReceptionCaseService {
@@ -50,6 +54,14 @@ export class VehicleReceptionCaseService {
         extraData: { ...(dto.extraData ?? {}), ...receptionExtraData(header) },
       };
       const created = await this.cases.create(branchId, body, actorId ?? '', m);
+      await this.cases.updateStatus(
+        branchId,
+        created.id,
+        CaseStatus.QUOTED,
+        actorId ?? '',
+        m,
+      );
+      await trackCaseOnWorkshopBoard(m, created.id, actorId);
       header.caseId = created.id;
       header.updatedBy = actorId ?? null;
       await m.save(VehicleReceptionGarage, header);

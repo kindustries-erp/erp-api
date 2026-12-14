@@ -135,6 +135,32 @@ describe('VehicleReceptionCommandService', () => {
     await expect(service2.update('r1', {})).rejects.toThrow(NotFoundException);
   });
 
+  it('update gắn RO có sẵn: đưa RO lên bảng tiến độ xưởng (giữ trạng thái), gắn lại RO cũ thì không', async () => {
+    const caseId = '00000000-0000-0000-0000-000000000001';
+    const { m, dataSource } = makeManager(draftHeader());
+    m.query
+      .mockResolvedValueOnce([{ '?column?': 1 }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const service = svc(dataSource, makeTemplates(sampleTree()));
+    await service.update('r1', { caseId }, 'u1');
+    const track = m.query.mock.calls.find(([sql]: [string]) =>
+      sql.includes('workshop_tracked_at'),
+    );
+    expect(track?.[1]).toEqual([caseId, 'u1']);
+    expect(track?.[0]).not.toContain('status');
+
+    const same = makeManager(draftHeader({ caseId }));
+    await svc(same.dataSource, makeTemplates(sampleTree())).update('r1', {
+      caseId,
+    });
+    expect(
+      same.m.query.mock.calls.some(([sql]: [string]) =>
+        sql.includes('workshop_tracked_at'),
+      ),
+    ).toBe(false);
+  });
+
   it('update đổi kiểu xe khi đã nhận xe thì 400', async () => {
     const { dataSource } = makeManager(
       draftHeader({ status: ReceptionStatus.RECEIVED }),

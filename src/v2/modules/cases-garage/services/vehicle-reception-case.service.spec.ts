@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
 import { CreateCaseDto } from '@/v2/modules/cases-garage/dto/case-write.dto';
+import { CaseStatus } from '@/v2/modules/cases-garage/entities/case-garage.enums';
 import { CaseCommandService } from '@/v2/modules/cases-garage/services/case-command.service';
 import { VehicleReceptionGarage } from '../entities/vehicle-reception.entity';
 import { ReceptionStatus } from '../entities/vehicle-reception.enums';
@@ -44,6 +45,7 @@ const setup = (
   const m = {
     findOne: jest.fn(() => Promise.resolve(row)),
     save: jest.fn((_t: unknown, e: unknown) => Promise.resolve(e)),
+    query: jest.fn(() => Promise.resolve([])),
   } as unknown as EntityManager;
   const ds = {
     manager: m,
@@ -53,8 +55,14 @@ const setup = (
     createImpl ??
       (() => Promise.resolve({ id: 'k1', caseCode: 'VV-2612-0001' })),
   );
-  const cases = { create } as unknown as CaseCommandService;
-  return { service: new VehicleReceptionCaseService(ds, cases), m, create };
+  const updateStatus = jest.fn(() => Promise.resolve({}));
+  const cases = { create, updateStatus } as unknown as CaseCommandService;
+  return {
+    service: new VehicleReceptionCaseService(ds, cases),
+    m,
+    create,
+    updateStatus,
+  };
 };
 
 describe('VehicleReceptionCaseService.draft', () => {
@@ -107,6 +115,21 @@ describe('VehicleReceptionCaseService.createCase', () => {
       VehicleReceptionGarage,
       expect.objectContaining({ caseId: 'k1', updatedBy: 'u1' }),
     );
+  });
+
+  it('RO tạo từ phiếu tiếp nhận vào Báo giá và lên bảng tiến độ xưởng, cùng transaction', async () => {
+    const { service, m, updateStatus } = setup(reception());
+    await service.createCase('r1', 'b1', formBody(), 'u1');
+    expect(updateStatus).toHaveBeenCalledWith(
+      'b1',
+      'k1',
+      CaseStatus.QUOTED,
+      'u1',
+      m,
+    );
+    const [sql, params] = (m.query as jest.Mock).mock.calls[0];
+    expect(sql).toContain('workshop_tracked_at IS NULL');
+    expect(params).toEqual(['k1', 'u1']);
   });
 
   it('extraData.reception luôn theo phiếu, không lấy từ body', async () => {

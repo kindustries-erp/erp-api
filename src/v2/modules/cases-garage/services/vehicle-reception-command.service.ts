@@ -11,6 +11,7 @@ import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/base-core/helpers/extra-data.util';
+import { trackCaseOnWorkshopBoard } from '@/v2/modules/cases-garage/helpers/case-workshop-board.helper';
 import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
 import { VehicleCheckTemplatesGarageService } from '@/v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.service';
 import { SaveReceptionChecksDto } from '../dto/vehicle-reception-checks.dto';
@@ -93,6 +94,8 @@ export class VehicleReceptionCommandService {
       );
       const header = await m.save(VehicleReceptionGarage, draft);
       if (link) await linkReceptionCase(m, this.customers, header);
+      if (header.caseId)
+        await trackCaseOnWorkshopBoard(m, header.caseId, actorId);
       await this.seedReceptionChecks(m, header);
       return header;
     });
@@ -104,9 +107,11 @@ export class VehicleReceptionCommandService {
     return this.dataSource.transaction(async (m) => {
       const header = await lockReception(m, id);
       assertCanEditHeader(header.status);
-      if (dto.caseId && dto.caseId !== header.caseId) {
-        await assertCaseExists(m, dto.caseId);
-        await assertCaseFree(m, dto.caseId, header.id);
+      const newCaseId =
+        dto.caseId && dto.caseId !== header.caseId ? dto.caseId : null;
+      if (newCaseId) {
+        await assertCaseExists(m, newCaseId);
+        await assertCaseFree(m, newCaseId, header.id);
       }
 
       const bodyTypeChanged =
@@ -136,6 +141,8 @@ export class VehicleReceptionCommandService {
       }
       const saved = await m.save(VehicleReceptionGarage, header);
       if (link) await linkReceptionCase(m, this.customers, saved);
+      // Gắn RO có sẵn: đưa RO lên bảng xưởng, giữ nguyên trạng thái.
+      if (newCaseId) await trackCaseOnWorkshopBoard(m, newCaseId, actorId);
       if (bodyTypeChanged) await this.reseedReceptionChecks(m, saved);
       return saved;
     });

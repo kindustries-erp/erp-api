@@ -11,6 +11,7 @@ import { toProgressLogItem } from '../helpers/case-progress-log.mapper';
 import { toWorkshopBoardItem } from '../helpers/case-workshop.mapper';
 import { CaseCommandService } from './case-command.service';
 import { CaseProgressQueryService } from './case-progress-query.service';
+import { findWorkshopReceptions } from './case-workshop-receptions.query';
 
 const DEFAULT_PAGE_SIZE = 200;
 const DEFAULT_FINISHED_DAYS = 7;
@@ -18,7 +19,8 @@ const DAY_MS = 86_400_000;
 
 /**
  * Đọc cho trang tiến độ xưởng: board xe đã được đưa vào bảng, mọi status v2 (xe đã xong chỉ trong `finishedDays` ngày) kèm thời gian
- * công đoạn đang mở, và timeline nhật ký của một xe. Thời gian tính lúc đọc, không lưu cột.
+ * công đoạn đang mở, phiếu tiếp nhận chưa gắn phiếu dịch vụ (cột Tiếp nhận), và timeline nhật ký của một xe.
+ * Thời gian tính lúc đọc, không lưu cột.
  */
 @Injectable()
 export class CaseWorkshopQueryService {
@@ -51,9 +53,10 @@ export class CaseWorkshopQueryService {
       },
     );
     const ids = page.items.map((i) => i.id);
-    const [openStages, lastNotes] = await Promise.all([
+    const [openStages, lastNotes, receptions] = await Promise.all([
       this.openStages(ids),
       this.lastNotes(ids),
+      findWorkshopReceptions(this.dataSource, q, now),
     ]);
     return {
       items: page.items.map((item) =>
@@ -65,6 +68,7 @@ export class CaseWorkshopQueryService {
         ),
       ),
       pagination: page.pagination,
+      receptions,
     };
   }
 
