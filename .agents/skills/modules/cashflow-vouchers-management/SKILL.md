@@ -48,5 +48,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - List và detail trả `suggestedAccounting` = `{ debit, credit, vat, isFallback } | null`.
 - Mã = `CLASSIFICATION:PURPOSE`; chiều `IN` khi `credit_amount > 0`. Không có quy tắc mặc định: chưa phân loại thì `null`.
 - Quy tắc chỉ lưu vế đối ứng; vế tiền lấy `accounting_account_id` của `erp_bank_accounts` hoặc `erp_cash_books`.
+- Đọc tài khoản NH, sổ quỹ phục vụ tài khoản kế toán qua `CashflowMasterLookupService` (`cashflow-masters-lookup.module.ts`, chỉ cần `DataSource`); chuyển sang bảng V2 (KINDU-4252) thì đổi lớp này.
+- `CashflowMasterService` khi tạo hoặc đổi `accountingAccountId`: tài khoản phải còn hiệu lực trong `chart_of_accounts_management`; tạo hoặc đổi `branchId`: chi nhánh phải còn trong `branches_management`. Đường ghi V1 (`bank-transactions-core`) chưa kiểm.
 - Quản lý quy tắc: `/api/v2/cashflow-vouchers-management/account-mappings` (đọc: quyền sao kê hoặc sổ quỹ; ghi: `ACCOUNTING_CONFIGS`).
 - Không hạch toán, không cấn trừ. Mọi cấn trừ đi qua `netoff-flow-finance`; `netoff-write-boundary.spec.ts` chặn đường ghi khác trong `src/v2`.

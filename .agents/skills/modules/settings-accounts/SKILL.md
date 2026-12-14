@@ -11,7 +11,9 @@ Nơi ghi danh mục tài khoản là module `src/v2/modules/chart-of-accounts-ma
 
 - Mỗi lệnh ghi soi một chiều sang `erp_chart_of_accounts` (cùng `id`) trong một transaction, qua `legacy/legacy-chart-of-account-mirror.service.ts`. 7 FK V1 vẫn trỏ bảng V1.
 - Ba hàm ghi COA trong `AccountingCoreService` ủy quyền sang V2; hợp đồng HTTP `/api/v1/accounting-core/chart-of-accounts` giữ nguyên (trùng mã vẫn 400). Không ghi thẳng bảng V1.
-- `account_code` unique toàn phần, kể cả dòng đã xóa mềm. Không xóa được tài khoản còn con hoặc còn quy tắc phân loại.
+- `account_code` unique toàn phần, kể cả dòng đã xóa mềm. Không xóa được tài khoản còn con, còn quy tắc phân loại, hoặc đang gắn tài khoản ngân hàng, sổ quỹ (409 kèm tên và chi nhánh; V1 delete đi cùng đường).
+- Ba lệnh ghi tài khoản lấy `pg_advisory_xact_lock(hashtext('chart_of_accounts_management'))` đầu transaction. Lệnh ghi quy tắc, tài khoản ngân hàng, sổ quỹ khóa `pessimistic_read` dòng tài khoản được gán.
+- Tài khoản ngân hàng, sổ quỹ đọc qua module lá `cashflow-masters-lookup.module.ts` (import thẳng file, không qua module dòng tiền để tránh vòng DI).
 - Bảng `account_classification_rules`: mỗi `(scope, direction, classification_code)` một quy tắc (`scope` = `INVOICE` | `CASHFLOW`). API nằm ở module nghiệp vụ: `/api/v2/invoices/account-mappings`, `/api/v2/cashflow-vouchers-management/account-mappings`; ghi cần `ACCOUNTING_CONFIGS`.
 - `suggestedAccounting` tính lúc đọc, không ghi DB, không sinh bút toán. Autopost V1 vẫn dùng map cứng và cấu hình cũ, nên gợi ý có thể lệch bút toán.
 - `scripts/seed-chart-of-accounts-*.ts` còn ghi thẳng bảng V1: không chạy trên DB đã có migration `20261213120000`.

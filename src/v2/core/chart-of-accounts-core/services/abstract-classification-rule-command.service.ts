@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import {
   DeepPartial,
+  EntityManager,
   FindOptionsWhere,
   In,
   Not,
@@ -105,19 +106,23 @@ export abstract class AbstractClassificationRuleCommandService<
     if (!row.debitAccountId && !row.creditAccountId && !row.vatAccountId) {
       throw new BadRequestException('Quy tắc cần ít nhất một tài khoản');
     }
-    await this.assertAccounts(changedAccountIds);
-    const duplicate = await this.rules.findOne({
-      where: {
-        scope: this.scope,
-        direction: row.direction,
-        classificationCode: row.classificationCode,
-        isDeleted: false,
-        ...(row.id ? { id: Not(row.id) } : {}),
-      } as FindOptionsWhere<TRule>,
-    });
-    if (duplicate) throw new ConflictException(DUPLICATE);
     try {
-      const saved = await this.rules.save(row as DeepPartial<TRule>);
+      // Cùng transaction: khóa `FOR SHARE` tài khoản tới khi ghi xong, không đua với lệnh xóa.
+      const saved = await this.rules.manager.transaction(async (manager) => {
+        await this.assertAccounts(manager, changedAccountIds);
+        const rules = manager.withRepository(this.rules);
+        const duplicate = await rules.findOne({
+          where: {
+            scope: this.scope,
+            direction: row.direction,
+            classificationCode: row.classificationCode,
+            isDeleted: false,
+            ...(row.id ? { id: Not(row.id) } : {}),
+          } as FindOptionsWhere<TRule>,
+        });
+        if (duplicate) throw new ConflictException(DUPLICATE);
+        return rules.save(row as DeepPartial<TRule>);
+      });
       return await this.respond(saved as TRule, message);
     } catch (error) {
       if (
@@ -131,18 +136,20 @@ export abstract class AbstractClassificationRuleCommandService<
   }
 
   private async assertAccounts(
+    manager: EntityManager,
     accountIds: (string | null | undefined)[],
   ): Promise<void> {
     const ids = [...new Set(accountIds.filter((id): id is string => !!id))];
     if (!ids.length) return;
-    const count = await this.accounts.count({
+    const found = await manager.withRepository(this.accounts).find({
       where: {
         id: In(ids),
         isDeleted: false,
         isActive: true,
       } as FindOptionsWhere<TAccount>,
+      lock: { mode: 'pessimistic_read' },
     });
-    if (count !== ids.length) {
+    if (found.length !== ids.length) {
       throw new BadRequestException(
         'Có tài khoản không tồn tại hoặc đã ngừng dùng',
       );

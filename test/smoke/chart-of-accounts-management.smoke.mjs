@@ -51,6 +51,7 @@ const INV = '/api/v2/invoices';
 const CF = '/api/v2/cashflow-vouchers-management';
 const stamp = Date.now().toString().slice(-8);
 const created = [];
+const createdBooks = [];
 const newAccount = async (suffix, extra = {}) => {
   const r = await call(COA, 'POST', {
     accountCode: `SMOKE-${stamp}-${suffix}`,
@@ -85,6 +86,67 @@ try {
   check('chặn vòng lặp cây', cycle.status === 400, cycle.info);
   const busy = await call(`${COA}/${parent.d.id}`, 'DELETE');
   check('chặn xóa tài khoản còn con', busy.status === 409, busy.info);
+
+  const nullExtra = await call(`${COA}/${parent.d.id}`, 'PATCH', {
+    extraData: null,
+  });
+  check(
+    'PATCH tài khoản extraData null bị từ chối 400',
+    nullExtra.status === 400,
+    nullExtra.info,
+  );
+
+  const [x, y] = [await newAccount('X'), await newAccount('Y')];
+  const race = await Promise.all([
+    call(`${COA}/${x.d.id}`, 'PATCH', { parentId: y.d.id }),
+    call(`${COA}/${y.d.id}`, 'PATCH', { parentId: x.d.id }),
+  ]);
+  check(
+    'đổi mẹ song song: một lệnh qua, một lệnh bị chặn vòng lặp',
+    race
+      .map((r) => r.status)
+      .sort()
+      .join() === '200,400',
+    race.map((r) => r.info).join(' | '),
+  );
+  // Gỡ quan hệ cha con để dọn được.
+  await call(`${COA}/${x.d.id}`, 'PATCH', { parentId: null });
+  await call(`${COA}/${y.d.id}`, 'PATCH', { parentId: null });
+
+  const books = await call(`${CF}/cash-books`);
+  const branchId = (books.json?.data ?? books.json)?.[0]?.branchId;
+  const holder = await newAccount('Q');
+  const book = await call(`${CF}/cash-books`, 'POST', {
+    branchId,
+    name: `[SMOKE] quỹ ${stamp}`,
+    accountingAccountId: holder.d.id,
+  });
+  check('tạo sổ quỹ gắn tài khoản', book.status === 201, book.info);
+  if (book.d?.id) {
+    createdBooks.push(book.d.id);
+    const used = await call(`${COA}/${holder.d.id}`, 'DELETE');
+    check(
+      'chặn xóa tài khoản đang gắn sổ quỹ',
+      used.status === 409 && used.info.includes('quỹ'),
+      used.info,
+    );
+    await call(`${CF}/cash-books/${book.d.id}`, 'DELETE');
+    createdBooks.pop();
+  }
+  const gone = await newAccount('G');
+  await call(`${COA}/${gone.d.id}`, 'DELETE');
+  created.splice(created.indexOf(gone.d.id), 1);
+  const badBook = await call(`${CF}/cash-books`, 'POST', {
+    branchId,
+    name: `[SMOKE] quỹ lỗi ${stamp}`,
+    accountingAccountId: gone.d.id,
+  });
+  check(
+    'không gán được tài khoản đã xóa cho sổ quỹ',
+    badBook.status === 400,
+    badBook.info,
+  );
+  if (badBook.d?.id) createdBooks.push(badBook.d.id);
 
   const seenByV1 = await call(`${V1}/${parent.d.id}`);
   check(
@@ -192,6 +254,14 @@ try {
     crossScope.status === 404,
     crossScope.info,
   );
+  const ruleNull = await call(`${CF}/account-mappings/${temp.d?.id}`, 'PATCH', {
+    extraData: null,
+  });
+  check(
+    'PATCH quy tắc extraData null bị từ chối 400',
+    ruleNull.status === 400,
+    ruleNull.info,
+  );
   const removed = await call(`${CF}/account-mappings/${temp.d?.id}`, 'DELETE');
   check('xóa quy tắc', removed.status === 200, removed.info);
 
@@ -219,6 +289,7 @@ try {
       debitAccountId: restoreRule.debitAccountId,
     });
   }
+  for (const id of createdBooks) await call(`${CF}/cash-books/${id}`, 'DELETE');
   // Con trước, mẹ sau.
   for (const id of [...created].reverse()) {
     const r = await call(`${COA}/${id}`, 'DELETE');

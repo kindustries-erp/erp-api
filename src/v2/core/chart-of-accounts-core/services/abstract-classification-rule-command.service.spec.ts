@@ -21,8 +21,13 @@ describe('AbstractClassificationRuleCommandService', () => {
     debitAccountId: 'a1',
     creditAccountId: 'a2',
   };
-  let rules: { create: jest.Mock; findOne: jest.Mock; save: jest.Mock };
-  let accounts: { count: jest.Mock };
+  let rules: {
+    create: jest.Mock;
+    findOne: jest.Mock;
+    save: jest.Mock;
+    manager: { transaction: jest.Mock };
+  };
+  let accounts: { find: jest.Mock };
   let service: TestRuleCommandService;
 
   beforeEach(() => {
@@ -30,8 +35,13 @@ describe('AbstractClassificationRuleCommandService', () => {
       create: jest.fn((row: object) => row),
       findOne: jest.fn().mockResolvedValue(null),
       save: jest.fn((row: object) => Promise.resolve(row)),
+      manager: {
+        transaction: jest.fn((work: (m: unknown) => unknown) =>
+          work({ withRepository: (repo: unknown) => repo }),
+        ),
+      },
     };
-    accounts = { count: jest.fn().mockResolvedValue(2) };
+    accounts = { find: jest.fn().mockResolvedValue([{}, {}]) };
     const query = {
       loadAccounts: jest.fn().mockResolvedValue(new Map()),
       toResponse: jest.fn((row: object) => row),
@@ -66,8 +76,11 @@ describe('AbstractClassificationRuleCommandService', () => {
   });
 
   it('từ chối tài khoản không tồn tại hoặc đã ngừng', async () => {
-    accounts.count.mockResolvedValue(1);
+    accounts.find.mockResolvedValue([{}]);
     await expect(service.create(dto)).rejects.toThrow(BadRequestException);
+    expect(accounts.find).toHaveBeenCalledWith(
+      expect.objectContaining({ lock: { mode: 'pessimistic_read' } }),
+    );
   });
 
   it('tắt được quy tắc dù tài khoản đã ngừng dùng', async () => {
@@ -80,9 +93,8 @@ describe('AbstractClassificationRuleCommandService', () => {
         isActive: true,
       })
       .mockResolvedValue(null);
-    accounts.count.mockResolvedValue(0);
-    await service.update('r1', { isActive: false });
-    expect(accounts.count).not.toHaveBeenCalled();
+    await service.update('r1', { isActive: false } as never);
+    expect(accounts.find).not.toHaveBeenCalled();
     expect(rules.save).toHaveBeenCalledWith(
       expect.objectContaining({ isActive: false }),
     );

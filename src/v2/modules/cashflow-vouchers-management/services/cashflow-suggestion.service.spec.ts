@@ -31,13 +31,12 @@ describe('CashflowSuggestionService', () => {
 
   beforeEach(() => {
     rules = { loadSuggestionBook: jest.fn().mockResolvedValue(book) };
-    const dataSource = {
-      query: jest.fn().mockResolvedValue([{ id: 'bank-1', accountId: '1121' }]),
+    const masters = {
+      accountingAccountsOf: jest
+        .fn()
+        .mockResolvedValue(new Map([['bank-1', '1121']])),
     };
-    service = new CashflowSuggestionService(
-      rules as never,
-      dataSource as never,
-    );
+    service = new CashflowSuggestionService(rules as never, masters as never);
   });
 
   it('vế đối ứng lấy từ quy tắc, vế tiền lấy từ tài khoản ngân hàng', async () => {

@@ -8,11 +8,19 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Not, QueryFailedError } from 'typeorm';
 import { assertValidExtraData, mergeExtraData } from '@/v2/core/base-core';
 import { wouldCreateAccountCycle } from '@/v2/core/chart-of-accounts-core';
+import {
+  CashflowMasterLookupService,
+  type CashflowMasterUsage,
+} from '@/v2/modules/cashflow-vouchers-management/services/cashflow-master-lookup.service';
 import { CreateChartOfAccountDto } from '../dto/create-chart-of-account.dto';
 import { UpdateChartOfAccountDto } from '../dto/update-chart-of-account.dto';
 import { AccountClassificationRule } from '../entities/account-classification-rule.entity';
 import { ChartOfAccount } from '../entities/chart-of-account.entity';
 import { LegacyChartOfAccountMirrorService } from '../legacy/legacy-chart-of-account-mirror.service';
+
+const describeUsage = (u: CashflowMasterUsage): string =>
+  `${u.kind === 'BANK' ? 'tài khoản NH' : 'sổ quỹ'} "${u.name}"` +
+  (u.branchName ? ` (chi nhánh ${u.branchName})` : '');
 
 /**
  * Nơi ghi duy nhất của danh mục tài khoản (V1 cũng ủy quyền vào đây).
@@ -23,6 +31,7 @@ export class ChartOfAccountCommandService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly mirror: LegacyChartOfAccountMirrorService,
+    private readonly masters: CashflowMasterLookupService,
   ) {}
 
   create(dto: CreateChartOfAccountDto): Promise<ChartOfAccount> {
@@ -101,6 +110,12 @@ export class ChartOfAccountCommandService {
           'Tài khoản đang được dùng trong quy tắc phân loại',
         );
       }
+      const used = await this.masters.listUsingAccount(id, manager);
+      if (used.length) {
+        throw new ConflictException(
+          `Tài khoản đang gắn với ${used.map(describeUsage).join(', ')}`,
+        );
+      }
       entity.isDeleted = true;
       return this.persist(manager, entity);
     });
@@ -120,7 +135,13 @@ export class ChartOfAccountCommandService {
     work: (manager: EntityManager) => Promise<T>,
   ): Promise<T> {
     try {
-      return await this.dataSource.transaction(work);
+      return await this.dataSource.transaction(async (manager) => {
+        // Ghi danh mục chạy tuần tự: hai lệnh đổi cha không tạo vòng và không deadlock.
+        await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+          'chart_of_accounts_management',
+        ]);
+        return work(manager);
+      });
     } catch (error) {
       if (
         error instanceof QueryFailedError &&
@@ -156,7 +177,6 @@ export class ChartOfAccountCommandService {
     if (existing) throw this.duplicate(accountCode);
   }
 
-  /** Khóa cả cây (vài trăm dòng) để hai lệnh đổi cha song song không tạo vòng. */
   private async assertParent(
     manager: EntityManager,
     parentId: string,
@@ -169,7 +189,6 @@ export class ChartOfAccountCommandService {
     }
     const rows = await manager.getRepository(ChartOfAccount).find({
       select: { id: true, parentId: true, isDeleted: true },
-      lock: { mode: 'pessimistic_write' },
     });
     if (!rows.some((r) => r.id === parentId && !r.isDeleted)) {
       throw new BadRequestException('Tài khoản mẹ không tồn tại');

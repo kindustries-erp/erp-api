@@ -7,11 +7,13 @@ import { ChartOfAccountsManagementService } from './chart-of-accounts-management
 import { ChartOfAccountCommandService } from './services/chart-of-account-command.service';
 import { ChartOfAccountQueryService } from './services/chart-of-account-query.service';
 import { LegacyChartOfAccountMirrorService } from './legacy/legacy-chart-of-account-mirror.service';
+import { CashflowMastersLookupModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-masters-lookup.module';
 
 /** Module chart-of-accounts-management ghép lõi họ chart-of-accounts-core: entity và DTO kế thừa lõi (lõi base không có module riêng). */
 @Module({
   imports: [
     TypeOrmModule.forFeature([ChartOfAccount, AccountClassificationRule]),
+    CashflowMastersLookupModule,
   ],
   controllers: [ChartOfAccountController],
   providers: [

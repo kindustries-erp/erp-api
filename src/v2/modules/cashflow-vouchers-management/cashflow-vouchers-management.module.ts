@@ -9,6 +9,7 @@ import {
   ChartOfAccount,
 } from '@/v2/modules/chart-of-accounts-management';
 
+import { CashflowMastersLookupModule } from './cashflow-masters-lookup.module';
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
 import { CashflowAccountMappingController } from './controllers/cashflow-account-mapping.controller';
@@ -51,6 +52,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     ]),
     AccountingCoreModule,
     ExportJobsBankStatementsModule,
+    CashflowMastersLookupModule,
   ],
   // Controller có route tĩnh (`bank-accounts`, `manual`, ...) đứng trước controller đọc có `GET :id`.
   controllers: [

@@ -18,6 +18,7 @@ describe('ChartOfAccountCommandService', () => {
   };
   const rules = { count: jest.fn() };
   const manager = {
+    query: jest.fn(),
     getRepository: (entity: unknown) =>
       entity === AccountClassificationRule ? rules : accounts,
   };
@@ -25,9 +26,11 @@ describe('ChartOfAccountCommandService', () => {
     transaction: jest.fn((work: (m: unknown) => unknown) => work(manager)),
   };
   const mirror = { mirror: jest.fn() };
+  const masters = { listUsingAccount: jest.fn() };
   const service = new ChartOfAccountCommandService(
     dataSource as unknown as DataSource,
     mirror as unknown as LegacyChartOfAccountMirrorService,
+    masters as never,
   );
   const row = { id: 'a', accountCode: '111', isDeleted: false };
 
@@ -36,6 +39,7 @@ describe('ChartOfAccountCommandService', () => {
     accounts.findOne.mockResolvedValue(null);
     accounts.count.mockResolvedValue(0);
     rules.count.mockResolvedValue(0);
+    masters.listUsingAccount.mockResolvedValue([]);
   });
 
   it('tạo tài khoản và soi V1 trong cùng transaction', async () => {
@@ -93,6 +97,26 @@ describe('ChartOfAccountCommandService', () => {
         accountType: 'ASSET',
         isActive: true,
       }),
+    );
+  });
+
+  it('không xóa tài khoản đang gắn sổ quỹ, nêu tên và chi nhánh', async () => {
+    accounts.findOne.mockResolvedValue({ ...row });
+    masters.listUsingAccount.mockResolvedValue([
+      { kind: 'CASH', name: 'Quỹ VP', branchName: 'HCM' },
+    ]);
+    await expect(service.softDelete('a')).rejects.toThrow(
+      'sổ quỹ "Quỹ VP" (chi nhánh HCM)',
+    );
+    expect(mirror.mirror).not.toHaveBeenCalled();
+  });
+
+  it('mọi lệnh ghi lấy advisory lock', async () => {
+    accounts.findOne.mockResolvedValueOnce({ ...row });
+    await service.update('a', { isActive: true });
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining('pg_advisory_xact_lock'),
+      ['chart_of_accounts_management'],
     );
   });
 
