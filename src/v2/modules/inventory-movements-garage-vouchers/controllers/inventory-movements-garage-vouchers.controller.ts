@@ -45,4 +45,16 @@ export class InventoryMovementsGarageVouchersController {
   columnOptions(@Query() query: QueryStockVoucherUnionOptionsDto) {
     return this.service.columnOptions(query);
   }
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_STOCK_VOUCHERS,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({
+    summary: 'Số liệu tổng quan chứng từ kho Garage (chip tabs)',
+  })
+  @Get('stats')
+  stats() {
+    return this.service.stats();
+  }
 }

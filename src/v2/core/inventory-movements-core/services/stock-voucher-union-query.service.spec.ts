@@ -136,4 +136,30 @@ describe('StockVoucherUnionQueryService', () => {
       svc.findColumnOptions({ column: 'remarks' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('computes stats grouped by type and status excluding CANCELLED amounts in SQL', async () => {
+    const query = jest.fn().mockResolvedValueOnce([
+      { type: 'ISSUE', status: 'POSTED', count: 2, amount: '500000' },
+      { type: 'ISSUE', status: 'CANCELLED', count: 1, amount: '0' },
+      {
+        type: 'PURCHASE_RECEIPT',
+        status: 'DRAFT',
+        count: 3,
+        amount: '300000',
+      },
+    ]);
+    const stats = await build(query).getStats();
+    const [sql] = query.mock.calls[0];
+    expect(sql).toContain('u."status" <> \'CANCELLED\'');
+    expect(sql).toContain('GROUP BY u."type", u."status"');
+    expect(stats).toEqual({
+      total: 6,
+      metrics: { totalAmount: 800000 },
+      groups: {
+        status: { POSTED: 2, CANCELLED: 1, DRAFT: 3 },
+        type: { ISSUE: 3, PURCHASE_RECEIPT: 3 },
+        amountByType: { ISSUE: 500000, PURCHASE_RECEIPT: 300000 },
+      },
+    });
+  });
 });
