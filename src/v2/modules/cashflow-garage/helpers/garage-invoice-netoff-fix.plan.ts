@@ -1,6 +1,6 @@
 /**
  * Plan B (KINDU-3940): sửa cấn trừ HĐ ↔ sao kê cho phiếu garage trước 07/2026.
- * Chỉ sửa dòng `erp_invoice_voucher_netoff`, không tạo phiếu thu (sổ nợ chỉ tính từ 07/2026).
+ * Chỉ sửa dòng cấn trừ hóa đơn cũ (V1), không tạo phiếu thu (sổ nợ chỉ tính từ 07/2026).
  * Hàm thuần: nhận trạng thái hiện tại, trả các bước cần làm và lỗi chặn.
  */
 

@@ -12,14 +12,14 @@ describe('BranchReferenceService', () => {
   it('trả rỗng khi không bảng nào tham chiếu', async () => {
     dataSource.query.mockResolvedValue([{ count: '0' }]);
     expect(await service.findReferences('b1')).toEqual([]);
-    expect(dataSource.query).toHaveBeenCalledTimes(10);
+    expect(dataSource.query).toHaveBeenCalledTimes(9);
   });
 
   it('chỉ trả các bảng còn tham chiếu kèm số dòng, id đi qua tham số', async () => {
     dataSource.query.mockImplementation((sql: string) =>
       Promise.resolve([
         {
-          count: sql.includes('erp_bank_transactions')
+          count: sql.includes('cashflow_vouchers_management')
             ? '2184'
             : sql.includes('debts_garage')
               ? '2'
@@ -30,7 +30,7 @@ describe('BranchReferenceService', () => {
     const refs = await service.findReferences('b1');
     expect(refs).toEqual(
       expect.arrayContaining([
-        { table: 'erp_bank_transactions', count: 2184 },
+        { table: 'cashflow_vouchers_management', count: 2184 },
         { table: 'debts_garage', count: 2 },
       ]),
     );

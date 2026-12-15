@@ -72,7 +72,6 @@ export function toNetoffOutcomeResponse(outcome: NetoffOutcome) {
     })),
     reversedIds: outcome.reversedIds,
     replayed: outcome.replayed,
-    legacySynced: outcome.legacySynced,
     errors: outcome.errors,
     sources: outcome.sources,
     targets: outcome.targets,

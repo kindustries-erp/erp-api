@@ -36,7 +36,7 @@ export interface VoucherFact {
   status: string;
   amount: number;
   caseCode: string | null;
-  erpBankTransactionId: string | null;
+  cashflowManagementId: string | null;
 }
 
 export interface BankFact {
@@ -137,7 +137,7 @@ export function planBankLink(target: LinkTarget, f: LinkFacts): LinkPlan {
       steps.push({ kind: 'MARK_PAID' });
       linkNeeded = false;
     } else {
-      linkNeeded = !bankOk(f.paidReceiptForBank!.erpBankTransactionId);
+      linkNeeded = !bankOk(f.paidReceiptForBank!.cashflowManagementId);
     }
   } else if (target.mode === 'LINK_EXISTING') {
     if (v!.status !== 'PAID')
@@ -146,14 +146,14 @@ export function planBankLink(target: LinkTarget, f: LinkFacts): LinkPlan {
       fail(
         `Phiếu ${v!.voucherCode} ${v!.amount}, mong đợi ${target.bankAmount}`,
       );
-    if (v!.erpBankTransactionId && !bankOk(v!.erpBankTransactionId))
+    if (v!.cashflowManagementId && !bankOk(v!.cashflowManagementId))
       fail(`Phiếu ${v!.voucherCode} đã gắn sao kê khác`);
-    linkNeeded = !bankOk(v!.erpBankTransactionId);
+    linkNeeded = !bankOk(v!.cashflowManagementId);
   } else if (target.mode === 'CONVERT_EXPECTED') {
     if (v!.status === 'PAID') {
-      if (!bankOk(v!.erpBankTransactionId))
+      if (!bankOk(v!.cashflowManagementId))
         fail(`Phiếu ${v!.voucherCode} đã PAID nhưng không gắn đúng sao kê`);
-      linkNeeded = !bankOk(v!.erpBankTransactionId);
+      linkNeeded = !bankOk(v!.cashflowManagementId);
     } else if (v!.status !== 'EXPECTED') {
       fail(`Phiếu ${v!.voucherCode} ${v!.status}, cần EXPECTED`);
     } else {
@@ -178,7 +178,7 @@ export function planBankLink(target: LinkTarget, f: LinkFacts): LinkPlan {
     });
     steps.push({ kind: 'CREATE_PAID_RECEIPT', amount: target.bankAmount });
   } else {
-    linkNeeded = !bankOk(f.paidReceiptForBank!.erpBankTransactionId);
+    linkNeeded = !bankOk(f.paidReceiptForBank!.cashflowManagementId);
   }
 
   if (linkNeeded) steps.push({ kind: 'LINK_BANK' });

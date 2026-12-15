@@ -29,7 +29,7 @@ export interface VoucherRow {
   caseCode: string | null;
   /** Trạng thái phiếu dịch vụ của phiếu (null khi phiếu không gắn phiếu dịch vụ). */
   caseStatus: string | null;
-  erpBankTransactionId: string | null;
+  cashflowManagementId: string | null;
 }
 
 export type CancelAction = 'CANCEL' | 'SKIP_ALREADY' | 'ERROR';
@@ -82,7 +82,7 @@ function check(
     if (!keep || keep.isDeleted || !ALIVE_STATUSES.includes(keep.status)) {
       return error(`Phiếu giữ ${keepCode} không còn hiệu lực`);
     }
-    if (!keep.erpBankTransactionId) {
+    if (!keep.cashflowManagementId) {
       return error(`Phiếu giữ ${keepCode} chưa gắn sao kê`);
     }
     if (!target.keepInOtherCase && keep.caseCode !== target.caseCode) {

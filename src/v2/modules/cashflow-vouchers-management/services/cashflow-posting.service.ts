@@ -20,7 +20,6 @@ import {
   cleanPostingLines,
   summarizePosting,
 } from '../helpers/cashflow-posting.helper';
-import { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 
 /**
  * Hạch toán tay dòng tiền v2 vào nhật ký chung V2 (`journal_entries_finance`), ở trạng thái chờ duyệt.
@@ -33,7 +32,6 @@ export class CashflowPostingService {
     private readonly journal: JournalEntryCommandService,
     private readonly entries: JournalEntryQueryService,
     private readonly sources: CashflowPostingSourceAdapter,
-    private readonly mirror: LegacyBankTransactionMirrorService,
   ) {}
 
   async getPosting(id: string, branchId?: string): Promise<CashflowPosting> {
@@ -71,7 +69,6 @@ export class CashflowPostingService {
       if (dto.categoryId !== undefined) {
         row.categoryId = dto.categoryId || null;
         await manager.getRepository(CashflowVoucherManagement).save(row);
-        await this.mirror.mirror(manager, [row.id]);
       }
       return row;
     });

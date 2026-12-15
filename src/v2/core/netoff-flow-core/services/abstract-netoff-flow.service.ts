@@ -8,7 +8,6 @@ import { DataSource, EntityManager } from 'typeorm';
 
 import type {
   NetoffAllocationRecord,
-  NetoffBridgePort,
   NetoffCommand,
   NetoffFlowEvent,
   NetoffFlowEventPort,
@@ -34,8 +33,6 @@ export type NetoffEmit = (event: NetoffFlowEvent) => void;
 const lineKey = (idempotencyKey: string, line: NetoffLine) =>
   `${idempotencyKey}|${line.sourceId}|${line.targetId}`;
 const unique = (ids: string[]) => [...new Set(ids)].sort();
-const pairKey = (p: NetoffPair) =>
-  `${p.sourceId}|${p.targetType}|${p.targetId}`;
 
 /** Ném ra để rollback một lần xem trước mà vẫn giữ kết quả. */
 class PreviewRollback extends Error {
@@ -58,7 +55,6 @@ export abstract class AbstractNetoffFlowService {
   /** Thứ tự khai là thứ tự khóa giữa các loại đích. */
   protected abstract readonly targets: NetoffTargetPort[];
   protected abstract readonly ledger: NetoffLedgerPort;
-  protected abstract readonly bridge: NetoffBridgePort | null;
 
   /** Ghi thật: đảo và phân bổ trong một transaction; lỗi nào cũng không ghi gì. */
   execute(command: NetoffCommand, meta: NetoffMeta): Promise<NetoffOutcome> {
@@ -91,24 +87,6 @@ export abstract class AbstractNetoffFlowService {
     throw new Error('Xem trước cấn trừ không trả kết quả');
   }
 
-  /** Kéo dữ liệu cũ của các nguồn vào sổ (dùng trước khi đọc). Trả số cặp đã chỉnh. */
-  refresh(sourceIds: string[]): Promise<number> {
-    if (!this.bridge || !sourceIds.length) return Promise.resolve(0);
-    return this.dataSource.transaction((manager) =>
-      this.refreshWithin(manager, sourceIds),
-    );
-  }
-
-  /** Khóa nguồn và đồng bộ dữ liệu cũ trong transaction của người gọi, trước khi họ đọc số dư. */
-  async refreshWithin(
-    manager: EntityManager,
-    sourceIds: string[],
-  ): Promise<number> {
-    if (!sourceIds.length) return 0;
-    const locked = await this.lockAll(manager, unique(sourceIds), []);
-    return locked.legacySynced;
-  }
-
   /** Dùng khi lệnh cấn trừ nằm trong transaction lớn hơn (vd. áp file đối chiếu). */
   async executeWithin(
     manager: EntityManager,
@@ -139,7 +117,7 @@ export abstract class AbstractNetoffFlowService {
     if (keys.length) {
       const done = await this.ledger.findByKeys(manager, keys);
       if (done.length) {
-        return this.replay(done, lines, keys, locked.legacySynced);
+        return this.replay(done, lines, keys);
       }
     }
 
@@ -180,7 +158,6 @@ export abstract class AbstractNetoffFlowService {
       created: [],
       reversedIds: reversalIds,
       replayed: false,
-      legacySynced: locked.legacySynced,
     };
     if (dryRun) return outcome;
     if (evaluation.errors.length) {
@@ -204,10 +181,6 @@ export abstract class AbstractNetoffFlowService {
         })),
       );
     }
-    const touched = new Map(
-      [...reversals, ...outcome.created].map((r) => [pairKey(r), r]),
-    );
-    await this.bridge?.mirror(manager, [...touched.values()]);
     reversals.forEach((r) => emit(this.event('NETOFF_REVERSED', r, meta)));
     outcome.created.forEach((r) =>
       emit(this.event('NETOFF_ALLOCATED', r, meta)),
@@ -282,16 +255,12 @@ export abstract class AbstractNetoffFlowService {
     if (sourceIds.some((id) => !sources.has(id))) {
       throw new NotFoundException('Không tìm thấy dòng tiền');
     }
-    const related = this.bridge
-      ? await this.bridge.relatedTargetIds(manager, sourceIds)
-      : new Map<string, string[]>();
     const targets = new Map<string, Map<string, NetoffTarget>>();
-    const targetIds = new Map<string, string[]>();
     for (const port of this.targets) {
       const wanted = requested
         .filter((r) => r.targetType === port.targetType)
         .map((r) => r.targetId);
-      const ids = unique([...wanted, ...(related.get(port.targetType) ?? [])]);
+      const ids = unique(wanted);
       if (!ids.length) continue;
       const found = new Map(
         (await port.lock(manager, ids)).map((t) => [t.id, t]),
@@ -300,19 +269,14 @@ export abstract class AbstractNetoffFlowService {
         throw new NotFoundException('Không tìm thấy chứng từ cần cấn trừ');
       }
       targets.set(port.targetType, found);
-      targetIds.set(port.targetType, ids);
     }
-    const legacySynced = this.bridge
-      ? await this.bridge.syncBeforeWrite(manager, { sourceIds, targetIds })
-      : 0;
-    return { sources, targets, legacySynced };
+    return { sources, targets };
   }
 
   private replay(
     done: NetoffAllocationRecord[],
     lines: NetoffLine[],
     keys: string[],
-    legacySynced: number,
   ): NetoffOutcome {
     const byKey = new Map(done.map((r) => [r.idempotencyKey, r]));
     const same = lines.every(
@@ -331,7 +295,6 @@ export abstract class AbstractNetoffFlowService {
       created: done,
       reversedIds: [],
       replayed: true,
-      legacySynced,
     };
   }
 

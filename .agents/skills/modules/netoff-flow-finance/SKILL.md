@@ -1,6 +1,6 @@
 ---
 name: netoff-flow-finance
-description: Cấn trừ dòng tiền V2 ↔ hóa đơn (api/v2/netoff-flow-finance) trên lõi netoff-flow-core - sổ riêng finance_netoff_allocations, soi hai chiều erp_invoice_voucher_netoff, và file Excel đối chiếu (tải, upload, xác nhận, áp, lịch sử, hoàn tác). Đọc trước khi sửa cấn trừ V2 hoặc cắm thêm loại đích (phiếu garage, công nợ).
+description: Cấn trừ dòng tiền V2 ↔ hóa đơn (api/v2/netoff-flow-finance) trên lõi netoff-flow-core - sổ riêng finance_netoff_allocations (V2 làm chủ, không còn cầu sang V1), và file Excel đối chiếu (tải, upload, xác nhận, áp, lịch sử, hoàn tác). Đọc trước khi sửa cấn trừ V2 hoặc cắm thêm loại đích (phiếu garage, công nợ).
 ---
 
 # netoff-flow-finance (src/v2/modules/netoff-flow-finance)
@@ -8,21 +8,22 @@ description: Cấn trừ dòng tiền V2 ↔ hóa đơn (api/v2/netoff-flow-fina
 Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Plan: `.agents/plans/netoff-flow-v2`.
 
 ## 1. Lõi cấn trừ
-- `AbstractNetoffFlowService.execute({lines, reversalIds}, meta)`: một transaction, khóa dòng V2 → `erp_bank_transactions` → hóa đơn theo id; kéo cặp V1 liên quan vào sổ; đảo; kiểm; ghi; soi sang V1. Sự kiện phát sau commit.
-- `preview` chạy đúng đường ghi rồi rollback. `refresh`/`refreshWithin` đồng bộ V1 trước khi đọc. `executeWithin` dùng khi nằm trong transaction lớn hơn.
-- Cổng: `NetoffSourcePort`, `NetoffTargetPort{targetType, pool, allOrNothing, lock}`, `NetoffLedgerPort`, `NetoffBridgePort`. Thêm loại đích = viết adapter rồi khai trong `targets`, không sửa lõi.
+- `AbstractNetoffFlowService.execute({lines, reversalIds}, meta)`: một transaction, khóa dòng V2 → hóa đơn theo id; đảo; kiểm; ghi. Sự kiện phát sau commit. Không đọc hay ghi bảng V1.
+- `preview` chạy đúng đường ghi rồi rollback. `executeWithin` dùng khi nằm trong transaction lớn hơn.
+- Cổng: `NetoffSourcePort`, `NetoffTargetPort{targetType, pool, allOrNothing, lock}`, `NetoffLedgerPort`. Thêm loại đích = viết adapter rồi khai trong `targets`, không sửa lõi.
 - Hạn mức tách theo `pool`: cấn đủ hóa đơn vẫn gắn được phiếu garage.
 - Số dòng mỗi lệnh: cấn tay tối đa 500; lô đối chiếu tối đa 10.000 (`MAX_NETOFF_BATCH_LINES`, truyền qua `meta.maxLines`). Sổ lưu theo `chunk: 500`. Lô không chia nhỏ, vẫn một transaction. Thời gian áp/hoàn tác 660 dòng trên `erp_demo` đo được 1,7s đến 120s, chưa rõ nguyên nhân chênh lệch.
 
-## 2. Sổ và V1
+## 2. Sổ
 - `finance_netoff_allocations` không sửa, không xóa: đổi số = đảo rồi ghi mới. `origin` NATIVE/LEGACY, `batch_id` của lô đối chiếu.
-- Chạm V1 chỉ trong `legacy/legacy-netoff-bridge.adapter.ts`. V1 là chuẩn với phần V1 đã ghi sau lần soi cuối.
-- Migrate dần: `bun scripts/reconcile-netoff-ledger.ts [--from= --to=] [--apply --confirm=<db>]`, mặc định dry-run.
+- Mọi SQL đọc "đã cấn / còn phải cấn" dùng mảnh chung `helpers/netoff-ledger.sql.ts` (phân bổ còn hiệu lực: `reversed_at IS NULL AND reversal_of_id IS NULL`). Spec `v2-legacy-tables-boundary.spec.ts` cấm code V2 (ngoài `scripts/`) nhắc `erp_invoice_voucher_netoff`, `erp_bank_transactions`, `erp_bank_transaction_id`, `erp_cash_voucher_id`.
+- V1 bị đóng băng: các route ghi cấn trừ và nhập sao kê V1 trả 409 (`accounting-core/helpers/legacy-netoff.helper.ts`, spec `legacy-netoff-boundary.spec.ts`).
+- Chốt số liệu V1 → sổ V2 một lần mỗi DB: `bun scripts/reconcile-netoff-ledger.ts [--from= --to=] [--apply --confirm=<db>]`, mặc định dry-run. Cầu nằm ở `src/accounting-core/legacy-netoff-bridge/`, chỉ script này dùng; xóa sau khi mọi DB đã chốt.
 
 ## 3. Route và quyền
 - `GET sources/:id`, `GET sources/:id/suggestions`, `POST preview`, `POST allocations` (header `Idempotency-Key`, tối đa 80 ký tự), `POST allocations/:id/reverse`.
 - `GET sources/:id/partner`: đối tượng của dòng, hóa đơn mở cũ trước (tối đa 200, tổng và số lượng tính trên toàn bộ), đề xuất rải số còn lại (`allocateOldestFirst` của lõi), tiền chưa phân bổ theo MST (`null` khi không có MST), `otherPartnerCodes` là HĐ đã cấn với dòng nhưng thuộc đối tượng khác. Tiền thu khớp HĐ bán, tiền chi khớp HĐ mua; khớp MST, không có MST thì theo tên.
-- `GET targets/:targetId/allocations` (tab Cấn trừ của hóa đơn V2): làm mới V1 → sổ cho các dòng liên quan rồi trả phân bổ còn hiệu lực kèm `canReverse`; tiền của dòng ngoài quyền hoặc ngoài chi nhánh chỉ cộng vào `extraData.hiddenAmount`. Cấn từ hóa đơn dùng chung `POST allocations` (nhiều dòng tiền, một hóa đơn), đảo dùng `POST allocations/:id/reverse`.
+- `GET targets/:targetId/allocations` (tab Cấn trừ của hóa đơn V2): trả phân bổ còn hiệu lực kèm `canReverse`; tiền của dòng ngoài quyền hoặc ngoài chi nhánh chỉ cộng vào `extraData.hiddenAmount`. Cấn từ hóa đơn dùng chung `POST allocations` (nhiều dòng tiền, một hóa đơn), đảo dùng `POST allocations/:id/reverse`.
 - `targets/:targetId/allocations` còn trả `extraData` của hóa đơn (`code, direction, total, used, remaining, blockedReason`) và `sourceRemaining` từng dòng.
 - `GET targets/:targetId/suggestions?search&limit` (tab Cấn trừ & liên kết của hóa đơn): dòng tiền đúng chiều, còn dư, nguồn được sửa, đúng chi nhánh. Không gõ từ khóa thì chỉ lấy dòng trong khoảng -30/+365 ngày so với ngày HĐ và cùng đối tác, lệch tiền ≤ 5% hoặc số HĐ nằm trong diễn giải; gõ thì tìm theo `helpers/cashflow-search.sql.ts` của `cashflow-vouchers-management`.
 - `GET sources/:id/history`: mọi phân bổ kể cả đã đảo, người làm (tên, thiếu tên thì email), lý do, file đối chiếu.
@@ -30,6 +31,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 - Đổi `partnerId` của dòng (sửa nhãn hoặc áp/hoàn tác file đối chiếu) không tạo hay sửa bút toán sổ cũ.
 - `POST reconciliation/export|preview` (preview nhận multipart `file`), `POST reconciliation/:id/apply|revert` (`dryRun`), `GET reconciliation/history|:id|:id/file`.
 - Tìm hóa đơn ứng viên (`search` của gợi ý): `v2/core/invoices-core/helpers/invoice-search.sql.ts`, dùng chung với mục liên kết: số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (kèm số còn phải cấn); số tiền chỉ so khi từ khóa là số từ 3 chữ số, bỏ `.` `,`.
+- Dòng tiền bị chặn cấn: đã xóa, chưa phát sinh/đã hủy, hoặc là khoản vay vốn (`isBankLoanCounterparty`).
 - Quyền theo nguồn thật BANK/CASH (đọc: READ; ghi: UPDATE) cộng `INVOICES:READ`; ngoài chi nhánh đang chọn trả 404.
 
 ## 4. File đối chiếu

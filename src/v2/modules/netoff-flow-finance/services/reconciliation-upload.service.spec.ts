@@ -56,7 +56,6 @@ function setup() {
     })),
   };
   const flow = {
-    refresh: jest.fn(),
     preview: jest.fn(async () => ({
       errors: [{ sourceId: 'v1', targetId: 'i1', message: 'Vượt dư' }],
     })),
@@ -82,7 +81,6 @@ describe('ReconciliationUploadService', () => {
   it('lưu lô chờ xác nhận, báo dòng ngoài phạm vi và lỗi cấn trừ', async () => {
     const { service, input, batches, flow, files } = setup();
     const result = await service.preview(input as never);
-    expect(flow.refresh).toHaveBeenCalledWith(['v1']);
     expect(flow.preview).toHaveBeenCalledWith(expect.anything(), {
       maxLines: 10_000,
     });

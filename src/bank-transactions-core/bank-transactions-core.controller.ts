@@ -50,6 +50,7 @@ import {
   CreateCashBookBalanceDto,
   UpdateCashBookBalanceDto,
 } from './dto/create-cash-book-balance.dto';
+import { rejectLegacyNetoff } from '../accounting-core/helpers/legacy-netoff.helper';
 import { rejectLegacyPosting } from '../accounting-core/helpers/legacy-posting.helper';
 
 @ApiTags('bank-transactions-core')
@@ -272,11 +273,8 @@ export class BankTransactionsCoreController {
     { resource: ErpResource.CASH_STATEMENTS, action: ErpAction.UPDATE },
   )
   @Post('transactions/:id/net-off-invoices')
-  linkInvoice(
-    @Param('id') id: string,
-    @Body() body: { invoiceId: string; netOffAmount?: number },
-  ) {
-    return this.service.linkInvoiceToTransaction(id, body);
+  linkInvoice() {
+    rejectLegacyNetoff();
   }
 
   @RequireAnyPermissions(
@@ -284,8 +282,8 @@ export class BankTransactionsCoreController {
     { resource: ErpResource.CASH_STATEMENTS, action: ErpAction.UPDATE },
   )
   @Delete('transactions/:id/net-off-invoices/:netOffId')
-  removeInvoice(@Param('id') id: string, @Param('netOffId') netOffId: string) {
-    return this.service.removeInvoiceFromTransaction(id, netOffId);
+  removeInvoice() {
+    rejectLegacyNetoff();
   }
 
   @RequireAnyPermissions(
@@ -312,17 +310,8 @@ export class BankTransactionsCoreController {
       },
     },
   })
-  importFiles(
-    @UploadedFiles() files: Express.Multer.File[],
-    @Body('branchId') branchId: string | undefined,
-    @Body('bankAccountId') bankAccountId?: string,
-    @Body('cashBookId') cashBookId?: string,
-  ) {
-    if (!files || files.length === 0)
-      throw new BadRequestException('At least one file is required');
-    if (files.length > 5)
-      throw new BadRequestException('Cannot upload more than 5 files');
-    return this.service.importFiles(files, branchId, bankAccountId, cashBookId);
+  importFiles() {
+    rejectLegacyNetoff();
   }
 
   @RequireAnyPermissions(

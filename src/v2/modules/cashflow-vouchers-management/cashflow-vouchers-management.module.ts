@@ -17,8 +17,6 @@ import { CashflowMasterBalancesController } from './controllers/cashflow-master-
 import { CashflowMastersController } from './controllers/cashflow-masters.controller';
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
-import { LegacyBankTransactionMirrorService } from './legacy/legacy-bank-transaction-mirror.service';
-import { LegacyBankTransactionProjectorService } from './legacy/legacy-bank-transaction-projector.service';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
@@ -67,14 +65,11 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowMasterBalanceService,
     CashflowPostingService,
     CashflowManagementExportService,
-    LegacyBankTransactionMirrorService,
-    LegacyBankTransactionProjectorService,
     CashflowSuggestionService,
   ],
   exports: [
     CashflowManagementQueryService,
     CashflowSourceAccessService,
-    LegacyBankTransactionProjectorService,
     CashflowManagementCommandService,
   ],
 })

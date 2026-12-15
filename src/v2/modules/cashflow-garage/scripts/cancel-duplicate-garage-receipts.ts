@@ -40,7 +40,7 @@ Object.assign(process.env, scriptEnv.config);
 const VOUCHER_SQL = `
 SELECT v.id::text AS id, v.voucher_code, v.voucher_type, v.status,
        v.amount::numeric AS amount, v.is_deleted, c.case_code, c.status AS case_status,
-       v.erp_bank_transaction_id::text AS erp_bank_transaction_id
+       v.cashflow_management_id::text AS cashflow_management_id
 FROM cashflow_vouchers_garage v
 LEFT JOIN cases_garage c ON c.id = v.case_id
 WHERE v.voucher_code = ANY($1::text[])`;
@@ -87,8 +87,8 @@ async function main(): Promise<void> {
       isDeleted: Boolean(r.is_deleted),
       caseCode: r.case_code ? (r.case_code as string) : null,
       caseStatus: r.case_status ? (r.case_status as string) : null,
-      erpBankTransactionId: r.erp_bank_transaction_id
-        ? (r.erp_bank_transaction_id as string)
+      cashflowManagementId: r.cashflow_management_id
+        ? (r.cashflow_management_id as string)
         : null,
     }));
 

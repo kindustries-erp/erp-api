@@ -10,7 +10,6 @@ import type { JournalEntryCommandService } from '@/v2/modules/journal-entries-fi
 import type { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
 import type { CashflowPostingSourceAdapter } from '@/v2/modules/posting-flow-finance/adapters/cashflow-posting-source.adapter';
 
-import type { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 import { CashflowPostingService } from './cashflow-posting.service';
 
 const ROW = {
@@ -94,20 +93,18 @@ function setup(
       .fn()
       .mockResolvedValue(opts.source === undefined ? SOURCE : opts.source),
   };
-  const mirror = { mirror: jest.fn().mockResolvedValue(undefined) };
   const svc = new CashflowPostingService(
     dataSource as unknown as DataSource,
     journal as unknown as JournalEntryCommandService,
     entries as unknown as JournalEntryQueryService,
     sources as unknown as CashflowPostingSourceAdapter,
-    mirror as unknown as LegacyBankTransactionMirrorService,
   );
-  return { svc, journal, mirror, manager, repo, locks };
+  return { svc, journal, manager, repo, locks };
 }
 
 describe('CashflowPostingService', () => {
   it('post: khóa dòng và tạo bút toán chờ duyệt, giữ dấu vân tay của chứng từ gốc', async () => {
-    const { svc, journal, manager, locks, mirror } = setup();
+    const { svc, journal, manager, locks } = setup();
     await svc.post(
       'row-1',
       { lines: LINES, description: ' Thu KH ', postingDate: '2026-12-05' },
@@ -122,16 +119,14 @@ describe('CashflowPostingService', () => {
       fingerprintSource(SOURCE as never),
       'u1',
     );
-    expect(mirror.mirror).not.toHaveBeenCalled();
   });
 
-  it('post có categoryId thì lưu dòng và mirror V1', async () => {
-    const { svc, repo, mirror, manager } = setup();
+  it('post có categoryId thì lưu dòng', async () => {
+    const { svc, repo, manager } = setup();
     await svc.post('row-1', { lines: LINES, categoryId: 'cat' });
     expect(repo.save).toHaveBeenCalledWith(
       expect.objectContaining({ categoryId: 'cat' }),
     );
-    expect(mirror.mirror).toHaveBeenCalledWith(manager, ['row-1']);
   });
 
   it('post chặn dòng tiền chưa phát sinh', async () => {

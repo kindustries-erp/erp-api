@@ -131,7 +131,6 @@ export class LegacyKgaraMirrorService {
           settlementType: v.voucherType,
           amount: share.amount,
           transDate: v.transDate,
-          bankTransactionId: orNull(v.erpBankTransactionId),
           cashflowVoucherId: v.id,
           sourceChannel: 'ON_SYSTEM',
           paymentMethod: toLegacyPaymentMethod(v.paymentMethod),

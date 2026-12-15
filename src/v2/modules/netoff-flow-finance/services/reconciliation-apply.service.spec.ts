@@ -61,7 +61,6 @@ function setup(options: {
   const flow = {
     runInTransaction: (work: (m: unknown, emit: () => void) => unknown) =>
       Promise.resolve(work(manager, () => undefined)),
-    refreshWithin: jest.fn(),
     executeWithin: jest.fn(),
   };
   const vouchers = { updateWithin: jest.fn() };

@@ -42,6 +42,7 @@ import { NotificationsPublisherService } from '@/v2/modules/notifications-inbox'
 import { DocumentTraceabilityService } from '../common/services/document-traceability.service';
 import { InvoiceAdjustmentService } from './services/sub-services/invoice-adjustment.service';
 import { ExecuteAdjustmentNetoffDto } from './dto/invoice-adjustment-reconciliation.dto';
+import { rejectLegacyNetoff } from '../accounting-core/helpers/legacy-netoff.helper';
 import { rejectLegacyPosting } from '../accounting-core/helpers/legacy-posting.helper';
 
 @ApiTags('erp_invoices')
@@ -468,11 +469,8 @@ export class ErpInvoicesCoreController {
     action: ErpAction.UPDATE,
   })
   @Post(':id/net-off-vouchers')
-  linkVouchers(
-    @Param('id') id: string,
-    @Body() payload: { bankTransactionId: string; netOffAmount?: number }[],
-  ) {
-    return this.service.linkVouchersToInvoice(id, payload);
+  linkVouchers() {
+    rejectLegacyNetoff();
   }
 
   @RequirePermissions({
@@ -480,11 +478,8 @@ export class ErpInvoicesCoreController {
     action: ErpAction.UPDATE,
   })
   @Delete(':id/net-off-vouchers/:voucherId')
-  removeVoucherLink(
-    @Param('id') id: string,
-    @Param('voucherId') voucherId: string,
-  ) {
-    return this.service.removeVoucherFromInvoice(id, voucherId);
+  removeVoucherLink() {
+    rejectLegacyNetoff();
   }
 
   /**

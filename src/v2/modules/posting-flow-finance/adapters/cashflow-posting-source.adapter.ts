@@ -40,12 +40,17 @@ const selectSql = (where: string) => `
 `;
 
 const SETTLEMENTS_SQL = `
-  SELECT n.bank_transaction_id AS voucher_id, i.direction, i.invoice_no, i.serial_no,
+  SELECT n.source_id AS voucher_id, i.direction, i.invoice_no, i.serial_no,
          n.net_off_amount
-    FROM erp_invoice_voucher_netoff n
+    FROM (SELECT a.source_id, a.target_id AS invoice_id, sum(a.amount) AS net_off_amount,
+                 min(a.created_at) AS created_at, min(a.id::text) AS first_id
+            FROM finance_netoff_allocations a
+           WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+             AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+             AND a.source_id = ANY($1::uuid[])
+           GROUP BY a.source_id, a.target_id) n
     JOIN erp_invoices i ON i.id = n.invoice_id AND i.is_deleted = false
-   WHERE n.bank_transaction_id = ANY($1::uuid[])
-   ORDER BY n.created_at, n.id
+   ORDER BY n.created_at, n.first_id
 `;
 
 interface SettlementRow {
@@ -58,7 +63,7 @@ interface SettlementRow {
 
 /**
  * Nguồn hạch toán: dòng tiền V2 (sao kê, sổ quỹ) kèm số đã cấn hóa đơn, chỉ đọc.
- * Sổ cấn trừ V2 soi cặp hóa đơn sang bảng này nên đây là số đầy đủ của cả V1 và V2.
+ * Số cấn đọc từ sổ cấn trừ V2 (`finance_netoff_allocations`), mỗi cặp dòng tiền ↔ hóa đơn một dòng.
  */
 @Injectable()
 export class CashflowPostingSourceAdapter implements PostingSourcePort {

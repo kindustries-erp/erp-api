@@ -293,7 +293,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     `${accounts.status}`,
   );
 
-  // --- B2. Tạo tay một dòng thu sổ quỹ -> mirror V1 cùng id
+  // --- B2. Tạo tay một dòng thu sổ quỹ (không còn mirror V1)
   const created = await send('POST', `${V2}/manual`, {
     sourceType: 'CASH',
     cashBookId: book?.id,
@@ -317,8 +317,8 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   );
   const v1Row = v1.d?.transaction ?? v1.d;
   check(
-    'B2 mirror V1 cùng id, đúng số tiền',
-    v1.ok && v1Row?.id === row?.id && Number(v1Row?.creditAmount) === 12345,
+    'B2 không còn mirror V1 (V1 trả 404)',
+    !v1.ok && !v1Row?.id,
     `${v1.status} ${v1.message}`,
   );
 
@@ -352,11 +352,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   const v1After = await call(
     `/api/v1/bank-transactions-core/transactions/${row?.id}`,
   );
-  check(
-    'B3 V1 thấy ghi chú mới',
-    (v1After.d?.transaction ?? v1After.d)?.note === `[SMOKE] sửa ${stamp}`,
-    v1After.message,
-  );
+  check('B3 V1 không có bản sao dòng V2', !v1After.ok, String(v1After.status));
 
   // --- B4. Hạch toán / gỡ hạch toán
   const coa = await call(
@@ -379,9 +375,11 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
       ],
     });
     check(
-      'B4 hạch toán: POSTED, cân',
-      posted.ok && posted.d?.postingStatus === 'POSTED' && posted.d?.isBalanced,
-      `${posted.status} ${posted.message}`,
+      'B4 hạch toán: PENDING (chờ duyệt) có bút toán',
+      posted.ok &&
+        posted.d?.postingStatus === 'PENDING' &&
+        posted.d?.journalEntryId,
+      `${posted.status} ${posted.message} ${JSON.stringify(posted.d).slice(0, 200)}`,
     );
     const unbalanced = await send('POST', `${V2}/${row?.id}/post`, {
       lines: [{ accountId: acc1.id, debit: 1, credit: 0 }],

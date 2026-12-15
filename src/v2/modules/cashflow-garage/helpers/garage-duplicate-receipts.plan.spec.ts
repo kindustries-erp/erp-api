@@ -14,7 +14,7 @@ const row = (over: Partial<VoucherRow>): VoucherRow => ({
   isDeleted: false,
   caseCode: 'C1',
   caseStatus: 'COMPLETED',
-  erpBankTransactionId: null,
+  cashflowManagementId: null,
   ...over,
 });
 
@@ -29,7 +29,7 @@ const target: DuplicateTarget = {
 const keep = row({
   id: 'k',
   voucherCode: 'KEEP',
-  erpBankTransactionId: 'bank-1',
+  cashflowManagementId: 'bank-1',
 });
 const dup = row({ id: 'd', voucherCode: 'DUP' });
 
@@ -69,7 +69,7 @@ describe('planDuplicateCancellations', () => {
     const cases: VoucherRow[][] = [
       [dup],
       [dup, { ...keep, status: 'CANCELLED' }],
-      [dup, { ...keep, erpBankTransactionId: null }],
+      [dup, { ...keep, cashflowManagementId: null }],
       [dup, { ...keep, caseCode: 'C2' }],
     ];
     for (const rows of cases) {

@@ -27,8 +27,6 @@ export function toLegacyVoucherFields(
     isAutoExpected: v.isAutoExpected,
     isAutoCommission: v.isAutoCommission,
     partnerName: orNull(v.partnerName),
-    erpBankTransactionId: orNull(v.erpBankTransactionId),
-    erpCashVoucherId: orNull(v.erpCashVoucherId),
     note: orNull(v.note),
     createdBy: v.createdBy ?? undefined,
     pnlPeriodYear: v.pnlPeriodYear ?? null,

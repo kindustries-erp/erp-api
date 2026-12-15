@@ -7,7 +7,7 @@ export type CashflowInvoiceLinkSource = 'MANUAL' | 'SUGGESTION' | 'SCRIPT';
 
 /**
  * Liên kết dòng tiền (sao kê/sổ quỹ v2) ↔ hóa đơn, CHỈ để tra cứu: không cấn trừ, không trừ công nợ,
- * không sinh bút toán. Cấn trừ V1 vẫn ở `erp_invoice_voucher_netoff` (đọc union khi hiển thị).
+ * không sinh bút toán. Cấn trừ nằm ở sổ `finance_netoff_allocations` (đọc union khi hiển thị).
  * Một cặp (dòng tiền, hóa đơn) chỉ có một link còn hiệu lực (partial unique khi `is_deleted = false`).
  */
 @Entity('cashflow_invoice_links')

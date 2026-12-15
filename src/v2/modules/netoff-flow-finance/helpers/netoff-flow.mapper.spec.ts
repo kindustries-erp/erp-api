@@ -47,7 +47,6 @@ describe('netoff-flow.mapper', () => {
       ],
       reversedIds: [],
       replayed: false,
-      legacySynced: true,
       errors: [],
       sources: [],
       targets: [],

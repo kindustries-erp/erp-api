@@ -20,7 +20,7 @@ Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Pl
 - Response: `{linked, skipped, linkedCount, skippedCount}`; gỡ: `{voucherId, targetId, unlinked: true}`. Gỡ là xóa mềm (`extra_data.removedBy/removedAt`).
 
 ## 3. Quy tắc
-- Chỉ ghi `cashflow_invoice_links`. Không ghi `erp_invoice_voucher_netoff`, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).
+- Chỉ ghi `cashflow_invoice_links`. Không ghi sổ cấn trừ, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).
 - Chiều: HĐ đầu ra ↔ dòng thu, HĐ đầu vào ↔ dòng chi. Chặn HĐ trạng thái thuế 4 (bị thay thế) và 6 (hủy) qua `NETOFF_BLOCKED_TAX_STATUSES` (`@/erp-invoices-core/helpers/invoice-tax-status.helper`).
 - Đối tác HĐ suy từ MST nối `erp_business_partners.tax_code` (bên mua cho HĐ ra, bên bán cho HĐ vào).
 - Gợi ý (`helpers/cashflow-invoice-link-scorer.helper.ts`): ứng viên trong cửa sổ -60/+30 ngày, cùng đối tác hoặc lệch tiền ≤ 5% hoặc số HĐ nằm trong diễn giải; loại HĐ đã link hoặc đã cấn trừ với dòng này. Điểm: tiền khớp 50 / gần (≤ max(1.000đ, 1%)) 30 / ≤ 5% 15; đối tác 30; số HĐ trong diễn giải 40; ngày ≤ 3 ngày 15, ≤ 15 ngày 8. Mức HIGH ≥ 80, MEDIUM ≥ 50.

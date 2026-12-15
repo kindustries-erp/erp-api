@@ -17,7 +17,7 @@ const LINK_SOURCES = ['MANUAL', 'SUGGESTION', 'SCRIPT'];
 
 /**
  * Kho link dòng tiền ↔ hóa đơn trên `cashflow_invoice_links` (link-only). KHÔNG đụng
- * `erp_invoice_voucher_netoff` hay bút toán. Gỡ link là xóa mềm.
+ * sổ cấn trừ hay bút toán. Gỡ link là xóa mềm.
  */
 @Injectable()
 export class CashflowInvoiceLinkStoreAdapter implements CashflowLinkStorePort {

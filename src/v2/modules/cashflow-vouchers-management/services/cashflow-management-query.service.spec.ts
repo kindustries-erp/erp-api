@@ -103,7 +103,7 @@ describe('CashflowManagementQueryService', () => {
     });
     const { sql, params } = cap.calls[0];
     expect(whereOf(sql)).toContain('cashflow_invoice_links');
-    expect(whereOf(sql)).toContain('erp_invoice_voucher_netoff');
+    expect(whereOf(sql)).toContain('finance_netoff_allocations');
     expect(whereOf(sql)).toContain('"v"."id"');
     expect(sql).not.toContain('2156');
     expect(params).toEqual(expect.arrayContaining(['%2156%']));

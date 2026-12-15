@@ -73,11 +73,11 @@ const toVoucher = (r: Row): VoucherFact => ({
   status: String(r.status),
   amount: Number(r.amount),
   caseCode: r.case_code ? (r.case_code as string) : null,
-  erpBankTransactionId: r.bank_id ? (r.bank_id as string) : null,
+  cashflowManagementId: r.bank_id ? (r.bank_id as string) : null,
 });
 
 const VOUCHER_COLS = `v.id::text AS id, v.voucher_code, v.voucher_type, v.status, v.amount::numeric AS amount,
-       c.case_code, v.erp_bank_transaction_id::text AS bank_id`;
+       c.case_code, v.cashflow_management_id::text AS bank_id`;
 
 interface Loaded {
   facts: LinkFacts;
@@ -248,10 +248,10 @@ async function applyTarget(
       );
       // Guard KGara: phiếu thu của phiếu dịch vụ đã xuất hóa đơn chỉ được PAID khi đã gắn sao kê,
       // nên gắn sao kê trước rồi mới chuyển trạng thái; lỗi thì gỡ lại để không để lại gắn dở.
-      const hadBank = loaded.facts.voucher?.erpBankTransactionId != null;
+      const hadBank = loaded.facts.voucher?.cashflowManagementId != null;
       if (!hadBank) {
         await ds.query(
-          'UPDATE cashflow_vouchers_garage SET erp_bank_transaction_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND erp_bank_transaction_id IS NULL',
+          'UPDATE cashflow_vouchers_garage SET cashflow_management_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND cashflow_management_id IS NULL',
           [step.voucherId, t.bankTxnId],
         );
       }
@@ -260,7 +260,7 @@ async function applyTarget(
       } catch (e) {
         if (!hadBank) {
           await ds.query(
-            'UPDATE cashflow_vouchers_garage SET erp_bank_transaction_id = NULL, updated_at = now() WHERE id = $1::uuid AND erp_bank_transaction_id = $2::uuid',
+            'UPDATE cashflow_vouchers_garage SET cashflow_management_id = NULL, updated_at = now() WHERE id = $1::uuid AND cashflow_management_id = $2::uuid',
             [step.voucherId, t.bankTxnId],
           );
         }
@@ -329,11 +329,11 @@ async function applyTarget(
       const vid = receiptId;
       await ds.transaction(async (m) => {
         await m.query(
-          'UPDATE cashflow_vouchers_garage SET erp_bank_transaction_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND erp_bank_transaction_id IS NULL',
+          'UPDATE cashflow_vouchers_garage SET cashflow_management_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND cashflow_management_id IS NULL',
           [vid, t.bankTxnId],
         );
         await m.query(
-          'UPDATE kgara_cashflow_vouchers SET erp_bank_transaction_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND erp_bank_transaction_id IS NULL',
+          'UPDATE kgara_cashflow_vouchers SET cashflow_management_id = $2::uuid, updated_at = now() WHERE id = $1::uuid AND cashflow_management_id IS NULL',
           [vid, t.bankTxnId],
         );
         await m.query(

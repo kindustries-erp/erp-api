@@ -64,7 +64,6 @@ export class ReconciliationApplyService {
       if (!selected.length || selected.length !== wanted.size) {
         throw new BadRequestException('Danh sách thay đổi không hợp lệ');
       }
-      await this.flow.refreshWithin(manager, entityIds(selected));
       const { current } = await this.data.current(entityIds(selected), manager);
       const stale = selected.filter(
         (c) => currentValueOf(c, current) !== c.current,
@@ -101,7 +100,6 @@ export class ReconciliationApplyService {
       const applied = (
         batch.changes as (ReconStoredChange & { applied?: boolean })[]
       ).filter((c) => c.applied);
-      await this.flow.refreshWithin(manager, entityIds(applied));
       const { current } = await this.data.current(entityIds(applied), manager);
       const same = (c: ReconStoredChange) =>
         currentValueOf(c, current) ===

@@ -4,12 +4,14 @@ import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 export const NET_OFF_ALIAS = 'netoff_agg';
 
 /**
- * Gộp số tiền cấn trừ theo hóa đơn. Cấn trừ phiếu (`voucher_netoff`) và cấn trừ điều chỉnh
+ * Gộp số tiền cấn trừ theo hóa đơn. Cấn trừ dòng tiền (sổ V2 `finance_netoff_allocations`) và cấn trừ điều chỉnh
  * (`adjustment_netoff`, cả hai phía gốc và điều chỉnh) được cộng chung, giống logic v1.
  */
 const NET_OFF_SUBQUERY = `(
   SELECT invoice_id, SUM(net_off_amount) AS net_off_sum FROM (
-    SELECT invoice_id, net_off_amount FROM erp_invoice_voucher_netoff
+    SELECT target_id AS invoice_id, amount AS net_off_amount FROM finance_netoff_allocations
+     WHERE source_type = 'CASHFLOW' AND target_type = 'INVOICE'
+       AND reversed_at IS NULL AND reversal_of_id IS NULL
     UNION ALL
     SELECT original_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM erp_invoice_adjustment_netoff
     UNION ALL

@@ -9,7 +9,6 @@ describe('NetoffFlowCommandService', () => {
       {} as never,
       invoices as never,
       {} as never,
-      {} as never,
     );
     expect(service['targets']).toEqual([invoices]);
   });

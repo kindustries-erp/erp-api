@@ -23,7 +23,7 @@ const voucher = (o: Partial<VoucherFact> = {}): VoucherFact => ({
   status: 'PAID',
   amount: 1000,
   caseCode: 'GR-1',
-  erpBankTransactionId: null,
+  cashflowManagementId: null,
   ...o,
 });
 const facts = (o: Partial<LinkFacts> = {}): LinkFacts => ({
@@ -178,7 +178,7 @@ describe('planBankLink', () => {
     const p = planBankLink(
       target('LINK_EXISTING'),
       facts({
-        voucher: voucher({ erpBankTransactionId: BANK }),
+        voucher: voucher({ cashflowManagementId: BANK }),
         invoice: {
           id: 'i1',
           total: 1000,
@@ -197,7 +197,7 @@ describe('planBankLink', () => {
   });
 
   it('idempotent: SPLIT đã có phiếu thu gắn sao kê và cấn trừ thì xong', () => {
-    const paid = voucher({ id: 'v2', erpBankTransactionId: BANK });
+    const paid = voucher({ id: 'v2', cashflowManagementId: BANK });
     const p = planBankLink(
       target('SPLIT_EXPECTED'),
       facts({
@@ -223,7 +223,7 @@ describe('planBankLink', () => {
   it('LINK_EXISTING: phiếu đã gắn đúng sao kê, HĐ chưa cấn trừ thì chỉ còn bước NETOFF', () => {
     const p = planBankLink(
       target('LINK_EXISTING'),
-      facts({ voucher: voucher({ erpBankTransactionId: BANK }) }),
+      facts({ voucher: voucher({ cashflowManagementId: BANK }) }),
     );
     expect(p.errors).toEqual([]);
     expect(kinds(p)).toEqual(['NETOFF']);
@@ -233,7 +233,7 @@ describe('planBankLink', () => {
     const p = planBankLink(
       target('LINK_EXISTING'),
       facts({
-        voucher: voucher({ erpBankTransactionId: BANK }),
+        voucher: voucher({ cashflowManagementId: BANK }),
         bank: {
           id: BANK,
           creditAmount: 1000,
@@ -265,7 +265,7 @@ describe('planBankLink', () => {
         target('NEW_RECEIPT'),
         facts({
           voucher: null,
-          paidReceiptForBank: voucher({ erpBankTransactionId: BANK }),
+          paidReceiptForBank: voucher({ cashflowManagementId: BANK }),
         }),
       );
       expect(p.errors).toEqual([]);

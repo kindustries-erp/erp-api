@@ -21,7 +21,6 @@ const row = (over: Partial<UnlinkVoucherRow> = {}): UnlinkVoucherRow => ({
   amount: 100,
   isDeleted: false,
   caseCode: 'C1',
-  erpBankTransactionId: 'bank-1',
   cashflowManagementId: 'bank-1',
   ...over,
 });
@@ -32,10 +31,7 @@ describe('planUnlinks', () => {
   });
 
   it('idempotent: phiếu chưa gắn dòng nào thì bỏ qua', () => {
-    const [item] = planUnlinks(
-      [target],
-      [row({ erpBankTransactionId: null, cashflowManagementId: null })],
-    );
+    const [item] = planUnlinks([target], [row({ cashflowManagementId: null })]);
     expect(item.action).toBe('SKIP_ALREADY');
   });
 
@@ -46,10 +42,7 @@ describe('planUnlinks', () => {
     ['sai phiếu dịch vụ', [row({ caseCode: 'C9' })]],
     ['sai số tiền', [row({ amount: 101 })]],
     ['phiếu đã hủy', [row({ status: 'CANCELLED' })]],
-    [
-      'đang gắn dòng khác',
-      [row({ cashflowManagementId: 'bank-9', erpBankTransactionId: 'bank-9' })],
-    ],
+    ['đang gắn dòng khác', [row({ cashflowManagementId: 'bank-9' })]],
   ])('lỗi khi %s', (_name, rows) => {
     expect(planUnlinks([target], rows as UnlinkVoucherRow[])[0].action).toBe(
       'ERROR',

@@ -47,14 +47,6 @@ export class CashflowVoucherGarage extends BaseCashflowVoucherEntity {
   @Column({ type: 'uuid', name: 'cashflow_management_id', nullable: true })
   cashflowManagementId?: string | null;
 
-  /** Cột V1 (giữ cho mirror `kgara_*`): id dòng sao kê `erp_bank_transactions` (BANK). */
-  @Column({ type: 'uuid', name: 'erp_bank_transaction_id', nullable: true })
-  erpBankTransactionId?: string | null;
-
-  /** Cột V1 (giữ cho mirror `kgara_*`): id dòng sổ quỹ `erp_bank_transactions` (CASH). */
-  @Column({ type: 'uuid', name: 'erp_cash_voucher_id', nullable: true })
-  erpCashVoucherId?: string | null;
-
   @Column({ type: 'boolean', name: 'is_auto_expected', default: false })
   isAutoExpected: boolean;
 

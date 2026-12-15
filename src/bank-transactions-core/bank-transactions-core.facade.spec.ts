@@ -10,7 +10,6 @@ describe('BankTransactionsCoreService facade delegation', () => {
   let transactionQueryService: any;
   let transactionAnalyticsService: any;
   let transactionAccountingService: any;
-  let cashflowProjector: { projectSafely: jest.Mock };
 
   beforeEach(() => {
     bankAccountLifecycleService = {
@@ -73,56 +72,7 @@ describe('BankTransactionsCoreService facade delegation', () => {
       transactionAnalyticsService,
       transactionAccountingService,
       {} as any,
-      (cashflowProjector = {
-        projectSafely: jest.fn().mockResolvedValue(undefined),
-      }) as any,
     );
-  });
-
-  describe('chiếu V1 → V2 sau lệnh ghi', () => {
-    it('tạo tay: chiếu id dòng vừa tạo, trả nguyên kết quả V1', async () => {
-      const txn = { id: 'txn-new' };
-      transactionAccountingService.createManualTransaction.mockResolvedValue(
-        txn,
-      );
-      await expect(service.createManualTransaction({} as any)).resolves.toBe(
-        txn,
-      );
-      expect(cashflowProjector.projectSafely).toHaveBeenCalledWith(['txn-new']);
-    });
-
-    it.each([
-      [
-        'unpostTransaction',
-        (s: BankTransactionsCoreService) => s.unpostTransaction('t1'),
-      ],
-      [
-        'updateTransaction',
-        (s: BankTransactionsCoreService) =>
-          s.updateTransaction('t1', {} as any),
-      ],
-    ])('%s: chiếu sau khi V1 xong', async (method, run) => {
-      const order: string[] = [];
-      transactionAccountingService[method].mockImplementation(() => {
-        order.push('v1');
-        return Promise.resolve({ ok: true });
-      });
-      cashflowProjector.projectSafely.mockImplementation(() => {
-        order.push('project');
-        return Promise.resolve();
-      });
-      await expect(run(service)).resolves.toEqual({ ok: true });
-      expect(order).toEqual(['v1', 'project']);
-      expect(cashflowProjector.projectSafely).toHaveBeenCalledWith(['t1']);
-    });
-
-    it('lệnh V1 lỗi thì không chiếu', async () => {
-      transactionAccountingService.unpostTransaction.mockRejectedValue(
-        new Error('boom'),
-      );
-      await expect(service.unpostTransaction('t1')).rejects.toThrow('boom');
-      expect(cashflowProjector.projectSafely).not.toHaveBeenCalled();
-    });
   });
 
   it('delegates getTransactions to query service', async () => {

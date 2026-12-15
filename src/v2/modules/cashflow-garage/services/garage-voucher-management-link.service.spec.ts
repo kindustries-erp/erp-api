@@ -26,8 +26,6 @@ const voucher = (over: Partial<CashflowVoucherGarage> = {}) =>
     amount: '1000000.00',
     caseId: 'c1',
     cashflowManagementId: null,
-    erpBankTransactionId: null,
-    erpCashVoucherId: null,
     createdAt: new Date('2026-12-10T00:00:00Z'),
     ...over,
   }) as CashflowVoucherGarage;
@@ -80,10 +78,10 @@ describe('assertGarageManagementLink', () => {
     );
   });
 
-  it('đã gắn dòng khác (kể cả cột V1 cũ): 409', () => {
+  it('đã gắn dòng khác: 409', () => {
     expect(() =>
       assertGarageManagementLink(
-        voucher({ erpBankTransactionId: 'm9' }),
+        voucher({ cashflowManagementId: 'm9' }),
         mgmt(),
         undefined,
       ),
@@ -107,13 +105,10 @@ describe('assertGarageManagementLink', () => {
     ).not.toThrow();
   });
 
-  it('linkedManagementId ưu tiên cột v2 rồi tới cột V1', () => {
-    expect(
-      linkedManagementId(
-        voucher({ cashflowManagementId: 'a', erpBankTransactionId: 'b' }),
-      ),
-    ).toBe('a');
-    expect(linkedManagementId(voucher({ erpCashVoucherId: 'c' }))).toBe('c');
+  it('linkedManagementId chỉ đọc cột dòng tiền V2', () => {
+    expect(linkedManagementId(voucher({ cashflowManagementId: 'a' }))).toBe(
+      'a',
+    );
     expect(linkedManagementId(voucher())).toBeNull();
   });
 });
@@ -153,8 +148,6 @@ describe('GarageVoucherManagementLinkService', () => {
     ]);
     expect(save.mock.calls[0][0]).toMatchObject({
       cashflowManagementId: 'm1',
-      erpBankTransactionId: 'm1',
-      erpCashVoucherId: null,
     });
     expect(mirror.mirrorVoucher).toHaveBeenCalledWith(
       expect.anything(),
@@ -170,18 +163,15 @@ describe('GarageVoucherManagementLinkService', () => {
     expect(row.id).toBe('g1');
   });
 
-  it('link CASH: ghi cột sổ quỹ, xóa cột sao kê', async () => {
+  it('link CASH: cũng chỉ ghi cashflow_management_id', async () => {
     const { service, save } = setup(voucher(), [mgmt({ source_type: 'CASH' })]);
     await service.link(undefined, 'g1', 'm1', null);
-    expect(save.mock.calls[0][0]).toMatchObject({
-      erpBankTransactionId: null,
-      erpCashVoucherId: 'm1',
-    });
+    expect(save.mock.calls[0][0]).toMatchObject({ cashflowManagementId: 'm1' });
   });
 
   it('đã gắn đúng dòng này: idempotent, không ghi, không mirror', async () => {
     const { service, save, mirror } = setup(
-      voucher({ cashflowManagementId: 'm1', erpBankTransactionId: 'm1' }),
+      voucher({ cashflowManagementId: 'm1' }),
     );
     await service.link(undefined, 'g1', 'm1', null);
     expect(save).not.toHaveBeenCalled();
@@ -197,15 +187,11 @@ describe('GarageVoucherManagementLinkService', () => {
     expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('gỡ link: xóa cả 3 cột rồi mirror; chưa gắn thì 404', async () => {
-    const linked = setup(
-      voucher({ cashflowManagementId: 'm1', erpBankTransactionId: 'm1' }),
-    );
+  it('gỡ link: xóa cột dòng tiền rồi mirror; chưa gắn thì 404', async () => {
+    const linked = setup(voucher({ cashflowManagementId: 'm1' }));
     await linked.service.unlink(undefined, 'g1', 'u1');
     expect(linked.save.mock.calls[0][0]).toMatchObject({
       cashflowManagementId: null,
-      erpBankTransactionId: null,
-      erpCashVoucherId: null,
     });
     expect(linked.mirror.mirrorVoucher).toHaveBeenCalled();
     const bare = setup();

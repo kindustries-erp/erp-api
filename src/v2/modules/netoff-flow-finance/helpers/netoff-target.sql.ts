@@ -1,15 +1,17 @@
 import { cashflowSearchCondition } from '@/v2/modules/cashflow-vouchers-management/helpers/cashflow-search.sql';
 
+import {
+  invoiceNettedSql,
+  pairNettedSql,
+  sourceNettedSql,
+} from './netoff-ledger.sql';
+
 /**
- * Dòng tiền đang cấn với một hóa đơn, ở V1 hoặc còn hiệu lực trong sổ V2. Chỉ lấy dòng có bản V2
- * để orchestrator khóa được. $1 id hóa đơn.
+ * Dòng tiền đang cấn với một hóa đơn (phân bổ còn hiệu lực trong sổ V2). $1 id hóa đơn.
  */
 export const TARGET_SOURCE_IDS_SQL = `
 SELECT v.id FROM cashflow_vouchers_management v
  WHERE v.id IN (
-   SELECT n.bank_transaction_id FROM erp_invoice_voucher_netoff n
-    WHERE n.invoice_id = $1::uuid
-   UNION
    SELECT a.source_id FROM finance_netoff_allocations a
     WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
       AND a.target_id = $1::uuid
@@ -21,8 +23,7 @@ SELECT al.id, al.source_id, al.amount::float8 AS amount, al.origin,
        v.source_type, v.voucher_code AS code,
        to_char(v.trans_date, 'YYYY-MM-DD') AS trans_date,
        coalesce(nullif(v.note, ''), v.description, '') AS description,
-       (coalesce(v.amount, 0) - coalesce((SELECT sum(n.net_off_amount) FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = v.id), 0))::float8 AS source_remaining
+       (coalesce(v.amount, 0) - ${sourceNettedSql('v.id')})::float8 AS source_remaining
   FROM finance_netoff_allocations al
   JOIN cashflow_vouchers_management v ON v.id = al.source_id
  WHERE al.source_type = 'CASHFLOW' AND al.target_type = 'INVOICE'
@@ -40,8 +41,7 @@ SELECT i.id,
        i.tax_invoice_status, i.is_deleted,
        coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
                   WHERE a.original_invoice_id = i.id), 0)::float8 AS offset_amount,
-       coalesce((SELECT sum(n.net_off_amount) FROM erp_invoice_voucher_netoff n
-                  WHERE n.invoice_id = i.id), 0)::float8 AS used_amount,
+       ${invoiceNettedSql('i.id')}::float8 AS used_amount,
        p.id AS partner_id
   FROM erp_invoices i
   LEFT JOIN LATERAL (
@@ -53,7 +53,7 @@ SELECT i.id,
  WHERE i.id = $1::uuid`;
 
 /**
- * Dòng tiền còn dư để cấn vào một hóa đơn: đúng chiều, đã phát sinh, có bản V1, chưa cấn với hóa
+ * Dòng tiền còn dư để cấn vào một hóa đơn: đúng chiều, đã phát sinh, chưa cấn với hóa
  * đơn này. Không tìm thì chỉ lấy dòng có dấu hiệu khớp (đối tác, số tiền lệch ≤ 5%, số HĐ trong
  * diễn giải) quanh ngày hóa đơn.
  * $1 chiều tiền, $2 text[] nguồn, $3 chi nhánh header, $4 id hóa đơn, $5 ngày HĐ, $6 đối tác,
@@ -69,8 +69,7 @@ SELECT v.id, v.source_type, v.voucher_code AS code,
        (coalesce(v.amount, 0) - u.used)::float8 AS remaining
   FROM cashflow_vouchers_management v
  CROSS JOIN LATERAL (
-    SELECT coalesce(sum(n.net_off_amount), 0) AS used
-      FROM erp_invoice_voucher_netoff n WHERE n.bank_transaction_id = v.id
+    SELECT ${sourceNettedSql('v.id')} AS used
   ) u
  WHERE v.is_deleted = false
    AND v.status IN ('PAID', 'APPROVED')
@@ -78,9 +77,7 @@ SELECT v.id, v.source_type, v.voucher_code AS code,
    AND v.source_type = ANY($2::text[])
    AND ($3::uuid IS NULL OR v.branch_id = $3::uuid OR $3::uuid = ANY(v.branch_ids))
    AND coalesce(v.amount, 0) - u.used > 0
-   AND EXISTS (SELECT 1 FROM erp_bank_transactions t WHERE t.id = v.id AND t.is_deleted = false)
-   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = v.id AND n.invoice_id = $4::uuid)
+   AND NOT ${pairNettedSql('v.id', '$4::uuid')}
    AND CASE WHEN $9::text IS NULL THEN
          v.trans_date BETWEEN $5::date - 30 AND $5::date + 365
          AND (($6::uuid IS NOT NULL AND v.partner_id = $6::uuid)

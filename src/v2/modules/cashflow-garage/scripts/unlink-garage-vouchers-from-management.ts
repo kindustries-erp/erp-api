@@ -42,7 +42,6 @@ Object.assign(process.env, scriptEnv.config);
 const VOUCHER_SQL = `
 SELECT v.id::text AS id, v.voucher_code, v.voucher_type, v.status,
        v.amount::numeric AS amount, v.is_deleted, c.case_code,
-       v.erp_bank_transaction_id::text AS erp_bank_transaction_id,
        v.cashflow_management_id::text AS cashflow_management_id
 FROM cashflow_vouchers_garage v
 LEFT JOIN cases_garage c ON c.id = v.case_id
@@ -65,9 +64,6 @@ async function loadRows(
     amount: Number(r.amount),
     isDeleted: Boolean(r.is_deleted),
     caseCode: r.case_code ? (r.case_code as string) : null,
-    erpBankTransactionId: r.erp_bank_transaction_id
-      ? (r.erp_bank_transaction_id as string)
-      : null,
     cashflowManagementId: r.cashflow_management_id
       ? (r.cashflow_management_id as string)
       : null,
@@ -104,10 +100,7 @@ async function main(): Promise<void> {
         'Phiếu dịch vụ': p.target.caseCode,
         'Số tiền': fmt(p.target.amount),
         'Trạng thái': p.voucher?.status ?? '-',
-        'Đang gắn':
-          p.voucher?.cashflowManagementId ??
-          p.voucher?.erpBankTransactionId ??
-          '-',
+        'Đang gắn': p.voucher?.cashflowManagementId ?? '-',
         'Hành động': p.action,
         'Ghi chú': p.reason ?? '',
       })),
@@ -145,7 +138,6 @@ async function main(): Promise<void> {
             id: p.voucher!.id,
             voucherCode: p.voucher!.voucherCode,
             cashflowManagementId: p.voucher!.cashflowManagementId,
-            erpBankTransactionId: p.voucher!.erpBankTransactionId,
           })),
         },
         null,
@@ -177,9 +169,7 @@ async function main(): Promise<void> {
     }
 
     const after = await loadRows(ds, codes);
-    const bad = after.filter(
-      (r) => r.cashflowManagementId || r.erpBankTransactionId,
-    );
+    const bad = after.filter((r) => r.cashflowManagementId);
     console.log(
       bad.length
         ? `[FAILED] ${bad.length} phiếu vẫn còn liên kết`

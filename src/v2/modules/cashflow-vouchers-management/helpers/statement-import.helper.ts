@@ -27,6 +27,12 @@ export function statementKey(r: KeySource): string {
   ].join('_');
 }
 
+/** Khóa khử trùng lưu ở DB: khóa nội dung, dòng giống hệt lần thứ n (n ≥ 1) trong cùng tài khoản thêm hậu tố `#n`. */
+export function dedupeKeyOf(base: string, occurrence: number): string {
+  const key = occurrence > 0 ? `${base}#${occurrence}` : base;
+  return key.slice(0, 512);
+}
+
 /** Khoảng thời gian (±2 ngày) để tìm dòng đã có, như import V1. */
 export function statementWindow(rows: ParsedStatementRow[]): {
   from: Date;

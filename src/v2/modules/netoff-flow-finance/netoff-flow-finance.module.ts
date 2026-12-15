@@ -18,7 +18,6 @@ import { ReconciliationController } from './controllers/reconciliation.controlle
 import { NetoffAllocation } from './entities/netoff-allocation.entity';
 import { ReconciliationBatch } from './entities/reconciliation-batch.entity';
 import { ReconciliationFileOwnerPolicy } from './helpers/reconciliation-file-owner.policy';
-import { LegacyNetoffBridgeAdapter } from './legacy/legacy-netoff-bridge.adapter';
 import { NetoffFlowFinanceService } from './netoff-flow-finance.service';
 import { NetoffReconciliationService } from './netoff-reconciliation.service';
 import { NetoffAccessService } from './services/netoff-access.service';
@@ -72,7 +71,6 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     CashflowNetoffSourceAdapter,
     InvoiceNetoffTargetAdapter,
     NetoffLedgerAdapter,
-    LegacyNetoffBridgeAdapter,
     ManagementVoucherLinkAdapter,
   ],
 })

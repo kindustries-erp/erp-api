@@ -8,7 +8,7 @@ export interface UnlinkTarget {
   caseCode: string;
   voucherType: 'RECEIPT' | 'PAYMENT';
   amount: number;
-  /** Dòng sao kê/dòng tiền phiếu phải đang gắn (id `erp_bank_transactions`). */
+  /** Dòng sao kê/dòng tiền phiếu phải đang gắn (id `cashflow_vouchers_management`). */
   linkedTo: string;
 }
 
@@ -20,7 +20,6 @@ export interface UnlinkVoucherRow {
   amount: number;
   isDeleted: boolean;
   caseCode: string | null;
-  erpBankTransactionId: string | null;
   cashflowManagementId: string | null;
 }
 
@@ -58,7 +57,7 @@ function check(
   if (v.status !== 'PAID') {
     return error(`Trạng thái ${v.status}, chỉ gỡ phiếu PAID`);
   }
-  const linked = v.cashflowManagementId ?? v.erpBankTransactionId;
+  const linked = v.cashflowManagementId;
   if (!linked) {
     return { target, voucher: v, action: 'SKIP_ALREADY', reason: 'Đã gỡ' };
   }

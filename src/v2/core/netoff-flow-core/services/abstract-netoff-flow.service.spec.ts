@@ -2,7 +2,6 @@ import { DataSource, EntityManager } from 'typeorm';
 
 import type {
   NetoffAllocationRecord,
-  NetoffBridgePort,
   NetoffFlowEventPort,
   NetoffLedgerPort,
   NetoffNewAllocation,
@@ -81,7 +80,6 @@ class TestFlow extends AbstractNetoffFlowService {
     protected readonly dataSource: DataSource,
     protected readonly events: NetoffFlowEventPort,
     protected readonly ledger: MemoryLedger,
-    protected readonly bridge: NetoffBridgePort | null,
   ) {
     super();
     const sources: NetoffSource[] = [
@@ -115,7 +113,7 @@ class TestFlow extends AbstractNetoffFlowService {
   }
 }
 
-function setup(bridge: NetoffBridgePort | null = null) {
+function setup() {
   const ledger = new MemoryLedger();
   const publish = jest.fn().mockResolvedValue(undefined);
   const dataSource = {
@@ -130,7 +128,7 @@ function setup(bridge: NetoffBridgePort | null = null) {
     },
   } as unknown as DataSource;
   return {
-    flow: new TestFlow(dataSource, { publish }, ledger, bridge),
+    flow: new TestFlow(dataSource, { publish }, ledger),
     ledger,
     publish,
   };
@@ -222,24 +220,6 @@ describe('AbstractNetoffFlowService (hợp đồng lõi)', () => {
     const out = await flow.preview(allocate([invoice('i1', 80)]));
     expect(out.errors.map((e) => e.code)).toEqual(['OVER_TARGET']);
     expect(ledger.rows).toEqual([]);
-  });
-
-  it('kéo dữ liệu cũ trước khi kiểm và soi lại cặp đã chạm', async () => {
-    const calls: string[] = [];
-    const bridge: NetoffBridgePort = {
-      relatedTargetIds: async () => new Map([['INVOICE', ['i2']]]),
-      syncBeforeWrite: async (_m, scope) => {
-        calls.push(`sync:${scope.targetIds.get('INVOICE')?.join(',')}`);
-        return 1;
-      },
-      mirror: async (_m, pairs) => {
-        calls.push(`mirror:${pairs.map((p) => p.targetId).join(',')}`);
-      },
-    };
-    const { flow } = setup(bridge);
-    const out = await flow.execute(allocate([invoice('i1', 10)]), meta());
-    expect(out.legacySynced).toBe(1);
-    expect(calls).toEqual(['sync:i1,i2', 'mirror:i1']);
   });
 
   it('loại đích chưa cắm adapter thì từ chối', async () => {

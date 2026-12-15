@@ -108,22 +108,6 @@ export interface NetoffLedgerPort {
   ): Promise<void>;
 }
 
-/** Cầu sang dữ liệu cấn trừ cũ (tùy chọn). Gỡ khi hệ cũ ngừng ghi. */
-export interface NetoffBridgePort {
-  /** Id đích (theo loại) mà dữ liệu cũ đang gắn với các nguồn này, để khóa cùng lúc. */
-  relatedTargetIds(
-    manager: EntityManager,
-    sourceIds: string[],
-  ): Promise<Map<string, string[]>>;
-  /** Kéo các cặp cũ của đúng nguồn/đích đã khóa vào sổ. Trả số cặp đã chỉnh. */
-  syncBeforeWrite(
-    manager: EntityManager,
-    scope: { sourceIds: string[]; targetIds: Map<string, string[]> },
-  ): Promise<number>;
-  /** Soi tổng còn hiệu lực của từng cặp sang dữ liệu cũ, cùng transaction. */
-  mirror(manager: EntityManager, pairs: NetoffPair[]): Promise<void>;
-}
-
 export interface NetoffCommand {
   lines: NetoffLine[];
   /** Id phân bổ cần đảo. Đảo chạy trước khi kiểm và ghi `lines` (đổi số = đảo + ghi mới). */
@@ -191,8 +175,6 @@ export interface NetoffOutcome extends NetoffEvaluation {
   reversedIds: string[];
   /** true: khóa idempotent đã ghi trước đó, lần này không ghi gì. */
   replayed: boolean;
-  /** Số cặp dữ liệu cũ được kéo vào sổ trong lệnh này. */
-  legacySynced: number;
 }
 
 /** Một sự kiện nghiệp vụ phát SAU khi transaction đã commit. */

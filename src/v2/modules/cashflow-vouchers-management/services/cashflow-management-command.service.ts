@@ -15,7 +15,6 @@ import type {
 } from '../dto/cashflow-management-command.dto';
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import { vnDateOf } from '../helpers/statement-import.helper';
-import { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 import { isPurposeAllowed } from '../legacy/legacy-cashflow-attributes';
 import { CashflowPostingService } from './cashflow-posting.service';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
@@ -53,8 +52,7 @@ const REF_CHECKS = {
 } as const;
 
 /**
- * Lệnh ghi dòng tiền v2 (sao kê NH + sổ quỹ). Mỗi lệnh chạy trong một transaction và mirror sang
- * `erp_bank_transactions` (V1) trong chính transaction đó, cùng UUID.
+ * Lệnh ghi dòng tiền v2 (sao kê NH + sổ quỹ). Mỗi lệnh chạy trong một transaction, chỉ ghi bảng V2.
  */
 @Injectable()
 export class CashflowManagementCommandService extends AbstractCashflowVoucherCommandService<
@@ -71,7 +69,6 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly codeService: ManagementVoucherCodeService,
-    private readonly mirror: LegacyBankTransactionMirrorService,
     private readonly posting: CashflowPostingService,
   ) {
     super();
@@ -134,7 +131,6 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
         cashflowClassification: dto.cashflowClassification ?? null,
         cashflowPurpose: dto.cashflowPurpose ?? null,
       });
-      await this.mirror.mirror(manager, [row.id]);
       return row;
     });
   }
@@ -189,7 +185,6 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     if (dto.branchIds !== undefined) {
       await this.posting.reallocate(manager, saved);
     }
-    await this.mirror.mirror(manager, [saved.id]);
     return saved;
   }
 

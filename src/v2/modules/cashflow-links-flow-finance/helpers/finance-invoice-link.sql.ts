@@ -1,5 +1,6 @@
 import { invoiceSearchCondition } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
 import { cashflowSearchCondition } from '@/v2/modules/cashflow-vouchers-management/helpers/cashflow-search.sql';
+import { pairNettedSql } from '@/v2/modules/netoff-flow-finance/helpers/netoff-ledger.sql';
 
 /**
  * Cột chung của hóa đơn đích (alias `i`):
@@ -33,7 +34,7 @@ export const LOCK_FINANCE_INVOICES_SQL = `${INVOICE_TARGET_SELECT}
 /**
  * Ứng viên gợi ý cho một dòng tiền: đúng chiều tiền, còn hiệu lực (không 4/6), ngày HĐ trong
  * [-60, +30] ngày quanh ngày giao dịch, và có ít nhất một dấu hiệu (cùng đối tác, tiền lệch ≤ 5%,
- * hoặc số HĐ nằm trong diễn giải). Bỏ HĐ đã link hoặc đã cấn trừ V1 với dòng tiền này.
+ * hoặc số HĐ nằm trong diễn giải). Bỏ HĐ đã link hoặc đã cấn trừ với dòng tiền này.
  * $1 chiều tiền, $2 ngày giao dịch, $3 partner_id, $4 số tiền, $5 id dòng tiền, $6 diễn giải.
  */
 export const INVOICE_SUGGESTION_CANDIDATES_SQL = `${INVOICE_TARGET_SELECT}
@@ -49,8 +50,7 @@ export const INVOICE_SUGGESTION_CANDIDATES_SQL = `${INVOICE_TARGET_SELECT}
    )
    AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
                     WHERE l.cashflow_voucher_id = $5::uuid AND l.invoice_id = i.id AND l.is_deleted = false)
-   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = $5::uuid AND n.invoice_id = i.id)
+   AND NOT ${pairNettedSql('$5::uuid', 'i.id')}
  ORDER BY abs(coalesce(i.total_amount, 0) - $4::numeric), i.invoice_date DESC
  LIMIT 300`;
 
@@ -66,8 +66,7 @@ export const INVOICE_LINK_SEARCH_SQL = `${INVOICE_TARGET_SELECT}
    AND ${invoiceSearchCondition({ text: '$3', amount: '$4' })}
    AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
                     WHERE l.cashflow_voucher_id = $2::uuid AND l.invoice_id = i.id AND l.is_deleted = false)
-   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = $2::uuid AND n.invoice_id = i.id)
+   AND NOT ${pairNettedSql('$2::uuid', 'i.id')}
  ORDER BY (CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END = $1::text) DESC,
           i.invoice_date DESC, i.id
  LIMIT $5::int`;
@@ -149,8 +148,7 @@ SELECT ${INVOICE_VOUCHER_COLUMNS}
    AND ($3::uuid IS NULL OR v.branch_id = $3::uuid OR $3::uuid = ANY(v.branch_ids))
    AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
                     WHERE l.cashflow_voucher_id = v.id AND l.invoice_id = inv.id AND l.is_deleted = false)
-   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = v.id AND n.invoice_id = inv.id)
+   AND NOT ${pairNettedSql('v.id', 'inv.id')}
    AND CASE WHEN $4::text IS NULL THEN
          CASE v.voucher_type WHEN 'RECEIPT' THEN 'IN' ELSE 'OUT' END = inv.cash_direction
          AND v.trans_date BETWEEN inv.issue_date::date - 30 AND inv.issue_date::date + 365

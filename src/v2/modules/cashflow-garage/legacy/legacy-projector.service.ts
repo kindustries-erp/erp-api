@@ -114,8 +114,6 @@ export class LegacyProjectorService implements GarageLedgerProjectorPort {
         paymentContent: v1.paymentContent ?? null,
         partnerName: v1.partnerName ?? null,
         payerType: settlement?.payerType === 'BH' ? 'BH' : 'KH',
-        erpBankTransactionId: v1.erpBankTransactionId ?? null,
-        erpCashVoucherId: v1.erpCashVoucherId ?? null,
         note: v1.note ?? null,
         createdBy: v1.createdBy ?? null,
         isAutoExpected: !!v1.isAutoExpected,

@@ -3,18 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { type EntityManager, IsNull } from 'typeorm';
 
-import type { NetoffBridgePort, NetoffPair } from '@/v2/core/netoff-flow-core';
+import type { NetoffPair } from '@/v2/core/netoff-flow-core';
 
-import { CASHFLOW_SOURCE_TYPE } from '../adapters/cashflow-netoff-source.adapter';
-import { INVOICE_TARGET_TYPE } from '../adapters/invoice-netoff-target.adapter';
-import { NetoffLedgerAdapter } from '../adapters/netoff-ledger.adapter';
-import { NetoffAllocation } from '../entities/netoff-allocation.entity';
+import { CASHFLOW_SOURCE_TYPE } from '@/v2/modules/netoff-flow-finance/adapters/cashflow-netoff-source.adapter';
+import { INVOICE_TARGET_TYPE } from '@/v2/modules/netoff-flow-finance/adapters/invoice-netoff-target.adapter';
+import { NetoffLedgerAdapter } from '@/v2/modules/netoff-flow-finance/adapters/netoff-ledger.adapter';
+import { NetoffAllocation } from '@/v2/modules/netoff-flow-finance/entities/netoff-allocation.entity';
 import {
   DELETE_LEGACY_PAIR_SQL,
   LEGACY_PAIR_DIFF_SQL,
   RELATED_INVOICE_IDS_SQL,
   UPSERT_LEGACY_PAIR_SQL,
-} from '../helpers/netoff-flow.sql';
+} from './legacy-netoff-bridge.sql';
 
 export const LEGACY_SYNC_REASON = 'Đồng bộ từ cấn trừ V1';
 
@@ -32,7 +32,7 @@ export interface LegacyPairDiff {
  * V1 là chuẩn với phần V1 đã ghi sau lần soi cuối. Tắt V1 thì gỡ file này.
  */
 @Injectable()
-export class LegacyNetoffBridgeAdapter implements NetoffBridgePort {
+export class LegacyNetoffBridgeAdapter {
   constructor(private readonly ledger: NetoffLedgerAdapter) {}
 
   async relatedTargetIds(

@@ -129,8 +129,7 @@ export function createInMemoryLedger() {
     // Kiểm chi nhánh ERP tồn tại: mọi id có thật, trừ `MISSING_BRANCH_ID`.
     // Kiểm hóa đơn của vụ việc (luật phiếu thu phải có sao kê) và sao kê vay vốn: không có.
     query: async (sql: string, params: unknown[] = []) =>
-      /kgara_case_linked_invoice|erp_bank_transactions/.test(sql) ||
-      params[0] === MISSING_BRANCH_ID
+      /kgara_case_linked_invoice/.test(sql) || params[0] === MISSING_BRANCH_ID
         ? []
         : [{ exists: 1 }],
   } as unknown as EntityManager;

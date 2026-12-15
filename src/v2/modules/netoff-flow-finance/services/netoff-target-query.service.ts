@@ -14,7 +14,6 @@ import {
   TARGET_INVOICE_SQL,
   TARGET_SOURCE_IDS_SQL,
 } from '../helpers/netoff-target.sql';
-import { NetoffFlowCommandService } from './netoff-flow-command.service';
 
 export interface NetoffTargetAllocationRow {
   id: string;
@@ -62,19 +61,12 @@ type TargetInvoiceRow = NetoffInvoiceRow & {
   used_amount: number | string;
 };
 
-/** Đọc các phân bổ của một hóa đơn. Kéo dữ liệu V1 vào sổ trước khi đọc. */
+/** Đọc các phân bổ của một hóa đơn. */
 @Injectable()
 export class NetoffTargetQueryService {
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly flow: NetoffFlowCommandService,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   async allocations(targetId: string): Promise<NetoffTargetAllocationRow[]> {
-    const sources = (await this.dataSource.query(TARGET_SOURCE_IDS_SQL, [
-      targetId,
-    ])) as { id: string }[];
-    await this.flow.refresh(sources.map((s) => s.id));
     return this.dataSource.query(TARGET_ALLOCATIONS_SQL, [targetId]);
   }
 

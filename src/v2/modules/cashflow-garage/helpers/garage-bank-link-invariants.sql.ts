@@ -19,7 +19,7 @@ SELECT b.id::text AS bank_id,
        COUNT(*)::int AS voucher_count,
        STRING_AGG(v.voucher_code, ', ' ORDER BY v.voucher_code) AS voucher_codes
   FROM cashflow_vouchers_garage v
-  JOIN erp_bank_transactions b ON b.id = v.erp_bank_transaction_id
+  JOIN cashflow_vouchers_management b ON b.id = v.cashflow_management_id
  WHERE v.status <> 'CANCELLED'
    AND COALESCE(v.is_deleted, false) = false
  GROUP BY b.id, v.voucher_type, b.credit_amount, b.debit_amount

@@ -38,14 +38,9 @@ export interface ManagementRowForGarage {
 /** Lệch tối đa khi so tổng phiếu gắn với số tiền dòng tiền (VND). */
 const AMOUNT_EPSILON = 0.5;
 
-/** Id dòng tiền phiếu đang gắn (cột v2 mới, hoặc cột V1 cũ của sao kê/sổ quỹ). */
+/** Id dòng tiền V2 phiếu đang gắn (sao kê NH hoặc sổ quỹ). */
 export function linkedManagementId(v: CashflowVoucherGarage): string | null {
-  return (
-    v.cashflowManagementId ??
-    v.erpBankTransactionId ??
-    v.erpCashVoucherId ??
-    null
-  );
+  return v.cashflowManagementId ?? null;
 }
 
 /** Kiểm điều kiện gắn phiếu garage vào dòng tiền; ném lỗi nghiệp vụ nếu không hợp lệ. */
@@ -84,8 +79,7 @@ export function assertGarageManagementLink(
 
 /**
  * Gắn / gỡ phiếu thu chi garage ↔ dòng tiền V2 (sao kê NH hoặc sổ quỹ), thay script gắn sao kê
- * (KINDU-3516/3522). Một transaction: khóa phiếu rồi khóa dòng tiền, ghi `cashflow_management_id`
- * và cột V1 tương ứng (`erp_bank_transaction_id` / `erp_cash_voucher_id`), mirror sang
+ * (KINDU-3516/3522). Một transaction: khóa phiếu rồi khóa dòng tiền, ghi `cashflow_management_id`, mirror sang
  * `kgara_cashflow_vouchers` + settlement (kênh ON_SYSTEM). Không đổi số tiền, không đổi phân bổ nợ,
  * không cấn trừ hóa đơn.
  */
@@ -124,8 +118,6 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
       }
       assertGarageManagementLink(voucher, row, branchId);
       voucher.cashflowManagementId = row.id;
-      voucher.erpBankTransactionId = row.source_type === 'BANK' ? row.id : null;
-      voucher.erpCashVoucherId = row.source_type === 'CASH' ? row.id : null;
       return this.saveAndMirror(manager, emit, voucher, actorId);
     });
   }
@@ -145,8 +137,6 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
         throw new NotFoundException('Phiếu chưa gắn dòng tiền');
       }
       voucher.cashflowManagementId = null;
-      voucher.erpBankTransactionId = null;
-      voucher.erpCashVoucherId = null;
       return this.saveAndMirror(manager, emit, voucher, actorId);
     });
   }

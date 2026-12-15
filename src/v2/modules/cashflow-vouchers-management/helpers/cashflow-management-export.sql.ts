@@ -12,9 +12,9 @@ export const EXPORT_LOOKUP_SQL = `
    WHERE v.id = ANY($1::uuid[])
 `;
 
-/** Hóa đơn cấn trừ V1 của các dòng xuất (`$1` uuid[]), cùng cột với file V1. */
+/** Hóa đơn cấn trừ (sổ V2) của các dòng xuất (`$1` uuid[]), mỗi cặp một dòng, cùng cột với file xuất cũ. */
 export const EXPORT_NETOFF_SQL = `
-  SELECT n.bank_transaction_id AS "bankTransactionId",
+  SELECT n.source_id AS "bankTransactionId",
          n.net_off_amount AS "netOffAmount",
          i.id AS "invoiceId", i.invoice_no AS "invoiceNo", i.serial_no AS "serialNo",
          i.invoice_date AS "invoiceDate", i.description AS "invoiceDescription",
@@ -23,9 +23,13 @@ export const EXPORT_NETOFF_SQL = `
          i.total_amount AS "totalAmount",
          (SELECT string_agg(ib.name, ', ' ORDER BY ib.name)
             FROM branches_management ib WHERE ib.id = ANY(i.branch_ids)) AS "invoiceBranchName"
-    FROM erp_invoice_voucher_netoff n
+    FROM (SELECT a.source_id, a.target_id AS invoice_id, sum(a.amount) AS net_off_amount
+            FROM finance_netoff_allocations a
+           WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+             AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+             AND a.source_id = ANY($1::uuid[])
+           GROUP BY a.source_id, a.target_id) n
     JOIN erp_invoices i ON i.id = n.invoice_id
-   WHERE n.bank_transaction_id = ANY($1::uuid[])
    ORDER BY i.invoice_date ASC
 `;
 

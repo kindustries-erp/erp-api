@@ -1,4 +1,4 @@
-import type { LegacyPairDiff } from '../legacy/legacy-netoff-bridge.adapter';
+import type { LegacyPairDiff } from './legacy-netoff-bridge.adapter';
 
 export type NetoffDiffKind = 'V1_ONLY' | 'V2_ONLY' | 'AMOUNT_DIFF';
 

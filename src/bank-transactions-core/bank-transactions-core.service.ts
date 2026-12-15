@@ -25,7 +25,6 @@ import { TransactionQueryService } from './services/transaction-query.service';
 import { TransactionAnalyticsService } from './services/transaction-analytics.service';
 import { TransactionAccountingService } from './services/transaction-accounting.service';
 import { BankStatementExportBackgroundService } from './services/bank-statement-export-background.service';
-import { LegacyBankTransactionProjectorService } from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-bank-transaction-projector.service';
 
 @Injectable()
 export class BankTransactionsCoreService {
@@ -39,7 +38,6 @@ export class BankTransactionsCoreService {
     private readonly transactionAccountingService: TransactionAccountingService,
     private readonly exportBackgroundService: BankStatementExportBackgroundService,
     /** Ranh giới V1 → V2: chiếu dòng V1 vừa ghi sang `cashflow_vouchers_management` sau khi commit. */
-    private readonly cashflowProjector: LegacyBankTransactionProjectorService,
   ) {}
 
   // --- Bank Accounts ---
@@ -98,10 +96,7 @@ export class BankTransactionsCoreService {
   }
 
   async unpostTransaction(id: string) {
-    const result =
-      await this.transactionAccountingService.unpostTransaction(id);
-    await this.cashflowProjector.projectSafely([id]);
-    return result;
+    return this.transactionAccountingService.unpostTransaction(id);
   }
 
   async getTransactions(filter: BankTransactionFilterDto) {
@@ -135,22 +130,14 @@ export class BankTransactionsCoreService {
   }
 
   async createManualTransaction(dto: CreateBankTransactionDto) {
-    const txn =
-      await this.transactionAccountingService.createManualTransaction(dto);
-    await this.cashflowProjector.projectSafely([txn.id]);
-    return txn;
+    return this.transactionAccountingService.createManualTransaction(dto);
   }
 
   async updateTransaction(
     id: string,
     dto: import('./dto/update-bank-transaction.dto').UpdateBankTransactionDto,
   ) {
-    const result = await this.transactionAccountingService.updateTransaction(
-      id,
-      dto,
-    );
-    await this.cashflowProjector.projectSafely([id]);
-    return result;
+    return this.transactionAccountingService.updateTransaction(id, dto);
   }
 
   async importFiles(
