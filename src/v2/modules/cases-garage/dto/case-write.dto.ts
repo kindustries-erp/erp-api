@@ -99,6 +99,11 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   voucherCustomerName?: string;
+  @ApiPropertyOptional({ description: 'CCCD khách hàng (xuất hóa đơn)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  customerIdentityNumber?: string;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -109,6 +114,18 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   payerName?: string;
+  @ApiPropertyOptional({ description: 'MST công ty bảo hiểm (xuất hóa đơn)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  insurerTaxCode?: string;
+  @ApiPropertyOptional({
+    description: 'Địa chỉ công ty bảo hiểm (xuất hóa đơn)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  insurerAddress?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsDateString() startedAt?: string;
   @ApiPropertyOptional()
