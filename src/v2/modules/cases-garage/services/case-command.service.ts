@@ -12,7 +12,7 @@ import {
   findOjCategoryId,
   isOjAccount,
 } from '../helpers/case-oj-classification.helper';
-import { GarageCustomerResolverService } from '@/v2/modules/garage-customers/services/garage-customer-resolver.service';
+import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
 import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
 import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';

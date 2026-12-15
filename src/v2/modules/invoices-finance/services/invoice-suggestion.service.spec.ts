@@ -19,16 +19,16 @@ describe('InvoiceSuggestionService', () => {
       ['6422', 'T0003', '331', '1331'].map((id) => [id, account(id)]),
     ),
   };
-  let rules: { loadSuggestionBook: jest.Mock };
+  let books: { load: jest.Mock };
   let dataSource: { query: jest.Mock };
   let service: InvoiceSuggestionService;
 
   beforeEach(() => {
-    rules = { loadSuggestionBook: jest.fn().mockResolvedValue(book) };
+    books = { load: jest.fn().mockResolvedValue(book) };
     dataSource = {
       query: jest.fn().mockResolvedValue([{ id: 'c1', code: 'OPEX_ADMIN' }]),
     };
-    service = new InvoiceSuggestionService(rules as never, dataSource as never);
+    service = new InvoiceSuggestionService(books as never, dataSource as never);
   });
 
   it('khớp theo mã phân loại, không phân loại thì dùng quy tắc mặc định', async () => {
@@ -51,6 +51,6 @@ describe('InvoiceSuggestionService', () => {
 
   it('trang rỗng không truy vấn', async () => {
     await expect(service.suggestFor([])).resolves.toEqual(new Map());
-    expect(rules.loadSuggestionBook).not.toHaveBeenCalled();
+    expect(books.load).not.toHaveBeenCalled();
   });
 });

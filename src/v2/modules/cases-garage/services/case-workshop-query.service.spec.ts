@@ -51,8 +51,24 @@ function make() {
       endedAt: null,
     },
   ]);
+  const receptionRows = [
+    {
+      id: 'r1',
+      reception_no: 'TN-0001',
+      status: 'RECEIVED',
+      license_plate: '51A12345',
+      customer_name: 'Khách A',
+      vehicle_brand_name: 'Toyota',
+      vehicle_model_name: null,
+      customer_request: 'Thay dầu',
+      received_at: new Date('2026-11-24T08:30:00.000Z'),
+      created_at: new Date('2026-11-24T08:00:00.000Z'),
+    },
+  ];
+  const query = jest.fn().mockResolvedValue(receptionRows);
   const ds = {
     manager: {},
+    query,
     getRepository: () => ({ createQueryBuilder: qb, find }),
   };
   const progress = {
@@ -91,6 +107,7 @@ function make() {
     cases,
     find,
     builders,
+    query,
   };
 }
 
@@ -131,6 +148,57 @@ describe('CaseWorkshopQueryService', () => {
     const [branch, q] = progress.findPage.mock.calls[0];
     expect(branch).toBeUndefined();
     expect(q).toMatchObject({ status: 'ALL', classification: 'OJ' });
+  });
+
+  it('board: kèm phiếu tiếp nhận chưa gắn phiếu dịch vụ (nháp hoặc đã nhận), tìm theo số phiếu/biển số/khách', async () => {
+    const { svc, query } = make();
+    const res = await svc.board('B1', { search: ' 51A ' }, NOW);
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toContain('case_id IS NULL');
+    expect(sql).toContain("status IN ('DRAFT', 'RECEIVED')");
+    expect(sql).toContain('is_deleted = false');
+    expect(sql).toContain('reception_no ILIKE $1');
+    expect(params).toEqual(['%51A%']);
+    expect(res.receptions).toEqual([
+      expect.objectContaining({
+        id: 'r1',
+        receptionNo: 'TN-0001',
+        status: 'RECEIVED',
+        receivedAt: '2026-11-24T08:30:00.000Z',
+        elapsedMinutes: 90,
+      }),
+    ]);
+  });
+
+  it('board: phiếu tiếp nhận chưa nhận xe tính thời gian từ lúc lập; không tìm kiếm thì tham số null', async () => {
+    const { svc, query } = make();
+    query.mockResolvedValueOnce([
+      {
+        id: 'r2',
+        reception_no: 'TN-0002',
+        status: 'DRAFT',
+        license_plate: '30A1',
+        customer_name: 'B',
+        vehicle_brand_name: null,
+        vehicle_model_name: null,
+        customer_request: null,
+        received_at: null,
+        created_at: new Date('2026-11-24T09:45:00.000Z'),
+      },
+    ]);
+    const res = await svc.board(undefined, {}, NOW);
+    expect(query.mock.calls[0][1]).toEqual([null]);
+    expect(res.receptions[0]).toMatchObject({
+      receivedAt: null,
+      elapsedMinutes: 15,
+    });
+  });
+
+  it('board: đang lọc phân loại thì không lấy phiếu tiếp nhận', async () => {
+    const { svc, query } = make();
+    const res = await svc.board('B1', { classification: 'OJ' }, NOW);
+    expect(query).not.toHaveBeenCalled();
+    expect(res.receptions).toEqual([]);
   });
 
   it('board: finishedDays tùy chỉnh', async () => {

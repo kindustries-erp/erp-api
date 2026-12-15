@@ -1,0 +1,200 @@
+import { createHash } from 'crypto';
+import {
+  DEFAULT_RULE_CODE,
+  type AmountBase,
+  type PostingDefaults,
+  type PostingDraft,
+  type PostingLine,
+  type PostingRule,
+  type PostingRuleLine,
+  type PostingSource,
+  type PostingWarningCode,
+  type RuleSide,
+} from '../contracts/posting-flow-core.contract';
+
+const cents = (value: number): number => Math.round((value || 0) * 100);
+
+type Amounts = Record<AmountBase, number>;
+
+/**
+ * Tiền theo gốc (đơn vị xu). Thuế chỉ tách khi trước thuế + thuế khớp tổng trong 1đ;
+ * phần lệch dồn vào tiền trước thuế để bút toán luôn cân.
+ */
+function amounts(source: PostingSource): Amounts {
+  const total = cents(source.total);
+  const preVat = cents(source.preVat);
+  const vat = cents(source.vat);
+  const split = preVat > 0 && vat > 0 && Math.abs(preVat + vat - total) <= 100;
+  return {
+    TOTAL: total,
+    PRE_VAT: split ? total - vat : total,
+    VAT: split ? vat : 0,
+  };
+}
+
+function pickRule(source: PostingSource, rules: PostingRule[]) {
+  const inDirection = rules.filter((r) => r.direction === source.direction);
+  const exact = source.classificationCode
+    ? inDirection.find(
+        (r) => r.classificationCode === source.classificationCode,
+      )
+    : undefined;
+  return (
+    exact ??
+    inDirection.find((r) => r.classificationCode === DEFAULT_RULE_CODE) ??
+    null
+  );
+}
+
+/** Quy tắc tạm khi chưa có quy tắc: một vế là tài khoản tạm. */
+function tempRule(
+  source: PostingSource,
+  defaults: PostingDefaults,
+): PostingRuleLine[] {
+  const fixed = (side: RuleSide, accountId: string): PostingRuleLine => ({
+    side,
+    accountSource: 'FIXED',
+    accountId,
+    amountBase: 'TOTAL',
+  });
+  const money = (side: RuleSide): PostingRuleLine => ({
+    side,
+    accountSource: 'MONEY',
+    accountId: null,
+    amountBase: 'TOTAL',
+  });
+  if (source.scope === 'INVOICE') {
+    return source.direction === 'IN'
+      ? [
+          fixed('DEBIT', defaults.tempPurchaseId),
+          fixed('CREDIT', defaults.payableId),
+        ]
+      : [
+          fixed('DEBIT', defaults.receivableId),
+          fixed('CREDIT', defaults.tempSaleId),
+        ];
+  }
+  return source.direction === 'IN'
+    ? [money('DEBIT'), fixed('CREDIT', defaults.tempCashId)]
+    : [fixed('DEBIT', defaults.tempCashId), money('CREDIT')];
+}
+
+const toLine = (
+  side: RuleSide,
+  accountId: string,
+  value: number,
+  description: string,
+): PostingLine => ({
+  accountId,
+  debit: side === 'DEBIT' ? value / 100 : 0,
+  credit: side === 'CREDIT' ? value / 100 : 0,
+  description,
+});
+
+const tempAccountFor = (
+  source: PostingSource,
+  defaults: PostingDefaults,
+): string => {
+  if (source.scope === 'CASHFLOW') return defaults.tempCashId;
+  return source.direction === 'IN'
+    ? defaults.tempPurchaseId
+    : defaults.tempSaleId;
+};
+
+/** Hàm thuần: chứng từ + quy tắc → dòng bút toán cân Nợ Có và cảnh báo. */
+export function buildPosting(
+  source: PostingSource,
+  rules: PostingRule[],
+  defaults: PostingDefaults,
+): Pick<PostingDraft, 'lines' | 'warnings'> {
+  const base = amounts(source);
+  const warnings = new Set<PostingWarningCode>();
+  const lines: PostingLine[] = [];
+
+  // Phần đã cấn vào công nợ (chỉ dòng tiền): ghi vế đối ứng của tiền vào 131/331.
+  const counterSide: RuleSide = source.direction === 'IN' ? 'CREDIT' : 'DEBIT';
+  let settled = 0;
+  for (const item of source.settlements) {
+    const value = Math.min(cents(item.amount), base.TOTAL - settled);
+    if (value <= 0) continue;
+    settled += value;
+    lines.push(toLine(counterSide, item.accountId, value, item.description));
+  }
+  const remainder = base.TOTAL - settled;
+
+  let ruleLines: PostingRuleLine[];
+  if (settled > 0 && remainder === 0) {
+    // Cấn hết: không cần quy tắc mục đích, chỉ còn vế tiền.
+    ruleLines = tempRule(source, defaults).filter(
+      (l) => l.accountSource === 'MONEY',
+    );
+  } else {
+    const rule = pickRule(source, rules);
+    if (!rule) warnings.add('NO_RULE');
+    else if (
+      source.classificationCode &&
+      rule.classificationCode !== source.classificationCode
+    ) {
+      warnings.add('FALLBACK_RULE');
+    }
+    ruleLines = rule ? rule.lines : tempRule(source, defaults);
+  }
+
+  for (const ruleLine of ruleLines) {
+    const isMoney = ruleLine.accountSource === 'MONEY';
+    let value = base[ruleLine.amountBase];
+    // Vế không phải tiền chỉ còn nhận phần chưa cấn.
+    if (settled > 0 && !isMoney) value = remainder;
+    if (value <= 0) continue;
+    const accountId =
+      (isMoney ? source.moneyAccountId : ruleLine.accountId) ??
+      tempAccountFor(source, defaults);
+    lines.push(
+      toLine(
+        ruleLine.side,
+        accountId,
+        value,
+        ruleLine.amountBase === 'VAT'
+          ? `${source.description} - Thuế GTGT`
+          : source.description,
+      ),
+    );
+  }
+
+  if (lines.some((l) => defaults.tempAccountIds.includes(l.accountId))) {
+    warnings.add('TEMP_ACCOUNT');
+  }
+  return {
+    lines: lines.sort((a, b) => Number(b.debit > 0) - Number(a.debit > 0)),
+    warnings: [...warnings],
+  };
+}
+
+export function isBalanced(
+  lines: readonly { debit: number; credit: number }[],
+): boolean {
+  const debit = lines.reduce((sum, l) => sum + cents(l.debit), 0);
+  const credit = lines.reduce((sum, l) => sum + cents(l.credit), 0);
+  return lines.length > 0 && debit === credit && debit > 0;
+}
+
+/** Dấu vân tay phần chứng từ nguồn quyết định cách hạch toán. Không gồm diễn giải và chi nhánh. */
+export function fingerprintSource(source: PostingSource): string {
+  const settlements = source.settlements
+    .map((s) => `${s.accountId}:${cents(s.amount)}`)
+    .sort();
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        source.direction,
+        source.classificationCode,
+        cents(source.total),
+        cents(source.preVat),
+        cents(source.vat),
+        source.moneyAccountId,
+        source.date,
+        settlements,
+      ]),
+    )
+    .digest('hex');
+}

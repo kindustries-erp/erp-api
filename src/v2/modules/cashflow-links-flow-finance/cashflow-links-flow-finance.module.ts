@@ -9,6 +9,7 @@ import { CashflowLinksFlowFinanceFacade } from './cashflow-links-flow-finance.fa
 import { CashflowLinksFlowFinanceController } from './controllers/cashflow-links-flow-finance.controller';
 import { CashflowLinkSuggestionService } from './services/cashflow-link-suggestion.service';
 import { CashflowLinksFlowFinanceService } from './services/cashflow-links-flow-finance.service';
+import { InvoiceVoucherLinkQueryService } from './services/invoice-voucher-link-query.service';
 
 /**
  * Orchestrator link dòng tiền V2 ↔ hóa đơn (link-only), kế thừa `cashflow-links-flow-core`.
@@ -21,6 +22,7 @@ import { CashflowLinksFlowFinanceService } from './services/cashflow-links-flow-
     CashflowLinksFlowFinanceFacade,
     CashflowLinksFlowFinanceService,
     CashflowLinkSuggestionService,
+    InvoiceVoucherLinkQueryService,
     ManagementVoucherLinkAdapter,
     FinanceInvoiceLinkAdapter,
     CashflowInvoiceLinkStoreAdapter,

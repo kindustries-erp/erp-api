@@ -1,3 +1,5 @@
+import { invoiceNettedSql } from './netoff-ledger.sql';
+
 const SOURCE_SELECT = `
 SELECT v.id, v.voucher_code AS code, to_char(v.trans_date, 'YYYY-MM-DD') AS date,
        coalesce(v.description, '') AS description,
@@ -37,8 +39,7 @@ SELECT source_id, target_id, sum(amount)::float8 AS amount,
 
 const REMAINING = `
    (coalesce(i.total_amount, 0)
-    - coalesce((SELECT sum(n.net_off_amount) FROM erp_invoice_voucher_netoff n
-                 WHERE n.invoice_id = i.id), 0)
+    - ${invoiceNettedSql('i.id')}
     - coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
                  WHERE a.original_invoice_id = i.id), 0))`;
 

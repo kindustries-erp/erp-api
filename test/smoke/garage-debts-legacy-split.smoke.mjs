@@ -57,7 +57,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function snapshot() {
   const led = await call(
     'GET',
-    `/api/v2/debts-garage/ledger?caseId=${CASE_ID}&direction=RECEIVABLE&pageSize=50`,
+    `/api/v2/cashflow-garage/debts/ledger?caseId=${CASE_ID}&direction=RECEIVABLE&pageSize=50`,
   );
   const items = led.d?.items ?? led.d ?? [];
   const by = (p) =>

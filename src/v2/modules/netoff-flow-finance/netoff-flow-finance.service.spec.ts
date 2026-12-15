@@ -8,12 +8,16 @@ function setup(options: {
   vouchers?: object[];
   invoiceRead?: boolean;
   reversed?: object[];
+  allocations?: object[];
 }) {
   const flow = {
     execute: jest.fn(async () => ({ created: [] })),
     preview: jest.fn(async () => ({ created: [] })),
   };
-  const access = { assertSource: jest.fn() };
+  const access = {
+    assertSource: jest.fn(),
+    allowedSources: jest.fn(async () => ['BANK']),
+  };
   const guard = new NetoffAccessService(
     { manager: {} } as never,
     {
@@ -29,6 +33,19 @@ function setup(options: {
     { findByIds: async () => options.reversed ?? [] } as never,
     guard,
     {} as never,
+    {
+      allocations: async () => options.allocations ?? [],
+      invoice: async () => ({
+        id: 'i1',
+        code: 'C26T-1',
+        direction: 'IN',
+        total: 100,
+        used: 40,
+        remaining: 60,
+        blockedReason: null,
+      }),
+      candidates: async () => [],
+    } as never,
   );
   return { service, flow, access };
 }
@@ -71,9 +88,38 @@ describe('NetoffFlowFinanceService (quyền)', () => {
     );
   });
 
+  it('phân bổ theo hóa đơn: dòng ngoài quyền chỉ cộng vào hiddenAmount', async () => {
+    const row = { id: 'a1', amount: 10, source_type: 'BANK', source_id: 'v1' };
+    const { service } = setup({
+      vouchers: [{ id: 'v1', sourceType: 'BANK' }],
+      allocations: [
+        row,
+        { ...row, id: 'a2', source_id: 'v2', amount: 5.5 },
+        { ...row, id: 'a3', source_type: 'CASH', amount: 2 },
+      ],
+    });
+
+    const result = await service.targetAllocations(caller, 'i1');
+
+    expect(result.items.map((i) => i.id)).toEqual(['a1']);
+    expect(result.items[0].canReverse).toBe(true);
+    expect(result.extraData.hiddenAmount).toBe(7.5);
+  });
+
   it('Idempotency-Key bắt buộc và tối đa 80 ký tự', () => {
     expect(requireNetoffKey(' k ')).toBe('k');
     expect(() => requireNetoffKey(undefined)).toThrow('Idempotency-Key');
     expect(() => requireNetoffKey('x'.repeat(81))).toThrow('Idempotency-Key');
+  });
+});
+
+describe('targetSuggestions', () => {
+  it('không trả số của hóa đơn khi người gọi không được xem', async () => {
+    const { service, access } = setup({});
+    access.allowedSources.mockRejectedValue(new ForbiddenException());
+
+    await expect(
+      service.targetSuggestions(caller, 'i1', {}),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

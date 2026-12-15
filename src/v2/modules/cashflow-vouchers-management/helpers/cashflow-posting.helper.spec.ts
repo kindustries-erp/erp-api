@@ -36,7 +36,7 @@ describe('cleanPostingLines', () => {
 
 describe('summarizePosting', () => {
   it('chưa có bút toán: UNPOSTED với diễn giải dự phòng', () => {
-    expect(summarizePosting([], 'ghi chú')).toMatchObject({
+    expect(summarizePosting(null, 'ghi chú')).toMatchObject({
       postingStatus: 'UNPOSTED',
       description: 'ghi chú',
       lines: [],
@@ -44,36 +44,35 @@ describe('summarizePosting', () => {
     });
   });
 
-  it('nhiều chi nhánh: gộp theo tài khoản, không có journalEntryId đơn', () => {
-    const entry = (id: string, amount: number) => ({
+  it('bút toán đã duyệt: gộp dòng chia chi nhánh theo tài khoản', () => {
+    const line = (id: string, accountId: string, debit: number) => ({
       id,
-      date: new Date('2026-12-01T00:00:00Z'),
-      description: 'CK',
-      lines: [
-        {
-          id: `${id}-1`,
-          accountId: A,
-          debit: amount,
-          credit: 0,
-          account: { accountCode: '112', accountName: 'TGNH' },
-        },
-        { id: `${id}-2`, accountId: B, debit: 0, credit: amount },
-      ],
+      accountId,
+      accountCode: '112',
+      accountName: 'TGNH',
+      branchId: null,
+      debit,
+      credit: accountId === B ? 100 : 0,
+      description: '',
     });
-    const p = summarizePosting([entry('e1', 50.5), entry('e2', 49.5)], null);
+    const p = summarizePosting(
+      {
+        id: 'e1',
+        status: 'POSTED',
+        entryDate: '2026-12-01',
+        description: 'CK',
+        lines: [line('1', A, 50.5), line('2', A, 49.5), line('3', B, 0)],
+      } as unknown as Parameters<typeof summarizePosting>[0],
+      null,
+    );
     expect(p).toMatchObject({
       postingStatus: 'POSTED',
-      journalEntryId: null,
-      journalEntryIds: ['e1', 'e2'],
+      journalEntryIds: ['e1'],
       postingDate: '2026-12-01',
       totalDebit: 100,
       totalCredit: 100,
       isBalanced: true,
     });
-    expect(p.lines[0]).toMatchObject({
-      accountId: A,
-      accountCode: '112',
-      debit: 100,
-    });
+    expect(p.lines[0]).toMatchObject({ accountId: A, debit: 100 });
   });
 });

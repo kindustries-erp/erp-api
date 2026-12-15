@@ -12,9 +12,14 @@ import { toInvoiceListItem, toInvoiceResponse } from './helpers/invoice.mapper';
 import { resolveBranchIds } from './helpers/invoice-branch.helper';
 import { INVOICE_MESSAGES } from './invoice-messages';
 import { InvoiceCommandService } from './services/finance-invoice-command.service';
-import { InvoiceQueryService } from './services/finance-invoice-query.service';
+import {
+  InvoiceQueryService,
+  type InvoiceCategoryRef,
+} from './services/finance-invoice-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
 import { R2Service } from '@/r2/r2.service';
+import { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
+import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 
 /** Facade của module: điều phối query/command và luôn trả response DTO, không lộ entity. */
@@ -27,18 +32,24 @@ export class FinanceInvoicesService {
     private readonly command: InvoiceCommandService,
     private readonly r2: R2Service,
     private readonly suggestion: InvoiceSuggestionService,
+    private readonly journal: JournalEntryQueryService,
+    private readonly postingFlow: PostingFlowService,
   ) {}
 
   async findAll(dto: QueryInvoiceDto) {
     const page = await this.query.findAll(dto);
-    const [branches, suggestions] = await Promise.all([
+    const [branches, suggestions, posting, categories] = await Promise.all([
       this.query.findBranches(page.items),
       this.suggestion.suggestFor(page.items),
+      this.postingStates(page.items.map((item) => item.id)),
+      this.query.findCategories(page.items),
     ]);
     return toPaginatedResult(
       page.items.map((item) => ({
         ...toInvoiceListItem(item, branches),
+        ...categoryFields(item, categories),
         suggestedAccounting: suggestions.get(item.id) ?? null,
+        postingStatus: posting(item.id),
       })),
       page.page,
       page.pageSize,
@@ -69,22 +80,28 @@ export class FinanceInvoicesService {
 
   async findOne(id: string) {
     const entity = await this.requireById(id);
-    const [items, branches, suggestions] = await Promise.all([
-      this.query.findItems(id),
-      this.query.findBranches([entity]),
-      this.suggestion.suggestFor([entity]),
-    ]);
+    const [items, branches, suggestions, posting, categories] =
+      await Promise.all([
+        this.query.findItems(id),
+        this.query.findBranches([entity]),
+        this.suggestion.suggestFor([entity]),
+        this.postingStates([id]),
+        this.query.findCategories([entity]),
+      ]);
     return {
       message: INVOICE_MESSAGES.FETCHED,
       data: {
         ...toInvoiceResponse(entity, items, branches),
+        ...categoryFields(entity, categories),
         suggestedAccounting: suggestions.get(entity.id) ?? null,
+        postingStatus: posting(entity.id),
       },
     };
   }
 
   async create(dto: CreateInvoiceDto, userId?: string) {
     await this.assertBranchesExist(resolveBranchIds(dto));
+    await this.assertCategory(dto.categoryId);
     const entity = await this.command.create(dto, userId ?? null);
     const branches = await this.query.findBranches([entity]);
     return {
@@ -96,11 +113,24 @@ export class FinanceInvoicesService {
   async update(id: string, dto: UpdateInvoiceDto) {
     const entity = await this.requireById(id);
     await this.assertBranchesExist(resolveBranchIds(dto));
+    // Danh mục đã ngừng dùng mà hóa đơn đang gắn thì vẫn lưu lại được.
+    if (dto.categoryId !== entity.categoryId) {
+      await this.assertCategory(dto.categoryId);
+    }
     const saved = await this.command.update(entity, dto);
-    const branches = await this.query.findBranches([saved]);
+    await this.postingFlow.refreshQuietly('INVOICE', [id]);
+    const [branches, posting, categories] = await Promise.all([
+      this.query.findBranches([saved]),
+      this.postingStates([id]),
+      this.query.findCategories([saved]),
+    ]);
     return {
       message: INVOICE_MESSAGES.UPDATED,
-      data: toInvoiceResponse(saved, undefined, branches),
+      data: {
+        ...toInvoiceResponse(saved, undefined, branches),
+        ...categoryFields(saved, categories),
+        postingStatus: posting(id),
+      },
     };
   }
 
@@ -133,9 +163,22 @@ export class FinanceInvoicesService {
     return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
   }
 
+  async bulkSetCategory(ids: string[], categoryId: string | null) {
+    await this.assertCategory(categoryId);
+    const result = await this.command.bulkSetCategory(ids, categoryId);
+    await this.postingFlow.refreshQuietly('INVOICE', result.ids);
+    return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
+  }
+
   async bulkSetNotes(ids: string[], notes: string | null) {
     const result = await this.command.bulkSetNotes(ids, notes);
     return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
+  }
+
+  /** Trạng thái ghi sổ theo nhật ký chung V2: `UNPOSTED`, `PENDING` hoặc `POSTED`. */
+  private async postingStates(ids: string[]): Promise<(id: string) => string> {
+    const live = await this.journal.liveStatusBySources('INVOICE', ids);
+    return (id) => live.get(id)?.status ?? 'UNPOSTED';
   }
 
   private async requireById(id: string): Promise<Invoice> {
@@ -144,6 +187,13 @@ export class FinanceInvoicesService {
       throw new NotFoundException(INVOICE_MESSAGES.NOT_FOUND);
     }
     return entity;
+  }
+
+  private async assertCategory(categoryId?: string | null): Promise<void> {
+    if (!categoryId) return;
+    if (!(await this.query.isSelectableCategory(categoryId))) {
+      throw new BadRequestException(INVOICE_MESSAGES.CATEGORY_NOT_FOUND);
+    }
   }
 
   /** Mọi chi nhánh được gán phải còn hoạt động, nếu không thì từ chối. */
@@ -156,6 +206,16 @@ export class FinanceInvoicesService {
       throw new BadRequestException(INVOICE_MESSAGES.BRANCH_NOT_FOUND);
     }
   }
+}
+
+function categoryFields(
+  entity: Pick<Invoice, 'categoryId'>,
+  categories: ReadonlyMap<string, InvoiceCategoryRef>,
+): { categoryCode?: string; categoryName?: string } {
+  const found = entity.categoryId
+    ? categories.get(entity.categoryId)
+    : undefined;
+  return { categoryCode: found?.code, categoryName: found?.name };
 }
 
 export { FinanceInvoicesService as InvoicesService };

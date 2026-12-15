@@ -8,7 +8,6 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { ErpInvoiceVoucherNetOff } from '../../entities/erp_invoice_voucher_netoff.entity';
 import { InvoiceBranchService } from '../invoice-branch.service';
-import { TransactionAccountingService } from '../../../bank-transactions-core/services/transaction-accounting.service';
 import { readBranchIds } from '../../../common/utils/branch-ids.util';
 import { KHONG_MST } from '../../../common/utils/invoice-partner-key.util';
 import { assertNotBankLoanTransaction } from '../../../common/utils/bank-loan-counterparty';
@@ -55,7 +54,6 @@ export class InvoiceDebtsNetOffService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly branchService: InvoiceBranchService,
-    private readonly transactionAccountingService: TransactionAccountingService,
   ) {}
 
   async allocate(taxCode: string, dto: DebtNetOffAllocateDto) {
@@ -316,7 +314,7 @@ export class InvoiceDebtsNetOffService {
     await manager.save(ErpInvoiceVoucherNetOff, created);
   }
 
-  /** Các bước phụ sau khi đã commit: gán chi nhánh cho hóa đơn và làm mới bút toán sao kê. */
+  /** Bước phụ sau khi đã commit: gán chi nhánh cho hóa đơn. */
   private async afterCommit(
     bankTransactionId: string,
     txnBranchIds: string[],
@@ -326,15 +324,6 @@ export class InvoiceDebtsNetOffService {
       await this.branchService.assign(invoiceIds, txnBranchIds, {
         onlyIfUnassigned: true,
       });
-    }
-    try {
-      await this.transactionAccountingService.refreshJournalEntriesForBankTransaction(
-        bankTransactionId,
-      );
-    } catch (err: any) {
-      this.logger.warn(
-        `Failed to refresh journal entry for bank transaction ${bankTransactionId}: ${err?.message}`,
-      );
     }
   }
 }

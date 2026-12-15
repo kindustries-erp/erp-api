@@ -11,7 +11,7 @@ import {
   type NetoffEmit,
 } from '@/v2/core/netoff-flow-core';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
-import { CashflowPartnerJournalService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-partner-journal.service';
+import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { ReconciliationBatch } from '../entities/reconciliation-batch.entity';
 import {
@@ -35,8 +35,6 @@ interface WritePlan {
   batchId: string;
   key: string;
   note: string;
-  /** Nhận id dòng tiền bị đổi đối tượng, để làm mới bút toán sau commit. */
-  repartnered: string[];
 }
 
 const entityIds = (changes: ReconStoredChange[]) => [
@@ -53,11 +51,11 @@ export class ReconciliationApplyService {
     private readonly data: ReconciliationDataService,
     private readonly flow: NetoffFlowCommandService,
     private readonly vouchers: CashflowManagementCommandService,
-    private readonly journals: CashflowPartnerJournalService,
+    private readonly postingFlow: PostingFlowService,
   ) {}
 
   async apply(batchId: string, changeIds: string[], caller: ReconWriteCaller) {
-    const repartnered: string[] = [];
+    const touched: string[] = [];
     const result = await this.flow.runInTransaction(async (manager, emit) => {
       const batch = await this.lockBatch(manager, batchId, 'PREVIEWED');
       const all = batch.changes as ReconStoredChange[];
@@ -66,7 +64,6 @@ export class ReconciliationApplyService {
       if (!selected.length || selected.length !== wanted.size) {
         throw new BadRequestException('Danh sách thay đổi không hợp lệ');
       }
-      await this.flow.refreshWithin(manager, entityIds(selected));
       const { current } = await this.data.current(entityIds(selected), manager);
       const stale = selected.filter(
         (c) => currentValueOf(c, current) !== c.current,
@@ -82,28 +79,27 @@ export class ReconciliationApplyService {
         batchId: batch.id,
         key: `batch:${batch.id}`,
         note: 'Áp file đối chiếu',
-        repartnered,
       });
       await manager.update(ReconciliationBatch, batch.id, {
         status: 'APPLIED',
         appliedAt: new Date(),
         changes: all.map((c) => ({ ...c, applied: wanted.has(c.id) })) as never,
       });
+      touched.push(...entityIds(selected));
       return { batchId: batch.id, applied: selected.length };
     });
-    await this.journals.refresh(repartnered);
+    await this.postingFlow.refreshQuietly('CASHFLOW', touched, caller.userId);
     return result;
   }
 
   /** Chỉ trả lại mục mà hệ thống còn đúng giá trị lô đã ghi; mục đã bị sửa sau đó thì liệt kê. */
   async revert(batchId: string, dryRun: boolean, caller: ReconWriteCaller) {
-    const repartnered: string[] = [];
+    const touched: string[] = [];
     const result = await this.flow.runInTransaction(async (manager, emit) => {
       const batch = await this.lockBatch(manager, batchId, 'APPLIED');
       const applied = (
         batch.changes as (ReconStoredChange & { applied?: boolean })[]
       ).filter((c) => c.applied);
-      await this.flow.refreshWithin(manager, entityIds(applied));
       const { current } = await this.data.current(entityIds(applied), manager);
       const same = (c: ReconStoredChange) =>
         currentValueOf(c, current) ===
@@ -143,14 +139,14 @@ export class ReconciliationApplyService {
         batchId: reverted.id,
         key: `revert:${batch.id}`,
         note: 'Hoàn tác file đối chiếu',
-        repartnered,
       });
       await manager.update(ReconciliationBatch, batch.id, {
         status: 'REVERTED',
       });
+      touched.push(...entityIds(revertable));
       return { batchId: reverted.id, revertable, skipped };
     });
-    await this.journals.refresh(repartnered);
+    await this.postingFlow.refreshQuietly('CASHFLOW', touched, caller.userId);
     return result;
   }
 
@@ -179,7 +175,6 @@ export class ReconciliationApplyService {
     );
     for (const [id, patch] of patches) {
       await this.vouchers.updateWithin(manager, id, patch, caller.branchId);
-      if (patch.partnerId !== undefined) plan.repartnered.push(id);
     }
   }
 

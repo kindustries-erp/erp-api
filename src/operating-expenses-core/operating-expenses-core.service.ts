@@ -16,9 +16,8 @@ import { applyMultiKeywordFilter } from '../common/utils/query-builder.util';
 import { applyNumberSearchFilter } from '../common/utils/table-query';
 
 const OPEX_NUMERIC_COLUMNS = new Set(['totalAmount', 'total_amount', 'amount']);
-import { SmartAccountMappingService } from './services/smart-account-mapping.service';
 import { AccountingCoreService } from '../accounting-core/services/accounting-core.service';
-import { PostExpenseDto, SettleInvoiceDto } from './dto/settle-invoice.dto';
+import { SettleInvoiceDto } from './dto/settle-invoice.dto';
 
 @Injectable()
 export class OperatingExpensesCoreService {
@@ -28,7 +27,6 @@ export class OperatingExpensesCoreService {
     private readonly dataSource: DataSource,
     @InjectRepository(ErpOperatingExpense)
     private readonly repository: Repository<ErpOperatingExpense>,
-    private readonly smartAccountMappingService: SmartAccountMappingService,
     private readonly accountingCoreService: AccountingCoreService,
   ) {}
 
@@ -1102,92 +1100,6 @@ export class OperatingExpensesCoreService {
     });
   }
 
-  async postExpense(id: string, dto?: PostExpenseDto) {
-    const expense = await this.repository.findOne({
-      where: { id, isDeleted: false },
-    });
-    if (!expense) throw new NotFoundException(`Expense ${id} not found`);
-    if (expense.postingStatus === 'POSTED') {
-      throw new BadRequestException('Khoản chi này đã được ghi sổ rồi.');
-    }
-    const accrualMode = (dto?.accrualMode || expense.accrualMode || 'NONE') as
-      | 'NONE'
-      | 'ACCRUED';
-    const accounts =
-      await this.smartAccountMappingService.resolveExpenseAccounts(
-        expense.categoryKey || 'KHAC',
-        accrualMode,
-      );
-
-    let branchId = expense.branchId;
-    if (!branchId) {
-      const branchRows = await this.dataSource.query(
-        `SELECT id FROM branches_management WHERE is_deleted = false LIMIT 1`,
-      );
-      if (branchRows.length > 0) branchId = branchRows[0].id;
-    }
-    if (!branchId) {
-      throw new BadRequestException('Chưa chọn chi nhánh cho khoản chi này.');
-    }
-
-    const postingDate = dto?.postingDate
-      ? new Date(dto.postingDate)
-      : expense.documentDate
-        ? new Date(expense.documentDate)
-        : new Date();
-
-    const description =
-      dto?.description?.trim() ||
-      expense.title ||
-      `Chi phí ${expense.expenseNo}`;
-
-    const amount = Number(expense.totalAmount) || 0;
-    if (amount <= 0) {
-      throw new BadRequestException(
-        'Số tiền chi phí phải lớn hơn 0 để ghi sổ.',
-      );
-    }
-
-    const journalEntry = await this.accountingCoreService.createJournalEntry({
-      branchId,
-      date: postingDate,
-      documentDate: expense.documentDate
-        ? new Date(expense.documentDate)
-        : undefined,
-      description,
-      subjectName: expense.supplierNameSnapshot || undefined,
-      sourceType: 'OPEX',
-      sourceId: expense.id,
-      reference: expense.expenseNo,
-      entryNoPrefix: 'PKT',
-      lines: [
-        {
-          accountId: accounts.debitAccountId,
-          debit: amount,
-          credit: 0,
-          description,
-        },
-        {
-          accountId: accounts.creditAccountId,
-          debit: 0,
-          credit: amount,
-          description,
-        },
-      ],
-    });
-
-    expense.postingStatus = 'POSTED';
-    expense.accrualMode = accrualMode;
-    expense.journalEntryId = journalEntry.id;
-    await this.repository.save(expense);
-
-    return {
-      message: 'Hạch toán ghi sổ thành công',
-      data: expense,
-      journalEntry,
-    };
-  }
-
   async unpostExpense(id: string) {
     const expense = await this.repository.findOne({
       where: { id, isDeleted: false },
@@ -1247,71 +1159,6 @@ export class OperatingExpensesCoreService {
       throw new BadRequestException(
         `Hóa đơn ${invoice.invoice_no} đã được gắn với khoản chi ${otherLinked.expenseNo}.`,
       );
-    }
-
-    const settleAmount = dto.settleAmount ?? Number(expense.totalAmount);
-    const vatAmount = dto.vatAmount ?? Number(invoice.vat_amount || 0);
-    const totalSettle = Math.round((settleAmount + vatAmount) * 100) / 100;
-
-    // If live auto-posting is enabled, generate settlement journal entry
-    if (process.env.ENABLE_LIVE_AUTO_POSTING === 'true') {
-      const accounts =
-        await this.smartAccountMappingService.resolveExpenseAccounts(
-          expense.categoryKey || 'KHAC',
-          'SETTLED',
-        );
-      const t0003Acc =
-        await this.smartAccountMappingService.findAccountByCode('T0003');
-      const clearingCreditAccountId = t0003Acc
-        ? t0003Acc.id
-        : accounts.creditAccountId;
-
-      const branchId = expense.branchId || invoice.branch_id;
-      const postingDate = dto.postingDate
-        ? new Date(dto.postingDate)
-        : new Date();
-      const description =
-        dto.description ||
-        `Tất toán trích trước ${expense.expenseNo} với HĐ ${invoice.invoice_no}`;
-
-      const lines: {
-        accountId: string;
-        debit: number;
-        credit: number;
-        description?: string;
-      }[] = [
-        {
-          accountId: accounts.debitAccountId, // 335
-          debit: settleAmount,
-          credit: 0,
-          description,
-        },
-      ];
-      if (vatAmount > 0 && accounts.vatAccountId) {
-        lines.push({
-          accountId: accounts.vatAccountId, // 1331
-          debit: vatAmount,
-          credit: 0,
-          description: `Thuế GTGT khấu trừ HĐ ${invoice.invoice_no}`,
-        });
-      }
-      lines.push({
-        accountId: clearingCreditAccountId, // T0003
-        debit: 0,
-        credit: totalSettle,
-        description,
-      });
-
-      await this.accountingCoreService.createJournalEntry({
-        branchId,
-        date: postingDate,
-        description,
-        reference: `${expense.expenseNo}-${invoice.invoice_no}`,
-        sourceType: 'OPEX_SETTLEMENT',
-        sourceId: expense.id,
-        entryNoPrefix: 'PKT',
-        lines,
-      });
     }
 
     expense.accrualMode = 'SETTLED';

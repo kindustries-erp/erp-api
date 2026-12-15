@@ -7,6 +7,7 @@ import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-links-flow-f
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
+import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
 import { CashflowNetoffSourceAdapter } from './adapters/cashflow-netoff-source.adapter';
@@ -17,7 +18,6 @@ import { ReconciliationController } from './controllers/reconciliation.controlle
 import { NetoffAllocation } from './entities/netoff-allocation.entity';
 import { ReconciliationBatch } from './entities/reconciliation-batch.entity';
 import { ReconciliationFileOwnerPolicy } from './helpers/reconciliation-file-owner.policy';
-import { LegacyNetoffBridgeAdapter } from './legacy/legacy-netoff-bridge.adapter';
 import { NetoffFlowFinanceService } from './netoff-flow-finance.service';
 import { NetoffReconciliationService } from './netoff-reconciliation.service';
 import { NetoffAccessService } from './services/netoff-access.service';
@@ -25,6 +25,7 @@ import { NetoffAfterCommitService } from './services/netoff-after-commit.service
 import { NetoffFlowCommandService } from './services/netoff-flow-command.service';
 import { NetoffFlowQueryService } from './services/netoff-flow-query.service';
 import { NetoffPartnerService } from './services/netoff-partner.service';
+import { NetoffTargetQueryService } from './services/netoff-target-query.service';
 import { ReconciliationApplyService } from './services/reconciliation-apply.service';
 import { ReconciliationDataService } from './services/reconciliation-data.service';
 import { ReconciliationExportService } from './services/reconciliation-export.service';
@@ -46,6 +47,7 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     ]),
     FileAttachmentsModule,
     CashflowVouchersManagementModule,
+    PostingFlowFinanceModule,
     ErpInvoicesCoreModule,
     BankTransactionsCoreModule,
   ],
@@ -64,11 +66,11 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     NetoffFlowCommandService,
     NetoffFlowQueryService,
     NetoffPartnerService,
+    NetoffTargetQueryService,
     NetoffAfterCommitService,
     CashflowNetoffSourceAdapter,
     InvoiceNetoffTargetAdapter,
     NetoffLedgerAdapter,
-    LegacyNetoffBridgeAdapter,
     ManagementVoucherLinkAdapter,
   ],
 })

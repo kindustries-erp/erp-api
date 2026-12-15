@@ -68,7 +68,6 @@ export class ReconciliationUploadService {
       return false;
     });
     const ids = [...new Set(rows.map((r) => r.entityId))];
-    await this.flow.refresh(ids);
     const { current, pairs } = await this.data.current(ids);
     const diff = diffReconciliation({
       snapshot: snapshot.rows,

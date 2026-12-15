@@ -57,6 +57,11 @@ export class CaseQuoteInputDto {
   @IsBoolean()
   isInsuranceVehicle?: boolean | null;
 
+  @ApiPropertyOptional({ description: 'Khách muốn xuất hóa đơn' })
+  @IsOptional()
+  @IsBoolean()
+  wantsInvoice?: boolean | null;
+
   @ApiPropertyOptional({ description: 'Bảo hiểm trả (sau thuế)' })
   @IsOptional()
   @IsNumber(money)

@@ -10,7 +10,7 @@ Vị trí: `src/v2/core/cashflow-vouchers-core`. Không phụ thuộc garage; mo
 ## 1. Thành phần
 - `entities/base-cashflow-voucher.entity.ts`: `BaseCashflowVoucherEntity` (abstract, KHÔNG `@Entity`), kế thừa `CoreSoftDeletableEntity` (`id`, `extra_data`, timestamps, `is_deleted`). Kiểu `CashflowVoucherType` (RECEIPT/PAYMENT) và `CashflowVoucherStatus` (EXPECTED/PENDING/APPROVED/PAID/CANCELLED).
 - Cột lõi (2026-12-10, KINDU-4040): `branch_id`, `branch_ids uuid[]` (GIN), `partner_id` (FK `erp_business_partners`, danh mục của module V2 `business-partners-management`), `voucher_code` (unique), `voucher_type`, `status` (mặc định PENDING), `trans_date`, `amount numeric(18,2)`, `source`, `payment_method`, `partner_name`, `note`, `created_by`.
-- Cột riêng garage (`branch_external_id`, `case_id`, `license_plate`, `payment_content`, `payer_type`, `erp_bank_transaction_id`, `erp_cash_voucher_id`, `is_auto_*`, `pnl_*`) đã dời xuống `CashflowVoucherGarage`; tên cột DB giữ nguyên.
+- Cột riêng garage (`branch_external_id`, `case_id`, `license_plate`, `payment_content`, `payer_type`, `is_auto_*`, `pnl_*`) đã dời xuống `CashflowVoucherGarage`; tên cột DB giữ nguyên. Hai cột id V1 (`erp_bank_transaction_id`, `erp_cash_voucher_id`) đã gỡ (migration `20261215101000`); phiếu chỉ gắn dòng tiền qua `cashflow_management_id`.
 
 ## 2. Quy tắc
 - Hủy phiếu = `status = CANCELLED` (và đảo phân bổ ở orchestrator), không xóa cứng.

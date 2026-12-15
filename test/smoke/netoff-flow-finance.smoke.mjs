@@ -1,5 +1,5 @@
 // Smoke cấn trừ V2 (`/api/v2/netoff-flow-finance`). GHI DB: chỉ chạy khi NETOFF_SMOKE_WRITE=1,
-// trên DB dev/demo. Cấn số nhỏ vào dòng thu chưa hạch toán, kiểm V1 ↔ V2, rồi đảo hết.
+// trên DB dev/demo. Cấn số nhỏ vào dòng thu chưa hạch toán, kiểm V1 bị chặn 409, rồi đảo hết.
 // Env: E2E_API_URL, E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
 import { randomUUID } from 'node:crypto';
 
@@ -152,25 +152,18 @@ check('H đã cấn về như ban đầu', (await used()) === base);
 const twice = await reverse(changed.d?.created?.[0]?.id);
 check('I đảo lần hai trả 409', twice.status === 409, String(twice.status));
 
-// J. V1 ghi rồi V2 đọc đúng; V1 xóa thì V2 cũng bỏ.
+// J. V1 bị đóng băng: route ghi cấn trừ trả 409, V2 không đổi.
 const v1 = `/api/v1/bank-transactions-core/transactions/${sourceId}/net-off-invoices`;
 const linked = await call(v1, {
   method: 'POST',
   body: { invoiceId: a.invoiceId, netOffAmount: 300 },
 });
-check('J V1 cấn 300', linked.ok, `${linked.status} ${linked.message}`);
-const seen = await detail(sourceId);
-const legacy = seen.d.items.find((i) => i.targetId === a.invoiceId);
-check(
-  'J V2 thấy phân bổ LEGACY 300',
-  legacy?.origin === 'LEGACY' && legacy.amount === 300,
-  JSON.stringify(legacy ?? seen.message),
-);
+check('J V1 cấn trả 409', linked.status === 409, `${linked.status}`);
 const removed = await call(`${v1}/${a.invoiceId}`, { method: 'DELETE' });
-check('J V1 gỡ', removed.ok, `${removed.status} ${removed.message}`);
+check('J V1 gỡ trả 409', removed.status === 409, `${removed.status}`);
 const after = await detail(sourceId);
 check(
-  'J V2 bỏ theo V1',
+  'J V2 không đổi sau khi V1 bị chặn',
   after.d.source.used === base &&
     !after.d.items.some((i) => i.targetId === a.invoiceId),
   JSON.stringify(after.d.source),

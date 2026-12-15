@@ -16,6 +16,7 @@ export const NATIVE_QUOTE_INPUT_KEYS = [
   'odometerKm',
   'previousOdometerKm',
   'isInsuranceVehicle',
+  'wantsInvoice',
   'insurerReceivableAmount',
   'deductibleAmount',
   'penaltyAmount',

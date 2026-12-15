@@ -16,7 +16,7 @@ import {
 } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
-import { GarageCustomerQueryService } from '@/v2/modules/garage-customers/services/garage-customer-query.service';
+import { GarageCustomerQueryService } from '@/v2/modules/customers-garage/services/garage-customer-query.service';
 import { QueryCaseProgressDto } from '../dto/case-progress.dto';
 import { QueryCasesGarageDto } from '../dto/query-cases-garage.dto';
 import { CaseColumnOptionsService } from '../services/case-column-options.service';

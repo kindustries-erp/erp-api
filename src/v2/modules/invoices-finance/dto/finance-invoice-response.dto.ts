@@ -8,6 +8,13 @@ import {
 
 export class FinanceInvoiceLineResponseDto extends BaseInvoiceLineResponseDto {}
 export class FinanceInvoiceResponseDto extends BaseInvoiceResponseDto {
+  /** Mã và tên phân loại, chỉ có ở list, detail và sau khi lưu. */
+  @ApiPropertyOptional()
+  categoryCode?: string;
+
+  @ApiPropertyOptional()
+  categoryName?: string;
+
   /** Chỉ có ở list và detail; `null` = chưa có quy tắc phù hợp. */
   @ApiPropertyOptional({
     type: 'object',

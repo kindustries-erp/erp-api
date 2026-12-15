@@ -16,6 +16,11 @@ describe('InvoiceCommandService', () => {
     delete: jest.Mock;
   };
   let service: InvoiceCommandService;
+  let journal: {
+    findLatest: jest.Mock;
+    reallocate: jest.Mock;
+    unpostSource: jest.Mock;
+  };
 
   beforeEach(() => {
     repo = { find: jest.fn(), update: jest.fn() };
@@ -27,6 +32,12 @@ describe('InvoiceCommandService', () => {
       find: jest.fn().mockResolvedValue([]),
       delete: jest.fn(),
     };
+    Object.assign(manager, { getRepository: () => repo });
+    journal = {
+      findLatest: jest.fn().mockResolvedValue(null),
+      reallocate: jest.fn().mockResolvedValue(undefined),
+      unpostSource: jest.fn().mockResolvedValue(undefined),
+    };
     const dataSource = {
       transaction: jest.fn((run: (m: typeof manager) => unknown) =>
         run(manager),
@@ -36,6 +47,7 @@ describe('InvoiceCommandService', () => {
       repo as unknown as Repository<Invoice>,
       {} as unknown as Repository<InvoiceItem>,
       dataSource as unknown as DataSource,
+      journal as never,
     );
   });
 
@@ -114,6 +126,38 @@ describe('InvoiceCommandService', () => {
         new BadRequestException(INVOICE_MESSAGES.BRANCH_LOCKED_POSTED),
       );
       expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('khóa chi nhánh theo nhật ký V2, chia lại bút toán chờ duyệt', async () => {
+      journal.findLatest.mockResolvedValueOnce({ status: 'POSTED' });
+      await expect(
+        service.update(posted({ postingStatus: 'UNPOSTED' }), {
+          branchIds: ['b2'],
+        } as UpdateInvoiceDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      journal.findLatest.mockResolvedValueOnce({ status: 'PENDING' });
+      await service.update(posted({ postingStatus: 'UNPOSTED' }), {
+        branchIds: ['b2'],
+      } as UpdateInvoiceDto);
+      expect(journal.reallocate).toHaveBeenCalledWith(
+        expect.anything(),
+        'INVOICE',
+        'inv-1',
+        ['b2'],
+      );
+    });
+
+    it('xóa: từ chối khi đã ghi sổ V2, bỏ bút toán chờ duyệt cùng hóa đơn', async () => {
+      journal.findLatest.mockResolvedValueOnce({ status: 'POSTED' });
+      await expect(service.softDelete(posted())).rejects.toThrow(
+        INVOICE_MESSAGES.DELETE_LOCKED_POSTED,
+      );
+      expect(manager.save).not.toHaveBeenCalled();
+
+      journal.findLatest.mockResolvedValueOnce({ status: 'PENDING' });
+      await service.softDelete(posted());
+      expect(journal.unpostSource).toHaveBeenCalled();
     });
 
     it('allows a POSTED invoice to keep the same branches', async () => {

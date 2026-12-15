@@ -12,6 +12,7 @@ import type { ManagementVoucherLinkAdapter } from './adapters/management-voucher
 import { CashflowLinksFlowFinanceFacade } from './cashflow-links-flow-finance.facade';
 import type { CashflowLinkSuggestionService } from './services/cashflow-link-suggestion.service';
 import type { CashflowLinksFlowFinanceService } from './services/cashflow-links-flow-finance.service';
+import type { InvoiceVoucherLinkQueryService } from './services/invoice-voucher-link-query.service';
 
 const caller = { userId: 'u1', branchId: 'b1' };
 const row = (id: string, sourceType: 'BANK' | 'CASH') => ({ id, sourceType });
@@ -41,11 +42,23 @@ function setup(
     readVouchers: jest.fn().mockResolvedValue(opts.rows ?? [row('v1', 'BANK')]),
   };
   const access = {
+    allowedSources: jest.fn((_user: string, action: ErpAction) =>
+      Promise.resolve(
+        action === ErpAction.UPDATE ? ['BANK'] : ['BANK', 'CASH'],
+      ),
+    ),
     assertSource: jest.fn(() =>
       opts.denySource
         ? Promise.reject(new ForbiddenException())
         : Promise.resolve(),
     ),
+  };
+  const invoiceVouchers = {
+    linked: jest.fn().mockResolvedValue([
+      { voucherId: 'v1', sourceType: 'BANK' },
+      { voucherId: 'v2', sourceType: 'CASH' },
+    ]),
+    candidates: jest.fn().mockResolvedValue([]),
   };
   const rbac = {
     hasAllPermissions: jest
@@ -59,8 +72,9 @@ function setup(
     vouchers as unknown as ManagementVoucherLinkAdapter,
     access as unknown as CashflowSourceAccessService,
     rbac as unknown as RbacAccessService,
+    invoiceVouchers as unknown as InvoiceVoucherLinkQueryService,
   );
-  return { facade, flow, suggestions, vouchers, access, rbac };
+  return { facade, flow, suggestions, vouchers, access, rbac, invoiceVouchers };
 }
 
 describe('CashflowLinksFlowFinanceFacade', () => {
@@ -142,5 +156,29 @@ describe('CashflowLinksFlowFinanceFacade', () => {
       targetId: 'i1',
       unlinked: true,
     });
+  });
+
+  it('liên kết phía hóa đơn: canUnlink theo quyền sửa, gợi ý chỉ nguồn được sửa', async () => {
+    const { facade, invoiceVouchers } = setup();
+
+    const links = await facade.invoiceLinks(caller, 'i1');
+    await facade.voucherSuggestions(caller, 'i1', 5, 'abc');
+
+    expect(links.items.map((i) => i.canUnlink)).toEqual([true, false]);
+    expect(invoiceVouchers.candidates).toHaveBeenCalledWith(
+      'i1',
+      { sources: ['BANK'], branchId: 'b1' },
+      'abc',
+      5,
+    );
+  });
+
+  it('không có quyền xem hóa đơn thì không đọc liên kết', async () => {
+    const { facade, invoiceVouchers } = setup({ canReadInvoices: false });
+
+    await expect(facade.invoiceLinks(caller, 'i1')).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(invoiceVouchers.linked).not.toHaveBeenCalled();
   });
 });

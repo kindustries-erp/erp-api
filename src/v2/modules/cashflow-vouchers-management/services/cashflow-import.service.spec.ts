@@ -1,7 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
-import type { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 import {
   parseStatementFiles,
   type ParsedStatementRow,
@@ -95,13 +94,11 @@ function setup(
       Promise.resolve(`BNK-20261201-${String(++seq).padStart(4, '0')}`),
     ),
   };
-  const mirror = { mirror: jest.fn().mockResolvedValue(undefined) };
   const svc = new CashflowImportService(
     dataSource as unknown as DataSource,
     codes as unknown as ManagementVoucherCodeService,
-    mirror as unknown as LegacyBankTransactionMirrorService,
   );
-  return { svc, saved, manager, mirror, codes, dataSource };
+  return { svc, saved, manager, codes, dataSource };
 }
 
 describe('CashflowImportService.import', () => {
@@ -130,14 +127,14 @@ describe('CashflowImportService.import', () => {
     );
   });
 
-  it('dòng mới: cấp mã, gắn lô + chi nhánh, mirror V1; dòng trùng trong file bị bỏ', async () => {
+  it('dòng mới: cấp mã, gắn lô + chi nhánh; dòng giống hệt trong file vẫn giữ, đánh khóa #n', async () => {
     parse.mockResolvedValue([
       row(),
       row(),
       row({ referenceNumber: 'FT9', creditAmount: 0, debitAmount: 50 }),
       row({ creditAmount: 0 }),
     ]);
-    const { svc, saved, mirror, manager, dataSource } = setup();
+    const { svc, saved, manager, dataSource } = setup();
     const res = await svc.import(
       [file],
       { bankAccountId: ACC, branchId: BRANCH },
@@ -153,10 +150,15 @@ describe('CashflowImportService.import', () => {
     );
     expect(res).toMatchObject({
       success: true,
-      count: 2,
+      count: 3,
       updatedCount: 0,
-      skippedCount: 2,
+      skippedCount: 1,
     });
+    expect(saved.map((s) => s.dedupeKey)).toEqual([
+      expect.stringMatching(/^2026-12-01T.*_0_100_/),
+      expect.stringMatching(/_0_100_.*#1$/),
+      'REF_FT9',
+    ]);
     expect(saved[0]).toMatchObject({
       voucherCode: 'BNK-20261201-0001',
       voucherType: 'RECEIPT',
@@ -172,17 +174,13 @@ describe('CashflowImportService.import', () => {
       createdBy: 'u1',
       transDate: '2026-12-01',
     });
-    expect(saved[1]).toMatchObject({
+    expect(saved[2]).toMatchObject({
       voucherType: 'PAYMENT',
       referenceNumber: 'FT9',
     });
     expect(manager.query).toHaveBeenCalledWith(
       expect.stringContaining('FOR UPDATE'),
       [ACC],
-    );
-    expect(mirror.mirror).toHaveBeenCalledWith(
-      manager,
-      saved.map((s) => s.id),
     );
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
   });
@@ -211,13 +209,12 @@ describe('CashflowImportService.import', () => {
     await expect(b.svc.import([file], { bankAccountId: ACC })).rejects.toThrow(
       'đã có trong hệ thống',
     );
-    expect(b.mirror.mirror).not.toHaveBeenCalled();
   });
 });
 
 describe('CashflowImportService.rollbackBatch', () => {
-  it('xóa mềm cả lô và mirror V1', async () => {
-    const { svc, manager, mirror } = setup({
+  it('xóa mềm cả lô', async () => {
+    const { svc, manager } = setup({
       batch: [
         { id: 'a', inScope: true },
         { id: 'b', inScope: true },
@@ -231,7 +228,6 @@ describe('CashflowImportService.rollbackBatch', () => {
       expect.stringContaining('SET is_deleted = true'),
       [['a', 'b']],
     );
-    expect(mirror.mirror).toHaveBeenCalledWith(manager, ['a', 'b']);
   });
 
   it('lô trống hoặc có dòng ngoài chi nhánh thì 404', async () => {
@@ -247,11 +243,18 @@ describe('CashflowImportService.rollbackBatch', () => {
   });
 
   it('chặn khi lô còn link hóa đơn / cấn trừ / phiếu garage', async () => {
-    const { svc, mirror } = setup({
+    const { svc } = setup({
       batch: [{ id: 'a', inScope: true }],
       usage: { netOffs: 1 },
     });
     await expect(svc.rollbackBatch('x')).rejects.toThrow('cấn trừ: 1');
-    expect(mirror.mirror).not.toHaveBeenCalled();
+  });
+
+  it('chặn khi dòng trong lô còn bút toán', async () => {
+    const { svc } = setup({
+      batch: [{ id: 'a', inScope: true }],
+      usage: { journals: 2 },
+    });
+    await expect(svc.rollbackBatch('x')).rejects.toThrow('2 bút toán');
   });
 });

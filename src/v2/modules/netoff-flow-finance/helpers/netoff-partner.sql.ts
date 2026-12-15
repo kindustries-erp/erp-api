@@ -5,6 +5,7 @@ import {
 } from '@/common/utils/invoice-partner-key.util';
 
 import { INVOICE_INFO, INVOICE_REMAINING } from './netoff-flow.sql';
+import { pairNettedSql } from './netoff-ledger.sql';
 
 /** $1 id đối tác. */
 export const PARTNER_SQL = `
@@ -26,8 +27,7 @@ export function buildPartnerOpenInvoicesSql(
 ): string {
   return `
 SELECT i.id,${INVOICE_INFO},
-       EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                WHERE n.bank_transaction_id = $2::uuid AND n.invoice_id = i.id) AS netted_with_source,
+       ${pairNettedSql('$2::uuid', 'i.id')} AS netted_with_source,
        sum(${INVOICE_REMAINING}) OVER ()::float8 AS open_total,
        count(*) OVER ()::int AS open_count
   FROM erp_invoices i
@@ -61,10 +61,12 @@ export const buildOtherPartnerNettedSql = (
   byTaxCode: boolean,
 ) => `
 SELECT DISTINCT concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS other_code
-  FROM erp_invoice_voucher_netoff n
-  JOIN erp_invoices i ON i.id = n.invoice_id
+  FROM finance_netoff_allocations n
+  JOIN erp_invoices i ON i.id = n.target_id
   JOIN erp_invoices inv ON inv.id = i.id
- WHERE n.bank_transaction_id = $2::uuid
+ WHERE n.source_type = 'CASHFLOW' AND n.target_type = 'INVOICE'
+   AND n.reversed_at IS NULL AND n.reversal_of_id IS NULL
+   AND n.source_id = $2::uuid
    AND (${partnerMatch(direction, byTaxCode)}) IS NOT TRUE
  ORDER BY 1`;
 

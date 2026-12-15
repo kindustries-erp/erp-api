@@ -46,7 +46,9 @@ SELECT s.id, s.settlement_type AS "settlementType", s.source_channel AS "sourceC
   b.bank_name AS "bankName", b.account_number AS "accountNumber", cb.name AS "cashBookName",
   s.created_at AS "createdAt"
 FROM kgara_case_settlements s
-LEFT JOIN erp_bank_transactions t ON t.id = s.bank_transaction_id
+LEFT JOIN cashflow_vouchers_garage g ON g.id = s.cashflow_voucher_id
+LEFT JOIN cashflow_vouchers_management t
+  ON t.id = COALESCE(g.cashflow_management_id, s.bank_transaction_id)
 LEFT JOIN erp_bank_accounts b ON b.id = t.bank_account_id
 LEFT JOIN erp_cash_books cb ON cb.id = t.cash_book_id
 WHERE s.case_id = $1
@@ -99,8 +101,11 @@ SELECT l.id, l."invoiceId", l."linkType", l.note, l."createdAt",
 FROM kgara_case_linked_invoice l
 LEFT JOIN erp_invoices i ON i.id = l."invoiceId"
 LEFT JOIN LATERAL (
-  SELECT sum(no.net_off_amount) AS amount
-  FROM erp_invoice_voucher_netoff no WHERE no.invoice_id = l."invoiceId"
+  SELECT sum(no.amount) AS amount
+  FROM finance_netoff_allocations no
+  WHERE no.source_type = 'CASHFLOW' AND no.target_type = 'INVOICE'
+    AND no.reversed_at IS NULL AND no.reversal_of_id IS NULL
+    AND no.target_id = l."invoiceId"
 ) n ON true
 WHERE l."caseDbId" = $1
 ORDER BY l."createdAt" DESC, l.id`;

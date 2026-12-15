@@ -23,6 +23,20 @@ describe('mergeNativeQuote', () => {
     expect(mergeNativeQuote(prev, null)).toBeNull();
   });
 
+  it('wantsInvoice: lưu lựa chọn, tính lại tiền không đổi, độc lập với hasVatInvoice', () => {
+    const quote = quoteOf({ wantsInvoice: false });
+    const saved = nativeQuoteColumns(
+      quote,
+      priceNativeQuote(LINES, quote),
+      CaseStatus.QUOTED,
+      null,
+    ).quoteDetail;
+    expect(saved).toMatchObject({ wantsInvoice: false, hasVatInvoice: true });
+    expect(mergeNativeQuote(saved, { driverName: 'An' })?.wantsInvoice).toBe(
+      false,
+    );
+  });
+
   it('field không gửi giữ nguyên, null là xóa, không nhận field tự tính', () => {
     const prev = quoteOf({ driverName: 'An', taxCode: '031' });
     const next = mergeNativeQuote(prev, {

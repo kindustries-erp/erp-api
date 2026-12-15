@@ -7,7 +7,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
   let service: InvoiceLifecycleService;
   let repository: any;
   let bankTransactionsCoreService: any;
-  let transactionAccountingService: any;
   let branchService: { assign: jest.Mock };
 
   beforeEach(() => {
@@ -36,12 +35,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
 
     bankTransactionsCoreService = {};
 
-    transactionAccountingService = {
-      refreshJournalEntriesForBankTransaction: jest
-        .fn()
-        .mockResolvedValue(undefined),
-    };
-
     branchService = {
       assign: jest.fn().mockResolvedValue({ updated: [], skipped: [] }),
     };
@@ -55,7 +48,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
         deleteJournalEntryBySource: jest.fn(),
         updateJournalEntryBranch: jest.fn(),
       } as any,
-      transactionAccountingService,
       branchService as any,
     );
   });
@@ -79,12 +71,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
     expect(branchService.assign).toHaveBeenCalledWith(['inv-1'], ['branch-a'], {
       onlyIfUnassigned: true,
     });
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-1');
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-2');
   });
 
   it('skips auto-set when linked statements have mixed branches but still links vouchers', async () => {
@@ -106,9 +92,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
     expect(repository.save).not.toHaveBeenCalled();
     expect(repository.manager.save).toHaveBeenCalled();
     expect(result).toEqual({ message: 'Đã liên kết phiếu thành công' });
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-1');
   });
 
   it('does not override existing invoice branch', async () => {
@@ -125,9 +108,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
     expect(repository.manager.find).not.toHaveBeenCalled();
     expect(repository.save).not.toHaveBeenCalled();
     expect(repository.manager.save).toHaveBeenCalled();
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-1');
   });
 
   it('skips auto-set when one or more linked statements are missing', async () => {
@@ -147,9 +127,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
 
     expect(repository.save).not.toHaveBeenCalled();
     expect(repository.manager.save).toHaveBeenCalled();
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-1');
   });
 
   it('does not trigger garage case settlement sync when linking vouchers (Decoupled)', async () => {
@@ -202,7 +179,7 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
     ).rejects.toThrow(NotFoundException);
   });
 
-  it('unlinks voucher and refreshes statement journal entries', async () => {
+  it('unlinks voucher', async () => {
     const result = await service.removeVoucherFromInvoice('inv-1', 'txn-1');
 
     expect(repository.manager.delete).toHaveBeenCalledWith(
@@ -213,12 +190,9 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
       },
     );
     expect(result).toEqual({ message: 'Đã xóa liên kết phiếu thành công' });
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-1');
   });
 
-  it('updates invoice without refreshing linked statement journals', async () => {
+  it('updates invoice', async () => {
     const invoice = {
       id: 'inv-1',
       isDeleted: false,
@@ -237,12 +211,9 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
       ErpInvoice,
       expect.objectContaining({ id: 'inv-1', notes: 'updated' }),
     );
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).not.toHaveBeenCalled();
   });
 
-  it('unposts invoice and removes net-offs without refreshing statement journals', async () => {
+  it('unposts invoice and removes net-offs', async () => {
     const invoice = {
       id: 'inv-1',
       postingStatus: 'POSTED',
@@ -261,127 +232,8 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
       ErpInvoiceVoucherNetOff,
       { invoiceId: 'inv-1' },
     );
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).not.toHaveBeenCalled();
   });
 
-  describe('autoPostStandard', () => {
-    const originalEnv = process.env.ENABLE_LIVE_AUTO_POSTING;
-
-    afterEach(() => {
-      process.env.ENABLE_LIVE_AUTO_POSTING = originalEnv;
-    });
-
-    it('skips auto-posting when ENABLE_LIVE_AUTO_POSTING is not true', async () => {
-      delete process.env.ENABLE_LIVE_AUTO_POSTING;
-      const invoice = {
-        id: 'inv-in-disabled',
-        isDeleted: false,
-        branchId: 'branch-1',
-        postingStatus: 'UNPOSTED',
-        direction: 'IN',
-        totalAmount: 1100000,
-        invoiceNo: '0000123',
-      };
-      repository.findOne.mockResolvedValue(invoice);
-      const spyPost = jest.spyOn(service, 'postInvoice');
-
-      const result = await service.autoPostStandard('inv-in-disabled');
-      expect(result).toBe(invoice);
-      expect(spyPost).not.toHaveBeenCalled();
-    });
-
-    it('auto-posts IN invoice with T0003 and 331 accounts when enabled', async () => {
-      process.env.ENABLE_LIVE_AUTO_POSTING = 'true';
-      const invoice = {
-        id: 'inv-in-transit',
-        isDeleted: false,
-        branchId: 'branch-1',
-        postingStatus: 'UNPOSTED',
-        direction: 'IN',
-        totalAmount: 1100000,
-        invoiceNo: '0000123',
-        invoiceDate: '2026-08-18',
-      };
-
-      repository.findOne.mockResolvedValue(invoice);
-      repository.manager.query.mockResolvedValueOnce([
-        { id: 'acc-t0003', account_code: 'T0003' },
-        { id: 'acc-331', account_code: '331' },
-      ]);
-
-      const spyPost = jest
-        .spyOn(service, 'postInvoice')
-        .mockResolvedValue(invoice as any);
-
-      await service.autoPostStandard('inv-in-transit');
-
-      expect(spyPost).toHaveBeenCalledWith(
-        'inv-in-transit',
-        expect.objectContaining({
-          postingDate: '2026-08-18',
-          lines: [
-            expect.objectContaining({
-              accountId: 'acc-t0003',
-              debit: 1100000,
-              credit: 0,
-            }),
-            expect.objectContaining({
-              accountId: 'acc-331',
-              debit: 0,
-              credit: 1100000,
-            }),
-          ],
-        }),
-      );
-    });
-
-    it('auto-posts OUT invoice with 131 and T0002 accounts when enabled', async () => {
-      process.env.ENABLE_LIVE_AUTO_POSTING = 'true';
-      const invoice = {
-        id: 'inv-out-transit',
-        isDeleted: false,
-        branchId: 'branch-1',
-        postingStatus: 'UNPOSTED',
-        direction: 'OUT',
-        totalAmount: 2200000,
-        invoiceNo: '0000777',
-        invoiceDate: '2026-08-18',
-      };
-
-      repository.findOne.mockResolvedValue(invoice);
-      repository.manager.query.mockResolvedValueOnce([
-        { id: 'acc-131', account_code: '131' },
-        { id: 'acc-t0002', account_code: 'T0002' },
-      ]);
-
-      const spyPost = jest
-        .spyOn(service, 'postInvoice')
-        .mockResolvedValue(invoice as any);
-
-      await service.autoPostStandard('inv-out-transit');
-
-      expect(spyPost).toHaveBeenCalledWith(
-        'inv-out-transit',
-        expect.objectContaining({
-          postingDate: '2026-08-18',
-          lines: [
-            expect.objectContaining({
-              accountId: 'acc-131',
-              debit: 2200000,
-              credit: 0,
-            }),
-            expect.objectContaining({
-              accountId: 'acc-t0002',
-              debit: 0,
-              credit: 2200000,
-            }),
-          ],
-        }),
-      );
-    });
-  });
   describe('findOne - ambiguous invoice number lookup', () => {
     it('rejects a bare invoice number that matches several invoices', async () => {
       repository.find.mockResolvedValueOnce([
@@ -417,7 +269,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
         { deleteObject: jest.fn() } as any,
         bankTransactionsCoreService,
         { createJournalEntry: jest.fn() } as any,
-        transactionAccountingService,
         branchService as any,
       );
 
@@ -431,40 +282,6 @@ describe('InvoiceLifecycleService - linkVouchersToInvoice', () => {
         ['branch-a'],
       );
       expect(result).toEqual({ updated: 2, ids: ['inv-1', 'inv-2'] });
-    });
-  });
-
-  describe('autoPostStandard branch inference', () => {
-    it('chỉ suy chi nhánh từ bản ghi chưa xóa mềm và còn hoạt động trong branches_management', async () => {
-      process.env.ENABLE_LIVE_AUTO_POSTING = 'true';
-      repository.findOne.mockResolvedValue({
-        id: 'inv-1',
-        isDeleted: false,
-        branchId: null,
-        branchIds: [],
-        postingStatus: 'UNPOSTED',
-        direction: 'IN',
-        totalAmount: 1000,
-        invoiceNo: '1',
-      });
-      repository.manager.find.mockResolvedValue([]);
-      repository.manager.query.mockResolvedValue([]);
-
-      await service.autoPostStandard('inv-1').catch(() => undefined);
-
-      const sqls = repository.manager.query.mock.calls.map(
-        (c: unknown[]) => c[0] as string,
-      );
-      expect(sqls.some((sql: string) => sql.includes('erp_branches'))).toBe(
-        false,
-      );
-      expect(
-        sqls.some(
-          (sql: string) =>
-            sql.includes('branches_management') &&
-            sql.includes('is_deleted = false'),
-        ),
-      ).toBe(true);
     });
   });
 });

@@ -3,6 +3,7 @@ import {
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
   takeInvoiceBranchFilter,
+  INVOICE_SEARCH_COLUMNS,
 } from './invoice-table-columns';
 
 describe('invoice-table-columns', () => {
@@ -38,6 +39,12 @@ describe('invoice-table-columns', () => {
     );
   });
 
+  it('gộp số hóa đơn và ký hiệu hóa đơn bằng ::: để tìm và hiện options dạng Số HĐ (Ký hiệu)', () => {
+    expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, 'invoiceNo')?.sql).toBe(
+      "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
+    );
+  });
+
   it('sums netoff and remaining in the summary row', () => {
     const keys = INVOICE_SUMMARY_COLUMNS.map((column) => column.key);
 
@@ -58,5 +65,15 @@ describe('invoice-table-columns', () => {
 
     expect(branchValues).toEqual([validId, '__BLANK__']);
     expect(payload.columnFilters).toEqual({ status: ['ACTIVE'] });
+  });
+});
+
+describe('INVOICE_SEARCH_COLUMNS', () => {
+  it('cột ngày được đổi ra chữ, tìm được tên khách cá nhân', () => {
+    expect(INVOICE_SEARCH_COLUMNS).not.toContain('e.invoiceDate');
+    expect(INVOICE_SEARCH_COLUMNS).toContain(
+      "to_char(e.invoiceDate, 'DD/MM/YYYY')",
+    );
+    expect(INVOICE_SEARCH_COLUMNS).toContain('e.buyerPersonalName');
   });
 });

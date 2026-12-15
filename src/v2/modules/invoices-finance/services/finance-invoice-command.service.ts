@@ -19,6 +19,7 @@ import { buildInvoiceItems } from '../helpers/invoice-items.helper';
 import { extractInvoiceMetadata } from '../helpers/invoice-metadata.helper';
 import { normalizeInvoiceNo } from '../helpers/invoice-no.helper';
 import { INVOICE_MESSAGES } from '../invoice-messages';
+import { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 
 /** Ghi dữ liệu: tạo, cập nhật, xóa mềm, và thao tác hàng loạt. Việc kiểm tra tồn tại do Facade đảm nhiệm. */
 /** Kiểm `extraData` của hóa đơn và từng dòng trước khi mở transaction. */
@@ -40,6 +41,7 @@ export class FinanceInvoiceCommandService {
     @InjectRepository(InvoiceItem)
     private readonly itemRepo: Repository<InvoiceItem>,
     private readonly dataSource: DataSource,
+    private readonly journal: JournalEntryCommandService,
   ) {}
 
   /** Tạo hóa đơn và các dòng hàng trong cùng một transaction. */
@@ -81,17 +83,23 @@ export class FinanceInvoiceCommandService {
 
   /**
    * Cập nhật một phần. Nếu gửi `items`, thay toàn bộ dòng hàng (xóa rồi tạo lại) và giữ mã cũ theo diễn giải.
-   * Hóa đơn đã ghi sổ (POSTED) không đổi được chi nhánh (UC2 chưa port sang v2).
+   * Đã ghi sổ (nhật ký V2 hoặc bút toán V1 cũ) thì không đổi được chi nhánh;
+   * đang chờ duyệt thì bút toán được chia lại theo chi nhánh mới.
    */
   async update(entity: Invoice, dto: UpdateInvoiceDto): Promise<Invoice> {
     assertInvoiceExtraData(dto.extraData, dto.items);
     return this.dataSource.transaction(async (manager) => {
       const nextBranchIds = resolveBranchIds(dto);
-      if (
+      const branchChanged =
         nextBranchIds !== undefined &&
-        !sameBranchIds(nextBranchIds, entity.branchIds ?? [])
-      ) {
-        if (entity.postingStatus === 'POSTED') {
+        !sameBranchIds(nextBranchIds, entity.branchIds ?? []);
+      if (branchChanged) {
+        const latest = await this.journal.findLatest(
+          manager,
+          'INVOICE',
+          entity.id,
+        );
+        if (entity.postingStatus === 'POSTED' || latest?.status === 'POSTED') {
           throw new BadRequestException(INVOICE_MESSAGES.BRANCH_LOCKED_POSTED);
         }
         entity.branchIds = nextBranchIds;
@@ -133,17 +141,40 @@ export class FinanceInvoiceCommandService {
       }
 
       applyInvoiceMetadata(entity, itemsForMetadata);
+      const saved = await manager.save(Invoice, entity);
+      if (branchChanged) {
+        await this.journal.reallocate(
+          manager,
+          'INVOICE',
+          saved.id,
+          saved.branchIds ?? [],
+        );
+      }
+      return saved;
+    });
+  }
+
+  /** Đã ghi sổ thì phải hủy bút toán trước; bút toán chờ duyệt bị bỏ cùng hóa đơn. */
+  softDelete(entity: Invoice): Promise<Invoice> {
+    return this.dataSource.transaction(async (manager) => {
+      const latest = await this.journal.findLatest(
+        manager,
+        'INVOICE',
+        entity.id,
+      );
+      if (latest?.status === 'POSTED') {
+        throw new BadRequestException(INVOICE_MESSAGES.DELETE_LOCKED_POSTED);
+      }
+      if (latest?.status === 'PENDING') {
+        await this.journal.unpostSource(manager, 'INVOICE', entity.id, null);
+      }
+      entity.isDeleted = true;
       return manager.save(Invoice, entity);
     });
   }
 
-  softDelete(entity: Invoice): Promise<Invoice> {
-    entity.isDeleted = true;
-    return this.repo.save(entity);
-  }
-
   /**
-   * Gán cùng một danh sách chi nhánh cho nhiều hóa đơn. Hóa đơn POSTED bị bỏ qua và trả về trong `skipped`.
+   * Gán cùng một danh sách chi nhánh cho nhiều hóa đơn. Hóa đơn đã ghi sổ bị bỏ qua và trả về trong `skipped`.
    * Chi nhánh phải được kiểm tra tồn tại trước ở Facade.
    */
   async bulkSetBranch(
@@ -152,24 +183,55 @@ export class FinanceInvoiceCommandService {
   ): Promise<{ updated: number; ids: string[]; skipped: string[] }> {
     if (ids.length === 0) return { updated: 0, ids: [], skipped: [] };
 
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Invoice);
+      const targets = await repo.find({
+        where: { id: In(ids), isDeleted: false },
+        select: ['id', 'postingStatus'],
+      });
+      const skipped: string[] = [];
+      const updatable: string[] = [];
+      for (const invoice of targets) {
+        const latest = await this.journal.findLatest(
+          manager,
+          'INVOICE',
+          invoice.id,
+        );
+        const posted =
+          invoice.postingStatus === 'POSTED' || latest?.status === 'POSTED';
+        (posted ? skipped : updatable).push(invoice.id);
+      }
+
+      if (updatable.length) {
+        await repo.update(
+          { id: In(updatable) },
+          { branchIds, branchId: primaryBranchId(branchIds) },
+        );
+        for (const id of updatable) {
+          await this.journal.reallocate(manager, 'INVOICE', id, branchIds);
+        }
+      }
+      return { updated: updatable.length, ids: updatable, skipped };
+    });
+  }
+
+  /**
+   * Gán cùng một phân loại cho nhiều hóa đơn. Được cả với hóa đơn đã ghi sổ: phân loại không sửa
+   * bút toán đã duyệt, lần tạo bút toán sau chỉ đánh dấu lệch nguồn.
+   */
+  async bulkSetCategory(
+    ids: string[],
+    categoryId: string | null,
+  ): Promise<{ updated: number; ids: string[] }> {
     const targets = await this.repo.find({
       where: { id: In(ids), isDeleted: false },
-      select: ['id', 'postingStatus'],
+      select: ['id'],
     });
-    const skipped = targets
-      .filter((invoice) => invoice.postingStatus === 'POSTED')
-      .map((invoice) => invoice.id);
-    const updatable = targets
-      .filter((invoice) => invoice.postingStatus !== 'POSTED')
-      .map((invoice) => invoice.id);
-
-    if (updatable.length) {
-      await this.repo.update(
-        { id: In(updatable) },
-        { branchIds, branchId: primaryBranchId(branchIds) },
-      );
+    const validIds = targets.map((invoice) => invoice.id);
+    if (validIds.length) {
+      await this.repo.update({ id: In(validIds) }, { categoryId });
     }
-    return { updated: updatable.length, ids: updatable, skipped };
+    return { updated: validIds.length, ids: validIds };
   }
 
   /** Đặt ghi chú cho nhiều hóa đơn. Chuỗi rỗng được lưu thành null. */

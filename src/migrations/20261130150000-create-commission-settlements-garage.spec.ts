@@ -1,5 +1,5 @@
 import { getMetadataArgsStorage, QueryRunner } from 'typeorm';
-import { CommissionSettlementGarage } from '../v2/modules/debts-flow-garage/entities/commission-settlement-garage.entity';
+import { CommissionSettlementGarage } from '../v2/modules/cashflow-garage/entities/commission-settlement-garage.entity';
 import { CreateCommissionSettlementsGarage20261130150000 } from './20261130150000-create-commission-settlements-garage';
 
 describe('CreateCommissionSettlementsGarage20261130150000', () => {

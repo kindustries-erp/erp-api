@@ -27,7 +27,7 @@ import { NetoffFlowCommandService } from './netoff-flow-command.service';
 
 export const DEFAULT_NETOFF_SUGGESTIONS = 20;
 
-/** Đọc cấn trừ của một dòng tiền và hóa đơn gợi ý. Kéo dữ liệu V1 vào sổ trước khi đọc. */
+/** Đọc cấn trừ của một dòng tiền và hóa đơn gợi ý. */
 @Injectable()
 export class NetoffFlowQueryService {
   constructor(
@@ -38,7 +38,6 @@ export class NetoffFlowQueryService {
   ) {}
 
   async detail(sourceId: string) {
-    const legacySynced = await this.flow.refresh([sourceId]);
     const source = await this.source(sourceId);
     const rows = (await this.dataSource.query(SOURCE_ALLOCATIONS_SQL, [
       sourceId,
@@ -48,7 +47,6 @@ export class NetoffFlowQueryService {
       source,
       items,
       pagination: buildPagination(1, Math.max(items.length, 1), items.length),
-      extraData: { legacySynced },
     };
   }
 
