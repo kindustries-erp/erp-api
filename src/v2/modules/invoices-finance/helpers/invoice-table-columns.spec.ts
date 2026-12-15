@@ -3,6 +3,7 @@ import {
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
   takeInvoiceBranchFilter,
+  INVOICE_SEARCH_COLUMNS,
 } from './invoice-table-columns';
 
 describe('invoice-table-columns', () => {
@@ -58,5 +59,15 @@ describe('invoice-table-columns', () => {
 
     expect(branchValues).toEqual([validId, '__BLANK__']);
     expect(payload.columnFilters).toEqual({ status: ['ACTIVE'] });
+  });
+});
+
+describe('INVOICE_SEARCH_COLUMNS', () => {
+  it('cột ngày được đổi ra chữ, tìm được tên khách cá nhân', () => {
+    expect(INVOICE_SEARCH_COLUMNS).not.toContain('e.invoiceDate');
+    expect(INVOICE_SEARCH_COLUMNS).toContain(
+      "to_char(e.invoiceDate, 'DD/MM/YYYY')",
+    );
+    expect(INVOICE_SEARCH_COLUMNS).toContain('e.buyerPersonalName');
   });
 });

@@ -16,6 +16,7 @@ Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Pl
 - `search=` (tối đa 100 ký tự) ở route gợi ý: tìm theo số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (điều kiện chung `invoice-search.sql.ts` của `v2/core/invoices-core`); cả HĐ ra và vào, đúng chiều xếp trước, bỏ HĐ đã link/đã cấn và trạng thái 4/6, tối đa 20. Kết quả có thêm `partnerName`, `invoiceDirection`.
 - `POST vouchers/:voucherId/invoice-links` `{invoiceIds, note?, linkSource?}`; `DELETE vouchers/:voucherId/invoice-links/:invoiceId`; `POST invoices/:invoiceId/voucher-links` `{voucherIds, note?, linkSource?}`.
 - Quyền: facade kiểm dòng tiền trong phạm vi chi nhánh (404), quyền theo nguồn BANK/CASH (`CashflowSourceAccessService`) và `INVOICES:READ` (403). `linkSource` ∈ MANUAL|SUGGESTION|SCRIPT, mặc định MANUAL. `@AuditLog` INVOICE_LINK / INVOICE_UNLINK.
+- `GET invoices/:invoiceId/voucher-links` (kèm `canUnlink`) và `GET invoices/:invoiceId/voucher-suggestions?search&limit` (chỉ nguồn được sửa): mục liên kết trong drawer hóa đơn V2, đọc qua `services/invoice-voucher-link-query.service.ts`.
 - Response: `{linked, skipped, linkedCount, skippedCount}`; gỡ: `{voucherId, targetId, unlinked: true}`. Gỡ là xóa mềm (`extra_data.removedBy/removedAt`).
 
 ## 3. Quy tắc

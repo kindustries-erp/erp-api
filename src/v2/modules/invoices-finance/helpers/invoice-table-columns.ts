@@ -87,13 +87,15 @@ export const INVOICE_SUMMARY_COLUMNS: { key: string; sql: string }[] = [
 export const INVOICE_SEARCH_COLUMNS: string[] = [
   'e.invoiceNo',
   'e.serialNo',
-  'e.invoiceDate',
+  // Cột ngày phải đổi ra chữ, không thì lower(date) làm cả ô tìm kiếm lỗi
+  "to_char(e.invoiceDate, 'DD/MM/YYYY')",
   'e.direction',
   'e.status',
   'e.sellerName',
   'e.sellerTaxCode',
   'e.buyerName',
   'e.buyerTaxCode',
+  'e.buyerPersonalName',
   'e.description',
   'e.invoiceType',
   'e.invoiceCategory',

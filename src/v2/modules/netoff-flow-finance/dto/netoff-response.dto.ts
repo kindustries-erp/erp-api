@@ -85,4 +85,20 @@ export interface NetoffTargetAllocationDto {
   /** NATIVE (ghi ở V2) hoặc LEGACY (kéo từ V1). */
   origin: string;
   canReverse: boolean;
+  /** Số còn chưa cấn của dòng tiền. */
+  sourceRemaining: number;
+}
+
+/** Một dòng tiền còn cấn được vào hóa đơn. */
+export interface NetoffSourceSuggestionDto {
+  sourceId: string;
+  sourceType: 'BANK' | 'CASH';
+  code: string;
+  transDate: string;
+  description: string;
+  partnerName: string | null;
+  amount: number;
+  remaining: number;
+  score: number;
+  reasons: string[];
 }

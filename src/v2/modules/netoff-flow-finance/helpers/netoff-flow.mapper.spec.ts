@@ -1,6 +1,7 @@
 import {
   toNetoffAllocationDto,
   toNetoffOutcomeResponse,
+  toNetoffSourceSuggestions,
   toNetoffSuggestions,
 } from './netoff-flow.mapper';
 
@@ -71,5 +72,51 @@ describe('netoff-flow.mapper', () => {
     expect(
       toNetoffSuggestions(voucher, rows, { searching: true, limit: 1 }),
     ).toHaveLength(1);
+  });
+});
+
+describe('toNetoffSourceSuggestions', () => {
+  const invoice = {
+    id: 'i1',
+    code: 'C26T-123',
+    invoiceNo: '123',
+    issueDate: '2026-11-01',
+    partnerId: 'p1',
+    direction: 'OUT' as const,
+    total: 1_000_000,
+    used: 0,
+    remaining: 1_000_000,
+    blockedReason: null,
+  };
+  const row = (id: string, remaining: number, partner: string | null) => ({
+    id,
+    source_type: 'BANK' as const,
+    code: id,
+    trans_date: '2026-11-02',
+    description: 'thanh toan',
+    label: 'thanh toan',
+    partner_name: null,
+    partner_id: partner,
+    amount: remaining,
+    remaining,
+  });
+
+  it('xếp dòng khớp trước; không tìm thì bỏ dòng không có dấu hiệu', () => {
+    const rows = [row('none', 5, null), row('exact', 1_000_000, 'p1')];
+
+    const suggested = toNetoffSourceSuggestions(invoice, rows, {
+      searching: false,
+      limit: 10,
+    });
+    const found = toNetoffSourceSuggestions(invoice, rows, {
+      searching: true,
+      limit: 10,
+    });
+
+    expect(suggested.map((s) => s.sourceId)).toEqual(['exact']);
+    expect(suggested[0].reasons).toEqual(
+      expect.arrayContaining(['AMOUNT_EXACT', 'PARTNER']),
+    );
+    expect(found.map((s) => s.sourceId)).toEqual(['exact', 'none']);
   });
 });

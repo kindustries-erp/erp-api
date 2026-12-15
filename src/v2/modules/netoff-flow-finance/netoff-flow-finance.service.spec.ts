@@ -33,7 +33,19 @@ function setup(options: {
     { findByIds: async () => options.reversed ?? [] } as never,
     guard,
     {} as never,
-    { allocations: async () => options.allocations ?? [] } as never,
+    {
+      allocations: async () => options.allocations ?? [],
+      invoice: async () => ({
+        id: 'i1',
+        code: 'C26T-1',
+        direction: 'IN',
+        total: 100,
+        used: 40,
+        remaining: 60,
+        blockedReason: null,
+      }),
+      candidates: async () => [],
+    } as never,
   );
   return { service, flow, access };
 }
@@ -98,5 +110,16 @@ describe('NetoffFlowFinanceService (quyền)', () => {
     expect(requireNetoffKey(' k ')).toBe('k');
     expect(() => requireNetoffKey(undefined)).toThrow('Idempotency-Key');
     expect(() => requireNetoffKey('x'.repeat(81))).toThrow('Idempotency-Key');
+  });
+});
+
+describe('targetSuggestions', () => {
+  it('không trả số của hóa đơn khi người gọi không được xem', async () => {
+    const { service, access } = setup({});
+    access.allowedSources.mockRejectedValue(new ForbiddenException());
+
+    await expect(
+      service.targetSuggestions(caller, 'i1', {}),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

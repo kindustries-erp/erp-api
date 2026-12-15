@@ -12,13 +12,19 @@ import type {
   QueryNetoffSuggestionsDto,
 } from './dto/netoff.dto';
 import type { NetoffTargetAllocationDto } from './dto/netoff-response.dto';
-import { toNetoffOutcomeResponse } from './helpers/netoff-flow.mapper';
+import {
+  toNetoffOutcomeResponse,
+  toNetoffSourceSuggestions,
+} from './helpers/netoff-flow.mapper';
 import {
   NetoffAccessService,
   type NetoffCaller,
 } from './services/netoff-access.service';
 import { NetoffFlowCommandService } from './services/netoff-flow-command.service';
-import { NetoffFlowQueryService } from './services/netoff-flow-query.service';
+import {
+  DEFAULT_NETOFF_SUGGESTIONS,
+  NetoffFlowQueryService,
+} from './services/netoff-flow-query.service';
 import { NetoffPartnerService } from './services/netoff-partner.service';
 import { NetoffTargetQueryService } from './services/netoff-target-query.service';
 
@@ -59,6 +65,7 @@ export class NetoffFlowFinanceService {
         .catch((): typeof SOURCE_TYPES => []),
     ]);
     const rows = await this.targets.allocations(targetId);
+    const invoice = await this.targets.invoice(targetId);
     const vouchers = await this.access.visibleVouchers(caller, [
       ...new Set(rows.map((r) => r.source_id)),
     ]);
@@ -80,12 +87,51 @@ export class NetoffFlowFinanceService {
         amount: row.amount,
         origin: row.origin,
         canReverse: writable.includes(row.source_type),
+        sourceRemaining: row.source_remaining,
       });
     }
     return {
       items,
       pagination: buildPagination(1, Math.max(items.length, 1), items.length),
-      extraData: { targetId, hiddenAmount: hiddenCents / 100 },
+      extraData: {
+        targetId,
+        hiddenAmount: hiddenCents / 100,
+        code: invoice.code,
+        direction: invoice.direction,
+        total: invoice.total,
+        used: invoice.used,
+        remaining: invoice.remaining,
+        blockedReason: invoice.blockedReason,
+      },
+    };
+  }
+
+  /** Dòng tiền còn cấn được vào hóa đơn, chỉ nguồn người dùng được sửa. */
+  async targetSuggestions(
+    caller: NetoffCaller,
+    targetId: string,
+    query: QueryNetoffSuggestionsDto,
+  ) {
+    // Chặn người không được xem dòng tiền hoặc hóa đơn trước khi đọc số của hóa đơn.
+    await this.access.allowedSources(caller);
+    const sources = await this.access
+      .allowedSources(caller, ErpAction.UPDATE)
+      .catch((): typeof SOURCE_TYPES => []);
+    const invoice = await this.targets.invoice(targetId);
+    const rows = await this.targets.candidates(invoice, {
+      sources,
+      branchId: caller.branchId ?? null,
+      search: query.search,
+    });
+    const limit = query.limit ?? DEFAULT_NETOFF_SUGGESTIONS;
+    const items = toNetoffSourceSuggestions(invoice, rows, {
+      searching: !!query.search?.trim(),
+      limit,
+    });
+    return {
+      items,
+      pagination: buildPagination(1, limit, items.length),
+      extraData: { targetId, remaining: invoice.remaining },
     };
   }
 
