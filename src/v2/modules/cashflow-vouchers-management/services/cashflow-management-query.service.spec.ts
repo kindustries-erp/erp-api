@@ -147,12 +147,22 @@ describe('CashflowManagementQueryService', () => {
     expect(cap.calls).toHaveLength(0);
   });
 
-  it('withAccountNames nạp tên tài khoản NH / sổ quỹ một lần cho cả trang', async () => {
+  it('withAccountNames nạp tên tài khoản NH, mã NH, số TK / sổ quỹ một lần cho cả trang', async () => {
     const query = jest
       .spyOn(cap.dataSource.manager, 'query')
       .mockResolvedValue([
-        { id: 'acc-1', name: 'TCB 1903' },
-        { id: 'cb-1', name: 'Quỹ NSG' },
+        {
+          id: 'acc-1',
+          name: 'TCB 1903',
+          bankCode: 'TCB',
+          accountNumber: '1903',
+        },
+        {
+          id: 'cb-1',
+          name: 'Quỹ NSG',
+          bankCode: null,
+          accountNumber: null,
+        },
       ]);
     const rows = [
       { id: '1', bankAccountId: 'acc-1', cashBookId: null },
@@ -166,6 +176,8 @@ describe('CashflowManagementQueryService', () => {
       'Quỹ NSG',
       null,
     ]);
+    expect(out.map((r) => r.bankCode)).toEqual(['TCB', null, null]);
+    expect(out.map((r) => r.accountNumber)).toEqual(['1903', null, null]);
   });
 
   it('gắn tên đối tác trong danh mục bằng một truy vấn, dòng không có partnerId giữ nguyên', async () => {

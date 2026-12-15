@@ -48,10 +48,14 @@ const PARTNER_NAMES_SQL = `
 `;
 
 const ACCOUNT_NAMES_SQL = `
-  SELECT id, trim(concat_ws(' ', bank_name, account_number)) AS name
+  SELECT id,
+         trim(concat_ws(' ', bank_name, account_number)) AS name,
+         bank_code AS "bankCode",
+         account_number AS "accountNumber"
     FROM erp_bank_accounts WHERE id = ANY($1::uuid[])
   UNION ALL
-  SELECT id, name FROM erp_cash_books WHERE id = ANY($1::uuid[])
+  SELECT id, name, NULL::text AS "bankCode", NULL::text AS "accountNumber"
+    FROM erp_cash_books WHERE id = ANY($1::uuid[])
 `;
 
 /** Đọc dòng tiền v2 (sao kê NH + sổ quỹ): list, column-options, summaries; lọc đa chi nhánh qua lõi. */
@@ -172,31 +176,66 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     });
   }
 
-  /** Tra tên tài khoản NH / sổ quỹ theo danh sách `id`. */
-  async resolveAccountNames(ids: string[]): Promise<Map<string, string>> {
+  /** Tra thông tin tài khoản NH / sổ quỹ theo danh sách `id`. */
+  async resolveAccountInfo(ids: string[]): Promise<
+    Map<
+      string,
+      {
+        name: string | null;
+        bankCode: string | null;
+        accountNumber: string | null;
+      }
+    >
+  > {
     const unique = [...new Set(ids.filter((id): id is string => !!id))];
     if (!unique.length) return new Map();
-    const found: { id: string; name: string | null }[] =
-      await this.vouchers.manager.query(ACCOUNT_NAMES_SQL, [unique]);
+    const found: {
+      id: string;
+      name: string | null;
+      bankCode: string | null;
+      accountNumber: string | null;
+    }[] = await this.vouchers.manager.query(ACCOUNT_NAMES_SQL, [unique]);
     return new Map(
-      found.flatMap((f) => (f.name ? [[f.id, f.name] as const] : [])),
+      found.map((f) => [
+        f.id,
+        {
+          name: f.name || null,
+          bankCode: f.bankCode || null,
+          accountNumber: f.accountNumber || null,
+        },
+      ]),
     );
   }
 
-  /** Gắn tên tài khoản NH / sổ quỹ cho cả trang bằng một truy vấn. */
+  /** Tra tên tài khoản NH / sổ quỹ theo danh sách `id`. */
+  async resolveAccountNames(ids: string[]): Promise<Map<string, string>> {
+    const info = await this.resolveAccountInfo(ids);
+    return new Map(
+      Array.from(info.entries()).flatMap(([id, v]) =>
+        v.name ? [[id, v.name] as const] : [],
+      ),
+    );
+  }
+
+  /** Gắn tên tài khoản NH, mã NH, số TK / sổ quỹ cho cả trang bằng một truy vấn. */
   async withAccountNames(
     rows: CashflowManagementRow[],
   ): Promise<CashflowManagementRow[]> {
-    const names = await this.resolveAccountNames(
+    const info = await this.resolveAccountInfo(
       rows
         .map((r) => r.bankAccountId ?? r.cashBookId)
         .filter((id): id is string => !!id),
     );
-    if (!names.size) return rows;
-    return rows.map((r) => ({
-      ...r,
-      accountName: names.get(r.bankAccountId ?? r.cashBookId ?? '') ?? null,
-    }));
+    if (!info.size) return rows;
+    return rows.map((r) => {
+      const matched = info.get(r.bankAccountId ?? r.cashBookId ?? '');
+      return {
+        ...r,
+        accountName: matched?.name ?? null,
+        bankCode: matched?.bankCode ?? null,
+        accountNumber: matched?.accountNumber ?? null,
+      };
+    });
   }
 
   /**

@@ -39,6 +39,12 @@ describe('invoice-table-columns', () => {
     );
   });
 
+  it('gộp số hóa đơn và ký hiệu hóa đơn bằng ::: để tìm và hiện options dạng Số HĐ (Ký hiệu)', () => {
+    expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, 'invoiceNo')?.sql).toBe(
+      "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
+    );
+  });
+
   it('sums netoff and remaining in the summary row', () => {
     const keys = INVOICE_SUMMARY_COLUMNS.map((column) => column.key);
 

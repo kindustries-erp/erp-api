@@ -13,7 +13,10 @@ const POSTING_STATE_SQL = journalStatusSql('INVOICE', 'e.id');
 export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   createdAt: { sql: 'e.createdAt', type: 'date' },
   created_at: { sql: 'e.createdAt', type: 'date' },
-  invoiceNo: { sql: 'e.invoiceNo', type: 'text' },
+  invoiceNo: {
+    sql: "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
+    type: 'text',
+  },
   invoice_no: { sql: 'e.invoiceNo', type: 'text' },
   serialNo: { sql: 'e.serialNo', type: 'text' },
   serial_no: { sql: 'e.serialNo', type: 'text' },
