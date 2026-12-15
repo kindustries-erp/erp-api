@@ -3,7 +3,7 @@
  *
  * Gỡ liên kết dòng tiền/sao kê của phiếu thu chi garage gắn nhầm, trong danh sách đã duyệt
  * (`helpers/garage-unlink-management.targets.ts`), qua `GarageVoucherManagementLinkService.unlink`
- * (xóa `cashflow_management_id`, `erp_bank_transaction_id`, `erp_cash_voucher_id`, mirror sang
+ * (xóa `cashflow_management_id`, mirror sang
  * `kgara_cashflow_vouchers` và settlement). Phiếu giữ nguyên trạng thái và số tiền.
  *
  * Mặc định DRY-RUN (chỉ đọc). `--apply` mới ghi; DB production cần thêm `--confirm=<tên DB>`.

@@ -18,7 +18,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 - `finance_netoff_allocations` không sửa, không xóa: đổi số = đảo rồi ghi mới. `origin` NATIVE/LEGACY, `batch_id` của lô đối chiếu.
 - Mọi SQL đọc "đã cấn / còn phải cấn" dùng mảnh chung `helpers/netoff-ledger.sql.ts` (phân bổ còn hiệu lực: `reversed_at IS NULL AND reversal_of_id IS NULL`). Spec `v2-legacy-tables-boundary.spec.ts` cấm code V2 (ngoài `scripts/`) nhắc `erp_invoice_voucher_netoff`, `erp_bank_transactions`, `erp_bank_transaction_id`, `erp_cash_voucher_id`.
 - V1 bị đóng băng: các route ghi cấn trừ và nhập sao kê V1 trả 409 (`accounting-core/helpers/legacy-netoff.helper.ts`, spec `legacy-netoff-boundary.spec.ts`).
-- Chốt số liệu V1 → sổ V2 một lần mỗi DB: `bun scripts/reconcile-netoff-ledger.ts [--from= --to=] [--apply --confirm=<db>]`, mặc định dry-run. Cầu nằm ở `src/accounting-core/legacy-netoff-bridge/`, chỉ script này dùng; xóa sau khi mọi DB đã chốt.
+- Số cấn V1 đã được chốt vào sổ V2 một lần (demo, greenway-production, 2026-12-15); cầu V1 và script reconcile đã xóa. Staging và klotus chưa chốt: V1-only pair ở các DB đó sẽ không có trong sổ V2.
 
 ## 3. Route và quyền
 - `GET sources/:id`, `GET sources/:id/suggestions`, `POST preview`, `POST allocations` (header `Idempotency-Key`, tối đa 80 ký tự), `POST allocations/:id/reverse`.
