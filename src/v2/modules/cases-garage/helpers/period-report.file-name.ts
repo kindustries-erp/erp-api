@@ -1,10 +1,15 @@
 import { formatExportTimestamp } from '@/v2/core/export-jobs-core';
-import type { PeriodReportSectionKey } from '../dto/period-report.types';
+import {
+  PERIOD_REPORT_SECTION_KEYS,
+  type PeriodReportSectionKey,
+} from '../dto/period-report.types';
 
 /** Nhãn mục trong tên file, cùng V1 (`garage-export-jobs.service.ts`). */
 const SECTION_FILE_LABEL: Record<PeriodReportSectionKey, string> = {
   overview: 'Tong_quan',
   pnl: 'Loi_nhuan',
+  casePnl: 'Theo_doi_lai_lo',
+  debts: 'Cong_no',
   receivables: 'Phai_thu',
   payables: 'Phai_chi',
   overdue: 'No_qua_han',
@@ -23,7 +28,7 @@ export function buildPeriodReportFileName(
   to?: string,
   now: Date = new Date(),
 ): string {
-  const all = sections.length === Object.keys(SECTION_FILE_LABEL).length;
+  const all = PERIOD_REPORT_SECTION_KEYS.every((k) => sections.includes(k));
   const label = all
     ? ''
     : `${sections.map((k) => SECTION_FILE_LABEL[k]).join('_')}_`;

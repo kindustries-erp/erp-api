@@ -41,10 +41,10 @@ describe('PeriodReportJobsService', () => {
     expect(() => service.runner.getReadyFile(jobId, 'u2')).toThrow();
   });
 
-  it('thiếu mục thì đủ 6 mục; tái dùng file khi chỉ khác thứ tự mục', async () => {
+  it('thiếu mục thì đủ 5 mục chuẩn; tái dùng file khi chỉ khác thứ tự mục', async () => {
     service.start('B1', NOV, 'u1');
     await flush();
-    expect(build.mock.calls[0][1].sections).toHaveLength(6);
+    expect(build.mock.calls[0][1].sections).toHaveLength(5);
 
     const a = service.start(
       'B1',

@@ -84,7 +84,10 @@ export function toLegacyPeriodReportData(
   return {
     from: input.from,
     to: input.to,
-    reportSections: [...input.sections],
+    reportSections: input.sections.filter(
+      (s): s is NonNullable<GaragePeriodReportData['reportSections']>[number] =>
+        s !== 'casePnl' && s !== 'debts',
+    ),
     bucketUnit: resolveBucketUnit(input.from, input.to),
     asOfDate: input.asOfDate,
     branchLabel: input.branchLabel,

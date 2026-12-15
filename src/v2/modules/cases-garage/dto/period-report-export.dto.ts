@@ -7,6 +7,7 @@ import {
   Matches,
 } from 'class-validator';
 import {
+  ACCEPTED_PERIOD_REPORT_SECTION_KEYS,
   PERIOD_REPORT_SECTION_KEYS,
   type PeriodReportSectionKey,
 } from './period-report.types';
@@ -33,6 +34,6 @@ export class ExportPeriodReportDto {
   @IsOptional()
   @IsArray()
   @ArrayUnique()
-  @IsIn(PERIOD_REPORT_SECTION_KEYS, { each: true })
+  @IsIn(ACCEPTED_PERIOD_REPORT_SECTION_KEYS, { each: true })
   reportSections?: PeriodReportSectionKey[];
 }

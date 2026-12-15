@@ -1,15 +1,14 @@
-jest.mock('../legacy-source/legacy-period-workbook.port', () => ({
-  ...jest.requireActual('../legacy-source/legacy-period-workbook.port'),
-  buildLegacyPeriodWorkbook: jest.fn().mockResolvedValue(Buffer.from('xlsx')),
+jest.mock('../export/period-report-workbook.builder', () => ({
+  buildV2PeriodWorkbook: jest.fn().mockResolvedValue(Buffer.from('xlsx')),
 }));
 
-import { buildLegacyPeriodWorkbook } from '../legacy-source/legacy-period-workbook.port';
+import { buildV2PeriodWorkbook } from '../export/period-report-workbook.builder';
 import {
   PeriodReportBuilderService,
   resolveSections,
 } from './period-report-builder.service';
 
-const built = buildLegacyPeriodWorkbook as jest.Mock;
+const built = buildV2PeriodWorkbook as jest.Mock;
 const NOW = new Date('2026-12-01T03:00:00Z');
 
 function setup() {
@@ -18,12 +17,18 @@ function setup() {
       customerRows: ['c'],
       supplierRows: ['s'],
       customerSections: ['g'],
+      unifiedDebtRows: ['u'],
     }),
     loadOpen: jest
       .fn()
       .mockResolvedValue({ customerRows: ['oc'], supplierRows: ['os'] }),
+    loadCumulativeDebts: jest.fn().mockResolvedValue(['cum']),
+    loadCaseDebtsByCaseIds: jest.fn().mockResolvedValue(new Map()),
   };
-  const pnl = { loadMonthly: jest.fn().mockResolvedValue(['m']) };
+  const pnl = {
+    loadMonthly: jest.fn().mockResolvedValue(['m']),
+    loadCasePnlRows: jest.fn().mockResolvedValue(['cp']),
+  };
   const cashflow = {
     load: jest.fn().mockResolvedValue({ vouchers: ['v'], totals: {} }),
     loadPrevious: jest.fn().mockResolvedValue({ range: {} }),
@@ -43,8 +48,8 @@ function setup() {
 describe('PeriodReportBuilderService', () => {
   beforeEach(() => built.mockClear());
 
-  it('resolveSections: thiếu thì đủ 6 mục; giữ thứ tự chuẩn', () => {
-    expect(resolveSections()).toHaveLength(6);
+  it('resolveSections: thiếu thì đủ 5 mục; giữ thứ tự chuẩn', () => {
+    expect(resolveSections()).toHaveLength(5);
     expect(resolveSections(['cashflow', 'pnl'])).toEqual(['pnl', 'cashflow']);
   });
 
@@ -109,11 +114,14 @@ describe('PeriodReportBuilderService', () => {
     });
   });
 
-  it('chỉ Nợ quá hạn: chỉ tải nợ còn mở; thiếu kỳ thì công nợ kỳ tính từ mốc theo dõi', async () => {
+  it('chỉ Nợ quá hạn: tải nợ còn mở và công nợ lũy kế', async () => {
     const t = setup();
     await t.service.build('b1', { sections: ['overdue'] }, undefined, NOW);
     expect(t.debts.loadOpen).toHaveBeenCalledWith('b1');
-    expect(t.debts.loadPeriod).not.toHaveBeenCalled();
+    expect(t.debts.loadCumulativeDebts).toHaveBeenCalledWith(
+      'b1',
+      '2026-12-01',
+    );
     expect(t.pnl.loadMonthly).not.toHaveBeenCalled();
 
     await t.service.build('b1', { sections: ['receivables'] }, undefined, NOW);

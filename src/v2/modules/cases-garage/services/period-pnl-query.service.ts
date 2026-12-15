@@ -7,6 +7,7 @@ import {
 } from '@/v2/core/base-core/helpers/vn-time.util';
 import { CaseStatus } from '../entities/case-garage.enums';
 import type {
+  PeriodCasePnlRow,
   PeriodMonthRef,
   PeriodPnlCaseTotals,
   PeriodPnlMonthRow,
@@ -113,5 +114,129 @@ export class PeriodPnlQueryService {
       );
     }
     return rows;
+  }
+
+  /** Danh sách phiếu hoàn thành trong kỳ kèm breakdown Doanh thu / Chi phí cho sheet Theo dõi lãi lỗ. */
+  async loadCasePnlRows(
+    from?: string,
+    to?: string,
+    branchId?: string,
+  ): Promise<PeriodCasePnlRow[]> {
+    const params: unknown[] = [];
+    const conditions = [
+      BASE_FILTER,
+      `c.status <> '${CaseStatus.CANCELLED}'`,
+      'c.completed_at IS NOT NULL',
+    ];
+    if (from) {
+      params.push(vnDayStart(from.slice(0, 10)));
+      conditions.push(`c.completed_at >= $${params.length}`);
+    }
+    if (to) {
+      const nextDay = new Date(`${to.slice(0, 10)}T00:00:00Z`);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+      params.push(vnDayStart(nextDay.toISOString().slice(0, 10)));
+      conditions.push(`c.completed_at < $${params.length}`);
+    }
+    if (branchId) {
+      params.push(branchId);
+      conditions.push(`c.branch_id = $${params.length}`);
+    }
+
+    const sql = `
+      SELECT c.id::text AS case_id,
+             c.case_code,
+             COALESCE(TRIM(c.license_plate), '') AS license_plate,
+             COALESCE(TRIM(c.chassis_number), '') AS chassis_number,
+             COALESCE(TRIM(c.vehicle_brand_name), '') AS vehicle_brand_name,
+             COALESCE(TRIM(c.vehicle_model_name), '') AS vehicle_model_name,
+             COALESCE(c.voucher_customer_name, c.customer_name, '') AS customer_name,
+             COALESCE(c.classification, '') AS classification,
+             TO_CHAR(c.completed_at AT TIME ZONE '${VN_TIME_ZONE}', 'YYYY-MM-DD') AS completed_date,
+             COALESCE(c.revenue, 0) AS revenue,
+             COALESCE(c.cost, 0) AS cost,
+             COALESCE(c.vat_amount, 0) AS vat_amount,
+             COALESCE(c.kgara_commission_amount, 0) AS commission_amount,
+             COALESCE(l.service_revenue, 0) AS service_revenue,
+             COALESCE(l.parts_revenue, 0) AS parts_revenue,
+             COALESCE(l.parts_cost, 0) AS parts_cost,
+             COALESCE(b.name, '') AS branch_name
+        FROM cases_garage c
+        LEFT JOIN (
+          SELECT case_id,
+                 SUM(COALESCE(amount_before_tax, 0)) FILTER (WHERE product_type_code = 'DV') AS service_revenue,
+                 SUM(COALESCE(amount_before_tax, 0)) FILTER (WHERE product_type_code <> 'DV' OR product_type_code IS NULL) AS parts_revenue,
+                 SUM(COALESCE(NULLIF(total_cost, 0), parts_cost, 0)) AS parts_cost
+            FROM case_lines_garage
+           WHERE external_deleted_at IS NULL
+           GROUP BY case_id
+        ) l ON l.case_id = c.id
+        LEFT JOIN branches_management b ON b.id = c.branch_id
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY c.completed_at DESC, c.case_code DESC`;
+
+    const raw: Raw[] = await this.dataSource.query(sql, params);
+    const CLASS_LABELS: Record<string, string> = {
+      KY_GUI_NOI_BO: 'Ký gửi nội bộ',
+      SUA_CHUA_CHUNG: 'Sửa chữa chung',
+      OJ: 'Xe ngoài (OJ)',
+      OJ_NGOAI: 'Xe ngoài (OJ)',
+      KHAC: 'Khác',
+    };
+
+    return raw.map((r) => {
+      const revenue = num(r.revenue);
+      const cost = num(r.cost);
+      const vatAmount = num(r.vat_amount);
+      const rawDv = num(r.service_revenue);
+      const rawPt = num(r.parts_revenue);
+      const rawLineRev = rawDv + rawPt;
+
+      // Chuẩn hóa Doanh thu Công DV + Doanh thu Phụ tùng = Tổng Doanh thu phiếu (khớp 100%).
+      let serviceRevenue = 0;
+      let partsRevenue = 0;
+      if (rawLineRev > 0) {
+        partsRevenue = Math.round((revenue * rawPt) / rawLineRev);
+        serviceRevenue = revenue - partsRevenue;
+      } else {
+        serviceRevenue = revenue;
+      }
+
+      const rawPartsCost = num(r.parts_cost);
+      const commissionAmount = num(r.commission_amount);
+      const partsCost = Math.min(
+        rawPartsCost,
+        Math.max(0, cost - commissionAmount),
+      );
+      const otherCost = cost - partsCost - commissionAmount;
+      const grossProfit = revenue - cost;
+      const marginRate = revenue > 0 ? grossProfit / revenue : 0;
+      const cls = typeof r.classification === 'string' ? r.classification : '';
+      const str = (v: unknown) =>
+        typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+
+      return {
+        caseId: str(r.case_id) || undefined,
+        caseCode: str(r.case_code),
+        licensePlate: str(r.license_plate),
+        chassisNumber: str(r.chassis_number),
+        vehicleBrandName: str(r.vehicle_brand_name),
+        vehicleModelName: str(r.vehicle_model_name),
+        customerName: str(r.customer_name),
+        classification: CLASS_LABELS[cls] || cls || 'Khác',
+        completedDate: str(r.completed_date) || null,
+        serviceRevenue,
+        partsRevenue,
+        vatAmount,
+        revenue,
+        partsCost,
+        otherCost,
+        commissionAmount,
+        cost,
+        grossProfit,
+        marginRate,
+        branchName: str(r.branch_name),
+      };
+    });
   }
 }

@@ -84,11 +84,103 @@ export interface PeriodDebtGroupSection {
   cases: PeriodDebtCaseRow[];
 }
 
+/** Một dòng công nợ phải trả chi tiết theo xe và phiếu dịch vụ (sheet Công nợ phải trả). */
+export interface PeriodPayableCaseRow {
+  caseId: string | null;
+  licensePlate: string;
+  caseCode: string;
+  supplierCode: string;
+  supplierName: string;
+  totalAmount: number;
+  paidAmount: number;
+  balanceAmount: number;
+  aging0_30: number;
+  aging31_60: number;
+  aging61_90: number;
+  agingOver90: number;
+  maxAgingDays: number;
+  dueDate: string | null;
+}
+
+/** Một dòng công nợ hợp nhất theo từng phiếu (gồm cả Phải thu, Phải trả và Tuổi nợ). */
+export interface PeriodUnifiedDebtCaseRow {
+  caseId: string | null;
+  customerGroup: string;
+  licensePlate: string;
+  chassisNumber?: string;
+  vehicleBrandName?: string;
+  vehicleModelName?: string;
+  caseCode: string;
+  customerName: string;
+  supplierName: string;
+  receivableTotal: number;
+  receivablePaid: number;
+  receivableBalance: number;
+  recAging0_30: number;
+  recAging31_60: number;
+  recAging61_90: number;
+  recAgingOver90: number;
+  recMaxAgingDays: number;
+  payableTotal: number;
+  payablePaid: number;
+  payableBalance: number;
+  payAging0_30: number;
+  payAging31_60: number;
+  payAging61_90: number;
+  payAgingOver90: number;
+  payMaxAgingDays: number;
+  dueDate: string | null;
+}
+
+/** Một dòng theo dõi chi tiết trong kỳ theo phiếu (Lãi lỗ + Công nợ & Tuổi nợ). */
+export interface PeriodCasePnlRow {
+  caseId?: string;
+  caseCode: string;
+  licensePlate: string;
+  chassisNumber?: string;
+  vehicleBrandName?: string;
+  vehicleModelName?: string;
+  customerName: string;
+  classification: string;
+  completedDate: string | null;
+  serviceRevenue: number;
+  partsRevenue: number;
+  vatAmount: number;
+  revenue: number;
+  partsCost: number;
+  otherCost: number;
+  commissionAmount: number;
+  cost: number;
+  grossProfit: number;
+  marginRate: number;
+  branchName: string;
+  customerGroup?: string;
+  supplierName?: string;
+  receivableTotal?: number;
+  receivablePaid?: number;
+  receivableBalance?: number;
+  recAging0_30?: number;
+  recAging31_60?: number;
+  recAging61_90?: number;
+  recAgingOver90?: number;
+  recMaxAgingDays?: number;
+  payableTotal?: number;
+  payablePaid?: number;
+  payableBalance?: number;
+  payAging0_30?: number;
+  payAging31_60?: number;
+  payAging61_90?: number;
+  payAgingOver90?: number;
+  payMaxAgingDays?: number;
+}
+
 /** Đủ dữ liệu công nợ cho báo cáo kỳ. */
 export interface PeriodDebtData {
   customerRows: PeriodDebtPlateRow[];
   supplierRows: PeriodDebtPlateRow[];
   customerSections: PeriodDebtGroupSection[];
+  payableCaseRows?: PeriodPayableCaseRow[];
+  unifiedDebtRows?: PeriodUnifiedDebtCaseRow[];
 }
 
 /** Một tháng (năm, tháng 1..12). */
@@ -214,14 +306,22 @@ export interface PeriodPrevious {
   supplierRows: PeriodDebtPlateRow[];
 }
 
-/** Mục của file báo cáo kỳ (chọn nhiều), cùng khóa với V1. */
+/** Mục chính của file báo cáo kỳ (5 mục khớp 1–1 với 5 sheet). */
 export const PERIOD_REPORT_SECTION_KEYS = [
   'overview',
   'pnl',
+  'casePnl',
+  'debts',
+  'cashflow',
+] as const;
+
+/** Khóa mở rộng giữ tương thích ngược nếu client cũ gửi `receivables` / `payables` / `overdue`. */
+export const ACCEPTED_PERIOD_REPORT_SECTION_KEYS = [
+  ...PERIOD_REPORT_SECTION_KEYS,
   'receivables',
   'payables',
   'overdue',
-  'cashflow',
 ] as const;
+
 export type PeriodReportSectionKey =
-  (typeof PERIOD_REPORT_SECTION_KEYS)[number];
+  (typeof ACCEPTED_PERIOD_REPORT_SECTION_KEYS)[number];
