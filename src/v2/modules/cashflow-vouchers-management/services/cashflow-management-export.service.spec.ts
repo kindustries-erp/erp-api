@@ -2,7 +2,7 @@ import type { DataSource } from 'typeorm';
 
 import type { BankStatementsExportJobsService } from '@/v2/modules/export-jobs-bank-statements';
 
-import { buildStatementExcel } from '../legacy/legacy-statement-excel';
+import { buildStatementExcel } from '../helpers/statement-excel';
 import {
   CashflowManagementExportService,
   exportFileName,
@@ -11,7 +11,7 @@ import {
 } from './cashflow-management-export.service';
 import type { CashflowManagementQueryService } from './cashflow-management-query.service';
 
-jest.mock('../legacy/legacy-statement-excel', () => ({
+jest.mock('../helpers/statement-excel', () => ({
   buildStatementExcel: jest.fn().mockResolvedValue(Buffer.from('xlsx')),
 }));
 
@@ -94,7 +94,7 @@ describe('CashflowManagementExportService', () => {
       query: jest.fn((sql: string) => {
         if (
           sql.includes(
-            'account_number AS "accountNumber" FROM erp_bank_accounts',
+            'account_number AS "accountNumber" FROM finance_bank_accounts',
           )
         ) {
           return Promise.resolve([{ accountNumber: '8680073168' }]);

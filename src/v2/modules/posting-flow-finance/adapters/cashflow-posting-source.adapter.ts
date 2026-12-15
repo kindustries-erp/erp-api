@@ -25,8 +25,8 @@ const selectSql = (where: string) => `
          v.branch_ids, v.branch_id,
          coalesce(m.id, f.id) AS money_account_id
     FROM cashflow_vouchers_management v
-    LEFT JOIN erp_bank_accounts ba ON ba.id = v.bank_account_id
-    LEFT JOIN erp_cash_books cb ON cb.id = v.cash_book_id
+    LEFT JOIN finance_bank_accounts ba ON ba.id = v.bank_account_id
+    LEFT JOIN finance_cash_books cb ON cb.id = v.cash_book_id
     LEFT JOIN chart_of_accounts_management m
       ON m.id = coalesce(ba.accounting_account_id, cb.accounting_account_id)
      AND m.is_deleted = false
@@ -49,7 +49,7 @@ const SETTLEMENTS_SQL = `
              AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
              AND a.source_id = ANY($1::uuid[])
            GROUP BY a.source_id, a.target_id) n
-    JOIN erp_invoices i ON i.id = n.invoice_id AND i.is_deleted = false
+    JOIN finance_invoices i ON i.id = n.invoice_id AND i.is_deleted = false
    ORDER BY n.created_at, n.first_id
 `;
 

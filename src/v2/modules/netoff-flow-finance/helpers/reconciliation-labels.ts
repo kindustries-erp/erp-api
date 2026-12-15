@@ -1,7 +1,7 @@
 import type {
   CashflowClassification,
   CashflowPurpose,
-} from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-cashflow-attributes';
+} from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
 
 /** Nhãn tiếng Việt trong dropdown; khớp nhãn ở web (`cashflowAttributeLabels`). */
 export const RECON_CLASSIFICATION_LABELS: Record<

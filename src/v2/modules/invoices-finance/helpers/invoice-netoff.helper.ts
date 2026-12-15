@@ -13,9 +13,9 @@ const NET_OFF_SUBQUERY = `(
      WHERE source_type = 'CASHFLOW' AND target_type = 'INVOICE'
        AND reversed_at IS NULL AND reversal_of_id IS NULL
     UNION ALL
-    SELECT original_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM erp_invoice_adjustment_netoff
+    SELECT original_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM finance_invoice_adjustments
     UNION ALL
-    SELECT adjusting_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM erp_invoice_adjustment_netoff
+    SELECT adjusting_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM finance_invoice_adjustments
   ) unified_netoff GROUP BY invoice_id
 )`;
 

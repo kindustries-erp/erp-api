@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import { NETOFF_BLOCKED_TAX_STATUSES } from '@/erp-invoices-core/helpers/invoice-tax-status.helper';
+import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
 import type {
   JournalSourceType,
   PostingSource,
@@ -20,7 +20,7 @@ const selectSql = (where: string) => `
          coalesce(nullif(trim(i.buyer_name), ''), i.buyer_personal_name) AS buyer_name,
          i.total_amount, i.pre_vat_amount, i.vat_amount, i.branch_ids, i.branch_id,
          c.code AS category_code
-    FROM erp_invoices i
+    FROM finance_invoices i
     LEFT JOIN categories_management c ON c.id = i.category_id AND c.is_deleted = false
    WHERE i.is_deleted = false
      AND i.direction IN ('IN', 'OUT')
@@ -29,7 +29,7 @@ const selectSql = (where: string) => `
      ${where}
 `;
 
-/** Nguồn hạch toán: hóa đơn mua và bán (`erp_invoices`), chỉ đọc. */
+/** Nguồn hạch toán: hóa đơn mua và bán (`finance_invoices`), chỉ đọc. */
 @Injectable()
 export class InvoicePostingSourceAdapter implements PostingSourcePort {
   readonly scope = 'INVOICE' as const;

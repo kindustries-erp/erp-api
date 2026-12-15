@@ -1,8 +1,7 @@
 import {
   BankStatementExcelBuilder,
   type NetOffInvoiceItem,
-} from '@/bank-transactions-core/services/bank-statement-excel.builder';
-import type { ErpBankTransaction } from '@/bank-transactions-core/entities/erp_bank_transaction.entity';
+} from '../export/bank-statement-excel.builder';
 
 export type { NetOffInvoiceItem };
 
@@ -30,7 +29,7 @@ export interface StatementExcelRow {
 }
 
 /**
- * Ranh giới V1: dựng file xlsx bằng `BankStatementExcelBuilder` của `bank-transactions-core` để file V2 giống hệt
+ * Dựng file xlsx bằng `BankStatementExcelBuilder` của V2 để file V2 giống hệt
  * file V1 (25 cột, nhóm theo tài khoản, dòng hóa đơn cấn trừ). Builder không có phụ thuộc nên tạo trực tiếp.
  */
 export function buildStatementExcel(options: {
@@ -42,7 +41,7 @@ export function buildStatementExcel(options: {
 }): Promise<Buffer> {
   return new BankStatementExcelBuilder().build({
     sourceType: options.sourceType,
-    transactions: options.rows as unknown as ErpBankTransaction[],
+    transactions: options.rows,
     netOffDetails: options.netOffDetails,
     selectedColumns: options.selectedColumns,
     onProgress: options.onProgress,

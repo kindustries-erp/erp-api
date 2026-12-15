@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import {
   CASHFLOW_CLASSIFICATIONS,
   CASHFLOW_PURPOSES,
-} from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-cashflow-attributes';
+} from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
 
 import {
   RECON_CLASSIFICATION_LABELS,

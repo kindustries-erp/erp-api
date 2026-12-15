@@ -40,7 +40,7 @@ SELECT source_id, target_id, sum(amount)::float8 AS amount,
 const REMAINING = `
    (coalesce(i.total_amount, 0)
     - ${invoiceNettedSql('i.id')}
-    - coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
+    - coalesce((SELECT sum(a.offset_amount) FROM finance_invoice_adjustments a
                  WHERE a.original_invoice_id = i.id), 0))`;
 
 const INVOICE_SELECT = `
@@ -48,7 +48,7 @@ SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direct
        concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code,
        CASE i.direction WHEN 'OUT' THEN i.buyer_name ELSE i.seller_name END AS partner_name,
        ${REMAINING}::float8 AS remaining
-  FROM erp_invoices i`;
+  FROM finance_invoices i`;
 
 /**
  * Hóa đơn cho dropdown: còn dư, phát hành từ 12 tháng trước $2 đến 30 ngày sau $3,
@@ -68,7 +68,7 @@ export const EXPORT_INVOICES_SQL = `${INVOICE_SELECT}
 export const INVOICES_BY_CODE_SQL = `
 SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
        concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code
-  FROM erp_invoices i
+  FROM finance_invoices i
  WHERE i.is_deleted = false
    AND concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) = ANY($1::text[])`;
 

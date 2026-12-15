@@ -1,6 +1,6 @@
 /**
  * note-garage-invoice-adjustments.ts — ghi chú "cần lập HĐ điều chỉnh giảm" lên HĐ khách của phiếu có HH chung
- * (Plan A, KINDU-3911). Chỉ ghi cột `erp_invoices.notes`, không đổi số tiền HĐ.
+ * (Plan A, KINDU-3911). Chỉ ghi cột `finance_invoices.notes`, không đổi số tiền HĐ.
  *
  * Mặc định DRY-RUN (không ghi). `--apply --confirm=<tên DB>` mới ghi; revert JSON ở backups/garage-debts-cleanup/.
  *   node -r ts-node/register/transpile-only -r tsconfig-paths/register <script> .env.greenway-production
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     for (const t of INVOICE_ADJUSTMENT_TARGETS) {
       const [inv] = (await ds.query(
         `SELECT i.id::text AS id, i.total_amount::numeric AS total, i.notes
-           FROM erp_invoices i
+           FROM finance_invoices i
           WHERE i.invoice_no = $1 AND i.direction = 'OUT' AND i.is_deleted = false
             AND (i.settlement_order = $2
               OR EXISTS (SELECT 1 FROM kgara_case_linked_invoice l
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
     await ds.transaction(async (m) => {
       for (const p of todo) {
         await m.query(
-          'UPDATE erp_invoices SET notes = $2, updated_at = now() WHERE id = $1::uuid',
+          'UPDATE finance_invoices SET notes = $2, updated_at = now() WHERE id = $1::uuid',
           [p.id, p.after],
         );
       }

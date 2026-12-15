@@ -1,8 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { BankTransactionsCoreModule } from '@/bank-transactions-core/bank-transactions-core.module';
-import { ErpInvoicesCoreModule } from '@/erp-invoices-core/erp-invoices-core.module';
 import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-links-flow-finance/adapters/management-voucher-link.adapter';
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
@@ -21,6 +19,7 @@ import { ReconciliationFileOwnerPolicy } from './helpers/reconciliation-file-own
 import { NetoffFlowFinanceService } from './netoff-flow-finance.service';
 import { NetoffReconciliationService } from './netoff-reconciliation.service';
 import { NetoffAccessService } from './services/netoff-access.service';
+import { NetoffInvoiceBranchService } from './services/netoff-invoice-branch.service';
 import { NetoffAfterCommitService } from './services/netoff-after-commit.service';
 import { NetoffFlowCommandService } from './services/netoff-flow-command.service';
 import { NetoffFlowQueryService } from './services/netoff-flow-query.service';
@@ -48,8 +47,6 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     FileAttachmentsModule,
     CashflowVouchersManagementModule,
     PostingFlowFinanceModule,
-    ErpInvoicesCoreModule,
-    BankTransactionsCoreModule,
   ],
   controllers: [NetoffController, ReconciliationController],
   providers: [
@@ -68,6 +65,7 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     NetoffPartnerService,
     NetoffTargetQueryService,
     NetoffAfterCommitService,
+    NetoffInvoiceBranchService,
     CashflowNetoffSourceAdapter,
     InvoiceNetoffTargetAdapter,
     NetoffLedgerAdapter,

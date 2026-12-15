@@ -96,7 +96,7 @@ describe('ErpBusinessPartnerInvoiceSyncService', () => {
     const dataSource = {
       query: jest.fn(async (sql: string) => {
         if (
-          sql.includes('FROM erp_invoices') ||
+          sql.includes('FROM finance_invoices') ||
           sql.includes('AS "invoiceCount"')
         ) {
           return [candidateRow];

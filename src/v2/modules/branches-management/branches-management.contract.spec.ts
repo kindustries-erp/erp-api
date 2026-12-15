@@ -210,14 +210,14 @@ describe('branches v2 HTTP contract', () => {
   it('DELETE returns 409 with referencing tables and does not write', async () => {
     dataSource.query.mockImplementation((sql: string) =>
       Promise.resolve([
-        { count: sql.includes('erp_bank_accounts') ? '3' : '0' },
+        { count: sql.includes('finance_bank_accounts') ? '3' : '0' },
       ]),
     );
     const response = await request(app.getHttpServer())
       .delete('/api/v2/branches/b1')
       .expect(409);
     expect(response.body.references).toEqual([
-      { table: 'erp_bank_accounts', count: 3 },
+      { table: 'finance_bank_accounts', count: 3 },
     ]);
     expect(repository.update).not.toHaveBeenCalled();
   });

@@ -55,15 +55,15 @@ export const CASHFLOW_MANAGEMENT_COLUMNS: TableColumnMap = {
   source: col('v.source', 'status'),
   importBatchId: col('v.import_batch_id', 'text'),
   bankCode: col(
-    '(SELECT ba.bank_code FROM erp_bank_accounts ba WHERE ba.id = v.bank_account_id)',
+    '(SELECT ba.bank_code FROM finance_bank_accounts ba WHERE ba.id = v.bank_account_id)',
     'status',
   ),
   accountNumber: col(
-    '(SELECT ba.account_number FROM erp_bank_accounts ba WHERE ba.id = v.bank_account_id)',
+    '(SELECT ba.account_number FROM finance_bank_accounts ba WHERE ba.id = v.bank_account_id)',
     'text',
   ),
   accountName: col(
-    `(CASE WHEN v.source_type = 'CASH' THEN (SELECT cb.name FROM erp_cash_books cb WHERE cb.id = v.cash_book_id) ELSE (SELECT trim(concat_ws(' ', ba.bank_name, ba.account_number)) FROM erp_bank_accounts ba WHERE ba.id = v.bank_account_id) END)`,
+    `(CASE WHEN v.source_type = 'CASH' THEN (SELECT cb.name FROM finance_cash_books cb WHERE cb.id = v.cash_book_id) ELSE (SELECT trim(concat_ws(' ', ba.bank_name, ba.account_number)) FROM finance_bank_accounts ba WHERE ba.id = v.bank_account_id) END)`,
     'status',
   ),
   linkStatus: col(ROW_LINK_STATUS_SQL, 'status'),

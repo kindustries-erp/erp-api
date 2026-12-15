@@ -17,7 +17,7 @@ SELECT i.id,
        i.tax_invoice_status,
        CASE i.direction WHEN 'OUT' THEN coalesce(nullif(i.buyer_name, ''), i.buyer_personal_name) ELSE i.seller_name END AS partner_name,
        p.id AS partner_id
-  FROM erp_invoices i
+  FROM finance_invoices i
   LEFT JOIN LATERAL (
     SELECT bp.id FROM erp_business_partners bp
      WHERE bp.is_deleted = false

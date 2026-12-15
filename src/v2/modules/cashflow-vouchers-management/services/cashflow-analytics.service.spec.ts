@@ -126,7 +126,7 @@ describe('CashflowAnalyticsService', () => {
       if (sql.includes('cash_book_id')) {
         return [{ accountId: 'cb-1', cashIn: '50', cashOut: '20', count: '2' }];
       }
-      if (sql.includes('erp_bank_accounts')) {
+      if (sql.includes('finance_bank_accounts')) {
         return [
           { id: 'ba-1', name: 'TCB 1903' },
           { id: 'ba-2', name: 'VCB 8888' },

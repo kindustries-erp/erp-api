@@ -4,11 +4,11 @@ import type { DataSource } from 'typeorm';
 import {
   parseStatementFiles,
   type ParsedStatementRow,
-} from '../legacy/legacy-statement-parsers';
+} from '../helpers/statement-parsers';
 import { CashflowImportService } from './cashflow-import.service';
 import type { ManagementVoucherCodeService } from './management-voucher-code.service';
 
-jest.mock('../legacy/legacy-statement-parsers', () => ({
+jest.mock('../helpers/statement-parsers', () => ({
   parseStatementFiles: jest.fn(),
 }));
 const parse = parseStatementFiles as jest.MockedFunction<

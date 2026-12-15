@@ -1,21 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { parseBidvXlsx } from '@/bank-transactions-core/parsers/bidv.parser';
-import { parseCashXlsx } from '@/bank-transactions-core/parsers/cash.parser';
-import {
-  parseTcbCsv,
-  parseTcbXlsx,
-} from '@/bank-transactions-core/parsers/tcb.parser';
+import { parseBidvXlsx } from '../parsers/bidv.parser';
+import { parseCashXlsx } from '../parsers/cash.parser';
+import { parseTcbCsv, parseTcbXlsx } from '../parsers/tcb.parser';
 
-import { parseStatementFiles } from './legacy-statement-parsers';
+import { parseStatementFiles } from './statement-parsers';
 
-jest.mock('@/bank-transactions-core/parsers/bidv.parser', () => ({
+jest.mock('../parsers/bidv.parser', () => ({
   parseBidvXlsx: jest.fn(),
 }));
-jest.mock('@/bank-transactions-core/parsers/cash.parser', () => ({
+jest.mock('../parsers/cash.parser', () => ({
   parseCashXlsx: jest.fn(),
 }));
-jest.mock('@/bank-transactions-core/parsers/tcb.parser', () => ({
+jest.mock('../parsers/tcb.parser', () => ({
   parseTcbCsv: jest.fn(),
   parseTcbXlsx: jest.fn(),
 }));

@@ -27,6 +27,13 @@ import { CashflowManagementDetailService } from './services/cashflow-management-
 import { CashflowManagementExportService } from './services/cashflow-management-export.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
+import {
+  FinanceBankAccount,
+  FinanceBankAccountBalance,
+  FinanceCashBook,
+  FinanceCashBookBalance,
+  FinanceStatementFile,
+} from './entities/finance-masters';
 import { CashflowSuggestionService } from './services/cashflow-suggestion.service';
 import { ManagementVoucherCodeService } from './services/management-voucher-code.service';
 
@@ -36,7 +43,15 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([CashflowVoucherManagement, CashflowInvoiceLink]),
+    TypeOrmModule.forFeature([
+      CashflowVoucherManagement,
+      CashflowInvoiceLink,
+      FinanceBankAccount,
+      FinanceCashBook,
+      FinanceBankAccountBalance,
+      FinanceCashBookBalance,
+      FinanceStatementFile,
+    ]),
     JournalEntriesFinanceModule,
     PostingFlowFinanceModule,
     PostingRulesFinanceModule,

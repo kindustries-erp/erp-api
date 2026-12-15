@@ -1,11 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { parseBidvXlsx } from '@/bank-transactions-core/parsers/bidv.parser';
-import { parseCashXlsx } from '@/bank-transactions-core/parsers/cash.parser';
-import {
-  parseTcbCsv,
-  parseTcbXlsx,
-} from '@/bank-transactions-core/parsers/tcb.parser';
+import { parseBidvXlsx } from '../parsers/bidv.parser';
+import { parseCashXlsx } from '../parsers/cash.parser';
+import { parseTcbCsv, parseTcbXlsx } from '../parsers/tcb.parser';
 
 /** Một dòng sao kê đã đọc từ file, độc lập với DTO V1. */
 export interface ParsedStatementRow {
@@ -61,7 +58,7 @@ function toRow(d: V1Row): ParsedStatementRow {
 }
 
 /**
- * Ranh giới V1: đọc file sao kê bằng parser BIDV/TCB/Cash của `bank-transactions-core`, cùng quy tắc chọn
+ * Đọc file sao kê bằng parser BIDV/TCB/Cash của V2, cùng quy tắc chọn
  * parser với import V1 (CSV chỉ TCB; xlsx sổ quỹ -> Cash; TCB theo mã ngân hàng hoặc tên file; còn lại BIDV).
  */
 export async function parseStatementFiles(
