@@ -49,6 +49,7 @@ import { CaseCustomerQueryService } from './services/case-customer-query.service
 import { CaseServicesQueryService } from './services/case-services-query.service';
 import { CaseListEnrichmentService } from './services/case-list-enrichment.service';
 import { CaseListQueryService } from './services/case-list-query.service';
+import { CasePlateSuggestService } from './services/case-plate-suggest.service';
 import { LegacyCaseReader } from './legacy-source/legacy-case.reader';
 import { GrossProfitReportService } from './services/gross-profit-report.service';
 import { CasesDashboardGarageController } from './controllers/cases-dashboard-garage.controller';
@@ -130,6 +131,7 @@ import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.serv
     CaseExportJobsService,
     CaseListEnrichmentService,
     CaseListQueryService,
+    CasePlateSuggestService,
     CaseColumnOptionsService,
     CaseConfigCommandService,
     CaseLinkedInvoiceCommandService,
