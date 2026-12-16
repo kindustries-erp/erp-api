@@ -1,4 +1,4 @@
-import { ojHasInvoiceOf } from '../legacy-source/legacy-oj.rules';
+import { ojHasInvoiceOf } from '../rules/case-oj-debt.rules';
 import type { CaseListItem } from '../dto/case-list.types';
 import type { CaseGarage } from '../entities/case-garage.entity';
 import {

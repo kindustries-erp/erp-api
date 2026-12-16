@@ -3,7 +3,7 @@
  *
  * Hủy (CANCELLED, không xóa cứng) các phiếu thu/chi garage ghi trùng trong danh sách đã duyệt
  * (`helpers/garage-duplicate-receipts.targets.ts`) qua `GarageDebtsFlowService.changeVoucherStatus`
- * (mirror V1, tính lại `paid_amount`, đảo phân bổ nếu có).
+ * (đảo phân bổ nếu có).
  *
  * Mặc định DRY-RUN (chỉ đọc). `--apply` mới ghi; DB production cần thêm `--confirm=<tên DB>`.
  * Env tường minh (`load-script-env.ts`), ví dụ:

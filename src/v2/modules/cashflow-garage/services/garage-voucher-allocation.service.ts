@@ -7,7 +7,7 @@ import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity'
 import { DebtGarage } from '../entities/debt-garage.entity';
 import { GarageDebtLedgerProjector } from '../services/garage-debt-ledger.projector';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
-import { shouldHaveSettlement } from '@/kgara-api-core/helpers/garage-cashflow-payment-rules';
+import { shouldHaveSettlement } from '../rules/cashflow-payment.rules';
 import {
   planVoucherAllocation,
   type PlannedAllocation,

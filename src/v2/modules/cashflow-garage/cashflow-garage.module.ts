@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { KgaraApiCoreModule } from '@/kgara-api-core/kgara-api-core.module';
-import { GARAGE_LEDGER_PROJECTOR } from '@/kgara-api-core/hub/ledger-projector.port';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management';
 import { CashflowVoucherAttachmentsController } from './controllers/cashflow-voucher-attachments.controller';
 import { CashflowVoucherCommandsController } from './controllers/cashflow-voucher-commands.controller';
@@ -19,9 +17,8 @@ import { CommissionSettlementGarage } from './entities/commission-settlement-gar
 import { DebtAllocationGarage } from './entities/debt-allocation-garage.entity';
 import { DebtGarage } from './entities/debt-garage.entity';
 import { CashflowVoucherFileOwnerPolicy } from './helpers/cashflow-voucher-file-owner.policy';
-import { LegacyAllocationSyncService } from './legacy/legacy-allocation-sync.service';
-import { LegacyKgaraMirrorService } from './legacy/legacy-kgara-mirror.service';
-import { LegacyProjectorService } from './legacy/legacy-projector.service';
+import { CASE_DEBTS_REFRESHER } from '../cases-garage/ports/case-debts-refresher.port';
+import { GarageAllocationSyncService } from './services/garage-allocation-sync.service';
 import { CashflowPartnerGarageService } from './services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageAllocationService } from './services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageCommandService } from './services/cashflow-voucher-garage-command.service';
@@ -34,6 +31,7 @@ import { DebtLedgerQueryService } from './services/debt-ledger-query.service';
 import { DebtPartyService } from './services/debt-party.service';
 import { DebtsAnalyticsService } from './services/debts-analytics.service';
 import { DebtsExportJobsService } from './services/debts-export-jobs.service';
+import { GarageCaseDebtsRefresherService } from './services/garage-case-debts-refresher.service';
 import { GarageDebtAllocationFlowService } from './services/garage-debt-allocation-flow.service';
 import { GarageDebtLedgerProjector } from './services/garage-debt-ledger.projector';
 import { GarageDebtOriginService } from './services/garage-debt-origin.service';
@@ -55,7 +53,6 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
  */
 @Module({
   imports: [
-    KgaraApiCoreModule,
     FileAttachmentsModule,
     TypeOrmModule.forFeature([
       CashflowVoucherGarage,
@@ -100,10 +97,12 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     GarageDebtLedgerProjector,
     GarageDebtsFlowEventsService,
     GarageVoucherAllocationService,
-    LegacyKgaraMirrorService,
-    LegacyAllocationSyncService,
-    LegacyProjectorService,
-    { provide: GARAGE_LEDGER_PROJECTOR, useExisting: LegacyProjectorService },
+    GarageAllocationSyncService,
+    GarageCaseDebtsRefresherService,
+    {
+      provide: CASE_DEBTS_REFRESHER,
+      useExisting: GarageCaseDebtsRefresherService,
+    },
     GarageDebtsFlowService,
     GarageDebtAllocationFlowService,
     GarageVoucherManagementLinkService,

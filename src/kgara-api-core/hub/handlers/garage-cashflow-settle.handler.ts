@@ -1,5 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
+import { Injectable, Logger } from '@nestjs/common';
 import { EntityManager, DataSource } from 'typeorm';
 import {
   CashflowSettledEvent,
@@ -13,17 +12,12 @@ import {
   syncOpexFromVoucher,
   removeOpexForVoucher,
 } from '../../helpers/garage-cashflow-opex-sync.helper';
-import { notifyOpexProjector } from '../opex-projector.port';
 
 @Injectable()
 export class GarageCashflowSettleHandler {
   private readonly logger = new Logger(GarageCashflowSettleHandler.name);
 
-  constructor(
-    private readonly dataSource: DataSource,
-    @Optional()
-    private readonly moduleRef?: ModuleRef,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   /**
    * Use Case 2: Điều phối khi phiếu thu chi xưởng được thanh toán / thay đổi
@@ -72,12 +66,6 @@ export class GarageCashflowSettleHandler {
     try {
       const result = await executeWithManager(queryRunner.manager);
       await queryRunner.commitTransaction();
-      // Có customManager thì bên gọi (garage-cashflow-transaction) tự chiếu sau khi commit
-      if (voucher.id) {
-        await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
-          p.projectByVoucher(voucher.id),
-        );
-      }
       return result;
     } catch (error: any) {
       await queryRunner.rollbackTransaction();

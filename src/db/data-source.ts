@@ -110,6 +110,7 @@ import { GarageInventoryBalance } from '@/v2/modules/goods-receipts-garage/entit
 import { DebtGarage } from '@/v2/modules/cashflow-garage/entities/debt-garage.entity';
 import { DebtAllocationGarage } from '@/v2/modules/cashflow-garage/entities/debt-allocation-garage.entity';
 import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
+import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-voucher-garage.entity';
@@ -297,6 +298,7 @@ const entities = [
   VehicleReceptionPhotoGarage,
   CommissionSettlementGarage,
   CaseGarage,
+  CaseInvoiceLinkGarage,
   CaseLineGarage,
   CaseProgressLogGarage,
   GarageInventoryBalance,

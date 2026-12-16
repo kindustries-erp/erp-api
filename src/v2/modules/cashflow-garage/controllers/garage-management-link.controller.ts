@@ -5,7 +5,6 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -19,7 +18,6 @@ import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 
 import { LinkGarageManagementDto } from '../dto/garage-management-link.dto';
 import { GarageVoucherManagementLinkService } from '../services/garage-voucher-management-link.service';
-import { actorOf, type RequestWithUser } from './flow-controller.helper';
 
 const audit = (actionType: string) =>
   AuditLog({
@@ -50,9 +48,8 @@ export class GarageManagementLinkController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: LinkGarageManagementDto,
     @ErpBranchId() branchId: string | undefined,
-    @Req() req: RequestWithUser,
   ) {
-    return this.links.link(branchId, id, dto.managementVoucherId, actorOf(req));
+    return this.links.link(branchId, id, dto.managementVoucherId);
   }
 
   @RequirePermissions({
@@ -65,8 +62,7 @@ export class GarageManagementLinkController {
   unlink(
     @Param('id', ParseUUIDPipe) id: string,
     @ErpBranchId() branchId: string | undefined,
-    @Req() req: RequestWithUser,
   ) {
-    return this.links.unlink(branchId, id, actorOf(req));
+    return this.links.unlink(branchId, id);
   }
 }

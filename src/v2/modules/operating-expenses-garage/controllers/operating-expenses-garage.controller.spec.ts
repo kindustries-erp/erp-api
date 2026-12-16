@@ -32,15 +32,6 @@ describe('OperatingExpensesGarageController', () => {
     );
     const paths = gets.map((n) => Reflect.getMetadata(PATH_METADATA, proto[n]));
     expect(paths.indexOf('column-options')).toBeLessThan(paths.indexOf(':id'));
-    const posts = handlers
-      .filter(
-        (n) =>
-          Reflect.getMetadata(METHOD_METADATA, proto[n]) === RequestMethod.POST,
-      )
-      .map((n) => Reflect.getMetadata(PATH_METADATA, proto[n]));
-    expect(posts.indexOf('sync')).toBeLessThan(
-      posts.indexOf(':id/apply-recurring'),
-    );
   });
 
   it('mọi handler có quyền GARAGE đúng hành động; lệnh ghi có audit', () => {
@@ -52,7 +43,6 @@ describe('OperatingExpensesGarageController', () => {
       applyRecurring: ErpAction.UPDATE,
       update: ErpAction.UPDATE,
       remove: ErpAction.DELETE,
-      sync: ErpAction.UPDATE,
     };
     for (const name of handlers) {
       const perms = Reflect.getMetadata(

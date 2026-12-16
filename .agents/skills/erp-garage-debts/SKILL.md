@@ -49,9 +49,9 @@ Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-gara
 
 1. Đọc trước, `SELECT current_database();`, báo anh tên DB.
 2. Không sửa phiếu LEGACY KGara qua UI hay `updateVoucher` (nợ bị tính trùng).
-3. Dùng script: SQL trong một transaction + `LegacyAllocationSyncService.syncCase`, dry-run rollback, file revert. Mẫu: `debts-flow-garage/scripts/fix-garage-discount-receipts.ts`.
+3. Dùng script: SQL trong một transaction + `GarageAllocationSyncService.syncCase`, dry-run rollback, file revert. Mẫu: `debts-flow-garage/scripts/fix-garage-discount-receipts.ts`.
 4. Anh duyệt bảng chạy thử rồi mới `--apply --confirm=<DB>`.
-5. Sau khi ghi: `reconcile-garage-debts-ledger.ts` phải `MISMATCH 0`.
+5. Sau khi ghi: chạy lại dry-run và so nợ phải thu trước, sau trên `debts_garage`.
 
 ## 7. Phiếu dịch vụ Copy và phiếu đã hủy (2026-12-11, KINDU-4109)
 

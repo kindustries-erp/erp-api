@@ -83,6 +83,20 @@ describe('GarageDebtLedgerProjector', () => {
     });
   });
 
+  it('cờ loại khỏi công nợ lấy từ vụ việc v2, không theo nguồn', async () => {
+    const { projector, origins, manager } = setup(kase);
+    (manager.query as jest.Mock).mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('FROM cases_garage')
+          ? [{ exclude_from_debt: true, exclude_from_reports: false }]
+          : [],
+      ),
+    );
+    const out = await projector.projectCase(manager, 'c1');
+    expect(out.upserted).toBe(0);
+    expect(origins.upsertOrigin).not.toHaveBeenCalled();
+  });
+
   it('TK 1543 khớp thì thêm dòng nợ môi giới và giảm dòng NCC', async () => {
     const { projector, origins, manager } = setup(
       { ...kase, rawData: { TienHoaHongMoiGioi: 100 } },

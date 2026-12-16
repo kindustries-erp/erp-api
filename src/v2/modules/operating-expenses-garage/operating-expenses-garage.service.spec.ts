@@ -5,7 +5,6 @@ import { OperatingExpensesGarageService } from './operating-expenses-garage.serv
 import { OperatingExpenseGarageCommandService } from './services/operating-expense-garage-command.service';
 import { OperatingExpenseGarageQueryService } from './services/operating-expense-garage-query.service';
 import { OperatingExpenseGarageRecurrenceService } from './services/operating-expense-garage-recurrence.service';
-import { OperatingExpenseGarageProjectorService } from './services/operating-expense-garage-projector.service';
 
 const entity = (over: Partial<OperatingExpenseGarage> = {}) =>
   Object.assign(new OperatingExpenseGarage(), {
@@ -39,9 +38,6 @@ function build(found: OperatingExpenseGarage | null = entity()) {
     update: jest.fn(),
     softDelete: jest.fn(),
   };
-  const projector = {
-    syncAll: jest.fn().mockResolvedValue({ upserted: 3, deleted: 1 }),
-  };
   const recurrence = {
     apply: jest.fn().mockResolvedValue({ updated: 1, created: 0, total: 1 }),
   };
@@ -49,9 +45,8 @@ function build(found: OperatingExpenseGarage | null = entity()) {
     query as unknown as OperatingExpenseGarageQueryService,
     command as unknown as OperatingExpenseGarageCommandService,
     recurrence as unknown as OperatingExpenseGarageRecurrenceService,
-    projector as unknown as OperatingExpenseGarageProjectorService,
   );
-  return { service, query, command, recurrence, projector };
+  return { service, query, command, recurrence };
 }
 
 describe('OperatingExpensesGarageService (facade)', () => {
@@ -93,23 +88,5 @@ describe('OperatingExpensesGarageService (facade)', () => {
     command.create.mockResolvedValue(entity());
     await service.create({} as never);
     expect(recurrence.apply).not.toHaveBeenCalled();
-  });
-
-  it('sync đổi kỳ YYYY-MM sang khoảng cho projector', async () => {
-    const { service, projector } = build();
-    const res = await service.sync({
-      periodFrom: '2026-01',
-      periodTo: '2026-12',
-    });
-    expect(projector.syncAll).toHaveBeenCalledWith({
-      from: { year: 2026, month: 1 },
-      to: { year: 2026, month: 12 },
-    });
-    expect(res.data).toEqual({ upserted: 3, deleted: 1 });
-    await service.sync({});
-    expect(projector.syncAll).toHaveBeenLastCalledWith({
-      from: undefined,
-      to: undefined,
-    });
   });
 });

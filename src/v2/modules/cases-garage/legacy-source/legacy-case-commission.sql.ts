@@ -12,6 +12,7 @@ import {
   COMMISSION_AMOUNT_PATTERN,
 } from '../rules/case-commission.rules';
 import { casePayableCostSql } from '../helpers/case-payable.sql';
+import { CASE_PAID_VOUCHER_LINES_SQL } from '../helpers/case-voucher-lines.sql';
 import { legacySettledSumSql } from './legacy-case.sql';
 
 const KINDS_SQL = CASE_PAYABLE_COMMISSIONS.map(
@@ -23,7 +24,7 @@ const DUE_SQL = `CASE WHEN (ck.raw_data ->> k.raw_key) ~ '${COMMISSION_AMOUNT_PA
 const settledSql = (method: 'WITHIN_PAID' | 'OUTSIDE') =>
   `COALESCE((SELECT SUM(cs.amount) FROM commission_settlements_garage cs WHERE cs.case_id = h.case_id AND cs.commission_type = h.kind AND cs.method = '${method}' AND cs.is_deleted = false), 0)`;
 
-const VOUCHERS_SQL = `COALESCE((SELECT SUM(cv.amount) FROM kgara_cashflow_vouchers cv WHERE cv.case_id = h.case_id AND cv.voucher_type = 'PAYMENT' AND cv.payment_status = 'PAID' AND cv.payment_content = h.content), 0)`;
+const VOUCHERS_SQL = `COALESCE((SELECT SUM(cv.amount) FROM ${CASE_PAID_VOUCHER_LINES_SQL} cv WHERE cv.case_id = h.case_id AND cv.settlement_type = 'PAYMENT' AND cv.payment_content = h.content), 0)`;
 
 const ADDED_SQL = `GREATEST(LEAST(${VOUCHERS_SQL} + ${settledSql('OUTSIDE')}, h.due - LEAST(${settledSql('WITHIN_PAID')}, h.due)), 0)`;
 

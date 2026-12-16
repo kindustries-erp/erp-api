@@ -1,7 +1,7 @@
 /**
  * fix-garage-receipt-payer.ts (KINDU-3516, plan garage-debts-cleanup)
  * Sửa bên trả của phiếu thu garage ghi sai KH/BH, đi qua `GarageDebtsFlowService.updateVoucher`
- * (đảo và áp lại phân bổ nợ, mirror V1 gồm settlement).
+ * (đảo và áp lại phân bổ nợ).
  * Mặc định DRY-RUN. `--apply --confirm=<tên DB>` mới ghi. Revert: `backups/garage-debts-cleanup/revert-payer-<giờ>.json`.
  *   node -r ts-node/register/transpile-only -r tsconfig-paths/register \
  *     src/v2/modul./scripts/fix-garage-receipt-payer.ts .env [--apply --confirm=erp_greenway_production]

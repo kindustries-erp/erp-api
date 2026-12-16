@@ -10,31 +10,31 @@ import type { CreateCaseLinkedInvoicesDto } from '../dto/case-linked-invoice.dto
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { buildErpFieldWrite } from '../helpers/case-erp-field.helper';
-import { refreshCaseDebts } from '../legacy-source/legacy-case-config.mirror';
 import {
-  deleteLegacyLinkedInvoice,
-  insertLegacyLinkedInvoices,
-  LegacyLinkedInvoice,
-  lockLegacyLinkedInvoice,
-  refreshLegacyOjDebtFlag,
-} from '../legacy-source/legacy-case-linked-invoice.writer';
+  CaseInvoiceLink,
+  deleteCaseInvoiceLink,
+  insertCaseInvoiceLinks,
+  lockCaseInvoiceLink,
+} from '../helpers/case-invoice-link.writer';
+import { refreshCaseDebts } from '../ports/case-debts-refresher.port';
+import { nextOjExcludeFromDebt } from '../rules/case-oj-debt.rules';
 import { CaseCommandService } from './case-command.service';
 
 export interface CaseLinkResult {
-  created: LegacyLinkedInvoice[];
+  created: CaseInvoiceLink[];
   skippedInvoiceIds: string[];
   /** Giá trị mới của cờ công nợ khi phiếu OJ đổi cờ; `null` là không đổi. */
   excludeFromDebt: boolean | null;
 }
 
 export interface CaseUnlinkResult {
-  removed: LegacyLinkedInvoice;
+  removed: CaseInvoiceLink;
   excludeFromDebt: boolean | null;
 }
 
 /**
- * Gắn, gỡ hóa đơn liên kết của phiếu đồng bộ KGara. Ghi bảng V1 (quyết định Q1); phiếu OJ đổi cờ
- * công nợ ở cả V1 và V2 trong cùng transaction có khóa phiếu, rồi dựng lại sổ nợ sau khi commit.
+ * Gắn, gỡ hóa đơn liên kết của phiếu đồng bộ KGara. Ghi bảng V2 `case_invoice_links_garage`; phiếu OJ đổi cờ
+ * công nợ trong cùng transaction có khóa phiếu, rồi dựng lại sổ nợ sau khi commit.
  * Tiền V2 không phụ thuộc liên kết nên không tính lại.
  */
 @Injectable()
@@ -52,10 +52,10 @@ export class CaseLinkedInvoiceCommandService {
     caseId: string,
     dto: CreateCaseLinkedInvoicesDto,
   ): Promise<CaseLinkResult> {
-    return this.run(branchId, caseId, async (m) => {
-      const result = await insertLegacyLinkedInvoices(m, caseId, dto.items);
+    return this.run(branchId, caseId, async (m, current) => {
+      const result = await insertCaseInvoiceLinks(m, caseId, dto.items);
       const excludeFromDebt = result.created.length
-        ? await refreshLegacyOjDebtFlag(m, caseId)
+        ? await nextOjExcludeFromDebt(m, current)
         : null;
       return { ...result, excludeFromDebt };
     });
@@ -66,17 +66,17 @@ export class CaseLinkedInvoiceCommandService {
     caseId: string,
     linkedId: string,
   ): Promise<CaseUnlinkResult> {
-    return this.run(branchId, caseId, async (m) => {
-      const removed = await lockLegacyLinkedInvoice(m, caseId, linkedId);
+    return this.run(branchId, caseId, async (m, current) => {
+      const removed = await lockCaseInvoiceLink(m, caseId, linkedId);
       if (!removed) {
         throw new NotFoundException(
           'Không tìm thấy liên kết hóa đơn của vụ việc.',
         );
       }
-      await deleteLegacyLinkedInvoice(m, caseId, linkedId);
+      await deleteCaseInvoiceLink(m, caseId, linkedId);
       return {
         removed,
-        excludeFromDebt: await refreshLegacyOjDebtFlag(m, caseId),
+        excludeFromDebt: await nextOjExcludeFromDebt(m, current),
       };
     });
   }
@@ -84,7 +84,7 @@ export class CaseLinkedInvoiceCommandService {
   private async run<T extends { excludeFromDebt: boolean | null }>(
     branchId: string | undefined,
     caseId: string,
-    work: (m: EntityManager) => Promise<T>,
+    work: (m: EntityManager, current: CaseGarage) => Promise<T>,
   ): Promise<T> {
     const result = await this.dataSource.transaction(async (m) => {
       const current = await this.cases.findOwned(m, branchId, caseId, true);
@@ -93,7 +93,7 @@ export class CaseLinkedInvoiceCommandService {
           'Phiếu nhập tay chưa hỗ trợ hóa đơn liên kết.',
         );
       }
-      const out = await work(m);
+      const out = await work(m, current);
       if (out.excludeFromDebt !== null) {
         await writeDebtFlag(m, current, out.excludeFromDebt);
       }

@@ -167,8 +167,8 @@ try {
       );
       const v1Rows = v1.d?.items ?? (Array.isArray(v1.d) ? v1.d : []);
       check(
-        'B6 V1 thấy phiếu (mirror)',
-        v1.ok && v1Rows.some((r) => r.voucherCode === receipt.d.voucherCode),
+        'B6 V1 không thấy phiếu V2 (không còn mirror)',
+        v1.ok && !v1Rows.some((r) => r.voucherCode === receipt.d.voucherCode),
         `${v1.status} rows=${v1Rows.length}`,
       );
 
@@ -354,11 +354,8 @@ try {
       ...(await v1Settlements(c2)),
     ].filter((x) => rows.some((r) => r.id === x.id));
     check(
-      'E4 V1 có 2 settlement (id = dòng chia), đúng số tiền',
-      legacy.length === 2 &&
-        legacy.every(
-          (x) => Number(x.amount) === rows.find((r) => r.id === x.id)?.amount,
-        ),
+      'E4 V1 không có settlement của dòng chia (không còn mirror)',
+      legacy.length === 0,
       `${legacy.map((x) => `${x.caseId}:${x.amount}`).join(',')}`,
     );
     if (split.ok) {

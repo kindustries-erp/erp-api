@@ -2,7 +2,7 @@
  * resync-garage-receivable-allocations.ts
  *
  * Đưa phân bổ LEGACY của các vụ việc lệch phải thu (sổ nợ v2 khác `kgara_cases.tien_con_phai_thanh_toan`)
- * về đúng bộ settlement V1 hiện có, bằng `LegacyAllocationSyncService.syncCase`.
+ * về đúng bộ settlement V1 hiện có, bằng `GarageAllocationSyncService.syncCase`.
  *
  * Mặc định DRY-RUN (một transaction rồi ROLLBACK). `--apply` mới COMMIT; DB production cần thêm
  * `--confirm=<tên DB>`. Chỉ `--apply` sau khi anh OK. Env tường minh (load-script-env.ts), ví dụ:
@@ -16,7 +16,7 @@ import {
   getWriteGuard,
   resolveScriptEnv,
 } from '../../../../common/scripts/load-script-env';
-import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
+import { GarageAllocationSyncService } from '../services/garage-allocation-sync.service';
 import { GarageDebtLedgerProjector } from '../services/garage-debt-ledger.projector';
 import { GarageDebtOriginService } from '../services/garage-debt-origin.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     console.log(
       `Vụ cần xử lý${all ? ' (--all)' : ' (lệch)'}: ${targets.length}\n`,
     );
-    const sync = new LegacyAllocationSyncService(
+    const sync = new GarageAllocationSyncService(
       new GarageDebtLedgerProjector(new GarageDebtOriginService()),
       new GarageDebtSettlementService(),
     );

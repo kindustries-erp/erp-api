@@ -1,7 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
-import { KgaraCaseLinkedInvoice } from '@/kgara-api-core/entities/kgara_case_linked_invoice.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
+import { CaseInvoiceLinkGarage } from '../entities/case-invoice-link-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { CaseLinkedInvoiceCommandService } from './case-linked-invoice-command.service';
 
@@ -14,8 +13,7 @@ const INVOICES = [
 ];
 
 /**
- * Kho giả cho `kgara_cases`, `kgara_case_linked_invoice` và `cases_garage`, chạy writer và luật OJ
- * thật. Transaction giả trả kho về bản chép khi callback ném lỗi.
+ * Kho giả cho `case_invoice_links_garage` và `cases_garage`, chạy writer và luật OJ thật. Transaction giả trả kho về bản chép khi callback ném lỗi.
  */
 function setup(
   opts: {
@@ -27,9 +25,9 @@ function setup(
 ) {
   const classification = opts.classification ?? 'OJ';
   let db = {
-    kgaraCase: { id: CASE, classification, excludeFromDebt: true } as Row,
     caseGarage: {
       id: CASE,
+      classification,
       excludeFromDebt: true,
       sourceSnapshot: { excludeFromDebt: true },
       overrides: { excludeFromDebt: true, licensePlate: true },
@@ -45,15 +43,15 @@ function setup(
     );
   const m = {
     query: jest.fn((sql: string, [arg]: [unknown]) => {
-      if (sql.includes('FROM erp_invoices WHERE id = ANY')) {
+      if (sql.includes('FROM finance_invoices WHERE id = ANY')) {
         return Promise.resolve(
           INVOICES.filter((i) => (arg as string[]).includes(i.id)),
         );
       }
-      // ACTIVE_OUT_INVOICE_EXISTS_SQL của luật OJ V1.
+      // ACTIVE_OUT_INVOICE_EXISTS_SQL của luật OJ V2.
       const has = db.links.some(
         (l) =>
-          l.caseDbId === arg &&
+          l.caseId === arg &&
           l.linkType === 'OUT' &&
           INVOICES.find((i) => i.id === l.invoiceId)?.active,
       );
@@ -61,9 +59,9 @@ function setup(
     }),
     findOne: jest.fn((entity: unknown, o: { where: Row }) =>
       Promise.resolve(
-        entity === KgaraCase
-          ? db.kgaraCase
-          : (db.links.find((r) => match(r, o.where)) ?? null),
+        entity === CaseInvoiceLinkGarage
+          ? (db.links.find((r) => match(r, o.where)) ?? null)
+          : null,
       ),
     ),
     find: jest.fn((_e: unknown, o: { where: Row }) =>
@@ -79,13 +77,11 @@ function setup(
       if (entity === CaseGarage) {
         if (opts.failCaseWrite) return Promise.reject(new Error('lỗi ghi V2'));
         db.caseGarage = { ...db.caseGarage, ...patch };
-      } else if (entity === KgaraCase) {
-        db.kgaraCase = { ...db.kgaraCase, ...patch };
       }
       return Promise.resolve({ affected: 1 });
     }),
     delete: jest.fn((entity: unknown, where: Row) => {
-      expect(entity).toBe(KgaraCaseLinkedInvoice);
+      expect(entity).toBe(CaseInvoiceLinkGarage);
       const before = db.links.length;
       db.links = db.links.filter((r) => !match(r, where));
       return Promise.resolve({ affected: before - db.links.length });
@@ -117,20 +113,20 @@ function setup(
   const service = new CaseLinkedInvoiceCommandService(
     dataSource as never,
     cases as never,
-    { get: () => ({ projectCase }) } as never,
+    { get: () => ({ refreshCaseDebts: projectCase }) } as never,
   );
   return { service, events, cases, db: () => db, projectCase };
 }
 
 const link = (invoiceId: string, linkType = 'OUT') => ({
   id: `l-${invoiceId}`,
-  caseDbId: CASE,
+  caseId: CASE,
   invoiceId,
   linkType,
 });
 
 describe('CaseLinkedInvoiceCommandService (kho giả, writer và luật OJ thật)', () => {
-  it('OJ gắn hóa đơn đầu ra đầu tiên: vào công nợ ở cả V1 và V2, sổ nợ sau commit', async () => {
+  it('OJ gắn hóa đơn đầu ra đầu tiên: vào công nợ, sổ nợ sau commit', async () => {
     const t = setup();
     const result = await t.service.link('b1', CASE, {
       items: [{ invoiceId: 'out1' }],
@@ -143,7 +139,6 @@ describe('CaseLinkedInvoiceCommandService (kho giả, writer và luật OJ thậ
       CASE,
       true,
     );
-    expect(t.db().kgaraCase.excludeFromDebt).toBe(false);
     expect(t.db().caseGarage).toMatchObject({
       excludeFromDebt: false,
       sourceSnapshot: { excludeFromDebt: false },
@@ -187,7 +182,7 @@ describe('CaseLinkedInvoiceCommandService (kho giả, writer và luật OJ thậ
 
   it('gỡ hóa đơn đầu ra cuối cùng của OJ: ra khỏi công nợ', async () => {
     const t = setup({ links: [link('out1')] });
-    t.db().kgaraCase.excludeFromDebt = false;
+    t.db().caseGarage.excludeFromDebt = false;
     const result = await t.service.unlink(undefined, CASE, 'l-out1');
     expect(result.removed).toMatchObject({ id: 'l-out1', invoiceId: 'out1' });
     expect(result.excludeFromDebt).toBe(true);
@@ -198,7 +193,7 @@ describe('CaseLinkedInvoiceCommandService (kho giả, writer và luật OJ thậ
 
   it('gỡ một trong hai hóa đơn đầu ra: vẫn trong công nợ, không gọi sổ nợ', async () => {
     const t = setup({ links: [link('out1'), link('out2')] });
-    t.db().kgaraCase.excludeFromDebt = false;
+    t.db().caseGarage.excludeFromDebt = false;
     const result = await t.service.unlink(undefined, CASE, 'l-out1');
     expect(result.excludeFromDebt).toBeNull();
     expect(t.projectCase).not.toHaveBeenCalled();
@@ -211,7 +206,7 @@ describe('CaseLinkedInvoiceCommandService (kho giả, writer và luật OJ thậ
     );
   });
 
-  it('lỗi khi ghi cờ V2 thì hoàn tác cả liên kết và cờ V1, không gọi sổ nợ', async () => {
+  it('lỗi khi ghi cờ V2 thì hoàn tác cả liên kết, không gọi sổ nợ', async () => {
     const t = setup({ failCaseWrite: true });
     const before = structuredClone(t.db());
     await expect(

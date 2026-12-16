@@ -4,7 +4,7 @@
  * Dựng lại nợ gốc của sổ nợ garage để phải trả dùng chi phí V2 (chiết khấu TK521 không phải chi phí)
  * và tách phải trả theo NCC thật (vật tư kho + mỗi NCC gia công TK 331 một dòng).
  * Mặc định chỉ chạy `GarageDebtLedgerProjector.projectCase`; phát sinh dòng nợ mới thì không cho ghi.
- * `--with-allocations`: chạy `LegacyAllocationSyncService.syncCase` để chia lại tiền chi V1 vào các dòng
+ * `--with-allocations`: chạy `GarageAllocationSyncService.syncCase` để chia lại tiền chi V1 vào các dòng
  * NCC (vật tư kho trước, phần dư sang NCC gia công bằng dòng đảo + phân bổ mới). Tổng đã trả, đã thu
  * phải giữ nguyên; lệch thì không cho ghi. So MỌI dòng nợ trước và sau.
  *
@@ -25,7 +25,7 @@ import {
 import { GarageDebtLedgerProjector } from '../services/garage-debt-ledger.projector';
 import { GarageDebtOriginService } from '../services/garage-debt-origin.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
-import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
+import { GarageAllocationSyncService } from '../services/garage-allocation-sync.service';
 import { GARAGE_DEBT_BASELINE_DATE as BASELINE } from '../helpers/garage-debt-sql.helper';
 import {
   LEDGER_DEBTS_SQL as DEBTS_SQL,
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
     console.log(`Vụ được đồng bộ lại: ${targets.length}`);
 
     const ledger = new GarageDebtLedgerProjector(new GarageDebtOriginService());
-    const sync = new LegacyAllocationSyncService(
+    const sync = new GarageAllocationSyncService(
       ledger,
       new GarageDebtSettlementService(),
     );

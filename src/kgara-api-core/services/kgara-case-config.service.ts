@@ -5,7 +5,6 @@ import { ModuleRef } from '@nestjs/core';
 import { DataSource, Repository } from 'typeorm';
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { notifyCaseProjector } from '../hub/case-projector.port';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { ErpModuleCategory } from '../../module-config/entities/erp_module_category.entity';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import { StrictCustomFieldsHelper } from '../../module-config/helpers/strict-custom-fields.helper';
@@ -179,12 +178,8 @@ export class KgaraCaseConfigService {
       }
     });
 
-    // 5b. Chiếu bản ghi đã lưu sang v2 rồi sổ nợ (lỗi chỉ log). Đổi phân loại hay cờ
-    // loại trừ làm đổi công nợ, không chờ lần sync KGara sau.
+    // 5b. Chiếu bản ghi đã lưu sang v2 (lỗi chỉ log).
     await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
-    await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-      p.projectCase(caseData.id),
-    );
 
     // 6. Làm giàu dữ liệu EAV Custom Fields
     await EntityCustomFieldsHelper.enrichOne(

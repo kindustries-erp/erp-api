@@ -7,8 +7,6 @@ import { QueryOperatingExpenseGarageDto } from './dto/query-operating-expense-ga
 import { UpdateOperatingExpenseGarageDto } from './dto/update-operating-expense-garage.dto';
 import { OperatingExpenseGarage } from './entities/operating-expense-garage.entity';
 import { toOperatingExpenseGarageResponse } from './helpers/operating-expense-garage.mapper';
-import { SyncOperatingExpensesGarageDto } from './dto/sync-operating-expenses-garage.dto';
-import { OperatingExpenseGarageProjectorService } from './services/operating-expense-garage-projector.service';
 import { OperatingExpenseGarageCommandService } from './services/operating-expense-garage-command.service';
 import { OperatingExpenseGarageQueryService } from './services/operating-expense-garage-query.service';
 import { OperatingExpenseGarageRecurrenceService } from './services/operating-expense-garage-recurrence.service';
@@ -20,7 +18,6 @@ export class OperatingExpensesGarageService {
     private readonly query: OperatingExpenseGarageQueryService,
     private readonly command: OperatingExpenseGarageCommandService,
     private readonly recurrence: OperatingExpenseGarageRecurrenceService,
-    private readonly projector: OperatingExpenseGarageProjectorService,
   ) {}
 
   async findAll(dto: QueryOperatingExpenseGarageDto, branchId?: string) {
@@ -121,19 +118,6 @@ export class OperatingExpensesGarageService {
   async remove(id: string, actorId?: string) {
     await this.command.softDelete(await this.requireById(id), actorId);
     return { message: 'Xóa thành công', data: { id } };
-  }
-
-  /** Đồng bộ lại V1 → V2 (bù các lần V1 ghi không qua hook: script, SQL tay). */
-  async sync(dto: SyncOperatingExpensesGarageDto) {
-    const toPeriod = (raw?: string) =>
-      raw
-        ? { year: Number(raw.slice(0, 4)), month: Number(raw.slice(5, 7)) }
-        : undefined;
-    const result = await this.projector.syncAll({
-      from: toPeriod(dto.periodFrom),
-      to: toPeriod(dto.periodTo),
-    });
-    return { message: 'Đồng bộ thành công', data: result };
   }
 
   private async requireById(id: string): Promise<OperatingExpenseGarage> {

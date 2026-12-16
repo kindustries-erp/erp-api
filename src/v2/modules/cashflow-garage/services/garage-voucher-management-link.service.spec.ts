@@ -9,7 +9,6 @@ import type { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.
 import type { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import type { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { LOCK_MANAGEMENT_FOR_GARAGE_SQL } from '../helpers/garage-management-link.sql';
-import type { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
 import type { GarageDebtsFlowEventsService } from './garage-debts-flow-events.service';
 import {
   GarageVoucherManagementLinkService,
@@ -125,22 +124,20 @@ function setup(current = voucher(), rows: ManagementRowForGarage[] = [mgmt()]) {
   } as unknown as DataSource;
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
   const vouchers = { lock: jest.fn().mockResolvedValue(current) };
-  const mirror = { mirrorVoucher: jest.fn().mockResolvedValue(undefined) };
   const caseSplits = { caseIdsOf: jest.fn().mockResolvedValue(['c1']) };
   const service = new GarageVoucherManagementLinkService(
     dataSource,
     events as unknown as GarageDebtsFlowEventsService,
     vouchers as unknown as CashflowVoucherGarageCommandService,
-    mirror as unknown as LegacyKgaraMirrorService,
     caseSplits as unknown as GarageVoucherCaseSplitService,
   );
-  return { service, query, save, events, vouchers, mirror };
+  return { service, query, save, events, vouchers };
 }
 
 describe('GarageVoucherManagementLinkService', () => {
-  it('link BANK: khóa phiếu rồi dòng tiền, ghi 2 cột, mirror, phát sự kiện sau commit', async () => {
-    const { service, query, save, vouchers, mirror, events } = setup();
-    const row = await service.link('b1', 'g1', 'm1', 'u1');
+  it('link BANK: khóa phiếu rồi dòng tiền, ghi 2 cột, phát sự kiện sau commit', async () => {
+    const { service, query, save, vouchers, events } = setup();
+    const row = await service.link('b1', 'g1', 'm1');
     expect(vouchers.lock).toHaveBeenCalledWith(expect.anything(), 'g1', 'b1');
     expect(query).toHaveBeenCalledWith(LOCK_MANAGEMENT_FOR_GARAGE_SQL, [
       'm1',
@@ -149,11 +146,6 @@ describe('GarageVoucherManagementLinkService', () => {
     expect(save.mock.calls[0][0]).toMatchObject({
       cashflowManagementId: 'm1',
     });
-    expect(mirror.mirrorVoucher).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ cashflowManagementId: 'm1' }),
-      { actorId: 'u1' },
-    );
     expect(events.publish).toHaveBeenCalledWith(
       expect.objectContaining({
         documentId: 'g1',
@@ -165,37 +157,37 @@ describe('GarageVoucherManagementLinkService', () => {
 
   it('link CASH: cũng chỉ ghi cashflow_management_id', async () => {
     const { service, save } = setup(voucher(), [mgmt({ source_type: 'CASH' })]);
-    await service.link(undefined, 'g1', 'm1', null);
+    await service.link(undefined, 'g1', 'm1');
     expect(save.mock.calls[0][0]).toMatchObject({ cashflowManagementId: 'm1' });
   });
 
-  it('đã gắn đúng dòng này: idempotent, không ghi, không mirror', async () => {
-    const { service, save, mirror } = setup(
+  it('đã gắn đúng dòng này: idempotent, không ghi, không phát sự kiện', async () => {
+    const { service, save, events } = setup(
       voucher({ cashflowManagementId: 'm1' }),
     );
-    await service.link(undefined, 'g1', 'm1', null);
-    expect(save).not.toHaveBeenCalled();
-    expect(mirror.mirrorVoucher).not.toHaveBeenCalled();
-  });
-
-  it('không có dòng tiền: 404, không ghi', async () => {
-    const { service, save, events } = setup(voucher(), []);
-    await expect(
-      service.link(undefined, 'g1', 'm9', null),
-    ).rejects.toBeInstanceOf(NotFoundException);
+    await service.link(undefined, 'g1', 'm1');
     expect(save).not.toHaveBeenCalled();
     expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('gỡ link: xóa cột dòng tiền rồi mirror; chưa gắn thì 404', async () => {
+  it('không có dòng tiền: 404, không ghi', async () => {
+    const { service, save, events } = setup(voucher(), []);
+    await expect(service.link(undefined, 'g1', 'm9')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(save).not.toHaveBeenCalled();
+    expect(events.publish).not.toHaveBeenCalled();
+  });
+
+  it('gỡ link: xóa cột dòng tiền; chưa gắn thì 404', async () => {
     const linked = setup(voucher({ cashflowManagementId: 'm1' }));
-    await linked.service.unlink(undefined, 'g1', 'u1');
+    await linked.service.unlink(undefined, 'g1');
     expect(linked.save.mock.calls[0][0]).toMatchObject({
       cashflowManagementId: null,
     });
-    expect(linked.mirror.mirrorVoucher).toHaveBeenCalled();
+    expect(linked.events.publish).toHaveBeenCalled();
     const bare = setup();
-    await expect(bare.service.unlink(undefined, 'g1', null)).rejects.toThrow(
+    await expect(bare.service.unlink(undefined, 'g1')).rejects.toThrow(
       'Phiếu chưa gắn dòng tiền',
     );
   });

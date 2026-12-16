@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm';
 
-/** Hóa đơn đầu ra gắn với phiếu (bảng V1 `kgara_case_linked_invoice`). */
+/** Hóa đơn đầu ra gắn với phiếu (bảng V2 `case_invoice_links_garage`). */
 export interface LegacyCaseInvoice {
   invoiceId: string;
   invoiceNo: string;
@@ -57,12 +57,12 @@ export async function loadLegacyCaseInvoiceInfo(
   }
 
   const invoices: Record<string, unknown>[] = await m.query(
-    `SELECT l."caseDbId"::text AS case_id, i.id::text AS invoice_id, i.invoice_no,
+    `SELECT l.case_id::text AS case_id, i.id::text AS invoice_id, i.invoice_no,
             i.buyer_name, i.buyer_tax_code, i.total_amount
-       FROM kgara_case_linked_invoice l
-       JOIN erp_invoices i ON i.id = l."invoiceId"
-      WHERE l."caseDbId" = ANY($1::uuid[]) AND l."linkType" = 'OUT'
-      ORDER BY l."createdAt" ASC, l.id ASC`,
+       FROM case_invoice_links_garage l
+       JOIN finance_invoices i ON i.id = l.invoice_id
+      WHERE l.case_id = ANY($1::uuid[]) AND l.link_type = 'OUT'
+      ORDER BY l.created_at ASC, l.id ASC`,
     [ids],
   );
   for (const r of invoices) {

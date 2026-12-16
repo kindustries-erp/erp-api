@@ -5,7 +5,7 @@ import { TableQueryDto } from '@/common/dto/table-query.dto';
 import {
   GARAGE_OVERDUE_BUCKETS,
   type GarageOverdueBucket,
-} from '@/kgara-api-core/helpers/garage-cashflow-overdue.helper';
+} from '../rules/cashflow-overdue.filter';
 
 /** Tham số list phiếu thu chi garage; `status` có sẵn ở `PaginationDto`, service chỉ nhận trạng thái hợp lệ. */
 export class QueryCashflowVoucherGarageDto extends TableQueryDto {

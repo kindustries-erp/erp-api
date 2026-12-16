@@ -3,8 +3,7 @@ import { CashflowVoucherCaseSplitGarage } from '../entities/cashflow-voucher-cas
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
-import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
-import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
+import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 import { GarageDebtsFlowService } from './garage-debts-flow.service';
 import { GarageVoucherAllocationService } from './garage-voucher-allocation.service';
@@ -26,14 +25,12 @@ function setup() {
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PT-${Date.now()}-${Math.random()}`,
   } as never);
-  const hub = { handleCashflowSettled: jest.fn().mockResolvedValue({}) };
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
     vouchers,
     alloc,
-    new LegacyKgaraMirrorService(hub as never, splits),
-    new LegacyAllocationSyncService(projector as never, settlement),
+    new GarageAllocationSyncService(projector as never, settlement),
     { upsertFromVoucher: jest.fn().mockResolvedValue(undefined) } as never,
     splits,
   );
@@ -144,50 +141,6 @@ describe('phiếu thu chi cấn trừ nhiều phiếu DV (integration, DB giả)
     await flow.changeVoucherStatus('B1', v.id, 'CANCELLED', null);
     for (const caseId of ['case-1', 'case-2', 'case-3'])
       expect(balanceOf(db, caseId)).toBe(1000);
-  });
-
-  it('mirror V1: mỗi phiếu DV một settlement đúng số tiền (id = dòng chia), tính lại đã thu từng vụ; sửa và hủy thì dọn', async () => {
-    const { db, flow } = setup();
-    for (const caseId of ['case-1', 'case-2', 'case-3'])
-      db.seedDebt({ caseId, sourceId: caseId, originalAmount: 1000 });
-    const v = await flow.recordVoucher('B1', receipt(), null);
-    const splitIds = db
-      .rows(CashflowVoucherCaseSplitGarage)
-      .map((r) => r.id as string);
-    const settled = () =>
-      db
-        .v1Settlements()
-        .map((s) => [s.caseId, Number(s.amount), s.cashflowVoucherId])
-        .sort();
-    expect(settled()).toEqual([
-      ['case-1', 200, v.id],
-      ['case-2', 300, v.id],
-    ]);
-    expect(
-      db
-        .v1Settlements()
-        .map((s) => s.id)
-        .sort(),
-    ).toEqual([...splitIds].sort());
-    expect(db.v1Vouchers()[0].caseId).toBe('case-1');
-    const paid = (id: string) =>
-      db.cases().find((c) => c.id === id)?.tienDaThanhToan;
-    expect([paid('case-1'), paid('case-2')]).toEqual([200, 300]);
-
-    await flow.updateVoucher(
-      'B1',
-      v.id,
-      { caseSplits: [{ caseId: 'case-3', amount: 500 }] },
-      null,
-    );
-    expect(settled()).toEqual([['case-3', 500, v.id]]);
-    expect([paid('case-1'), paid('case-2'), paid('case-3')]).toEqual([
-      0, 0, 500,
-    ]);
-
-    await flow.changeVoucherStatus('B1', v.id, 'CANCELLED', null);
-    expect(db.v1Settlements()).toHaveLength(0);
-    expect(paid('case-3')).toBe(0);
   });
 
   it('chỉ đổi caseId khi đang chia: bỏ chia, cả phiếu vào phiếu DV mới', async () => {
