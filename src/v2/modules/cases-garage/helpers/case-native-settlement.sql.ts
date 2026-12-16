@@ -26,6 +26,7 @@ GROUP BY d.case_id`;
 /**
  * Phân bổ phải thu còn hiệu lực (không phải dòng đảo, chưa bị đảo) của phiếu NATIVE `$1`, cùng dạng
  * `CaseSettlementDetail`. Bên trả lấy theo đối tượng khoản nợ: bảo hiểm là `BH`, còn lại `KH`.
+ * Giao dịch ngân hàng lấy từ nguồn phân bổ V2 (`source_id`), không đọc cột V1 của phiếu thu chi.
  */
 export const NATIVE_SETTLEMENT_DETAIL_SQL = `
 SELECT a.id, 'RECEIPT' AS "settlementType",
@@ -36,7 +37,8 @@ SELECT a.id, 'RECEIPT' AS "settlementType",
   COALESCE(a.trans_date, v.trans_date)::text AS "transDate",
   COALESCE(v.partner_name, d.party_name) AS "partnerName", NULL AS note,
   COALESCE(v.voucher_code, a.source_id) AS "receiptNumber",
-  v.erp_bank_transaction_id AS "bankTransactionId", a.voucher_id AS "cashflowVoucherId",
+  CASE WHEN a.source_type = 'BANK_TRANSACTION' THEN a.source_id END AS "bankTransactionId",
+  a.voucher_id AS "cashflowVoucherId",
   NULL AS "referenceNumber", NULL AS "transactionSourceType", NULL AS "correspondentName",
   NULL AS "bankName", NULL AS "accountNumber", NULL AS "cashBookName",
   a.created_at AS "createdAt"

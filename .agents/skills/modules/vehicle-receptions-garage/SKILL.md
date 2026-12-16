@@ -12,7 +12,7 @@ description: Module v2 phiếu tiếp nhận và bàn giao xe garage (bảng veh
 - `case_id` nối RO (`cases_garage`), không bắt buộc. Cấu hình checklist đọc từ module `vehicle-check-templates-garage`.
 - **Một RO ↔ một phiếu tiếp nhận** (mỗi lần xe vào là một phiếu): RO đã gắn phiếu khác (chưa xóa, chưa hủy) thì không gắn thêm. Phiếu hủy không giữ chỗ.
 - Tạo RO từ phiếu khi phiếu `DRAFT`/`RECEIVED` và chưa gắn RO, theo hai bước: `GET :id/case-draft` lấy dữ liệu điền sẵn cho form, người dùng sửa và thêm hạng mục, rồi `POST :id/create-case` với body form (`CreateCaseDto`). RO chỉ được tạo khi bấm Lưu. Tạo RO độc lập vẫn qua `POST /api/v2/cases-garage`.
-- Bảng tiến độ xưởng (2026-12-14): phiếu chưa gắn RO hiện ở cột Tiếp nhận (`receptions` của `GET /api/v2/cases-garage/workshop/board`). `create-case` tạo RO rồi `updateStatus` sang `QUOTED` và đưa RO lên bảng (`trackCaseOnWorkshopBoard`), cùng transaction: thẻ tiếp nhận biến mất, xe hiện ở cột Báo giá. Gắn RO có sẵn (`POST` có `caseId` hoặc `PATCH` đổi `caseId`) chỉ đưa RO lên bảng, giữ trạng thái.
+- Bảng tiến độ xưởng (2026-12-14): phiếu chưa gắn RO hiện ở cột Tiếp nhận (`receptions` của `GET /api/v2/cases-garage/workshop/board`). `create-case` tạo RO thẳng ở `QUOTED` (`CaseCommandService.create(..., initialStatus = QUOTED)`, không gọi `updateStatus` sau vì `QUOTED → QUOTED` bị chặn 400) và đưa RO lên bảng (`trackCaseOnWorkshopBoard`), cùng transaction: thẻ tiếp nhận biến mất, xe hiện ở cột Báo giá. Gắn RO có sẵn (`POST` có `caseId` hoặc `PATCH` đổi `caseId`) chỉ đưa RO lên bảng, giữ trạng thái.
 - Mã phiếu có tiền tố `TN` (`RECEPTION_NO_PREFIX`).
 
 ## 2. Database Schema & Quan hệ Dữ liệu
