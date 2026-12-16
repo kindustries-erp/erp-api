@@ -57,7 +57,23 @@ export class CaseQuoteInputDto {
   @IsBoolean()
   isInsuranceVehicle?: boolean | null;
 
-  @ApiPropertyOptional({ description: 'Bảo hiểm trả (sau thuế)' })
+  @ApiPropertyOptional({ description: 'Khách muốn xuất hóa đơn' })
+  @IsOptional()
+  @IsBoolean()
+  wantsInvoice?: boolean | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Xe bảo hiểm: tính thuế cho phần BH trả/khách trả. Không gửi hoặc null là theo wantsInvoice',
+  })
+  @IsOptional()
+  @IsBoolean()
+  insuranceSplitWithTax?: boolean | null;
+
+  @ApiPropertyOptional({
+    description:
+      'Bảo hiểm trả. Xe bảo hiểm: server tự tính từ sau chế tài, giá trị gửi lên bị bỏ qua',
+  })
   @IsOptional()
   @IsNumber(money)
   @Min(0)

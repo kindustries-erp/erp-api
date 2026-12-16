@@ -26,17 +26,17 @@ describe('CashflowSuggestionService', () => {
     cashflowClassification: 'OPERATING',
     cashflowPurpose: 'RENT',
   };
-  let rules: { loadSuggestionBook: jest.Mock };
+  let books: { load: jest.Mock };
   let service: CashflowSuggestionService;
 
   beforeEach(() => {
-    rules = { loadSuggestionBook: jest.fn().mockResolvedValue(book) };
+    books = { load: jest.fn().mockResolvedValue(book) };
     const masters = {
       accountingAccountsOf: jest
         .fn()
         .mockResolvedValue(new Map([['bank-1', '1121']])),
     };
-    service = new CashflowSuggestionService(rules as never, masters as never);
+    service = new CashflowSuggestionService(books as never, masters as never);
   });
 
   it('vế đối ứng lấy từ quy tắc, vế tiền lấy từ tài khoản ngân hàng', async () => {
@@ -45,7 +45,7 @@ describe('CashflowSuggestionService', () => {
       debit: { code: '6427' },
       credit: { code: '1121' },
     });
-    expect(rules.loadSuggestionBook).toHaveBeenCalledWith(['1121']);
+    expect(books.load).toHaveBeenCalledWith('CASHFLOW', ['1121']);
   });
 
   it('chưa phân loại hoặc chiều không có quy tắc thì trả null', async () => {

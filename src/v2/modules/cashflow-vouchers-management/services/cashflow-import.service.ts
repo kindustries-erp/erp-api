@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,16 +15,16 @@ import { CashflowVoucherManagement } from '../entities/cashflow-voucher-manageme
 import {
   amountsOf,
   applyStatementChanges,
+  dedupeKeyOf,
   statementKey,
   statementWindow,
   vnDateOf,
 } from '../helpers/statement-import.helper';
-import { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 import {
   parseStatementFiles,
   type ParsedStatementRow,
   type StatementFile,
-} from '../legacy/legacy-statement-parsers';
+} from '../helpers/statement-parsers';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
 
 export const MAX_IMPORT_FILES = 5;
@@ -45,9 +46,9 @@ export interface CashflowImportResult {
 
 const ACCOUNT_SQL = {
   BANK: `SELECT bank_code AS "bankCode", account_number AS "accountNumber"
-           FROM erp_bank_accounts WHERE id = $1 AND is_deleted = false`,
+           FROM finance_bank_accounts WHERE id = $1 AND is_deleted = false`,
   CASH: `SELECT NULL AS "bankCode", NULL AS "accountNumber"
-           FROM erp_cash_books WHERE id = $1 AND is_deleted = false`,
+           FROM finance_cash_books WHERE id = $1 AND is_deleted = false`,
 } as const;
 
 /** Dòng trong lô còn được dùng ở chỗ khác: không cho rollback để khỏi để lại liên kết treo. */
@@ -55,23 +56,26 @@ const BATCH_IN_USE_SQL = `
   SELECT
     (SELECT count(*)::int FROM cashflow_invoice_links l
       WHERE l.cashflow_voucher_id = ANY($1::uuid[]) AND l.is_deleted = false) AS "invoiceLinks",
-    (SELECT count(*)::int FROM erp_invoice_voucher_netoff n
-      WHERE n.bank_transaction_id = ANY($1::uuid[])) AS "netOffs",
+    (SELECT count(*)::int FROM finance_netoff_allocations a
+      WHERE a.source_type = 'CASHFLOW' AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+        AND a.source_id = ANY($1::uuid[])) AS "netOffs",
     (SELECT count(*)::int FROM cashflow_vouchers_garage g
-      WHERE g.cashflow_management_id = ANY($1::uuid[]) AND g.is_deleted = false) AS "garageVouchers"
+      WHERE g.cashflow_management_id = ANY($1::uuid[]) AND g.is_deleted = false) AS "garageVouchers",
+    (SELECT count(*)::int FROM journal_entries_finance j
+      WHERE j.source_type IN ('BANK', 'CASH') AND j.source_id = ANY($1::uuid[])
+        AND j.is_deleted = false AND j.status IN ('PENDING', 'POSTED')) AS "journals"
 `;
 
 /**
  * Import sao kê NH / sổ quỹ vào dòng tiền v2 (tối đa 5 file một lần). Khử trùng theo số tham chiếu hoặc
  * thời điểm + số tiền + diễn giải trong cùng tài khoản; dòng đã có thì cập nhật dữ liệu ngân hàng.
- * Mọi dòng ghi đều mirror sang V1 trong cùng transaction. Khóa tài khoản để hai lần import không chạy chồng.
+ * Chỉ ghi bảng V2. Khóa tài khoản để hai lần import không chạy chồng.
  */
 @Injectable()
 export class CashflowImportService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly codes: ManagementVoucherCodeService,
-    private readonly mirror: LegacyBankTransactionMirrorService,
   ) {}
 
   async import(
@@ -122,17 +126,15 @@ export class CashflowImportService {
       const reserved = new Set<string>();
       const created: CashflowVoucherManagement[] = [];
       const updated: CashflowVoucherManagement[] = [];
-      const seen = new Set<string>();
+      const occurrences = new Map<string, number>();
       let skippedCount = parsed.length - rows.length;
 
       for (const r of rows) {
-        const key = statementKey(r);
+        const base = statementKey(r);
+        const n = occurrences.get(base) ?? 0;
+        occurrences.set(base, n + 1);
+        const key = dedupeKeyOf(base, n);
         const hit = existing.get(key);
-        if (seen.has(key)) {
-          skippedCount += 1;
-          continue;
-        }
-        seen.add(key);
         if (hit) {
           if (applyStatementChanges(hit, r, vnDateOf)) updated.push(hit);
           else skippedCount += 1;
@@ -163,6 +165,7 @@ export class CashflowImportService {
             bankAccountId: bankAccountId ?? null,
             cashBookId: cashBookId ?? null,
             importBatchId,
+            dedupeKey: key,
           }),
         );
       }
@@ -172,11 +175,17 @@ export class CashflowImportService {
         );
       }
       const repo = manager.getRepository(CashflowVoucherManagement);
-      await repo.save([...created, ...updated], { chunk: 100 });
-      await this.mirror.mirror(
-        manager,
-        [...created, ...updated].map((x) => x.id),
-      );
+      try {
+        await repo.save([...created, ...updated], { chunk: 100 });
+      } catch (error) {
+        // Lớp chặn cuối ở DB: import chạy song song trùng khóa sao kê.
+        if ((error as { code?: string }).code === '23505') {
+          throw new ConflictException(
+            'Sao kê đang được nhập ở nơi khác, vui lòng thử lại',
+          );
+        }
+        throw error;
+      }
       return {
         success: true,
         count: created.length,
@@ -187,7 +196,7 @@ export class CashflowImportService {
     });
   }
 
-  /** Xóa mềm cả lô import (và bản V1 qua mirror). Chặn khi lô có dòng đã link hóa đơn, cấn trừ hoặc phiếu garage. */
+  /** Xóa mềm cả lô import. Chặn khi lô có dòng đã link hóa đơn, cấn trừ hoặc phiếu garage. */
   rollbackBatch(
     importBatchId: string,
     branchId?: string,
@@ -205,7 +214,7 @@ export class CashflowImportService {
       }
       const ids = rows.map((r) => r.id);
       const [usage] = (await manager.query(BATCH_IN_USE_SQL, [ids])) as Record<
-        'invoiceLinks' | 'netOffs' | 'garageVouchers',
+        'invoiceLinks' | 'netOffs' | 'garageVouchers' | 'journals',
         number
       >[];
       if (usage.invoiceLinks || usage.netOffs || usage.garageVouchers) {
@@ -213,11 +222,15 @@ export class CashflowImportService {
           `Lô có dòng đang dùng (link hóa đơn: ${usage.invoiceLinks}, cấn trừ: ${usage.netOffs}, phiếu garage: ${usage.garageVouchers}). Gỡ liên kết trước khi rollback.`,
         );
       }
+      if (usage.journals) {
+        throw new BadRequestException(
+          `Lô có ${usage.journals} bút toán. Từ chối (chờ duyệt) hoặc hủy (đã ghi sổ) ở Nhật ký chung trước khi rollback.`,
+        );
+      }
       await manager.query(
         `UPDATE cashflow_vouchers_management SET is_deleted = true, updated_at = now() WHERE id = ANY($1::uuid[])`,
         [ids],
       );
-      await this.mirror.mirror(manager, ids);
       return { success: true, rolledBackCount: ids.length };
     });
   }
@@ -228,7 +241,7 @@ export class CashflowImportService {
     accountId: string,
   ): Promise<void> {
     const table =
-      sourceType === 'BANK' ? 'erp_bank_accounts' : 'erp_cash_books';
+      sourceType === 'BANK' ? 'finance_bank_accounts' : 'finance_cash_books';
     await manager.query(`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [
       accountId,
     ]);
@@ -271,7 +284,9 @@ export class CashflowImportService {
         }),
       );
     const map = new Map<string, CashflowVoucherManagement>();
-    for (const row of await qb.getMany()) map.set(statementKey(row), row);
+    for (const row of await qb.getMany()) {
+      map.set(row.dedupeKey ?? statementKey(row), row);
+    }
     return map;
   }
 }

@@ -77,7 +77,7 @@ describe('AbstractBranchCommandService', () => {
   it('remove trả 409 kèm danh sách bảng khi còn tham chiếu, không ghi DB', async () => {
     repository.findOne.mockResolvedValue({ id: 'b' });
     references.findReferences.mockResolvedValue([
-      { table: 'erp_bank_accounts', count: 3 },
+      { table: 'finance_bank_accounts', count: 3 },
     ]);
     await expect(service.remove('b')).rejects.toBeInstanceOf(ConflictException);
     expect(repository.update).not.toHaveBeenCalled();

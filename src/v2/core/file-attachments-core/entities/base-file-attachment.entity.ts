@@ -34,7 +34,7 @@ export abstract class BaseFileAttachmentEntity extends CoreSoftDeletableEntity {
   @Column({ type: 'varchar', length: 16, default: 'V2' })
   origin: FileOrigin;
 
-  /** Nguồn legacy, vd. `erp_invoices.pdf_file_key` hoặc `erp_attachments:<id>`. */
+  /** Nguồn legacy, vd. `finance_invoices.pdf_file_key` hoặc `erp_attachments:<id>`. */
   @Column({
     type: 'varchar',
     length: 96,

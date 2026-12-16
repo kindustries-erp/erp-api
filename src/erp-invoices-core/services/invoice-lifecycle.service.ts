@@ -14,7 +14,6 @@ import { ErpInvoiceItem } from '../entities/erp_invoice_item.entity';
 import { ErpInvoiceVoucherNetOff } from '../entities/erp_invoice_voucher_netoff.entity';
 import { CreateErpInvoiceDto } from '../dto/create-erp-invoice.dto';
 import { UpdateErpInvoiceDto } from '../dto/update-erp-invoice.dto';
-import { PostInvoiceDto } from '../dto/post-invoice.dto';
 import { extractInvoiceMetadata } from '../helpers/invoice-metadata.helper';
 import { assertNetoffChangeAllowed } from '../helpers/invoice-tax-status.helper';
 import { toInvoiceDto } from '../helpers/invoice-mapper.helper';
@@ -25,7 +24,6 @@ import { AccountingCoreService } from '../../accounting-core/services/accounting
 import { ErpBankTransaction } from '../../bank-transactions-core/entities/erp_bank_transaction.entity';
 
 import { ErpEntityAttributeValue } from '../../module-config/entities/erp_entity_attribute_value.entity';
-import { TransactionAccountingService } from '../../bank-transactions-core/services/transaction-accounting.service';
 import {
   extractVinfastItemCode,
   extractStandardItemCode,
@@ -56,7 +54,6 @@ export class InvoiceLifecycleService {
     private readonly r2: R2Service,
     private readonly bankTransactionsCoreService: BankTransactionsCoreService,
     private readonly accountingCoreService: AccountingCoreService,
-    private readonly transactionAccountingService: TransactionAccountingService,
     private readonly branchService: InvoiceBranchService,
   ) {}
 
@@ -337,18 +334,6 @@ export class InvoiceLifecycleService {
 
       extractInvoiceMetadata(existing);
       await manager.save(ErpInvoice, existing);
-
-      const newBranchIds = currentBranchIds(existing);
-      if (wasPosted && !sameIds(oldBranchIds, newBranchIds)) {
-        // Tái phân bổ cùng transaction: lỗi thì hóa đơn và bút toán đều không đổi
-        await this.accountingCoreService.reallocateJournalEntriesBySource(
-          id,
-          'INVOICE',
-          newBranchIds,
-          existing.direction === 'IN' ? 'HĐM' : 'HĐB',
-          manager,
-        );
-      }
     });
     return this.findOne(id);
   }
@@ -498,70 +483,6 @@ export class InvoiceLifecycleService {
   // Accounting — post / unpost
   // ---------------------------------------------------------------------------
 
-  async postInvoice(id: string, dto: PostInvoiceDto) {
-    const invoice = await this.repository.findOne({ where: { id } });
-    if (!invoice) throw new NotFoundException('Invoice not found');
-    if (invoice.isDeleted) throw new BadRequestException('Invoice is deleted');
-    if (invoice.postingStatus === 'POSTED')
-      throw new BadRequestException('Invoice is already posted');
-
-    const totalDebit = dto.lines.reduce((sum, line) => sum + line.debit, 0);
-    const totalCredit = dto.lines.reduce((sum, line) => sum + line.credit, 0);
-
-    if (Math.abs(totalDebit - totalCredit) > 0.01) {
-      throw new BadRequestException(
-        'Hạch toán không cân bằng: Tổng Nợ phải bằng Tổng Có.',
-      );
-    }
-
-    const entryNoPrefix = invoice.direction === 'IN' ? 'HĐM' : 'HĐB';
-    const invoiceRef = invoice.serialNo
-      ? `${invoice.invoiceNo}-${invoice.serialNo}`
-      : invoice.invoiceNo;
-
-    const defaultDesc = `Hạch toán hóa đơn ${invoice.invoiceNo}`;
-    const userDesc = dto.description || invoice.description || defaultDesc;
-    const description = `${invoiceRef}_${userDesc}`;
-
-    const documentDate = dto.documentDate
-      ? new Date(dto.documentDate)
-      : new Date(invoice.invoiceDate);
-
-    const journalEntry =
-      await this.accountingCoreService.createJournalEntriesForBranches({
-        branchIds: currentBranchIds(invoice),
-        date: new Date(dto.postingDate),
-        documentDate,
-        reference: invoiceRef,
-        description,
-        subjectName:
-          invoice.direction === 'IN'
-            ? invoice.sellerName || undefined
-            : invoice.buyerName || undefined,
-        sourceType: 'INVOICE',
-        sourceId: invoice.id,
-        entryNoPrefix,
-        lines: dto.lines.map((line) => {
-          let lineDesc = line.description || description;
-          if (line.description && !line.description.startsWith(invoiceRef)) {
-            lineDesc = `${invoiceRef}_${line.description}`;
-          }
-          return {
-            accountId: line.accountId,
-            debit: line.debit,
-            credit: line.credit,
-            description: lineDesc,
-          };
-        }),
-      });
-
-    invoice.postingStatus = 'POSTED';
-    invoice.postingDate = dto.postingDate;
-    invoice.journalEntryId = journalEntry?.id ?? null;
-    await this.repository.save(invoice);
-    return invoice;
-  }
-
   async unpostInvoice(id: string) {
     const invoice = await this.repository.findOne({ where: { id } });
     if (!invoice) throw new NotFoundException('Invoice not found');
@@ -588,145 +509,6 @@ export class InvoiceLifecycleService {
     invoice.journalEntryId = null;
     await this.repository.save(invoice);
     return invoice;
-  }
-
-  async autoPostStandard(id: string) {
-    const invoice = await this.repository.findOne({ where: { id } });
-    if (!invoice) throw new NotFoundException('Invoice not found');
-    if (invoice.isDeleted) throw new BadRequestException('Invoice is deleted');
-    if (invoice.postingStatus === 'POSTED') {
-      return invoice;
-    }
-
-    if (process.env.ENABLE_LIVE_AUTO_POSTING !== 'true') {
-      this.logger.log(
-        `Live auto-posting is currently disabled (ENABLE_LIVE_AUTO_POSTING !== 'true'). Skipping auto-post for invoice ${id}`,
-      );
-      return invoice;
-    }
-
-    if (currentBranchIds(invoice).length === 0) {
-      // Try to recover branchId from linked voucher netoffs
-      const netOffs = await this.repository.manager.find(
-        ErpInvoiceVoucherNetOff,
-        {
-          where: { invoiceId: id },
-          relations: ['bankTransaction'],
-        },
-      );
-      // Chỉ suy từ sao kê có đúng một chi nhánh (đọc cả branch_ids, không chỉ branch_id)
-      const validBranch = netOffs
-        .map((n) =>
-          n.bankTransaction && !n.bankTransaction.isDeleted
-            ? readBranchIds(n.bankTransaction)
-            : [],
-        )
-        .find((ids) => ids.length === 1)?.[0];
-
-      // Chưa suy được chi nhánh thì vẫn ghi sổ với chi nhánh rỗng; gán sau sẽ tái phân bổ bút toán
-      const systemBranches: { id: string }[] = validBranch
-        ? []
-        : await this.repository.manager.query(
-            `SELECT id FROM branches_management WHERE is_deleted = false AND is_active = true LIMIT 2`,
-          );
-      const inferred =
-        validBranch ??
-        (systemBranches.length === 1 ? systemBranches[0].id : null);
-      if (inferred) {
-        invoice.branchId = inferred;
-        invoice.branchIds = [inferred];
-        await this.branchService.assign([id], [inferred], {
-          onlyIfUnassigned: true,
-        });
-      }
-    }
-
-    const accounts: { id: string; account_code: string }[] =
-      await this.repository.manager.query(
-        `SELECT id, account_code FROM erp_chart_of_accounts WHERE is_deleted = false AND is_active = true ORDER BY length(account_code) ASC, account_code ASC`,
-      );
-
-    const findAccountId = (prefix: string): string | null => {
-      const exact = accounts.find((a) => a.account_code === prefix);
-      if (exact) return exact.id;
-      const starts = accounts.find((a) => a.account_code.startsWith(prefix));
-      return starts ? starts.id : null;
-    };
-
-    const total = Math.round((Number(invoice.totalAmount) || 0) * 100) / 100;
-
-    if (total <= 0) {
-      throw new BadRequestException(
-        'Giá trị hóa đơn không hợp lệ để hạch toán (Tổng tiền <= 0).',
-      );
-    }
-
-    const defaultDesc = `Hạch toán hóa đơn ${invoice.invoiceNo}`;
-    const userDesc = invoice.description || defaultDesc;
-    const lines: {
-      accountId: string;
-      debit: number;
-      credit: number;
-      description?: string;
-    }[] = [];
-
-    if (invoice.direction === 'IN') {
-      // IN: Nợ T0003 (Chờ xử lý HĐ Mua) / Có 331 (Phải trả người bán)
-      const t0003AccountId = findAccountId('T0003');
-      const apAccountId = findAccountId('331');
-
-      if (!t0003AccountId || !apAccountId) {
-        throw new BadRequestException(
-          'Không tìm thấy tài khoản kế toán phù hợp (T0003 hoặc 331) trong hệ thống.',
-        );
-      }
-
-      lines.push({
-        accountId: t0003AccountId,
-        debit: total,
-        credit: 0,
-        description: userDesc,
-      });
-      lines.push({
-        accountId: apAccountId,
-        debit: 0,
-        credit: total,
-        description: userDesc,
-      });
-    } else {
-      // OUT: Nợ 131 (Phải thu khách hàng) / Có T0002 (Chờ xử lý HĐ Bán)
-      const arAccountId = findAccountId('131');
-      const t0002AccountId = findAccountId('T0002');
-
-      if (!arAccountId || !t0002AccountId) {
-        throw new BadRequestException(
-          'Không tìm thấy tài khoản kế toán phù hợp (131 hoặc T0002) trong hệ thống.',
-        );
-      }
-
-      lines.push({
-        accountId: arAccountId,
-        debit: total,
-        credit: 0,
-        description: userDesc,
-      });
-      lines.push({
-        accountId: t0002AccountId,
-        debit: 0,
-        credit: total,
-        description: userDesc,
-      });
-    }
-
-    const postingDate = invoice.invoiceDate
-      ? new Date(invoice.invoiceDate).toISOString().slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
-
-    return this.postInvoice(id, {
-      postingDate,
-      description: userDesc,
-      lines,
-    });
   }
 
   // ---------------------------------------------------------------------------
@@ -805,17 +587,6 @@ export class InvoiceLifecycleService {
         );
         await this.repository.manager.save(ErpInvoiceVoucherNetOff, newNetOff);
       }
-
-      // Refresh bank transaction journal entries
-      try {
-        await this.transactionAccountingService.refreshJournalEntriesForBankTransaction(
-          p.bankTransactionId,
-        );
-      } catch (err: any) {
-        this.logger.warn(
-          `Failed to refresh journal entry for bank transaction ${p.bankTransactionId}: ${err?.message}`,
-        );
-      }
     }
 
     return { message: 'Đã liên kết phiếu thành công' };
@@ -826,16 +597,6 @@ export class InvoiceLifecycleService {
       invoiceId,
       bankTransactionId: voucherId,
     });
-
-    try {
-      await this.transactionAccountingService.refreshJournalEntriesForBankTransaction(
-        voucherId,
-      );
-    } catch (err: any) {
-      this.logger.warn(
-        `Failed to refresh journal entry for removed voucher ${voucherId}: ${err?.message}`,
-      );
-    }
 
     return { message: 'Đã xóa liên kết phiếu thành công' };
   }

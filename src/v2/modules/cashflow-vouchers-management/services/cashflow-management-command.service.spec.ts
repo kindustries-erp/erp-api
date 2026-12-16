@@ -2,7 +2,6 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
 import type { CreateManualCashflowDto } from '../dto/cashflow-management-command.dto';
-import type { LegacyBankTransactionMirrorService } from '../legacy/legacy-bank-transaction-mirror.service';
 import { vnDateOf } from '../helpers/statement-import.helper';
 import { CashflowManagementCommandService } from './cashflow-management-command.service';
 import type { CashflowPostingService } from './cashflow-posting.service';
@@ -48,15 +47,13 @@ function setup(
     ),
   };
   const codes = { next: jest.fn().mockResolvedValue('BNK-20261210-0001') };
-  const mirror = { mirror: jest.fn().mockResolvedValue(undefined) };
   const posting = { reallocate: jest.fn().mockResolvedValue(undefined) };
   const svc = new CashflowManagementCommandService(
     dataSource as unknown as DataSource,
     codes as unknown as ManagementVoucherCodeService,
-    mirror as unknown as LegacyBankTransactionMirrorService,
     posting as unknown as CashflowPostingService,
   );
-  return { svc, manager, codes, mirror, saved, dataSource, posting };
+  return { svc, manager, codes, saved, dataSource, posting };
 }
 
 const manual = (o: Partial<CreateManualCashflowDto> = {}) =>
@@ -80,8 +77,8 @@ describe('vnDateOf', () => {
 });
 
 describe('CashflowManagementCommandService.createManual', () => {
-  it('tạo dòng tiền vào PAID/MANUAL, cấp mã theo ngày VN, mirror V1 trong cùng transaction', async () => {
-    const { svc, codes, mirror, saved, manager } = setup();
+  it('tạo dòng tiền vào PAID/MANUAL, cấp mã theo ngày VN trong cùng transaction', async () => {
+    const { svc, codes, saved, manager } = setup();
     const row = await svc.createManual(manual(), 'user-1');
 
     expect(codes.next).toHaveBeenCalledWith(manager, 'BANK', '2026-12-11');
@@ -101,7 +98,6 @@ describe('CashflowManagementCommandService.createManual', () => {
       cashBookId: null,
       paymentMethod: 'Chuyển khoản',
     });
-    expect(mirror.mirror).toHaveBeenCalledWith(manager, ['new-id']);
     expect(row.id).toBe('new-id');
   });
 
@@ -134,18 +130,16 @@ describe('CashflowManagementCommandService.createManual', () => {
     ],
     ['có mục đích mà thiếu phân loại', { cashflowPurpose: 'SALARY' }],
   ] as const)('chặn %s', async (_name, patch) => {
-    const { svc, mirror } = setup();
+    const { svc } = setup();
     await expect(
       svc.createManual(manual(patch as Partial<CreateManualCashflowDto>)),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(mirror.mirror).not.toHaveBeenCalled();
   });
 
   it('chặn đối tác không tồn tại trước khi ghi', async () => {
-    const { svc, saved, mirror } = setup({ missing: [PARTNER] });
+    const { svc, saved } = setup({ missing: [PARTNER] });
     await expect(svc.createManual(manual())).rejects.toThrow(PARTNER);
     expect(saved).toHaveLength(0);
-    expect(mirror.mirror).not.toHaveBeenCalled();
   });
 });
 
@@ -162,8 +156,8 @@ describe('CashflowManagementCommandService.update', () => {
     partnerId: null,
   });
 
-  it('sửa nhãn + chi nhánh, giữ số tiền và diễn giải, mirror V1', async () => {
-    const { svc, saved, mirror, manager } = setup({ existing: existing() });
+  it('sửa nhãn + chi nhánh, giữ số tiền và diễn giải', async () => {
+    const { svc, saved, manager } = setup({ existing: existing() });
     await svc.update('row-1', {
       note: 'mới',
       branchIds: [BRANCH],
@@ -180,7 +174,6 @@ describe('CashflowManagementCommandService.update', () => {
       amount: '100.00',
       description: 'diễn giải gốc',
     });
-    expect(mirror.mirror).toHaveBeenCalledWith(manager, ['row-1']);
   });
 
   it('đổi chi nhánh thì chia lại bút toán đã ghi sổ; không đổi thì không đụng bút toán', async () => {

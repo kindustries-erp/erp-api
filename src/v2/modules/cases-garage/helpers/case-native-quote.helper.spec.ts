@@ -23,6 +23,20 @@ describe('mergeNativeQuote', () => {
     expect(mergeNativeQuote(prev, null)).toBeNull();
   });
 
+  it('wantsInvoice: lưu lựa chọn, tính lại tiền không đổi, độc lập với hasVatInvoice', () => {
+    const quote = quoteOf({ wantsInvoice: false });
+    const saved = nativeQuoteColumns(
+      quote,
+      priceNativeQuote(LINES, quote),
+      CaseStatus.QUOTED,
+      null,
+    ).quoteDetail;
+    expect(saved).toMatchObject({ wantsInvoice: false, hasVatInvoice: true });
+    expect(mergeNativeQuote(saved, { driverName: 'An' })?.wantsInvoice).toBe(
+      false,
+    );
+  });
+
   it('field không gửi giữ nguyên, null là xóa, không nhận field tự tính', () => {
     const prev = quoteOf({ driverName: 'An', taxCode: '031' });
     const next = mergeNativeQuote(prev, {
@@ -76,30 +90,84 @@ describe('priceNativeQuote', () => {
     ).toThrow(BadRequestException);
   });
 
-  it('xe bảo hiểm: BH trả, khách trả phần còn lại, sau chế tài', () => {
+  it('xe bảo hiểm không tính thuế (chưa chọn, không xuất hóa đơn): BH trả = sau chế tài', () => {
     const p = priceNativeQuote(
       LINES,
       quoteOf({
         isInsuranceVehicle: true,
-        insurerReceivableAmount: 200000,
+        insurerReceivableAmount: 999999,
         deductibleAmount: 50000,
         penaltyAmount: 10000,
       }),
     );
     expect(p).toMatchObject({
-      insurer: 200000,
-      customer: 126000,
+      totalWithTax: 300000,
+      vat: 0,
+      insurer: 240000,
+      customer: 60000,
       afterPenalty: 240000,
     });
   });
 
-  it('BH trả vượt tổng phải thu thì 400', () => {
-    expect(() =>
-      priceNativeQuote(
-        LINES,
-        quoteOf({ isInsuranceVehicle: true, insurerReceivableAmount: 326001 }),
-      ),
-    ).toThrow('Bảo hiểm trả vượt tổng phải thu');
+  it('xe bảo hiểm tính thuế theo VAT bình quân của dòng', () => {
+    const p = priceNativeQuote(
+      LINES,
+      quoteOf({
+        isInsuranceVehicle: true,
+        insuranceSplitWithTax: true,
+        deductibleAmount: 50000,
+        penaltyAmount: 10000,
+      }),
+    );
+    expect(p).toMatchObject({
+      totalWithTax: 326000,
+      vat: 26000,
+      insurer: 260800,
+      customer: 65200,
+    });
+  });
+
+  describe('phiếu GR-PDV2611-0032: dòng không VAT, mặc định 8%', () => {
+    const NO_VAT = [
+      {
+        amountBeforeTax: '24920000',
+        amountWithTax: '24920000',
+        partsCost: null,
+      },
+    ];
+    const base = {
+      isInsuranceVehicle: true,
+      discountAmount: 2925450,
+      deductibleAmount: 1500000,
+      penaltyAmount: 2492000,
+    };
+
+    it('khách muốn xuất hóa đơn thì tính thuế 8%', () => {
+      const p = priceNativeQuote(
+        NO_VAT,
+        quoteOf({ ...base, wantsInvoice: true }),
+      );
+      expect(p).toMatchObject({
+        afterDiscount: 21994550,
+        afterPenalty: 18002550,
+        totalWithTax: 23754114,
+        insurer: 19442754,
+        customer: 4311360,
+      });
+    });
+
+    it('cờ tắt thì đè wantsInvoice: không thuế', () => {
+      const p = priceNativeQuote(
+        NO_VAT,
+        quoteOf({ ...base, wantsInvoice: true, insuranceSplitWithTax: false }),
+      );
+      expect(p).toMatchObject({
+        totalWithTax: 21994550,
+        vat: 0,
+        insurer: 18002550,
+        customer: 3992000,
+      });
+    });
   });
 
   it.each([
@@ -142,7 +210,7 @@ describe('nativeQuoteColumns', () => {
   it('điền số tự tính vào quote_detail và cột tiền; HH chung chỉ khi Hoàn thành', () => {
     const quote = quoteOf({
       isInsuranceVehicle: true,
-      insurerReceivableAmount: 100000,
+      wantsInvoice: true,
       discountRate: 10,
       generalCommissionAmount: 5000,
     });
@@ -155,8 +223,8 @@ describe('nativeQuoteColumns', () => {
     );
     expect(done).toMatchObject({
       vatAmount: '23400.00',
-      insurerReceivableAmount: '100000.00',
-      customerReceivableAmount: '193400.00',
+      insurerReceivableAmount: '293400.00',
+      customerReceivableAmount: '0.00',
       kgaraCommissionAmount: '5000.00',
       quoteDetail: {
         customerPhone: '84912345678',

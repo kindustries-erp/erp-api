@@ -22,17 +22,3 @@ export class SettleInvoiceDto {
   @IsString()
   description?: string;
 }
-
-export class PostExpenseDto {
-  @IsOptional()
-  @IsString()
-  accrualMode?: 'NONE' | 'ACCRUED';
-
-  @IsOptional()
-  @IsString()
-  postingDate?: string;
-
-  @IsOptional()
-  @IsString()
-  description?: string;
-}

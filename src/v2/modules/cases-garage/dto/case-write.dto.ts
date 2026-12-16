@@ -19,8 +19,8 @@ import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
 import {
   GARAGE_PHONE_MESSAGE,
   toGaragePhone,
-} from '@/v2/modules/garage-customers/dto/garage-customer.dto';
-import { GARAGE_PHONE_PATTERN } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+} from '@/v2/modules/customers-garage/dto/garage-customer.dto';
+import { GARAGE_PHONE_PATTERN } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { CaseQuoteInputDto } from './case-quote-input.dto';
 import { CaseServiceLineDto } from './case-service-line.dto';
@@ -99,6 +99,11 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   voucherCustomerName?: string;
+  @ApiPropertyOptional({ description: 'CCCD khách hàng (xuất hóa đơn)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  customerIdentityNumber?: string;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -109,6 +114,18 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   payerName?: string;
+  @ApiPropertyOptional({ description: 'MST công ty bảo hiểm (xuất hóa đơn)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  insurerTaxCode?: string;
+  @ApiPropertyOptional({
+    description: 'Địa chỉ công ty bảo hiểm (xuất hóa đơn)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  insurerAddress?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsDateString() startedAt?: string;
   @ApiPropertyOptional()

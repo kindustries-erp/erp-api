@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, QueryFailedError } from 'typeorm';
-import { AccountClassificationRule } from '../entities/account-classification-rule.entity';
+import { PostingRuleLineEntity } from '@/v2/modules/posting-rules-finance/entities/posting-rule-line.entity';
 import type { LegacyChartOfAccountMirrorService } from '../legacy/legacy-chart-of-account-mirror.service';
 import { ChartOfAccountCommandService } from './chart-of-account-command.service';
 
@@ -20,7 +20,7 @@ describe('ChartOfAccountCommandService', () => {
   const manager = {
     query: jest.fn(),
     getRepository: (entity: unknown) =>
-      entity === AccountClassificationRule ? rules : accounts,
+      entity === PostingRuleLineEntity ? rules : accounts,
   };
   const dataSource = {
     transaction: jest.fn((work: (m: unknown) => unknown) => work(manager)),

@@ -65,7 +65,7 @@ export class NetoffAllocation extends CoreAuditedEntity {
   @Column({ type: 'text', name: 'reverse_reason', nullable: true })
   reverseReason: string | null;
 
-  /** NATIVE (ghi ở V2) hoặc LEGACY (kéo từ `erp_invoice_voucher_netoff`). */
+  /** NATIVE (ghi ở V2) hoặc LEGACY (dòng đã chốt từ cấn trừ V1 trước khi V2 làm chủ). */
   @Column({ type: 'varchar', length: 20, default: 'NATIVE' })
   origin: string;
 

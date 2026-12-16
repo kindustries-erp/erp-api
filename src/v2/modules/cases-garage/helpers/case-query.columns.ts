@@ -6,6 +6,10 @@ import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
 import {
   AGING_DAYS_SQL,
   COST_SQL,
+  CUSTOMER_OUTSTANDING_SQL,
+  CUSTOMER_PAID_SQL,
+  INSURER_OUTSTANDING_SQL,
+  INSURER_PAID_SQL,
   OUTSTANDING_SQL,
   OVER_COLLECTED_SQL,
   OVER_PAID_SQL,
@@ -94,6 +98,10 @@ export const CASE_COLUMNS: TableColumnMap = {
   vatAmount: n(col('vat_amount')),
   customerReceivableAmount: n(col('customer_receivable_amount')),
   insurerReceivableAmount: n(col('insurer_receivable_amount')),
+  customerPaidAmount: n(CUSTOMER_PAID_SQL),
+  insurerPaidAmount: n(INSURER_PAID_SQL),
+  customerOutstandingAmount: n(CUSTOMER_OUTSTANDING_SQL),
+  insurerOutstandingAmount: n(INSURER_OUTSTANDING_SQL),
   /** "Thuế GTGT" của V1: đã tạo hóa đơn thuế hoặc phiếu có tiền thuế. */
   hasInvoice: t(
     `CASE WHEN "c"."quote_detail" ->> 'hasVatInvoice' = 'true' THEN 'YES' ELSE 'NO' END`,
@@ -113,8 +121,9 @@ export const CASE_SUMMARY_KEYS = [
   'paidAmount',
   'outstandingAmount',
   'remainingPayable',
-  'customerReceivableAmount',
-  'insurerReceivableAmount',
+  // Cột KH/BH của web cộng theo còn thu (số chính của ô); util giới hạn 10 khóa.
+  'customerOutstandingAmount',
+  'insurerOutstandingAmount',
 ];
 
 const s = (c: string) => `"s"."${c}"`;

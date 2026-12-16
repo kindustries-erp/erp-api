@@ -65,6 +65,11 @@ export function toCaseListItem(
   const generalCommission = Number(c.kgaraCommissionAmount) || 0;
   const customerReceivable = num(c.customerReceivableAmount);
   const insurerReceivable = num(c.insurerReceivableAmount);
+  const receipts = x.settlement?.receipts ?? 0;
+  const insurerPaid = x.settlement?.insurerReceipts ?? 0;
+  const customerPaid = Math.round((receipts - insurerPaid) * 100) / 100;
+  const payerOutstanding = (due: number | null, paid: number) =>
+    due === null ? null : resolveCollection(c.status, due, paid).outstanding;
   return {
     ...base,
     margin: marginPercent(base),
@@ -73,6 +78,13 @@ export function toCaseListItem(
     paidAmount: collection.paid,
     outstandingAmount: collection.outstanding,
     overCollectedAmount: collection.overCollected,
+    customerPaidAmount: customerPaid,
+    insurerPaidAmount: insurerPaid,
+    customerOutstandingAmount: payerOutstanding(
+      customerReceivable,
+      customerPaid,
+    ),
+    insurerOutstandingAmount: payerOutstanding(insurerReceivable, insurerPaid),
     agingDays: debtAgeDays(
       c.status,
       c.completedAt,

@@ -47,7 +47,7 @@ async function call(prefix, method, path, body) {
   };
 }
 const v1 = (...args) => call('/api/v1/greenway/cashflow-vouchers', ...args);
-const v2 = (...args) => call('/api/v2/cashflow-vouchers-garage', ...args);
+const v2 = (...args) => call('/api/v2/cashflow-garage/vouchers', ...args);
 
 const day = (offset) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(

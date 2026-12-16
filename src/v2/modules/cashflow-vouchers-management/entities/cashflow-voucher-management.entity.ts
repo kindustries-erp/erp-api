@@ -6,8 +6,7 @@ import { BaseCashflowVoucherEntity } from '@/v2/core/cashflow-vouchers-core/enti
 export type CashflowManagementSourceType = 'BANK' | 'CASH';
 
 /**
- * Dòng tiền quản trị (v2): sao kê ngân hàng + sổ quỹ. Cùng `id` với `erp_bank_transactions` (V1)
- * để mirror 2 chiều trong thời gian chạy song song (xem `legacy/`).
+ * Dòng tiền quản trị (v2): sao kê ngân hàng + sổ quỹ. Bảng của V2, không còn mirror sang V1.
  * `amount` = số tiền dương; chiều tiền theo `voucherType` (RECEIPT = credit, PAYMENT = debit).
  */
 @Entity('cashflow_vouchers_management')
@@ -39,6 +38,15 @@ export class CashflowVoucherManagement extends BaseCashflowVoucherEntity {
 
   @Column({ type: 'timestamptz', name: 'efd_date', nullable: true })
   efdDate?: Date | null;
+
+  /** Khóa chống trùng sao kê (null với phiếu tạo tay). Unique từng phần theo tài khoản, xem migration 20261215100000. */
+  @Column({
+    type: 'varchar',
+    length: 512,
+    name: 'dedupe_key',
+    nullable: true,
+  })
+  dedupeKey?: string | null;
 
   @Index()
   @Column({

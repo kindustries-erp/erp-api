@@ -1,0 +1,131 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { KgaraApiCoreModule } from '@/kgara-api-core/kgara-api-core.module';
+import { GARAGE_LEDGER_PROJECTOR } from '@/kgara-api-core/hub/ledger-projector.port';
+import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management';
+import { CashflowVoucherAttachmentsController } from './controllers/cashflow-voucher-attachments.controller';
+import { CashflowVoucherCommandsController } from './controllers/cashflow-voucher-commands.controller';
+import { CashflowVouchersGarageExportController } from './controllers/cashflow-vouchers-garage-export.controller';
+import { CashflowVouchersGarageController } from './controllers/cashflow-vouchers-garage.controller';
+import { DebtAllocationsController } from './controllers/debt-allocations.controller';
+import { DebtsExportController } from './controllers/debts-export.controller';
+import { DebtsGarageController } from './controllers/debts-garage.controller';
+import { DebtsLedgerController } from './controllers/debts-ledger.controller';
+import { GarageManagementLinkController } from './controllers/garage-management-link.controller';
+import { CashflowPartnerGarage } from './entities/cashflow-partner-garage.entity';
+import { CashflowVoucherCaseSplitGarage } from './entities/cashflow-voucher-case-split-garage.entity';
+import { CashflowVoucherGarage } from './entities/cashflow-voucher-garage.entity';
+import { CommissionSettlementGarage } from './entities/commission-settlement-garage.entity';
+import { DebtAllocationGarage } from './entities/debt-allocation-garage.entity';
+import { DebtGarage } from './entities/debt-garage.entity';
+import { CashflowVoucherFileOwnerPolicy } from './helpers/cashflow-voucher-file-owner.policy';
+import { LegacyAllocationSyncService } from './legacy/legacy-allocation-sync.service';
+import { LegacyKgaraMirrorService } from './legacy/legacy-kgara-mirror.service';
+import { LegacyProjectorService } from './legacy/legacy-projector.service';
+import { CashflowPartnerGarageService } from './services/cashflow-partner-garage.service';
+import { CashflowVoucherGarageAllocationService } from './services/cashflow-voucher-garage-allocation.service';
+import { CashflowVoucherGarageCommandService } from './services/cashflow-voucher-garage-command.service';
+import { CashflowVoucherGarageExportService } from './services/cashflow-voucher-garage-export.service';
+import { CashflowVoucherGarageInsightService } from './services/cashflow-voucher-garage-insight.service';
+import { CashflowVoucherGarageQueryService } from './services/cashflow-voucher-garage-query.service';
+import { CustomerDebtQueryService } from './services/customer-debt-query.service';
+import { DebtGroupDetailService } from './services/debt-group-detail.service';
+import { DebtLedgerQueryService } from './services/debt-ledger-query.service';
+import { DebtPartyService } from './services/debt-party.service';
+import { DebtsAnalyticsService } from './services/debts-analytics.service';
+import { DebtsExportJobsService } from './services/debts-export-jobs.service';
+import { GarageDebtAllocationFlowService } from './services/garage-debt-allocation-flow.service';
+import { GarageDebtLedgerProjector } from './services/garage-debt-ledger.projector';
+import { GarageDebtOriginService } from './services/garage-debt-origin.service';
+import { GarageDebtSettlementService } from './services/garage-debt-settlement.service';
+import { GarageDebtsFlowEventsService } from './services/garage-debts-flow-events.service';
+import { GarageDebtsFlowService } from './services/garage-debts-flow.service';
+import { GarageVoucherAllocationService } from './services/garage-voucher-allocation.service';
+import { GarageVoucherCaseSplitService } from './services/garage-voucher-case-split.service';
+import { GarageVoucherCodeService } from './services/garage-voucher-code.service';
+import { GarageVoucherManagementLinkService } from './services/garage-voucher-management-link.service';
+import { NATIVE_CASE_DEBT_SYNC } from '@/v2/modules/cases-garage/helpers/native-case-debt.notify';
+import { NativeCaseDebtSyncService } from './services/native-case-debt-sync.service';
+import { SupplierDebtQueryService } from './services/supplier-debt-query.service';
+import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
+
+/**
+ * Tài chính & công nợ garage v2 (`api/v2/cashflow-garage`):
+ * phiếu thu chi, đối tượng, công nợ phải thu/phải trả, sổ nợ, phân bổ và xuất Excel nền.
+ */
+@Module({
+  imports: [
+    KgaraApiCoreModule,
+    FileAttachmentsModule,
+    TypeOrmModule.forFeature([
+      CashflowVoucherGarage,
+      CashflowPartnerGarage,
+      CashflowVoucherCaseSplitGarage,
+      DebtGarage,
+      DebtAllocationGarage,
+      CommissionSettlementGarage,
+    ]),
+  ],
+  controllers: [
+    CashflowVouchersGarageExportController,
+    CashflowVouchersGarageController,
+    CashflowVoucherAttachmentsController,
+    CashflowVoucherCommandsController,
+    GarageManagementLinkController,
+    DebtsExportController,
+    DebtsLedgerController,
+    DebtAllocationsController,
+    DebtsGarageController,
+  ],
+  providers: [
+    GarageVoucherCodeService,
+    CashflowVoucherGarageCommandService,
+    CashflowVoucherGarageQueryService,
+    CashflowVoucherGarageInsightService,
+    CashflowVoucherGarageAllocationService,
+    CashflowVoucherGarageExportService,
+    CashflowPartnerGarageService,
+    CashflowVoucherFileOwnerPolicy,
+    GarageVoucherCaseSplitService,
+    CustomerDebtQueryService,
+    DebtGroupDetailService,
+    SupplierDebtQueryService,
+    DebtsAnalyticsService,
+    TimeHorizonCasesService,
+    DebtsExportJobsService,
+    DebtLedgerQueryService,
+    DebtPartyService,
+    GarageDebtOriginService,
+    GarageDebtSettlementService,
+    GarageDebtLedgerProjector,
+    GarageDebtsFlowEventsService,
+    GarageVoucherAllocationService,
+    LegacyKgaraMirrorService,
+    LegacyAllocationSyncService,
+    LegacyProjectorService,
+    { provide: GARAGE_LEDGER_PROJECTOR, useExisting: LegacyProjectorService },
+    GarageDebtsFlowService,
+    GarageDebtAllocationFlowService,
+    GarageVoucherManagementLinkService,
+    NativeCaseDebtSyncService,
+    { provide: NATIVE_CASE_DEBT_SYNC, useExisting: NativeCaseDebtSyncService },
+  ],
+  exports: [
+    CashflowVoucherGarageCommandService,
+    CashflowVoucherGarageQueryService,
+    CashflowPartnerGarageService,
+    GarageVoucherCaseSplitService,
+    CustomerDebtQueryService,
+    SupplierDebtQueryService,
+    DebtsAnalyticsService,
+    TimeHorizonCasesService,
+    GarageDebtOriginService,
+    GarageDebtSettlementService,
+    GarageDebtLedgerProjector,
+    DebtLedgerQueryService,
+    GarageDebtsFlowService,
+    GarageDebtAllocationFlowService,
+    NativeCaseDebtSyncService,
+  ],
+})
+export class CashflowGarageModule {}

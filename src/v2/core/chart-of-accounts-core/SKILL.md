@@ -13,7 +13,8 @@ Lõi base-only cho danh mục tài khoản kế toán và quy tắc "phân loạ
 ## Thành phần
 
 - `BaseChartOfAccountEntity`, `BaseAccountClassificationRuleEntity`.
-- `AbstractClassificationRuleQueryService` / `...CommandService`: module con khai `scope` (`INVOICE`, `CASHFLOW`) và tiêm repository.
+- `SuggestionBook` do `posting-rules-finance` dựng từ quy tắc hạch toán nhiều dòng (quản lý ở module đó).
+- `BaseAccountClassificationRuleEntity` chỉ còn giữ bảng `account_classification_rules` cũ để rollback.
 - `suggestAccounting(book, input)`: hàm thuần, nạp `SuggestionBook` một lần cho cả trang.
 - `wouldCreateAccountCycle`.
 

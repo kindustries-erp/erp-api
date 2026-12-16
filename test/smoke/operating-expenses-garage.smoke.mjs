@@ -261,7 +261,7 @@ try {
     : { status: 0 };
   check('D3 sửa dòng từ phiếu chi → 400', ro.status === 400, `${ro.status}`);
 
-  const pv2 = await call('/api/v2/cashflow-vouchers-garage', 'POST', {
+  const pv2 = await call('/api/v2/cashflow-garage/vouchers', 'POST', {
     ...voucherBody,
     paymentStatus: undefined,
     status: 'PAID',

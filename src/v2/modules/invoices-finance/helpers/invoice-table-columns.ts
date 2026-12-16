@@ -1,6 +1,10 @@
 import { NO_BRANCH_FILTER } from '@/common/utils/branch-ids-filter.util';
 import { TableColumnMap, TableFilterPayload } from '@/common/utils/table-query';
 import { REMAINING_AMOUNT_SQL, NET_OFF_SUM_SQL } from './invoice-netoff.helper';
+import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/journal-status.sql';
+
+/** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
+const POSTING_STATE_SQL = journalStatusSql('INVOICE', 'e.id');
 
 /**
  * Cột lọc, sắp xếp và tổng (whitelist, không nhận biểu thức từ client).
@@ -9,7 +13,10 @@ import { REMAINING_AMOUNT_SQL, NET_OFF_SUM_SQL } from './invoice-netoff.helper';
 export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   createdAt: { sql: 'e.createdAt', type: 'date' },
   created_at: { sql: 'e.createdAt', type: 'date' },
-  invoiceNo: { sql: 'e.invoiceNo', type: 'text' },
+  invoiceNo: {
+    sql: "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
+    type: 'text',
+  },
   invoice_no: { sql: 'e.invoiceNo', type: 'text' },
   serialNo: { sql: 'e.serialNo', type: 'text' },
   serial_no: { sql: 'e.serialNo', type: 'text' },
@@ -34,6 +41,10 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
     type: 'text',
   },
   description: { sql: 'e.description', type: 'text' },
+  category: {
+    sql: '(SELECT cm.name FROM categories_management cm WHERE cm.id = e.categoryId)',
+    type: 'text',
+  },
   invoiceType: { sql: 'e.invoiceType', type: 'text' },
   invoice_type: { sql: 'e.invoiceType', type: 'text' },
   invoiceCategory: { sql: 'e.invoiceCategory', type: 'text' },
@@ -52,9 +63,9 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   remainingAmount: { sql: REMAINING_AMOUNT_SQL, type: 'number' },
   taxInvoiceStatus: { sql: 'e.taxInvoiceStatus', type: 'number' },
   taxProcessStatus: { sql: 'e.taxProcessStatus', type: 'number' },
-  postingStatus: { sql: 'e.postingStatus', type: 'text' },
+  postingStatus: { sql: POSTING_STATE_SQL, type: 'text' },
   // Alias theo key cột của bảng V2 (`posting`, `note`)
-  posting: { sql: 'e.postingStatus', type: 'text' },
+  posting: { sql: POSTING_STATE_SQL, type: 'text' },
   note: { sql: 'e.notes', type: 'text' },
   settlementOrder: { sql: 'e.settlementOrder', type: 'text' },
   licensePlate: { sql: 'e.licensePlate', type: 'text' },
@@ -79,13 +90,15 @@ export const INVOICE_SUMMARY_COLUMNS: { key: string; sql: string }[] = [
 export const INVOICE_SEARCH_COLUMNS: string[] = [
   'e.invoiceNo',
   'e.serialNo',
-  'e.invoiceDate',
+  // Cột ngày phải đổi ra chữ, không thì lower(date) làm cả ô tìm kiếm lỗi
+  "to_char(e.invoiceDate, 'DD/MM/YYYY')",
   'e.direction',
   'e.status',
   'e.sellerName',
   'e.sellerTaxCode',
   'e.buyerName',
   'e.buyerTaxCode',
+  'e.buyerPersonalName',
   'e.description',
   'e.invoiceType',
   'e.invoiceCategory',

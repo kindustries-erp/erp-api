@@ -104,6 +104,34 @@ export class CashflowLinksFlowFinanceController {
     return this.facade.unlink(this.caller(req, branchId), voucherId, invoiceId);
   }
 
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Dòng tiền đang liên kết tra cứu với hóa đơn' })
+  @Get('invoices/:invoiceId/voucher-links')
+  invoiceLinks(
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.invoiceLinks(this.caller(req, branchId), invoiceId);
+  }
+
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Dòng tiền có thể liên kết với hóa đơn' })
+  @Get('invoices/:invoiceId/voucher-suggestions')
+  voucherSuggestions(
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Query() query: QueryInvoiceSuggestionsDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.voucherSuggestions(
+      this.caller(req, branchId),
+      invoiceId,
+      query.limit,
+      query.search,
+    );
+  }
+
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Liên kết một hóa đơn với nhiều dòng tiền' })
   @AuditLog({ actionType: 'INVOICE_LINK' })

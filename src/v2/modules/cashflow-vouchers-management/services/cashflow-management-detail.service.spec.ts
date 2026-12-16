@@ -140,11 +140,11 @@ describe('CashflowManagementDetailService', () => {
 });
 
 describe('LINKED_INVOICES_SQL', () => {
-  it('đọc union link v2 (bỏ xóa mềm) và cấn trừ V1, không ghi gì', () => {
+  it('đọc union link v2 (bỏ xóa mềm) và cấn trừ sổ V2, không ghi gì', () => {
     expect(LINKED_INVOICES_SQL).toContain('FROM cashflow_invoice_links l');
     expect(LINKED_INVOICES_SQL).toContain('l.is_deleted = false');
     expect(LINKED_INVOICES_SQL).toContain('UNION ALL');
-    expect(LINKED_INVOICES_SQL).toContain('n.bank_transaction_id = $1');
+    expect(LINKED_INVOICES_SQL).toContain('a.source_id = $1');
     expect(LINKED_INVOICES_SQL).not.toMatch(/INSERT|UPDATE|DELETE/);
   });
 });

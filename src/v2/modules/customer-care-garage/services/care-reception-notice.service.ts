@@ -5,7 +5,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import {
   isVnMobile,
   normalizeVnPhone,
-} from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+} from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import { CustomerCareMessageGarage } from '../entities/customer-care-message-garage.entity';
 import { CustomerCareSettingGarage } from '../entities/customer-care-setting-garage.entity';
 import type { CareMessageStatus } from '../entities/customer-care.enums';

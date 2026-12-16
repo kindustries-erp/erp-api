@@ -11,40 +11,27 @@ import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
-import { InvoiceAccountMappingController } from './controllers/invoice-account-mapping.controller';
-import { InvoiceRuleCommandService } from './services/invoice-rule-command.service';
-import { InvoiceRuleQueryService } from './services/invoice-rule-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
-import {
-  AccountClassificationRule,
-  ChartOfAccount,
-} from '@/v2/modules/chart-of-accounts-management';
+import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
+import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
+import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      FinanceInvoice,
-      FinanceInvoiceItem,
-      AccountClassificationRule,
-      ChartOfAccount,
-    ]),
+    TypeOrmModule.forFeature([FinanceInvoice, FinanceInvoiceItem]),
     InvoicesCoreModule,
     R2Module,
     FileAttachmentsModule,
+    JournalEntriesFinanceModule,
+    PostingRulesFinanceModule,
+    PostingFlowFinanceModule,
   ],
-  // `account-mappings` đứng trước controller có `GET :id`.
-  controllers: [
-    InvoiceAccountMappingController,
-    FinanceInvoiceController,
-    InvoiceAttachmentsController,
-  ],
+  controllers: [FinanceInvoiceController, InvoiceAttachmentsController],
   providers: [
     FinanceInvoicesService,
     FinanceInvoiceQueryService,
     FinanceInvoiceCommandService,
     InvoiceFileOwnerPolicy,
-    InvoiceRuleQueryService,
-    InvoiceRuleCommandService,
     InvoiceSuggestionService,
   ],
   exports: [FinanceInvoicesService],

@@ -3,7 +3,6 @@ import type { DataSource } from 'typeorm';
 import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
 
 import { PARTNER_SQL, SOURCE_HISTORY_SQL } from '../helpers/netoff-partner.sql';
-import type { NetoffFlowCommandService } from './netoff-flow-command.service';
 import type { NetoffFlowQueryService } from './netoff-flow-query.service';
 import { NetoffPartnerService } from './netoff-partner.service';
 
@@ -51,7 +50,6 @@ function setup(options: { taxCode?: string | null; blocked?: string } = {}) {
   }));
   const service = new NetoffPartnerService(
     { query } as unknown as DataSource,
-    { refresh: jest.fn() } as unknown as NetoffFlowCommandService,
     { source } as unknown as NetoffFlowQueryService,
   );
   return { service, query };
@@ -113,7 +111,6 @@ describe('NetoffPartnerService', () => {
     ]);
     const service = new NetoffPartnerService(
       { query } as unknown as DataSource,
-      {} as NetoffFlowCommandService,
       {} as NetoffFlowQueryService,
     );
     const out = await service.history('v1');

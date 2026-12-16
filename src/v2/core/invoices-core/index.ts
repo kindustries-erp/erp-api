@@ -4,3 +4,4 @@ export * from './dto';
 export * from './services/base-invoice-engine.service';
 export * from './invoices-core.module';
 export * from './helpers/invoice-search.sql';
+export * from './helpers/invoice-tax-status.helper';

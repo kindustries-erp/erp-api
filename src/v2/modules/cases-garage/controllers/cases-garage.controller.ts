@@ -16,14 +16,16 @@ import {
 } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
-import { GarageCustomerQueryService } from '@/v2/modules/garage-customers/services/garage-customer-query.service';
+import { GarageCustomerQueryService } from '@/v2/modules/customers-garage/services/garage-customer-query.service';
 import { QueryCaseProgressDto } from '../dto/case-progress.dto';
+import { CasePlateSuggestDto } from '../dto/case-plate-suggest.dto';
 import { QueryCasesGarageDto } from '../dto/query-cases-garage.dto';
 import { CaseColumnOptionsService } from '../services/case-column-options.service';
 import { CaseCustomerQueryService } from '../services/case-customer-query.service';
 import { CaseDetailQueryService } from '../services/case-detail-query.service';
 import { CaseProgressQueryService } from '../services/case-progress-query.service';
 import { CaseListQueryService } from '../services/case-list-query.service';
+import { CasePlateSuggestService } from '../services/case-plate-suggest.service';
 import { CaseServicesQueryService } from '../services/case-services-query.service';
 import { GrossProfitReportService } from '../services/gross-profit-report.service';
 
@@ -63,6 +65,7 @@ export class CasesGarageController {
     private readonly progress: CaseProgressQueryService,
     private readonly customer: CaseCustomerQueryService,
     private readonly garageCustomers: GarageCustomerQueryService,
+    private readonly plates: CasePlateSuggestService,
   ) {}
 
   @RequirePermissions(GARAGE_READ)
@@ -143,6 +146,18 @@ export class CasesGarageController {
       page: q.page,
       pageSize: q.pageSize,
     });
+  }
+
+  @RequirePermissions(GARAGE_READ)
+  @ApiOperation({
+    summary: 'Gợi ý biển số đã từng làm (mỗi biển kèm phiếu gần nhất)',
+  })
+  @Get('plate-suggest')
+  plateSuggest(
+    @Query() q: CasePlateSuggestDto,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.plates.suggest(branchId, q.q, q.limit);
   }
 
   @RequirePermissions(GARAGE_READ)

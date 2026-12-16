@@ -560,8 +560,6 @@ export class KgaraCaseFinancialController {
       );
     }
 
-    const oldAmount = Number(settlement.amount || 0);
-
     if (body.category !== undefined) settlement.category = body.category;
     if (body.note !== undefined) settlement.note = body.note;
     if (body.transDate !== undefined) settlement.transDate = body.transDate;
@@ -570,36 +568,6 @@ export class KgaraCaseFinancialController {
     if (body.amount !== undefined) settlement.amount = Number(body.amount);
 
     const saved = await this.settlementRepo.save(settlement);
-
-    if (
-      body.amount !== undefined &&
-      Number(body.amount) !== oldAmount &&
-      settlement.bankTransactionId
-    ) {
-      try {
-        const linkedInvoices = await this.linkedInvoiceRepo.query(
-          `SELECT DISTINCT i.id
-           FROM erp_invoices i
-           LEFT JOIN kgara_case_linked_invoice l ON l."invoiceId" = i.id
-           WHERE (l."caseDbId"::text = $1 OR i.settlement_order = $1)
-             AND i.is_deleted = false`,
-          [id],
-        );
-        const invIds = linkedInvoices.map((i: any) => i.id).filter(Boolean);
-        if (invIds.length > 0) {
-          await this.settlementRepo.manager.query(
-            `UPDATE erp_invoice_voucher_netoff
-             SET net_off_amount = $1, updated_at = now()
-             WHERE bank_transaction_id = $2 AND invoice_id = ANY($3::uuid[])`,
-            [Number(body.amount), settlement.bankTransactionId, invIds],
-          );
-        }
-      } catch (updateSyncErr) {
-        this.logger.warn(
-          `Could not update invoice netoff on settlement update: ${updateSyncErr}`,
-        );
-      }
-    }
 
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
     await this.projectCaseToLedger(id);

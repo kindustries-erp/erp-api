@@ -30,7 +30,7 @@ export class CashflowLinkAuditEvents implements CashflowLinksFlowEventPort {
 
 /**
  * Orchestrator link dòng tiền V2 ↔ hóa đơn (link-only): chỉ ghi `cashflow_invoice_links`.
- * KHÔNG ghi `erp_invoice_voucher_netoff`, không trừ công nợ hóa đơn, không sinh bút toán.
+ * KHÔNG ghi sổ cấn trừ, không trừ công nợ hóa đơn, không sinh bút toán.
  * Link được cả hai chiều thu/chi; chỉ chặn hóa đơn bị thay thế (4) hoặc bị hủy (6).
  */
 @Injectable()

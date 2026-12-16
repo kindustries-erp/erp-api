@@ -1,0 +1,62 @@
+import { splitBalancedLinesByBranch } from '@/common/utils/money-split.util';
+import { isBalanced } from '@/v2/core/posting-flow-core';
+import type { PostingLine } from '@/v2/core/posting-flow-core';
+
+/** Gán chi nhánh cho dòng; nhiều chi nhánh thì chia bình quân, mỗi chi nhánh vẫn cân. */
+export function splitLinesByBranch(
+  lines: PostingLine[],
+  branchIds: string[],
+): PostingLine[] {
+  // Bút toán lệch thì không chia: chia sẽ làm rơi phần không ghép được cặp.
+  if (branchIds.length <= 1 || !isBalanced(lines)) {
+    return lines.map((l) => ({ ...l, branchId: branchIds[0] ?? null }));
+  }
+  return splitBalancedLinesByBranch(lines, branchIds.length).flatMap(
+    (bucket, k) =>
+      bucket.map((l) => ({
+        accountId: l.accountId,
+        debit: l.debit,
+        credit: l.credit,
+        description: l.description ?? '',
+        branchId: branchIds[k],
+      })),
+  );
+}
+
+/** Gộp lại các dòng đã chia chi nhánh (cùng tài khoản, vế, diễn giải). */
+export function mergeLines(lines: PostingLine[]): PostingLine[] {
+  const merged = new Map<string, PostingLine>();
+  for (const line of lines) {
+    const key = [line.accountId, line.debit > 0, line.description].join('|');
+    const found = merged.get(key);
+    if (!found) {
+      merged.set(key, { ...line, branchId: null });
+      continue;
+    }
+    found.debit = Math.round((found.debit + line.debit) * 100) / 100;
+    found.credit = Math.round((found.credit + line.credit) * 100) / 100;
+  }
+  return [...merged.values()];
+}
+
+/** Chữ ký nội dung dòng để biết bút toán có thật sự đổi không. */
+export const linesSignature = (lines: PostingLine[]): string =>
+  lines
+    .map((l) =>
+      [
+        l.accountId,
+        Number(l.debit).toFixed(2),
+        Number(l.credit).toFixed(2),
+        l.branchId ?? '',
+        l.description,
+      ].join('|'),
+    )
+    .sort()
+    .join('\n');
+
+export const totalDebit = (lines: PostingLine[]): number =>
+  Math.round(lines.reduce((sum, l) => sum + Number(l.debit), 0) * 100) / 100;
+
+/** `NKC-yyyymmdd`: nhật ký chung, theo ngày hạch toán. */
+export const entryNoPrefix = (entryDate: string): string =>
+  `NKC-${entryDate.slice(0, 10).replace(/-/g, '')}`;

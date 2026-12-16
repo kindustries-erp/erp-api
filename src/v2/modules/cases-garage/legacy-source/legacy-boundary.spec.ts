@@ -8,6 +8,9 @@ const LOADERS = [
   'cases-garage.module.ts',
   'services/case-projector.service.ts',
   'helpers/kgara-case.mapper.ts',
+  // Xuất Excel kỳ: dùng lại helper dựng sheet/style của kgara-api-core, chưa có bản V2.
+  'export/period-report-workbook.builder.ts',
+  'export/period-report-workbook.columns.ts',
 ];
 
 const TOUCHES_LEGACY = [

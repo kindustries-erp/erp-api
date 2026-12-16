@@ -1,4 +1,6 @@
 import { invoiceSearchCondition } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+import { cashflowSearchCondition } from '@/v2/modules/cashflow-vouchers-management/helpers/cashflow-search.sql';
+import { pairNettedSql } from '@/v2/modules/netoff-flow-finance/helpers/netoff-ledger.sql';
 
 /**
  * Cột chung của hóa đơn đích (alias `i`):
@@ -15,7 +17,7 @@ SELECT i.id,
        i.tax_invoice_status,
        CASE i.direction WHEN 'OUT' THEN coalesce(nullif(i.buyer_name, ''), i.buyer_personal_name) ELSE i.seller_name END AS partner_name,
        p.id AS partner_id
-  FROM erp_invoices i
+  FROM finance_invoices i
   LEFT JOIN LATERAL (
     SELECT bp.id FROM erp_business_partners bp
      WHERE bp.is_deleted = false
@@ -32,7 +34,7 @@ export const LOCK_FINANCE_INVOICES_SQL = `${INVOICE_TARGET_SELECT}
 /**
  * Ứng viên gợi ý cho một dòng tiền: đúng chiều tiền, còn hiệu lực (không 4/6), ngày HĐ trong
  * [-60, +30] ngày quanh ngày giao dịch, và có ít nhất một dấu hiệu (cùng đối tác, tiền lệch ≤ 5%,
- * hoặc số HĐ nằm trong diễn giải). Bỏ HĐ đã link hoặc đã cấn trừ V1 với dòng tiền này.
+ * hoặc số HĐ nằm trong diễn giải). Bỏ HĐ đã link hoặc đã cấn trừ với dòng tiền này.
  * $1 chiều tiền, $2 ngày giao dịch, $3 partner_id, $4 số tiền, $5 id dòng tiền, $6 diễn giải.
  */
 export const INVOICE_SUGGESTION_CANDIDATES_SQL = `${INVOICE_TARGET_SELECT}
@@ -48,8 +50,7 @@ export const INVOICE_SUGGESTION_CANDIDATES_SQL = `${INVOICE_TARGET_SELECT}
    )
    AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
                     WHERE l.cashflow_voucher_id = $5::uuid AND l.invoice_id = i.id AND l.is_deleted = false)
-   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = $5::uuid AND n.invoice_id = i.id)
+   AND NOT ${pairNettedSql('$5::uuid', 'i.id')}
  ORDER BY abs(coalesce(i.total_amount, 0) - $4::numeric), i.invoice_date DESC
  LIMIT 300`;
 
@@ -65,8 +66,7 @@ export const INVOICE_LINK_SEARCH_SQL = `${INVOICE_TARGET_SELECT}
    AND ${invoiceSearchCondition({ text: '$3', amount: '$4' })}
    AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
                     WHERE l.cashflow_voucher_id = $2::uuid AND l.invoice_id = i.id AND l.is_deleted = false)
-   AND NOT EXISTS (SELECT 1 FROM erp_invoice_voucher_netoff n
-                    WHERE n.bank_transaction_id = $2::uuid AND n.invoice_id = i.id)
+   AND NOT ${pairNettedSql('$2::uuid', 'i.id')}
  ORDER BY (CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END = $1::text) DESC,
           i.invoice_date DESC, i.id
  LIMIT $5::int`;
@@ -113,3 +113,51 @@ UPDATE cashflow_invoice_links
                     || jsonb_build_object('removedBy', $3::text, 'removedAt', now())
  WHERE cashflow_voucher_id = $1::uuid AND invoice_id = $2::uuid AND is_deleted = false
 RETURNING id`;
+
+/** Cột chung của dòng tiền khi nhìn từ phía hóa đơn (alias `v`). */
+const INVOICE_VOUCHER_COLUMNS = `v.id, v.source_type, v.voucher_code AS code,
+       to_char(v.trans_date, 'YYYY-MM-DD') AS trans_date,
+       coalesce(nullif(v.note, ''), v.description, '') AS description,
+       coalesce(nullif(v.partner_name, ''), v.correspondent_name) AS partner_name,
+       coalesce(v.amount, 0)::float8 AS amount`;
+
+/** Dòng tiền đang liên kết tra cứu với một hóa đơn. $1 hóa đơn, $2 text[] nguồn, $3 chi nhánh. */
+export const INVOICE_VOUCHER_LINKS_SQL = `
+SELECT ${INVOICE_VOUCHER_COLUMNS}
+  FROM cashflow_invoice_links l
+  JOIN cashflow_vouchers_management v ON v.id = l.cashflow_voucher_id AND v.is_deleted = false
+ WHERE l.invoice_id = $1::uuid AND l.is_deleted = false
+   AND v.source_type = ANY($2::text[])
+   AND ($3::uuid IS NULL OR v.branch_id = $3::uuid OR $3::uuid = ANY(v.branch_ids))
+ ORDER BY v.trans_date, v.id`;
+
+/**
+ * Dòng tiền có thể liên kết với một hóa đơn (chưa link, chưa cấn). Không tìm thì chỉ lấy dòng đúng
+ * chiều, quanh ngày hóa đơn, có dấu hiệu (đối tác, số tiền lệch ≤ 5%, số HĐ trong diễn giải);
+ * có từ khóa thì tìm cả hai chiều, đúng chiều xếp trước.
+ * $1 hóa đơn, $2 text[] nguồn, $3 chi nhánh, $4 mẫu ILIKE, $5 mẫu số tiền, $6 số kết quả.
+ */
+export const INVOICE_VOUCHER_CANDIDATES_SQL = `
+WITH inv AS (${INVOICE_TARGET_SELECT}
+ WHERE i.id = $1::uuid)
+SELECT ${INVOICE_VOUCHER_COLUMNS}
+  FROM cashflow_vouchers_management v
+ CROSS JOIN inv
+ WHERE v.is_deleted = false
+   AND v.source_type = ANY($2::text[])
+   AND ($3::uuid IS NULL OR v.branch_id = $3::uuid OR $3::uuid = ANY(v.branch_ids))
+   AND NOT EXISTS (SELECT 1 FROM cashflow_invoice_links l
+                    WHERE l.cashflow_voucher_id = v.id AND l.invoice_id = inv.id AND l.is_deleted = false)
+   AND NOT ${pairNettedSql('v.id', 'inv.id')}
+   AND CASE WHEN $4::text IS NULL THEN
+         CASE v.voucher_type WHEN 'RECEIPT' THEN 'IN' ELSE 'OUT' END = inv.cash_direction
+         AND v.trans_date BETWEEN inv.issue_date::date - 30 AND inv.issue_date::date + 365
+         AND ((inv.partner_id IS NOT NULL AND v.partner_id = inv.partner_id)
+              OR abs(coalesce(v.amount, 0) - inv.amount) <= inv.amount * 0.05
+              OR (inv.invoice_no ~ '^[0-9]{3,}$'
+                  AND coalesce(v.description, '') ~ ('(^|\\D)0*' || ltrim(inv.invoice_no, '0') || '(\\D|$)')))
+       ELSE ${cashflowSearchCondition({ text: '$4', amount: '$5' })}
+       END
+ ORDER BY (CASE v.voucher_type WHEN 'RECEIPT' THEN 'IN' ELSE 'OUT' END = inv.cash_direction) DESC,
+          v.trans_date DESC, v.id
+ LIMIT $6::int`;

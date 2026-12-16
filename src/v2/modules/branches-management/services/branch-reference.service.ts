@@ -12,9 +12,8 @@ const REFERENCING_TABLES: ReadonlyArray<{
   live?: string;
   match?: string;
 }> = [
-  { table: 'erp_bank_accounts' },
-  { table: 'erp_bank_transactions' },
-  { table: 'erp_cash_books' },
+  { table: 'finance_bank_accounts' },
+  { table: 'finance_cash_books' },
   { table: 'erp_journal_entries' },
   { table: 'erp_operating_expenses' },
   // Nhân viên làm được nhiều chi nhánh: cột mảng `branch_ids`

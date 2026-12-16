@@ -16,21 +16,21 @@ import {
   type CreateBankAccountBalanceDto,
   type CreateBankStatementFileDto,
   type CreateCashBookBalanceDto,
-  ErpBankAccountBalance,
-  ErpBankStatementFile,
-  ErpCashBookBalance,
+  FinanceBankAccountBalance,
+  FinanceStatementFile,
+  FinanceCashBookBalance,
   type UpdateBankAccountBalanceDto,
   type UpdateCashBookBalanceDto,
-} from '../legacy/legacy-cashflow-masters';
+} from '../entities/finance-masters';
 
-type Balance = ErpBankAccountBalance | ErpCashBookBalance;
+type Balance = FinanceBankAccountBalance | FinanceCashBookBalance;
 
 const BALANCE: Record<
   CashflowManagementSourceType,
   { target: EntityTarget<Balance>; fk: 'bankAccountId' | 'cashBookId' }
 > = {
-  BANK: { target: ErpBankAccountBalance, fk: 'bankAccountId' },
-  CASH: { target: ErpCashBookBalance, fk: 'cashBookId' },
+  BANK: { target: FinanceBankAccountBalance, fk: 'bankAccountId' },
+  CASH: { target: FinanceCashBookBalance, fk: 'cashBookId' },
 };
 
 export interface StatementFileQuery {
@@ -61,9 +61,9 @@ const STATEMENT_FILES_SQL = `
          f.period_date AS "periodDate", f.file_id AS "fileId",
          COALESCE(s.filename_download, s.filename_disk, 'Unknown file') AS "fileName",
          f.note, f.created_at AS "createdAt", count(*) OVER()::int AS "__total"
-    FROM erp_bank_statement_files f
-    LEFT JOIN erp_bank_accounts a ON a.id = f.bank_account_id
-    LEFT JOIN erp_cash_books c ON c.id = f.cash_book_id
+    FROM finance_statement_files f
+    LEFT JOIN finance_bank_accounts a ON a.id = f.bank_account_id
+    LEFT JOIN finance_cash_books c ON c.id = f.cash_book_id
     LEFT JOIN sys_files s ON s.id = f.file_id
    WHERE f.is_deleted = false
      AND ($1::uuid IS NULL OR f.branch_id = $1::uuid)
@@ -78,7 +78,7 @@ const plainBalance = (b: Balance) => {
     bankAccount: _a,
     isDeleted: _d,
     ...rest
-  } = b as ErpBankAccountBalance;
+  } = b as FinanceBankAccountBalance;
   const { cashBook: _c, ...out } = rest as typeof rest & { cashBook?: unknown };
   return out;
 };
@@ -153,7 +153,7 @@ export class CashflowMasterBalanceService {
         'Chọn đúng một trong bankAccountId hoặc cashBookId',
       );
     }
-    const repo = this.dataSource.getRepository(ErpBankStatementFile);
+    const repo = this.dataSource.getRepository(FinanceStatementFile);
     const {
       bankAccount: _a,
       cashBook: _c,
@@ -164,7 +164,7 @@ export class CashflowMasterBalanceService {
   }
 
   async removeStatementFile(id: string) {
-    const repo = this.dataSource.getRepository(ErpBankStatementFile);
+    const repo = this.dataSource.getRepository(FinanceStatementFile);
     const row = await repo.findOne({ where: { id, isDeleted: false } });
     if (!row) throw new NotFoundException('Không có file sao kê');
     row.isDeleted = true;

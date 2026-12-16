@@ -108,9 +108,9 @@ Base Route: `/api/v1/operating-expenses`
 | `PATCH` | `/:id` | `operating_expenses:update` | Cập nhật thông tin khoản chi đơn lẻ |
 | `POST` | `/:id/apply-recurring` | `operating_expenses:update` | Áp dụng sửa đổi chuỗi định kỳ (`this` hoặc `this_and_future`) |
 | `DELETE`| `/:id` | `operating_expenses:delete` | Xóa mềm khoản chi (`this` hoặc `this_and_future`) |
-| `POST` | `/:id/post` | `operating_expenses:post` | Hạch toán khoản chi (Trích trước `ACCRUED` hoặc Chi trực tiếp `DIRECT`) |
+| `POST` | `/:id/post` | `operating_expenses:post` | Trả 409 (sổ cũ đã đóng; V2 chưa có đường hạch toán chi phí) |
 | `POST` | `/:id/unpost` | `operating_expenses:post` | Hủy hạch toán khoản chi (thu hồi bút toán Nhật ký chung) |
-| `POST` | `/:id/settle-invoice`| `operating_expenses:post` | Tất toán khoản chi với hóa đơn mua vào (giải tỏa tài khoản treo `T0003`) |
+| `POST` | `/:id/settle-invoice`| `operating_expenses:post` | Tất toán khoản chi với hóa đơn mua vào (không sinh bút toán sổ cũ) |
 | `POST` | `/:id/unsettle-invoice`| `operating_expenses:post`| Gỡ liên kết tất toán hóa đơn |
 | `GET` | `/rules/account-mapping` | `operating_expenses:read` | Lấy danh sách các quy tắc định khoản mẫu của hệ thống |
 
@@ -180,17 +180,5 @@ bunx jest src/bank-transactions-core/services/transaction-accounting.service.spe
 bunx jest src/erp-invoices-core/services/invoice-lifecycle.service.spec.ts
 ```
 
-### Script Hạch toán Hàng loạt Dữ liệu Lịch sử (2025 - Nay)
-- Script: [`scripts/batch-post-historical.ts`](erp/erp-api/scripts/batch-post-historical.ts)
-- **Chế độ Dry-Run (Kiểm toán, không ghi DB)**:
-  ```bash
-  bun scripts/batch-post-historical.ts --dry-run
-  ```
-- **Chế độ Thực thi Ghi DB (Chỉ chạy khi có phê duyệt)**:
-  ```bash
-  bun scripts/batch-post-historical.ts --execute
-  ```
-- **Biến môi trường kích hoạt Live Auto-Posting**:
-  ```ini
-  ENABLE_LIVE_AUTO_POSTING=true
-  ```
+### Sổ cũ
+- Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`).

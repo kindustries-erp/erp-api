@@ -3,7 +3,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { OperatingExpensesCoreService } from './operating-expenses-core.service';
 import { ErpOperatingExpense } from './entities/erp_operating_expense.entity';
-import { SmartAccountMappingService } from './services/smart-account-mapping.service';
 import { AccountingCoreService } from '../accounting-core/services/accounting-core.service';
 import { NotFoundException } from '@nestjs/common';
 
@@ -62,20 +61,6 @@ describe('OperatingExpensesCoreService', () => {
       },
     };
 
-    const mockSmartAccountMappingService = {
-      resolveExpenseAccounts: jest.fn().mockResolvedValue({
-        debitAccountId: 'acc-6422',
-        debitAccountCode: '6422',
-        creditAccountId: 'acc-335',
-        creditAccountCode: '335',
-        vatAccountId: 'acc-1331',
-        vatAccountCode: '1331',
-      }),
-      findAccountByCode: jest
-        .fn()
-        .mockResolvedValue({ id: 'acc-t0003', accountCode: 'T0003' }),
-    };
-
     const mockAccountingCoreService = {
       createJournalEntry: jest
         .fn()
@@ -93,10 +78,6 @@ describe('OperatingExpensesCoreService', () => {
         {
           provide: DataSource,
           useValue: mockDataSource,
-        },
-        {
-          provide: SmartAccountMappingService,
-          useValue: mockSmartAccountMappingService,
         },
         {
           provide: AccountingCoreService,
@@ -299,44 +280,7 @@ describe('OperatingExpensesCoreService', () => {
     });
   });
 
-  describe('postExpense and unpostExpense', () => {
-    it('posts expense and updates postingStatus to POSTED', async () => {
-      const expense = {
-        id: 'exp-1',
-        expenseNo: 'EXP-202609-001',
-        branchId: 'branch-1',
-        totalAmount: 10000000,
-        categoryKey: 'THUE_MAT_BANG',
-        accrualMode: 'ACCRUED',
-        postingStatus: 'UNPOSTED',
-        isDeleted: false,
-      };
-      repo.findOne.mockResolvedValue(expense as any);
-
-      const result = await service.postExpense('exp-1');
-
-      expect(result.message).toBe('Hạch toán ghi sổ thành công');
-      expect(repo.save).toHaveBeenCalledWith(
-        expect.objectContaining({
-          postingStatus: 'POSTED',
-          journalEntryId: 'je-1',
-        }),
-      );
-    });
-
-    it('throws BadRequestException if expense is already POSTED', async () => {
-      const expense = {
-        id: 'exp-1',
-        postingStatus: 'POSTED',
-        isDeleted: false,
-      };
-      repo.findOne.mockResolvedValue(expense as any);
-
-      await expect(service.postExpense('exp-1')).rejects.toThrow(
-        'Khoản chi này đã được ghi sổ rồi.',
-      );
-    });
-
+  describe('unpostExpense', () => {
     it('unposts expense and updates postingStatus to UNPOSTED', async () => {
       const expense = {
         id: 'exp-1',

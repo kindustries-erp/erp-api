@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { StrictCustomFieldsHelper } from '@/module-config/helpers/strict-custom-fields.helper';
 import { CaseOrigin } from '../entities/case-garage.enums';
+import { NATIVE_CASE_DEBT_SYNC } from '../helpers/native-case-debt.notify';
 import { CaseConfigCommandService } from './case-config-command.service';
 
 const baseCase = {
@@ -58,7 +59,14 @@ function setup(options: Options = {}) {
     events.push('ledger');
     return Promise.resolve();
   });
-  const moduleRef = { get: () => ({ projectCase }) };
+  const syncCase = jest.fn(() => {
+    events.push('native-sync');
+    return Promise.resolve();
+  });
+  const moduleRef = {
+    get: (token: string) =>
+      token === NATIVE_CASE_DEBT_SYNC ? { syncCase } : { projectCase },
+  };
   const service = new CaseConfigCommandService(
     dataSource as never,
     cases as never,
@@ -66,7 +74,16 @@ function setup(options: Options = {}) {
   );
   const patchOf = (table: string) =>
     committed.find((c) => c.table === table)?.patch;
-  return { service, cases, committed, events, projectCase, patchOf };
+  return {
+    service,
+    cases,
+    committed,
+    events,
+    projectCase,
+    syncCase,
+    manager,
+    patchOf,
+  };
 }
 
 describe('CaseConfigCommandService', () => {
@@ -146,12 +163,20 @@ describe('CaseConfigCommandService', () => {
     expect(saveAttrs).not.toHaveBeenCalled();
   });
 
-  it('phiếu nhập tay chỉ ghi V2, không sổ nợ', async () => {
+  it('phiếu nhập tay chỉ ghi V2; đổi cờ nợ thì làm lại sổ nợ V2 trong transaction', async () => {
     const t = setup({ current: { origin: CaseOrigin.NATIVE } });
     await t.service.updateConfig(undefined, 'id1', { excludeFromDebt: true });
     expect(t.patchOf('CaseGarage')).toEqual({ excludeFromDebt: true });
     expect(t.patchOf('KgaraCase')).toBeUndefined();
     expect(t.projectCase).not.toHaveBeenCalled();
+    expect(t.syncCase).toHaveBeenCalledWith(t.manager, 'id1', null);
+    expect(t.events).toEqual(['native-sync', 'commit']);
+  });
+
+  it('phiếu nhập tay chỉ đổi ghi chú thì không làm lại sổ nợ', async () => {
+    const t = setup({ current: { origin: CaseOrigin.NATIVE } });
+    await t.service.updateConfig(undefined, 'id1', { internalNotes: 'a' });
+    expect(t.syncCase).not.toHaveBeenCalled();
   });
 
   it('xe ngoài: cờ công nợ theo hóa đơn, bỏ qua giá trị client', async () => {

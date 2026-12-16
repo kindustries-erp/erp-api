@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
 import type { BalancedJournalLine } from '@/common/utils/money-split.util';
+import type { JournalEntryResponseDto } from '@/v2/modules/journal-entries-finance/dto/journal-entry-response.dto';
 
 import type { CashflowPostingLineDto } from '../dto/cashflow-posting.dto';
 
@@ -15,8 +16,8 @@ export interface CashflowPostingLine {
 }
 
 export interface CashflowPosting {
-  postingStatus: 'POSTED' | 'UNPOSTED';
-  /** Chỉ có khi đúng một bút toán; nhiều chi nhánh sẽ có nhiều bút toán. */
+  /** `PENDING`: đã hạch toán, chờ duyệt ở nhật ký chung. */
+  postingStatus: 'POSTED' | 'PENDING' | 'UNPOSTED';
   journalEntryId: string | null;
   journalEntryIds: string[];
   postingDate: string | null;
@@ -25,24 +26,6 @@ export interface CashflowPosting {
   totalDebit: number;
   totalCredit: number;
   isBalanced: boolean;
-}
-
-/** Dạng tối thiểu của bút toán mà helper cần (từ `AccountingCoreService.getJournalEntriesBySource`). */
-export interface PostingEntryLike {
-  id: string;
-  date?: Date | string | null;
-  description?: string | null;
-  lines?: {
-    id: string;
-    accountId: string;
-    debit: number | string;
-    credit: number | string;
-    description?: string | null;
-    account?: {
-      accountCode?: string | null;
-      accountName?: string | null;
-    } | null;
-  }[];
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -82,12 +65,12 @@ export function cleanPostingLines(
   return out;
 }
 
-/** Gộp các bút toán (mỗi chi nhánh một bút toán) thành một bảng theo tài khoản để hiển thị. */
+/** Bút toán còn sống của dòng tiền, gộp các dòng chia chi nhánh theo tài khoản để hiển thị. */
 export function summarizePosting(
-  entries: PostingEntryLike[],
+  entry: JournalEntryResponseDto | null,
   fallbackDescription: string | null,
 ): CashflowPosting {
-  if (!entries.length) {
+  if (!entry) {
     return {
       postingStatus: 'UNPOSTED',
       journalEntryId: null,
@@ -100,39 +83,34 @@ export function summarizePosting(
       isBalanced: true,
     };
   }
-  const byAccount = new Map<string, CashflowPostingLine>();
-  for (const entry of entries) {
-    for (const line of entry.lines ?? []) {
-      const key = line.accountId || line.id;
-      const item =
-        byAccount.get(key) ??
-        byAccount
-          .set(key, {
-            id: line.id,
-            accountId: line.accountId,
-            accountCode: line.account?.accountCode ?? null,
-            accountName: line.account?.accountName ?? null,
-            debit: 0,
-            credit: 0,
-            description: line.description || entry.description || '',
-          })
-          .get(key)!;
-      item.debit = round2(item.debit + Number(line.debit || 0));
-      item.credit = round2(item.credit + Number(line.credit || 0));
+  const byKey = new Map<string, CashflowPostingLine>();
+  for (const line of entry.lines ?? []) {
+    const key = `${line.accountId}:${line.debit > 0 ? 'D' : 'C'}`;
+    const item = byKey.get(key);
+    if (item) {
+      item.debit = round2(item.debit + line.debit);
+      item.credit = round2(item.credit + line.credit);
+      continue;
     }
+    byKey.set(key, {
+      id: line.id,
+      accountId: line.accountId,
+      accountCode: line.accountCode,
+      accountName: line.accountName,
+      debit: line.debit,
+      credit: line.credit,
+      description: line.description || entry.description || '',
+    });
   }
-  const lines = [...byAccount.values()];
+  const lines = [...byKey.values()];
   const totalDebit = round2(lines.reduce((s, l) => s + l.debit, 0));
   const totalCredit = round2(lines.reduce((s, l) => s + l.credit, 0));
-  const latest = entries[0];
   return {
-    postingStatus: 'POSTED',
-    journalEntryId: entries.length === 1 ? latest.id : null,
-    journalEntryIds: entries.map((e) => e.id),
-    postingDate: latest.date
-      ? new Date(latest.date).toISOString().slice(0, 10)
-      : null,
-    description: latest.description || fallbackDescription,
+    postingStatus: entry.status === 'POSTED' ? 'POSTED' : 'PENDING',
+    journalEntryId: entry.id,
+    journalEntryIds: [entry.id],
+    postingDate: entry.entryDate,
+    description: entry.description || fallbackDescription,
     lines,
     totalDebit,
     totalCredit,

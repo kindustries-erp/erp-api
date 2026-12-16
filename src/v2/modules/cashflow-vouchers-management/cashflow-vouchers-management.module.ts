@@ -1,18 +1,15 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { AccountingCoreModule } from '@/accounting-core/accounting-core.module';
 import { ExportJobsBankStatementsModule } from '@/v2/modules/export-jobs-bank-statements';
+import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
+import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
 
-import {
-  AccountClassificationRule,
-  ChartOfAccount,
-} from '@/v2/modules/chart-of-accounts-management';
+import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
 import { CashflowMastersLookupModule } from './cashflow-masters-lookup.module';
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
-import { CashflowAccountMappingController } from './controllers/cashflow-account-mapping.controller';
 import { CashflowManagementCommandController } from './controllers/cashflow-management-command.controller';
 import { CashflowManagementExportController } from './controllers/cashflow-management-export.controller';
 import { CashflowManagementReadController } from './controllers/cashflow-management-read.controller';
@@ -20,21 +17,23 @@ import { CashflowMasterBalancesController } from './controllers/cashflow-master-
 import { CashflowMastersController } from './controllers/cashflow-masters.controller';
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
-import { LegacyBankTransactionMirrorService } from './legacy/legacy-bank-transaction-mirror.service';
-import { LegacyBankTransactionProjectorService } from './legacy/legacy-bank-transaction-projector.service';
-import { CashflowRuleCommandService } from './services/cashflow-rule-command.service';
-import { CashflowRuleQueryService } from './services/cashflow-rule-query.service';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowMasterService } from './services/cashflow-master.service';
-import { CashflowPartnerJournalService } from './services/cashflow-partner-journal.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
 import { CashflowManagementExportService } from './services/cashflow-management-export.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
+import {
+  FinanceBankAccount,
+  FinanceBankAccountBalance,
+  FinanceCashBook,
+  FinanceCashBookBalance,
+  FinanceStatementFile,
+} from './entities/finance-masters';
 import { CashflowSuggestionService } from './services/cashflow-suggestion.service';
 import { ManagementVoucherCodeService } from './services/management-voucher-code.service';
 
@@ -47,10 +46,15 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     TypeOrmModule.forFeature([
       CashflowVoucherManagement,
       CashflowInvoiceLink,
-      AccountClassificationRule,
-      ChartOfAccount,
+      FinanceBankAccount,
+      FinanceCashBook,
+      FinanceBankAccountBalance,
+      FinanceCashBookBalance,
+      FinanceStatementFile,
     ]),
-    AccountingCoreModule,
+    JournalEntriesFinanceModule,
+    PostingFlowFinanceModule,
+    PostingRulesFinanceModule,
     ExportJobsBankStatementsModule,
     CashflowMastersLookupModule,
   ],
@@ -59,7 +63,6 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowMastersController,
     CashflowMasterBalancesController,
     CashflowManagementExportController,
-    CashflowAccountMappingController,
     CashflowManagementCommandController,
     CashflowManagementReadController,
   ],
@@ -76,20 +79,13 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowMasterService,
     CashflowMasterBalanceService,
     CashflowPostingService,
-    CashflowPartnerJournalService,
     CashflowManagementExportService,
-    LegacyBankTransactionMirrorService,
-    LegacyBankTransactionProjectorService,
-    CashflowRuleQueryService,
-    CashflowRuleCommandService,
     CashflowSuggestionService,
   ],
   exports: [
     CashflowManagementQueryService,
     CashflowSourceAccessService,
-    LegacyBankTransactionProjectorService,
     CashflowManagementCommandService,
-    CashflowPartnerJournalService,
   ],
 })
 export class CashflowVouchersManagementModule {}

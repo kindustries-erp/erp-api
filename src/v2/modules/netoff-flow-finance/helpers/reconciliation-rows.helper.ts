@@ -1,4 +1,4 @@
-import { isPurposeAllowed } from '@/v2/modules/cashflow-vouchers-management/legacy/legacy-cashflow-attributes';
+import { isPurposeAllowed } from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
 import { parseImportNumber } from '@/v2/core/xlsx-core';
 import type {
   ReconFields,

@@ -52,8 +52,9 @@ const boardRow = async (id) =>
   );
 const minutesAgo = (m) => new Date(Date.now() - m * 60_000).toISOString();
 
-const created = await api('POST', '', {
-  licensePlate: `WSP-${tag % 100000}`,
+// Phiếu dịch vụ mới: trạng thái Báo giá và tự lên bảng Tiến độ xưởng.
+const quoted = await api('POST', '', {
+  licensePlate: `WSA-${tag % 100000}`,
   vehicleBrandCode: 'VF',
   vehicleBrandName: 'VinFast',
   vehicleModelName: 'VF8',
@@ -69,12 +70,54 @@ const created = await api('POST', '', {
     },
   ],
 });
-const id = created.d?.id;
-check('tạo xe NATIVE (INTAKE)', ok(created) && !!id, `${created.status}`);
+const quotedId = quoted.d?.id;
+try {
+  const rowQ = quotedId ? await boardRow(quotedId) : null;
+  check(
+    'tạo phiếu dịch vụ: QUOTED và có sẵn trên bảng',
+    ok(quoted) &&
+      quoted.d?.status === 'QUOTED' &&
+      rowQ?.status === 'QUOTED' &&
+      !!rowQ?.workshopTrackedAt,
+    short({ s: quoted.status, st: quoted.d?.status, rowQ }),
+  );
+  if (quotedId) {
+    const mvQ = await api('PATCH', `/${quotedId}/status`, {
+      status: 'IN_PROGRESS',
+    });
+    const detailQ = await api('GET', `/${quotedId}`);
+    check(
+      'đổi trạng thái phiếu: bảng và phiếu cùng IN_PROGRESS',
+      ok(mvQ) &&
+        (await boardRow(quotedId))?.status === 'IN_PROGRESS' &&
+        detailQ.d?.status === 'IN_PROGRESS',
+      short({ mvQ, st: detailQ.d?.status }),
+    );
+  }
+} finally {
+  if (quotedId) await api('DELETE', `/${quotedId}`);
+}
+
+// Luồng công đoạn INTAKE: xe tạo qua track-new (INTAKE), bỏ khỏi bảng rồi đưa lại.
+const created = await api('POST', '/workshop/track-new', {
+  licensePlate: `WSP-${tag % 100000}`,
+  customerName: 'Smoke workshop',
+});
+const id = created.d?.caseId;
+check(
+  'tạo xe NATIVE (INTAKE) qua track-new',
+  ok(created) && !!id && created.d?.status === 'INTAKE',
+  short(created),
+);
 
 if (id) {
   try {
-    check('xe mới tạo chưa có trên bảng', !(await boardRow(id)), '');
+    const off = await api('DELETE', `/workshop/track/${id}`);
+    check(
+      'bỏ khỏi bảng: xe không còn trên bảng',
+      ok(off) && !(await boardRow(id)),
+      short(off),
+    );
 
     const cand = await api(
       'GET',
@@ -266,7 +309,7 @@ if (id) {
     const un = await api('DELETE', `/workshop/track/${id}`);
     const cand2 = await api(
       'GET',
-      `/workshop/candidates?search=${encodeURIComponent(created.d?.caseCode ?? '')}`,
+      `/workshop/candidates?search=${encodeURIComponent(`wsp ${tag % 100000}`)}`,
     );
     check(
       'bỏ khỏi bảng: không còn trên board, candidates onBoard=false, nhật ký còn',

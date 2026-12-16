@@ -32,7 +32,7 @@ if (login.status !== 200 && login.status !== 201) {
 const token = (await login.json()).data?.accessToken;
 const headers = { Authorization: `Bearer ${token}` };
 const get = async (path) => {
-  const r = await fetch(`${BASE}/api/v2/debts-garage${path}`, { headers });
+  const r = await fetch(`${BASE}/api/v2/cashflow-garage/debts${path}`, { headers });
   const j = await r.json().catch(() => null);
   return {
     status: r.status,

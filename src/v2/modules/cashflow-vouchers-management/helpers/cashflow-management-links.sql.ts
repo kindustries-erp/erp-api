@@ -1,4 +1,5 @@
 import { toMoney } from '@/v2/core/debts-core';
+import { sourceNettedSql } from '@/v2/modules/netoff-flow-finance/helpers/netoff-ledger.sql';
 import type {
   LinkedGarageVoucherRow,
   LinkedInvoiceKind,
@@ -9,8 +10,8 @@ import type {
 const PARTNER_NAME = `CASE WHEN i.direction = 'IN' THEN i.seller_name ELSE i.buyer_name END`;
 
 /**
- * Hóa đơn gắn với dòng tiền `$1`: link tra cứu v2 (`cashflow_invoice_links`) ∪ cấn trừ V1
- * (`erp_invoice_voucher_netoff`, cùng id với dòng tiền). Chỉ đọc; HĐ có cả hai nguồn trả hai dòng khác `kind`.
+ * Hóa đơn gắn với dòng tiền `$1`: link tra cứu v2 (`cashflow_invoice_links`) ∪ cấn trừ trong sổ V2
+ * (`finance_netoff_allocations`, phân bổ còn hiệu lực). Chỉ đọc; HĐ có cả hai nguồn trả hai dòng khác `kind`.
  */
 export const LINKED_INVOICES_SQL = `
   SELECT l.invoice_id AS "invoiceId", 'LINK' AS kind, l.id AS "linkId", l.note,
@@ -19,39 +20,44 @@ export const LINKED_INVOICES_SQL = `
          to_char(i.invoice_date, 'YYYY-MM-DD') AS "invoiceDate", i.direction,
          ${PARTNER_NAME} AS "partnerName", i.total_amount AS "totalAmount"
     FROM cashflow_invoice_links l
-    JOIN erp_invoices i ON i.id = l.invoice_id
+    JOIN finance_invoices i ON i.id = l.invoice_id
    WHERE l.cashflow_voucher_id = $1 AND l.is_deleted = false
   UNION ALL
   SELECT n.invoice_id, 'NET_OFF', NULL, NULL, n.net_off_amount,
          i.invoice_no, i.serial_no, to_char(i.invoice_date, 'YYYY-MM-DD'),
          i.direction, ${PARTNER_NAME}, i.total_amount
-    FROM erp_invoice_voucher_netoff n
-    JOIN erp_invoices i ON i.id = n.invoice_id
-   WHERE n.bank_transaction_id = $1
+    FROM (SELECT a.target_id AS invoice_id, sum(a.amount) AS net_off_amount
+            FROM finance_netoff_allocations a
+           WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+             AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+             AND a.source_id = $1
+           GROUP BY a.target_id) n
+    JOIN finance_invoices i ON i.id = n.invoice_id
   ORDER BY "invoiceDate" NULLS LAST, "invoiceNo"
 `;
 
 /**
- * Id hóa đơn gắn với dòng `v` của query list: link tra cứu v2 ∪ cấn trừ V1, cùng nguồn với
+ * Id hóa đơn gắn với dòng `v` của query list: link tra cứu v2 ∪ cấn trừ sổ V2, cùng nguồn với
  * `LINKED_INVOICES_SQL`. Dùng trong subquery cột tính (chuỗi cố định, không nhận input).
  */
 const ROW_INVOICE_IDS = `
   SELECT l.invoice_id FROM cashflow_invoice_links l
    WHERE l.cashflow_voucher_id = v.id AND l.is_deleted = false
   UNION
-  SELECT n.invoice_id FROM erp_invoice_voucher_netoff n
-   WHERE n.bank_transaction_id = v.id`;
+  SELECT a.target_id FROM finance_netoff_allocations a
+   WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+     AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+     AND a.source_id = v.id`;
 
-/** `LINKED` khi dòng có ít nhất một hóa đơn (link v2 hoặc cấn trừ V1). */
+/** `LINKED` khi dòng có ít nhất một hóa đơn (link v2 hoặc cấn trừ). */
 export const ROW_LINK_STATUS_SQL = `(CASE WHEN EXISTS (${ROW_INVOICE_IDS}) THEN 'LINKED' ELSE 'UNLINKED' END)`;
 
 /** Các số hóa đơn của dòng, nối bằng dấu phẩy; không có thì NULL. */
 export const ROW_INVOICE_NOS_SQL = `(SELECT string_agg(i.invoice_no, ', ' ORDER BY i.invoice_no)
-    FROM erp_invoices i WHERE i.id IN (${ROW_INVOICE_IDS}))`;
+    FROM finance_invoices i WHERE i.id IN (${ROW_INVOICE_IDS}))`;
 
-/** Số đã cấn vào hóa đơn của dòng `v` (bảng V1 được soi từ sổ cấn trừ V2). */
-const ROW_NETTED_SQL = `coalesce((SELECT sum(n.net_off_amount) FROM erp_invoice_voucher_netoff n
-    WHERE n.bank_transaction_id = v.id), 0)`;
+/** Số đã cấn vào hóa đơn của dòng `v` (sổ cấn trừ V2). */
+const ROW_NETTED_SQL = sourceNettedSql('v.id');
 
 export const ROW_UNNETTED_SQL = `greatest(v.amount - ${ROW_NETTED_SQL}, 0)`;
 
@@ -61,9 +67,11 @@ export const ROW_NETOFF_STATUS_SQL = `(CASE WHEN ${ROW_NETTED_SQL} <= 0 THEN 'NO
 
 /** Số đã cấn của cả trang list. $1 uuid[] id dòng tiền. */
 export const PAGE_NETTED_SQL = `
-  SELECT bank_transaction_id AS "voucherId", sum(net_off_amount)::float8 AS netted
-    FROM erp_invoice_voucher_netoff
-   WHERE bank_transaction_id = ANY($1::uuid[])
+  SELECT a.source_id AS "voucherId", sum(a.amount)::float8 AS netted
+    FROM finance_netoff_allocations a
+   WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+     AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+     AND a.source_id = ANY($1::uuid[])
    GROUP BY 1
 `;
 
@@ -76,11 +84,13 @@ export const PAGE_INVOICES_SQL = `
         FROM cashflow_invoice_links l
        WHERE l.cashflow_voucher_id = ANY($1::uuid[]) AND l.is_deleted = false
       UNION
-      SELECT n.bank_transaction_id, n.invoice_id, 'NET_OFF'
-        FROM erp_invoice_voucher_netoff n
-       WHERE n.bank_transaction_id = ANY($1::uuid[])
+      SELECT DISTINCT a.source_id, a.target_id, 'NET_OFF'
+        FROM finance_netoff_allocations a
+       WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+         AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+         AND a.source_id = ANY($1::uuid[])
     ) x
-    JOIN erp_invoices i ON i.id = x.invoice_id
+    JOIN finance_invoices i ON i.id = x.invoice_id
    ORDER BY x.voucher_id, i.invoice_no, x.kind
 `;
 

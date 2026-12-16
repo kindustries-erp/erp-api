@@ -6,10 +6,10 @@ import type { DataSource } from 'typeorm';
 
 import { masterBalancesSql } from '../helpers/cashflow-master.sql';
 import {
-  ErpBankAccount,
-  ErpBankAccountBalance,
-  ErpCashBook,
-} from '../legacy/legacy-cashflow-masters';
+  FinanceBankAccount,
+  FinanceBankAccountBalance,
+  FinanceCashBook,
+} from '../entities/finance-masters';
 import { CashflowMasterService } from './cashflow-master.service';
 
 function setup(
@@ -36,7 +36,7 @@ function setup(
         return Promise.resolve(opts.branch === undefined ? {} : opts.branch);
       }
       return Promise.resolve(
-        target === ErpBankAccountBalance
+        target === FinanceBankAccountBalance
           ? (opts.balance ?? null)
           : (opts.found ?? null),
       );
@@ -83,7 +83,7 @@ describe('CashflowMasterService.list', () => {
       expect(sql).toContain('v.trans_date');
       expect(sql).not.toContain('erp_bank_transactions');
     }
-    expect(masterBalancesSql('CASH')).toContain('erp_cash_book_balances');
+    expect(masterBalancesSql('CASH')).toContain('finance_cash_book_balances');
   });
 });
 
@@ -101,12 +101,12 @@ describe('CashflowMasterService ghi danh mục', () => {
       periodDate: '2026-01-01',
     });
     expect(saved[0]).toMatchObject({
-      target: ErpBankAccount,
+      target: FinanceBankAccount,
       row: { accountNumber: '1' },
     });
     expect(saved[0].row).not.toHaveProperty('openingBalance');
     expect(saved[1]).toMatchObject({
-      target: ErpBankAccountBalance,
+      target: FinanceBankAccountBalance,
       row: { bankAccountId: 'new-id', openingBalance: 500 },
     });
     expect(out).not.toHaveProperty('branch');
@@ -162,7 +162,7 @@ describe('CashflowMasterService ghi danh mục', () => {
       id: 'cb',
     });
     expect(a.saved[0]).toMatchObject({
-      target: ErpCashBook,
+      target: FinanceCashBook,
       row: { isDeleted: true },
     });
     await expect(setup().svc.remove('CASH', 'x')).rejects.toBeInstanceOf(

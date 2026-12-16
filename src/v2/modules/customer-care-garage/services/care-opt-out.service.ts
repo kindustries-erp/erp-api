@@ -7,7 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, IsNull, Repository } from 'typeorm';
 
-import { normalizeVnPhone } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+import { normalizeVnPhone } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import type {
   CreateCareOptOutDto,
   QueryCareOptOutsDto,

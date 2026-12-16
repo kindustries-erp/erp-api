@@ -46,6 +46,11 @@ export type FinanceInvoiceListRow = Invoice & {
 };
 export type InvoiceListRow = FinanceInvoiceListRow;
 
+export interface InvoiceCategoryRef {
+  code: string;
+  name: string;
+}
+
 export interface InvoicePageResult {
   items: FinanceInvoiceListRow[];
   total: number;
@@ -189,6 +194,34 @@ export class FinanceInvoiceQueryService {
       this.repo.manager,
       rows.flatMap((row) => row.branchIds ?? []),
     );
+  }
+
+  /** Mã và tên phân loại của các hóa đơn (kể cả danh mục đã xóa), một query duy nhất. */
+  async findCategories(
+    rows: Pick<Invoice, 'categoryId'>[],
+  ): Promise<Map<string, InvoiceCategoryRef>> {
+    const ids = [
+      ...new Set(
+        rows.map((row) => row.categoryId).filter((id): id is string => !!id),
+      ),
+    ];
+    if (!ids.length) return new Map();
+    const found: (InvoiceCategoryRef & { id: string })[] =
+      await this.repo.query(
+        'SELECT id, code, name FROM categories_management WHERE id = ANY($1::uuid[])',
+        [ids],
+      );
+    return new Map(found.map(({ id, code, name }) => [id, { code, name }]));
+  }
+
+  /** Danh mục phân loại hóa đơn còn dùng được. */
+  async isSelectableCategory(id: string): Promise<boolean> {
+    const rows: unknown[] = await this.repo.query(
+      `SELECT 1 FROM categories_management
+        WHERE id = $1 AND module_key = 'INVOICE' AND is_deleted = false AND is_active = true`,
+      [id],
+    );
+    return rows.length > 0;
   }
 
   /** Số liệu chip tab tháng hiện tại (theo giờ VN) theo khung `V2StatsResponse`. */

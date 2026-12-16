@@ -56,7 +56,7 @@ describe('InvoiceQueryService', () => {
       isDeleted: false,
     });
     expect(qb.leftJoin).toHaveBeenCalledWith(
-      expect.stringContaining('erp_invoice_voucher_netoff'),
+      expect.stringContaining('finance_netoff_allocations'),
       'netoff_agg',
       'netoff_agg.invoice_id = e.id',
     );

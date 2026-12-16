@@ -10,6 +10,10 @@ import {
   summarizeSettlements,
 } from '../rules/case-settlement.rules';
 import { LEGACY_PAID_EXTRAS_BY_CASE_SQL } from './legacy-case-commission.sql';
+import {
+  NATIVE_RECEIPT_SUMS_BY_CASE_SQL,
+  NATIVE_SETTLEMENT_DETAIL_SQL,
+} from '../helpers/case-native-settlement.sql';
 
 /** Một dòng cấn trừ kèm thông tin giao dịch ngân hàng hoặc sổ quỹ đã gắn. */
 export interface CaseSettlementDetail {
@@ -46,7 +50,9 @@ SELECT s.id, s.settlement_type AS "settlementType", s.source_channel AS "sourceC
   b.bank_name AS "bankName", b.account_number AS "accountNumber", cb.name AS "cashBookName",
   s.created_at AS "createdAt"
 FROM kgara_case_settlements s
-LEFT JOIN erp_bank_transactions t ON t.id = s.bank_transaction_id
+LEFT JOIN cashflow_vouchers_garage g ON g.id = s.cashflow_voucher_id
+LEFT JOIN cashflow_vouchers_management t
+  ON t.id = COALESCE(g.cashflow_management_id, s.bank_transaction_id)
 LEFT JOIN erp_bank_accounts b ON b.id = t.bank_account_id
 LEFT JOIN erp_cash_books cb ON cb.id = t.cash_book_id
 WHERE s.case_id = $1
@@ -99,8 +105,11 @@ SELECT l.id, l."invoiceId", l."linkType", l.note, l."createdAt",
 FROM kgara_case_linked_invoice l
 LEFT JOIN erp_invoices i ON i.id = l."invoiceId"
 LEFT JOIN LATERAL (
-  SELECT sum(no.net_off_amount) AS amount
-  FROM erp_invoice_voucher_netoff no WHERE no.invoice_id = l."invoiceId"
+  SELECT sum(no.amount) AS amount
+  FROM finance_netoff_allocations no
+  WHERE no.source_type = 'CASHFLOW' AND no.target_type = 'INVOICE'
+    AND no.reversed_at IS NULL AND no.reversal_of_id IS NULL
+    AND no.target_id = l."invoiceId"
 ) n ON true
 WHERE l."caseDbId" = $1
 ORDER BY l."createdAt" DESC, l.id`;
@@ -134,6 +143,9 @@ export class LegacyCaseReader {
     ids: string[],
   ): Promise<Map<string, CaseSettlementSums>> {
     if (!ids.length) return new Map();
+    const nativeReceipts: Promise<
+      { caseId: string; receipts: string; insurerReceipts: string }[]
+    > = this.settlements.query(NATIVE_RECEIPT_SUMS_BY_CASE_SQL, [ids]);
     const paidExtras: Promise<
       { caseId: string; commissionPaid: string; supplierExcess: string }[]
     > = this.settlements.query(LEGACY_PAID_EXTRAS_BY_CASE_SQL, [ids]);
@@ -145,6 +157,7 @@ export class LegacyCaseReader {
         amount: true,
         sourceChannel: true,
         bankTransactionId: true,
+        payerType: true,
       },
       where: { caseId: In(ids) },
     });
@@ -164,15 +177,30 @@ export class LegacyCaseReader {
         supplierExcess: Number(row.supplierExcess) || 0,
       });
     }
+    // Phiếu NATIVE không có cấn trừ V1: đã thu lấy từ sổ nợ V2.
+    for (const row of await nativeReceipts) {
+      sums.set(row.caseId, {
+        ...(sums.get(row.caseId) ?? summarizeSettlements([])),
+        receipts: Math.round((Number(row.receipts) || 0) * 100) / 100,
+        insurerReceipts:
+          Math.round((Number(row.insurerReceipts) || 0) * 100) / 100,
+      });
+    }
     return sums;
   }
 
   /** Các dòng cấn trừ của một vụ việc, mới nhất trước. Người gọi phải kiểm quyền xem vụ việc trước. */
   async settlementDetails(caseId: string): Promise<CaseSettlementDetail[]> {
-    const rows: Array<
-      Omit<CaseSettlementDetail, 'amount'> & { amount: string }
-    > = await this.settlements.query(SETTLEMENT_DETAIL_SQL, [caseId]);
-    return rows.map((r) => ({ ...r, amount: Number(r.amount) || 0 }));
+    type Row = Omit<CaseSettlementDetail, 'amount'> & { amount: string };
+    // Phiếu KGara chỉ có dòng V1; phiếu NATIVE chỉ có phân bổ trên sổ nợ V2.
+    const [legacy, native]: [Row[], Row[]] = await Promise.all([
+      this.settlements.query(SETTLEMENT_DETAIL_SQL, [caseId]),
+      this.settlements.query(NATIVE_SETTLEMENT_DETAIL_SQL, [caseId]),
+    ]);
+    return [...legacy, ...native].map((r) => ({
+      ...r,
+      amount: Number(r.amount) || 0,
+    }));
   }
 
   /** Hóa đơn liên kết của một vụ việc, mới nhất trước. Người gọi phải kiểm quyền xem vụ việc trước. */

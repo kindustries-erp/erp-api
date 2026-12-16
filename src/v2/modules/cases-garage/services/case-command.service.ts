@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
 import { nextDocumentNo } from '@/common/numbering/document-numbering';
 import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
@@ -12,7 +13,7 @@ import {
   findOjCategoryId,
   isOjAccount,
 } from '../helpers/case-oj-classification.helper';
-import { GarageCustomerResolverService } from '@/v2/modules/garage-customers/services/garage-customer-resolver.service';
+import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
 import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
 import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';
@@ -29,6 +30,10 @@ import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
 import { resolveCaseCustomer } from '../helpers/case-customer.sync';
 import { mergeNativeQuote } from '../helpers/case-native-quote.helper';
+import {
+  assertNativeQuoteEditable,
+  syncNativeCaseDebt,
+} from '../helpers/native-case-debt.notify';
 import { CaseLineWriter } from './case-line-writer.service';
 import { CaseProjectorService } from './case-projector.service';
 
@@ -69,6 +74,7 @@ export class CaseCommandService {
     private readonly lines: CaseLineWriter,
     private readonly projector: CaseProjectorService,
     private readonly customers: GarageCustomerResolverService,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
   /**
@@ -106,11 +112,16 @@ export class CaseCommandService {
     return found;
   }
 
+  /**
+   * Tạo phiếu NATIVE. Mặc định bắt đầu ở Báo giá; Tiến độ xưởng ("thêm xe mới") truyền `INTAKE`
+   * để giữ luồng tiếp nhận rồi mới chuyển trạng thái.
+   */
   async create(
     branchId: string | undefined,
     dto: CreateCaseDto,
     actorId: string,
     outer?: EntityManager,
+    initialStatus: CaseStatus = CaseStatus.QUOTED,
   ): Promise<CaseGarage> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
@@ -137,8 +148,11 @@ export class CaseCommandService {
         branchExternalId: null,
         accountKey: DEFAULT_CASE_ACCOUNT_KEY,
         origin: CaseOrigin.NATIVE,
-        status: CaseStatus.INTAKE,
-        kgaraStatusCode: statusToKgaraCode(CaseStatus.INTAKE),
+        status: initialStatus,
+        kgaraStatusCode: statusToKgaraCode(initialStatus),
+        // Phiếu mới tự lên bảng Tiến độ xưởng; trạng thái hai bên là cùng cột `status`.
+        workshopTrackedAt: new Date(),
+        workshopTrackedBy: actorId || null,
         createdBy: actorId || null,
         extraData: dto.extraData ?? {},
         quoteDetail: mergeNativeQuote(null, dto.quote),
@@ -183,6 +197,8 @@ export class CaseCommandService {
         current,
       );
       const fields = { ...headerFields(patch), ...customer?.fields };
+      if (dto.services !== undefined || dto.quote !== undefined)
+        await assertNativeQuoteEditable(this.moduleRef, m, current);
       try {
         if (current.origin === CaseOrigin.KGARA_SYNC) {
           if (dto.quote !== undefined)
@@ -217,6 +233,8 @@ export class CaseCommandService {
       }
       // Phiếu tiếp nhận đã nối RO này nhận cùng khách; đang gắn khách khác thì 400.
       if (customer) await this.customers.linkCase(m, id, customer.customer);
+      if (current.status === CaseStatus.COMPLETED)
+        await syncNativeCaseDebt(this.moduleRef, m, current);
       return this.reload(m, id);
     });
   }
@@ -265,6 +283,8 @@ export class CaseCommandService {
       await this.refreshAmounts(m, current);
       // Status nhỏ thuộc status cũ: đóng công đoạn đang mở, bỏ mã không còn hợp lệ.
       await syncStageOnStatusChange(m, current, status, actorId);
+      if ([current.status, status].includes(CaseStatus.COMPLETED))
+        await syncNativeCaseDebt(this.moduleRef, m, current, actorId);
       return this.reload(m, id);
     });
   }
@@ -273,6 +293,7 @@ export class CaseCommandService {
     await this.dataSource.transaction(async (m) => {
       const current = await this.findOwned(m, branchId, id, true);
       await m.update(CaseGarage, { id }, { isDeleted: true } as never);
+      await syncNativeCaseDebt(this.moduleRef, m, current);
     });
   }
 

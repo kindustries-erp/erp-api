@@ -28,6 +28,10 @@ export interface CashflowManagementRow {
   cashBookId: string | null;
   /** Tên tài khoản NH hoặc sổ quỹ (nạp theo trang). */
   accountName: string | null;
+  /** Mã ngân hàng của tài khoản NH (nạp theo trang; null với sổ quỹ). */
+  bankCode: string | null;
+  /** Số tài khoản NH (nạp theo trang; null với sổ quỹ). */
+  accountNumber: string | null;
   branchId: string | null;
   branchIds: string[];
   partnerId: string | null;

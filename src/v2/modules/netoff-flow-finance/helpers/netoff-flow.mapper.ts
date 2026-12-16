@@ -1,5 +1,6 @@
 import {
   rankInvoiceSuggestions,
+  scoreInvoiceSuggestion,
   type SuggestionCandidate,
   type SuggestionVoucher,
 } from '@/v2/core/cashflow-links-flow-core';
@@ -7,8 +8,13 @@ import type { NetoffOutcome } from '@/v2/core/netoff-flow-core';
 
 import type {
   NetoffAllocationDto,
+  NetoffSourceSuggestionDto,
   NetoffSuggestionDto,
 } from '../dto/netoff-response.dto';
+import type {
+  NetoffSourceCandidateRow,
+  NetoffTargetInvoice,
+} from '../services/netoff-target-query.service';
 
 export interface NetoffInvoiceInfoRow {
   code: string | null;
@@ -66,7 +72,6 @@ export function toNetoffOutcomeResponse(outcome: NetoffOutcome) {
     })),
     reversedIds: outcome.reversedIds,
     replayed: outcome.replayed,
-    legacySynced: outcome.legacySynced,
     errors: outcome.errors,
     sources: outcome.sources,
     targets: outcome.targets,
@@ -113,4 +118,55 @@ export function toNetoffSuggestions(
       reasons: match?.reasons ?? [],
     };
   });
+}
+
+/**
+ * Gợi ý dòng tiền cho một hóa đơn, chấm bằng cùng bộ điểm với chiều dòng tiền → hóa đơn (tiền so
+ * theo số còn lại của hai bên). Không tìm thì bỏ dòng không có dấu hiệu.
+ */
+export function toNetoffSourceSuggestions(
+  invoice: NetoffTargetInvoice,
+  rows: NetoffSourceCandidateRow[],
+  options: { searching: boolean; limit: number },
+): NetoffSourceSuggestionDto[] {
+  return rows
+    .map((row) => {
+      const match = scoreInvoiceSuggestion(
+        {
+          id: row.id,
+          voucherCode: row.code,
+          direction: invoice.direction,
+          amount: Number(row.remaining),
+          transDate: row.trans_date,
+          partnerId: row.partner_id,
+          branchIds: [],
+          description: row.description,
+        },
+        {
+          id: invoice.id,
+          code: invoice.code,
+          invoiceNo: invoice.invoiceNo,
+          direction: invoice.direction,
+          amount: invoice.remaining,
+          issueDate: invoice.issueDate,
+          partnerId: invoice.partnerId,
+          blockedReason: null,
+        },
+      );
+      return {
+        sourceId: row.id,
+        sourceType: row.source_type,
+        code: row.code,
+        transDate: row.trans_date,
+        description: row.label,
+        partnerName: row.partner_name,
+        amount: Number(row.amount),
+        remaining: Number(row.remaining),
+        score: match?.score ?? 0,
+        reasons: match?.reasons ?? [],
+      };
+    })
+    .filter((item) => options.searching || item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, options.limit);
 }

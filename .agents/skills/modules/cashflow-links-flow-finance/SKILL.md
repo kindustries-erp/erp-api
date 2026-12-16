@@ -16,10 +16,11 @@ Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Pl
 - `search=` (tối đa 100 ký tự) ở route gợi ý: tìm theo số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (điều kiện chung `invoice-search.sql.ts` của `v2/core/invoices-core`); cả HĐ ra và vào, đúng chiều xếp trước, bỏ HĐ đã link/đã cấn và trạng thái 4/6, tối đa 20. Kết quả có thêm `partnerName`, `invoiceDirection`.
 - `POST vouchers/:voucherId/invoice-links` `{invoiceIds, note?, linkSource?}`; `DELETE vouchers/:voucherId/invoice-links/:invoiceId`; `POST invoices/:invoiceId/voucher-links` `{voucherIds, note?, linkSource?}`.
 - Quyền: facade kiểm dòng tiền trong phạm vi chi nhánh (404), quyền theo nguồn BANK/CASH (`CashflowSourceAccessService`) và `INVOICES:READ` (403). `linkSource` ∈ MANUAL|SUGGESTION|SCRIPT, mặc định MANUAL. `@AuditLog` INVOICE_LINK / INVOICE_UNLINK.
+- `GET invoices/:invoiceId/voucher-links` (kèm `canUnlink`) và `GET invoices/:invoiceId/voucher-suggestions?search&limit` (chỉ nguồn được sửa): mục liên kết trong drawer hóa đơn V2, đọc qua `services/invoice-voucher-link-query.service.ts`.
 - Response: `{linked, skipped, linkedCount, skippedCount}`; gỡ: `{voucherId, targetId, unlinked: true}`. Gỡ là xóa mềm (`extra_data.removedBy/removedAt`).
 
 ## 3. Quy tắc
-- Chỉ ghi `cashflow_invoice_links`. Không ghi `erp_invoice_voucher_netoff`, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).
+- Chỉ ghi `cashflow_invoice_links`. Không ghi sổ cấn trừ, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).
 - Chiều: HĐ đầu ra ↔ dòng thu, HĐ đầu vào ↔ dòng chi. Chặn HĐ trạng thái thuế 4 (bị thay thế) và 6 (hủy) qua `NETOFF_BLOCKED_TAX_STATUSES` (`@/erp-invoices-core/helpers/invoice-tax-status.helper`).
 - Đối tác HĐ suy từ MST nối `erp_business_partners.tax_code` (bên mua cho HĐ ra, bên bán cho HĐ vào).
 - Gợi ý (`helpers/cashflow-invoice-link-scorer.helper.ts`): ứng viên trong cửa sổ -60/+30 ngày, cùng đối tác hoặc lệch tiền ≤ 5% hoặc số HĐ nằm trong diễn giải; loại HĐ đã link hoặc đã cấn trừ với dòng này. Điểm: tiền khớp 50 / gần (≤ max(1.000đ, 1%)) 30 / ≤ 5% 15; đối tác 30; số HĐ trong diễn giải 40; ngày ≤ 3 ngày 15, ≤ 15 ngày 8. Mức HIGH ≥ 80, MEDIUM ≥ 50.

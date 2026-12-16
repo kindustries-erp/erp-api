@@ -1,0 +1,79 @@
+import type { Repository } from 'typeorm';
+import type { CaseGarage } from '../entities/case-garage.entity';
+import {
+  CasePlateSuggestService,
+  latestPerPlate,
+  normalizePlate,
+} from './case-plate-suggest.service';
+
+const row = (id: string, plate: string, name = 'An') => ({
+  id,
+  case_code: `GR-${id}`,
+  license_plate: plate,
+  customer_name: name,
+  customer_phone: null,
+  customer_code: null,
+  vehicle_brand_name: null,
+  vehicle_model_name: null,
+  issued_at: null,
+});
+
+function makeRepo(rows: unknown[] = []) {
+  const qb: Record<string, jest.Mock> = {};
+  for (const m of [
+    'select',
+    'where',
+    'andWhere',
+    'orderBy',
+    'addOrderBy',
+    'limit',
+  ])
+    qb[m] = jest.fn(() => qb);
+  qb.getRawMany = jest.fn().mockResolvedValue(rows);
+  const raw = { createQueryBuilder: jest.fn(() => qb) };
+  return { repo: raw as unknown as Repository<CaseGarage>, raw, qb };
+}
+
+describe('CasePlateSuggestService', () => {
+  it('normalizePlate bỏ dấu, khoảng trắng và viết hoa', () => {
+    expect(normalizePlate(' 51l-906.83 ')).toBe('51L90683');
+    expect(normalizePlate(null)).toBe('');
+  });
+
+  it('so khớp theo biển chuẩn hóa và áp chi nhánh', async () => {
+    const { repo, qb } = makeRepo();
+    await new CasePlateSuggestService(repo).suggest('br1', '51l-906', 8);
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('regexp_replace'),
+      { plate: '%51L906%' },
+    );
+    expect(qb.andWhere).toHaveBeenCalledWith('c.branch_id = :scopeBranchId', {
+      scopeBranchId: 'br1',
+    });
+    expect(qb.limit).toHaveBeenCalledWith(80);
+  });
+
+  it('dưới 2 ký tự thì trả rỗng, không query', async () => {
+    const { repo, raw } = makeRepo();
+    await expect(
+      new CasePlateSuggestService(repo).suggest(undefined, ' - 5'),
+    ).resolves.toEqual([]);
+    expect(raw.createQueryBuilder).not.toHaveBeenCalled();
+  });
+
+  it('gộp phiếu cùng biển (khác cách viết), giữ phiếu mới nhất, tối đa limit', () => {
+    const out = latestPerPlate(
+      [
+        row('3', '51L-906.83', 'Mới'),
+        row('2', '51L90683', 'Cũ'),
+        row('1', '51H20870'),
+        row('0', '81S64901'),
+      ],
+      2,
+    );
+    expect(out.map((s) => [s.caseId, s.customerName])).toEqual([
+      ['3', 'Mới'],
+      ['1', 'An'],
+    ]);
+  });
+});

@@ -9,6 +9,8 @@ const iso = (d: Date | string | null | undefined): string | null =>
 export function toCashflowManagementRow(
   v: CashflowVoucherManagement,
   accountName: string | null = null,
+  bankCode: string | null = null,
+  accountNumber: string | null = null,
 ): CashflowManagementRow {
   const credit = toMoney(v.creditAmount);
   const debit = toMoney(v.debitAmount);
@@ -33,6 +35,8 @@ export function toCashflowManagementRow(
     bankAccountId: v.bankAccountId ?? null,
     cashBookId: v.cashBookId ?? null,
     accountName,
+    bankCode,
+    accountNumber,
     branchId: v.branchId ?? null,
     branchIds: v.branchIds ?? [],
     partnerId: v.partnerId ?? null,

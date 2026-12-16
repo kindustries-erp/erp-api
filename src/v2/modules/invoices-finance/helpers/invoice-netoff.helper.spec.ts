@@ -11,8 +11,8 @@ describe('invoice-netoff.helper', () => {
     applyNetOffJoin(qb as never);
 
     const [subquery, alias, condition] = qb.leftJoin.mock.calls[0];
-    expect(subquery).toContain('erp_invoice_voucher_netoff');
-    expect(subquery).toContain('erp_invoice_adjustment_netoff');
+    expect(subquery).toContain('finance_netoff_allocations');
+    expect(subquery).toContain('finance_invoice_adjustments');
     expect(subquery).toContain('GROUP BY invoice_id');
     expect(alias).toBe('netoff_agg');
     expect(condition).toBe('netoff_agg.invoice_id = e.id');

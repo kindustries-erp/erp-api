@@ -18,11 +18,22 @@ const manual = { sourceChannel: 'OFF_SYSTEM_MANUAL' };
 const bank = { bankTransactionId: 'bt1' };
 
 describe('summarizeSettlements', () => {
+  it('tách phần bảo hiểm trả (payerType BH) khỏi tổng thu', () => {
+    expect(
+      summarizeSettlements([
+        { ...receipt(100), payerType: 'BH' },
+        { ...receipt(40), payerType: 'KH' },
+        receipt(10),
+      ]),
+    ).toMatchObject({ receipts: 150, insurerReceipts: 100 });
+  });
+
   it('cộng riêng thu và chi; không có dòng thì 0', () => {
     expect(
       summarizeSettlements([receipt(100.1), receipt(200.2), payment(50)]),
     ).toEqual({
       receipts: 300.3,
+      insurerReceipts: 0,
       payments: 50,
       commissionPaid: 0,
       supplierExcess: 0,

@@ -9,7 +9,6 @@ import {
 } from '../helpers/reconciliation-columns';
 import { buildReconSnapshot } from '../helpers/reconciliation-snapshot.helper';
 import { buildReconciliationWorkbook } from '../helpers/reconciliation-workbook.helper';
-import { NetoffFlowCommandService } from './netoff-flow-command.service';
 import {
   ReconciliationDataService,
   type ReconExportScope,
@@ -23,7 +22,6 @@ export class ReconciliationExportService {
     @InjectRepository(ReconciliationBatch)
     private readonly batches: Repository<ReconciliationBatch>,
     private readonly data: ReconciliationDataService,
-    private readonly flow: NetoffFlowCommandService,
     private readonly files: ReconciliationFileService,
   ) {}
 
@@ -34,7 +32,6 @@ export class ReconciliationExportService {
     }
     const ids = sources.map((s) => s.id);
     if (ids.length > RECON_MAX_ROWS) this.tooLarge(RECON_MAX_ROWS, 'dòng tiền');
-    await this.flow.refresh(ids);
     const pairs = await this.data.pairs(ids);
     const invoices = await this.data.invoices(
       pairs.map((p) => p.target_id),

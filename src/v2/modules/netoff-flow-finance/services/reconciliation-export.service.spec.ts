@@ -38,22 +38,19 @@ function setup(sources: object[]) {
     partners: jest.fn(async () => []),
     branches: jest.fn(async () => []),
   };
-  const flow = { refresh: jest.fn() };
   const files = { store: jest.fn() };
   const service = new ReconciliationExportService(
     batches as never,
     data as never,
-    flow as never,
     files as never,
   );
-  return { service, batches, flow, files };
+  return { service, batches, files };
 }
 
 describe('ReconciliationExportService', () => {
-  it('đồng bộ V1 trước, lưu lô EXPORT và file', async () => {
-    const { service, batches, flow, files } = setup([source]);
+  it('lưu lô EXPORT và file', async () => {
+    const { service, batches, files } = setup([source]);
     const result = await service.export(scope, 'u1');
-    expect(flow.refresh).toHaveBeenCalledWith(['v1']);
     expect(batches.save.mock.calls[0][0]).toMatchObject({
       kind: 'EXPORT',
       status: 'EXPORTED',

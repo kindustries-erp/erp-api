@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
-import { buildUnallocatedByTaxSql } from '@/erp-invoices-core/services/sub-services/invoice-debts-unallocated.helper';
 import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
 import { allocateOldestFirst } from '@/v2/core/netoff-flow-core';
 
+import { buildUnallocatedByTaxSql } from '../helpers/netoff-unallocated.sql';
 import type {
   NetoffOpenInvoiceDto,
   NetoffPartnerDto,
@@ -23,7 +23,6 @@ import {
   PARTNER_SQL,
   SOURCE_HISTORY_SQL,
 } from '../helpers/netoff-partner.sql';
-import { NetoffFlowCommandService } from './netoff-flow-command.service';
 import { NetoffFlowQueryService } from './netoff-flow-query.service';
 
 interface PartnerRow {
@@ -37,13 +36,11 @@ interface PartnerRow {
 export class NetoffPartnerService {
   constructor(
     private readonly dataSource: DataSource,
-    private readonly flow: NetoffFlowCommandService,
     private readonly query: NetoffFlowQueryService,
   ) {}
 
   /** Hóa đơn còn phải cấn của đối tượng, kèm đề xuất rải số còn lại từ hóa đơn cũ nhất. */
   async overview(voucher: SuggestionVoucher) {
-    await this.flow.refresh([voucher.id]);
     const source = await this.query.source(voucher.id);
     const [partner] = voucher.partnerId
       ? ((await this.dataSource.query(PARTNER_SQL, [

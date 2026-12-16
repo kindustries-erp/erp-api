@@ -4,7 +4,7 @@ import type { EntityManager } from 'typeorm';
 import {
   NETOFF_BLOCKED_TAX_STATUSES,
   TAX_INVOICE_STATUS,
-} from '@/erp-invoices-core/helpers/invoice-tax-status.helper';
+} from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
 import type {
   NetoffDirection,
   NetoffTarget,

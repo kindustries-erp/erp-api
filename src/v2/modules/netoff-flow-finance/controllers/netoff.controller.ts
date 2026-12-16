@@ -120,6 +120,33 @@ export class NetoffController {
     return this.facade.history(this.caller(req, branchId), sourceId);
   }
 
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Dòng tiền đã cấn vào một hóa đơn' })
+  @Get('targets/:targetId/allocations')
+  targetAllocations(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.targetAllocations(this.caller(req, branchId), targetId);
+  }
+
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Dòng tiền còn cấn được vào một hóa đơn' })
+  @Get('targets/:targetId/suggestions')
+  targetSuggestions(
+    @Param('targetId', ParseUUIDPipe) targetId: string,
+    @Query() query: QueryNetoffSuggestionsDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.targetSuggestions(
+      this.caller(req, branchId),
+      targetId,
+      query,
+    );
+  }
+
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Xem trước cấn trừ, không ghi' })
   @Post('preview')
