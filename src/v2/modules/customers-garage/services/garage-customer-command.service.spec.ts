@@ -172,6 +172,30 @@ describe('GarageCustomerCommandService', () => {
     });
   });
 
+  it.each([
+    GarageCustomerType.INSURER,
+    GarageCustomerType.SUPPLIER,
+    GarageCustomerType.INTERNAL,
+    GarageCustomerType.OUTSOURCE,
+  ])('create loại tổ chức %s giữ MST, bỏ CCCD và ngày sinh', async (type) => {
+    const { service } = makeService({ findOne: [null, null] });
+    const saved = await service.create({
+      name: 'Đối tác A',
+      phone: '84912345678',
+      customerType: type,
+      taxCode: '0301458065-011',
+      identityNumber: '001090012345',
+      birthDate: '1990-05-21',
+    });
+
+    expect(saved).toMatchObject({
+      customerType: type,
+      taxCode: '0301458065-011',
+      identityNumber: null,
+      birthDate: null,
+    });
+  });
+
   it('create với CCCD đã có khách thì 409 kèm mã khách', async () => {
     const { service } = makeService({
       findOne: [null, { code: 'KHG-0007', name: 'Bình' }],
