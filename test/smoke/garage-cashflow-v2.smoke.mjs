@@ -74,9 +74,10 @@ try {
       'paymentAmount' in list.d.summaries,
     `${list.status} ${list.message}`,
   );
-  const dash = await call(`${V2}/dashboard`);
+  const dash = await call('/api/v2/cashflow-garage/overview');
+  const metrics = dash.d?.metrics ?? {};
   check(
-    'A2 dashboard đủ 6 số',
+    'A2 overview đủ 7 số, ròng = thu − chi',
     dash.ok &&
       [
         'receiptPaid',
@@ -84,8 +85,10 @@ try {
         'netPaid',
         'receiptExpected',
         'paymentExpected',
+        'netExpected',
         'voucherCount',
-      ].every((k) => typeof dash.d?.[k] === 'number'),
+      ].every((k) => typeof metrics[k] === 'number') &&
+      metrics.netPaid === metrics.receiptPaid - metrics.paymentPaid,
     `${dash.status} ${JSON.stringify(dash.d)}`,
   );
   const opts = await call(`${V2}/column-options?column=voucherType`);

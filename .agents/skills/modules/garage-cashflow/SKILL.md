@@ -403,7 +403,7 @@ Nguồn quy tắc: `helpers/garage-cashflow-payment-rules.ts` (có spec). Áp d�
 - **Service**: `pickVoucherQrFields(dto)` (`helpers/garage-cashflow-qr.helper.ts`) chỉ giữ key được gửi, trim, chuỗi rỗng thành `null`; dùng ở `createVoucher` và `updateVoucher` (merge), nên PUT một phần không ghi đè field không gửi.
 - **Response**: `toKgaraCashflowVoucherResponse` liệt kê field tường minh; thêm field mới cho phiếu phải thêm vào `KgaraCashflowVoucherResponseDto` và mapper, nếu không web không nhận được (list, create, update đều đi qua mapper). Spec: `dto/garage-cashflow-response.mapper.spec.ts`.
 - **Web**: drawer chỉ sửa được thông tin thanh toán ở chế độ EDIT; giá trị ghi vào `formData` và lưu cùng phiếu. In phiếu (footer drawer hoặc menu dòng) tự dựng VietQR từ thông tin đã lưu; phiếu thu cũ chưa lưu dùng tài khoản công ty đầu tiên, phiếu chi chưa lưu in không có QR. Chi tiết UI: skill web `garage-dashboard` mục D.
-- **Kiểm thử**: smoke `bun run test:smoke:garage-cashflow-qr` (11 kiểm tra) và E2E web `bun run e2e:garage-cashflow-qr` (19 kiểm tra). Tab "Phiếu thu chi" chỉ hiện phiếu thực thu/chi; phiếu `PENDING` chỉ thấy khi `tab=all`.
+- **Kiểm thử**: smoke `bun run test:smoke:garage-cashflow-qr` (12 kiểm tra, từ 2026-12-16 chạy trên API V2 `/api/v2/cashflow-garage/vouchers`) và E2E web `bun run e2e:garage-cashflow-qr` (19 kiểm tra). Tab "Phiếu thu chi" chỉ hiện phiếu thực thu/chi; phiếu `PENDING` chỉ thấy khi `tab=all`.
 
 ## Luật phiếu theo loại, đối tác và quá hạn (2026-11-28, dùng chung v1 và v2)
 

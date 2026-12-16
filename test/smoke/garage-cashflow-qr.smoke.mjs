@@ -1,6 +1,6 @@
-// Smoke lưu thông tin thanh toán QR của phiếu thu chi garage V1 (`api/v1/greenway/cashflow-vouchers`, KINDU-2096).
+// Smoke lưu thông tin thanh toán QR của phiếu thu chi garage V2 (`api/v2/cashflow-garage/vouchers`, KINDU-2096, KINDU-4952).
 // Chỉ chạy trên staging/dev, KHÔNG production. Env: E2E_API_URL (mặc định suy từ PORT),
-// E2E_TAO_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc). Cuối script xóa phiếu đã tạo.
+// E2E_TAO_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc). Cuối script hủy phiếu đã tạo (V2 không xóa cứng).
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -27,8 +27,10 @@ if (login.status !== 200 && login.status !== 201) {
 }
 const token = (await login.json()).data?.accessToken;
 
+const V2 = '/api/v2/cashflow-garage/vouchers';
+
 async function api(method, path, body) {
-  const r = await fetch(`${BASE}/api/v1/greenway/cashflow-vouchers${path}`, {
+  const r = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -57,11 +59,13 @@ const sameQr = (v, exp) =>
 
 let id = null;
 try {
-  // 1. Tạo phiếu thu kèm thông tin thanh toán: response trả lại đủ field qr*.
-  const created = await api('POST', '', {
+  // 1. Tạo phiếu thu đã thu kèm thông tin thanh toán: response trả lại đủ field qr*.
+  const created = await api('POST', V2, {
     voucherType: 'RECEIPT',
     amount: 1000,
     transDate: new Date().toISOString().slice(0, 10),
+    paymentMethod: 'Chuyển khoản',
+    paymentContent: '13. Khác',
     note: 'SMOKE garage-cashflow-qr',
     ...QR,
   });
@@ -71,15 +75,15 @@ try {
     created.status === 201 && Boolean(id),
     `status=${created.status} ${JSON.stringify(created.d)?.slice(0, 200)}`,
   );
+  if (!id) throw new Error('Không tạo được phiếu, dừng các bước sau.');
   check(
     'POST response có đủ field qr*',
     sameQr(created.d, QR),
     JSON.stringify(created.d),
   );
-  const code = created.d?.voucherCode;
 
   // 2. Cập nhật một phần: field không gửi giữ nguyên, chuỗi rỗng thành null.
-  const upd = await api('PUT', `/${id}`, {
+  const upd = await api('PATCH', `${V2}/${id}`, {
     qrAccountNumber: '999888777',
     qrTransferContent: '',
   });
@@ -88,70 +92,89 @@ try {
     qrAccountNumber: '999888777',
     qrTransferContent: null,
   };
-  check('PUT cập nhật QR -> 200', upd.status === 200, `status=${upd.status}`);
+  check('PATCH cập nhật QR -> 200', upd.status === 200, `status=${upd.status}`);
   check(
-    'PUT giữ field không gửi, rỗng thành null',
+    'PATCH giữ field không gửi, rỗng thành null',
     sameQr(upd.d, expUpd),
     JSON.stringify(upd.d),
   );
 
-  // 3. Validate: BIN sai và số TK có ký tự lạ -> 400.
-  const badBin = await api('PUT', `/${id}`, { qrBankBin: '12AB' });
-  check(
-    'PUT qrBankBin sai -> 400',
-    badBin.status === 400,
-    `status=${badBin.status}`,
-  );
-  const badAcc = await api('PUT', `/${id}`, { qrAccountNumber: '12-34 56' });
-  check(
-    'PUT qrAccountNumber sai -> 400',
-    badAcc.status === 400,
-    `status=${badAcc.status}`,
-  );
+  // 3. Validate: BIN sai, số TK có ký tự lạ, tài khoản công ty không có -> 400.
+  for (const [name, patch] of [
+    ['qrBankBin sai', { qrBankBin: '12AB' }],
+    ['qrAccountNumber sai', { qrAccountNumber: '12-34 56' }],
+    [
+      'qrCompanyAccountId không tồn tại',
+      { qrCompanyAccountId: '00000000-0000-4000-8000-000000000000' },
+    ],
+  ]) {
+    const bad = await api('PATCH', `${V2}/${id}`, patch);
+    check(`PATCH ${name} -> 400`, bad.status === 400, `status=${bad.status}`);
+  }
 
   // 3b. Khoảng trắng hai đầu được cắt trước validate (không 400).
-  const padded = await api('PUT', `/${id}`, { qrBankBin: ' 970418 ' });
+  const padded = await api('PATCH', `${V2}/${id}`, { qrBankBin: ' 970418 ' });
   check(
-    'PUT qrBankBin có khoảng trắng -> 200, lưu đã cắt',
+    'PATCH qrBankBin có khoảng trắng -> 200, lưu đã cắt',
     padded.status === 200 && padded.d?.qrBankBin === '970418',
     `status=${padded.status} ${padded.d?.qrBankBin}`,
   );
 
-  // 4. Đọc lại qua list (không có GET :id): giá trị đã lưu DB.
-  const filters = encodeURIComponent(JSON.stringify({ voucherCode: [code] }));
-  const list = await api(
-    'GET',
-    `?tab=all&pageSize=5&column_filters=${filters}`,
-  );
-  const rows =
-    list.d?.data ?? list.d?.items ?? (Array.isArray(list.d) ? list.d : []);
-  const row = rows.find((r) => r.id === id);
+  // 4. Đọc lại bằng GET :id: giá trị đã lưu DB.
+  const got = await api('GET', `${V2}/${id}`);
   check(
-    'LIST tìm thấy phiếu',
-    list.status === 200 && Boolean(row),
-    `status=${list.status} rows=${rows.length}`,
+    'GET :id trả QR đã lưu',
+    got.status === 200 && sameQr(got.d, expUpd),
+    `status=${got.status} ${JSON.stringify(got.d)?.slice(0, 200)}`,
   );
-  check('LIST trả QR đã lưu', sameQr(row, expUpd), JSON.stringify(row));
 
-  // 5. Xóa thông tin thanh toán bằng null.
-  const clr = await api('PUT', `/${id}`, {
+  // 5. Chọn tài khoản công ty V2: server ghi đè ngân hàng, số TK, tên TK theo tài khoản.
+  const accounts = await api(
+    'GET',
+    '/api/v2/cashflow-vouchers-management/bank-accounts',
+  );
+  const list = Array.isArray(accounts.d) ? accounts.d : [];
+  const account = list.find((a) => a.isActive !== false && !a.isDeleted);
+  if (!account) {
+    console.log('SKIP tài khoản công ty: chưa có tài khoản ngân hàng V2');
+  } else {
+    const pick = await api('PATCH', `${V2}/${id}`, {
+      qrCompanyAccountId: account.id,
+      qrAccountNumber: '111',
+    });
+    check(
+      'PATCH chọn tài khoản công ty -> số TK, tên TK theo tài khoản V2',
+      pick.status === 200 &&
+        pick.d?.qrCompanyAccountId === account.id &&
+        pick.d?.qrAccountNumber === account.accountNumber &&
+        pick.d?.qrAccountName === account.accountName,
+      `status=${pick.status} ${JSON.stringify(pick.d)?.slice(0, 200)}`,
+    );
+  }
+
+  // 6. Xóa thông tin thanh toán bằng null.
+  const clr = await api('PATCH', `${V2}/${id}`, {
+    qrCompanyAccountId: null,
     qrBankBin: null,
     qrAccountNumber: null,
   });
   check(
-    'PUT null xóa QR',
+    'PATCH null xóa QR',
     clr.status === 200 &&
+      clr.d?.qrCompanyAccountId === null &&
       clr.d?.qrBankBin === null &&
       clr.d?.qrAccountNumber === null,
     `status=${clr.status} ${JSON.stringify(clr.d)}`,
   );
+} catch (e) {
+  console.log(`DỪNG: ${e.message}`);
 } finally {
   if (id) {
-    const del = await api('DELETE', `/${id}`);
+    const cancel = await api('POST', `${V2}/${id}/cancel`);
     check(
-      'DELETE dọn phiếu smoke',
-      del.status === 200 || del.status === 204,
-      `status=${del.status}`,
+      'Hủy phiếu smoke (V2 không xóa cứng)',
+      cancel.status === 200 || cancel.status === 201,
+      `status=${cancel.status}`,
     );
   }
 }
