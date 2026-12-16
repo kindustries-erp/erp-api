@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
+import type { UpsertDebtOriginCommand } from '@/v2/core/debts-core';
 import {
   resolveLegacyCasePayable,
   type StoredCaseCost,
@@ -10,10 +11,13 @@ import {
   caseDebtKeyOf,
   type CaseDebtKey,
 } from '../helpers/garage-debt-origin.builder';
+import { buildNativeCaseDebtOrigins } from '../helpers/native-case-debt-origin.builder';
+import { readNativeCaseDebtSource } from '../helpers/native-case-debt.reader';
 import { GarageDebtOriginService } from './garage-debt-origin.service';
 
 /**
- * Dựng nợ gốc của sổ nợ từ một vụ việc (hôm nay là nguồn duy nhất, `source_type = CASE`).
+ * Dựng nợ gốc của sổ nợ từ một vụ việc (`source_type = CASE`). Phiếu V2 (`origin = NATIVE`) dựng từ
+ * `cases_garage` (chỉ phải thu); phiếu KGara dựng từ `kgara_cases` như cũ.
  * Chạy trong transaction của người gọi; chỉ đi qua `DebtOriginPort`, không đụng `settled_amount`.
  */
 @Injectable()
@@ -25,27 +29,11 @@ export class GarageDebtLedgerProjector {
     manager: EntityManager,
     caseId: string,
   ): Promise<{ upserted: number; voided: number }> {
-    const kgaraCase = await manager
-      .getRepository(KgaraCase)
-      .findOne({ where: { id: caseId } });
-    const stored = kgaraCase ? await this.v2CaseOf(manager, caseId) : null;
-    const payable = kgaraCase
-      ? await resolveLegacyCasePayable(manager, kgaraCase, stored)
-      : null;
-    const built =
-      kgaraCase && payable
-        ? buildCaseDebtOrigins(
-            kgaraCase,
-            payable.amount,
-            payable.commissionLines,
-            payable.journalItems,
-            stored?.kgara_commission_amount ?? null,
-          )
-        : [];
-    const wanted = built.map((w) => ({
-      ...w,
-      branchId: stored?.branch_id ?? null,
-    }));
+    // Phiếu nhập trên V2 không có dòng KGara: dựng từ `cases_garage`, không coi "thiếu KGara" là hết nợ.
+    const native = await readNativeCaseDebtSource(manager, caseId);
+    const wanted = native
+      ? buildNativeCaseDebtOrigins(native)
+      : await this.kgaraOrigins(manager, caseId);
 
     for (const command of wanted)
       await this.origins.upsertOrigin(manager, command);
@@ -62,6 +50,27 @@ export class GarageDebtLedgerProjector {
       if (hit) voided += 1;
     }
     return { upserted: wanted.length, voided };
+  }
+
+  /** Nợ gốc của phiếu đồng bộ KGara (đọc `kgara_cases`); giữ nguyên cách tính cũ. */
+  private async kgaraOrigins(
+    manager: EntityManager,
+    caseId: string,
+  ): Promise<UpsertDebtOriginCommand[]> {
+    const kgaraCase = await manager
+      .getRepository(KgaraCase)
+      .findOne({ where: { id: caseId } });
+    if (!kgaraCase) return [];
+    const stored = await this.v2CaseOf(manager, caseId);
+    const payable = await resolveLegacyCasePayable(manager, kgaraCase, stored);
+    if (!payable) return [];
+    return buildCaseDebtOrigins(
+      kgaraCase,
+      payable.amount,
+      payable.commissionLines,
+      payable.journalItems,
+      stored?.kgara_commission_amount ?? null,
+    ).map((w) => ({ ...w, branchId: stored?.branch_id ?? null }));
   }
 
   /** Khóa các dòng nợ chưa VOID của vụ việc (gồm dòng NCC gia công theo `party_key`). */

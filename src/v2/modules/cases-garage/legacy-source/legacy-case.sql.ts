@@ -7,6 +7,10 @@
 export const legacySettledSumSql = (type: 'RECEIPT' | 'PAYMENT'): string =>
   `(SELECT SUM(COALESCE(st.amount, 0)) FROM kgara_case_settlements st WHERE st.case_id = "c"."id" AND st.settlement_type = '${type}')`;
 
+/** Tổng cấn trừ RECEIPT của một bên trả: `BH` là bảo hiểm, còn lại (kể cả trống) là khách. */
+export const legacyPayerReceiptSumSql = (insurer: boolean): string =>
+  `(SELECT SUM(COALESCE(st.amount, 0)) FROM kgara_case_settlements st WHERE st.case_id = "c"."id" AND st.settlement_type = 'RECEIPT' AND COALESCE(st.payer_type, '') ${insurer ? '=' : '<>'} 'BH')`;
+
 export const LEGACY_HAS_LINKED_INVOICE_SQL =
   'EXISTS (SELECT 1 FROM kgara_case_linked_invoice l WHERE l."caseDbId" = "c"."id")';
 

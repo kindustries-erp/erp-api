@@ -56,16 +56,63 @@ export const groupKeySql = (by: DebtGroupBy) =>
   GROUP_KEY_SQL[assertGroupBy(by)];
 export const groupLabelSql = (by: DebtGroupBy) => GROUP_LABEL_SQL[by];
 
-/** Còn nợ theo loại đối tượng của dòng sổ nợ. */
-const partyBalance = (cond: string) =>
-  `COALESCE(SUM(CASE WHEN ${cond} THEN d.balance_amount ELSE 0 END), 0)::numeric`;
+/** Bên của khoản nợ: khách, bảo hiểm (phải thu); NCC, hoa hồng (phải trả). Hằng cố định. */
+export const DEBT_PARTIES = [
+  'customer',
+  'insurer',
+  'supplier',
+  'commission',
+] as const;
+export type DebtParty = (typeof DEBT_PARTIES)[number];
 
-export const PARTY_BALANCE_COLUMNS: ReadonlyArray<[string, string]> = [
-  [partyBalance(`d.party_type = 'CUSTOMER'`), 'customer_balance'],
-  [partyBalance(`d.party_type = 'INSURER'`), 'insurer_balance'],
-  [partyBalance(`d.party_type = 'SUPPLIER'`), 'supplier_balance'],
-  [partyBalance(`d.party_type LIKE 'COMMISSION%'`), 'commission_balance'],
-];
+const PARTY_COND: Record<DebtParty, string> = {
+  customer: `d.party_type = 'CUSTOMER'`,
+  insurer: `d.party_type = 'INSURER'`,
+  supplier: `d.party_type = 'SUPPLIER'`,
+  commission: `d.party_type LIKE 'COMMISSION%'`,
+};
+
+/** Bên hợp lệ theo chiều công nợ. */
+export const PARTIES_BY_DIRECTION: Record<DebtDirection, readonly DebtParty[]> =
+  {
+    RECEIVABLE: ['customer', 'insurer'],
+    PAYABLE: ['supplier', 'commission'],
+  };
+
+/** Kiểm bên theo chiều trước khi ghép SQL; giá trị lạ thì lỗi. */
+export function assertParty(
+  direction: DebtDirection,
+  party: unknown,
+): DebtParty {
+  if (
+    !(PARTIES_BY_DIRECTION[direction] as readonly unknown[]).includes(party)
+  ) {
+    throw new BadRequestException('Bên công nợ không hợp lệ.');
+  }
+  return party as DebtParty;
+}
+
+export const partyCondSql = (p: DebtParty) => PARTY_COND[p];
+
+/** Tổng của một biểu thức theo bên của dòng sổ nợ. */
+const partySum = (cond: string, expr: string) =>
+  `COALESCE(SUM(CASE WHEN ${cond} THEN ${expr} ELSE 0 END), 0)::numeric`;
+
+/**
+ * Cột theo bên: tổng phát sinh (`<bên>_total`), đã thu/đã trả (`<bên>_paid`), còn nợ (`<bên>_balance`).
+ * `paidExpr` là số đã thu/trả được tính của một dòng (`LEDGER_COUNTED_PAID_SQL`).
+ */
+export function partyAmountColumns(
+  paidExpr: string,
+): ReadonlyArray<[string, string]> {
+  return DEBT_PARTIES.flatMap(
+    (p): Array<[string, string]> => [
+      [partySum(PARTY_COND[p], 'd.original_amount'), `${p}_total`],
+      [partySum(PARTY_COND[p], paidExpr), `${p}_paid`],
+      [partySum(PARTY_COND[p], 'd.balance_amount'), `${p}_balance`],
+    ],
+  );
+}
 
 /** Tuổi nợ lớn nhất của khoản còn nợ. */
 export const MAX_AGING_SQL =

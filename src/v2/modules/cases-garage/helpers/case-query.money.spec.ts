@@ -1,6 +1,10 @@
 import { CaseReadWarning } from '../rules/case-settlement.rules';
 import {
   COST_SQL,
+  CUSTOMER_OUTSTANDING_SQL,
+  CUSTOMER_PAID_SQL,
+  INSURER_OUTSTANDING_SQL,
+  INSURER_PAID_SQL,
   OUTSTANDING_SQL,
   OVER_COLLECTED_SQL,
   OVER_PAID_SQL,
@@ -24,6 +28,30 @@ describe('case-query.money', () => {
   it('đã thu chỉ từ RECEIPT, không đọc cột paid_amount', () => {
     expect(PAID_SQL).toContain(`settlement_type = 'RECEIPT'`);
     expect(PAID_SQL).not.toContain('paid_amount');
+  });
+
+  it('đã thu phiếu NATIVE đọc sổ nợ V2 (khoản phải thu còn hiệu lực), phiếu KGara đọc cấn trừ V1', () => {
+    expect(PAID_SQL).toContain(`WHEN "c"."origin" = 'NATIVE'`);
+    expect(PAID_SQL).toContain('SUM(d.settled_amount) FROM debts_garage d');
+    expect(PAID_SQL).toContain(`d.direction = 'RECEIVABLE'`);
+    expect(PAID_SQL).toContain(`d.status <> 'VOID'`);
+    expect(PAID_SQL).toContain('kgara_case_settlements');
+  });
+
+  it('đã thu theo bên: BH lọc payer BH (V1) hoặc INSURER (sổ nợ V2), KH là phần còn lại', () => {
+    expect(INSURER_PAID_SQL).toContain(`party_type = 'INSURER'`);
+    expect(INSURER_PAID_SQL).toContain(`= 'BH'`);
+    expect(CUSTOMER_PAID_SQL).toContain(`party_type <> 'INSURER'`);
+    expect(CUSTOMER_PAID_SQL).toContain(`<> 'BH'`);
+  });
+
+  it('còn thu theo bên chỉ có ở phiếu hoàn thành và khi có phần phải thu của bên đó', () => {
+    expect(CUSTOMER_OUTSTANDING_SQL).toContain('customer_receivable_amount');
+    expect(INSURER_OUTSTANDING_SQL).toContain('insurer_receivable_amount');
+    for (const sql of [CUSTOMER_OUTSTANDING_SQL, INSURER_OUTSTANDING_SQL]) {
+      expect(sql).toContain(`'COMPLETED'`);
+      expect(sql).toContain('IS NOT NULL');
+    }
   });
 
   it('còn trả và chi dư để trống khi chưa có chi phí', () => {

@@ -84,7 +84,12 @@ describe('DebtsExportJobsService (đọc sổ nợ)', () => {
     const ws = wb.getWorksheet('Phai_thu')!;
     expect(ws.getCell(3, 2).value).toBe('Biển số');
     expect(ws.getRow(3).values).toEqual(
-      expect.arrayContaining(['Phần khách', 'Phần bảo hiểm', 'Còn phải thu']),
+      expect.arrayContaining([
+        'Khách tổng',
+        'Khách đã thu',
+        'Bảo hiểm còn lại',
+        'Còn phải thu',
+      ]),
     );
     expect(ws.getCell(4, 2).value).toBe('51A-1');
     expect(ws.getCell(6, 1).value).toBe('Tổng');
@@ -100,7 +105,12 @@ describe('DebtsExportJobsService (đọc sổ nợ)', () => {
     const pay = wb.getWorksheet('Phai_tra')!;
     expect(pay.getCell(3, 2).value).toBe('Khách hàng');
     expect(pay.getRow(3).values).toEqual(
-      expect.arrayContaining(['Phần NCC', 'Phần hoa hồng', 'Còn phải trả']),
+      expect.arrayContaining([
+        'NCC tổng',
+        'NCC đã trả',
+        'Hoa hồng còn lại',
+        'Còn phải trả',
+      ]),
     );
     const totalRow = pay.getRow(5);
     const formulas = (totalRow.values as unknown[]).filter(

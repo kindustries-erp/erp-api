@@ -35,6 +35,12 @@ export interface CaseListItem extends Omit<CaseResponse, 'services'> {
   vatAmount: number | null;
   customerReceivableAmount: number | null;
   insurerReceivableAmount: number | null;
+  /** Đã thu từng bên (phiếu NATIVE theo sổ nợ V2, phiếu KGara theo bên trả trên cấn trừ). */
+  customerPaidAmount: number;
+  insurerPaidAmount: number;
+  /** Còn thu từng bên; null khi chưa hoàn thành hoặc bên đó chưa có số phải thu. */
+  customerOutstandingAmount: number | null;
+  insurerOutstandingAmount: number | null;
   /** Tên chi nhánh ERP theo `branchId`; null khi chưa liên kết chi nhánh. */
   branchName: string | null;
   linkedInvoiceCount: number;

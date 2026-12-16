@@ -1,4 +1,5 @@
-import { CaseOrigin } from '../entities/case-garage.enums';
+import { BadRequestException } from '@nestjs/common';
+import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
 import { CaseLineCommandService } from './case-line-command.service';
 
 const syncLine = {
@@ -92,5 +93,81 @@ describe('CaseLineCommandService', () => {
     expect(lines.recompute).toHaveBeenCalledWith(expect.anything(), 'c1');
     await svc.remove('B1', 'c1', 'l1');
     expect(lines.remove).toHaveBeenCalled();
+  });
+});
+
+describe('CaseLineCommandService: sổ nợ phiếu V2 đã Hoàn thành', () => {
+  const makeDebt = (
+    status: CaseStatus,
+    hasLiveAllocations: boolean,
+    origin = CaseOrigin.NATIVE,
+  ) => {
+    const manager = { update: jest.fn() };
+    const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
+    const header = { id: 'c1', origin, status, accountKey: 'MAIN' };
+    const cases = {
+      findOwned: jest.fn().mockResolvedValue(header),
+      reload: jest.fn().mockResolvedValue({ id: 'c1' }),
+    };
+    const lines = {
+      add: jest.fn(),
+      remove: jest.fn(),
+      replaceOne: jest.fn(),
+      findLine: jest.fn().mockResolvedValue({ id: 'l1', externalId: null }),
+      recompute: jest.fn(),
+    };
+    const port = {
+      syncCase: jest.fn(),
+      hasLiveAllocations: jest.fn().mockResolvedValue(hasLiveAllocations),
+    };
+    const moduleRef = { get: () => port };
+    const svc = new CaseLineCommandService(
+      ds as never,
+      cases as never,
+      lines as never,
+      moduleRef as never,
+    );
+    return { svc, manager, lines, port };
+  };
+
+  it('Hoàn thành, chưa có phiếu thu trừ nợ: sửa dòng rồi làm lại sổ nợ cùng transaction', async () => {
+    const { svc, manager, lines, port } = makeDebt(CaseStatus.COMPLETED, false);
+    await svc.updatePartsCost('B1', 'c1', 'l1', 10);
+    expect(lines.recompute).toHaveBeenCalled();
+    expect(port.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
+  });
+
+  it('Hoàn thành và có phiếu thu trừ nợ: chặn thêm, sửa, xóa dòng (Q6)', async () => {
+    const { svc, lines, port } = makeDebt(CaseStatus.COMPLETED, true);
+    await expect(svc.add('B1', 'c1', {} as never)).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(svc.remove('B1', 'c1', 'l1')).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(svc.replace('B1', 'c1', 'l1', {} as never)).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(lines.add).not.toHaveBeenCalled();
+    expect(lines.remove).not.toHaveBeenCalled();
+    expect(port.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('chưa Hoàn thành: không kiểm phân bổ, không làm lại sổ nợ', async () => {
+    const { svc, port } = makeDebt(CaseStatus.IN_PROGRESS, true);
+    await svc.add('B1', 'c1', {} as never);
+    expect(port.hasLiveAllocations).not.toHaveBeenCalled();
+    expect(port.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('phiếu KGara: không đi đường sổ nợ V2', async () => {
+    const { svc, port } = makeDebt(
+      CaseStatus.COMPLETED,
+      true,
+      CaseOrigin.KGARA_SYNC,
+    );
+    await svc.add('B1', 'c1', {} as never);
+    expect(port.hasLiveAllocations).not.toHaveBeenCalled();
+    expect(port.syncCase).not.toHaveBeenCalled();
   });
 });

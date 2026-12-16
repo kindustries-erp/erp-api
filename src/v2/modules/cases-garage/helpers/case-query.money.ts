@@ -9,11 +9,16 @@ import {
 import {
   LEGACY_DUPLICATE_RECEIPT_SQL,
   legacyHasPaymentOfSql,
+  legacyPayerReceiptSumSql,
   legacySettledSumSql,
 } from '../legacy-source/legacy-case.sql';
 import { VN_TIME_ZONE } from '@/v2/core/base-core/helpers/vn-time.util';
 import { CaseReadWarning } from '../rules/case-settlement.rules';
 import { casePayableCostSql } from './case-payable.sql';
+import {
+  NATIVE_RECEIPT_SUM_SQL,
+  nativePayerReceiptSumSql,
+} from './case-native-settlement.sql';
 import { VOUCHER_WARNING_SQL } from './case-voucher-warning.sql';
 
 /** Doanh thu, chi phí, lãi chỉ đọc cột đã tính bằng `rules/` (trống khi chưa hoàn thành). */
@@ -31,10 +36,31 @@ const whenCompleted = (sql: string) =>
 
 const TOTAL_SQL = 'COALESCE("c"."total_amount_with_tax", 0)';
 
-/** Đã thu chỉ tính tổng cấn trừ RECEIPT trên ERP. */
-export const PAID_SQL = money(`COALESCE(${legacySettledSumSql('RECEIPT')}, 0)`);
+/** Đã thu: phiếu NATIVE đọc sổ nợ V2, phiếu KGara tính tổng cấn trừ RECEIPT trên ERP (bảng V1). */
+export const PAID_SQL = money(
+  `CASE WHEN "c"."origin" = 'NATIVE' THEN COALESCE(${NATIVE_RECEIPT_SUM_SQL}, 0) ELSE COALESCE(${legacySettledSumSql('RECEIPT')}, 0) END`,
+);
 export const OUTSTANDING_SQL = whenCompleted(excess(TOTAL_SQL, PAID_SQL));
 export const OVER_COLLECTED_SQL = excess(PAID_SQL, TOTAL_SQL);
+
+/** Đã thu một bên (khách / bảo hiểm), cùng nguồn với `PAID_SQL`. */
+const payerPaidSql = (insurer: boolean) =>
+  money(
+    `CASE WHEN "c"."origin" = 'NATIVE' THEN COALESCE(${nativePayerReceiptSumSql(insurer)}, 0) ELSE COALESCE(${legacyPayerReceiptSumSql(insurer)}, 0) END`,
+  );
+export const CUSTOMER_PAID_SQL = payerPaidSql(false);
+export const INSURER_PAID_SQL = payerPaidSql(true);
+/** Còn thu một bên như `resolvePayerSplit`: chỉ phiếu hoàn thành và có số phải thu của bên đó. */
+const payerOutstandingSql = (dueColumn: string, paidSql: string) =>
+  `CASE WHEN "c"."status" = 'COMPLETED' AND "c"."${dueColumn}" IS NOT NULL THEN ${excess(`"c"."${dueColumn}"`, paidSql)} END`;
+export const CUSTOMER_OUTSTANDING_SQL = payerOutstandingSql(
+  'customer_receivable_amount',
+  CUSTOMER_PAID_SQL,
+);
+export const INSURER_OUTSTANDING_SQL = payerOutstandingSql(
+  'insurer_receivable_amount',
+  INSURER_PAID_SQL,
+);
 /** Ngày lịch theo giờ Việt Nam của một biểu thức `timestamptz`. */
 const vnDay = (expr: string) =>
   `((${expr}) AT TIME ZONE '${VN_TIME_ZONE}')::date`;

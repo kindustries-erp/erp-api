@@ -56,20 +56,45 @@ export function debtExportColumns(
     { header: 'Tài khoản', width: 10, value: (r) => r.accountKey },
     { header: 'Số phiếu', width: 9, value: (r) => r.caseCount },
   ];
+  const paidWord = receivable ? 'đã thu' : 'đã trả';
+  const party = (
+    name: string,
+    pick: (r: DebtGroupRow) => [number, number, number],
+  ) => [
+    money(`${name} tổng`, (r) => pick(r)[0]),
+    money(`${name} ${paidWord}`, (r) => pick(r)[1]),
+    money(`${name} còn lại`, (r) => pick(r)[2]),
+  ];
   const parts = receivable
     ? [
-        money('Phần khách', (r) => r.customerBalance),
-        money('Phần bảo hiểm', (r) => r.insurerBalance),
+        ...party('Khách', (r) => [
+          r.customerTotal,
+          r.customerPaid,
+          r.customerBalance,
+        ]),
+        ...party('Bảo hiểm', (r) => [
+          r.insurerTotal,
+          r.insurerPaid,
+          r.insurerBalance,
+        ]),
       ]
     : [
-        money('Phần NCC', (r) => r.supplierBalance),
-        money('Phần hoa hồng', (r) => r.commissionBalance),
+        ...party('NCC', (r) => [
+          r.supplierTotal,
+          r.supplierPaid,
+          r.supplierBalance,
+        ]),
+        ...party('Hoa hồng', (r) => [
+          r.commissionTotal,
+          r.commissionPaid,
+          r.commissionBalance,
+        ]),
       ];
   return [
     { header: 'STT', width: 6, value: (_r, i) => i + 1 },
     label,
     ...context,
-    money(receivable ? 'Phát sinh' : 'Chi phí', (r) => r.totalAmount),
+    money(receivable ? 'Tổng phải thu' : 'Tổng phải trả', (r) => r.totalAmount),
     money(receivable ? 'Đã thu' : 'Đã trả', (r) => r.paidAmount),
     money(receivable ? 'Còn phải thu' : 'Còn phải trả', (r) => r.balanceAmount),
     ...parts,

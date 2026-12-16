@@ -44,6 +44,8 @@ import { GarageVoucherAllocationService } from './services/garage-voucher-alloca
 import { GarageVoucherCaseSplitService } from './services/garage-voucher-case-split.service';
 import { GarageVoucherCodeService } from './services/garage-voucher-code.service';
 import { GarageVoucherManagementLinkService } from './services/garage-voucher-management-link.service';
+import { NATIVE_CASE_DEBT_SYNC } from '@/v2/modules/cases-garage/helpers/native-case-debt.notify';
+import { NativeCaseDebtSyncService } from './services/native-case-debt-sync.service';
 import { SupplierDebtQueryService } from './services/supplier-debt-query.service';
 import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
 
@@ -105,6 +107,8 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     GarageDebtsFlowService,
     GarageDebtAllocationFlowService,
     GarageVoucherManagementLinkService,
+    NativeCaseDebtSyncService,
+    { provide: NATIVE_CASE_DEBT_SYNC, useExisting: NativeCaseDebtSyncService },
   ],
   exports: [
     CashflowVoucherGarageCommandService,
@@ -121,6 +125,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     DebtLedgerQueryService,
     GarageDebtsFlowService,
     GarageDebtAllocationFlowService,
+    NativeCaseDebtSyncService,
   ],
 })
 export class CashflowGarageModule {}

@@ -7,7 +7,13 @@ describe('LegacyCaseReader', () => {
   it('settlementDetails: lọc theo vụ việc bằng tham số, số tiền là number', async () => {
     const query = jest
       .fn()
-      .mockResolvedValue([{ id: 's1', amount: '100.50', bankName: null }]);
+      .mockImplementation((sql: string) =>
+        Promise.resolve(
+          sql.includes('kgara_case_settlements')
+            ? [{ id: 's1', amount: '100.50', bankName: null }]
+            : [],
+        ),
+      );
     const rows = await reader({ query }).settlementDetails('c1');
     const [sql, params] = query.mock.calls[0];
     expect(sql).toContain('FROM kgara_case_settlements s');
@@ -16,6 +22,42 @@ describe('LegacyCaseReader', () => {
     expect(sql).toContain('ORDER BY s.created_at DESC, s.id');
     expect(params).toEqual(['c1']);
     expect(rows).toEqual([{ id: 's1', amount: 100.5, bankName: null }]);
+  });
+
+  it('settlementDetails: phiếu NATIVE lấy phân bổ còn hiệu lực trên sổ nợ V2, BH theo đối tượng nợ', async () => {
+    const query = jest
+      .fn()
+      .mockImplementation((sql: string) =>
+        Promise.resolve(
+          sql.includes('debt_allocations_garage')
+            ? [{ id: 'a1', amount: '2000000.00', payerType: 'KH' }]
+            : [],
+        ),
+      );
+    const rows = await reader({ query }).settlementDetails('c1');
+    const nativeSql = query.mock.calls[1][0] as string;
+    expect(nativeSql).toContain("cg.origin = 'NATIVE'");
+    expect(nativeSql).toContain('a.reversal_of_id IS NULL');
+    expect(nativeSql).toContain('a.reversed_at IS NULL');
+    expect(nativeSql).toContain("d.party_type = 'INSURER' THEN 'BH'");
+    expect(query.mock.calls[1][1]).toEqual(['c1']);
+    expect(rows).toEqual([{ id: 'a1', amount: 2_000_000, payerType: 'KH' }]);
+  });
+
+  it('settlementSums: phiếu NATIVE lấy đã thu từ sổ nợ V2', async () => {
+    const find = jest.fn().mockResolvedValue([]);
+    const query = jest
+      .fn()
+      .mockImplementation((sql: string) =>
+        Promise.resolve(
+          sql.includes('debts_garage')
+            ? [{ caseId: 'n1', receipts: '2000000.00' }]
+            : [],
+        ),
+      );
+    const sums = await reader({ find, query }).settlementSums(['n1', 'k1']);
+    expect(sums.get('n1')).toMatchObject({ receipts: 2_000_000, payments: 0 });
+    expect(sums.has('k1')).toBe(false);
   });
 
   it('settlementSums: chỉ đọc cột cần cho tổng và cảnh báo, rỗng thì không truy vấn', async () => {

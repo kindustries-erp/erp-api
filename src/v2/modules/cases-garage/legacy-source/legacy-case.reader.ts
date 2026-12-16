@@ -10,6 +10,10 @@ import {
   summarizeSettlements,
 } from '../rules/case-settlement.rules';
 import { LEGACY_PAID_EXTRAS_BY_CASE_SQL } from './legacy-case-commission.sql';
+import {
+  NATIVE_RECEIPT_SUMS_BY_CASE_SQL,
+  NATIVE_SETTLEMENT_DETAIL_SQL,
+} from '../helpers/case-native-settlement.sql';
 
 /** Một dòng cấn trừ kèm thông tin giao dịch ngân hàng hoặc sổ quỹ đã gắn. */
 export interface CaseSettlementDetail {
@@ -139,6 +143,9 @@ export class LegacyCaseReader {
     ids: string[],
   ): Promise<Map<string, CaseSettlementSums>> {
     if (!ids.length) return new Map();
+    const nativeReceipts: Promise<
+      { caseId: string; receipts: string; insurerReceipts: string }[]
+    > = this.settlements.query(NATIVE_RECEIPT_SUMS_BY_CASE_SQL, [ids]);
     const paidExtras: Promise<
       { caseId: string; commissionPaid: string; supplierExcess: string }[]
     > = this.settlements.query(LEGACY_PAID_EXTRAS_BY_CASE_SQL, [ids]);
@@ -150,6 +157,7 @@ export class LegacyCaseReader {
         amount: true,
         sourceChannel: true,
         bankTransactionId: true,
+        payerType: true,
       },
       where: { caseId: In(ids) },
     });
@@ -169,15 +177,30 @@ export class LegacyCaseReader {
         supplierExcess: Number(row.supplierExcess) || 0,
       });
     }
+    // Phiếu NATIVE không có cấn trừ V1: đã thu lấy từ sổ nợ V2.
+    for (const row of await nativeReceipts) {
+      sums.set(row.caseId, {
+        ...(sums.get(row.caseId) ?? summarizeSettlements([])),
+        receipts: Math.round((Number(row.receipts) || 0) * 100) / 100,
+        insurerReceipts:
+          Math.round((Number(row.insurerReceipts) || 0) * 100) / 100,
+      });
+    }
     return sums;
   }
 
   /** Các dòng cấn trừ của một vụ việc, mới nhất trước. Người gọi phải kiểm quyền xem vụ việc trước. */
   async settlementDetails(caseId: string): Promise<CaseSettlementDetail[]> {
-    const rows: Array<
-      Omit<CaseSettlementDetail, 'amount'> & { amount: string }
-    > = await this.settlements.query(SETTLEMENT_DETAIL_SQL, [caseId]);
-    return rows.map((r) => ({ ...r, amount: Number(r.amount) || 0 }));
+    type Row = Omit<CaseSettlementDetail, 'amount'> & { amount: string };
+    // Phiếu KGara chỉ có dòng V1; phiếu NATIVE chỉ có phân bổ trên sổ nợ V2.
+    const [legacy, native]: [Row[], Row[]] = await Promise.all([
+      this.settlements.query(SETTLEMENT_DETAIL_SQL, [caseId]),
+      this.settlements.query(NATIVE_SETTLEMENT_DETAIL_SQL, [caseId]),
+    ]);
+    return [...legacy, ...native].map((r) => ({
+      ...r,
+      amount: Number(r.amount) || 0,
+    }));
   }
 
   /** Hóa đơn liên kết của một vụ việc, mới nhất trước. Người gọi phải kiểm quyền xem vụ việc trước. */

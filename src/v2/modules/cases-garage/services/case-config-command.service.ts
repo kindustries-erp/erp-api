@@ -25,6 +25,7 @@ import {
   mirrorCaseConfig,
   refreshCaseDebts,
 } from '../legacy-source/legacy-case-config.mirror';
+import { syncNativeCaseDebt } from '../helpers/native-case-debt.notify';
 import {
   isOjClassification,
   resolveOjExcludeFromDebt,
@@ -129,14 +130,17 @@ export class CaseConfigCommandService {
     const before: Record<string, unknown> = {};
     for (const key of CASE_ERP_FIELD_KEYS) before[key] = row[key] ?? null;
     const after = { ...before, ...columns };
+    const debtChanged = DEBT_KEYS.some((k) => !sameValue(before[k], after[k]));
+    // Phiếu V2: làm lại sổ nợ trong cùng transaction; phiếu đồng bộ gọi sổ nợ sau commit.
+    if (!synced && debtChanged)
+      await syncNativeCaseDebt(this.moduleRef, m, current);
     return {
       before: { ...before, customAttributes: attributesBefore },
       after: {
         ...after,
         customAttributes: await this.readAttributes(m, current.id),
       },
-      debtsStale:
-        synced && DEBT_KEYS.some((k) => !sameValue(before[k], after[k])),
+      debtsStale: synced && debtChanged,
     };
   }
 

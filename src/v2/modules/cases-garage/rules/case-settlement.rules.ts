@@ -20,12 +20,16 @@ export enum CaseReadWarning {
 export interface CaseSettlementRow {
   settlementType: string;
   amount: unknown;
+  /** `BH` là bảo hiểm trả, còn lại là khách. */
+  payerType?: string | null;
   sourceChannel?: string | null;
   bankTransactionId?: string | null;
 }
 
 export interface CaseSettlementSums {
   receipts: number;
+  /** Phần `receipts` do bảo hiểm trả (`payerType = BH`); phần còn lại là khách. */
+  insurerReceipts?: number;
   payments: number;
   /** Hoa hồng theo đơn đã trả mà cấn trừ PAYMENT không chứa; cổng đọc dữ liệu điền. */
   commissionPaid: number;
@@ -61,6 +65,11 @@ export function summarizeSettlements(
     round2(values.reduce((total, v) => total + v, 0));
   return {
     receipts: sum(receipts.map((r) => toAmount(r.amount) ?? 0)),
+    insurerReceipts: sum(
+      receipts
+        .filter((r) => r.payerType === 'BH')
+        .map((r) => toAmount(r.amount) ?? 0),
+    ),
     payments: sum(paymentAmounts),
     commissionPaid: 0,
     supplierExcess: 0,
