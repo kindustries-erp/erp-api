@@ -36,7 +36,9 @@ export function createInMemoryLedger() {
         ? true
         : v instanceof FindOperator && v.type === 'isNull'
           ? row[k] == null
-          : row[k] === v,
+          : v instanceof FindOperator && v.type === 'in'
+            ? (v.value as unknown as unknown[]).includes(row[k])
+            : row[k] === v,
     );
 
   const repo = (entity: unknown) => {

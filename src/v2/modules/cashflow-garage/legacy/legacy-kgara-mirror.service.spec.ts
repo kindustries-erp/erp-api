@@ -211,6 +211,78 @@ describe('LegacyKgaraMirrorService (v2 → bảng V1, cùng transaction)', () =>
     });
   });
 
+  describe('vụ việc tạo ở v2 (không có kgara_cases)', () => {
+    const seedV2Only = (db: ReturnType<typeof createInMemoryLedger>) => {
+      db.v2Cases().push({
+        id: 'case-v2',
+        branchId: 'B1',
+        branchExternalId: 'KG1',
+        isDeleted: false,
+      });
+      return db.seedDebt({ caseId: 'case-v2', sourceId: 'case-v2' });
+    };
+
+    it('phiếu thu: ghi v2, không ghi phiếu/settlement V1, không gọi hub', async () => {
+      const { db, hub, flow } = setup();
+      seedV2Only(db);
+      const out = await flow.recordVoucher(
+        'B1',
+        receipt({ caseId: 'case-v2' }),
+        'u1',
+      );
+      expect(db.vouchers()).toEqual([
+        expect.objectContaining({ id: out.id, caseId: 'case-v2' }),
+      ]);
+      expect(db.v1Vouchers()).toHaveLength(0);
+      expect(db.v1Settlements()).toHaveLength(0);
+      expect(hub.handleCashflowSettled).not.toHaveBeenCalled();
+      expect(db.cases()[0]).toMatchObject({ tienConPhaiThanhToan: 1000 });
+    });
+
+    it('đổi phiếu từ vụ việc V1 sang vụ việc v2: gỡ settlement V1, vụ V1 hoàn lại', async () => {
+      const { db, flow } = setup();
+      seedV2Only(db);
+      const v = await flow.recordVoucher('B1', receipt(), null);
+      expect(db.v1Settlements()).toHaveLength(1);
+      await flow.updateVoucher('B1', v.id, { caseId: 'case-v2' }, null);
+      expect(db.v1Settlements()).toHaveLength(0);
+      expect(db.cases()[0]).toMatchObject({
+        tienDaThanhToan: 0,
+        tienConPhaiThanhToan: 1000,
+      });
+    });
+
+    it('chia nhiều phiếu DV: chỉ ghi settlement V1 cho vụ việc có ở V1', async () => {
+      const { db, flow } = setup();
+      seedV2Only(db);
+      await flow.recordVoucher(
+        'B1',
+        receipt({
+          caseId: undefined,
+          amount: 500,
+          caseSplits: [
+            { caseId: 'case-1', amount: 200 },
+            { caseId: 'case-v2', amount: 300 },
+          ],
+        }),
+        null,
+      );
+      expect(db.v1Vouchers()).toHaveLength(1);
+      expect(db.v1Settlements()).toEqual([
+        expect.objectContaining({ caseId: 'case-1', amount: 200 }),
+      ]);
+      expect(db.cases()[0]).toMatchObject({ tienDaThanhToan: 200 });
+    });
+
+    it('phân bổ thủ công: không ghi settlement V1, không lỗi', async () => {
+      const { db, manual } = setup();
+      const debt = seedV2Only(db);
+      await manual.allocate('B1', { debtId: debt.id, amount: 100 }, 'k1', null);
+      expect(db.allocations()).toHaveLength(1);
+      expect(db.v1Settlements()).toHaveLength(0);
+    });
+  });
+
   it('lỗi ở bước mirror thì rollback cả phiếu v2', async () => {
     const { db, hub, flow } = setup();
     hub.handleCashflowSettled.mockRejectedValueOnce(new Error('hub lỗi'));

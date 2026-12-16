@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { hasReceiptSettlement } from '@/kgara-api-core/helpers/kgara-case-remaining.helper';
-import type { EntityManager } from 'typeorm';
+import { In, type EntityManager } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import { KgaraCashflowVoucher } from '@/kgara-api-core/entities/kgara_cashflow_voucher.entity';
 import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
@@ -24,6 +24,9 @@ import {
 /**
  * Cầu nối v2 → bảng V1 (`kgara_cashflow_vouchers`, `kgara_case_settlements`, `kgara_cases`, opex) trong CÙNG
  * transaction với lệnh v2, cùng UUID, để 21 file V1 còn đọc các bảng cũ vẫn thấy đúng. Gỡ khi các báo cáo chuyển v2.
+ *
+ * Vụ việc tạo ở v2 (chỉ có `cases_garage`, không có `kgara_cases`) thì bỏ qua phần V1 của vụ việc đó:
+ * bảng V1 có khóa ngoại `case_id → kgara_cases`, ghi vào sẽ làm rollback cả lệnh v2.
  */
 @Injectable()
 export class LegacyKgaraMirrorService {
@@ -38,6 +41,14 @@ export class LegacyKgaraMirrorService {
     voucher: CashflowVoucherGarage,
     ctx: { previousCaseId?: string | null; actorId?: string | null } = {},
   ): Promise<void> {
+    if (voucher.caseId) {
+      const known = await this.legacyCaseIds(manager, [voucher.caseId]);
+      if (!known.has(voucher.caseId)) {
+        await this.dropLegacyVoucherEffects(manager, voucher.id, ctx);
+        return;
+      }
+    }
+
     const vouchers = manager.getRepository(KgaraCashflowVoucher);
     const existing = await vouchers.findOne({ where: { id: voucher.id } });
     const row = vouchers.create({
@@ -72,6 +83,8 @@ export class LegacyKgaraMirrorService {
     debt: DebtGarage,
   ): Promise<void> {
     if (allocation.voucherId || !debt.caseId) return;
+    const known = await this.legacyCaseIds(manager, [debt.caseId]);
+    if (!known.has(debt.caseId)) return;
     const settlements = manager.getRepository(KgaraCaseSettlement);
     await settlements.save(
       settlements.create({
@@ -116,9 +129,14 @@ export class LegacyKgaraMirrorService {
   ): Promise<string[]> {
     const repo = manager.getRepository(KgaraCaseSettlement);
     const existing = await repo.find({ where: { cashflowVoucherId: v.id } });
-    const shares = voucherSettlesDebt(v)
+    const allShares = voucherSettlesDebt(v)
       ? await this.splits.sharesOf(manager, v)
       : [];
+    const known = await this.legacyCaseIds(
+      manager,
+      allShares.map((s) => s.caseId),
+    );
+    const shares = allShares.filter((s) => s.caseId && known.has(s.caseId));
     const kept = new Set<string>();
     for (const share of shares) {
       const current = share.splitId
@@ -148,6 +166,46 @@ export class LegacyKgaraMirrorService {
       ...existing.map((e) => e.caseId),
       ...shares.map((s) => s.caseId),
     ].filter((id): id is string => !!id);
+  }
+
+  /** Id trong `ids` có dòng `kgara_cases` (vụ việc tạo ở v2 thì không có). */
+  private async legacyCaseIds(
+    manager: EntityManager,
+    ids: Array<string | null | undefined>,
+  ): Promise<Set<string>> {
+    const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!wanted.length) return new Set();
+    const rows = await manager
+      .getRepository(KgaraCase)
+      .find({ where: { id: In(wanted) }, select: { id: true } });
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /**
+   * Phiếu gắn vụ việc chỉ có ở v2: không ghi phiếu V1. Nếu trước đó phiếu đã mirror (đổi từ vụ việc V1 sang),
+   * gỡ settlement và opex V1 của phiếu rồi tính lại công nợ vụ việc V1 bị ảnh hưởng.
+   */
+  private async dropLegacyVoucherEffects(
+    manager: EntityManager,
+    voucherId: string,
+    ctx: { previousCaseId?: string | null },
+  ): Promise<void> {
+    const settlements = manager.getRepository(KgaraCaseSettlement);
+    const stale = await settlements.find({
+      where: { cashflowVoucherId: voucherId },
+    });
+    if (stale.length)
+      await settlements.delete({ cashflowVoucherId: voucherId });
+    const mirrored = await manager
+      .getRepository(KgaraCashflowVoucher)
+      .findOne({ where: { id: voucherId } });
+    if (mirrored) await removeOpexForVoucher(manager, voucherId);
+    for (const caseId of new Set([
+      ctx.previousCaseId,
+      ...stale.map((s) => s.caseId),
+    ])) {
+      if (caseId) await this.recalcCaseDebt(manager, caseId);
+    }
   }
 
   /** Cùng công thức `_recalculateCaseDebt` của V1: đã thu = tổng settlement RECEIPT, còn phải thu = max(0, ròng - đã thu). */
