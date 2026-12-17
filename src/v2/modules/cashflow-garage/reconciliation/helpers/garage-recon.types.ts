@@ -36,15 +36,7 @@ export interface GarageReconVoucherRow {
 
 export type GarageReconEditableKey = Exclude<
   GarageReconColumnKey,
-  | 'caseCode'
-  | 'plate'
-  | 'customer'
-  | 'caseDate'
-  | 'caseTotal'
-  | 'received'
-  | 'outstanding'
-  | 'voucherCode'
-  | 'rowKey'
+  'caseCode' | 'voucherCode' | 'rowKey'
 >;
 
 /** Giá trị các ô điền của một phiếu, đúng như ghi ra file. */

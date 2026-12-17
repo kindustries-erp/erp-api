@@ -13,9 +13,16 @@ import { readDraft, readGarageReconRows } from './garage-recon-rows.helper';
 import { buildGarageReconSnapshot } from './garage-recon-snapshot.helper';
 import { buildGarageReconWorkbook } from './garage-recon-workbook.helper';
 
-type Setter = (key: GarageReconColumnKey, row: number, value: unknown) => void;
+type Setter = (
+  key: GarageReconColumnKey | 'revenue',
+  row: number,
+  value: unknown,
+) => void;
 
-/** Hàng 2 là dòng ví dụ. File gồm c1 (phiếu PT-001 + 2 dòng trống: dòng 3..5) và c2 (2 dòng trống: dòng 6..7). */
+/**
+ * Hàng 2 là dòng ví dụ. c1: dòng PDV (3), phiếu PT-001 (4), 2 dòng trống (5..6);
+ * c2: dòng PDV (7), 2 dòng trống (8..9).
+ */
 async function roundTrip(change: (set: Setter, ws: ExcelJS.Worksheet) => void) {
   const built = buildGarageReconSnapshot({
     cases: [reconCase(), reconCase({ id: 'c2', code: 'GR-PDV-002' })],
@@ -65,13 +72,13 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
 
   it('dòng trống dưới PDV: đọc thành phiếu nháp, mặc định trạng thái theo loại', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      fillReceipt(set, 4);
-      set('type', 6, 'Chi');
-      set('date', 6, '2026-12-06');
-      set('amount', 6, '1.500.000');
-      set('method', 6, 'Tiền mặt');
-      set('content', 6, '9. Phụ tùng / vật tư');
-      set('partner', 6, 'NCC  B');
+      fillReceipt(set, 5);
+      set('type', 8, 'Chi');
+      set('date', 8, '2026-12-06');
+      set('amount', 8, '1.500.000');
+      set('method', 8, 'Tiền mặt');
+      set('content', 8, '9. Phụ tùng / vật tư');
+      set('partner', 8, 'NCC  B');
     });
     expect(errors).toEqual([]);
     const drafts = rows.filter((r) => r.draft);
@@ -114,14 +121,14 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
 
   it('sửa ô khóa hoặc chép khóa dòng: loại cả dòng', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      set('caseTotal', 3, 999);
-      fillReceipt(set, 4);
-      set('rowKey', 4, 3);
+      set('caseCode', 4, 'GR-PDV-002');
       fillReceipt(set, 5);
+      set('rowKey', 5, 3);
+      fillReceipt(set, 6);
     });
     expect(rows).toEqual([]);
-    expect(errors.map((e) => e.rowNumber)).toEqual([3, 4, 5]);
-    expect(errors[0].message).toContain('Tổng tiền PDV');
+    expect(errors.map((e) => e.rowNumber)).toEqual([4, 5, 6]);
+    expect(errors[0].message).toContain('Mã PDV');
     expect(errors[1].message).toContain('Khóa dòng');
     expect(errors[2].message).toContain('Khóa dòng');
   });
@@ -132,7 +139,18 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
       set('amount', 2, 999);
     });
     expect(errors).toEqual([]);
-    expect(rows.map((r) => r.rowNumber)).toEqual([3]);
+    expect(rows.map((r) => r.rowNumber)).toEqual([4]);
+  });
+
+  it('dòng PDV: không sửa thì bỏ qua; điền phiếu vào dòng PDV thì báo lỗi', async () => {
+    const { rows, errors } = await roundTrip((set) => {
+      set('revenue', 3, 123);
+      fillReceipt(set, 7);
+    });
+    expect(rows.map((r) => r.rowNumber)).toEqual([4]);
+    expect(errors).toEqual([
+      { rowNumber: 7, message: expect.stringContaining('Dòng PDV') },
+    ]);
   });
 
   it('file cũ (không có (*), không có dòng ví dụ) vẫn đọc đúng', async () => {
@@ -141,12 +159,87 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
         cell.value = (cell.value as string).replace(' (*)', '');
       });
       ws.spliceRows(2, 1);
-      fillReceipt(set, 3);
+      fillReceipt(set, 4);
     });
     expect(errors).toEqual([]);
     expect(rows.map((r) => [r.rowNumber, r.key, r.caseId])).toEqual([
-      [2, 1, 'c1'],
-      [3, 2, 'c1'],
+      [3, 1, 'c1'],
+      [4, 2, 'c1'],
+    ]);
+  });
+
+  it('file bố cục cũ (cột thông tin PDV lặp trên từng dòng phiếu) vẫn đọc đúng', async () => {
+    const built = buildGarageReconSnapshot({
+      cases: [reconCase()],
+      vouchers: [reconVoucher()],
+    });
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet(GARAGE_RECON_SHEET);
+    wb.addWorksheet(GARAGE_RECON_META_SHEET).getCell('A1').value = 'batch-1';
+    // Thứ tự và tên cột của file đợt 2.
+    ws.addRow([
+      'Mã PDV (*)',
+      'Biển số',
+      'Khách hàng',
+      'Ngày PDV',
+      'Tổng tiền PDV',
+      'Đã thu',
+      'Còn phải thu',
+      'Mã phiếu',
+      'Loại (*)',
+      'Ngày (*)',
+      'Bên trả',
+      'Đối tượng',
+      'Số tiền (*)',
+      'Phương thức (*)',
+      'Mã dòng tiền',
+      'Nội dung (*)',
+      'Trạng thái',
+      'Ghi chú',
+      'Khóa dòng',
+    ]);
+    const info = ['GR-PDV-001', '30A-1', 'Anh A', '2026-12-01', 1000, 300, 700];
+    ws.addRow([
+      ...info,
+      'PT-001',
+      'Thu',
+      '2026-12-02',
+      'KH',
+      'Anh A',
+      300,
+      'Tiền mặt',
+      '',
+      '1. KH thanh toán',
+      'Đã thu',
+      '',
+      1,
+    ]);
+    ws.addRow([
+      ...info,
+      '',
+      'Chi',
+      '2026-12-06',
+      '',
+      '',
+      50,
+      'Tiền mặt',
+      '',
+      '9. Phụ tùng / vật tư',
+      '',
+      '',
+      2,
+    ]);
+    const parsed = await parseGarageReconFile(
+      Buffer.from(await wb.xlsx.writeBuffer()),
+    );
+    const { rows, errors } = readGarageReconRows({
+      parsed: parsed.rows,
+      snapshot: built.snapshot,
+    });
+    expect(errors).toEqual([]);
+    expect(rows.map((r) => [r.key, r.voucherId, r.draft?.amount])).toEqual([
+      [1, 'v1', undefined],
+      [2, null, 50],
     ]);
   });
 

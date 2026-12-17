@@ -56,7 +56,11 @@ const isExampleRow = (cells: GarageReconParsedRow['cells']) =>
     .trim()
     .toUpperCase() === GARAGE_RECON_EXAMPLE_KEY;
 
-/** Đọc file đối chiếu PDV: mã lô ở sheet ẩn, cột nhận theo tiêu đề (đổi thứ tự, có hay không `(*)` đều được), bỏ dòng ví dụ. */
+/**
+ * Đọc file đối chiếu PDV: mã lô ở sheet ẩn, cột nhập nhận theo tiêu đề (đổi thứ tự, có hay không `(*)` đều được),
+ * bỏ dòng ví dụ. Cột "Chi tiết trong kỳ" không đọc; dòng PDV (`CASE:`) không có ô điền nên tự bị bỏ, có ô điền
+ * thì `readGarageReconRows` báo lỗi. File bố cục cũ (cột PDV lặp trên từng dòng) vẫn đọc được.
+ */
 export async function parseGarageReconFile(
   buffer: Buffer,
 ): Promise<GarageReconParsedFile> {

@@ -10,6 +10,7 @@ import {
   type PeriodReportSectionKey,
 } from '../dto/period-report.types';
 import { buildV2PeriodWorkbook } from '../export/period-report-workbook.builder';
+import { mergeCaseDebts } from '../helpers/case-pnl-debts.helper';
 import { resolvePnlWindow } from '../export/period-report/period-workbook.adapter';
 import { PeriodCashflowQueryService } from './period-cashflow-query.service';
 import { PeriodDebtQueryService, vnToday } from './period-debt-query.service';
@@ -107,31 +108,7 @@ export class PeriodReportBuilderService {
       has('casePnl') && caseIds.length > 0
         ? await this.debts.loadCaseDebtsByCaseIds(caseIds, today)
         : new Map();
-    const casePnlRows = rawCasePnlRows.map((r) => {
-      const d = r.caseId ? caseDebtsMap.get(r.caseId) : undefined;
-      if (!d) return r;
-      return {
-        ...r,
-        customerGroup: d.customerGroup,
-        supplierName: d.supplierName,
-        receivableTotal: d.receivableTotal,
-        receivablePaid: d.receivablePaid,
-        receivableBalance: d.receivableBalance,
-        recAging0_30: d.recAging0_30,
-        recAging31_60: d.recAging31_60,
-        recAging61_90: d.recAging61_90,
-        recAgingOver90: d.recAgingOver90,
-        recMaxAgingDays: d.recMaxAgingDays,
-        payableTotal: d.payableTotal,
-        payablePaid: d.payablePaid,
-        payableBalance: d.payableBalance,
-        payAging0_30: d.payAging0_30,
-        payAging31_60: d.payAging31_60,
-        payAging61_90: d.payAging61_90,
-        payAgingOver90: d.payAgingOver90,
-        payMaxAgingDays: d.payMaxAgingDays,
-      };
-    });
+    const casePnlRows = mergeCaseDebts(rawCasePnlRows, caseDebtsMap);
 
     onProgress(85, total, 'Đang tạo file Excel...');
     const buffer = await buildV2PeriodWorkbook({

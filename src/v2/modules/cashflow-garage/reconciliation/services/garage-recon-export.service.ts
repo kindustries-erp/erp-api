@@ -2,11 +2,14 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { CasePnlDetailService } from '@/v2/modules/cases-garage/services/case-pnl-detail.service';
+
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 import {
   GARAGE_RECON_MAX_CASES,
   GARAGE_RECON_MAX_ROWS,
 } from '../helpers/garage-recon-columns';
+import { garageReconInvoiceLabels } from '../helpers/garage-recon-case-row.helper';
 import { buildGarageReconInvoiceSnapshot } from '../helpers/garage-recon-invoice-sheet.helper';
 import { buildGarageReconSnapshot } from '../helpers/garage-recon-snapshot.helper';
 import { buildGarageReconWorkbook } from '../helpers/garage-recon-workbook.helper';
@@ -23,7 +26,7 @@ export interface GarageReconExportResult {
   caseCount: number;
 }
 
-/** Sinh file đối chiếu thu chi PDV: chụp PDV + phiếu, lưu lô EXPORT và file. */
+/** Sinh file đối chiếu thu chi PDV: dòng PDV theo "Chi tiết trong kỳ", chụp PDV + phiếu, lưu lô EXPORT và file. */
 @Injectable()
 export class GarageReconExportService {
   constructor(
@@ -31,6 +34,7 @@ export class GarageReconExportService {
     private readonly batches: Repository<ReconciliationBatchGarage>,
     private readonly data: GarageReconDataService,
     private readonly files: GarageReconFileService,
+    private readonly pnl: CasePnlDetailService,
   ) {}
 
   async export(
@@ -44,12 +48,17 @@ export class GarageReconExportService {
     if (cases.length > GARAGE_RECON_MAX_CASES) {
       this.tooLarge(GARAGE_RECON_MAX_CASES, 'phiếu dịch vụ');
     }
-    const vouchers = await this.data.vouchers(cases.map((c) => c.id));
-    const { snapshot, sheet } = buildGarageReconSnapshot({ cases, vouchers });
-    const invoice = buildGarageReconInvoiceSnapshot(
+    const caseIds = cases.map((c) => c.id);
+    const vouchers = await this.data.vouchers(caseIds);
+    const links = await this.data.invoiceLinks(caseIds);
+    const pnlRows = await this.pnl.loadForCases(caseIds);
+    const { snapshot, sheet } = buildGarageReconSnapshot({
       cases,
-      await this.data.invoiceLinks(cases.map((c) => c.id)),
-    );
+      vouchers,
+      pnl: new Map(pnlRows.map((r) => [r.caseId ?? '', r])),
+      invoiceLabels: garageReconInvoiceLabels(links),
+    });
+    const invoice = buildGarageReconInvoiceSnapshot(cases, links);
     if (sheet.length > GARAGE_RECON_MAX_ROWS) {
       this.tooLarge(GARAGE_RECON_MAX_ROWS, 'dòng');
     }

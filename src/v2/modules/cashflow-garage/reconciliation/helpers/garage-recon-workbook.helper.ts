@@ -8,12 +8,13 @@ import {
   GARAGE_RECEIPT_CONTENTS,
 } from '../../rules/cashflow-catalog';
 import {
-  GARAGE_RECON_COLUMNS,
   GARAGE_RECON_LIST_SHEET,
   GARAGE_RECON_META_SHEET,
   GARAGE_RECON_SHEET,
+  GARAGE_RECON_SHEET_COLUMNS,
   GARAGE_RECON_SPARE_ROWS,
   garageReconColumnLetter as col,
+  isGarageReconCaseRowKey,
   type GarageReconColumnKey,
   type GarageReconSheetRow,
 } from './garage-recon-columns';
@@ -51,12 +52,6 @@ const EXAMPLE_FILL: ExcelJS.Fill = {
 };
 /** Hàng 1 tiêu đề, hàng 2 dòng ví dụ; dữ liệu từ hàng 3. */
 export const GARAGE_RECON_FIRST_DATA_ROW = 3;
-const MONEY: GarageReconColumnKey[] = [
-  'caseTotal',
-  'received',
-  'outstanding',
-  'amount',
-];
 
 function addList(
   wb: ExcelJS.Workbook,
@@ -94,7 +89,7 @@ const list = (formula: string): ExcelJS.DataValidation => ({
 
 /** Dropdown theo cột; công thức theo từng dòng để chép dòng vẫn đúng. */
 export function garageReconValidation(
-  key: GarageReconColumnKey,
+  key: GarageReconColumnKey | string,
   row: number,
 ): ExcelJS.DataValidation | null {
   switch (key) {
@@ -129,13 +124,14 @@ export function garageReconValidation(
 /** Hàng 2: dòng ví dụ nền vàng nhạt, chữ nghiêng. */
 function styleExampleRow(ws: ExcelJS.Worksheet): void {
   const row = ws.getRow(GARAGE_RECON_FIRST_DATA_ROW - 1);
-  for (let c = 1; c <= GARAGE_RECON_COLUMNS.length; c++) {
+  for (let c = 1; c <= GARAGE_RECON_SHEET_COLUMNS.length; c++) {
     const cell = row.getCell(c);
     cell.fill = EXAMPLE_FILL;
     cell.font = { italic: true, color: { argb: 'FF7A6A2E' } };
   }
 }
 
+/** Dòng PDV: nền xám, in đậm, không dropdown. Dòng phiếu: chỉ cột khóa nhập (Mã PDV, Mã phiếu) nền xám. */
 function decorate(
   wb: ExcelJS.Workbook,
   ws: ExcelJS.Worksheet,
@@ -145,41 +141,60 @@ function decorate(
   wb
     .addWorksheet(GARAGE_RECON_META_SHEET, { state: 'veryHidden' })
     .getCell('A1').value = data.batchId;
+  const caseRows = new Set(
+    data.rows.flatMap((r, i) =>
+      isGarageReconCaseRowKey(r.rowKey)
+        ? [i + GARAGE_RECON_FIRST_DATA_ROW]
+        : [],
+    ),
+  );
   const filled = data.rows.length + GARAGE_RECON_FIRST_DATA_ROW - 1;
   const last = filled + GARAGE_RECON_SPARE_ROWS;
-  for (const column of GARAGE_RECON_COLUMNS) {
+  for (const column of GARAGE_RECON_SHEET_COLUMNS) {
     const letter = col(column.key);
+    if (column.numFmt) ws.getColumn(letter).numFmt = column.numFmt;
     for (let row = 2; row <= last; row++) {
       const cell = ws.getCell(`${letter}${row}`);
-      if (column.locked && row >= GARAGE_RECON_FIRST_DATA_ROW && row <= filled)
+      if (caseRows.has(row)) {
         cell.fill = LOCKED_FILL;
+        cell.font = { bold: true };
+        continue;
+      }
+      const inFile = row >= GARAGE_RECON_FIRST_DATA_ROW && row <= filled;
+      if (column.locked && !column.view && inFile) cell.fill = LOCKED_FILL;
       const validation = garageReconValidation(column.key, row);
       if (validation) cell.dataValidation = validation;
     }
   }
-  MONEY.forEach((key) => (ws.getColumn(col(key)).numFmt = '#,##0.##'));
   ws.getColumn(col('rowKey')).hidden = true;
   styleExampleRow(ws);
   ws.views = [
-    { state: 'frozen', xSplit: 1, ySplit: GARAGE_RECON_FIRST_DATA_ROW - 1 },
+    {
+      state: 'frozen',
+      xSplit:
+        GARAGE_RECON_SHEET_COLUMNS.findIndex((c) => c.key === 'caseCode') + 1,
+      ySplit: GARAGE_RECON_FIRST_DATA_ROW - 1,
+    },
   ];
-  ws.autoFilter = `A1:${col('note')}1`;
+  ws.autoFilter = `A1:${col('voucherCode')}1`;
   addGarageReconInvoiceSheet(wb, data.invoiceRows ?? []);
 }
 
-/** File đối chiếu thu chi PDV: sheet `Đối chiếu`, sheet `Hóa đơn`, danh mục ẩn, mã lô ở sheet veryHidden. */
+/** File đối chiếu thu chi PDV: sheet `Đối chiếu` (dòng PDV theo "Chi tiết trong kỳ" + dòng phiếu), sheet `Hóa đơn`, danh mục ẩn, mã lô ở sheet veryHidden. */
 export function buildGarageReconWorkbook(
   data: GarageReconWorkbookData,
 ): Promise<Buffer> {
   return buildImportTemplate<GarageReconSheetRow>(
     {
-      columns: GARAGE_RECON_COLUMNS.map((c) => ({
+      columns: GARAGE_RECON_SHEET_COLUMNS.map((c) => ({
         key: c.key,
         header: c.header,
         width: c.width,
         type: 'string' as const,
-        required: GARAGE_RECON_REQUIRED_KEYS.includes(c.key),
-        note: GARAGE_RECON_COLUMN_NOTES[c.key],
+        required: (GARAGE_RECON_REQUIRED_KEYS as readonly string[]).includes(
+          c.key,
+        ),
+        note: (GARAGE_RECON_COLUMN_NOTES as Record<string, string>)[c.key],
       })),
     },
     {

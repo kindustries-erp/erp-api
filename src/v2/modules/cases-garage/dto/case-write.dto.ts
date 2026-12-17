@@ -29,7 +29,8 @@ import { CaseServiceLineDto } from './case-service-line.dto';
 /** Tạo vụ việc nhập tay (origin NATIVE). Chi nhánh ERP lấy từ header `x-erp-branch-id`, không gửi thì để trống. */
 export class CreateCaseDto {
   @ApiPropertyOptional({
-    description: 'Bỏ trống thì hệ thống tự sinh (VV-YYMM-NNNN)',
+    description:
+      'Bỏ trống thì hệ thống tự sinh GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX)',
   })
   @IsOptional()
   @IsString()
@@ -217,4 +218,20 @@ export class RevertFieldsDto {
   @IsArray()
   @IsString({ each: true })
   fields?: string[];
+}
+
+/** Xem trước mã kế tiếp: phân loại quyết định tiền tố GR hay OJ. */
+export class NextCaseCodeQueryDto {
+  @ApiPropertyOptional({ description: 'Phân loại; OJ thì mã OJ-PDV...' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  classification?: string;
+
+  @ApiPropertyOptional({
+    description: 'Danh mục phân loại (danh mục OJ → OJ-PDV...)',
+  })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
 }

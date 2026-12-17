@@ -11,6 +11,7 @@ import {
 import {
   GARAGE_RECON_CASE_LOCKED_KEYS,
   GARAGE_RECON_COLUMNS,
+  isGarageReconCaseRowKey,
   type GarageReconColumnKey,
 } from './garage-recon-columns';
 import {
@@ -62,17 +63,14 @@ export interface GarageReconRowError {
 const header = (key: GarageReconColumnKey) =>
   GARAGE_RECON_COLUMNS.find((c) => c.key === key)?.header ?? key;
 
-const MONEY_LOCKED = new Set(['caseTotal', 'received', 'outstanding']);
 const money = (n: number) => Math.round(n * 100) / 100;
 
 function lockedValue(
   info: GarageReconCaseInfo,
   snap: GarageReconSnapshotRow,
   key: (typeof GARAGE_RECON_CASE_LOCKED_KEYS)[number],
-): string | number {
-  if (key === 'voucherCode') return snap.voucherCode ?? '';
-  if (key === 'caseCode') return info.code;
-  return info[key];
+): string {
+  return key === 'voucherCode' ? (snap.voucherCode ?? '') : info.code;
 }
 
 /** Ô khóa bị sửa so với ảnh chụp: trả tên cột. */
@@ -83,13 +81,7 @@ function changedLockedColumn(
 ): string | null {
   for (const key of GARAGE_RECON_CASE_LOCKED_KEYS) {
     const expected = lockedValue(info, snap, key);
-    const value = row.cells[key];
-    if (MONEY_LOCKED.has(key)) {
-      const n = value === undefined ? null : parseImportNumber(value);
-      if (n === null || Math.abs(n - Number(expected)) > 0.005) {
-        return header(key);
-      }
-    } else if (squashText(value) !== squashText(expected)) {
+    if (squashText(row.cells[key]) !== squashText(expected)) {
       return header(key);
     }
   }
@@ -207,6 +199,10 @@ export function readGarageReconRows(input: {
     const fail = (message: string) =>
       errors.push({ rowNumber: row.rowNumber, message });
     const rawKey = row.cells.rowKey;
+    if (isGarageReconCaseRowKey(rawKey)) {
+      fail('Dòng PDV chỉ để xem, thêm phiếu ở dòng ngay dưới PDV');
+      continue;
+    }
     let snap: GarageReconSnapshotRow | null = null;
     let info: GarageReconCaseInfo;
     if (rawKey !== undefined) {
