@@ -353,8 +353,7 @@ try {
     const linkedVoucher = await call(`${VOUCHERS}/${createdVoucherId}`);
     check(
       'F3 áp lô 2: phiếu đã gắn sao kê',
-      a2.ok &&
-        JSON.stringify(linkedVoucher.d ?? {}).includes(management.voucherCode),
+      a2.ok && linkedVoucher.d?.cashflowManagementId === management.id,
       `${a2.status} ${a2.message}`,
     );
     const r2 = await call(`${RECON}/${linkBatchId}/revert`, {
@@ -366,7 +365,7 @@ try {
       'F4 hoàn tác lô 2: gỡ sao kê, phiếu vẫn PAID',
       r2.ok &&
         unlinked.d?.status === 'PAID' &&
-        !JSON.stringify(unlinked.d ?? {}).includes(management.voucherCode),
+        !unlinked.d?.cashflowManagementId,
       `${r2.status} ${r2.message}`,
     );
     if (r2.ok) linkBatchId = null;
