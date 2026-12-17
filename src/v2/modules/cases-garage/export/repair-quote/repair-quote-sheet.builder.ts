@@ -259,6 +259,17 @@ export function buildRepairQuoteSheet(
     5,
     3,
   );
+  // Ghi chú sửa chữa khi hoàn thành: khung ngay dưới ghi chú bảo hành, cạnh các dòng tổng tiền.
+  if (party.completionNote) {
+    g.put(
+      top + 3,
+      1,
+      `Ghi chú: ${party.completionNote}`,
+      { border: ALL, wrap: true, valign: 'top' },
+      5,
+      3,
+    );
+  }
   const sums: [string, number, boolean?][] = [
     ['Cộng', totals.subtotal],
     ['Tổng CK', totals.discount],

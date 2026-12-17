@@ -13,6 +13,9 @@ import {
 import {
   buildErpFieldWrite,
   CASE_ERP_FIELD_KEYS,
+  CASE_V2_ONLY_FIELD_KEYS,
+  normalizeCompletionNote,
+  pickV2Only,
 } from '../helpers/case-erp-field.helper';
 import {
   assertOjClassificationEdit,
@@ -41,6 +44,7 @@ export interface CaseConfigInput extends CaseClassificationInput {
   excludeFromReports?: boolean;
   excludeFromDebt?: boolean;
   internalNotes?: string | null;
+  completionNote?: string | null;
   /** Khóa là id hoặc mã định nghĩa; giá trị rỗng là xóa; khóa không gửi giữ nguyên. */
   customAttributes?: Record<string, unknown>;
 }
@@ -101,7 +105,8 @@ export class CaseConfigCommandService {
     const attributesBefore = await this.readAttributes(m, current.id);
     const synced = current.origin === CaseOrigin.KGARA_SYNC;
     const write = synced ? buildErpFieldWrite(values, current) : null;
-    const columns = write ? write.values : values;
+    // Trường chỉ V2 có (không có trong bảng ánh xạ KGara) ghi thẳng, không qua snapshot và sửa đè.
+    const columns = write ? { ...write.values, ...pickV2Only(values) } : values;
 
     if (Object.keys(columns).length > 0) {
       await m.update(CaseGarage, { id: current.id }, {
@@ -124,7 +129,8 @@ export class CaseConfigCommandService {
 
     const row = current as unknown as Record<string, unknown>;
     const before: Record<string, unknown> = {};
-    for (const key of CASE_ERP_FIELD_KEYS) before[key] = row[key] ?? null;
+    for (const key of [...CASE_ERP_FIELD_KEYS, ...CASE_V2_ONLY_FIELD_KEYS])
+      before[key] = row[key] ?? null;
     const after = { ...before, ...columns };
     const debtChanged = DEBT_KEYS.some((k) => !sameValue(before[k], after[k]));
     // Phiếu V2: làm lại sổ nợ trong cùng transaction; phiếu đồng bộ gọi sổ nợ sau commit.
@@ -159,6 +165,9 @@ export class CaseConfigCommandService {
     }
     if (input.internalNotes !== undefined) {
       values.internalNotes = input.internalNotes?.trim() || null;
+    }
+    if (input.completionNote !== undefined) {
+      values.completionNote = normalizeCompletionNote(input.completionNote);
     }
     const effective = classification
       ? classification.classification

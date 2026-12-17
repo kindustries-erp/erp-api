@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { applyBranchScope } from '@/v2/core/branches-core';
-import type { CasePlateSuggestion } from '../dto/case-plate-suggest.dto';
+import type {
+  CasePlateCompletionNote,
+  CasePlateSuggestion,
+} from '../dto/case-plate-suggest.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 
 /** Số ký tự (sau chuẩn hóa) tối thiểu để gợi ý. */
@@ -70,17 +73,72 @@ export class CasePlateSuggestService {
       .limit(limit * OVERFETCH)
       .getRawMany<PlateRow>();
 
-    return latestPerPlate(rows, limit);
+    const suggestions = latestPerPlate(rows, limit);
+    const notes = await this.latestNotes(
+      branchId,
+      suggestions.map((s) => normalizePlate(s.licensePlate)),
+    );
+    return suggestions.map((s) => ({
+      ...s,
+      lastCompletionNote: notes.get(normalizePlate(s.licensePlate)) ?? null,
+    }));
   }
+
+  /** Ghi chú sửa chữa gần nhất có nội dung của từng biển (chuẩn hóa), theo ngày phát sinh. */
+  private async latestNotes(
+    branchId: string | undefined,
+    plates: readonly string[],
+  ): Promise<Map<string, CasePlateCompletionNote>> {
+    if (plates.length === 0) return new Map();
+    const qb = this.cases
+      .createQueryBuilder('c')
+      .select([
+        `${PLATE_SQL} AS plate`,
+        '"c"."id" AS id',
+        '"c"."case_code" AS case_code',
+        '"c"."completion_note" AS completion_note',
+        '"c"."completed_at" AS completed_at',
+      ])
+      .distinctOn([PLATE_SQL])
+      .where('"c"."is_deleted" = false')
+      .andWhere('"c"."external_deleted_at" IS NULL')
+      .andWhere(`btrim(coalesce("c"."completion_note", '')) <> ''`)
+      .andWhere(`${PLATE_SQL} IN (:...plates)`, { plates });
+    applyBranchScope(qb, 'c', branchId);
+    const rows = await qb
+      .orderBy(PLATE_SQL)
+      .addOrderBy('"c"."issued_at"', 'DESC', 'NULLS LAST')
+      .addOrderBy('"c"."id"', 'DESC')
+      .getRawMany<NoteRow>();
+    return new Map(
+      rows.map((r) => [
+        r.plate,
+        {
+          note: r.completion_note.trim(),
+          caseId: r.id,
+          caseCode: r.case_code,
+          completedAt: r.completed_at,
+        },
+      ]),
+    );
+  }
+}
+
+interface NoteRow {
+  plate: string;
+  id: string;
+  case_code: string | null;
+  completion_note: string;
+  completed_at: Date | null;
 }
 
 /** Giữ dòng đầu (mới nhất) của mỗi biển chuẩn hóa, tối đa `limit` biển. */
 export function latestPerPlate(
   rows: readonly PlateRow[],
   limit: number,
-): CasePlateSuggestion[] {
+): Omit<CasePlateSuggestion, 'lastCompletionNote'>[] {
   const seen = new Set<string>();
-  const out: CasePlateSuggestion[] = [];
+  const out: Omit<CasePlateSuggestion, 'lastCompletionNote'>[] = [];
   for (const r of rows) {
     const key = normalizePlate(r.license_plate);
     if (!key || seen.has(key)) continue;

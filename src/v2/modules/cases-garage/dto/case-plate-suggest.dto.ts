@@ -37,4 +37,14 @@ export interface CasePlateSuggestion {
   vehicleBrandName: string | null;
   vehicleModelName: string | null;
   issuedAt: Date | null;
+  /** Ghi chú sửa chữa gần nhất có nội dung của biển (có thể ở phiếu cũ hơn phiếu gần nhất). */
+  lastCompletionNote: CasePlateCompletionNote | null;
+}
+
+/** Ghi chú sửa chữa của một phiếu cũ, nhắc lại khi tạo phiếu mới cùng biển. */
+export interface CasePlateCompletionNote {
+  note: string;
+  caseId: string;
+  caseCode: string | null;
+  completedAt: Date | null;
 }

@@ -121,6 +121,7 @@ export function buildRepairQuoteModel(record: CaseDetail) {
       receivedTime: received?.time ?? '',
       expectedDelivery: expected ? `${expected.date} ${expected.time}` : '',
       advisorName: record.advisorName ?? '',
+      completionNote: record.completionNote?.trim() ?? '',
     },
     services: toGroup(services),
     parts: toGroup(parts),

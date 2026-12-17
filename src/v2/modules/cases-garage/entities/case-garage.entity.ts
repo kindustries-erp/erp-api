@@ -226,6 +226,13 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   @Column({ type: 'jsonb', name: 'quote_detail', nullable: true })
   quoteDetail: CaseQuoteDetail | null;
 
+  /**
+   * Ghi chú sửa chữa khi hoàn thành: in ở báo giá sửa chữa (PDF, Excel) và nhắc lại khi tạo phiếu mới
+   * cùng biển. Trường V2 sở hữu, KGara không có nên sync không ghi đè.
+   */
+  @Column({ type: 'text', name: 'completion_note', nullable: true })
+  completionNote: string | null;
+
   /** Mã cảnh báo dữ liệu do quy tắc tính của V2 ghi. */
   @Column({ type: 'jsonb', name: 'data_warnings', default: () => "'[]'" })
   dataWarnings: string[];

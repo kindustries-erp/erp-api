@@ -23,6 +23,7 @@ import {
 import { GARAGE_PHONE_PATTERN } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { CaseQuoteInputDto } from './case-quote-input.dto';
+import { COMPLETION_NOTE_MAX } from './case-config-write.dto';
 import { CaseServiceLineDto } from './case-service-line.dto';
 
 /** Tạo vụ việc nhập tay (origin NATIVE). Chi nhánh ERP lấy từ header `x-erp-branch-id`, không gửi thì để trống. */
@@ -197,6 +198,16 @@ export class UpdateCaseDto extends PartialType(CreateCaseDto) {
 
 export class UpdateCaseStatusDto {
   @ApiProperty({ enum: CaseStatus }) @IsEnum(CaseStatus) status: CaseStatus;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Ghi chú sửa chữa, chỉ ghi khi chuyển sang COMPLETED; chuỗi rỗng hoặc null là xóa, không gửi là giữ nguyên',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(COMPLETION_NOTE_MAX)
+  completionNote?: string | null;
 }
 
 /** Về giá trị KGara: danh sách khóa cần về; bỏ trống thì về mọi field đang sửa đè. */

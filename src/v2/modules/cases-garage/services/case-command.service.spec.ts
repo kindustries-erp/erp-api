@@ -269,6 +269,57 @@ describe('CaseCommandService', () => {
     );
   });
 
+  it('updateStatus: hoàn thành kèm ghi chú sửa chữa thì ghi thẳng cột ở cả xe ERP và xe KGara; đổi trạng thái khác bỏ qua ghi chú', async () => {
+    for (const origin of [CaseOrigin.NATIVE, CaseOrigin.KGARA_SYNC]) {
+      const t = make({
+        ...owned(origin, CaseStatus.IN_PROGRESS),
+        sourceSnapshot: { status: 'IN_PROGRESS' },
+        overrides: {},
+      });
+      await t.svc.updateStatus(
+        'B1',
+        'c1',
+        CaseStatus.COMPLETED,
+        'u1',
+        undefined,
+        '  Lần sau thay má phanh  ',
+      );
+      expect(t.manager.update).toHaveBeenCalledWith(
+        expect.anything(),
+        { id: 'c1' },
+        { completionNote: 'Lần sau thay má phanh' },
+      );
+    }
+    const blank = make(owned(CaseOrigin.NATIVE, CaseStatus.IN_PROGRESS));
+    await blank.svc.updateStatus(
+      'B1',
+      'c1',
+      CaseStatus.COMPLETED,
+      'u1',
+      undefined,
+      '   ',
+    );
+    expect(blank.manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'c1' },
+      { completionNote: null },
+    );
+    const other = make(owned(CaseOrigin.NATIVE));
+    await other.svc.updateStatus(
+      'B1',
+      'c1',
+      CaseStatus.QUOTED,
+      'u1',
+      undefined,
+      'bỏ qua',
+    );
+    expect(other.manager.update).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ completionNote: expect.anything() }),
+    );
+  });
+
   it('updateStatus: xe ERP mở lại từ Hoàn thành bỏ completedAt cũ; xe KGara giữ giá trị nguồn', async () => {
     const native = make({
       ...owned(CaseOrigin.NATIVE),
