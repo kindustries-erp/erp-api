@@ -124,6 +124,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     DebtLedgerQueryService,
     GarageDebtsFlowService,
     GarageDebtAllocationFlowService,
+    GarageVoucherManagementLinkService,
     NativeCaseDebtSyncService,
   ],
 })

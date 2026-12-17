@@ -1,0 +1,88 @@
+import { BadRequestException } from '@nestjs/common';
+import * as ExcelJS from 'exceljs';
+
+import { normalizeCellValue } from '@/v2/core/xlsx-core';
+
+import {
+  GARAGE_RECON_COLUMNS,
+  GARAGE_RECON_EDITABLE_KEYS,
+  GARAGE_RECON_MAX_ROWS,
+  GARAGE_RECON_META_SHEET,
+  GARAGE_RECON_SHEET,
+  GARAGE_RECON_SPARE_ROWS,
+  type GarageReconColumnKey,
+} from './garage-recon-columns';
+
+export interface GarageReconParsedRow {
+  rowNumber: number;
+  cells: Partial<Record<GarageReconColumnKey, string | number>>;
+}
+
+export interface GarageReconParsedFile {
+  batchId: string;
+  rows: GarageReconParsedRow[];
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function readCell(cell: ExcelJS.Cell): string | number | null {
+  const value = normalizeCellValue(cell.value);
+  if (value === null) return null;
+  if (value instanceof Date) {
+    return `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}`;
+  }
+  if (typeof value === 'boolean') return String(value);
+  return typeof value === 'string' && !value.trim() ? null : value;
+}
+
+/** Dòng có ý nghĩa: có ô điền, hoặc là dòng phiếu tải từ hệ thống (để biết phiếu bị xóa khỏi file). */
+const hasContent = (cells: GarageReconParsedRow['cells']) =>
+  cells.voucherCode !== undefined ||
+  GARAGE_RECON_EDITABLE_KEYS.some((k) => cells[k] !== undefined);
+
+/** Đọc file đối chiếu PDV: mã lô ở sheet ẩn, cột nhận theo tiêu đề (đổi thứ tự vẫn được). */
+export async function parseGarageReconFile(
+  buffer: Buffer,
+): Promise<GarageReconParsedFile> {
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  } catch {
+    throw new BadRequestException('Không đọc được file Excel (.xlsx)');
+  }
+  const sheet = wb.getWorksheet(GARAGE_RECON_SHEET);
+  const meta = wb.getWorksheet(GARAGE_RECON_META_SHEET)?.getCell('A1').value;
+  const batchId = typeof meta === 'string' ? meta.trim() : '';
+  if (!sheet || !batchId) {
+    throw new BadRequestException(
+      'Đây không phải file đối chiếu PDV tải từ hệ thống',
+    );
+  }
+  const columns = new Map<number, GarageReconColumnKey>();
+  sheet.getRow(1).eachCell((cell, index) => {
+    const header = String(normalizeCellValue(cell.value) ?? '').trim();
+    const column = GARAGE_RECON_COLUMNS.find((c) => c.header === header);
+    if (column) columns.set(index, column.key);
+  });
+  const found = new Set(columns.values());
+  const missing = GARAGE_RECON_COLUMNS.filter((c) => !found.has(c.key));
+  if (missing.length) {
+    throw new BadRequestException(
+      `File thiếu cột: ${missing.map((c) => c.header).join(', ')}`,
+    );
+  }
+  const rows: GarageReconParsedRow[] = [];
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    const cells: GarageReconParsedRow['cells'] = {};
+    columns.forEach((key, index) => {
+      const value = readCell(row.getCell(index));
+      if (value !== null) cells[key] = value;
+    });
+    if (hasContent(cells)) rows.push({ rowNumber, cells });
+  });
+  if (rows.length > GARAGE_RECON_MAX_ROWS + GARAGE_RECON_SPARE_ROWS) {
+    throw new BadRequestException(`File vượt ${GARAGE_RECON_MAX_ROWS} dòng`);
+  }
+  return { batchId, rows };
+}

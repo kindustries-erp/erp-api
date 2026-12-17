@@ -98,25 +98,36 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     voucherId: string,
     managementVoucherId: string,
   ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction(async (manager, emit) => {
-      const voucher = (await this.vouchers.lock(
-        manager,
-        voucherId,
-        branchId,
-      )) as CashflowVoucherGarage;
-      const [row] = (await manager.query(LOCK_MANAGEMENT_FOR_GARAGE_SQL, [
-        managementVoucherId,
-        voucherId,
-      ])) as ManagementRowForGarage[];
-      if (!row) throw new NotFoundException('Không tìm thấy dòng tiền');
-      // Đã gắn đúng dòng này: trả luôn (kể cả dữ liệu cũ đang gắn vượt số tiền dòng tiền).
-      if (voucher.cashflowManagementId === row.id) {
-        return toCashflowVoucherRow(voucher);
-      }
-      assertGarageManagementLink(voucher, row, branchId);
-      voucher.cashflowManagementId = row.id;
-      return this.saveAndNotify(manager, emit, voucher);
-    });
+    return this.runInTransaction((manager, emit) =>
+      this.linkWithin(manager, emit, branchId, voucherId, managementVoucherId),
+    );
+  }
+
+  /** Thân của `link` trong transaction có sẵn (vd. áp dụng file đối chiếu). */
+  async linkWithin(
+    manager: EntityManager,
+    emit: (event: DebtFlowEvent) => void,
+    branchId: string | undefined,
+    voucherId: string,
+    managementVoucherId: string,
+  ): Promise<CashflowVoucherGarageRow> {
+    const voucher = (await this.vouchers.lock(
+      manager,
+      voucherId,
+      branchId,
+    )) as CashflowVoucherGarage;
+    const [row] = (await manager.query(LOCK_MANAGEMENT_FOR_GARAGE_SQL, [
+      managementVoucherId,
+      voucherId,
+    ])) as ManagementRowForGarage[];
+    if (!row) throw new NotFoundException('Không tìm thấy dòng tiền');
+    // Đã gắn đúng dòng này: trả luôn (kể cả dữ liệu cũ đang gắn vượt số tiền dòng tiền).
+    if (voucher.cashflowManagementId === row.id) {
+      return toCashflowVoucherRow(voucher);
+    }
+    assertGarageManagementLink(voucher, row, branchId);
+    voucher.cashflowManagementId = row.id;
+    return this.saveAndNotify(manager, emit, voucher);
   }
 
   unlink(
