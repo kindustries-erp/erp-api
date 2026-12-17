@@ -28,7 +28,7 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - [x] 0.2.1 (KINDU-4977) Bước `wipe` (+spec), dry-run đếm dòng.
 - [x] 0.2.2 (KINDU-4963) Backup + `wipe` trên `erp_demo` (OK riêng).
 - [x] 0.3.1 (KINDU-4964) Smoke + E2E web garage V2 pass trên V2 trống (nhóm thu chi, công nợ, chi phí).
-- [ ] 0.3.2 (KINDU-4978) E2E phiếu dịch vụ, truy vết, dashboard (tách riêng).
+- [x] 0.3.2 (KINDU-4978) E2E phiếu dịch vụ, truy vết, dashboard (tách riêng). erp-web `50f54f36`.
 - [x] 2.1.1 (KINDU-4965) Khung script `scripts/migrate-garage-v1-to-v2.ts`.
 - [x] 2.2.1 (KINDU-4966) Quy đổi phiếu, dòng chia, sao kê (hàm thuần + spec).
 - [x] 2.2.2 (KINDU-4967) Bước `vouchers`.
@@ -68,6 +68,11 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - 3.2.2 (2026-12-17, sau migrate): 8 smoke garage pass (cashflow-v2 28, rules 23, opex 22, standalone 4, debts-v2 48, qr 12, cases-v2 33, dashboard 0 lỗi). E2E web 13/14 bộ pass; `garage-cashflow-v2` 37/38, H15 lỗi 3/3 lần (mục lục drawer phiếu: info>note>partner>note), trước migrate pass → task 3.2.3. Còn chờ anh kiểm web demo.
 - Lưu ý chạy thật: phiếu nhập ở V1 sau lần migrate không tự sang V2; V1 và V2 sinh mã `PT/PC-GARA-yymmdd-NNN` độc lập (V2 bỏ qua mã đã có khi sinh mã).
 
+## Kết quả 0.3.2 (2026-12-17, erp_demo, erp-web `50f54f36`)
+- 5 bộ E2E pass: cases-v2-entry 22/22, cases-v2-writes 22/22 (B2-B8 bỏ qua vì V2 chưa có hóa đơn), cases-v2-status 7/7, traceability 23/23, dashboard 11/11.
+- 3 lỗi thật đã sửa ở web: (1) sơ đồ Chứng từ liên kết V1 ẩn hóa đơn backend tìm theo số đơn (không có dòng liên kết); (2) hộp "Chọn hóa đơn" bị drawer Chứng từ liên kết che (z 50 < 60); (3) xe bảo hiểm phiếu ERP không gửi `wantsInvoice` nên server không tính thuế phần chia, số sau khi lưu lệch số lúc nhập.
+- Còn lại là test cũ theo drawer mới (nút chân drawer, aria-label, menu Thao tác, bảng tổng báo giá) và tài khoản theo guard (`/cases-garage` chỉ mở cho ai-test-admin).
+
 ## ⏸️ Session Checkpoint
 - Active Task: 3.2.2 (chờ anh kiểm web demo)
-- Hành động tiếp theo khi Resume: anh xác nhận web demo → 3.2.2 Done; sửa 3.2.3 (H15); rồi 3.3.1 skill, commit, push.
+- Hành động tiếp theo khi Resume: anh xác nhận web demo → 3.2.2 Done; rồi Phase 4 (4.1.1 staging, 4.2.1 production), mỗi bước cần anh OK.
