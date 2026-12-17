@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Put,
   Req,
   UseGuards,
@@ -28,6 +29,7 @@ import {
 import { UpdateCaseProgressDto } from '../dto/case-progress.dto';
 import {
   CreateCaseDto,
+  NextCaseCodeQueryDto,
   RevertFieldsDto,
   UpdateCaseDto,
   UpdateCaseStatusDto,
@@ -59,8 +61,8 @@ export class CasesGarageCommandsController {
   @RequirePermissions(perm(ErpAction.READ))
   @ApiOperation({ summary: 'Xem trước mã vụ việc kế tiếp (xe nhập tay)' })
   @Get('next-code')
-  nextCode() {
-    return this.service.nextCode();
+  nextCode(@Query() query: NextCaseCodeQueryDto) {
+    return this.service.nextCode(query);
   }
 
   @RequirePermissions(perm(ErpAction.CREATE))

@@ -6,8 +6,9 @@ import {
 import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
 import { CaseCommandService } from './case-command.service';
 
-jest.mock('@/common/numbering/document-numbering', () => ({
-  nextDocumentNo: jest.fn().mockResolvedValue('VV-20261119-001'),
+jest.mock('../helpers/garage-case-code.helper', () => ({
+  nextGarageCaseCode: jest.fn().mockResolvedValue('GR-PDV2611-0001'),
+  isOjCaseInput: jest.fn().mockResolvedValue(false),
 }));
 
 const make = (current: Record<string, unknown> | null) => {
@@ -70,7 +71,7 @@ describe('CaseCommandService', () => {
       branchId: 'B1',
       branchExternalId: null,
       accountKey: 'MAIN',
-      caseCode: 'VV-20261119-001',
+      caseCode: 'GR-PDV2611-0001',
       status: CaseStatus.QUOTED,
       kgaraStatusCode: 1,
       workshopTrackedAt: expect.any(Date),

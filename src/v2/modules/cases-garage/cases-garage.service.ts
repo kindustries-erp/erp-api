@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { nextDocumentNo } from '@/common/numbering/document-numbering';
 import type {
   CaseMutationResponse,
   CaseResponse,
@@ -14,6 +13,10 @@ import {
   CaseConfigCommandService,
 } from './services/case-config-command.service';
 import { CaseGarage } from './entities/case-garage.entity';
+import {
+  isOjCaseInput,
+  nextGarageCaseCode,
+} from './helpers/garage-case-code.helper';
 import type { CaseStatus } from './entities/case-garage.enums';
 import { toCaseResponse } from './helpers/case-response.mapper';
 import { CaseCommandService } from './services/case-command.service';
@@ -42,9 +45,12 @@ export class CasesGarageService {
     private readonly config: CaseConfigCommandService,
   ) {}
 
-  async nextCode(): Promise<{ caseCode: string }> {
-    const caseCode = await this.dataSource.transaction((m) =>
-      nextDocumentNo(m, CaseGarage, 'caseCode', 'VV'),
+  /** Xem trước mã kế tiếp (chưa giữ số): GR-PDVYYMM-XXXX, xe ngoài OJ là OJ-PDVYYMM-XXXX. */
+  async nextCode(
+    input: { classification?: string; categoryId?: string } = {},
+  ): Promise<{ caseCode: string }> {
+    const caseCode = await this.dataSource.transaction(async (m) =>
+      nextGarageCaseCode(m, await isOjCaseInput(m, input)),
     );
     return { caseCode };
   }

@@ -36,15 +36,7 @@ export interface GarageReconVoucherRow {
 
 export type GarageReconEditableKey = Exclude<
   GarageReconColumnKey,
-  | 'caseCode'
-  | 'plate'
-  | 'customer'
-  | 'caseDate'
-  | 'caseTotal'
-  | 'received'
-  | 'outstanding'
-  | 'voucherCode'
-  | 'rowKey'
+  'caseCode' | 'voucherCode' | 'rowKey'
 >;
 
 /** Giá trị các ô điền của một phiếu, đúng như ghi ra file. */
@@ -58,8 +50,37 @@ export interface GarageReconSnapshotRow {
   texts: GarageReconTexts | null;
 }
 
-/** Ảnh chụp của lô EXPORT. */
+/** Hóa đơn đang gắn với một PDV (bảng `case_invoice_links_garage`). */
+export interface GarageReconInvoiceLinkRow {
+  caseId: string;
+  linkId: string;
+  invoiceId: string;
+  linkType: 'IN' | 'OUT';
+  serialNo: string;
+  invoiceNo: string;
+  sellerTaxCode: string;
+}
+
+/** Ô của một dòng sheet Hóa đơn, đúng như ghi ra file. */
+export interface GarageReconInvoiceTexts {
+  direction: string;
+  serialNo: string;
+  invoiceNo: string;
+  sellerTaxCode: string;
+}
+
+/** Dòng hóa đơn đã gắn, tải sẵn vào sheet Hóa đơn. */
+export interface GarageReconInvoiceSnapshotRow {
+  key: number;
+  caseId: string;
+  linkId: string;
+  invoiceId: string;
+  texts: GarageReconInvoiceTexts;
+}
+
+/** Ảnh chụp của lô EXPORT. `invoices` không có ở lô xuất trước khi có sheet Hóa đơn. */
 export interface GarageReconExportSnapshot {
   rows: GarageReconSnapshotRow[];
   cases: Record<string, GarageReconCaseInfo>;
+  invoices?: GarageReconInvoiceSnapshotRow[];
 }

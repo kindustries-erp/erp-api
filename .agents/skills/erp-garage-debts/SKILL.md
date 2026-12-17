@@ -62,6 +62,10 @@ Khi có sao kê chuyển về thì gắn và cấn trừ sau.
 
 - Phiếu gắn sao kê bằng `cashflow_vouchers_garage.cashflow_management_id` → `cashflow_vouchers_management`. Cột `erp_bank_transaction_id` đã bị xóa. Dịch vụ: `GarageVoucherManagementLinkService.link`.
 - Cấn trừ HĐ: `NetoffFlowCommandService.execute`, ghi `finance_netoff_allocations`. Không ghi `erp_invoice_voucher_netoff`, nên trang V1 không thấy.
+- Từ bản production `4ebe1ebd` (2026-12-17) netoff đọc hóa đơn ở `finance_invoices`. Kiểm bảng này trước: greenway production đang 0 dòng nên chưa cấn trừ được; không ghi vòng vào bảng cũ, báo anh.
+- Ghi chú phiếu dịch vụ là `cases_garage.internal_notes`; chép ghi chú từ phiếu thu sang qua `CaseConfigCommandService`.
+- Nhập sao kê V2: `CashflowImportService` (tự bỏ dòng trùng, chỉ ghi V2).
+- Từ `4ebe1ebd` V2 không còn tự chép sang V1. Khi anh cần cả hai bên: phiếu thu cùng ID vào `kgara_cashflow_vouchers` kèm `kgara_case_settlements`, ghi chú vào `kgara_cases.erp_notes`, liên kết sao kê ở cả `erp_bank_transaction_id` (V1) và `cashflow_management_id` (V2). Sau đó đọc lại cả hai bên.
 - Ghi phiếu: `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`).
 - Dự thu tự sinh khớp số tiền: đổi nội dung `1. KH thanh toán` hoặc `3. BH thanh toán`, lấy ngày sao kê, gắn sao kê, rồi chuyển `PAID`.
 - Nhập sao kê V1 đã bị chặn. Ứng dụng đọc dòng tiền ở `cashflow_vouchers_management`; nếu người dùng cần cả trang V1 thì ghi cùng ID vào `erp_bank_transactions` và đối số dư cả hai bên với sao kê.

@@ -7,6 +7,11 @@ import {
   GARAGE_RECON_SHEET,
   garageReconColumnLetter as col,
 } from '../helpers/garage-recon-columns';
+import {
+  invoiceLookupKey,
+  type GarageReconInvoiceCandidate,
+} from '../helpers/garage-recon-invoice-changes.helper';
+import { GARAGE_RECON_INVOICE_SHEET } from '../helpers/garage-recon-invoice-sheet.helper';
 import { parseGarageReconFile } from '../helpers/garage-recon-parse.helper';
 import { voucherTexts } from '../helpers/garage-recon-snapshot.helper';
 import { reconCase, reconVoucher } from '../testing/garage-recon.fixtures';
@@ -15,6 +20,8 @@ import {
   exportFileName,
   GarageReconExportService,
 } from './garage-recon-export.service';
+import type { CasePnlDetailService } from '@/v2/modules/cases-garage/services/case-pnl-detail.service';
+
 import type { GarageReconFileService } from './garage-recon-file.service';
 import { GarageReconPreviewService } from './garage-recon-preview.service';
 
@@ -52,20 +59,73 @@ function setup() {
       ]),
     ),
     managements: jest.fn().mockResolvedValue(new Map()),
+    voucherLinkInfos: jest.fn().mockResolvedValue(
+      new Map([
+        [
+          'v1',
+          {
+            id: 'v1',
+            voucherType: 'RECEIPT',
+            amount: 300,
+            status: 'PAID',
+            isDeleted: false,
+            managementId: null,
+          },
+        ],
+      ]),
+    ),
     commissionErrors: jest.fn().mockResolvedValue(new Map()),
+    invoiceLinks: jest.fn().mockResolvedValue([
+      {
+        caseId: 'c1',
+        linkId: 'l0',
+        invoiceId: 'inv-0',
+        linkType: 'OUT',
+        serialNo: '1C26TAA',
+        invoiceNo: '00000099',
+        sellerTaxCode: '',
+      },
+    ]),
+    linkedInvoices: jest
+      .fn()
+      .mockResolvedValue(new Map([['c1', new Set(['inv-0'])]])),
+    // Tra theo khóa `ký hiệu|số chuẩn hóa|chiều|MST`.
+    findInvoices: jest.fn((candidates: GarageReconInvoiceCandidate[]) => {
+      const db: Record<string, string[]> = {
+        '1C26TAA|123|OUT|': ['inv-1'],
+        '1C26TAA|99|OUT|': ['inv-0'],
+        'K26TBB|7|IN|0101': ['inv-2', 'inv-3'],
+      };
+      return Promise.resolve(
+        new Map(
+          candidates.map((c) => [
+            invoiceLookupKey(c),
+            db[invoiceLookupKey(c)] ?? [],
+          ]),
+        ),
+      );
+    }),
   };
-  const files = { store: jest.fn().mockResolvedValue(undefined) };
+  const files = { storeOrDiscard: jest.fn().mockResolvedValue(undefined) };
+  const pnl = {
+    loadForCases: jest
+      .fn()
+      .mockResolvedValue([
+        { caseId: 'c1', caseCode: 'GR-PDV-001', revenue: 900, cost: 400 },
+      ]),
+  };
   const exporter = new GarageReconExportService(
     batches as never,
     data as unknown as GarageReconDataService,
     files as unknown as GarageReconFileService,
+    pnl as unknown as CasePnlDetailService,
   );
   const previewer = new GarageReconPreviewService(
     batches as never,
     data as unknown as GarageReconDataService,
     files as unknown as GarageReconFileService,
   );
-  return { saved, data, files, exporter, previewer };
+  return { saved, data, files, pnl, exporter, previewer };
 }
 
 const scope = {
@@ -88,13 +148,38 @@ describe('GarageReconExportService', () => {
     expect(
       (saved[0].snapshot as { rows: unknown[] }).rows.length,
     ).toBeGreaterThan(0);
-    expect(files.store).toHaveBeenCalledWith(
+    expect(files.storeOrDiscard).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'batch-1' }),
       'doi-chieu-pdv-2026-12-01_2026-12-31.xlsx',
       out.buffer,
       'u1',
     );
     expect(out).toMatchObject({ batchId: 'batch-1', caseCount: 2 });
+  });
+
+  it('dòng PDV có cột Chi tiết trong kỳ và hóa đơn đã gắn, ngay trên dòng phiếu', async () => {
+    const { pnl, exporter } = setup();
+    const out = await exporter.export(scope, 'u1');
+    expect(pnl.loadForCases).toHaveBeenCalledWith(['c1', 'c2']);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
+    expect(ws.getCell(`${col('rowKey')}3`).value).toBe('CASE:c1');
+    expect(ws.getCell(`${col('revenue')}3`).value).toBe(900);
+    expect(ws.getCell(`${col('linkedInvoices')}3`).value).toBe(
+      '1C26TAA-00000099',
+    );
+    expect(ws.getCell(`${col('voucherCode')}4`).value).toBe('PT-001');
+    expect(ws.getCell(`${col('revenue')}4`).value).toBeNull();
+    expect(ws.getCell(`${col('rowKey')}7`).value).toBe('CASE:c2');
+    expect(ws.getCell(`${col('licensePlate')}7`).value).toBe('30A-1');
+  });
+
+  it('lưu file lỗi: export ném lại lỗi (lô đã được storeOrDiscard xóa)', async () => {
+    const { files, exporter } = setup();
+    const failure = new Error('storage down');
+    files.storeOrDiscard.mockRejectedValueOnce(failure);
+    await expect(exporter.export(scope, 'u1')).rejects.toBe(failure);
   });
 
   it('không có PDV hoặc vượt trần: 400', async () => {
@@ -129,7 +214,8 @@ describe('GarageReconPreviewService', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
     const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
-    for (const row of [3, 5]) {
+    // Dòng 3 là PDV c1, 4 phiếu PT-001, 5..6 trống; dòng 7 là PDV c2, 8..9 trống.
+    for (const row of [5, 8]) {
       ws.getCell(`${col('type')}${row}`).value = 'Thu';
       ws.getCell(`${col('date')}${row}`).value = '2026-12-05';
       ws.getCell(`${col('amount')}${row}`).value = 200;
@@ -150,13 +236,13 @@ describe('GarageReconPreviewService', () => {
       expect.objectContaining({
         kind: 'CREATE',
         groupId: 'c1',
-        rowNumber: 3,
+        rowNumber: 5,
         conflict: false,
         draft: expect.objectContaining({ amount: 200, status: 'PAID' }),
       }),
     ]);
     expect(result.errors).toEqual([
-      { rowNumber: 5, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
+      { rowNumber: 8, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
     ]);
     expect(saved[1]).toMatchObject({
       kind: 'UPLOAD',
@@ -164,11 +250,129 @@ describe('GarageReconPreviewService', () => {
       parentId: 'batch-1',
       caseIds: ['c1', 'c2'],
     });
-    expect(files.store).toHaveBeenLastCalledWith(
+    expect(files.storeOrDiscard).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'batch-2' }),
       'up.xlsx',
       buffer,
       'u1',
     );
+  });
+
+  it('điền Mã dòng tiền cho phiếu có sẵn chưa gắn: LINK_ADD(MANAGEMENT) chọn được', async () => {
+    const { saved, data, exporter, previewer } = setup();
+    data.managements.mockResolvedValue(
+      new Map([
+        [
+          'NH-001',
+          {
+            id: 'm1',
+            voucher_code: 'NH-001',
+            source_type: 'BANK',
+            voucher_type: 'RECEIPT',
+            amount: 1000,
+            branch_id: null,
+            branch_ids: [],
+            used_by_others: 0,
+          },
+        ],
+      ]),
+    );
+    const out = await exporter.export(scope, 'u1');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
+    ws.getCell(`${col('managementCode')}4`).value = 'NH-001';
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const result = await previewer.preview({
+      exported: saved[0] as ReconciliationBatchGarage,
+      parsed: await parseGarageReconFile(buffer),
+      file: { originalname: 'up.xlsx', buffer },
+      userId: 'u1',
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.changes).toEqual([
+      expect.objectContaining({
+        kind: 'LINK_ADD',
+        target: 'MANAGEMENT',
+        voucherId: 'v1',
+        managementId: 'm1',
+        after: 'NH-001',
+        conflict: false,
+      }),
+    ]);
+    expect(data.voucherLinkInfos).toHaveBeenCalledWith(['v1']);
+  });
+
+  it('sheet Hóa đơn: dòng mới thành LINK_ADD(INVOICE); không thấy, trùng nhiều, đã gắn, xóa dòng cũ', async () => {
+    const { saved, exporter, previewer } = setup();
+    const out = await exporter.export(scope, 'u1');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    const ws = wb.getWorksheet(GARAGE_RECON_INVOICE_SHEET)!;
+    // Hàng 2 ví dụ, hàng 3 hóa đơn đã gắn (tải sẵn).
+    expect(ws.getCell('A3').value).toBe('GR-PDV-001');
+    expect(ws.getCell('D3').value).toBe('00000099');
+    ws.spliceRows(3, 1);
+    const fill = (row: number, values: (string | null)[]) =>
+      values.forEach((v, i) => (ws.getRow(row).getCell(i + 1).value = v));
+    fill(3, ['GR-PDV-001', 'Ra', '1C26TAA', '00123', null, 'gắn mới']);
+    fill(4, ['GR-PDV-001', null, '1C26TAA', '99', null, null]);
+    fill(5, ['GR-PDV-001', 'Ra', 'XX', '1', null, null]);
+    fill(6, ['GR-PDV-001', 'Vào', 'K26TBB', '7', '0101', null]);
+    fill(7, ['GR-PDV-001', 'Vào', 'K26TBB', '7', null, null]);
+    fill(8, ['GR-PDV-404', 'Ra', '1C26TAA', '123', null, null]);
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const parsed = await parseGarageReconFile(buffer);
+    expect(parsed.invoiceRows).toHaveLength(6);
+    const result = await previewer.preview({
+      exported: saved[0] as ReconciliationBatchGarage,
+      parsed,
+      file: { originalname: 'up.xlsx', buffer },
+      userId: 'u1',
+    });
+    expect(result.changes).toEqual([
+      expect.objectContaining({
+        kind: 'MISSING',
+        target: 'INVOICE',
+        groupId: 'c1',
+        before: '1C26TAA 00000099',
+        conflict: false,
+      }),
+      expect.objectContaining({
+        id: 'invoice:add:3',
+        kind: 'LINK_ADD',
+        target: 'INVOICE',
+        groupId: 'c1',
+        invoiceId: 'inv-1',
+        linkType: 'OUT',
+        invoiceNote: 'gắn mới',
+        after: '1C26TAA 00123',
+      }),
+    ]);
+    expect(result.errors.map((e) => [e.rowNumber, e.message])).toEqual([
+      [5, 'Hóa đơn: Không tìm thấy hóa đơn XX 1'],
+      [6, 'Hóa đơn: Có 2 hóa đơn K26TBB 7, hãy điền MST người bán'],
+      [7, 'Hóa đơn: Hóa đơn vào phải có MST người bán'],
+      [8, 'Hóa đơn: Mã PDV GR-PDV-404 không có trong file'],
+    ]);
+  });
+
+  it('file cũ không có sheet Hóa đơn: bỏ qua phần hóa đơn', async () => {
+    const { saved, data, exporter, previewer } = setup();
+    const out = await exporter.export(scope, 'u1');
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    wb.removeWorksheet(wb.getWorksheet(GARAGE_RECON_INVOICE_SHEET)!.id);
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const parsed = await parseGarageReconFile(buffer);
+    expect(parsed.invoiceRows).toBeNull();
+    const result = await previewer.preview({
+      exported: saved[0] as ReconciliationBatchGarage,
+      parsed,
+      file: { originalname: 'up.xlsx', buffer },
+      userId: 'u1',
+    });
+    expect(result).toMatchObject({ changes: [], errors: [] });
+    expect(data.findInvoices).not.toHaveBeenCalled();
   });
 });

@@ -331,6 +331,76 @@ describe('CaseProjectorService', () => {
     expect(Object.keys(call?.[2] as object)).toEqual(['sourceSnapshot']);
   });
 
+  describe('KGara bật lại sau khi đã sửa trên v2', () => {
+    const editedOnV2 = {
+      id: 'c1',
+      origin: CaseOrigin.KGARA_SYNC,
+      isDeleted: false,
+      totalAmountWithTax: '200.00',
+      overrides: {
+        totalAmountWithTax: true,
+        revenue: true,
+        cost: true,
+        profit: true,
+        licensePlate: true,
+      },
+    };
+
+    it('tổng tiền và field đã sửa giữ giá trị v2, field chưa sửa nhận giá trị KGara mới', async () => {
+      const { svc, manager } = make({
+        v1: v1Case({ soKhung: 'VIN-NEW' }),
+        existing: editedOnV2,
+      });
+      await svc.project('c1');
+      const patch = manager.update.mock.calls.find(
+        (c) => c[0] === CaseGarage,
+      )?.[2] as Record<string, unknown>;
+      for (const key of [
+        'totalAmountWithTax',
+        'revenue',
+        'cost',
+        'profit',
+        'licensePlate',
+      ])
+        expect(patch).not.toHaveProperty(key);
+      expect(patch).toHaveProperty('chassisNumber', 'VIN-NEW');
+      expect(patch.sourceSnapshot).toMatchObject({ licensePlate: '30A-1' });
+    });
+
+    it('dòng thêm trên v2 (không externalId) không bị đụng, dòng KGara mới vẫn được thêm', async () => {
+      const { svc, manager } = make({
+        existing: editedOnV2,
+        lines: [{ id: 's1', hdPhieuDichVuChiTietId: 'L1', accountKey: 'OJ' }],
+        current: [{ id: 'v2-manual', externalId: null, overrides: {} }],
+      });
+      await svc.project('c1');
+      const touched = manager.update.mock.calls
+        .filter((c) => c[0] === CaseLineGarage)
+        .map((c) => c[1]);
+      expect(touched).not.toContainEqual({ id: 'v2-manual' });
+      const inserted = manager.insert.mock.calls.filter(
+        (c) => c[0] === CaseLineGarage,
+      );
+      expect(inserted).toHaveLength(1);
+      expect(inserted[0][1]).toMatchObject({ externalId: 'L1' });
+    });
+
+    it('phiếu đã xóa mềm trên v2: sync không hồi sinh (không ghi isDeleted)', async () => {
+      const { svc, manager } = make({
+        existing: { ...editedOnV2, isDeleted: true },
+      });
+      await svc.project('c1');
+      const patch = manager.update.mock.calls.find(
+        (c) => c[0] === CaseGarage,
+      )?.[2] as Record<string, unknown>;
+      expect(patch).not.toHaveProperty('isDeleted');
+      expect(manager.insert).not.toHaveBeenCalledWith(
+        CaseGarage,
+        expect.anything(),
+      );
+    });
+  });
+
   it('dòng v1 thiếu hd_phieu_dich_vu_chi_tiet_id: bỏ qua, không insert', async () => {
     const { svc, manager } = make({
       lines: [{ id: 's1', hdPhieuDichVuChiTietId: null, accountKey: 'OJ' }],

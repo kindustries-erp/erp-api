@@ -142,7 +142,32 @@ export class PeriodPnlQueryService {
       params.push(branchId);
       conditions.push(`c.branch_id = $${params.length}`);
     }
+    return this.queryCasePnlRows(conditions, params);
+  }
 
+  /**
+   * Cột "Chi tiết trong kỳ" cho đúng các phiếu đã chọn (file đối chiếu): không lọc ngày hoàn thành hay
+   * trạng thái, phiếu chưa xong thì để trống ngày hoàn thành. Trả theo thứ tự `caseIds`.
+   */
+  async loadCasePnlRowsByIds(caseIds: string[]): Promise<PeriodCasePnlRow[]> {
+    if (!caseIds.length) return [];
+    // Không áp `BASE_FILTER`: phiếu loại khỏi báo cáo vẫn cần dòng của nó trong file đối chiếu.
+    const rows = await this.queryCasePnlRows(
+      [
+        'c.is_deleted = false',
+        'c.external_deleted_at IS NULL',
+        'c.id = ANY($1::uuid[])',
+      ],
+      [caseIds],
+    );
+    const byId = new Map(rows.map((r) => [r.caseId, r]));
+    return caseIds.flatMap((id) => byId.get(id) ?? []);
+  }
+
+  private async queryCasePnlRows(
+    conditions: string[],
+    params: unknown[],
+  ): Promise<PeriodCasePnlRow[]> {
     const sql = `
       SELECT c.id::text AS case_id,
              c.case_code,

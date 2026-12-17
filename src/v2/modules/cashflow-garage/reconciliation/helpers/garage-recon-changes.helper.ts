@@ -19,17 +19,33 @@ import type {
   GarageReconTexts,
 } from './garage-recon.types';
 
+/** Loại thay đổi: của lõi, cộng LINK_ADD (gắn chứng từ cho phiếu hoặc PDV có sẵn). */
+export type GarageReconChangeKind = ReconEntityChange['kind'] | 'LINK_ADD';
+
+/** Đích của LINK_ADD: dòng tiền V2 (sao kê, sổ quỹ) cho phiếu, hoặc hóa đơn cho PDV. */
+export type GarageReconLinkTarget = 'MANAGEMENT' | 'INVOICE';
+
 /** Thay đổi đối chiếu PDV: thay đổi lõi + thông tin để hiển thị và áp dụng. */
-export interface GarageReconChange extends ReconEntityChange {
+export interface GarageReconChange extends Omit<ReconEntityChange, 'kind'> {
+  kind: GarageReconChangeKind;
+  /** LINK_ADD: gắn vào đâu. */
+  target?: GarageReconLinkTarget | null;
+  /** LINK_ADD(INVOICE): hóa đơn sẽ gắn; `linkType` theo chiều hóa đơn. */
+  invoiceId?: string | null;
+  linkType?: 'IN' | 'OUT' | null;
+  /** LINK_ADD(INVOICE): ghi chú của liên kết (cột Ghi chú sheet Hóa đơn). */
+  invoiceNote?: string | null;
+  /** LINK_ADD(INVOICE) sau khi áp dụng: id liên kết đã tạo (để hoàn tác). */
+  linkId?: string | null;
   caseCode: string;
   voucherCode: string | null;
   /** CREATE: phiếu sẽ tạo. */
   draft: GarageReconDraft | null;
-  /** CREATE có mã dòng tiền: id dòng tiền V2 sẽ gắn. */
+  /** CREATE có mã dòng tiền, hoặc LINK_ADD(MANAGEMENT): id dòng tiền V2 sẽ gắn. */
   managementId: string | null;
   /** Trạng thái phiếu của PDV lúc xem trước; lúc áp dụng khác đi thì 409. */
   groupSignature: string;
-  /** Sau khi áp dụng: id phiếu đã tạo. */
+  /** CREATE sau khi áp dụng: id phiếu đã tạo. LINK_ADD(MANAGEMENT): id phiếu có sẵn được gắn. */
   voucherId?: string | null;
 }
 
@@ -157,8 +173,9 @@ function ruleError(draft: GarageReconDraft, caseId: string): string | null {
   }
 }
 
-function managementError(
-  draft: GarageReconDraft,
+/** Kiểm gắn phiếu (mới hoặc có sẵn) vào dòng tiền: đúng loại, đúng chi nhánh của PDV, không vượt tiền. */
+export function managementError(
+  draft: Pick<GarageReconDraft, 'voucherType' | 'amount' | 'managementCode'>,
   row: ManagementRowForGarage | undefined,
   caseBranch: string | null,
   usedInFile: number,
@@ -187,7 +204,12 @@ function managementError(
 export function checkGarageReconCreates(
   changes: GarageReconChange[],
   ctx: GarageReconCheckContext,
-): { changes: GarageReconChange[]; errors: GarageReconRowError[] } {
+): {
+  changes: GarageReconChange[];
+  errors: GarageReconRowError[];
+  /** Mã dòng tiền → tổng tiền các phiếu mới trong file sẽ gắn vào (để kiểm tiếp các LINK_ADD). */
+  usedByCode: Map<string, number>;
+} {
   const errors: GarageReconRowError[] = [];
   const kept: GarageReconChange[] = [];
   const usedByCode = new Map<string, number>();
@@ -223,5 +245,5 @@ export function checkGarageReconCreates(
     }
     kept.push({ ...change, managementId });
   }
-  return { changes: kept, errors };
+  return { changes: kept, errors, usedByCode };
 }
