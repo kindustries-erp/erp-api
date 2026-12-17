@@ -182,6 +182,7 @@ import { FilesModule } from '@/files/files.module';
   ],
   exports: [
     CaseCommandService,
+    CaseLinkedInvoiceCommandService,
     CaseExportService,
     CaseListQueryService,
     CaseColumnOptionsService,

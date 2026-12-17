@@ -15,8 +15,8 @@ import { buildGarageReconWorkbook } from './garage-recon-workbook.helper';
 
 type Setter = (key: GarageReconColumnKey, row: number, value: unknown) => void;
 
-/** File gồm c1 (phiếu PT-001 + 2 dòng trống: dòng 2..4) và c2 (2 dòng trống: dòng 5..6). */
-async function roundTrip(change: (set: Setter) => void) {
+/** Hàng 2 là dòng ví dụ. File gồm c1 (phiếu PT-001 + 2 dòng trống: dòng 3..5) và c2 (2 dòng trống: dòng 6..7). */
+async function roundTrip(change: (set: Setter, ws: ExcelJS.Worksheet) => void) {
   const built = buildGarageReconSnapshot({
     cases: [reconCase(), reconCase({ id: 'c2', code: 'GR-PDV-002' })],
     vouchers: [reconVoucher()],
@@ -30,7 +30,7 @@ async function roundTrip(change: (set: Setter) => void) {
   const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
   change((key, row, value) => {
     ws.getCell(`${col(key)}${row}`).value = value as ExcelJS.CellValue;
-  });
+  }, ws);
   const parsed = await parseGarageReconFile(
     Buffer.from(await wb.xlsx.writeBuffer()),
   );
@@ -65,13 +65,13 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
 
   it('dòng trống dưới PDV: đọc thành phiếu nháp, mặc định trạng thái theo loại', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      fillReceipt(set, 3);
-      set('type', 5, 'Chi');
-      set('date', 5, '2026-12-06');
-      set('amount', 5, '1.500.000');
-      set('method', 5, 'Tiền mặt');
-      set('content', 5, '9. Phụ tùng / vật tư');
-      set('partner', 5, 'NCC  B');
+      fillReceipt(set, 4);
+      set('type', 6, 'Chi');
+      set('date', 6, '2026-12-06');
+      set('amount', 6, '1.500.000');
+      set('method', 6, 'Tiền mặt');
+      set('content', 6, '9. Phụ tùng / vật tư');
+      set('partner', 6, 'NCC  B');
     });
     expect(errors).toEqual([]);
     const drafts = rows.filter((r) => r.draft);
@@ -114,16 +114,40 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
 
   it('sửa ô khóa hoặc chép khóa dòng: loại cả dòng', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      set('caseTotal', 2, 999);
-      fillReceipt(set, 3);
-      set('rowKey', 3, 3);
+      set('caseTotal', 3, 999);
       fillReceipt(set, 4);
+      set('rowKey', 4, 3);
+      fillReceipt(set, 5);
     });
     expect(rows).toEqual([]);
-    expect(errors.map((e) => e.rowNumber)).toEqual([2, 3, 4]);
+    expect(errors.map((e) => e.rowNumber)).toEqual([3, 4, 5]);
     expect(errors[0].message).toContain('Tổng tiền PDV');
     expect(errors[1].message).toContain('Khóa dòng');
     expect(errors[2].message).toContain('Khóa dòng');
+  });
+
+  it('dòng ví dụ (hàng 2) luôn bị bỏ qua, kể cả khi bị sửa', async () => {
+    const { rows, errors } = await roundTrip((set) => {
+      set('caseCode', 2, 'GR-PDV-002');
+      set('amount', 2, 999);
+    });
+    expect(errors).toEqual([]);
+    expect(rows.map((r) => r.rowNumber)).toEqual([3]);
+  });
+
+  it('file cũ (không có (*), không có dòng ví dụ) vẫn đọc đúng', async () => {
+    const { rows, errors } = await roundTrip((set, ws) => {
+      ws.getRow(1).eachCell((cell) => {
+        cell.value = (cell.value as string).replace(' (*)', '');
+      });
+      ws.spliceRows(2, 1);
+      fillReceipt(set, 3);
+    });
+    expect(errors).toEqual([]);
+    expect(rows.map((r) => [r.rowNumber, r.key, r.caseId])).toEqual([
+      [2, 1, 'c1'],
+      [3, 2, 'c1'],
+    ]);
   });
 
   it('file không phải của hệ thống: 400', async () => {

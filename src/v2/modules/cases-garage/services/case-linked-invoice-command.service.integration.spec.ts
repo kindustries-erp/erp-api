@@ -115,7 +115,15 @@ function setup(
     cases as never,
     { get: () => ({ refreshCaseDebts: projectCase }) } as never,
   );
-  return { service, events, cases, db: () => db, projectCase };
+  return {
+    service,
+    events,
+    cases,
+    db: () => db,
+    projectCase,
+    m,
+    transaction: dataSource.transaction,
+  };
 }
 
 const link = (invoiceId: string, linkType = 'OUT') => ({
@@ -224,10 +232,35 @@ describe('CaseLinkedInvoiceCommandService (kho giả, writer và luật OJ thậ
     expect(t.db().links).toEqual([]);
   });
 
-  it('phiếu nhập tay bị chặn', async () => {
+  it('phiếu tạo ở V2 (NATIVE) OJ: gắn được, ghi thẳng cờ công nợ, không đụng snapshot/sửa đè', async () => {
     const t = setup({ origin: CaseOrigin.NATIVE });
-    await expect(
-      t.service.link(undefined, CASE, { items: [{ invoiceId: 'out1' }] }),
-    ).rejects.toThrow('Phiếu nhập tay');
+    t.db().caseGarage.sourceSnapshot = null;
+    t.db().caseGarage.overrides = null;
+    const result = await t.service.link(undefined, CASE, {
+      items: [{ invoiceId: 'out1' }],
+    });
+    expect(result.created).toHaveLength(1);
+    expect(result.excludeFromDebt).toBe(false);
+    expect(t.db().caseGarage).toMatchObject({
+      excludeFromDebt: false,
+      sourceSnapshot: null,
+      overrides: null,
+    });
+    expect(t.events).toEqual(['commit', 'ledger']);
+  });
+
+  it('linkInTransaction dùng transaction của người gọi; sổ nợ chỉ dựng khi gọi afterCommit', async () => {
+    const t = setup();
+    const result = await t.service.linkInTransaction(
+      t.m as never,
+      undefined,
+      CASE,
+      [{ invoiceId: 'out1' }],
+    );
+    expect(result.excludeFromDebt).toBe(false);
+    expect(t.transaction).not.toHaveBeenCalled();
+    expect(t.projectCase).not.toHaveBeenCalled();
+    await t.service.afterCommit(CASE, result);
+    expect(t.projectCase).toHaveBeenCalledTimes(1);
   });
 });

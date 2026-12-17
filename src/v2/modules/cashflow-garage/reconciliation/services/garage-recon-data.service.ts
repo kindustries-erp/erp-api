@@ -13,11 +13,20 @@ import { voucherTexts } from '../helpers/garage-recon-snapshot.helper';
 import {
   GARAGE_RECON_CASES_SQL,
   GARAGE_RECON_CASE_STATES_SQL,
+  GARAGE_RECON_FIND_INVOICES_SQL,
+  GARAGE_RECON_INVOICE_LINKS_SQL,
   GARAGE_RECON_MANAGEMENTS_SQL,
+  GARAGE_RECON_VOUCHER_LINKS_SQL,
   GARAGE_RECON_VOUCHERS_SQL,
 } from '../helpers/garage-recon.sql';
+import type { GarageReconVoucherLinkInfo } from '../helpers/garage-recon-links.helper';
+import {
+  invoiceLookupKey,
+  type GarageReconInvoiceCandidate,
+} from '../helpers/garage-recon-invoice-changes.helper';
 import type {
   GarageReconCaseInfo,
+  GarageReconInvoiceLinkRow,
   GarageReconVoucherRow,
 } from '../helpers/garage-recon.types';
 
@@ -160,6 +169,94 @@ export class GarageReconDataService {
       unique,
     ])) as ManagementRowForGarage[];
     return new Map(rows.map((r) => [r.voucher_code, r]));
+  }
+
+  /** Phiếu có sẵn sẽ được gắn dòng tiền (theo id phiếu). */
+  async voucherLinkInfos(
+    voucherIds: string[],
+  ): Promise<Map<string, GarageReconVoucherLinkInfo>> {
+    const ids = [...new Set(voucherIds.filter(Boolean))];
+    if (!ids.length) return new Map();
+    const rows = (await this.dataSource.query(GARAGE_RECON_VOUCHER_LINKS_SQL, [
+      ids,
+    ])) as {
+      id: string;
+      voucher_type: 'RECEIPT' | 'PAYMENT';
+      amount: number;
+      status: string;
+      is_deleted: boolean;
+      management_id: string | null;
+    }[];
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        {
+          id: r.id,
+          voucherType: r.voucher_type,
+          amount: Number(r.amount),
+          status: r.status,
+          isDeleted: r.is_deleted,
+          managementId: r.management_id,
+        },
+      ]),
+    );
+  }
+
+  /** Hóa đơn đang gắn với các PDV. */
+  async invoiceLinks(
+    caseIds: string[],
+    manager: EntityManager = this.dataSource.manager,
+  ): Promise<GarageReconInvoiceLinkRow[]> {
+    if (!caseIds.length) return [];
+    const rows = (await manager.query(GARAGE_RECON_INVOICE_LINKS_SQL, [
+      caseIds,
+    ])) as {
+      case_id: string;
+      link_id: string;
+      invoice_id: string;
+      link_type: 'IN' | 'OUT';
+      serial_no: string;
+      invoice_no: string;
+      seller_tax_code: string;
+    }[];
+    return rows.map((r) => ({
+      caseId: r.case_id,
+      linkId: r.link_id,
+      invoiceId: r.invoice_id,
+      linkType: r.link_type,
+      serialNo: r.serial_no,
+      invoiceNo: r.invoice_no,
+      sellerTaxCode: r.seller_tax_code,
+    }));
+  }
+
+  /** PDV → id hóa đơn đang gắn. */
+  async linkedInvoices(caseIds: string[]): Promise<Map<string, Set<string>>> {
+    const out = new Map<string, Set<string>>();
+    for (const l of await this.invoiceLinks(caseIds)) {
+      const set = out.get(l.caseId) ?? new Set<string>();
+      set.add(l.invoiceId);
+      out.set(l.caseId, set);
+    }
+    return out;
+  }
+
+  /** Tra hóa đơn chưa xóa cho các dòng thêm: `invoiceLookupKey` → id khớp. */
+  async findInvoices(
+    candidates: GarageReconInvoiceCandidate[],
+  ): Promise<Map<string, string[]>> {
+    const keys = [...new Set(candidates.map(invoiceLookupKey))];
+    const out = new Map<string, string[]>(keys.map((k) => [k, []]));
+    if (!keys.length) return out;
+    const parts = keys.map((k) => k.split('|'));
+    const rows = (await this.dataSource.query(GARAGE_RECON_FIND_INVOICES_SQL, [
+      parts.map((p) => p[0]),
+      parts.map((p) => p[1]),
+      parts.map((p) => p[2]),
+      parts.map((p) => p[3]),
+    ])) as { idx: number; id: string }[];
+    for (const r of rows) out.get(keys[r.idx - 1])?.push(r.id);
+    return out;
   }
 
   /** Phiếu chi hoa hồng 6.x chỉ hợp lệ khi PDV có khoản đó (cần đọc DB). */

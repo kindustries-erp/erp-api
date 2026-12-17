@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager } from 'typeorm';
 import type { CreateCaseLinkedInvoicesDto } from '../dto/case-linked-invoice.dto';
@@ -12,6 +7,7 @@ import { CaseOrigin } from '../entities/case-garage.enums';
 import { buildErpFieldWrite } from '../helpers/case-erp-field.helper';
 import {
   CaseInvoiceLink,
+  type CaseInvoiceLinkInput,
   deleteCaseInvoiceLink,
   insertCaseInvoiceLinks,
   lockCaseInvoiceLink,
@@ -33,8 +29,8 @@ export interface CaseUnlinkResult {
 }
 
 /**
- * Gắn, gỡ hóa đơn liên kết của phiếu đồng bộ KGara. Ghi bảng V2 `case_invoice_links_garage`; phiếu OJ đổi cờ
- * công nợ trong cùng transaction có khóa phiếu, rồi dựng lại sổ nợ sau khi commit.
+ * Gắn, gỡ hóa đơn liên kết của phiếu dịch vụ (đồng bộ KGara hoặc tạo ở V2). Ghi bảng V2 `case_invoice_links_garage`;
+ * phiếu OJ đổi cờ công nợ trong cùng transaction có khóa phiếu, rồi dựng lại sổ nợ sau khi commit.
  * Tiền V2 không phụ thuộc liên kết nên không tính lại.
  */
 @Injectable()
@@ -47,13 +43,39 @@ export class CaseLinkedInvoiceCommandService {
     private readonly moduleRef: ModuleRef,
   ) {}
 
-  link(
+  async link(
     branchId: string | undefined,
     caseId: string,
     dto: CreateCaseLinkedInvoicesDto,
   ): Promise<CaseLinkResult> {
-    return this.run(branchId, caseId, async (m, current) => {
-      const result = await insertCaseInvoiceLinks(m, caseId, dto.items);
+    const result = await this.dataSource.transaction((m) =>
+      this.linkInTransaction(m, branchId, caseId, dto.items),
+    );
+    await this.afterCommit(caseId, result);
+    return result;
+  }
+
+  async unlink(
+    branchId: string | undefined,
+    caseId: string,
+    linkedId: string,
+  ): Promise<CaseUnlinkResult> {
+    const result = await this.dataSource.transaction((m) =>
+      this.unlinkInTransaction(m, branchId, caseId, linkedId),
+    );
+    await this.afterCommit(caseId, result);
+    return result;
+  }
+
+  /** Thân của `link` trong transaction có sẵn (vd. áp dụng file đối chiếu). Người gọi phải gọi `afterCommit`. */
+  linkInTransaction(
+    m: EntityManager,
+    branchId: string | undefined,
+    caseId: string,
+    items: CaseInvoiceLinkInput[],
+  ): Promise<CaseLinkResult> {
+    return this.run(m, branchId, caseId, async (current) => {
+      const result = await insertCaseInvoiceLinks(m, caseId, items);
       const excludeFromDebt = result.created.length
         ? await nextOjExcludeFromDebt(m, current)
         : null;
@@ -61,12 +83,14 @@ export class CaseLinkedInvoiceCommandService {
     });
   }
 
-  unlink(
+  /** Thân của `unlink` trong transaction có sẵn (vd. hoàn tác lô đối chiếu). Người gọi phải gọi `afterCommit`. */
+  unlinkInTransaction(
+    m: EntityManager,
     branchId: string | undefined,
     caseId: string,
     linkedId: string,
   ): Promise<CaseUnlinkResult> {
-    return this.run(branchId, caseId, async (m, current) => {
+    return this.run(m, branchId, caseId, async (current) => {
       const removed = await lockCaseInvoiceLink(m, caseId, linkedId);
       if (!removed) {
         throw new NotFoundException(
@@ -81,37 +105,46 @@ export class CaseLinkedInvoiceCommandService {
     });
   }
 
-  private async run<T extends { excludeFromDebt: boolean | null }>(
-    branchId: string | undefined,
+  /** Sau commit: cờ công nợ OJ đổi thì dựng lại sổ nợ của phiếu. */
+  async afterCommit(
     caseId: string,
-    work: (m: EntityManager, current: CaseGarage) => Promise<T>,
-  ): Promise<T> {
-    const result = await this.dataSource.transaction(async (m) => {
-      const current = await this.cases.findOwned(m, branchId, caseId, true);
-      if (current.origin !== CaseOrigin.KGARA_SYNC) {
-        throw new BadRequestException(
-          'Phiếu nhập tay chưa hỗ trợ hóa đơn liên kết.',
-        );
-      }
-      const out = await work(m, current);
-      if (out.excludeFromDebt !== null) {
-        await writeDebtFlag(m, current, out.excludeFromDebt);
-      }
-      return out;
-    });
+    result: { excludeFromDebt: boolean | null },
+  ): Promise<void> {
     if (result.excludeFromDebt !== null) {
       await refreshCaseDebts(this.moduleRef, this.logger, caseId);
     }
-    return result;
+  }
+
+  private async run<T extends { excludeFromDebt: boolean | null }>(
+    m: EntityManager,
+    branchId: string | undefined,
+    caseId: string,
+    work: (current: CaseGarage) => Promise<T>,
+  ): Promise<T> {
+    const current = await this.cases.findOwned(m, branchId, caseId, true);
+    const out = await work(current);
+    if (out.excludeFromDebt !== null) {
+      await writeDebtFlag(m, current, out.excludeFromDebt);
+    }
+    return out;
   }
 }
 
-/** Cờ công nợ là field ERP: ghi cột, snapshot theo giá trị mới, bỏ dấu sửa đè (như cấu hình). */
+/**
+ * Cờ công nợ là field ERP. Phiếu đồng bộ: ghi cột, snapshot theo giá trị mới, bỏ dấu sửa đè (như cấu hình).
+ * Phiếu tạo ở V2: không có snapshot nên ghi thẳng cột.
+ */
 async function writeDebtFlag(
   m: EntityManager,
   current: CaseGarage,
   excludeFromDebt: boolean,
 ): Promise<void> {
+  if (current.origin !== CaseOrigin.KGARA_SYNC) {
+    await m.update(CaseGarage, { id: current.id }, {
+      excludeFromDebt,
+    } as never);
+    return;
+  }
   const write = buildErpFieldWrite({ excludeFromDebt }, current);
   await m.update(CaseGarage, { id: current.id }, {
     ...write.values,

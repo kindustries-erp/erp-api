@@ -7,6 +7,7 @@ import {
   GARAGE_RECON_MAX_CASES,
   GARAGE_RECON_MAX_ROWS,
 } from '../helpers/garage-recon-columns';
+import { buildGarageReconInvoiceSnapshot } from '../helpers/garage-recon-invoice-sheet.helper';
 import { buildGarageReconSnapshot } from '../helpers/garage-recon-snapshot.helper';
 import { buildGarageReconWorkbook } from '../helpers/garage-recon-workbook.helper';
 import {
@@ -45,6 +46,10 @@ export class GarageReconExportService {
     }
     const vouchers = await this.data.vouchers(cases.map((c) => c.id));
     const { snapshot, sheet } = buildGarageReconSnapshot({ cases, vouchers });
+    const invoice = buildGarageReconInvoiceSnapshot(
+      cases,
+      await this.data.invoiceLinks(cases.map((c) => c.id)),
+    );
     if (sheet.length > GARAGE_RECON_MAX_ROWS) {
       this.tooLarge(GARAGE_RECON_MAX_ROWS, 'dòng');
     }
@@ -57,7 +62,7 @@ export class GarageReconExportService {
         dateFrom: scope.dateFrom,
         dateTo: scope.dateTo,
         caseIds: cases.map((c) => c.id),
-        snapshot: { ...snapshot },
+        snapshot: { ...snapshot, invoices: invoice.invoices },
         changes: [],
         actorId: userId,
       }),
@@ -65,9 +70,10 @@ export class GarageReconExportService {
     const buffer = await buildGarageReconWorkbook({
       batchId: batch.id,
       rows: sheet,
+      invoiceRows: invoice.sheet,
     });
     const fileName = exportFileName(scope, cases[0].code);
-    await this.files.store(batch, fileName, buffer, userId);
+    await this.files.storeOrDiscard(batch, fileName, buffer, userId);
     return { batchId: batch.id, fileName, buffer, caseCount: cases.length };
   }
 

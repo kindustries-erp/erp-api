@@ -75,6 +75,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 
 ## Smoke đối chiếu thu chi phiếu dịch vụ (2026-12-17, KINDU-4995)
 
-- `GARAGE_RECON_SMOKE_WRITE=1 node test/smoke/garage-case-reconciliation.smoke.mjs` (13 kiểm tra, CÓ GHI DB và R2, chỉ DB test): tải file một PDV còn phải thu → điền 1 phiếu thu 1.000 vào dòng trống → xem trước có đúng 1 `CREATE` → áp dụng, công nợ PDV giảm 1.000, phiếu `PAID` nguồn `RECONCILIATION`, áp lần 2 bị chặn → lịch sử theo PDV, tải lại file → dry-run rồi hoàn tác, công nợ trở lại, phiếu `CANCELLED`. `finally` hủy phiếu còn sót.
+- `GARAGE_RECON_SMOKE_WRITE=1 node test/smoke/garage-case-reconciliation.smoke.mjs` (CÓ GHI DB và R2, chỉ DB test): tạo hóa đơn smoke nháp chiều Ra qua `POST /api/v2/invoices` → tải file một PDV còn phải thu (kiểm tiêu đề `(*)`, ghi chú, hàng 2 `VD`, `ySplit: 2`, sheet `Hóa đơn`) → điền 1 phiếu thu 1.000 vào dòng trống và hóa đơn smoke vào sheet `Hóa đơn` → xem trước 1 `CREATE` + 1 `LINK_ADD` INVOICE → áp dụng, công nợ PDV giảm 1.000, phiếu `PAID` nguồn `RECONCILIATION`, hóa đơn đã gắn, áp lần 2 bị chặn → lịch sử theo PDV, tải lại file → lô 2 (F): điền Mã dòng tiền cho phiếu vừa tạo → `LINK_ADD` MANAGEMENT → áp, hoàn tác → dry-run rồi hoàn tác lô 1, công nợ trở lại, phiếu `CANCELLED`, hóa đơn gỡ. `finally` hoàn tác lô 2, hủy phiếu, gỡ và xóa mềm hóa đơn smoke.
+- Bước F chọn PDV còn nợ mà chi nhánh có dòng sao kê thu ≥ 1.000.000; không có thì in `SKIP F` (không tạo dòng tiền giả vì API dòng tiền không xóa được một dòng tạo tay). Trên `erp_demo` mọi PDV còn nợ thuộc chi nhánh không có sao kê nên F bị SKIP; phần gắn sao kê do integration spec phủ.
 - Smoke không gửi header chi nhánh. Khi server chỉ nghe IP Tailscale, đặt `E2E_API_URL=http://<IP>:<PORT>`.
-- 13/13 PASS ngày 2026-12-17 trên `erp_demo`.
+- 13/13 PASS ngày 2026-12-17 trên `erp_demo`; bản KINDU-5023: ALL PASS 20/20 (F SKIP) ngày 2026-12-17 trên `erp_demo`.
