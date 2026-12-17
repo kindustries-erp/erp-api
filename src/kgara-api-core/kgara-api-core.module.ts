@@ -27,7 +27,6 @@ import { AuditCoreModule } from '../audit-core/audit-core.module';
 import { KgaraAuthService } from './kgara-auth.service';
 import { KgaraClientService } from './kgara-client.service';
 import { KgaraSyncService } from './kgara-sync.service';
-import { KgaraSyncScheduler } from './kgara-sync.scheduler';
 import { KgaraBulkSyncService } from './services/kgara-bulk-sync.service';
 import { GarageSmartSettlementService } from './services/garage-smart-settlement.service';
 import { GarageOpexService } from './services/garage-opex.service';
@@ -126,7 +125,6 @@ import { GarageOpexExportController } from './controllers/garage-opex-export.con
     KgaraAuthService,
     KgaraClientService,
     KgaraSyncService,
-    KgaraSyncScheduler,
     KgaraBulkSyncService,
     GarageSmartSettlementService,
     GarageOpexService,

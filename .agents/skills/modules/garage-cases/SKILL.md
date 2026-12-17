@@ -16,7 +16,7 @@ Các nghiệp vụ trọng tâm:
 - **Chi tiết Dòng Dịch vụ & Phụ tùng (`kgara_case_services`)**: Bóc tách chi tiết từng dòng công việc trong phiếu dịch vụ, phân biệt rõ dòng công lao động (`tien_dich_vu`, `so_gio_cong_lam`) và dòng phụ tùng vật tư (`tien_phu_tung`, `gia_von_phu_tung`, `kho_code`).
 - **Đồng bộ Dữ liệu Tự động & Tăng dần (Incremental Watermark Sync)**: Kết nối với API KGara bằng cơ chế Bearer Token tự động làm mới, hỗ trợ đồng bộ theo dải ngày (`from`, `to`) hoặc đồng bộ tăng dần (`updatedSince`) với bộ đệm lùi thời gian (10 phút) tránh mất mát dữ liệu.
 - **Phát hiện & Quản lý Xóa mềm Vụ việc (Soft-delete & Deletion Counter)**: Thuật toán kiểm đếm số lần vắng mặt (`kgara_delete_count`). Khi vụ việc không còn tồn tại trên KGara qua 2 lần quét liên tiếp, hệ thống sẽ đánh dấu xóa mềm (`kgara_deleted_at`). Nếu vụ việc xuất hiện trở lại, hệ thống tự động phục hồi.
-- **Cảnh báo Thông minh & Giám sát Tự động (Heartbeat Scheduler 30 phút & Notifications)**: Scheduler chạy tự động mỗi 30 phút từ `08:00` đến `21:30` Asia/Ho_Chi_Minh (28 mốc/ngày, từ 2026-12-07) theo cơ chế Heartbeat 30s kết hợp `@Cron` dự phòng, quét dữ liệu 3 tháng gần nhất cho từng chi nhánh KGara đã liên kết chi nhánh ERP (`findSyncableBranches`), tự động nạp chi tiết phụ tùng/công thợ (`syncCaseDetailsBatch`), và gửi thông báo an toàn qua RBAC (`CorePermission`/`CoreUserRole`) tới tài khoản có quyền khi phát hiện phiếu bị xóa hoặc có cảnh báo.
+- **Đồng bộ KGara chỉ chạy tay (từ 2026-12-17, KINDU-4991)**: cron tự động (`KgaraSyncScheduler`, heartbeat 30 phút 08:00–21:30) và cờ `KGARA_AUTO_SYNC_ENABLED` đã bị gỡ hẳn khỏi code. Đồng bộ chỉ chạy khi người dùng bấm trong drawer "Đồng bộ" (`KgaraBulkSyncService`, tách tháng bằng `helpers/sync-range-chunks.helper.ts`); thông báo vụ việc bị xóa vẫn gửi từ `KgaraSyncService` khi sync tay.
 - **Tổng hợp & Báo cáo Lợi Nhuận Gộp Vụ Việc (`kgara_gross_profit`)**: Bóc tách chỉ số tài chính $\text{Lợi Nhuận Gộp (LoiNhuan)} = \text{Doanh Thu (DoanhThu)} - \text{Chi Phí / Giá Vốn (ChiPhi)}$ theo từng vụ việc, tính tổng hợp kỳ báo cáo (`TongCong: { DoanhThu, ChiPhi, LaiGop }`), waterfall sync các tháng có phát sinh và đối soát với hóa đơn thuế GTGT.
 - **Liên kết Hóa đơn Điện tử & Sổ sách ERP (`kgara_case_linked_invoice`)**: Hỗ trợ liên kết 2 chiều giữa vụ việc dịch vụ / bản ghi lợi nhuận gộp với hóa đơn điện tử (`erp_invoices`) phục vụ công tác đối soát kế toán và quyết toán chi phí.
 - **Truy xuất Báo cáo Chi tiết & Sổ Nhật ký KGara (Gross Profit Journal Proxy)**: Tích hợp proxy gọi trực tiếp sang API báo cáo sổ nhật ký chi tiết (`/reports/gross-profit-detail/journal`) của KGara để kiểm tra từng bút toán chi phí gốc.
@@ -236,8 +236,6 @@ src/kgara-api-core/
 ├── kgara-api-core.module.ts                # Module NestJS đăng ký TypeORM, Sub-Controllers và Providers
 ├── kgara-auth.service.ts                   # Service quản lý xác thực token KGara và mutex refresh
 ├── kgara-client.service.ts                 # HTTP Client giao tiếp API KGara (kèm retry khi 401, gross profit proxies)
-├── kgara-sync.scheduler.ts                 # Cron Scheduler: mỗi 30 phút 08:00–21:30 VN, 3 tháng mỗi lượt, mốc 21:30 quét 6 tháng tách tháng; gửi thông báo
-│   (helpers/kgara-sync-schedule.helper.ts)  # Lịch KGara riêng (mốc, khung giờ, cửa sổ 3 tháng); tách khỏi SYNC_HOURS của cron hóa đơn
 ├── kgara-sync.service.ts                   # Facade Service đồng bộ dữ liệu KGara
 ├── kgara-sync.service.spec.ts              # Bộ Unit Test kiểm thử logic sync và soft-delete
 └── services/
@@ -391,18 +389,10 @@ Cơ chế dùng chung `ExportJobRunner` (`src/common/export-jobs/export-job-runn
 5. Nếu `kgara_delete_count >= 2`: Đánh dấu `kgara_deleted_at = now()`.
 6. Nếu một vụ việc đã bị xóa mềm sau đó xuất hiện trở lại trong danh sách sync: Hệ thống tự động đặt lại `kgara_deleted_at = null` và `kgara_delete_count = 0` (Restoration).
 
-### 5.4. Lịch Quét Tự Động Mỗi 30 Phút 08:00–21:30 (3 tháng; mốc 21:30 quét 6 tháng tách tháng) & Cảnh Báo An Toàn (`KgaraSyncScheduler`)
-- Từ 2026-12-07 (KINDU-3607): chạy mỗi 30 phút từ **`08:00`** đến **`21:30`** (Asia/Ho_Chi_Minh), 28 mốc/ngày. Lịch nằm ở `helpers/kgara-sync-schedule.helper.ts` (`KGARA_SYNC_START`, `KGARA_SYNC_LAST`, `KGARA_SYNC_INTERVAL_MIN`, `KGARA_WINDOW_MONTHS`), **tách khỏi** `SYNC_HOURS`/`SYNC_MINUTE` của `cron.util.ts` (cron hóa đơn GDT/Sinvoice vẫn dùng lịch cũ).
-- **Cơ chế lập lịch kép (Heartbeat 30s + @Cron)**:
-  - Heartbeat `setInterval` (30s) trong `onModuleInit()` kiểm tra `isWithinKgaraSyncWindow()` (08:00–21:59) rồi lấy mốc `getKgaraSlot()` (`YYYY-MM-DD_HHMM`, phút làm tròn xuống 00/30), giúp bù giờ nếu server khởi động lại trễ trong mốc.
-  - Decorator `@Cron('0 0,30 8-21 * * *')` (`runCronSlot`) làm lớp dự phòng và đi qua cùng `checkAndTriggerScheduledSync`, nên khóa `lastExecutedSlotKey` bảo đảm mỗi mốc chạy một lần. Lượt đang chạy (`isRunning`) hoặc đồng bộ tay đang giữ `tryLock` thì mốc trùng bị bỏ qua. Lượt thường đo trên production khoảng 15 phút (2026-12-07).
-- **Cửa sổ đồng bộ & Kéo chi tiết**:
-  - Lượt thường (mọi mốc trừ 21:30): quét **3 tháng gần nhất** tính tới hôm nay theo giờ VN (`kgaraWindowRange` = `recentMonthsRange(today, 3)`, ví dụ 2026-12-08 → `2026-09-08..2026-12-08`) cho tất cả chi nhánh, kèm watermark (`syncBranchWindow`). Lượt này truyền `{ exactRange: true }`, nên KGara nhận đúng `from..to` của cửa sổ; thiếu cờ này `syncCasesForBranch` sẽ lùi `from` về ngày 1 của 2 tháng trước, thành khoảng 5 tháng.
-  - Lượt cuối ngày (chỉ mốc **21:30**, `isLastSlotOfDay` → `isLastKgaraSlot`; mốc 21:00 là lượt thường): quét **6 tháng gần nhất** (`recentMonthsRange`, từ đúng ngày này 6 tháng trước đến hôm nay), tách theo tháng dương lịch bằng `splitMonthlyRanges` (`helpers/sync-range-chunks.helper.ts`), tháng mới trước (`syncBranchDeep`). Mỗi tháng gọi `syncCasesForBranch(..., { exactRange: true })`, không watermark, rồi GP + chi tiết cho đúng tháng đó (`syncGpAndDetails`). Tháng lỗi được ghi log và bỏ qua, các tháng sau vẫn chạy.
-  - Tự động gọi `syncCaseDetailsBatch` (`force: false`) nạp dòng phụ tùng & công thợ cho các vụ việc chưa có chi tiết hoặc chi tiết đã cũ (`needsDetailSync`, xem mục "Phiếu cũ").
-- **Cảnh báo Thông minh Zero-Crash**:
-  - Tra cứu người nhận thông báo an toàn thông qua quyền RBAC `CorePermission` (`resource IN ('garage', '*')`) và `CoreUserRole`. Bọc `try/catch` độc lập không làm gián đoạn luồng sync DB chính.
-  - Gửi thông báo loại `WARNING` tới người dùng có quyền nếu vụ việc bị xóa đang có hóa đơn liên kết; gửi thông báo loại `INFO` nếu không có hóa đơn liên kết.
+### 5.4. Đồng bộ tự động đã gỡ (2026-12-17, KINDU-4991)
+- `KgaraSyncScheduler` (heartbeat 30s + `@Cron('0 0,30 8-21 * * *')`, lượt sâu 6 tháng lúc 21:30) và `helpers/kgara-sync-schedule.helper.ts` đã bị xóa; không còn cờ `KGARA_AUTO_SYNC_ENABLED`. Trước đó KINDU-4986 chỉ tắt bằng cờ.
+- Đồng bộ chỉ chạy tay qua `KgaraBulkSyncService` (drawer "Đồng bộ" trên web). Chia khoảng theo tháng vẫn dùng `splitMonthlyRanges` trong `helpers/sync-range-chunks.helper.ts`.
+- Muốn bật lại lịch tự động: khôi phục từ git (commit trước KINDU-4991) và lập plan riêng; ưu tiên chuyển sang `scheduler-jobs` thay vì `@Cron` cũ.
 
 ### 5.5. Thuật toán Tổng Hợp Báo Cáo Lợi Nhuận Gộp (`getGrossProfitReport`)
 1. Truy vấn toàn bộ bản ghi trong bảng `kgara_gross_profit` theo `branchExternalId` và dải ngày `reportFrom >= from`, `reportTo <= to`.

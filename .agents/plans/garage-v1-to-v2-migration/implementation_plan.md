@@ -28,7 +28,7 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - [x] 0.2.1 (KINDU-4977) Bước `wipe` (+spec), dry-run đếm dòng.
 - [x] 0.2.2 (KINDU-4963) Backup + `wipe` trên `erp_demo` (OK riêng).
 - [x] 0.3.1 (KINDU-4964) Smoke + E2E web garage V2 pass trên V2 trống (nhóm thu chi, công nợ, chi phí).
-- [ ] 0.3.2 (KINDU-4978) E2E phiếu dịch vụ, truy vết, dashboard (tách riêng).
+- [x] 0.3.2 (KINDU-4978) E2E phiếu dịch vụ, truy vết, dashboard (tách riêng). erp-web `50f54f36`.
 - [x] 2.1.1 (KINDU-4965) Khung script `scripts/migrate-garage-v1-to-v2.ts`.
 - [x] 2.2.1 (KINDU-4966) Quy đổi phiếu, dòng chia, sao kê (hàm thuần + spec).
 - [x] 2.2.2 (KINDU-4967) Bước `vouchers`.
@@ -37,9 +37,9 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - [x] 2.5.1 (KINDU-4970) Bước `verify`.
 - [x] 3.1.1 (KINDU-4971) tsc, eslint, jest.
 - [x] 3.2.1 (KINDU-4972) Migrate `erp_demo` (OK riêng).
-- [ ] 3.2.2 (KINDU-4973) Smoke + E2E sau migrate, anh kiểm web.
-- [ ] 3.3.1 (KINDU-4974) Skill, commit, push, CI.
-- [ ] 3.2.3 (KINDU-4982) Mục lục drawer phiếu giật về mục cũ (E2E H15) trên dữ liệu đã migrate.
+- [x] 3.2.2 (KINDU-4973) Smoke + E2E sau migrate, anh kiểm web.
+- [x] 3.3.1 (KINDU-4974) Skill, commit, push, CI.
+- [x] 3.2.3 (KINDU-4982) Mục lục drawer phiếu giật về mục cũ (E2E H15) trên dữ liệu đã migrate.
 - [ ] 4.1.1 (KINDU-4975) Staging (OK từng bước).
 - [ ] 4.2.1 (KINDU-4976) Production (runbook, diễn tập khôi phục, OK từng bước).
 
@@ -68,6 +68,17 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - 3.2.2 (2026-12-17, sau migrate): 8 smoke garage pass (cashflow-v2 28, rules 23, opex 22, standalone 4, debts-v2 48, qr 12, cases-v2 33, dashboard 0 lỗi). E2E web 13/14 bộ pass; `garage-cashflow-v2` 37/38, H15 lỗi 3/3 lần (mục lục drawer phiếu: info>note>partner>note), trước migrate pass → task 3.2.3. Còn chờ anh kiểm web demo.
 - Lưu ý chạy thật: phiếu nhập ở V1 sau lần migrate không tự sang V2; V1 và V2 sinh mã `PT/PC-GARA-yymmdd-NNN` độc lập (V2 bỏ qua mã đã có khi sinh mã).
 
+## Kết quả 0.3.2 (2026-12-17, erp_demo, erp-web `50f54f36`)
+- 5 bộ E2E pass: cases-v2-entry 22/22, cases-v2-writes 22/22 (B2-B8 bỏ qua vì V2 chưa có hóa đơn), cases-v2-status 7/7, traceability 23/23, dashboard 11/11.
+- 3 lỗi thật đã sửa ở web: (1) sơ đồ Chứng từ liên kết V1 ẩn hóa đơn backend tìm theo số đơn (không có dòng liên kết); (2) hộp "Chọn hóa đơn" bị drawer Chứng từ liên kết che (z 50 < 60); (3) xe bảo hiểm phiếu ERP không gửi `wantsInvoice` nên server không tính thuế phần chia, số sau khi lưu lệch số lúc nhập.
+- Còn lại là test cũ theo drawer mới (nút chân drawer, aria-label, menu Thao tác, bảng tổng báo giá) và tài khoản theo guard (`/cases-garage` chỉ mở cho ai-test-admin).
+
+## Kết quả 4.1.1 (đang làm, 2026-12-17, `erp_greenway_staging`)
+- Code: staging thiếu 3 commit API (`64136a7c`, `13f75a25`, `7091b730`: tắt rồi gỡ cron KGara, docs) và 2 commit web; script migrate và sửa sổ nợ đã có trên staging.
+- Dry-run `--step=all` (ROLLBACK): wipe 932 phiếu, 43 dòng chia, 625 phân bổ, 564 dòng nợ, 15 hoa hồng, 143 chi phí, 205 đối tác, 0 file. Chép 915 phiếu V1, khớp 100% số phiếu và tiền theo loại/trạng thái; chi phí 143 (122 chép + 21 dựng lại); 784 vụ việc, 536 dòng nợ, đã trừ 2.371.167.845, số dư 1.567.505.177,5, 333 phân bổ. Lệch 208 dòng, đều thuộc nguyên nhân đã biết (`KHONG_THEO_DOI_NO` 168, `CHIA_KH_BH` 38, `KHONG_CO_PHAI_TRA` 2). CSV `verify-erp_greenway_staging-all-20261217T061235-dry.csv`.
+- Phiếu V2 không có ở V1 sẽ bị wipe: 15 CANCELLED và 2 MANUAL PAID (`PT-GARA-261215-001` 7.000đ, `PT-GARA-261215-002` 2.000.000đ, tạo 15/12).
+- Apply (2026-12-17, anh OK): backup `backups/garage-migration/erp_greenway_staging-before-migrate-20261217-132038.dump` (17,6 MB); `--step=all --apply --confirm=erp_greenway_staging` ĐÃ COMMIT, số khớp dry-run (915 phiếu LEGACY, 143 chi phí, 536 dòng nợ, 333 phân bổ, 208 lệch có nguyên nhân; CSV `verify-erp_greenway_staging-all-20261217T062057-apply.csv`).
+
 ## ⏸️ Session Checkpoint
-- Active Task: 3.2.2 (chờ anh kiểm web demo)
-- Hành động tiếp theo khi Resume: anh xác nhận web demo → 3.2.2 Done; sửa 3.2.3 (H15); rồi 3.3.1 skill, commit, push.
+- Active Task: 4.1.1 staging (đã migrate DB; sync code + smoke)
+- Hành động tiếp theo khi Resume: anh OK → `pg_dump` staging → `--step=all --apply --confirm=erp_greenway_staging` → sync code staging → smoke. Sau đó 4.2.1 production (runbook, OK từng bước).
