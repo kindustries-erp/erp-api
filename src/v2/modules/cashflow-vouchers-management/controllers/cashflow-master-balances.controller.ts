@@ -31,7 +31,7 @@ import {
   CreateCashBookBalanceDto,
   UpdateBankAccountBalanceDto,
   UpdateCashBookBalanceDto,
-} from '../legacy/legacy-cashflow-masters';
+} from '../entities/finance-masters';
 import { CashflowMasterBalanceService } from '../services/cashflow-master-balance.service';
 
 const BANK = (action: ErpAction) => ({

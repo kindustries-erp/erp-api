@@ -3,7 +3,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 import {
   buildPartnerSeeds,
   type VoucherPartnerRow,
-} from '../v2/modules/cashflow-vouchers-garage/helpers/cashflow-partner-key.helper';
+} from '../v2/modules/cashflow-garage/helpers/cashflow-partner-key.helper';
 
 /**
  * Danh bạ đối tượng thu chi garage: tự ghi khi lưu phiếu, dùng để gợi ý và tự điền tên + tài khoản

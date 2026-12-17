@@ -1,4 +1,4 @@
-import { normalizeVnPhone } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+import { normalizeVnPhone } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 
 export type ZaloSendMode = 'development' | 'production';
 

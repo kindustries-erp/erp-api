@@ -168,6 +168,7 @@ import { XmlDownloadLinkAdapter } from './services/adapters/xml-download-link.ad
     ErpInvoiceItemSubscriber,
   ],
   exports: [
+    InvoiceBranchService,
     ErpInvoicesCoreService,
     InvoiceDashboardService,
     InvoiceSmartNetoffService,

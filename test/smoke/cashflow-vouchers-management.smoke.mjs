@@ -293,7 +293,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     `${accounts.status}`,
   );
 
-  // --- B2. Tạo tay một dòng thu sổ quỹ -> mirror V1 cùng id
+  // --- B2. Tạo tay một dòng thu sổ quỹ (không còn mirror V1)
   const created = await send('POST', `${V2}/manual`, {
     sourceType: 'CASH',
     cashBookId: book?.id,
@@ -317,8 +317,8 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   );
   const v1Row = v1.d?.transaction ?? v1.d;
   check(
-    'B2 mirror V1 cùng id, đúng số tiền',
-    v1.ok && v1Row?.id === row?.id && Number(v1Row?.creditAmount) === 12345,
+    'B2 không còn mirror V1 (V1 trả 404)',
+    !v1.ok && !v1Row?.id,
     `${v1.status} ${v1.message}`,
   );
 
@@ -352,11 +352,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   const v1After = await call(
     `/api/v1/bank-transactions-core/transactions/${row?.id}`,
   );
-  check(
-    'B3 V1 thấy ghi chú mới',
-    (v1After.d?.transaction ?? v1After.d)?.note === `[SMOKE] sửa ${stamp}`,
-    v1After.message,
-  );
+  check('B3 V1 không có bản sao dòng V2', !v1After.ok, String(v1After.status));
 
   // --- B4. Hạch toán / gỡ hạch toán
   const coa = await call(
@@ -379,9 +375,11 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
       ],
     });
     check(
-      'B4 hạch toán: POSTED, cân',
-      posted.ok && posted.d?.postingStatus === 'POSTED' && posted.d?.isBalanced,
-      `${posted.status} ${posted.message}`,
+      'B4 hạch toán: PENDING (chờ duyệt) có bút toán',
+      posted.ok &&
+        posted.d?.postingStatus === 'PENDING' &&
+        posted.d?.journalEntryId,
+      `${posted.status} ${posted.message} ${JSON.stringify(posted.d).slice(0, 200)}`,
     );
     const unbalanced = await send('POST', `${V2}/${row?.id}/post`, {
       lines: [{ accountId: acc1.id, debit: 1, credit: 0 }],
@@ -568,6 +566,39 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     ) && netoffsOf(after.d) === netoffsOf(before.d),
     JSON.stringify(after.d?.linkedInvoices ?? []).slice(0, 200),
   );
+  // C2b. Xuất Excel khi dòng đang có link-only: số hóa đơn phải xuất hiện, số tiền cấn trừ vẫn 0.
+  // Dùng danh sách cột riêng để fingerprint khác B6 (job trùng fingerprint được tái dùng file cũ).
+  const linkedNo = (after.d?.linkedInvoices ?? []).find(
+    (l) => l.kind === 'LINK' && l.invoiceId === invoice,
+  )?.invoiceNo;
+  const linkJob = await send('POST', `${V2}/export/excel/background`, {
+    sourceType: 'CASH',
+    search: `[SMOKE] sửa ${stamp}`,
+    selected_columns: ['stt', 'description', 'netOffAmount', 'invoiceNo'],
+  });
+  let linkReady = false;
+  for (let i = 0; i < 30 && !linkReady; i += 1) {
+    await new Promise((r) => setTimeout(r, 500));
+    const h = await call(`${V2}/export/excel/background/history`);
+    linkReady = (h.d?.items ?? []).some(
+      (x) => x.jobId === linkJob.d?.jobId && x.canDownload,
+    );
+  }
+  const linkFile = await fetch(
+    `${BASE}${V2}/export/excel/background/${linkJob.d?.jobId}/download`,
+    { headers: { Authorization: `Bearer ${TOKEN}` } },
+  );
+  const linkBook = new ExcelJS.Workbook();
+  await linkBook.xlsx.load(Buffer.from(await linkFile.arrayBuffer()));
+  const linkText = JSON.stringify(
+    linkBook.worksheets.map((w) => w.getSheetValues()),
+  );
+  check(
+    'C2b xuất Excel có số hóa đơn link-only',
+    linkReady && !!linkedNo && linkText.includes(String(linkedNo)),
+    `ready=${linkReady} invoiceNo=${linkedNo}`,
+  );
+
   const relinked = await send(
     'POST',
     `${LINKS}/invoices/${invoice}/voucher-links`,
@@ -612,7 +643,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   );
 
   // --- D. Gắn phiếu thu garage ↔ dòng tiền (debts-flow-garage), rồi gỡ về trạng thái cũ
-  const GARAGE = '/api/v2/cashflow-vouchers-garage';
+  const GARAGE = '/api/v2/cashflow-garage/vouchers';
   const receipts = await call(
     `${GARAGE}?${qs({ voucherType: 'RECEIPT', status: 'PAID', pageSize: 100 })}`,
   );

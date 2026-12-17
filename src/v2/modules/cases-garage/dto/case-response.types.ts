@@ -65,10 +65,13 @@ export interface CaseResponse {
   customerName: string | null;
   /** Tên khách in trên phiếu KGara, có thể khác `customerName` (danh mục). */
   voucherCustomerName: string | null;
+  customerIdentityNumber: string | null;
   customerSourceName: string | null;
   customerSourceCode: string | null;
   payerCode: string | null;
   payerName: string | null;
+  insurerTaxCode: string | null;
+  insurerAddress: string | null;
   status: CaseStatus;
   kgaraStatusCode: number | null;
   statusName: string | null;
@@ -90,6 +93,8 @@ export interface CaseResponse {
   excludeFromReports: boolean;
   excludeFromDebt: boolean;
   internalNotes: string | null;
+  /** Ghi chú sửa chữa khi hoàn thành, in ở báo giá. */
+  completionNote: string | null;
   requestDescription: string | null;
   diagnosis: string | null;
   advisorCode: string | null;

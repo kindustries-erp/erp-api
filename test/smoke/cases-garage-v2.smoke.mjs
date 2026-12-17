@@ -13,6 +13,12 @@ if (!PASSWORD) {
   process.exit(2);
 }
 const tag = Date.now();
+// Tạo phiếu dịch vụ bắt buộc SĐT khách (từ 2026-12-05): mỗi lần chạy một SĐT thử, cuối bài xóa mềm khách tạo ra.
+const PHONE = `09${String(tag).slice(-8)}`;
+const customerIds = new Set();
+const rememberCustomer = (res) => {
+  if (res?.d?.customerId) customerIds.add(res.d.customerId);
+};
 // Chi nhánh ERP (`branches_management.id`) tùy chọn; bỏ trống là không gửi header (mọi chi nhánh).
 const BR = process.env.E2E_ERP_BRANCH_ID;
 const BR_OTHER = process.env.E2E_ERP_OTHER_BRANCH_ID;
@@ -56,7 +62,10 @@ async function api(method, path, branch, body) {
 // 1. Không gửi chi nhánh: tạo được, xe không thuộc chi nhánh nào; header sai UUID -> 400.
 const noBr = await api('POST', '', null, {
   licensePlate: `NBR-${tag % 100000}`,
+  customerName: 'Smoke khách',
+  customerPhone: PHONE,
 });
+rememberCustomer(noBr);
 check(
   'ghi không chi nhánh -> 201, branchId null',
   [200, 201].includes(noBr.status) && noBr.d?.branchId === null,
@@ -79,6 +88,7 @@ const created = await api('POST', '', BR, {
   vehicleModelName: 'VF8',
   manufactureYear: 2024,
   customerName: 'Smoke khách',
+  customerPhone: PHONE,
   payerName: 'Smoke payer',
   services: [
     {
@@ -104,6 +114,7 @@ check(
   `${created.status} ${JSON.stringify(created.data)?.slice(0, 200)}`,
 );
 const id = created.d?.id;
+rememberCustomer(created);
 check(
   'origin NATIVE + có caseCode',
   created.d?.origin === 'NATIVE' && !!created.d?.caseCode,
@@ -220,8 +231,13 @@ if (addedLine) {
 // 6. Trạng thái: nhảy sai -> 400/409, chuyển hợp lệ -> 200.
 const bad = await api('PATCH', `/${id}/status`, BR, { status: 'NOT_A_STATUS' });
 check('status không hợp lệ -> 400', bad.status === 400, `${bad.status}`);
-const st = await api('PATCH', `/${id}/status`, BR, { status: 'QUOTED' });
-check('INTAKE -> QUOTED 200', st.status === 200, `${st.status}`);
+// Phiếu mới tạo ở trạng thái QUOTED (báo giá).
+const st = await api('PATCH', `/${id}/status`, BR, { status: 'IN_PROGRESS' });
+check(
+  'QUOTED -> IN_PROGRESS 200',
+  st.status === 200,
+  `${st.status} ${JSON.stringify(st.data?.message ?? '')}`,
+);
 
 // 7. Validate: thiếu biển số -> 400; id không phải UUID -> 400; id lạ -> 404.
 check(
@@ -249,11 +265,11 @@ const authH = {
   Authorization: `Bearer ${token}`,
   'Content-Type': 'application/json',
 };
-const empCode = `SMK${tag % 1000000}`;
 const empRes = await fetch(EMP, {
   method: 'POST',
   headers: authH,
-  body: JSON.stringify({ employeeCode: empCode, fullName: `KTV Smoke ${tag}` }),
+  // Mã nhân viên do hệ thống tự sinh (gửi `employeeCode` sẽ 400).
+  body: JSON.stringify({ fullName: `KTV Smoke ${tag}` }),
 });
 const empJson = await empRes.json().catch(() => null);
 const empId = empJson?.data?.id ?? empJson?.id;
@@ -265,14 +281,16 @@ check(
 const nat = await api('POST', '', BR, {
   licensePlate: `PRG-${tag % 100000}`,
   customerName: 'Tiến độ smoke',
+  customerPhone: PHONE,
   requestDescription: 'Sơn cản trước',
 });
+rememberCustomer(nat);
 const natId = nat.d?.id;
 check('tạo xe NATIVE cho tiến độ', !!natId, `${nat.status}`);
 if (natId && empId) {
   const p1 = await api('PATCH', `/${natId}/progress`, BR, {
     assigneeId: empId,
-    progressStage: 'INSPECTED',
+    progressStage: 'CUSTOMER_APPROVED',
     progressPercent: 40,
     expectedCompletionAt: '2099-01-01T00:00:00.000Z',
   });
@@ -280,7 +298,7 @@ if (natId && empId) {
     'PATCH progress 200 và ghi KTV/công đoạn/%',
     p1.status === 200 &&
       p1.d?.assigneeId === empId &&
-      p1.d?.progressStage === 'INSPECTED' &&
+      p1.d?.progressStage === 'CUSTOMER_APPROVED' &&
       p1.d?.progressPercent === 40,
     `${p1.status} ${JSON.stringify(p1.data)?.slice(0, 200)}`,
   );
@@ -321,7 +339,7 @@ if (natId && empId) {
     'GET /progress có xe, KTV, công đoạn, %, workSummary, isOverdue=false',
     board.status === 200 &&
       row?.assigneeName === `KTV Smoke ${tag}` &&
-      row?.progressStage === 'INSPECTED' &&
+      row?.progressStage === 'CUSTOMER_APPROVED' &&
       row?.progressPercent === 40 &&
       row?.workSummary === 'Sơn cản trước' &&
       row?.isOverdue === false,
@@ -344,8 +362,9 @@ if (natId && empId) {
       (noBrBoard.data?.items ?? []).some((x) => x.id === natId),
     `${noBrBoard.status}`,
   );
-  await api('DELETE', `/${natId}`, BR);
 }
+// Luôn xóa mềm phiếu tiến độ, kể cả khi không tạo được nhân viên.
+if (natId) await api('DELETE', `/${natId}`, BR);
 if (empId) await fetch(`${EMP}/${empId}`, { method: 'DELETE', headers: authH });
 
 // 10. Override xe sync (cần E2E_SYNC_BRANCH = id chi nhánh ERP có xe KGARA_SYNC). Sửa rồi về giá trị KGara, trả lại nguyên trạng.
@@ -472,6 +491,15 @@ if (!SYNC_BR) {
       progressPercent: null,
     });
   }
+}
+
+// Dọn khách garage tạo từ SĐT thử (xóa mềm).
+for (const cid of customerIds) {
+  const r = await fetch(`${BASE}/api/v2/customers-garage/${cid}`, {
+    method: 'DELETE',
+    headers: authH,
+  });
+  check(`dọn khách thử ${cid}`, r.ok, `${r.status}`);
 }
 
 const failed = results.filter((x) => !x).length;

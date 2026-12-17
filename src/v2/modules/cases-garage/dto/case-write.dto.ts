@@ -19,16 +19,18 @@ import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
 import {
   GARAGE_PHONE_MESSAGE,
   toGaragePhone,
-} from '@/v2/modules/garage-customers/dto/garage-customer.dto';
-import { GARAGE_PHONE_PATTERN } from '@/v2/modules/garage-customers/helpers/garage-customer-phone';
+} from '@/v2/modules/customers-garage/dto/garage-customer.dto';
+import { GARAGE_PHONE_PATTERN } from '@/v2/modules/customers-garage/helpers/garage-customer-phone';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { CaseQuoteInputDto } from './case-quote-input.dto';
+import { COMPLETION_NOTE_MAX } from './case-config-write.dto';
 import { CaseServiceLineDto } from './case-service-line.dto';
 
 /** Tạo vụ việc nhập tay (origin NATIVE). Chi nhánh ERP lấy từ header `x-erp-branch-id`, không gửi thì để trống. */
 export class CreateCaseDto {
   @ApiPropertyOptional({
-    description: 'Bỏ trống thì hệ thống tự sinh (VV-YYMM-NNNN)',
+    description:
+      'Bỏ trống thì hệ thống tự sinh GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX)',
   })
   @IsOptional()
   @IsString()
@@ -99,6 +101,11 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   voucherCustomerName?: string;
+  @ApiPropertyOptional({ description: 'CCCD khách hàng (xuất hóa đơn)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  customerIdentityNumber?: string;
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -109,6 +116,18 @@ export class CreateCaseDto {
   @IsString()
   @MaxLength(255)
   payerName?: string;
+  @ApiPropertyOptional({ description: 'MST công ty bảo hiểm (xuất hóa đơn)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  insurerTaxCode?: string;
+  @ApiPropertyOptional({
+    description: 'Địa chỉ công ty bảo hiểm (xuất hóa đơn)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  insurerAddress?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsDateString() startedAt?: string;
   @ApiPropertyOptional()
@@ -180,6 +199,16 @@ export class UpdateCaseDto extends PartialType(CreateCaseDto) {
 
 export class UpdateCaseStatusDto {
   @ApiProperty({ enum: CaseStatus }) @IsEnum(CaseStatus) status: CaseStatus;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Ghi chú sửa chữa, chỉ ghi khi chuyển sang COMPLETED; chuỗi rỗng hoặc null là xóa, không gửi là giữ nguyên',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(COMPLETION_NOTE_MAX)
+  completionNote?: string | null;
 }
 
 /** Về giá trị KGara: danh sách khóa cần về; bỏ trống thì về mọi field đang sửa đè. */
@@ -189,4 +218,20 @@ export class RevertFieldsDto {
   @IsArray()
   @IsString({ each: true })
   fields?: string[];
+}
+
+/** Xem trước mã kế tiếp: phân loại quyết định tiền tố GR hay OJ. */
+export class NextCaseCodeQueryDto {
+  @ApiPropertyOptional({ description: 'Phân loại; OJ thì mã OJ-PDV...' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  classification?: string;
+
+  @ApiPropertyOptional({
+    description: 'Danh mục phân loại (danh mục OJ → OJ-PDV...)',
+  })
+  @IsOptional()
+  @IsUUID()
+  categoryId?: string;
 }

@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
-import { GarageCustomer } from '@/v2/modules/garage-customers/entities/garage-customer.entity';
-import { GarageCustomerResolverService } from '@/v2/modules/garage-customers/services/garage-customer-resolver.service';
+import { GarageCustomer } from '@/v2/modules/customers-garage/entities/garage-customer.entity';
+import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
 import { CaseOrigin } from '../entities/case-garage.enums';
 
 type CaseCustomerInput = {

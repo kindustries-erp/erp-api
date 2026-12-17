@@ -111,62 +111,6 @@ describe('ErpInvoicesCoreService', () => {
     );
   });
 
-  describe('postInvoice', () => {
-    it('creates journal entry with correct reference, description, and documentDate', async () => {
-      const mockInvoice = {
-        id: 'inv-1',
-        invoiceNo: '0000174',
-        serialNo: 'C26TAA',
-        invoiceDate: '2026-07-05',
-        direction: 'IN',
-        totalAmount: '1000',
-        postingStatus: 'UNPOSTED',
-        branchId: 'branch-1',
-      };
-
-      const dto = {
-        postingDate: '2026-07-17',
-        description: 'Mua NVL',
-        lines: [
-          { accountId: '152', debit: 1000, credit: 0 },
-          { accountId: '331', debit: 0, credit: 1000 },
-        ],
-      };
-
-      lifecycleService.postInvoice.mockResolvedValue({
-        ...mockInvoice,
-        postingStatus: 'POSTED',
-        journalEntryId: 'je-123',
-      });
-
-      const result = await service.postInvoice('inv-1', dto);
-      expect(lifecycleService.postInvoice).toHaveBeenCalledWith('inv-1', dto);
-      expect(result.postingStatus).toBe('POSTED');
-      expect(result.journalEntryId).toBe('je-123');
-    });
-
-    it('throws BadRequestException if total debit != total credit (via lifecycleService)', async () => {
-      lifecycleService.postInvoice.mockRejectedValue(
-        new BadRequestException('Hạch toán không cân bằng'),
-      );
-      await expect(
-        service.postInvoice('inv-1', {
-          postingDate: '2026-07-17',
-          lines: [{ accountId: '152', debit: 500, credit: 400 }],
-        }),
-      ).rejects.toThrow(BadRequestException);
-    });
-
-    it('throws BadRequestException if invoice already POSTED (via lifecycleService)', async () => {
-      lifecycleService.postInvoice.mockRejectedValue(
-        new BadRequestException('Invoice is already posted'),
-      );
-      await expect(
-        service.postInvoice('inv-1', { postingDate: '2026-07-17', lines: [] }),
-      ).rejects.toThrow(BadRequestException);
-    });
-  });
-
   describe('unpostInvoice', () => {
     it('delegates to lifecycleService.unpostInvoice', async () => {
       lifecycleService.unpostInvoice.mockResolvedValue({

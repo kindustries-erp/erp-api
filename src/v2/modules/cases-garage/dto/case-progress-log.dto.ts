@@ -166,7 +166,28 @@ export interface CaseWorkshopBoardItem extends CaseProgressItem {
   lastNote: string | null;
 }
 
+/**
+ * Phiếu tiếp nhận chưa gắn phiếu dịch vụ (nháp hoặc đã nhận xe): thẻ ở cột Tiếp nhận của board.
+ * Tạo phiếu dịch vụ từ phiếu này thì thẻ biến mất, phiếu dịch vụ hiện ở cột Báo giá.
+ */
+export interface WorkshopReceptionItem {
+  id: string;
+  receptionNo: string;
+  status: 'DRAFT' | 'RECEIVED';
+  licensePlate: string;
+  customerName: string;
+  vehicleBrandName: string | null;
+  vehicleModelName: string | null;
+  customerRequest: string | null;
+  receivedAt: string | null;
+  createdAt: string;
+  /** Từ lúc nhận xe (chưa nhận thì từ lúc lập phiếu) tới hiện tại. */
+  elapsedMinutes: number;
+}
+
 export interface CaseWorkshopBoardResponse {
   items: CaseWorkshopBoardItem[];
   pagination: PaginationMeta;
+  /** Không tính vào `pagination`; rỗng khi đang lọc phân loại. */
+  receptions: WorkshopReceptionItem[];
 }

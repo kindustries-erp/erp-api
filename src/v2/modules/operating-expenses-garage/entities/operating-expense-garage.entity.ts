@@ -9,7 +9,7 @@ import {
 
 /**
  * Chi phí vận hành garage (v2), bảng `operating_expenses_garage`, tách khỏi `kgara_operating_expenses` (V1).
- * Dòng chiếu từ V1 giữ nguyên UUID nên projector idempotent theo `id`.
+ * Dòng `KGARA_V1` là dữ liệu chép từ V1 trước khi tách; nay không còn đồng bộ.
  * Chi nhánh là mảng `branch_ids` (cùng kiểu employees-management), không FK; GIN index tạo trong migration.
  */
 @Entity('operating_expenses_garage')

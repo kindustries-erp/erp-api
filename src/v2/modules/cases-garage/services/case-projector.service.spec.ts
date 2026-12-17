@@ -1,10 +1,10 @@
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
-import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import { KgaraGrossProfit } from '@/kgara-api-core/entities/kgara_gross_profit.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '../entities/case-progress-log-garage.entity';
+import { CASE_ERP_FIELD_KEYS } from '../helpers/case-erp-field.helper';
 import { CaseProjectorService } from './case-projector.service';
 
 const v1Case = (over: Record<string, unknown> = {}) => ({
@@ -35,6 +35,15 @@ function make(opts: {
   receipts?: Record<string, unknown>[];
 }) {
   const manager = {
+    // Tổng phiếu thu đã thu của vụ việc (CASE_RECEIVED_SQL).
+    query: jest.fn(async (_sql: string, _params: unknown[]) => [
+      {
+        amount: (opts.receipts ?? []).reduce(
+          (sum: number, r) => sum + Number(r.amount),
+          0,
+        ),
+      },
+    ]),
     findOne: jest.fn(async (entity: unknown) => {
       if (entity === KgaraCase)
         return opts.v1 === undefined ? v1Case() : opts.v1;
@@ -48,8 +57,6 @@ function make(opts: {
     find: jest.fn(async (entity: unknown) => {
       if (entity === CaseLineGarage) return opts.current ?? [];
       if (entity === (CaseGarage as unknown)) return [];
-      if (entity === (KgaraCaseSettlement as unknown))
-        return opts.receipts ?? [];
       // KgaraCaseService hoặc BranchManagementExternalLink theo thứ tự gọi
       return (entity as { name: string }).name === 'KgaraCaseService'
         ? (opts.lines ?? [])
@@ -63,6 +70,18 @@ function make(opts: {
 }
 
 describe('CaseProjectorService', () => {
+  it('cổng sync: chiếu xong thì dựng lại sổ nợ v2 qua cổng V2', async () => {
+    const { manager } = make({ v1: null });
+    const refresh = jest.fn().mockResolvedValue(undefined);
+    const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
+    const svc = new CaseProjectorService(
+      ds as never,
+      { get: () => ({ refreshCaseDebts: refresh }) } as never,
+    );
+    await svc.projectCase('c1');
+    expect(refresh).toHaveBeenCalledWith('c1');
+  });
+
   it('xe mới: insert KGARA_SYNC cùng UUID, chép chi nhánh/account/xe/payer, gắn branchId từ liên kết', async () => {
     const { svc, manager } = make({
       links: [
@@ -136,6 +155,23 @@ describe('CaseProjectorService', () => {
     const patch = manager.update.mock.calls[0][2] as Record<string, unknown>;
     expect(patch).not.toHaveProperty('classification');
     expect(patch).not.toHaveProperty('overrides');
+  });
+
+  it('chạy lại: field ERP do v2 sở hữu, sync không ghi đè (snapshot vẫn theo nguồn)', async () => {
+    const { svc, manager } = make({
+      v1: v1Case({
+        accountKey: 'MAIN',
+        classification: 'BH',
+        excludeFromDebt: false,
+        erpNotes: 'ghi ở V1',
+      }),
+      existing: { id: 'c1', origin: CaseOrigin.KGARA_SYNC, overrides: {} },
+    });
+    await svc.project('c1');
+    const patch = manager.update.mock.calls[0][2] as Record<string, unknown>;
+    for (const key of CASE_ERP_FIELD_KEYS)
+      expect(patch).not.toHaveProperty(key);
+    expect(patch.sourceSnapshot).toMatchObject({ internalNotes: 'ghi ở V1' });
   });
 
   it('chạy lại: field đã override không bị ghi đè nhưng snapshot vẫn cập nhật', async () => {
@@ -295,6 +331,76 @@ describe('CaseProjectorService', () => {
     expect(Object.keys(call?.[2] as object)).toEqual(['sourceSnapshot']);
   });
 
+  describe('KGara bật lại sau khi đã sửa trên v2', () => {
+    const editedOnV2 = {
+      id: 'c1',
+      origin: CaseOrigin.KGARA_SYNC,
+      isDeleted: false,
+      totalAmountWithTax: '200.00',
+      overrides: {
+        totalAmountWithTax: true,
+        revenue: true,
+        cost: true,
+        profit: true,
+        licensePlate: true,
+      },
+    };
+
+    it('tổng tiền và field đã sửa giữ giá trị v2, field chưa sửa nhận giá trị KGara mới', async () => {
+      const { svc, manager } = make({
+        v1: v1Case({ soKhung: 'VIN-NEW' }),
+        existing: editedOnV2,
+      });
+      await svc.project('c1');
+      const patch = manager.update.mock.calls.find(
+        (c) => c[0] === CaseGarage,
+      )?.[2] as Record<string, unknown>;
+      for (const key of [
+        'totalAmountWithTax',
+        'revenue',
+        'cost',
+        'profit',
+        'licensePlate',
+      ])
+        expect(patch).not.toHaveProperty(key);
+      expect(patch).toHaveProperty('chassisNumber', 'VIN-NEW');
+      expect(patch.sourceSnapshot).toMatchObject({ licensePlate: '30A-1' });
+    });
+
+    it('dòng thêm trên v2 (không externalId) không bị đụng, dòng KGara mới vẫn được thêm', async () => {
+      const { svc, manager } = make({
+        existing: editedOnV2,
+        lines: [{ id: 's1', hdPhieuDichVuChiTietId: 'L1', accountKey: 'OJ' }],
+        current: [{ id: 'v2-manual', externalId: null, overrides: {} }],
+      });
+      await svc.project('c1');
+      const touched = manager.update.mock.calls
+        .filter((c) => c[0] === CaseLineGarage)
+        .map((c) => c[1]);
+      expect(touched).not.toContainEqual({ id: 'v2-manual' });
+      const inserted = manager.insert.mock.calls.filter(
+        (c) => c[0] === CaseLineGarage,
+      );
+      expect(inserted).toHaveLength(1);
+      expect(inserted[0][1]).toMatchObject({ externalId: 'L1' });
+    });
+
+    it('phiếu đã xóa mềm trên v2: sync không hồi sinh (không ghi isDeleted)', async () => {
+      const { svc, manager } = make({
+        existing: { ...editedOnV2, isDeleted: true },
+      });
+      await svc.project('c1');
+      const patch = manager.update.mock.calls.find(
+        (c) => c[0] === CaseGarage,
+      )?.[2] as Record<string, unknown>;
+      expect(patch).not.toHaveProperty('isDeleted');
+      expect(manager.insert).not.toHaveBeenCalledWith(
+        CaseGarage,
+        expect.anything(),
+      );
+    });
+  });
+
   it('dòng v1 thiếu hd_phieu_dich_vu_chi_tiet_id: bỏ qua, không insert', async () => {
     const { svc, manager } = make({
       lines: [{ id: 's1', hdPhieuDichVuChiTietId: null, accountKey: 'OJ' }],
@@ -344,9 +450,10 @@ describe('CaseProjectorService', () => {
         profit: '400.00',
         dataWarnings: [],
       });
-      expect(manager.find).toHaveBeenCalledWith(KgaraCaseSettlement, {
-        where: { caseId: 'c1', settlementType: 'RECEIPT' },
-      });
+      expect(manager.query).toHaveBeenCalledWith(
+        expect.stringContaining('cashflow_vouchers_garage'),
+        ['c1'],
+      );
     });
 
     it('HH chung: cộng vào chi phí và lưu riêng ở cột hoa hồng', async () => {

@@ -11,6 +11,7 @@ import { BankStatementsExportJobsService } from '@/v2/modules/export-jobs-bank-s
 
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import {
+  EXPORT_LINKS_SQL,
   EXPORT_LOOKUP_SQL,
   EXPORT_NETOFF_SQL,
 } from '../helpers/cashflow-management-export.sql';
@@ -18,7 +19,7 @@ import {
   buildStatementExcel,
   type NetOffInvoiceItem,
   type StatementExcelRow,
-} from '../legacy/legacy-statement-excel';
+} from '../helpers/statement-excel';
 import {
   CashflowManagementQueryService,
   type CashflowManagementListQuery,
@@ -37,6 +38,28 @@ interface Lookup {
   cashBookName: string | null;
   partnerName: string | null;
   branchNames: string;
+}
+
+const dateKey = (d: unknown): number => {
+  const t = d ? new Date(d as string).getTime() : NaN;
+  return Number.isNaN(t) ? 0 : t;
+};
+
+/**
+ * Gộp hóa đơn cấn trừ V1 với hóa đơn link tra cứu v2. Hóa đơn có cả hai nguồn chỉ giữ dòng cấn trừ
+ * (có số tiền); kết quả sắp theo ngày hóa đơn như V1.
+ */
+export function mergeInvoiceDetails(
+  netOff: NetOffInvoiceItem[],
+  links: NetOffInvoiceItem[],
+): NetOffInvoiceItem[] {
+  const keyOf = (i: NetOffInvoiceItem) =>
+    `${i.bankTransactionId}:${i.invoiceId}`;
+  const seen = new Set(netOff.map(keyOf));
+  const extra = links.filter((l) => !seen.has(keyOf(l)));
+  return [...netOff, ...extra].sort(
+    (a, b) => dateKey(a.invoiceDate) - dateKey(b.invoiceDate),
+  );
 }
 
 export function parseSelectedColumns(
@@ -180,14 +203,18 @@ export class CashflowManagementExportService {
       100,
       `Đã tìm thấy ${rows.length} giao dịch. Đang tải dữ liệu cấn trừ...`,
     );
-    const [lookups, netOffDetails] = ids.length
+    const [lookups, netOff, links] = ids.length
       ? await Promise.all([
           this.dataSource.query(EXPORT_LOOKUP_SQL, [ids]) as Promise<Lookup[]>,
           this.dataSource.query(EXPORT_NETOFF_SQL, [ids]) as Promise<
             NetOffInvoiceItem[]
           >,
+          this.dataSource.query(EXPORT_LINKS_SQL, [ids]) as Promise<
+            NetOffInvoiceItem[]
+          >,
         ])
-      : [[], []];
+      : [[], [], []];
+    const netOffDetails = mergeInvoiceDetails(netOff, links);
     const byId = new Map(lookups.map((l) => [l.id, l]));
     const buffer = await buildStatementExcel({
       sourceType: sourceOf(scoped),
@@ -203,14 +230,14 @@ export class CashflowManagementExportService {
   private async label(q: CashflowManagementListQuery): Promise<string | null> {
     if (q.sourceType === 'CASH' && q.cashBookId) {
       const [r] = (await this.dataSource.query(
-        'SELECT name FROM erp_cash_books WHERE id = $1',
+        'SELECT name FROM finance_cash_books WHERE id = $1',
         [q.cashBookId],
       )) as { name: string }[];
       return r?.name ?? null;
     }
     if (q.sourceType !== 'CASH' && q.bankAccountId) {
       const [r] = (await this.dataSource.query(
-        'SELECT account_number AS "accountNumber" FROM erp_bank_accounts WHERE id = $1',
+        'SELECT account_number AS "accountNumber" FROM finance_bank_accounts WHERE id = $1',
         [q.bankAccountId],
       )) as { accountNumber: string }[];
       return r?.accountNumber ?? null;

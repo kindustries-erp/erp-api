@@ -1,5 +1,7 @@
-// Smoke chỉ đọc (job xuất Excel chỉ tạo file tạm trong bộ nhớ): đối chiếu V1 (/api/v1/greenway/...) với v2
-// (/api/v2/debts-garage, /api/v2/cases-garage). Công nợ v2 đọc sổ nợ, gộp theo `groupBy` (mặc định theo xe).
+// Smoke chỉ đọc (job xuất Excel chỉ tạo file tạm trong bộ nhớ) công nợ v2 (/api/v2/cashflow-garage/debts,
+// /api/v2/cases-garage). Kiểm tính nhất quán của chính v2 (sổ nợ, gộp theo `groupBy`, tổng quan); pass được khi v2 trống.
+// So với V1 (/api/v1/greenway/...) chỉ in INFO kèm nguyên nhân đã biết (KINDU-4947): v2 trừ chiết khấu TK521 khỏi
+// chi phí; V1 cộng tiền trả dư vào "đã trả"; v2 có thêm phiếu NATIVE; ngày hoàn thành sửa đè ở v2.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_TAO_EMAIL (mặc định ai-test-tao), E2E_PASSWORD, E2E_BRANCH_ID (tùy chọn, id chi nhánh ERP `branches_management`; bỏ trống là mọi chi nhánh).
 import { resolveApiUrl } from './e2e-ports.mjs';
 
@@ -50,9 +52,9 @@ const total1 = (b) => b?.pagination?.total ?? b?.total;
 
 // 1. Chi nhánh không bắt buộc: không gửi header thì v2 trả 200 (mọi chi nhánh).
 for (const p of [
-  'debts-garage/customers',
-  'debts-garage/suppliers',
-  'debts-garage/analytics',
+  'cashflow-garage/debts/customers',
+  'cashflow-garage/debts/suppliers',
+  'cashflow-garage/debts/overview',
   'cases-garage',
   'cases-garage/services',
   'cases-garage/gross-profit-report',
@@ -74,7 +76,7 @@ check(
 //    phiếu không biển số đứng riêng), chỉ in ra để theo dõi.
 const c1 = await get('/api/v1/greenway/cases/customers-debt?pageSize=1000');
 const c2 = await get(
-  '/api/v2/debts-garage/customers?pageSize=200&scope=all&summary_keys=balanceAmount,agingOver90',
+  '/api/v2/cashflow-garage/debts/customers?pageSize=200&scope=all&summary_keys=balanceAmount,agingOver90',
 );
 check(
   'customers v1/v2 status 200',
@@ -90,7 +92,7 @@ console.log(
 
 const s1 = await get('/api/v1/greenway/payables/suppliers-debt?pageSize=1000');
 const s2 = await get(
-  '/api/v2/debts-garage/suppliers?pageSize=200&summary_keys=balanceAmount,agingOver90',
+  '/api/v2/cashflow-garage/debts/suppliers?pageSize=200&summary_keys=balanceAmount,agingOver90',
 );
 check(
   'suppliers v1/v2 status 200',
@@ -105,52 +107,95 @@ console.log(
 );
 
 const sum1 = (b, k) => num(b?.summary?.[k]);
-check(
-  'customers tổng còn phải thu khớp',
-  sum1(c1.body, 'totalBalance') ===
-    num(c2.body?.summaries?.balanceAmount?.total),
-  `${sum1(c1.body, 'totalBalance')} vs ${c2.body?.summaries?.balanceAmount?.total}`,
+const info = (label, v1v, v2v, reason) =>
+  console.log(
+    `INFO ${label}: V1 ${v1v}, v2 ${v2v}${v1v === v2v ? '' : ` (lệch ${v1v - v2v}; ${reason})`}`,
+  );
+const RECV_REASON = 'v2 tự tính theo sổ nợ';
+const PAY_REASON =
+  'v2 trừ chiết khấu TK521 khỏi chi phí; V1 cộng trả dư vào đã trả';
+info(
+  'còn phải thu',
+  sum1(c1.body, 'totalBalance'),
+  num(c2.body?.summaries?.balanceAmount?.total),
+  RECV_REASON,
 );
-check(
-  'customers tổng nợ quá 90 ngày khớp',
-  sum1(c1.body, 'totalAgingOver90') ===
-    num(c2.body?.summaries?.agingOver90?.total),
+info(
+  'nợ thu quá 90 ngày',
+  sum1(c1.body, 'totalAgingOver90'),
+  num(c2.body?.summaries?.agingOver90?.total),
+  RECV_REASON,
 );
-check(
-  'suppliers tổng còn phải trả khớp',
-  sum1(s1.body, 'totalBalance') ===
-    num(s2.body?.summaries?.balanceAmount?.total),
-  `${sum1(s1.body, 'totalBalance')} vs ${s2.body?.summaries?.balanceAmount?.total}`,
+info(
+  'còn phải trả',
+  sum1(s1.body, 'totalBalance'),
+  num(s2.body?.summaries?.balanceAmount?.total),
+  PAY_REASON,
 );
-check(
-  'suppliers tổng nợ quá 90 ngày khớp',
-  sum1(s1.body, 'totalAgingOver90') ===
-    num(s2.body?.summaries?.agingOver90?.total),
+info(
+  'nợ trả quá 90 ngày',
+  sum1(s1.body, 'totalAgingOver90'),
+  num(s2.body?.summaries?.agingOver90?.total),
+  PAY_REASON,
 );
 
 // 4. Analytics: tổng, tuổi nợ, mốc thời gian, dự báo khớp V1. Top (v2 theo xe) và dòng tiền chi theo tháng
 //    (V1 cộng dư phần chi của phiếu không có chi phí) khác có chủ đích nên không so.
 const a1 = await get('/api/v1/greenway/dashboard/debts-analytics');
-const a2 = await get('/api/v2/debts-garage/analytics');
+const a2 = await get('/api/v2/cashflow-garage/debts/overview');
 check(
   'analytics status 200',
   a1.status === 200 && a2.status === 200,
   `${a1.status}/${a2.status}`,
 );
 const A1 = unwrap(a1.body),
-  A2 = unwrap(a2.body);
+  A2_RAW = unwrap(a2.body),
+  A2 = A2_RAW?.sections ?? A2_RAW;
 for (const k of [
   'summary',
   'agingComparison',
   'timeHorizons',
   'forecastHorizons',
 ]) {
-  check(
-    `analytics ${k} khớp V1`,
-    JSON.stringify(A1?.[k]) === JSON.stringify(A2?.[k]),
-    'khác nội dung',
+  const same = JSON.stringify(A1?.[k]) === JSON.stringify(A2?.[k]);
+  console.log(
+    `INFO analytics ${k} ${same ? 'khớp V1' : `khác V1 (${PAY_REASON})`}`,
   );
 }
+// Bất biến của tổng quan v2: tuổi nợ cộng lại bằng còn phải thu/phải trả, khớp danh sách; ròng = thu − trả.
+const M = A2_RAW?.metrics ?? {};
+const aging = A2?.agingComparison ?? [];
+const sumAging = (k) => aging.reduce((t, x) => t + num(x[k]), 0);
+const over90 = aging.find((x) => x.bracket === 'over_90') ?? {};
+const th = A2?.timeHorizons ?? {};
+check(
+  'overview: tổng tuổi nợ phải thu = còn phải thu = danh sách khách',
+  sumAging('receivableAmount') === num(M.remainingReceivable) &&
+    num(M.remainingReceivable) ===
+      num(c2.body?.summaries?.balanceAmount?.total),
+  `${sumAging('receivableAmount')} / ${M.remainingReceivable} / ${c2.body?.summaries?.balanceAmount?.total}`,
+);
+check(
+  'overview: tổng tuổi nợ phải trả = còn phải trả = danh sách NCC',
+  sumAging('payableAmount') === num(M.remainingPayable) &&
+    num(M.remainingPayable) === num(s2.body?.summaries?.balanceAmount?.total),
+  `${sumAging('payableAmount')} / ${M.remainingPayable} / ${s2.body?.summaries?.balanceAmount?.total}`,
+);
+check(
+  'overview: nợ quá 90 ngày khớp danh sách và mốc thời gian',
+  num(over90.receivableAmount) ===
+    num(c2.body?.summaries?.agingOver90?.total) &&
+    num(over90.payableAmount) === num(s2.body?.summaries?.agingOver90?.total) &&
+    num(th.criticalOverdue90Plus?.receivable) ===
+      num(over90.receivableAmount) &&
+    num(th.criticalOverdue90Plus?.payable) === num(over90.payableAmount),
+  JSON.stringify(over90),
+);
+check(
+  'overview: ròng = còn phải thu − còn phải trả',
+  num(M.netBalance) === num(M.remainingReceivable) - num(M.remainingPayable),
+  `${M.netBalance}`,
+);
 check(
   'analytics top mặc định theo xe',
   (A2?.topReceivableCustomers ?? []).every((t) => t.groupBy === 'vehicle'),
@@ -166,10 +211,15 @@ check(
 );
 const ids1 = rows(k1.body).map((x) => x.id),
   ids2 = rows(k2.body).map((x) => x.id);
+const k2b = await get('/api/v2/cases-garage?page=1&pageSize=50');
 check(
-  'cases trang 1 cùng id và thứ tự',
-  ids1.length > 0 && JSON.stringify(ids1) === JSON.stringify(ids2),
-  `${ids1.length} vs ${ids2.length}`,
+  'cases v2 trang 1 id không lặp, thứ tự ổn định giữa hai lần gọi',
+  new Set(ids2).size === ids2.length &&
+    JSON.stringify(ids2) === JSON.stringify(rows(k2b.body).map((x) => x.id)),
+);
+const native = rows(k2.body).filter((x) => x.origin === 'NATIVE').length;
+console.log(
+  `INFO cases tổng V1 ${total1(k1.body)}, v2 ${k2.body?.pagination?.total}; trang 1 v2 có ${native} phiếu NATIVE (V1 không có), ${ids2.filter((x) => !ids1.includes(x)).length} id không có ở trang 1 V1`,
 );
 
 // 6. Hạng mục dịch vụ.
@@ -196,9 +246,12 @@ console.log(
   v2.body?.summaries?.tienCoThue?.total,
 );
 check(
-  'services v2 có dữ liệu và không nhiều hơn V1',
-  total2 > 0 && total2 <= total1(v1.body),
-  `${total2} vs ${total1(v1.body)}`,
+  'services v2 tổng dòng >= số dòng trang',
+  total2 >= rows(v2.body).length,
+  `${total2} vs ${rows(v2.body).length}`,
+);
+console.log(
+  `INFO services V1 ${total1(v1.body)}, v2 ${total2} (v2 có thêm dòng của phiếu NATIVE)`,
 );
 const idsOf = (b) => rows(b).map((x) => x.id);
 const v2b = await get('/api/v2/cases-garage/services?page=1&pageSize=50');
@@ -276,7 +329,7 @@ const totals = {};
 for (const dir of ['customers', 'suppliers']) {
   for (const g of ['vehicle', 'customer', 'party']) {
     const r = await get(
-      `/api/v2/debts-garage/${dir}?groupBy=${g}&scope=all&pageSize=5&summary_keys=balanceAmount`,
+      `/api/v2/cashflow-garage/debts/${dir}?groupBy=${g}&scope=all&pageSize=5&summary_keys=balanceAmount`,
     );
     check(
       `${dir} groupBy=${g} -> 200, dòng mang groupBy`,
@@ -287,7 +340,7 @@ for (const dir of ['customers', 'suppliers']) {
     const top = r.body?.items?.[0];
     if (top) {
       const d = await get(
-        `/api/v2/debts-garage/${dir}/cases?groupBy=${g}&groupKey=${encodeURIComponent(top.groupKey)}&scope=all&pageSize=200`,
+        `/api/v2/cashflow-garage/debts/${dir}/cases?groupBy=${g}&groupKey=${encodeURIComponent(top.groupKey)}&scope=all&pageSize=200`,
       );
       const casesSum = (d.body?.items ?? []).reduce(
         (t, x) => t + Number(x.balanceAmount ?? 0),
@@ -316,14 +369,15 @@ for (const dir of ['customers', 'suppliers']) {
 }
 check(
   'groupBy lạ -> 400',
-  (await get('/api/v2/debts-garage/customers?groupBy=plate')).status === 400,
+  (await get('/api/v2/cashflow-garage/debts/customers?groupBy=plate'))
+    .status === 400,
 );
 check(
   'cases thiếu groupKey -> 400',
-  (await get('/api/v2/debts-garage/customers/cases')).status === 400,
+  (await get('/api/v2/cashflow-garage/debts/customers/cases')).status === 400,
 );
 const nf2 = await get(
-  '/api/v2/debts-garage/customers/cases?groupKey=KHONG-TON-TAI-999',
+  '/api/v2/cashflow-garage/debts/customers/cases?groupKey=KHONG-TON-TAI-999',
 );
 check(
   'cases nhóm không có nợ -> 404',
@@ -333,7 +387,7 @@ check(
 
 // 10. Mốc thời gian: tổng drawer = thẻ trên analytics.
 const h = await get(
-  '/api/v2/debts-garage/analytics/time-horizons/overdue31To60/cases?pageSize=5',
+  '/api/v2/cashflow-garage/debts/overview/time-horizons/overdue31To60/cases?pageSize=5',
 );
 check(
   'time-horizon 200, tổng = thẻ analytics',
@@ -344,7 +398,7 @@ check(
 );
 
 // 11. Xuất Excel nền (theo xe): job xong, tải được file xlsx.
-const ex = await fetch(`${BASE}/api/v2/debts-garage/export/all`, {
+const ex = await fetch(`${BASE}/api/v2/cashflow-garage/debts/export/all`, {
   method: 'POST',
   headers: { ...headers, 'Content-Type': 'application/json' },
   body: JSON.stringify({ scope: 'all', groupBy: 'vehicle' }),
@@ -358,7 +412,9 @@ check(
 );
 let job = null;
 for (let i = 0; i < 30 && jobId; i++) {
-  const hist = await get('/api/v2/debts-garage/export/all/history?pageSize=20');
+  const hist = await get(
+    '/api/v2/cashflow-garage/debts/export/all/history?pageSize=20',
+  );
   job = (hist.body?.items ?? hist.body?.data?.items ?? []).find(
     (x) => x.jobId === jobId || x.id === jobId,
   );
@@ -372,7 +428,7 @@ check(
 );
 if (job?.status === 'COMPLETED') {
   const dl = await fetch(
-    `${BASE}/api/v2/debts-garage/export/all/${jobId}/download`,
+    `${BASE}/api/v2/cashflow-garage/debts/export/all/${jobId}/download`,
     { headers },
   );
   const buf = Buffer.from(await dl.arrayBuffer());

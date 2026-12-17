@@ -1,7 +1,12 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, FindOptionsWhere, In } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
-import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import { KgaraCaseService } from '@/kgara-api-core/entities/kgara_case_service.entity';
 import type { GarageCaseProjectorPort } from '@/kgara-api-core/hub/case-projector.port';
 import { BranchManagementExternalLink } from '@/v2/modules/branches-management/entities/branch-management-external-link.entity';
@@ -25,7 +30,10 @@ import {
   kgaraCaseToCaseGarage,
   kgaraServiceToCaseService,
 } from '../helpers/kgara-case.mapper';
+import { CASE_ERP_FIELD_KEYS } from '../helpers/case-erp-field.helper';
+import { refreshCaseDebts } from '../ports/case-debts-refresher.port';
 import { resolveStoredAmounts } from '../rules/case-amounts.rules';
+import { CASE_RECEIVED_SQL } from '../helpers/case-voucher-lines.sql';
 import {
   findLegacyGrossProfit,
   toGrossProfitSource,
@@ -39,16 +47,23 @@ export type ProjectResult = 'created' | 'updated' | 'skipped';
  * Chiếu vụ việc V1 (`kgara_cases` + `kgara_case_services`) sang `cases_garage` + `case_lines_garage`.
  * Chỉ gọi mapper (không map tay). Cùng UUID, `origin=KGARA_SYNC`, idempotent theo `id` và
  * `(accountKey, externalId)` của dòng; chép nguyên chi nhánh KGara và `accountKey` từ V1.
- * Luôn ghi `sourceSnapshot`; chỉ ghi cột hiệu lực cho field chưa bị override ở v2.
+ * Luôn ghi `sourceSnapshot`; chỉ ghi cột hiệu lực cho field chưa bị override ở v2. Field ERP
+ * (`CASE_ERP_FIELD_KEYS`) chỉ chép khi tạo mới.
  */
 @Injectable()
 export class CaseProjectorService implements GarageCaseProjectorPort {
   private readonly logger = new Logger(CaseProjectorService.name);
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Optional()
+    private readonly moduleRef?: ModuleRef,
+  ) {}
 
+  /** Cổng sync KGara: chiếu vụ việc rồi dựng lại sổ nợ v2 sau khi commit. */
   async projectCase(caseId: string): Promise<void> {
     await this.project(caseId);
+    await refreshCaseDebts(this.moduleRef, this.logger, caseId);
   }
 
   async project(caseId: string): Promise<ProjectResult> {
@@ -93,6 +108,11 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
       );
       if (existing) {
         const { id: _id, createdAt: _c, updatedAt: _u, ...fields } = patch;
+        // Field ERP do v2 sở hữu sau lần tạo (xe OJ vẫn luôn mang phân loại OJ).
+        const ojKeys = isOj ? Object.keys(ojClassificationFields(null)) : [];
+        for (const key of CASE_ERP_FIELD_KEYS) {
+          if (!ojKeys.includes(key)) delete fields[key];
+        }
         await m.update(CaseGarage, { id: caseId }, {
           ...fields,
           dataWarnings,
@@ -160,9 +180,10 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
   ) {
     const overrides: OverrideMap = existing?.overrides ?? {};
     const grossProfit = await findLegacyGrossProfit(m, v1);
-    const receipts = await m.find(KgaraCaseSettlement, {
-      where: { caseId: v1.id, settlementType: 'RECEIPT' },
-    });
+    const [received]: Array<{ amount: string }> = await m.query(
+      CASE_RECEIVED_SQL,
+      [v1.id],
+    );
     return resolveStoredAmounts({
       status,
       raw: v1.rawData as Record<string, unknown> | undefined,
@@ -174,7 +195,7 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
           amountBeforeTax: l.amountBeforeTax,
           costAllocationType: l.costAllocationType ?? null,
         })),
-      receipts: receipts.reduce((sum, r) => sum + Number(r.amount || 0), 0),
+      receipts: Number(received?.amount) || 0,
       overriddenTotal: overrides.totalAmountWithTax
         ? existing?.totalAmountWithTax
         : undefined,

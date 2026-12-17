@@ -1,12 +1,15 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+
+import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
+import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management';
 import type { DataSource } from 'typeorm';
 
 import { masterBalancesSql } from '../helpers/cashflow-master.sql';
 import {
-  ErpBankAccount,
-  ErpBankAccountBalance,
-  ErpCashBook,
-} from '../legacy/legacy-cashflow-masters';
+  FinanceBankAccount,
+  FinanceBankAccountBalance,
+  FinanceCashBook,
+} from '../entities/finance-masters';
 import { CashflowMasterService } from './cashflow-master.service';
 
 function setup(
@@ -14,6 +17,8 @@ function setup(
     rows?: unknown[];
     found?: Record<string, unknown> | null;
     balance?: Record<string, unknown> | null;
+    account?: object | null;
+    branch?: object | null;
   } = {},
 ) {
   const saved: { target: unknown; row: Record<string, unknown> }[] = [];
@@ -23,13 +28,19 @@ function setup(
       saved.push({ target, row });
       return Promise.resolve({ id: row.id ?? 'new-id', ...row });
     }),
-    findOne: jest.fn(() =>
-      Promise.resolve(
-        target === ErpBankAccountBalance
+    findOne: jest.fn(() => {
+      if (target === ChartOfAccount) {
+        return Promise.resolve(opts.account === undefined ? {} : opts.account);
+      }
+      if (target === BranchManagement) {
+        return Promise.resolve(opts.branch === undefined ? {} : opts.branch);
+      }
+      return Promise.resolve(
+        target === FinanceBankAccountBalance
           ? (opts.balance ?? null)
           : (opts.found ?? null),
-      ),
-    ),
+      );
+    }),
   });
   const repos = new Map<unknown, ReturnType<typeof repoFor>>();
   const manager = {
@@ -72,7 +83,7 @@ describe('CashflowMasterService.list', () => {
       expect(sql).toContain('v.trans_date');
       expect(sql).not.toContain('erp_bank_transactions');
     }
-    expect(masterBalancesSql('CASH')).toContain('erp_cash_book_balances');
+    expect(masterBalancesSql('CASH')).toContain('finance_cash_book_balances');
   });
 });
 
@@ -90,12 +101,12 @@ describe('CashflowMasterService ghi danh mục', () => {
       periodDate: '2026-01-01',
     });
     expect(saved[0]).toMatchObject({
-      target: ErpBankAccount,
+      target: FinanceBankAccount,
       row: { accountNumber: '1' },
     });
     expect(saved[0].row).not.toHaveProperty('openingBalance');
     expect(saved[1]).toMatchObject({
-      target: ErpBankAccountBalance,
+      target: FinanceBankAccountBalance,
       row: { bankAccountId: 'new-id', openingBalance: 500 },
     });
     expect(out).not.toHaveProperty('branch');
@@ -115,6 +126,35 @@ describe('CashflowMasterService ghi danh mục', () => {
     expect(saved[1].row).toMatchObject({ id: 'bal-1', openingBalance: 9 });
   });
 
+  it('không gán được tài khoản kế toán đã xóa hoặc chi nhánh không tồn tại', async () => {
+    const book = { branchId: 'b', name: 'Quỹ', accountingAccountId: 'acc' };
+    await expect(
+      setup({ account: null }).svc.create('CASH', book as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      setup({ branch: null }).svc.create('CASH', book as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('giữ nguyên tài khoản cũ thì không kiểm lại', async () => {
+    const { svc, saved } = setup({
+      found: {
+        id: 'cb',
+        branchId: 'b',
+        accountingAccountId: 'gone',
+        isDeleted: false,
+      },
+      account: null,
+      branch: null,
+    });
+    await svc.update('CASH', 'cb', {
+      branchId: 'b',
+      accountingAccountId: 'gone',
+      name: 'Đổi tên',
+    } as never);
+    expect(saved[0].row).toMatchObject({ name: 'Đổi tên' });
+  });
+
   it('xóa mềm; không có thì 404', async () => {
     const a = setup({ found: { id: 'cb', isDeleted: false } });
     await expect(a.svc.remove('CASH', 'cb')).resolves.toEqual({
@@ -122,7 +162,7 @@ describe('CashflowMasterService ghi danh mục', () => {
       id: 'cb',
     });
     expect(a.saved[0]).toMatchObject({
-      target: ErpCashBook,
+      target: FinanceCashBook,
       row: { isDeleted: true },
     });
     await expect(setup().svc.remove('CASH', 'x')).rejects.toBeInstanceOf(

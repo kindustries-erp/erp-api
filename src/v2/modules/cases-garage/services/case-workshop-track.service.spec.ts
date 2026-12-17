@@ -150,6 +150,7 @@ describe('CaseWorkshopTrackService', () => {
       }),
       'u1',
       m,
+      'INTAKE',
     );
     expect(cases.updateStatus).not.toHaveBeenCalled();
     expect(res).toMatchObject({

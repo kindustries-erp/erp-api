@@ -3,8 +3,8 @@ import { KGARA_CASE_FIELD_MAP } from './kgara-case.field-map';
 import { convertValue } from './kgara-field-map.engine';
 
 /**
- * Field do ERP sở hữu (KGara không có). Sửa ở v2 được ghi ngược một chiều sang V1 (trong
- * `legacy-source/`), nên không phải sửa đè: snapshot đi theo giá trị mới và không giữ dấu override.
+ * Field do ERP sở hữu (KGara không có). Projector chỉ lấy giá trị V1 khi tạo vụ việc ở v2, sau đó v2 sở hữu,
+ * nên sửa ở v2 không phải sửa đè: snapshot đi theo giá trị mới và không giữ dấu override.
  */
 export const CASE_ERP_FIELD_KEYS: ReadonlySet<string> = new Set([
   'classification',
@@ -14,6 +14,26 @@ export const CASE_ERP_FIELD_KEYS: ReadonlySet<string> = new Set([
   'excludeFromDebt',
   'internalNotes',
 ]);
+
+/**
+ * Field chỉ V2 có, không nằm trong bảng ánh xạ KGara: ghi thẳng vào cột ở mọi nguồn phiếu,
+ * không sinh snapshot hay sửa đè, sync KGara không đụng tới.
+ */
+export const CASE_V2_ONLY_FIELD_KEYS: readonly string[] = ['completionNote'];
+
+/** Lấy các field chỉ V2 có từ `values` (bỏ khóa không gửi). */
+export function pickV2Only(
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of CASE_V2_ONLY_FIELD_KEYS)
+    if (values[key] !== undefined) out[key] = values[key];
+  return out;
+}
+
+/** Ghi chú sửa chữa: cắt khoảng trắng hai đầu, rỗng thành null. */
+export const normalizeCompletionNote = (value: string | null | undefined) =>
+  value?.trim() || null;
 
 const ERP_FIELDS = KGARA_CASE_FIELD_MAP.filter((e) =>
   CASE_ERP_FIELD_KEYS.has(e.to),

@@ -3,8 +3,8 @@
 //   E2E_API_URL    (mặc định suy từ PORT trong erp-api/.env)
 //   E2E_ADMIN_EMAIL (mặc định ai-test-admin@example.com; cần quyền GARAGE)
 //   E2E_PASSWORD   (BẮT BUỘC)
-// Kiểm: hợp đồng list/column-options; chiếu V1 → V2 (tạo, sửa, lặp tháng, xóa); CRUD NATIVE + luật ghi;
-// phiếu chi V1/V2 sinh opex → V2; POST /sync; xuất Excel.
+// Kiểm: hợp đồng list/column-options; opex V1 KHÔNG sang V2; CRUD NATIVE + luật ghi;
+// phiếu chi V2 sinh opex V2 (phiếu chi V1 thì không); không còn POST /sync; xuất Excel.
 // Dữ liệu tay ở kỳ năm 2098 (ghi chú `SMOKE-OPEX-<tag>`), phiếu chi ở ngày hôm nay; cuối bài xóa hết
 // (V1 xóa cứng, V2 xóa mềm). KHÔNG chạy trên DB production.
 // Chạy: bun run test:smoke:opex-garage
@@ -20,7 +20,12 @@ if (!PASSWORD) {
 const TAG = `SMOKE-OPEX-${Date.now() % 1_000_000}`;
 const YEAR = 2098;
 const results = [];
-const cleanup = { v1Opex: new Set(), v2Opex: new Set(), v1Vouchers: new Set() };
+const cleanup = {
+  v1Opex: new Set(),
+  v2Opex: new Set(),
+  v1Vouchers: new Set(),
+  v2Vouchers: new Set(),
+};
 
 const check = (name, ok, detail = '') => {
   results.push(!!ok);
@@ -101,54 +106,19 @@ try {
   const v1Id = v1c.d?.id;
   if (v1Id) cleanup.v1Opex.add(v1Id);
   check('B1 V1 tạo opex', v1c.ok && v1Id, `${v1c.status} ${v1c.message}`);
-  let g = await v2Get(v1Id);
+  const g = await v2Get(v1Id);
   check(
-    'B2 V2 thấy dòng V1 (cùng id, KGARA_V1, OPEX, chi nhánh PQ, tiền khớp)',
-    g.ok &&
-      g.d?.source === 'KGARA_V1' &&
-      g.d?.costGroup === 'OPEX' &&
-      g.d?.amount === '1000000.00' &&
-      g.d?.ojAmount === '100000.00' &&
-      g.d?.branches?.some((b) => b.code === 'PQ'),
+    'B2 opex tạo ở V1 không có ở V2',
+    g.status === 404,
     `${g.status} ${JSON.stringify(g.d)?.slice(0, 200)}`,
   );
-  await call(`${V1}/${v1Id}`, 'PUT', { amount: 1200000 });
-  g = await v2Get(v1Id);
-  check('B3 V1 sửa → V2 cập nhật', g.d?.amount === '1200000.00', g.d?.amount);
 
-  const rec = await call(`${V1}/${v1Id}/apply-recurring`, 'POST', {
-    applyScope: 'this_and_future',
-    amount: 1300000,
-    untilYear: YEAR,
-    untilMonth: 3,
-  });
-  check('B4 V1 lặp tháng đến 03', rec.ok, `${rec.status} ${rec.message}`);
-  const series = await v2List({
-    periodFrom: `${YEAR}-01`,
-    periodTo: `${YEAR}-03`,
-    column_filters: JSON.stringify({ categoryKey: ['THUE_MAT_BANG'] }),
-  });
-  const seriesRows = (series.body?.items ?? []).filter(
-    (r) => r.source === 'KGARA_V1',
-  );
-  seriesRows.forEach((r) => cleanup.v1Opex.add(r.id));
-  check(
-    'B5 V2 thấy 3 tháng 01..03, cùng số tiền và neo',
-    seriesRows.length === 3 &&
-      seriesRows.every((r) => r.amount === '1300000.00') &&
-      seriesRows
-        .filter((r) => r.id !== v1Id)
-        .every((r) => r.recurrenceAnchorId === v1Id),
-    JSON.stringify(
-      seriesRows.map((r) => [r.period, r.amount, r.recurrenceAnchorId]),
-    ),
-  );
   for (const id of [...cleanup.v1Opex]) {
     await call(`${V1}/${id}`, 'DELETE');
   }
   const gone = await Promise.all([...cleanup.v1Opex].map((id) => v2Get(id)));
   check(
-    'B6 V1 xóa → V2 không còn (404, xóa mềm)',
+    'B6 V1 xóa → V2 vẫn không có (404)',
     gone.every((r) => r.status === 404),
     gone.map((r) => r.status).join(','),
   );
@@ -252,22 +222,18 @@ try {
     });
   let pv = await byVoucher(pv1Id);
   check(
-    'D2 V2 thấy opex từ phiếu V1 (chỉ đọc)',
-    pv.body?.items?.length === 1 && pv.body.items[0].isReadOnly === true,
+    'D2 phiếu chi V1 không sinh opex ở V2',
+    pv.ok && pv.body?.items?.length === 0,
     JSON.stringify(pv.body?.items)?.slice(0, 200),
   );
-  const ro = pv.body?.items?.[0]
-    ? await call(`${V2}/${pv.body.items[0].id}`, 'PATCH', { note: 'x' })
-    : { status: 0 };
-  check('D3 sửa dòng từ phiếu chi → 400', ro.status === 400, `${ro.status}`);
 
-  const pv2 = await call('/api/v2/cashflow-vouchers-garage', 'POST', {
+  const pv2 = await call('/api/v2/cashflow-garage/vouchers', 'POST', {
     ...voucherBody,
     paymentStatus: undefined,
     status: 'PAID',
   });
   const pv2Id = pv2.d?.id;
-  if (pv2Id) cleanup.v1Vouchers.add(pv2Id);
+  if (pv2Id) cleanup.v2Vouchers.add(pv2Id);
   check(
     'D4 V2 tạo phiếu chi 10. Vật tư tiêu hao',
     pv2.ok && pv2Id,
@@ -275,33 +241,37 @@ try {
   );
   pv = await byVoucher(pv2Id);
   check(
-    'D5 V2 thấy opex từ phiếu V2 (qua mirror + sự kiện sau commit)',
-    pv.body?.items?.length === 1,
+    'D5 V2 thấy opex từ phiếu V2, chỉ đọc',
+    pv.body?.items?.length === 1 && pv.body.items[0].isReadOnly === true,
     JSON.stringify(pv.body?.items)?.slice(0, 200),
   );
+  const ro = pv.body?.items?.[0]
+    ? await call(`${V2}/${pv.body.items[0].id}`, 'PATCH', { note: 'x' })
+    : { status: 0 };
+  check('D3 sửa dòng từ phiếu chi → 400', ro.status === 400, `${ro.status}`);
   for (const id of cleanup.v1Vouchers) {
     await call(`/api/v1/greenway/cashflow-vouchers/${id}`, 'DELETE');
   }
+  cleanup.v1Vouchers.clear();
+  for (const id of cleanup.v2Vouchers) {
+    await call(`/api/v2/cashflow-garage/vouchers/${id}/cancel`, 'POST');
+  }
   const after = await Promise.all(
-    [...cleanup.v1Vouchers].map((id) => byVoucher(id)),
+    [...cleanup.v2Vouchers].map((id) => byVoucher(id)),
   );
   check(
-    'D6 xóa phiếu → opex V2 của phiếu không còn',
+    'D6 hủy phiếu V2 → opex V2 của phiếu không còn',
     after.every((r) => r.body?.items?.length === 0),
     after.map((r) => r.body?.items?.length).join(','),
   );
-  cleanup.v1Vouchers.clear();
+  cleanup.v2Vouchers.clear();
 
-  // ---------- E. Sync + Excel ----------
+  // ---------- E. Excel ----------
   const sync = await call(`${V2}/sync`, 'POST', {
     periodFrom: `${YEAR}-01`,
     periodTo: `${YEAR}-12`,
   });
-  check(
-    'E1 POST /sync theo khoảng kỳ',
-    sync.ok && typeof sync.d?.upserted === 'number' && sync.d?.deleted === 0,
-    `${sync.status} ${JSON.stringify(sync.d)}`,
-  );
+  check('E1 không còn POST /sync (404)', sync.status === 404, `${sync.status}`);
   const exp = await call(`${V2}/export/excel/background`, 'POST', {
     periodFrom: `${YEAR}-01`,
     periodTo: `${YEAR}-12`,
@@ -310,6 +280,8 @@ try {
 } finally {
   for (const id of cleanup.v1Vouchers)
     await call(`/api/v1/greenway/cashflow-vouchers/${id}`, 'DELETE');
+  for (const id of cleanup.v2Vouchers)
+    await call(`/api/v2/cashflow-garage/vouchers/${id}/cancel`, 'POST');
   for (const id of cleanup.v1Opex) await call(`${V1}/${id}`, 'DELETE');
   for (const id of cleanup.v2Opex) await call(`${V2}/${id}`, 'DELETE');
 }

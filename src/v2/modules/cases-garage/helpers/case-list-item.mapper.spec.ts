@@ -139,6 +139,31 @@ describe('toCaseListItem', () => {
     });
   });
 
+  it('đã thu và còn thu tách theo KH/BH (phiếu VV-20261215-001)', () => {
+    const item = toCaseListItem(
+      header({
+        origin: 'NATIVE',
+        totalAmountWithTax: '21994550.00',
+        customerReceivableAmount: '3992000.00',
+        insurerReceivableAmount: '18002550.00',
+      }),
+      { settlement: sums({ receipts: 2000000, insurerReceipts: 0 }) },
+    );
+    expect(item).toMatchObject({
+      customerPaidAmount: 2000000,
+      insurerPaidAmount: 0,
+      customerOutstandingAmount: 1992000,
+      insurerOutstandingAmount: 18002550,
+    });
+  });
+
+  it('còn thu theo bên để trống khi chưa có phần phải thu của bên đó', () => {
+    expect(toCaseListItem(header())).toMatchObject({
+      customerOutstandingAmount: null,
+      insurerOutstandingAmount: null,
+    });
+  });
+
   it('doanh thu, chi phí, lãi chỉ lấy cột đã lưu; còn trả và chi dư trống khi chưa có chi phí', () => {
     const item = toCaseListItem(header(), {
       settlement: sums({ payments: 150, paymentAmounts: [150] }),

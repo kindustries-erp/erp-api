@@ -46,6 +46,11 @@ export type FinanceInvoiceListRow = Invoice & {
 };
 export type InvoiceListRow = FinanceInvoiceListRow;
 
+export interface InvoiceCategoryRef {
+  code: string;
+  name: string;
+}
+
 export interface InvoicePageResult {
   items: FinanceInvoiceListRow[];
   total: number;
@@ -189,6 +194,89 @@ export class FinanceInvoiceQueryService {
       this.repo.manager,
       rows.flatMap((row) => row.branchIds ?? []),
     );
+  }
+
+  /** Mã và tên phân loại của các hóa đơn (kể cả danh mục đã xóa), một query duy nhất. */
+  async findCategories(
+    rows: Pick<Invoice, 'categoryId'>[],
+  ): Promise<Map<string, InvoiceCategoryRef>> {
+    const ids = [
+      ...new Set(
+        rows.map((row) => row.categoryId).filter((id): id is string => !!id),
+      ),
+    ];
+    if (!ids.length) return new Map();
+    const found: (InvoiceCategoryRef & { id: string })[] =
+      await this.repo.query(
+        'SELECT id, code, name FROM categories_management WHERE id = ANY($1::uuid[])',
+        [ids],
+      );
+    return new Map(found.map(({ id, code, name }) => [id, { code, name }]));
+  }
+
+  /** Danh mục phân loại hóa đơn còn dùng được. */
+  async isSelectableCategory(id: string): Promise<boolean> {
+    const rows: unknown[] = await this.repo.query(
+      `SELECT 1 FROM categories_management
+        WHERE id = $1 AND module_key = 'INVOICE' AND is_deleted = false AND is_active = true`,
+      [id],
+    );
+    return rows.length > 0;
+  }
+
+  /** Số liệu chip tab tháng hiện tại (theo giờ VN) theo khung `V2StatsResponse`. */
+  async getStats(now: Date = new Date()) {
+    const vnMonth = new Date(now.getTime() + 7 * 3600 * 1000)
+      .toISOString()
+      .slice(0, 7);
+    const monthStart = `${vnMonth}-01`;
+    const rows: {
+      direction: string;
+      count: string;
+      totalAmount: string;
+      preVatAmount: string;
+    }[] = await this.repo
+      .createQueryBuilder('inv')
+      .select('inv.direction', 'direction')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('COALESCE(SUM(inv.total_amount), 0)', 'totalAmount')
+      .addSelect('COALESCE(SUM(inv.pre_vat_amount), 0)', 'preVatAmount')
+      .where('inv.is_deleted = false')
+      .andWhere(
+        '(inv.tax_invoice_status IS NULL OR inv.tax_invoice_status != 4)',
+      )
+      .andWhere("TO_CHAR(inv.invoice_date, 'YYYY-MM-DD') >= :monthStart", {
+        monthStart,
+      })
+      .groupBy('inv.direction')
+      .getRawMany();
+
+    const directionCount: Record<string, number> = { IN: 0, OUT: 0 };
+    const directionTotal: Record<string, number> = { IN: 0, OUT: 0 };
+    const directionPreVat: Record<string, number> = { IN: 0, OUT: 0 };
+    for (const r of rows) {
+      if (r.direction === 'IN' || r.direction === 'OUT') {
+        directionCount[r.direction] = Number(r.count ?? 0) || 0;
+        directionTotal[r.direction] = Number(r.totalAmount ?? 0) || 0;
+        directionPreVat[r.direction] = Number(r.preVatAmount ?? 0) || 0;
+      }
+    }
+    return {
+      total: directionCount.IN + directionCount.OUT,
+      groups: {
+        directionCount,
+        directionTotal,
+        directionPreVat,
+      },
+      metrics: {
+        monthTotal: directionTotal.OUT + directionTotal.IN,
+        monthPreVat: directionPreVat.OUT + directionPreVat.IN,
+        outMonthTotal: directionTotal.OUT,
+        outMonthPreVat: directionPreVat.OUT,
+        inMonthTotal: directionTotal.IN,
+        inMonthPreVat: directionPreVat.IN,
+      },
+    };
   }
 
   private baseQuery(): SelectQueryBuilder<Invoice> {

@@ -81,6 +81,19 @@ export class CashflowManagementReadController {
 
   @RequireAnyPermissions(...READ_ANY)
   @ApiOperation({
+    summary: 'Số liệu chip tab dòng tiền theo khung V2StatsResponse',
+  })
+  @Get('stats')
+  stats(
+    @Query() q: QueryCashflowManagementDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.tabStats(this.caller(req, branchId), q);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({
     summary: 'Tổng quan dòng tiền: tổng thu chi, xu hướng 6 tháng, top',
   })
   @Get('dashboard-stats')

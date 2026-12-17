@@ -17,7 +17,6 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { notifyCaseProjector } from '../hub/case-projector.port';
 import { refreshOjDebtFlag } from '../helpers/kgara-oj-debt-rule.helper';
 import { KgaraCase } from '../entities/kgara_case.entity';
@@ -45,10 +44,6 @@ import {
   paidAdjustmentOf,
 } from '../helpers/kgara-case-paid.helper';
 import { loadCaseCommissionStatus } from '../helpers/kgara-case-commission-status.helper';
-import {
-  caseHasInvoice,
-  RECEIPT_NEEDS_STATEMENT_MESSAGE,
-} from '../helpers/garage-receipt-evidence.guard';
 import { assertNotBankLoanTransaction } from '../../common/utils/bank-loan-counterparty';
 
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -72,18 +67,10 @@ export class KgaraCaseFinancialController {
     private readonly moduleRef?: ModuleRef,
   ) {}
 
-  /** Chiếu kết quả cấn trừ vừa ghi sang sổ nợ v2 (lỗi chỉ log). */
-  private projectCaseToLedger(caseId: string): Promise<void> {
-    return notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-      p.projectCase(caseId),
-    );
-  }
-
-  /** Liên kết hóa đơn đổi thì phiếu OJ đổi cờ công nợ; có đổi mới chiếu V2 rồi sổ nợ. */
+  /** Liên kết hóa đơn đổi thì phiếu OJ đổi cờ công nợ; có đổi mới chiếu V2. */
   private async syncOjDebtAfterLinkChange(caseId: string): Promise<void> {
     if (!(await refreshOjDebtFlag(this.caseRepo.manager, caseId))) return;
     await notifyCaseProjector(this.moduleRef, this.logger, caseId);
-    await this.projectCaseToLedger(caseId);
   }
 
   @Get('cases/:id/linked-invoices')
@@ -465,13 +452,6 @@ export class KgaraCaseFinancialController {
 
     const manager = this.settlementRepo.manager;
     await assertNotBankLoanTransaction(manager, body.bankTransactionId);
-    if (
-      body.settlementType === 'RECEIPT' &&
-      !body.bankTransactionId &&
-      (await caseHasInvoice(manager, id))
-    ) {
-      throw new BadRequestException(RECEIPT_NEEDS_STATEMENT_MESSAGE);
-    }
 
     const settlement = this.settlementRepo.create({
       caseId: id,
@@ -487,7 +467,6 @@ export class KgaraCaseFinancialController {
     const saved = await this.settlementRepo.save(settlement);
 
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return saved;
   }
 
@@ -519,7 +498,6 @@ export class KgaraCaseFinancialController {
 
     await this.settlementRepo.delete({ id: settlementId, caseId: id });
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return { success: true };
   }
 
@@ -571,8 +549,6 @@ export class KgaraCaseFinancialController {
       );
     }
 
-    const oldAmount = Number(settlement.amount || 0);
-
     if (body.category !== undefined) settlement.category = body.category;
     if (body.note !== undefined) settlement.note = body.note;
     if (body.transDate !== undefined) settlement.transDate = body.transDate;
@@ -582,38 +558,7 @@ export class KgaraCaseFinancialController {
 
     const saved = await this.settlementRepo.save(settlement);
 
-    if (
-      body.amount !== undefined &&
-      Number(body.amount) !== oldAmount &&
-      settlement.bankTransactionId
-    ) {
-      try {
-        const linkedInvoices = await this.linkedInvoiceRepo.query(
-          `SELECT DISTINCT i.id
-           FROM erp_invoices i
-           LEFT JOIN kgara_case_linked_invoice l ON l."invoiceId" = i.id
-           WHERE (l."caseDbId"::text = $1 OR i.settlement_order = $1)
-             AND i.is_deleted = false`,
-          [id],
-        );
-        const invIds = linkedInvoices.map((i: any) => i.id).filter(Boolean);
-        if (invIds.length > 0) {
-          await this.settlementRepo.manager.query(
-            `UPDATE erp_invoice_voucher_netoff
-             SET net_off_amount = $1, updated_at = now()
-             WHERE bank_transaction_id = $2 AND invoice_id = ANY($3::uuid[])`,
-            [Number(body.amount), settlement.bankTransactionId, invIds],
-          );
-        }
-      } catch (updateSyncErr) {
-        this.logger.warn(
-          `Could not update invoice netoff on settlement update: ${updateSyncErr}`,
-        );
-      }
-    }
-
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return saved;
   }
 }

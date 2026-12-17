@@ -110,7 +110,8 @@ describe('CaseListQueryService', () => {
     });
     const sqlText = cap.calls.map((c) => c.sql).join('\n');
     expect(sqlText).not.toContain('drop table');
-    expect(sqlText).toContain('"c"."license_plate" DESC');
+    expect(sqlText).toContain('"c"."license_plate"');
+    expect(sqlText).toContain('DESC NULLS LAST');
   });
 
   it('bộ lọc cột xe/payer bằng tên EN; cột VN cũ bị bỏ qua', async () => {
@@ -162,17 +163,17 @@ describe('CaseListQueryService', () => {
     expect(sql).not.toContain('"c"."outstanding_amount", 0)');
   });
 
-  it('có tổng phải thu KH/BH, còn trả; lọc được Thuế GTGT và tên chi nhánh', async () => {
+  it('có tổng còn thu KH/BH, còn trả; lọc được Thuế GTGT và tên chi nhánh', async () => {
     const res = await service.findPage({
       summaryKeys:
-        'customerReceivableAmount,insurerReceivableAmount,remainingPayable',
+        'customerOutstandingAmount,insurerOutstandingAmount,remainingPayable',
       column_filters: JSON.stringify({
         hasInvoice: ['YES'],
         branchName: ['CN 1'],
       }),
     });
-    expect(res.summaries.customerReceivableAmount).not.toBeNull();
-    expect(res.summaries.insurerReceivableAmount).not.toBeNull();
+    expect(res.summaries.customerOutstandingAmount).not.toBeNull();
+    expect(res.summaries.insurerOutstandingAmount).not.toBeNull();
     expect(res.summaries.remainingPayable).not.toBeNull();
     expect(cap.calls[0].sql).toContain(`'hasVatInvoice'`);
     expect(cap.calls[0].sql).toContain('branches_management');

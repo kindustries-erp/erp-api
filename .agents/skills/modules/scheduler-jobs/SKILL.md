@@ -51,7 +51,7 @@ export class TenJobPurge extends ScheduledJob {
 | :--- | :--- | :--- | :--- |
 | `notifications-purge` | `notifications-inbox` | `0 30 2 * * *` (Asia/Ho_Chi_Minh) | `NOTIFICATION_PURGE_RETENTION_DAYS` (mặc định 90) |
 
-**Chưa chuyển sang scheduler-jobs** (vẫn dùng cơ chế cũ, đang chạy theo cổng riêng): `auth.service` (`@Cron` dọn refresh token, không có cổng), `audit-retention.scheduler` (`@Cron` 02:00, cổng `ENABLE_AUDIT_LOG`), `kgara-sync.scheduler`, `erp-invoices-cron.service`, `sinvoice-cron.service`, `goods-receipts-cron.service`. Chuyển là task riêng, cần lệnh của người dùng.
+**Chưa chuyển sang scheduler-jobs** (vẫn dùng cơ chế cũ, đang chạy theo cổng riêng): `auth.service` (`@Cron` dọn refresh token, không có cổng), `audit-retention.scheduler` (`@Cron` 02:00, cổng `ENABLE_AUDIT_LOG`), `erp-invoices-cron.service`, `sinvoice-cron.service`, `goods-receipts-cron.service`. Chuyển là task riêng, cần lệnh của người dùng. `kgara-sync.scheduler` đã gỡ hẳn 2026-12-17 (KINDU-4991), KGara chỉ đồng bộ tay.
 
 ## 6. Co-located tests
 - `src/v2/modules/scheduler-jobs/services/scheduler-jobs.service.spec.ts` (gồm test tự phát hiện `ScheduledJob`, trùng `jobName`)

@@ -16,6 +16,8 @@ export const NATIVE_QUOTE_INPUT_KEYS = [
   'odometerKm',
   'previousOdometerKm',
   'isInsuranceVehicle',
+  'wantsInvoice',
+  'insuranceSplitWithTax',
   'insurerReceivableAmount',
   'deductibleAmount',
   'penaltyAmount',
@@ -111,6 +113,38 @@ const INSURANCE_ONLY = [
   'insurerCommissionAmount',
 ] as const;
 
+/** Thuế suất mặc định (%) khi tính thuế phần chia bảo hiểm mà các dòng không có VAT. */
+export const DEFAULT_INSURANCE_VAT_RATE = 8;
+
+/** Cờ tính thuế phần chia bảo hiểm/khách; chưa chọn thì theo "Khách muốn xuất hóa đơn". */
+export const resolveInsuranceSplitWithTax = (
+  q: Pick<NativeQuote, 'insuranceSplitWithTax' | 'wantsInvoice'>,
+): boolean => q.insuranceSplitWithTax ?? q.wantsInvoice === true;
+
+/**
+ * Xe bảo hiểm: BH trả = sau chế tài × (1 + thuế), tổng = sau chiết khấu × (1 + thuế),
+ * khách trả phần còn lại (miễn thường + chế tài có thuế). Không tính thuế thì thuế = 0.
+ * Thuế lấy theo VAT bình quân của dòng; dòng không có VAT thì dùng 8%.
+ */
+function splitInsurance(
+  q: NativeQuote,
+  preTax: number,
+  withTax: number,
+  afterDiscount: number,
+  afterPenalty: number,
+): { totalWithTax: number; insurer: number } {
+  if (!resolveInsuranceSplitWithTax(q)) {
+    return { totalWithTax: afterDiscount, insurer: afterPenalty };
+  }
+  const lineRatio = preTax > 0 ? withTax / preTax : 1;
+  const ratio =
+    lineRatio > 1 ? lineRatio : 1 + DEFAULT_INSURANCE_VAT_RATE / 100;
+  return {
+    totalWithTax: r2(afterDiscount * ratio),
+    insurer: r2(afterPenalty * ratio),
+  };
+}
+
 /**
  * Tính tiền phiếu NATIVE từ dòng và đầu phiếu báo giá. Không có báo giá thì như cách tính cũ
  * (tổng các dòng). Sai luật thì 400.
@@ -139,12 +173,21 @@ export function priceNativeQuote(
       'Chiết khấu cả phiếu vượt thành tiền trước thuế.',
     );
   const afterDiscount = r2(preTax - discount);
-  // Chia chiết khấu theo tỷ lệ từng dòng nên dòng khác thuế suất vẫn đúng VAT.
-  const totalWithTax =
-    preTax > 0 ? r2((withTax * afterDiscount) / preTax) : withTax;
-  const insurer = r2(n(q.insurerReceivableAmount));
-  if (insurer > totalWithTax)
-    throw new BadRequestException('Bảo hiểm trả vượt tổng phải thu.');
+  const afterPenalty = q.isInsuranceVehicle
+    ? Math.max(
+        0,
+        r2(afterDiscount - n(q.deductibleAmount) - n(q.penaltyAmount)),
+      )
+    : null;
+  const { totalWithTax, insurer } =
+    afterPenalty === null
+      ? {
+          // Chia chiết khấu theo tỷ lệ từng dòng nên dòng khác thuế suất vẫn đúng VAT.
+          totalWithTax:
+            preTax > 0 ? r2((withTax * afterDiscount) / preTax) : withTax,
+          insurer: 0,
+        }
+      : splitInsurance(q, preTax, withTax, afterDiscount, afterPenalty);
   const generalCommission = r2(n(q.generalCommissionAmount));
   return {
     preTax,
@@ -154,12 +197,7 @@ export function priceNativeQuote(
     vat: r2(totalWithTax - afterDiscount),
     insurer,
     customer: r2(totalWithTax - insurer),
-    afterPenalty: q.isInsuranceVehicle
-      ? Math.max(
-          0,
-          r2(afterDiscount - n(q.deductibleAmount) - n(q.penaltyAmount)),
-        )
-      : null,
+    afterPenalty,
     cost: r2(
       partsCost +
         n(q.externalPartsCost) +

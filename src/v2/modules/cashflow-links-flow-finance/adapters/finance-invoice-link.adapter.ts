@@ -4,7 +4,7 @@ import type { EntityManager } from 'typeorm';
 import {
   NETOFF_BLOCKED_TAX_STATUSES,
   TAX_INVOICE_STATUS,
-} from '@/erp-invoices-core/helpers/invoice-tax-status.helper';
+} from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
 import type {
   CashflowLinkDirection,
   CashflowLinkTarget,
@@ -50,7 +50,7 @@ export function toInvoiceLinkTarget(row: InvoiceLockRow): CashflowLinkTarget {
   };
 }
 
-/** Cổng đích `INVOICE` của cashflow-links-flow-finance: đọc và khóa `erp_invoices`, không ghi. */
+/** Cổng đích `INVOICE` của cashflow-links-flow-finance: đọc và khóa `finance_invoices`, không ghi. */
 @Injectable()
 export class FinanceInvoiceLinkAdapter implements CashflowLinkTargetPort {
   readonly documentType = 'INVOICE';

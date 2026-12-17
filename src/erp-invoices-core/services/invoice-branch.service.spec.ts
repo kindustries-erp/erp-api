@@ -3,7 +3,6 @@ import { InvoiceBranchService } from './invoice-branch.service';
 
 describe('InvoiceBranchService', () => {
   let manager: any;
-  let accounting: any;
   let service: InvoiceBranchService;
 
   const invoice = (over: Record<string, unknown> = {}) => ({
@@ -21,15 +20,8 @@ describe('InvoiceBranchService', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
       query: jest.fn().mockResolvedValue([{ id: 'b1' }]),
     };
-    accounting = {
-      reallocateJournalEntriesBySource: jest.fn().mockResolvedValue(null),
-    };
     const dataSource = { transaction: jest.fn((run: any) => run(manager)) };
-    service = new InvoiceBranchService(
-      {} as any,
-      accounting,
-      dataSource as any,
-    );
+    service = new InvoiceBranchService({} as any, dataSource as any);
   });
 
   it('writes both branch columns in sync', async () => {
@@ -54,33 +46,6 @@ describe('InvoiceBranchService', () => {
       new BadRequestException('Có chi nhánh không tồn tại.'),
     );
     expect(manager.update).not.toHaveBeenCalled();
-  });
-
-  it('reallocates posted invoices inside the same transaction manager', async () => {
-    manager.find.mockResolvedValue([
-      invoice({ postingStatus: 'POSTED', branchIds: ['b1'], branchId: 'b1' }),
-    ]);
-
-    await service.assign(['inv-1'], ['b2']);
-
-    expect(accounting.reallocateJournalEntriesBySource).toHaveBeenCalledWith(
-      'inv-1',
-      'INVOICE',
-      ['b2'],
-      'HĐM',
-      manager,
-    );
-  });
-
-  it('propagates a reallocation failure so the whole transaction rolls back', async () => {
-    manager.find.mockResolvedValue([invoice({ postingStatus: 'POSTED' })]);
-    accounting.reallocateJournalEntriesBySource.mockRejectedValue(
-      new Error('je failed'),
-    );
-
-    await expect(service.assign(['inv-1'], ['b1'])).rejects.toThrow(
-      'je failed',
-    );
   });
 
   it('skips invoices whose branches did not change', async () => {

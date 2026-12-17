@@ -50,18 +50,25 @@ function amountOf(value: unknown): number {
   return AMOUNT_PATTERN.test(text) ? Number(text) : 0;
 }
 
+/** Hoa hồng ghi trên payload KGara, không xét tình trạng phiếu. */
+export function readCaseCommissions(
+  raw: Record<string, unknown> | null | undefined,
+): CaseCommissions {
+  return {
+    general: amountOf(raw?.[KEYS.general]),
+    assessor: amountOf(raw?.[KEYS.assessor]),
+    broker: amountOf(raw?.[KEYS.broker]),
+  };
+}
+
 /** Chỉ phiếu hoàn thành có hoa hồng tính tiền. */
 export function getCaseCommissions(
   status: CaseStatus,
   raw: Record<string, unknown> | null | undefined,
 ): CaseCommissions {
-  const read = (key: string) =>
-    status === CaseStatus.COMPLETED ? amountOf(raw?.[key]) : 0;
-  return {
-    general: read(KEYS.general),
-    assessor: read(KEYS.assessor),
-    broker: read(KEYS.broker),
-  };
+  return status === CaseStatus.COMPLETED
+    ? readCaseCommissions(raw)
+    : { general: 0, assessor: 0, broker: 0 };
 }
 
 export interface CaseCommissionHolder {

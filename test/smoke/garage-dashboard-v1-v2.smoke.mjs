@@ -1,16 +1,17 @@
 // Smoke ĐỌC-ONLY đối chiếu dashboard garage V1 và V2 cùng một kỳ. Không ghi DB.
 // Phạm vi:
-//  V2 chỉ có 2 endpoint: `GET /api/v2/cases-dashboard-garage/overview` ({period, funnel}) và `GET /api/v2/cases-dashboard-garage` (danh sách xe).
+//  V2 chỉ có 2 endpoint: `GET /api/v2/cases-garage/overview` ({period, funnel}) và `GET /api/v2/cases-garage/overview/vehicles` (danh sách xe).
 //  (1) KPI kỳ (tháng/tuần/ngày): V1 `/api/v1/greenway/dashboard/checkpoint-kpis` so với V2 `overview.period`.
 //  (2) Giai đoạn tháng hiện tại: V1 `checkpoint-kpis.month.stages` so với V2 `overview.period.month.stages`.
 //  (3) Phễu tháng hiện tại: V1 `/api/v1/greenway/dashboard/stats` (conversionFunnelByMonth) so với V2 `overview.funnel`.
 //  (4) Drill-down theo XE: V1 `checkpoint-cases?group_by=vehicle` và V2 `GET /` có số hàng (total) = số xe của thẻ cùng giai đoạn,
 //      mỗi khóa xe xuất hiện đúng một hàng, và tổng `caseCount` các hàng = số lệnh (khi gọn một trang).
 //  (5) Tìm biển số chuẩn hóa: `checkpoint-cases?search=<biển viết thường, bỏ - . khoảng trắng>` trả đúng xe có biển đó.
-// Quy tắc so khớp (hướng 2):
-//  - Số lệnh, tiền, doanh thu: phải bằng nhau tuyệt đối.
-//  - Số xe, và số xe + tiền của giai đoạn/phễu: V2 có thể lớn hơn V1 do xe NATIVE (tạo trực tiếp trên V2).
-//    Chênh lệch dương được ghi là KỲ VỌNG (NATIVE); V2 nhỏ hơn V1 hoặc tiền lệch khi số xe bằng nhau là LỖI.
+// Quy tắc (từ 2026-12-16, KINDU-4947: V2 tính độc lập, V1 chỉ để tham chiếu):
+//  - So V1 (1)–(3) chỉ để in: bằng nhau là PASS; V2 lớn hơn ở số xe do xe NATIVE là KỲ VỌNG (NATIVE);
+//    lệch khác ghi LỆCH V1 (INFO), KHÔNG tính lỗi. Nguyên nhân đã biết: phiếu NATIVE; ngày hoàn thành sửa đè
+//    ở V2 (`overrides.completedAt`) làm phiếu sang kỳ khác; V2 trừ chiết khấu TK521 khỏi doanh thu.
+//  - Lỗi chỉ tính ở kiểm tra nhất quán của chính V2 và V1 (4)–(5): drill-down khớp thẻ, mỗi xe một hàng.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_TAO_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc).
 // Exit 0 khi không có LỖI.
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -51,15 +52,16 @@ const monthTo = `${ym}-${String(lastDay).padStart(2, '0')}`;
 
 const v1 = await get('/api/v1/greenway/dashboard/checkpoint-kpis');
 const v2Overview = await get(
-  `/api/v2/cases-dashboard-garage/overview?date_from=${monthFrom}&date_to=${monthTo}`,
+  `/api/v2/cases-garage/overview?date_from=${monthFrom}&date_to=${monthTo}`,
 );
-const v2 = { status: v2Overview.status, data: v2Overview.data?.period };
+const v2Sections = v2Overview.data?.sections ?? v2Overview.data;
+const v2 = { status: v2Overview.status, data: v2Sections?.period };
 const v1Stats = await get(
   `/api/v1/greenway/dashboard/stats?date_from=${monthFrom}&date_to=${monthTo}`,
 );
 const v2Funnel = {
   status: v2Overview.status,
-  data: v2Overview.data?.funnel,
+  data: v2Sections?.funnel,
 };
 if (
   v1.status !== 200 ||
@@ -74,6 +76,7 @@ if (
 }
 
 let failures = 0;
+let v1Diffs = 0;
 let expectedNative = 0;
 const rows = [];
 const record = (scope, label, x, y, rule) => {
@@ -86,8 +89,8 @@ const record = (scope, label, x, y, rule) => {
     status = 'KỲ VỌNG (NATIVE)';
     if (rule.kind === 'xe') expectedNative += yn - xn;
   } else {
-    status = 'LỖI';
-    failures++;
+    status = 'LỆCH V1 (INFO)';
+    v1Diffs++;
   }
   rows.push({ phạm_vi: scope, chỉ_số: label, V1: xn, V2: yn, kết_quả: status });
 };
@@ -207,7 +210,7 @@ for (const [label, extra, expected] of [
 }
 const v2Drill = async (extra = '') =>
   get(
-    `/api/v2/cases-dashboard-garage?date_from=${monthFrom}&date_to=${monthTo}&pageSize=100${extra}`,
+    `/api/v2/cases-garage/overview/vehicles?date_from=${monthFrom}&date_to=${monthTo}&pageSize=100${extra}`,
   );
 for (const [label, extra, expected] of [
   ['Tổng tiếp nhận', '', v2Overall.totalVehicles],
@@ -266,6 +269,6 @@ if (withPlate) {
 console.table(rows);
 console.table(drillRows);
 console.log(
-  `Kỳ tháng ${ym}. TOTAL ${rows.length}, LỖI ${failures}, chênh lệch xe NATIVE (kỳ vọng, cộng dồn) ${expectedNative}`,
+  `Kỳ tháng ${ym}. So V1 ${rows.length} mục (lệch V1 chỉ in: ${v1Diffs}), kiểm nhất quán ${drillRows.length} mục, LỖI ${failures}, chênh lệch xe NATIVE (kỳ vọng, cộng dồn) ${expectedNative}`,
 );
 process.exit(failures === 0 ? 0 : 1);

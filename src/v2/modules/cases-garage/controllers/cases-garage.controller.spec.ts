@@ -23,6 +23,7 @@ function makeController() {
       .fn()
       .mockResolvedValue({ id: 'g1', code: 'KHG-0001', name: 'An' }),
   };
+  const plates = { suggest: jest.fn().mockResolvedValue([]) };
   const controller = new CasesGarageController(
     list as never,
     options as never,
@@ -32,6 +33,7 @@ function makeController() {
     progress as never,
     customer as never,
     garageCustomers as never,
+    plates as never,
   );
   return {
     controller,
@@ -43,6 +45,7 @@ function makeController() {
     progress,
     customer,
     garageCustomers,
+    plates,
   };
 }
 
@@ -154,5 +157,11 @@ describe('CasesGarageController', () => {
       { id: 'g1', code: 'KHG-0001', name: 'An' },
       expect.objectContaining({ page: 1 }),
     );
+  });
+
+  it('plateSuggest truyền chi nhánh, chuỗi gõ và limit', async () => {
+    const { controller, plates } = makeController();
+    await controller.plateSuggest({ q: '51L-906', limit: 5 }, 'br1');
+    expect(plates.suggest).toHaveBeenCalledWith('br1', '51L-906', 5);
   });
 });

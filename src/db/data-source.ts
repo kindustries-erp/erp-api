@@ -56,6 +56,13 @@ import { ErpUom } from '../inventory-core/entities/erp_uom.entity';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import { SysTag } from '../tags-core/entities/sys_tag.entity';
 import { SysEntityTag } from '../tags-core/entities/sys_entity_tag.entity';
+import {
+  FinanceBankAccount,
+  FinanceBankAccountBalance,
+  FinanceCashBook,
+  FinanceCashBookBalance,
+  FinanceStatementFile,
+} from '../v2/modules/cashflow-vouchers-management/entities/finance-masters';
 import { ErpBankAccount } from '../bank-transactions-core/entities/erp_bank_account.entity';
 import { ErpCashBook } from '../bank-transactions-core/entities/erp_cash_book.entity';
 import { ErpBankTransaction } from '../bank-transactions-core/entities/erp_bank_transaction.entity';
@@ -100,22 +107,26 @@ import {
 import { GarageGoodsReceipt } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt.entity'; // api-v2-module:goods-receipts-garage:entity-imports
 import { GarageGoodsReceiptLine } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt-line.entity';
 import { GarageInventoryBalance } from '@/v2/modules/goods-receipts-garage/entities/garage-inventory-balance.entity';
-import { DebtGarage } from '@/v2/modules/debts-garage/entities/debt-garage.entity';
-import { DebtAllocationGarage } from '@/v2/modules/debts-garage/entities/debt-allocation-garage.entity';
+import { DebtGarage } from '@/v2/modules/cashflow-garage/entities/debt-garage.entity';
+import { DebtAllocationGarage } from '@/v2/modules/cashflow-garage/entities/debt-allocation-garage.entity';
 import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
+import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
-import { CashflowVoucherGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-garage.entity';
-import { CashflowPartnerGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-partner-garage.entity';
-import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-vouchers-garage/entities/cashflow-voucher-case-split-garage.entity';
+import { CashflowVoucherGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-voucher-garage.entity';
+import { CashflowPartnerGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-partner-garage.entity';
+import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-voucher-case-split-garage.entity';
 import { CashflowVoucherManagement } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
 import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-invoice-link.entity';
+import { NetoffAllocation } from '@/v2/modules/netoff-flow-finance/entities/netoff-allocation.entity';
+import { ReconciliationBatch } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch.entity';
+import { ReconciliationBatchGarage } from '@/v2/modules/cashflow-garage/reconciliation/entities/reconciliation-batch-garage.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
-import { VehicleReceptionGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception.entity';
-import { VehicleReceptionCheckGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception-check.entity';
-import { VehicleReceptionPhotoGarage } from '@/v2/modules/vehicle-receptions-garage/entities/vehicle-reception-photo.entity';
-import { CommissionSettlementGarage } from '@/v2/modules/debts-flow-garage/entities/commission-settlement-garage.entity';
+import { VehicleReceptionGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception.entity';
+import { VehicleReceptionCheckGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception-check.entity';
+import { VehicleReceptionPhotoGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception-photo.entity';
+import { CommissionSettlementGarage } from '@/v2/modules/cashflow-garage/entities/commission-settlement-garage.entity';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { ApprovalSetting } from '@/v2/modules/approval-management/entities/approval-setting.entity';
 import { ProcurementRequest } from '@/v2/modules/procurement-requests-erp/entities/procurement-request.entity';
@@ -145,12 +156,18 @@ import { GarageItem } from '@/v2/modules/items-garage/entities/garage-item.entit
 import { AiHubUsageLog } from '@/v2/modules/ai-hub-gateway/entities/ai-hub-usage-log.entity'; // api-v2-module:ai-hub-gateway:entity-imports
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity'; // api-v2-module:users-management:entity-imports
 import { AuthSession } from '@/v2/modules/auth-sessions/entities/auth-session.entity'; // api-v2-module:auth-sessions:entity-imports
-import { GarageCustomer } from '@/v2/modules/garage-customers/entities/garage-customer.entity';
+import { GarageCustomer } from '@/v2/modules/customers-garage/entities/garage-customer.entity';
 import { CustomerCareSettingGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-setting-garage.entity';
 import { CustomerCareMessageGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-message-garage.entity';
 import { CustomerCareFeedbackGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-feedback-garage.entity';
 import { CustomerCareOptOutGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-opt-out-garage.entity';
 import { SpreadsheetPersonalEntity } from '@/v2/modules/spreadsheet-personal/entities';
+import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity'; // api-v2-module:chart-of-accounts-management:entity-imports
+import { AccountClassificationRule } from '@/v2/modules/chart-of-accounts-management/entities/account-classification-rule.entity';
+import { PostingRuleEntity } from '@/v2/modules/posting-rules-finance/entities/posting-rule.entity';
+import { PostingRuleLineEntity } from '@/v2/modules/posting-rules-finance/entities/posting-rule-line.entity';
+import { JournalEntryEntity } from '@/v2/modules/journal-entries-finance/entities/journal-entry.entity';
+import { JournalEntryLineEntity } from '@/v2/modules/journal-entries-finance/entities/journal-entry-line.entity';
 // plop:api-v2-entity-imports
 const entities = [
   ApprovalEvent,
@@ -259,6 +276,11 @@ const entities = [
   FileAttachment, // api-v2-module:file-attachments:entities
   FileAttachmentSettings,
   FinanceInvoiceItem,
+  FinanceBankAccount, // api-v2-module:cashflow-vouchers-management:finance-masters
+  FinanceCashBook,
+  FinanceBankAccountBalance,
+  FinanceCashBookBalance,
+  FinanceStatementFile,
   GarageGoodsReceipt, // api-v2-module:goods-receipts-garage:entities
   GarageGoodsReceiptLine,
   DebtGarage,
@@ -268,6 +290,9 @@ const entities = [
   CashflowVoucherCaseSplitGarage,
   CashflowVoucherManagement,
   CashflowInvoiceLink,
+  NetoffAllocation,
+  ReconciliationBatch,
+  ReconciliationBatchGarage,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,
   VehicleReceptionGarage,
@@ -275,6 +300,7 @@ const entities = [
   VehicleReceptionPhotoGarage,
   CommissionSettlementGarage,
   CaseGarage,
+  CaseInvoiceLinkGarage,
   CaseLineGarage,
   CaseProgressLogGarage,
   GarageInventoryBalance,
@@ -299,6 +325,12 @@ const entities = [
   CustomerCareFeedbackGarage,
   CustomerCareOptOutGarage,
   SpreadsheetPersonalEntity,
+  ChartOfAccount, // api-v2-module:chart-of-accounts-management:entities
+  AccountClassificationRule,
+  PostingRuleEntity,
+  PostingRuleLineEntity,
+  JournalEntryEntity,
+  JournalEntryLineEntity,
   // plop:api-v2-entities
 ];
 

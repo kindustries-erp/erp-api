@@ -64,7 +64,7 @@ describe('CaseColumnOptionsService', () => {
       { label: '00002', value: '00002' },
     ]);
     expect(res.pagination.total).toBe(2);
-    expect(cap.calls[0].sql).toContain('kgara_case_linked_invoice');
-    expect(cap.calls[0].sql).toContain('erp_invoices');
+    expect(cap.calls[0].sql).toContain('case_invoice_links_garage');
+    expect(cap.calls[0].sql).toContain('finance_invoices');
   });
 });

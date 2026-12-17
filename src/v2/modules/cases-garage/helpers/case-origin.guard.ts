@@ -8,6 +8,8 @@ const V2_NATIVE_KEYS: ReadonlySet<string> = new Set([
   // Khách garage chỉ có ở v2, KGara không có nguồn.
   'customerPhone',
   'customerId',
+  // Nhóm thông tin báo giá/hoa hồng: cho phép sửa đè, lưu vào `quoteDetail` và đánh dấu `overrides.quoteDetail`.
+  'quote',
 ]);
 
 /**

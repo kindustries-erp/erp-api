@@ -78,6 +78,26 @@ export const CASE_SHEET_DEFAULT_COLUMNS: Column[] = [
     'Phải thu KH (VNĐ)',
     (r) => r.item.customerReceivableAmount,
   ),
+  money(
+    'insurerPaidAmount',
+    'BH đã thu (VNĐ)',
+    (r) => r.item.insurerPaidAmount,
+  ),
+  money(
+    'insurerOutstandingAmount',
+    'BH còn lại (VNĐ)',
+    (r) => r.item.insurerOutstandingAmount,
+  ),
+  money(
+    'customerPaidAmount',
+    'KH đã thu (VNĐ)',
+    (r) => r.item.customerPaidAmount,
+  ),
+  money(
+    'customerOutstandingAmount',
+    'KH còn lại (VNĐ)',
+    (r) => r.item.customerOutstandingAmount,
+  ),
   // BH + KH + cột này = Phải thu.
   money(
     'unassignedCommissionAmount',

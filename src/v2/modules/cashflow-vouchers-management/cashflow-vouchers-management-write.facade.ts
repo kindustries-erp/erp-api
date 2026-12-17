@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/rbac-core';
+import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import type { CashflowManagementCaller } from './cashflow-vouchers-management.facade';
 import type {
@@ -10,7 +11,7 @@ import type {
 import type { ImportCashflowStatementDto } from './dto/cashflow-master-query.dto';
 import type { PostCashflowManagementDto } from './dto/cashflow-posting.dto';
 import { toCashflowManagementRow } from './helpers/cashflow-management.mapper';
-import type { StatementFile } from './legacy/legacy-statement-parsers';
+import type { StatementFile } from './helpers/statement-parsers';
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
@@ -33,6 +34,7 @@ export class CashflowVouchersManagementWriteFacade {
     private readonly posting: CashflowPostingService,
     private readonly query: CashflowManagementQueryService,
     private readonly access: CashflowSourceAccessService,
+    private readonly postingFlow: PostingFlowService,
   ) {}
 
   async createManual(
@@ -55,9 +57,9 @@ export class CashflowVouchersManagementWriteFacade {
     dto: UpdateCashflowManagementDto,
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
-    return toCashflowManagementRow(
-      await this.commands.update(id, dto, caller.branchId),
-    );
+    const saved = await this.commands.update(id, dto, caller.branchId);
+    await this.postingFlow.refreshQuietly('CASHFLOW', [id], caller.userId);
+    return toCashflowManagementRow(saved);
   }
 
   async getPosting(caller: CashflowManagementCaller, id: string) {
@@ -71,7 +73,12 @@ export class CashflowVouchersManagementWriteFacade {
     dto: PostCashflowManagementDto,
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
-    const result = await this.posting.post(id, dto, caller.branchId);
+    const result = await this.posting.post(
+      id,
+      dto,
+      caller.branchId,
+      caller.userId,
+    );
     this.logger.log(
       `user=${caller.userId} hạch toán dòng tiền ${id} (${dto.lines.length} dòng)`,
     );

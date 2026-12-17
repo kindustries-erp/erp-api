@@ -71,7 +71,7 @@ const v2Case = async (code) =>
   (await get(`/api/v2/cases-garage/by-code/${encodeURIComponent(code)}`)).d;
 async function ledger(caseId) {
   const r = await get(
-    `/api/v2/debts-garage/ledger?caseId=${caseId}&pageSize=50`,
+    `/api/v2/cashflow-garage/debts/ledger?caseId=${caseId}&pageSize=50`,
   );
   return r.d?.items ?? r.d ?? [];
 }
@@ -175,7 +175,7 @@ try {
 
   // ---------- B3. Màn phải trả có dòng hoa hồng ----------
   const pay = await get(
-    '/api/v2/debts-garage/ledger?direction=PAYABLE&partyType=COMMISSION_BROKER&pageSize=5',
+    '/api/v2/cashflow-garage/debts/ledger?direction=PAYABLE&partyType=COMMISSION_BROKER&pageSize=5',
   );
   check(
     'B3 sổ nợ có dòng COMMISSION_BROKER',
@@ -244,7 +244,7 @@ try {
     }
 
     const open = await get(
-      '/api/v2/debts-garage/ledger?direction=PAYABLE&partyType=COMMISSION_BROKER&pageSize=200',
+      '/api/v2/cashflow-garage/debts/ledger?direction=PAYABLE&partyType=COMMISSION_BROKER&pageSize=200',
     );
     const target = (open.d?.items ?? []).find(
       (x) =>

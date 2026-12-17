@@ -43,12 +43,12 @@ export class LegacyAttachmentsKeySource implements FileKeyReferenceSource {
 /** Các cột khóa trực tiếp trên hóa đơn: `pdf_file_key`, `xml_file_key`, `pdf_files[].key`. */
 @Injectable()
 export class InvoiceKeysSource implements FileKeyReferenceSource {
-  readonly name = 'erp_invoices';
+  readonly name = 'finance_invoices';
   constructor(@InjectDataSource() private readonly ds: DataSource) {}
   count(fileKey: string): Promise<number> {
     return countRows(
       this.ds,
-      `SELECT COUNT(*) AS n FROM erp_invoices
+      `SELECT COUNT(*) AS n FROM finance_invoices
        WHERE pdf_file_key = $1 OR xml_file_key = $1
           OR (jsonb_typeof(pdf_files) = 'array'
               AND pdf_files @> jsonb_build_array(jsonb_build_object('key', $1::text)))`,

@@ -6,6 +6,10 @@ import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
 import {
   AGING_DAYS_SQL,
   COST_SQL,
+  CUSTOMER_OUTSTANDING_SQL,
+  CUSTOMER_PAID_SQL,
+  INSURER_OUTSTANDING_SQL,
+  INSURER_PAID_SQL,
   OUTSTANDING_SQL,
   OVER_COLLECTED_SQL,
   OVER_PAID_SQL,
@@ -26,14 +30,21 @@ const d = (sql: string) => ({ sql, type: 'date' as const });
 const b = (sql: string) => t(`CAST(${sql} AS TEXT)`);
 const col = (c: string) => `"c"."${c}"`;
 
-/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = erp_module_categories. */
+/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = categories_management. */
 export const CASE_COLUMNS: TableColumnMap = {
   origin: t(col('origin')),
   caseCode: t(col('case_code')),
   externalId: t(col('external_id')),
   branchExternalId: t(col('branch_external_id')),
   accountKey: t(col('account_key')),
-  licensePlate: t(col('license_plate')),
+  // Biển số (Số khung) để lọc/tìm kiếm theo cả biển số lẫn số khung.
+  licensePlate: t(
+    `CASE WHEN NULLIF(TRIM("c"."chassis_number"), '') IS NOT NULL THEN TRIM(COALESCE("c"."license_plate", '')) || ' (' || TRIM("c"."chassis_number") || ')' ELSE TRIM(COALESCE("c"."license_plate", '')) END`,
+  ),
+  // Hãng xe (Dòng xe) để lọc/tìm kiếm theo cả hãng lẫn dòng xe.
+  vehicleInfo: t(
+    `CASE WHEN NULLIF(TRIM(COALESCE("c"."vehicle_model_name", "c"."vehicle_model_code")), '') IS NOT NULL THEN TRIM(COALESCE("c"."vehicle_brand_name", "c"."vehicle_brand_code", '')) || ' (' || TRIM(COALESCE("c"."vehicle_model_name", "c"."vehicle_model_code")) || ')' ELSE TRIM(COALESCE("c"."vehicle_brand_name", "c"."vehicle_brand_code", '')) END`,
+  ),
   chassisNumber: t(col('chassis_number')),
   vehicleBrandCode: t(col('vehicle_brand_code')),
   vehicleBrandName: t(col('vehicle_brand_name')),
@@ -43,9 +54,9 @@ export const CASE_COLUMNS: TableColumnMap = {
   customerCode: t(col('customer_code')),
   customerName: t(col('customer_name')),
   voucherCustomerName: t(col('voucher_customer_name')),
-  // TRIM để phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
+  // Mã khách hàng để trong ngoặc đơn; phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
   customer: t(
-    `TRIM(CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", '')))`,
+    `CASE WHEN NULLIF(TRIM("c"."customer_code"), '') IS NOT NULL THEN TRIM(COALESCE("c"."customer_name", '')) || ' (' || TRIM("c"."customer_code") || ')' ELSE TRIM(COALESCE("c"."customer_name", '')) END`,
   ),
   customerSourceName: t(col('customer_source_name')),
   customerSourceCode: t(col('customer_source_code')),
@@ -87,6 +98,10 @@ export const CASE_COLUMNS: TableColumnMap = {
   vatAmount: n(col('vat_amount')),
   customerReceivableAmount: n(col('customer_receivable_amount')),
   insurerReceivableAmount: n(col('insurer_receivable_amount')),
+  customerPaidAmount: n(CUSTOMER_PAID_SQL),
+  insurerPaidAmount: n(INSURER_PAID_SQL),
+  customerOutstandingAmount: n(CUSTOMER_OUTSTANDING_SQL),
+  insurerOutstandingAmount: n(INSURER_OUTSTANDING_SQL),
   /** "Thuế GTGT" của V1: đã tạo hóa đơn thuế hoặc phiếu có tiền thuế. */
   hasInvoice: t(
     `CASE WHEN "c"."quote_detail" ->> 'hasVatInvoice' = 'true' THEN 'YES' ELSE 'NO' END`,
@@ -106,8 +121,9 @@ export const CASE_SUMMARY_KEYS = [
   'paidAmount',
   'outstandingAmount',
   'remainingPayable',
-  'customerReceivableAmount',
-  'insurerReceivableAmount',
+  // Cột KH/BH của web cộng theo còn thu (số chính của ô); util giới hạn 10 khóa.
+  'customerOutstandingAmount',
+  'insurerOutstandingAmount',
 ];
 
 const s = (c: string) => `"s"."${c}"`;

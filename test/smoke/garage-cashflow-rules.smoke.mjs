@@ -1,4 +1,4 @@
-// Smoke luật phiếu thu chi garage theo loại phiếu, đồng bộ V1 <-> V2 và lọc quá hạn.
+// Smoke luật phiếu thu chi garage theo loại phiếu, V1 và V2 độc lập (không đồng bộ) và lọc quá hạn.
 // Chỉ chạy trên staging/dev, KHÔNG production. Env: E2E_API_URL (mặc định suy từ PORT),
 // E2E_TAO_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc).
 // Phiếu thử không gắn phiếu dịch vụ nên không đụng công nợ thật; cuối script xóa phiếu đã tạo.
@@ -47,7 +47,7 @@ async function call(prefix, method, path, body) {
   };
 }
 const v1 = (...args) => call('/api/v1/greenway/cashflow-vouchers', ...args);
-const v2 = (...args) => call('/api/v2/cashflow-vouchers-garage', ...args);
+const v2 = (...args) => call('/api/v2/cashflow-garage/vouchers', ...args);
 
 const day = (offset) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
@@ -55,6 +55,7 @@ const day = (offset) =>
   );
 const TAG = `SMOKE-RULES-${Date.now() % 1_000_000}`;
 const created = [];
+const createdV2 = [];
 
 async function expect400(name, request, fragment) {
   const r = await request;
@@ -149,13 +150,11 @@ try {
     const code = a.d.voucherCode;
     created.push(id);
     check('V1 R5 phiếu chi không tự điền đối tác', !a.d.partnerName);
-    let mirror = await v2('GET', `/${id}`);
+    const inV2 = await v2('GET', `/${id}`);
     check(
-      'V1→V2 khớp trạng thái, phương thức, nội dung',
-      mirror.d?.status === 'PENDING' &&
-        mirror.d?.paymentMethod === 'Chuyển khoản khác' &&
-        mirror.d?.paymentContent === '9. Phụ tùng / vật tư',
-      `${mirror.status} ${JSON.stringify(mirror.d)?.slice(0, 300)}`,
+      'Phiếu tạo ở V1 không có ở V2',
+      inV2.status === 404,
+      `${inV2.status} ${JSON.stringify(inV2.d)?.slice(0, 200)}`,
     );
     await expectOk(
       'V1 thêm đối tác',
@@ -166,8 +165,6 @@ try {
       v1('PUT', `/${id}`, { partnerName: null }),
     );
     check('V1 đối tác đã trống', !cleared.d?.partnerName);
-    mirror = await v2('GET', `/${id}`);
-    check('V1→V2 đối tác cũng trống', !mirror.d?.partnerName);
     await expect400(
       'V1 sửa sang nội dung sai loại',
       v1('PUT', `/${id}`, { paymentContent: '1. KH thanh toán' }),
@@ -207,7 +204,7 @@ try {
     'không dùng cho phiếu thu',
   );
 
-  // ---------- V2 -> V1 và lọc quá hạn ----------
+  // ---------- V2: không sang V1, lọc quá hạn ----------
   const b = await expectOk(
     'V2 tạo dự thu quá hạn 100 ngày',
     v2(
@@ -226,16 +223,9 @@ try {
   if (b.ok) {
     const id = b.d.id;
     const code = b.d.voucherCode;
-    created.push(id);
+    createdV2.push(id);
 
-    check(
-      'V1 lọc quá hạn: thuộc nhóm trên 90 ngày',
-      !!(await v1Find('forecast', code, { overdueDays: ['D90_PLUS'] })),
-    );
-    check(
-      'V1 lọc quá hạn: không thuộc nhóm 1-30',
-      !(await v1Find('forecast', code, { overdueDays: ['D1_30'] })),
-    );
+    check('Dự thu tạo ở V2 không có ở V1', !(await v1Find('forecast', code)));
     for (const [bucket, expected] of [
       ['D90_PLUS', true],
       ['D31_90', false],
@@ -265,21 +255,23 @@ try {
       'V2 xác nhận đã thu',
       v2('POST', `/${id}/status`, { status: 'PAID' }),
     );
-    const mirrored = await v1Find('vouchers', code);
+    const inV1 = await v1Find('vouchers', code);
     check(
-      'V2→V1 khớp trạng thái, phương thức, nội dung',
-      mirrored?.paymentStatus === 'PAID' &&
-        mirrored?.paymentMethod === 'Chuyển khoản' &&
-        mirrored?.paymentContent === '2. Tất toán',
-      JSON.stringify(mirrored)?.slice(0, 300),
+      'Phiếu V2 đã thu vẫn không có ở V1',
+      !inV1,
+      JSON.stringify(inV1)?.slice(0, 300),
     );
   }
 } finally {
   for (const id of created) {
     const r = await v1('DELETE', `/${id}`);
-    console.log(`cleanup ${id} -> ${r.status}`);
+    console.log(`cleanup V1 ${id} -> ${r.status}`);
   }
-  console.log(`CREATED_IDS=${created.join(',')}`);
+  for (const id of createdV2) {
+    const r = await v2('POST', `/${id}/cancel`);
+    console.log(`cleanup V2 ${id} -> ${r.status}`);
+  }
+  console.log(`CREATED_IDS=${[...created, ...createdV2].join(',')}`);
 }
 
 const failed = results.filter((ok) => !ok).length;

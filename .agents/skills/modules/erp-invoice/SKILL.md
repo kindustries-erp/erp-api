@@ -5,6 +5,8 @@ description: Module tri thức Quản lý Hóa đơn Điện tử & Hóa đơn T
 
 # 📦 Module Tri Thức: Quản Lý Hóa Đơn Điện Tử (ERP Invoices) - Backend (`erp-api`)
 
+> Tài liệu này mô tả V1 (`erp_invoices*`). Từ 2026-12-16 V2 (`src/v2/modules/invoices-finance`) dùng bảng riêng `finance_invoices`, `finance_invoice_items`, `finance_invoice_adjustments`, bắt đầu trống, không dùng chung dữ liệu hay code với V1; dữ liệu V1 sang V2 qua script migrate làm sau.
+
 ## 1. Tổng quan Nghiệp vụ
 
 Phân hệ Quản lý Hóa đơn Điện tử (`erp-invoices-core`) là trung tâm xử lý, lưu trữ, đối soát và hạch toán toàn bộ hóa đơn điện tử đầu vào (hóa đơn mua hàng - `direction = 'IN'`) và hóa đơn đầu ra (hóa đơn bán hàng - `direction = 'OUT'`) của doanh nghiệp.
@@ -15,12 +17,9 @@ Các nghiệp vụ trọng tâm:
 - **Multi-Strategy XML Parser**: Bộ phân tích cú pháp XML đa nguồn tự phát triển (không dùng thư viện ngoài) hỗ trợ chuẩn TT78 (VNPT, Viettel SInvoice v2, VinFast Latin format, Generic fallback) trích xuất chi tiết từng dòng hàng hóa, thuế suất, mã tra cứu, và nhận diện đầy đủ họ tên người mua hàng cá nhân qua thẻ `<HVTNMHang>` (kèm script backfill tự động `backfill-personal-invoices.ts` cho toàn bộ hóa đơn cá nhân).
 - **Hạch toán Kế toán Kép & Tài khoản Treo Trung gian (Transit Accounts T0002 / T0003)**:
   - Tích hợp với `AccountingCoreService` để tạo chứng từ sổ cái (`HĐM` cho hóa đơn mua, `HĐB` cho hóa đơn bán), kiểm tra chặt chẽ cân bằng Nợ = Có ($\sum \text{Debit} = \sum \text{Credit}$).
-  - **Hóa đơn Mua vào (`IN`)**: Hạch toán vào `Nợ T0003 (tiền hàng)` + `Nợ 1331 (thuế)` / `Có 331 (tổng tiền)`, **tuyệt đối không phỏng đoán chi phí 642/632**. Khi phát sinh chi phí thực tế (OPEX, vật tư...), hệ thống giải tỏa `T0003` sang tài khoản chi phí tương ứng để chống double chi phí.
-  - **Hóa đơn Bán ra (`OUT`)**: Hạch toán vào `Nợ 131 (tổng tiền)` / `Có T0002 (doanh thu treo)` + `Có 33311 (thuế đầu ra)`.
-  - **Guard An Toàn `ENABLE_LIVE_AUTO_POSTING`**: Chặn tự động sinh bút toán sống khi chưa bật biến môi trường để phục vụ rà soát đối chiếu dữ liệu lịch sử an toàn.
-  - **Vô hiệu hóa Auto-post ngầm trên UI**: Gỡ bỏ lời gọi ngầm `autoPostStandard` khi lưu form hóa đơn để tránh sinh rác dữ liệu ngoài ý muốn.
-  - **Đồng bộ 2 Chiều & Mã Tham Chiếu Chuẩn**: `InvoiceCategoryAutopostService` tự động sinh và duy trì mã tham chiếu `reference = [Số HĐ]-[Ký hiệu HĐ]` cùng `source_id = invoice.id` sang Sổ cái (`erp_journal_entries`) cho cả luồng tạo mới và tái hạch toán In-Place khi đổi danh mục.
-- **Đối soát & Cấn trừ Sổ quỹ/Ngân hàng (Voucher Net-Off)**: Bảng `erp_invoice_voucher_netoff` liên kết hóa đơn với các giao dịch sao kê ngân hàng (`ErpBankTransaction`). Khi liên kết hoặc gỡ bỏ liên kết, hệ thống tự động kích hoạt `transactionAccountingService.refreshJournalEntriesForBankTransaction` để biến đổi đối ứng sao kê sang `331`/`131` hoặc hoàn nguyên về `T0001`.
+  - Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`).
+  - `InvoiceCategoryAutopostService` chỉ lưu phân loại (AI hoặc người chọn), không sinh bút toán.
+- **Đối soát & Cấn trừ Sổ quỹ/Ngân hàng (Voucher Net-Off)**: Bảng `erp_invoice_voucher_netoff` liên kết hóa đơn với các giao dịch sao kê ngân hàng (`ErpBankTransaction`). Liên kết hay gỡ liên kết không sinh lại bút toán sổ cũ.
 - **Lưu trữ & Quản lý Tệp Đa phương tiện trên Cloudflare R2**: Lưu trữ file XML gốc (`xml_file_key`), PDF chính (`pdf_file_key`), nhiều tệp PDF đính kèm (`pdf_files` JSONB) và liên kết tệp chung (`ErpInvoiceAttachment`). Hỗ trợ tạo pre-signed URL, tải trực tiếp hoặc nén tệp ZIP hàng loạt có streaming.
   - **Lọc/sắp xếp `pdfSource`**: `column_filters={"pdfSource":[...]}` (`__BLANK__` = `pdf_source IS NULL`) hoạt động ở V1 (`_applyColumnFilters`) và V2 (`INVOICE_TABLE_COLUMNS`); V2 trả `pdfSource`, `pdfError`, `providerCode`, `attachmentCount` (đếm `file_attachments`).
   - **File đính kèm V2 (nguồn mới)**: `GET/POST/DELETE /api/v2/invoices/:id/attachments` (module `file-attachments`, bảng `file_attachments`, RBAC `invoices` read/update). Dữ liệu cũ đã backfill vào bảng này (`origin=LEGACY`); các route V1 `erp-attachments`, `/erp-invoices/:id/pdfs`, `attachments/link|unlink` vẫn là đường ghi song song cho tới khi cutover (chưa làm). Xem module skill `file-attachments`.
@@ -102,7 +101,7 @@ Các nghiệp vụ trọng tâm:
 | `description` | `text` | YES | `NULL` | Trích yếu / Diễn giải hóa đơn |
 | `invoice_type` | `varchar(255)` | YES | `NULL` | Phân loại nghiệp vụ (vd: `VINFAST_PARTS`, `INSURANCE`,...) |
 | `invoice_category` | `varchar(255)` | YES | `NULL` | Danh mục hóa đơn (legacy text field) |
-| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_module_categories.id` (`module_key = 'INVOICE'`) |
+| `category_id` | `uuid` | YES | `NULL` | FK tham chiếu `categories_management.id` (`module_key = 'INVOICE'`) |
 | `pre_vat_amount` | `numeric(18,2)`| NO | `0` | Tổng tiền trước thuế (VNĐ) |
 | `vat_rate` | `numeric(9,4)` | YES | `NULL` | Thuế suất VAT chung (nếu đồng nhất) |
 | `vat_amount` | `numeric(18,2)`| NO | `0` | Tổng tiền thuế GTGT (VNĐ) |
@@ -255,7 +254,7 @@ src/erp-invoices-core/
 │       ├── invoice-export-excel-writers.helper.ts # Writer format số liệu Excel
 │       ├── invoice-query-helpers.ts           # Helpers SQL query & filters
 │       ├── invoice-item-code-resolver.service.ts # Phân giải mã hàng chuẩn hóa AI-First 9router
-│       ├── invoice-category-autopost.service.ts # Tự động hạch toán sổ cái khi đổi danh mục
+│       ├── invoice-category-autopost.service.ts # Lưu phân loại hóa đơn (AI hoặc người chọn)
 │       ├── invoice-dashboard-stats.service.ts # Thống kê số lượng, doanh thu, thuế Dashboard
 │       ├── invoice-dashboard-partners.service.ts # Cơ cấu đối tác & nhà cung cấp Dashboard
 │       ├── invoice-dashboard-horizon.service.ts # Phân tích dòng tiền & chân trời tài chính
@@ -340,7 +339,7 @@ Chưa port (còn ở v1): attributes, stats, danh sách/export items, netoff, po
 
 | Method | Endpoint | Resource | Action | Mô tả chi tiết |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/erp-invoices/:id/post` | `invoices` | `update` | Hạch toán hóa đơn vào Sổ Cái Kế toán (tạo `JournalEntry` `HĐM`/`HĐB`, kiểm tra Nợ = Có) |
+| `POST` | `/erp-invoices/:id/post`, `/:id/auto-post-standard` | `invoices` | `update` | Trả 409 (sổ cũ đã đóng) |
 | `POST` | `/erp-invoices/:id/unpost` | `invoices` | `update` | Hủy hạch toán hóa đơn (xóa bút toán `JournalEntry` và cấn trừ Net-Off) |
 | `POST` | `/erp-invoices/:id/net-off-vouchers` | `invoices` | `update` | Gán liên kết cấn trừ giao dịch sao kê ngân hàng / sổ quỹ vào hóa đơn |
 | `DELETE`| `/erp-invoices/:id/net-off-vouchers/:voucherId`| `invoices` | `update` | Hủy liên kết cấn trừ giao dịch ngân hàng khỏi hóa đơn |
@@ -458,14 +457,7 @@ Ghi chú payload SSE `portal/progress`: thêm trường tùy chọn `currentItem
   - Khi gặp hóa đơn thay thế hoặc điều chỉnh (mã trạng thái 4 hoặc 5), tự động tìm và cập nhật trạng thái của hóa đơn gốc trong DB (`tax_invoice_status`).
 
 ### 5.3. Hạch toán Kế toán Kép (Double-Entry Posting)
-- Khi gọi `postInvoice`, hệ thống kiểm tra:
-  1. Hóa đơn chưa bị xóa và đang ở trạng thái `UNPOSTED`.
-  2. Hóa đơn bắt buộc phải có `branchId` (Chi nhánh).
-  3. Kiểm tra tính cân bằng sổ cái: $|\sum \text{Debit} - \sum \text{Credit}| \le 0.01$.
-- Tạo bút toán `JournalEntry` trong `AccountingCoreModule` với tiền tố số chứng từ:
-  - `HĐM` đối với hóa đơn đầu vào (`direction = 'IN'`).
-  - `HĐB` đối với hóa đơn đầu ra (`direction = 'OUT'`).
-- Tự động gắn tiền tố mã hóa đơn (`invoiceNo-serialNo_...`) vào diễn giải từng dòng định khoản.
+- Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`).
 - Khi gọi `unpostInvoice`: Tự động xóa bút toán `JournalEntry` tương ứng và xóa sạch các bản ghi cấn trừ `erp_invoice_voucher_netoff`.
 
 ### 5.4. Trích xuất Metadata Tự động, AI Backfill & Subscribers
@@ -476,7 +468,7 @@ Ghi chú payload SSE `portal/progress`: thêm trường tùy chọn `currentItem
 
 ### 5.5. Tích hợp Thuộc tính Động & Thuộc tính Chung (Dynamic Custom & Global Attributes)
 - **Tự động nhúng trong DTO response**: Toàn bộ endpoint lấy danh sách (`GET /api/v1/erp-invoices`) và chi tiết (`GET /api/v1/erp-invoices/:id`) đều tự động nạp và trả về:
-  - `category`: Thông tin chi tiết danh mục (`erp_module_categories`).
+  - `category`: Thông tin chi tiết danh mục (`categories_management`).
   - `categoryId`: ID danh mục liên kết.
   - `attributes`: Key-value map các thuộc tính theo danh mục.
   - `globalAttributes`: Key-value map các thuộc tính chung toàn phân hệ (`module_key = 'INVOICE'`).
@@ -775,14 +767,9 @@ Phân hệ Hóa đơn tích hợp engine AI 9router và tự động hạch toá
    - `OPEX_LEGAL_CONSULTING` $\to$ **TK `6427`** (Tư vấn luật Wellspring, kế toán BCTC W&A).
    - `OPEX_IT_SOFTWARE` $\to$ **TK `6427`** (Bản quyền KGARA, email doanh nghiệp, internet cáp quang, 4G).
    - `OPEX_MARKETING` $\to$ **TK `6428`** (Tiếp thị, video khai trương Hydra, quà tặng tri ân).
-2. **Cơ chế Fallback An Toàn vào TK Tạm `T0003`** (chủ ý của kế toán: không phân loại được thì đẩy vào T0003, sau đó dò tay và hạch toán lại):
-   - Khi 9router AI timeout, lỗi mạng, hoặc confidence < 0.7 $\to$ Hạch toán tạm vào `Nợ T0003 / Nợ 1331 / Có 331`.
-   - Mô tả bút toán được gắn marker `[T0003_FALLBACK:<lý do>]` với lý do `AI_ERROR` (AI lỗi/không parse được), `LOW_CONFIDENCE`, `INVALID_CODE` (helper `invoice-fallback-marker.helper.ts`). Khi hóa đơn được phân loại lại thì marker bị gỡ.
-   - Khi người dùng chọn lại phân loại trên UI, hệ thống tự động cập nhật *in-place* dòng Nợ của bút toán sang tài khoản đích.
-3. **Tra tài khoản Nợ 3 tầng** (`autoPostInvoiceByCategory`): (1) cấu hình trong DB (`ErpModuleAttributeDef` option `accountCode`, rồi `category.defaultDebitAccount`) → (2) bảng tĩnh `CATEGORY_TO_DEBIT_ACCOUNT_MAP` → (3) `T0003`.
+2. Phân loại không sinh bút toán. Tài khoản của từng phân loại cấu hình ở quy tắc hạch toán V2 (`posting-rules-finance`); chứng từ không có quy tắc riêng dùng quy tắc `*`.
 4. **Bộ nhớ theo người bán** (`InvoiceCategoryMemoryService`): MST đã có ≥ 3 hóa đơn đã phân loại và ≥ 90% cùng một danh mục thì dùng lại danh mục đó, không gọi AI (`fromMemory`). Tắt bằng `INVOICE_CATEGORY_MEMORY=off` hoặc cờ `--no-memory` của script. Lưu ý: dữ liệu học gồm cả phân loại cũ do AI, nên cần soát khi một người bán bị gán sai nhiều lần.
 5. **Số chứng từ nguyên tử** (`AccountingCoreService.generateEntryNo`): bộ đếm theo `(prefix, period=YYYYMMDD, branch_id)` trong bảng `erp_document_sequences`, upsert một câu `ON CONFLICT (prefix, period, COALESCE(branch_id, '000…'::uuid))` nên **bắt buộc** có unique index theo biểu thức `uq_erp_document_sequences_prefix_period_branch`. Migration `CreateDocumentSequences20261010150000` tạo bảng + index và seed bộ đếm từ số chuẩn `PREFIX-YYYYMMDD-0001` đã cấp; idempotent: DB có sẵn bảng (greenway-staging/production) thì chỉ bảo đảm index, không seed lại; nếu có index trùng tên khác định nghĩa thì dừng và báo. Số chứng từ chỉ duy nhất theo từng chi nhánh (nhiều chi nhánh có thể cùng `HĐM-20260925-0001`). Nếu bảng thiếu, service rơi về `MAX+1` (không nguyên tử).
-6. **Script backfill chuẩn**: `scripts/backfill-invoice-categories-autopost.ts` (`bun run backfill:categories -- .env --limit=10`) dựng thẳng `InvoiceCategoryAutopostService`. Chế độ `--mode=new` (mặc định) | `retry-fallback` (chỉ HĐ chưa danh mục, bút toán còn nằm hoàn toàn ở T0003/1331 — HĐ đã sửa tay sang tài khoản khác không bị chọn) | `unposted`. Mặc định dry-run, `--apply` để ghi, DB production cần `--confirm=<tên DB>`; `--model=` chọn model 9router. Script cũ `backfill-unclassified-invoices.ts` đã xóa (lệch bảng tài khoản và cách đánh số chứng từ so với app).
    - Script `src/erp-invoices-core/scripts/backfill-invoice-item-codes.ts` (mã hàng dòng hóa đơn) cũng dùng loader env + `classifyInvoiceLineItemsWithAi`; AI lỗi cả batch thì không ghi mã (chạy lại để xử lý tiếp).
 ### 8.8. Chuẩn Hóa Mã Hàng Dòng Hóa Đơn Đầu Vào Theo Hệ Thống Tiền Tố (Prefix Taxonomy)
 Toàn bộ chi tiết từng dòng mặt hàng hóa đơn đầu vào (`erp_invoice_items` với `direction = 'IN'`) được phân giải và gán mã chuẩn hóa có tiền tố phân cấp rõ ràng:
@@ -897,3 +884,10 @@ Script sửa mã đã gán sai: `src/erp-invoices-core/scripts/fix-vinfast-item-
 ## Sửa 2026-12-10: mã trạng thái khi nhập XML
 - `invoice-import.service.ts` gán trạng thái qua `resolveImportedTaxInvoiceStatus` (`helpers/invoice-tax-status.helper.ts`): nhắc "thay thế" hoặc `REPLACE` → 2, "điều chỉnh" hoặc `ADJUST` → 3, còn lại 1. Trước đây hai mã này bị gán ngược. Dữ liệu đã nhập không bị sửa tự động.
 - `syncRelatedInvoiceStatus`: HĐ hiện tại trạng thái 3 → HĐ gốc thành 5, còn lại (2) → HĐ gốc thành 4.
+
+## Tài khoản gợi ý theo phân loại (v2, 2026-12-13)
+
+- `GET /api/v2/invoices` và `GET /api/v2/invoices/:id` trả `suggestedAccounting` = `{ debit, credit, vat, isFallback } | null`.
+- Khớp theo `code` của `category_id` (`categories_management`); không khớp thì dùng quy tắc `*` và `isFallback=true`. Cột `invoice_category` không dùng.
+- Quản lý quy tắc: `GET|POST|PATCH :ruleId|DELETE :ruleId` tại `/api/v2/invoices/account-mappings` (đọc: `INVOICES` READ; ghi: `ACCOUNTING_CONFIGS`). Controller đăng ký trước controller có `:id`.
+- Code: `services/invoice-suggestion.service.ts`, `services/invoice-rule-*.service.ts`. Chi tiết dữ liệu: skill `settings-accounts` mục 0.

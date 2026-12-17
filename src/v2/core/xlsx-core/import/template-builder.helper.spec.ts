@@ -114,3 +114,22 @@ describe('template-builder.helper', () => {
     expect(ref.autoFilter).toBe('A1:B1');
   });
 });
+
+describe('buildImportTemplate decorate', () => {
+  it('cho phép chỉnh workbook sau khi dựng', async () => {
+    const buffer = await buildImportTemplate<{ a: string }>(
+      { columns: [{ key: 'a', header: 'A', type: 'string' }] },
+      {
+        decorate: (wb, ws) => {
+          wb.addWorksheet('_ma', { state: 'veryHidden' }).getCell('A1').value =
+            'x';
+          ws.getColumn(1).hidden = true;
+        },
+      },
+    );
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+    expect(wb.getWorksheet('_ma')?.getCell('A1').value).toBe('x');
+    expect(wb.worksheets[0].getColumn(1).hidden).toBe(true);
+  });
+});

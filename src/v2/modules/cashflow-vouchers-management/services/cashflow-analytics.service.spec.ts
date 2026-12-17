@@ -108,6 +108,55 @@ describe('CashflowAnalyticsService', () => {
     const sql = cap.calls.map((c) => c.sql).join('\n');
     expect(sql).toContain('COALESCE(v.partner_id::text');
   });
+
+  it('stats: trả V2StatsResponse chuẩn và tách riêng từng tài khoản NH / sổ quỹ', async () => {
+    cap.respond((sql) => {
+      if (sql.includes('"sourceType"')) {
+        return [
+          { sourceType: 'BANK', cashIn: '300', cashOut: '100', count: '5' },
+          { sourceType: 'CASH', cashIn: '50', cashOut: '20', count: '2' },
+        ];
+      }
+      if (sql.includes('bank_account_id')) {
+        return [
+          { accountId: 'ba-1', cashIn: '200', cashOut: '50', count: '3' },
+          { accountId: 'ba-2', cashIn: '100', cashOut: '50', count: '2' },
+        ];
+      }
+      if (sql.includes('cash_book_id')) {
+        return [{ accountId: 'cb-1', cashIn: '50', cashOut: '20', count: '2' }];
+      }
+      if (sql.includes('finance_bank_accounts')) {
+        return [
+          { id: 'ba-1', name: 'TCB 1903' },
+          { id: 'ba-2', name: 'VCB 8888' },
+          { id: 'cb-1', name: 'Quỹ tiền mặt' },
+        ];
+      }
+      return [];
+    });
+
+    const out = await svc.getTabStats({});
+    expect(out).toEqual({
+      total: 7,
+      groups: {
+        sourceCount: { BANK: 5, CASH: 2 },
+        sourceCashIn: { BANK: 300, CASH: 50 },
+        sourceCashOut: { BANK: 100, CASH: 20 },
+        bankAccountCount: { 'TCB 1903': 3, 'VCB 8888': 2 },
+        bankAccountCashIn: { 'TCB 1903': 200, 'VCB 8888': 100 },
+        bankAccountCashOut: { 'TCB 1903': 50, 'VCB 8888': 50 },
+        cashBookCount: { 'Quỹ tiền mặt': 2 },
+        cashBookCashIn: { 'Quỹ tiền mặt': 50 },
+        cashBookCashOut: { 'Quỹ tiền mặt': 20 },
+      },
+      metrics: {
+        totalCashIn: 350,
+        totalCashOut: 120,
+        netCashFlow: 230,
+      },
+    });
+  });
 });
 
 describe('helpers thời gian', () => {

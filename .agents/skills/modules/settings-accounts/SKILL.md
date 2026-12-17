@@ -5,6 +5,25 @@ description: Module tri thức Quản lý Hệ thống Tài khoản Kế toán (
 
 # 📚 Module Tri Thức: Hệ Thống Tài Khoản Kế Toán (Settings Accounts / Chart of Accounts) - Backend (`erp-api`)
 
+## 0. Trạng thái V2 (2026-12-13)
+
+Nơi ghi danh mục tài khoản là module `src/v2/modules/chart-of-accounts-management/` (bảng `chart_of_accounts_management`, route `/api/v2/chart-of-accounts-management`, quyền `ACCOUNTING_CONFIGS`). Lõi base: `src/v2/core/chart-of-accounts-core/`.
+
+- Mỗi lệnh ghi soi một chiều sang `erp_chart_of_accounts` (cùng `id`) trong một transaction, qua `legacy/legacy-chart-of-account-mirror.service.ts`. 7 FK V1 vẫn trỏ bảng V1.
+- Ba hàm ghi COA trong `AccountingCoreService` ủy quyền sang V2; hợp đồng HTTP `/api/v1/accounting-core/chart-of-accounts` giữ nguyên (trùng mã vẫn 400). Không ghi thẳng bảng V1.
+- `account_code` unique toàn phần, kể cả dòng đã xóa mềm. Không xóa được tài khoản còn con, còn quy tắc phân loại, hoặc đang gắn tài khoản ngân hàng, sổ quỹ (409 kèm tên và chi nhánh; V1 delete đi cùng đường).
+- Ba lệnh ghi tài khoản lấy `pg_advisory_xact_lock(hashtext('chart_of_accounts_management'))` đầu transaction. Lệnh ghi quy tắc, tài khoản ngân hàng, sổ quỹ khóa `pessimistic_read` dòng tài khoản được gán.
+- Tài khoản ngân hàng, sổ quỹ đọc qua module lá `cashflow-masters-lookup.module.ts` (import thẳng file, không qua module dòng tiền để tránh vòng DI).
+- Bảng `account_classification_rules`: mỗi `(scope, direction, classification_code)` một quy tắc (`scope` = `INVOICE` | `CASHFLOW`). API nằm ở module nghiệp vụ: `/api/v2/invoices/account-mappings`, `/api/v2/cashflow-vouchers-management/account-mappings`; ghi cần `ACCOUNTING_CONFIGS`.
+- `suggestedAccounting` tính lúc đọc, không ghi DB, không sinh bút toán. Autopost V1 vẫn dùng map cứng và cấu hình cũ, nên gợi ý có thể lệch bút toán.
+- `scripts/seed-chart-of-accounts-*.ts` còn ghi thẳng bảng V1: không chạy trên DB đã có migration `20261213120000`.
+
+- `GET /api/v2/chart-of-accounts-management/options` (`?isActive=`): toàn bộ tài khoản, không phân trang, cho ô chọn. Quyền đọc một trong `ACCOUNTING_CONFIGS`, `INVOICES`, `BANK_STATEMENTS`, `CASH_STATEMENTS`. Mọi dropdown tài khoản trên web gọi endpoint này.
+- Controller `/api/v1/accounting-core` có `JwtAuthGuard` (chỉ xác thực, không kiểm quyền).
+- Web: trang `/settings-accounts` là `erp-web/src/v2/modules/chart-of-accounts-management/`, lõi `src/v2/core/chart-of-accounts/`. Trang V1 đã xóa.
+
+Các mục dưới đây mô tả API và logic V1.
+
 ## 1. Tổng quan Nghiệp vụ
 
 Module `settings-accounts` (thuộc phân hệ `accounting-core`) quản lý toàn bộ Hệ thống Tài khoản Kế toán (Chart of Accounts - COA) của doanh nghiệp trên hệ sinh thái ERP.
@@ -158,8 +177,9 @@ Khi sửa đổi module `settings-accounts`:
   ```bash
   bunx jest --forceExit
   ```
-- **Frontend Unit Tests**:
+- **Frontend**:
   ```bash
   cd ./erp-web
-  bunx vitest --run src/pages/finance/__tests__/ChartOfAccountsPage.test.tsx
+  bunx vitest --run src/v2/core/chart-of-accounts src/v2/modules/chart-of-accounts-management
+  bun run e2e:chart-of-accounts
   ```

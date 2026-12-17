@@ -1,3 +1,4 @@
+import type { SuggestedAccounting } from '@/v2/core/chart-of-accounts-core';
 import type {
   CashflowVoucherStatus,
   CashflowVoucherType,
@@ -27,6 +28,10 @@ export interface CashflowManagementRow {
   cashBookId: string | null;
   /** Tên tài khoản NH hoặc sổ quỹ (nạp theo trang). */
   accountName: string | null;
+  /** Mã ngân hàng của tài khoản NH (nạp theo trang; null với sổ quỹ). */
+  bankCode: string | null;
+  /** Số tài khoản NH (nạp theo trang; null với sổ quỹ). */
+  accountNumber: string | null;
   branchId: string | null;
   branchIds: string[];
   partnerId: string | null;
@@ -46,7 +51,14 @@ export interface CashflowManagementRow {
   createdAt: string;
   /** Hóa đơn đã link của dòng (chỉ có ở list). */
   invoices?: CashflowRowInvoice[];
+  /** Số chưa cấn vào hóa đơn (chỉ có ở list). */
+  unnettedAmount?: number;
+  netoffStatus?: CashflowNetoffStatus;
+  /** Tài khoản gợi ý theo phân loại (list và detail); `null` = chưa có quy tắc. */
+  suggestedAccounting?: SuggestedAccounting | null;
 }
+
+export type CashflowNetoffStatus = 'NONE' | 'PARTIAL' | 'FULL';
 
 export interface CashflowRowInvoice {
   invoiceId: string;

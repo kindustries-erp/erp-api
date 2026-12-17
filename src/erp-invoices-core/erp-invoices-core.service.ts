@@ -16,7 +16,6 @@ import { InvoiceSmartNetoffService } from './services/invoice-smart-netoff.servi
 import { InvoiceCategoryAutopostService } from './services/sub-services/invoice-category-autopost.service';
 import { CreateErpInvoiceDto } from './dto/create-erp-invoice.dto';
 import { UpdateErpInvoiceDto } from './dto/update-erp-invoice.dto';
-import { PostInvoiceDto } from './dto/post-invoice.dto';
 import { PortalFetchDto } from './dto/portal-invoice.dto';
 
 // Re-export result types so existing imports keep working
@@ -219,16 +218,8 @@ export class ErpInvoicesCoreService {
     return this.lifecycleService.setInvoiceValid(id, isValid, userId);
   }
 
-  postInvoice(id: string, dto: PostInvoiceDto) {
-    return this.lifecycleService.postInvoice(id, dto);
-  }
-
   unpostInvoice(id: string) {
     return this.lifecycleService.unpostInvoice(id);
-  }
-
-  autoPostStandard(id: string) {
-    return this.lifecycleService.autoPostStandard(id);
   }
 
   linkVouchersToInvoice(

@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/rbac-core';
+import type { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
 import type { CashflowImportService } from './services/cashflow-import.service';
@@ -47,14 +48,16 @@ function setup(allowed = true) {
       allowed ? Promise.resolve() : Promise.reject(new ForbiddenException()),
     ),
   };
+  const postingFlow = { refreshQuietly: jest.fn() };
   const facade = new CashflowVouchersManagementWriteFacade(
     commands as unknown as CashflowManagementCommandService,
     imports as unknown as CashflowImportService,
     posting as unknown as CashflowPostingService,
     query as unknown as CashflowManagementQueryService,
     access as unknown as CashflowSourceAccessService,
+    postingFlow as unknown as PostingFlowService,
   );
-  return { facade, commands, imports, posting, query, access };
+  return { facade, commands, imports, posting, query, access, postingFlow };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
@@ -147,5 +150,15 @@ describe('CashflowVouchersManagementWriteFacade', () => {
       ErpAction.DELETE,
     );
     expect(imports.rollbackBatch).toHaveBeenCalledWith('batch', 'b1');
+  });
+
+  it('sửa dòng tiền thì dựng lại bút toán chờ duyệt', async () => {
+    const { facade, postingFlow } = setup();
+    await facade.update(caller, 'r1', { cashflowPurpose: 'TAX' });
+    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
+      'CASHFLOW',
+      ['r1'],
+      'u1',
+    );
   });
 });

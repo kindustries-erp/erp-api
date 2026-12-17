@@ -1,36 +1,43 @@
 ---
 name: cashflow-vouchers-management
-description: Module dòng tiền V2 (api/v2/cashflow-vouchers-management) - sao kê ngân hàng và sổ quỹ trên bảng cashflow_vouchers_management, kế thừa cashflow-vouchers-core; đọc (list, column-options, detail có linkedInvoices và linkedGarageVouchers, dashboard-stats, partner-stats), ghi (tạo tay, sửa nhãn, import BIDV/TCB/Cash, rollback lô, hạch toán, xuất Excel nền), danh mục tài khoản, sổ quỹ, số dư; mirror sang erp_bank_transactions và projector ngược nằm trong legacy/. Đọc trước khi sửa sao kê/sổ quỹ V2.
+description: Module dòng tiền V2 (api/v2/cashflow-vouchers-management) - sao kê ngân hàng và sổ quỹ trên bảng cashflow_vouchers_management, kế thừa cashflow-vouchers-core; đọc (list, column-options, detail có linkedInvoices và linkedGarageVouchers, dashboard-stats, partner-stats), ghi (tạo tay, sửa nhãn, import BIDV/TCB/Cash, rollback lô, hạch toán, xuất Excel nền), danh mục tài khoản, sổ quỹ, số dư; không còn mirror hay projector V1. Đọc trước khi sửa sao kê/sổ quỹ V2.
 ---
 
 # cashflow-vouchers-management (src/v2/modules/cashflow-vouchers-management)
 
-Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V2 là nơi ghi chính; V1 vẫn chạy song song và giữ nguyên hành vi. Plan: `.agents/plans/cashflow-vouchers-management-v2` (KINDU-4040..4044).
+Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V2 là nơi ghi chính và độc lập: không mirror sang V1, không chiếu ngược từ V1; V1 chỉ còn để xem. Plan: `.agents/plans/cashflow-vouchers-management-v2` (KINDU-4040..4044); đợt Excel link-only: `.agents/plans/cashflow-management-write-v2` (KINDU-4283..4305).
+
+## 0. Bảng V2 riêng (2026-12-16, KINDU-4885)
+- Danh mục dùng bảng `finance_bank_accounts`, `finance_cash_books`, `finance_bank_account_balances`, `finance_cash_book_balances`, `finance_statement_files` (migration `20261216101000`, copy một lần từ V1, giữ id). FK `bank_account_id`, `cash_book_id` trỏ sang các bảng này; V2 không còn đọc `erp_bank_*`, `erp_cash_books`.
+- Parser TCB/BIDV/Cash, builder Excel và hằng số phân loại nằm trong module (`parsers/`, `export/`, `constants/`), không import `@/bank-transactions-core`.
+- Ngoại lệ còn lại: helper QR garage (`kgara-api-core`) và entity `ErpChartOfAccount`.
 
 ## 1. Bảng và migration
 - `cashflow_vouchers_management` (entity `CashflowVoucherManagement`, kế thừa `BaseCashflowVoucherEntity`): cột lõi (`branch_id`, `branch_ids uuid[]`, `partner_id` FK `erp_business_partners`, `voucher_code` unique, `voucher_type`, `status`, `trans_date`, `amount`) + cột NH/quỹ (`source_type` BANK|CASH, `bank_account_id`, `cash_book_id`, `stt`, `seq_no`, `transacted_at`, `efd_date`, `reference_number`, `debit_amount`, `credit_amount`, `balance`, `description`, `correspondent_*`, `category_id`, `cashflow_classification`, `cashflow_purpose`, `import_batch_id`).
 - Migration `20261210101000-create-cashflow-vouchers-management`: backfill 1:1 cùng `id` từ `erp_bank_transactions`; `voucher_type` theo `credit > 0`; `amount = round(greatest(credit, debit), 2)`; `status = PAID`; mã `BNK|CSH-yyyymmdd-NNNN` theo `ROW_NUMBER()` trong ngày + nguồn (sắp `trans_date, stt, id`). Nối `cashflow_vouchers_garage.cashflow_management_id` từ `erp_bank_transaction_id`/`erp_cash_voucher_id`.
+- Chống trùng sao kê ở DB: cột `dedupe_key` (migration `20261215100000`) + unique từng phần theo tài khoản/sổ quỹ. Khóa = `statementKey` (số tham chiếu, hoặc thời điểm+ghi+có+diễn giải); dòng giống hệt lần thứ n trong cùng tài khoản thêm `#n` nên import lại cùng file ra cùng khóa. Phiếu tạo tay để null. Import song song trùng khóa trả 409.
 - `cashflow_invoice_links` (migration `20261210102000`, entity `CashflowInvoiceLink`): link-only dòng tiền ↔ HĐ, partial unique `(cashflow_voucher_id, invoice_id) WHERE is_deleted = false`. Ghi qua `cashflow-links-flow-finance`.
 - Ngày giao dịch lấy theo cách V1 hiển thị (`trans_date` timestamp không tz). Dữ liệu V1 cũ lưu lẫn UTC và giờ VN: 168 dòng BANK có giờ VN ≥ 17h đang hiện sang ngày sau ở cả V1 và V2 (chưa sửa, chờ chốt).
 
 ## 2. Route (`api/v2/cashflow-vouchers-management`, route tĩnh trước `:id`)
 - Đọc: `GET /`, `GET column-options`, `GET dashboard-stats`, `GET partner-stats`, `GET :id`, `GET :id/posting`.
-- Ghi: `POST manual`, `POST import`, `DELETE batch/:batchId` (rollback lô, xóa mềm), `PATCH :id` (nhãn: `note`, `partnerId`, `branchIds`, cặp `classification/purpose`; `description` gốc bị khóa), `POST :id/post`, `POST :id/unpost`.
-- Xuất: `export/excel` → `POST background`, `GET background/history`, `GET background/:jobId/download` (job nền qua `export-jobs-bank-statements`). File xuất chỉ có cấn trừ V1, chưa có link-only.
+- Ghi: `POST manual`, `POST import`, `DELETE batch/:batchId` (rollback lô, xóa mềm; bị chặn khi lô còn link HĐ, cấn trừ, phiếu garage hoặc bút toán `PENDING`/`POSTED` ở `journal_entries_finance`, phải từ chối/hủy ở Nhật ký chung trước), `PATCH :id` (nhãn: `note`, `partnerId`, `branchIds`, cặp `classification/purpose`; `description` gốc bị khóa), `POST :id/post`, `POST :id/unpost`.
+- `POST :id/post`, `:id/unpost` ghi sổ V2 (`journal_entries_finance`). Đổi phân loại, mục đích, chiều hoặc số tiền thì gọi `refresh` để dựng lại bút toán chờ duyệt.
+- Xuất: `export/excel` → `POST background`, `GET background/history`, `GET background/:jobId/download` (job nền qua `export-jobs-bank-statements`, cùng SSE `export/excel/progress/stream`, processId `bank-statement-xlsx-export`). File 25 cột như V1; hóa đơn gồm cấn trừ sổ V2 (`NET_OFF`) và link-only (`LINK`, cột "Số tiền cấn trừ" = 0): `EXPORT_LINKS_SQL` + `mergeInvoiceDetails` (`cashflow-management-export.service.ts`), hóa đơn có cả hai nguồn giữ một dòng NET_OFF. `date_from`/`date_to` so với `trans_date` (kiểu `date`, giờ VN), gồm cả hai đầu nên `date_to` ngày trần đã gồm ngày cuối. Cùng tham số xuất thì API tái dùng file cũ (`reused: true`), kể cả khi vừa thêm dòng mới.
 - Danh mục: `bank-accounts`, `cash-books`, `bank-account-balances`, `cash-book-balances`, `statement-files` (CRUD, xóa mềm). Entity master dùng lại của V1 qua `legacy/legacy-cashflow-masters.ts`, không có bảng mới.
 - Quyền theo nguồn (`CashflowSourceAccessService`): BANK → `ErpResource.BANK_STATEMENTS`, CASH → `CASH_STATEMENTS`. Không chọn nguồn thì list chỉ trả nguồn người dùng có quyền. Header `x-erp-branch-id` không bắt buộc; lọc theo `branch_id` hoặc `branch_ids`.
 - List v2: `{items, pagination, summaries: {creditAmount, debitAmount, amount}}`; filter qua whitelist `helpers/cashflow-management-columns.ts` (GMT+7, đa từ khóa, `__BLANK__`).
-- Detail: `linkedInvoices` = link-only (`kind: LINK`) ∪ cấn trừ V1 `erp_invoice_voucher_netoff` (`kind: NET_OFF`, chỉ đọc; không backfill vì garage vẫn tạo netoff hằng ngày); `linkedGarageVouchers` theo `cashflow_management_id`.
+- Detail: `linkedInvoices` = link-only (`kind: LINK`) ∪ cấn trừ sổ V2 `finance_netoff_allocations` (`kind: NET_OFF`, chỉ đọc, mỗi cặp một dòng); `linkedGarageVouchers` theo `cashflow_management_id`.
 - Mỗi dòng list có `invoices` (link ∪ cấn trừ, một truy vấn cho cả trang), `accountName`, `partnerMasterName`; cột lọc `linkStatus` (`LINKED`/`UNLINKED`) và `invoiceNo`. `partner_name` là tên đối ứng chép từ sao kê, không đổi khi sửa `partnerId`. Cột lọc/sắp `partnerName` dùng `PARTNER_DISPLAY_SQL` (danh mục theo `partner_id`, rồi `partner_name`, rồi `correspondent_name`).
 - `@AuditLog` actionType: CREATE_MANUAL, IMPORT_STATEMENT, ROLLBACK_BATCH, UPDATE_LABELS, POST_JOURNAL, UNPOST_JOURNAL (ghi `audit_logs` qua `GlobalAuditInterceptorV2`).
 
-## 3. Ranh giới V1 (`legacy/`, gỡ khi tắt V1)
-- `LegacyBankTransactionMirrorService` (V2 → V1): upsert `erp_bank_transactions` cùng UUID trong `manager` của transaction lệnh ghi (tạo tay, sửa, import lô, xóa mềm lô). 34 file V1 còn đọc bảng này (công nợ HĐ, dashboard, kgara).
-- `LegacyBankTransactionProjectorService` (V1 → V2): gọi sau commit ở `bank-transactions-core.service.ts` và `transaction-import.service.ts`; transaction riêng, idempotent theo id, lỗi chỉ log. Tắt bằng `CASHFLOW_V2_PROJECTOR_ENABLED=false`.
-- Đổi category ở `module-config` (`module-entity-value.service.ts`, loại `BANK_TXN`) cũng gọi `projectSafely` sau commit.
-- Script chạy tay (ghi chú, netoff) vẫn ghi thẳng bảng V1, không qua projector: sau khi chạy cần chiếu lại sang V2.
+## 3. Ranh giới V1 (`legacy/`)
+- Đã gỡ `LegacyBankTransactionMirrorService` (V2 → V1) và `LegacyBankTransactionProjectorService` (V1 → V2). Sao kê nhập ở V1 sau mốc đóng băng không vào V2; V2 ghi bảng V2 và không có bản sao `erp_bank_transactions`.
+- `legacy/` còn lại là parser và danh mục dùng chung: `legacy-statement-parsers.ts`, `legacy-statement-excel.ts`, `legacy-cashflow-attributes.ts`, `legacy-cashflow-masters.ts`.
 - UI: erp-web `src/v2/modules/cashflow-vouchers-management` (route `/cashflow-management-v2`, chỉ admin).
 - Parser BIDV/TCB/Cash dùng lại của V1 qua `legacy/legacy-statement-parsers.ts`; khử trùng theo `referenceNumber`/fingerprint, mỗi lô có `importBatchId`.
+- `POST import` (multipart): field `files` (tối đa 5), `bankAccountId` hoặc `cashBookId`, `branchId` tùy chọn. **Không nhận `sourceType`** (ValidationPipe `forbidNonWhitelisted` trả 400). CSV chỉ cho TCB; xlsx sổ quỹ đi qua `parseCashXlsx`: dòng tiêu đề phải có "STT" và "Ngày giao dịch", Thu/Chi là hai cột riêng; header chứa "chi" khác cột Chi (ví dụ "Số tham chiếu") bị nhận nhầm là cột Chi. Template mẫu V1 (Giờ, Số tiền, Loại IN/OUT) parse ra 0 dòng, không dùng.
+- Chưa có route xóa từng dòng nhập tay (V1 lẫn V2); chỉ rollback theo lô import. Dòng thử phải xóa mềm bằng SQL ở `cashflow_vouchers_management`.
 
 ## 4. Thành phần
 - Facade đọc `cashflow-vouchers-management.facade.ts`, facade ghi `-write.facade.ts`.
@@ -39,4 +46,14 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 
 ## 5. Kiểm thử
 - Jest: `bunx jest src/v2/modules/cashflow-vouchers-management`.
-- Smoke (CÓ GHI DB, không chạy production): `test/smoke/cashflow-vouchers-management.smoke.mjs` phần A (đọc), B (tạo tay → mirror V1 → import → rollback), C (link HĐ), D (link phiếu garage). Dòng thử bị xóa mềm. Kết quả 2026-12-10 trên `erp_demo`: 52/52.
+- Smoke (CÓ GHI DB, không chạy production): `test/smoke/cashflow-vouchers-management.smoke.mjs` phần A (đọc), B (tạo tay → import → rollback), C (link HĐ), D (link phiếu garage). Dòng thử bị xóa mềm. Có thêm mục C2b (xuất Excel kèm hóa đơn LINK). Kết quả 2026-12-12 trên `erp_demo`: 61/61.
+
+## 6. Tài khoản gợi ý theo phân loại (2026-12-13)
+
+- List và detail trả `suggestedAccounting` = `{ debit, credit, vat, isFallback } | null`.
+- Mã = `CLASSIFICATION:PURPOSE`; chiều `IN` khi `credit_amount > 0`. Không có quy tắc mặc định: chưa phân loại thì `null`.
+- Quy tắc chỉ lưu vế đối ứng; vế tiền lấy `accounting_account_id` của `finance_bank_accounts` hoặc `finance_cash_books`.
+- Đọc tài khoản NH, sổ quỹ phục vụ tài khoản kế toán qua `CashflowMasterLookupService` (`cashflow-masters-lookup.module.ts`, chỉ cần `DataSource`); đã chuyển sang bảng V2.
+- `CashflowMasterService` khi tạo hoặc đổi `accountingAccountId`: tài khoản phải còn hiệu lực trong `chart_of_accounts_management`; tạo hoặc đổi `branchId`: chi nhánh phải còn trong `branches_management`. Đường ghi V1 (`bank-transactions-core`) chưa kiểm.
+- Quản lý quy tắc: `/api/v2/cashflow-vouchers-management/account-mappings` (đọc: quyền sao kê hoặc sổ quỹ; ghi: `ACCOUNTING_CONFIGS`).
+- Không hạch toán, không cấn trừ. Mọi cấn trừ đi qua `netoff-flow-finance`; `netoff-write-boundary.spec.ts` chặn đường ghi khác trong `src/v2`.

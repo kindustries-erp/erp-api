@@ -25,6 +25,9 @@ describe('InvoicesService', () => {
     findItems: jest.Mock;
     findExistingBranchIds: jest.Mock;
     findBranches: jest.Mock;
+    findCategories: jest.Mock;
+    isSelectableCategory: jest.Mock;
+    getStats: jest.Mock;
   };
   let command: {
     create: jest.Mock;
@@ -32,7 +35,9 @@ describe('InvoicesService', () => {
     softDelete: jest.Mock;
     bulkSetBranch: jest.Mock;
     bulkSetNotes: jest.Mock;
+    bulkSetCategory: jest.Mock;
   };
+  let postingFlow: { refreshQuietly: jest.Mock };
   let r2: { deleteObject: jest.Mock };
   let service: InvoicesService;
 
@@ -44,6 +49,9 @@ describe('InvoicesService', () => {
       findItems: jest.fn().mockResolvedValue([]),
       findExistingBranchIds: jest.fn(),
       findBranches: jest.fn().mockResolvedValue(new Map()),
+      findCategories: jest.fn().mockResolvedValue(new Map()),
+      isSelectableCategory: jest.fn().mockResolvedValue(true),
+      getStats: jest.fn(),
     };
     command = {
       create: jest.fn(),
@@ -51,12 +59,17 @@ describe('InvoicesService', () => {
       softDelete: jest.fn(),
       bulkSetBranch: jest.fn(),
       bulkSetNotes: jest.fn(),
+      bulkSetCategory: jest.fn(),
     };
+    postingFlow = { refreshQuietly: jest.fn() };
     r2 = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     service = new InvoicesService(
       query as unknown as InvoiceQueryService,
       command as unknown as InvoiceCommandService,
       r2 as unknown as R2Service,
+      { suggestFor: jest.fn().mockResolvedValue(new Map()) } as never,
+      { liveStatusBySources: jest.fn().mockResolvedValue(new Map()) } as never,
+      postingFlow as never,
     );
   });
 
@@ -210,6 +223,39 @@ describe('InvoicesService', () => {
     expect(result).toEqual({
       message: INVOICE_MESSAGES.BULK_UPDATED,
       data: { updated: 1, ids: ['a'], skipped: [] },
+    });
+  });
+
+  describe('phân loại', () => {
+    it('gán hàng loạt rồi dựng lại bút toán chờ duyệt của hóa đơn đã đổi', async () => {
+      command.bulkSetCategory.mockResolvedValue({ updated: 1, ids: ['id-1'] });
+
+      await service.bulkSetCategory(['id-1', 'gone'], 'cat-1');
+
+      expect(command.bulkSetCategory).toHaveBeenCalledWith(
+        ['id-1', 'gone'],
+        'cat-1',
+      );
+      expect(postingFlow.refreshQuietly).toHaveBeenCalledWith('INVOICE', [
+        'id-1',
+      ]);
+    });
+
+    it('từ chối danh mục không còn dùng', async () => {
+      query.isSelectableCategory.mockResolvedValue(false);
+
+      await expect(service.bulkSetCategory(['id-1'], 'x')).rejects.toThrow(
+        INVOICE_MESSAGES.CATEGORY_NOT_FOUND,
+      );
+      expect(command.bulkSetCategory).not.toHaveBeenCalled();
+    });
+
+    it('bỏ phân loại thì không cần kiểm danh mục', async () => {
+      command.bulkSetCategory.mockResolvedValue({ updated: 1, ids: ['id-1'] });
+
+      await service.bulkSetCategory(['id-1'], null);
+
+      expect(query.isSelectableCategory).not.toHaveBeenCalled();
     });
   });
 });

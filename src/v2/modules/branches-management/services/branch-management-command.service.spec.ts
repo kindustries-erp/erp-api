@@ -19,7 +19,7 @@ describe('BranchManagementCommandService', () => {
     });
 
     references.findReferences.mockResolvedValue([
-      { table: 'erp_cash_books', count: 1 },
+      { table: 'finance_cash_books', count: 1 },
     ]);
     await expect(service.remove('b1')).rejects.toBeInstanceOf(
       ConflictException,

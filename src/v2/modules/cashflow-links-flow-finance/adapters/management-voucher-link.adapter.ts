@@ -6,7 +6,7 @@ import type {
   CashflowLinkVoucherPort,
 } from '@/v2/core/cashflow-links-flow-core';
 
-import type { SuggestionVoucher } from '../helpers/cashflow-invoice-link-scorer.helper';
+import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
 import {
   LOCK_MANAGEMENT_VOUCHERS_SQL,
   READ_MANAGEMENT_VOUCHERS_SQL,

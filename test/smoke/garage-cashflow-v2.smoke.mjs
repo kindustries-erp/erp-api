@@ -1,4 +1,4 @@
-// Smoke trang thu chi garage V2 (`/api/v2/cashflow-vouchers-garage`). CÓ GHI DB: tạo phiếu thử rồi hủy
+// Smoke trang thu chi garage V2 (`/api/v2/cashflow-garage/vouchers`). CÓ GHI DB: tạo phiếu thử rồi hủy
 // (hủy là soft, phiếu ở lại trạng thái CANCELLED, phần trừ nợ được đảo). Chỉ chạy trên DB test, không chạy production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -45,8 +45,8 @@ async function call(path, method = 'GET', body) {
   };
 }
 
-const V2 = '/api/v2/cashflow-vouchers-garage';
-const LEDGER = '/api/v2/debts-garage/ledger';
+const V2 = '/api/v2/cashflow-garage/vouchers';
+const LEDGER = '/api/v2/cashflow-garage/debts/ledger';
 const today = new Date().toISOString().slice(0, 10);
 const activeTotal = (rows) =>
   (rows ?? [])
@@ -74,9 +74,10 @@ try {
       'paymentAmount' in list.d.summaries,
     `${list.status} ${list.message}`,
   );
-  const dash = await call(`${V2}/dashboard`);
+  const dash = await call('/api/v2/cashflow-garage/overview');
+  const metrics = dash.d?.metrics ?? {};
   check(
-    'A2 dashboard đủ 6 số',
+    'A2 overview đủ 7 số, ròng = thu − chi',
     dash.ok &&
       [
         'receiptPaid',
@@ -84,8 +85,10 @@ try {
         'netPaid',
         'receiptExpected',
         'paymentExpected',
+        'netExpected',
         'voucherCount',
-      ].every((k) => typeof dash.d?.[k] === 'number'),
+      ].every((k) => typeof metrics[k] === 'number') &&
+      metrics.netPaid === metrics.receiptPaid - metrics.paymentPaid,
     `${dash.status} ${JSON.stringify(dash.d)}`,
   );
   const opts = await call(`${V2}/column-options?column=voucherType`);
@@ -167,8 +170,8 @@ try {
       );
       const v1Rows = v1.d?.items ?? (Array.isArray(v1.d) ? v1.d : []);
       check(
-        'B6 V1 thấy phiếu (mirror)',
-        v1.ok && v1Rows.some((r) => r.voucherCode === receipt.d.voucherCode),
+        'B6 V1 không thấy phiếu V2 (không còn mirror)',
+        v1.ok && !v1Rows.some((r) => r.voucherCode === receipt.d.voucherCode),
         `${v1.status} rows=${v1Rows.length}`,
       );
 
@@ -354,11 +357,8 @@ try {
       ...(await v1Settlements(c2)),
     ].filter((x) => rows.some((r) => r.id === x.id));
     check(
-      'E4 V1 có 2 settlement (id = dòng chia), đúng số tiền',
-      legacy.length === 2 &&
-        legacy.every(
-          (x) => Number(x.amount) === rows.find((r) => r.id === x.id)?.amount,
-        ),
+      'E4 V1 không có settlement của dòng chia (không còn mirror)',
+      legacy.length === 0,
       `${legacy.map((x) => `${x.caseId}:${x.amount}`).join(',')}`,
     );
     if (split.ok) {

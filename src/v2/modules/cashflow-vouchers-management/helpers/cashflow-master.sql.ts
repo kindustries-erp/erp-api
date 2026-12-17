@@ -6,15 +6,15 @@ export const MASTER_TABLES: Record<
   { table: string; balanceTable: string; fk: string; columns: string }
 > = {
   BANK: {
-    table: 'erp_bank_accounts',
-    balanceTable: 'erp_bank_account_balances',
+    table: 'finance_bank_accounts',
+    balanceTable: 'finance_bank_account_balances',
     fk: 'bank_account_id',
     columns: `a.bank_code AS "bankCode", a.bank_name AS "bankName",
               a.account_number AS "accountNumber", a.account_name AS "accountName"`,
   },
   CASH: {
-    table: 'erp_cash_books',
-    balanceTable: 'erp_cash_book_balances',
+    table: 'finance_cash_books',
+    balanceTable: 'finance_cash_book_balances',
     fk: 'cash_book_id',
     columns: `a.name AS "name"`,
   },

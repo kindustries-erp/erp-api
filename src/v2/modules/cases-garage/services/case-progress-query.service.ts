@@ -66,7 +66,7 @@ export class CaseProgressQueryService {
     if (cls) {
       // Cùng biểu thức cột phân loại của danh sách vụ việc: danh mục trước, cột text sau.
       qb.andWhere(
-        `COALESCE((SELECT cat.code FROM erp_module_categories cat WHERE cat.id = c.category_id), c.classification) = :cls`,
+        `COALESCE((SELECT cat.code FROM categories_management cat WHERE cat.id = c.category_id), c.classification) = :cls`,
         { cls },
       );
     }

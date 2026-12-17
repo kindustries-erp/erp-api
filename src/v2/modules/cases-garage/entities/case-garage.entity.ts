@@ -132,6 +132,32 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   })
   voucherCustomerName: string | null;
 
+  /** CCCD khách hàng (xuất hóa đơn). */
+  @Column({
+    type: 'varchar',
+    length: 30,
+    name: 'customer_identity_number',
+    nullable: true,
+  })
+  customerIdentityNumber: string | null;
+
+  /** MST công ty bảo hiểm (xuất hóa đơn). */
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'insurer_tax_code',
+    nullable: true,
+  })
+  insurerTaxCode: string | null;
+
+  /** Địa chỉ công ty bảo hiểm (xuất hóa đơn). */
+  @Column({
+    type: 'text',
+    name: 'insurer_address',
+    nullable: true,
+  })
+  insurerAddress: string | null;
+
   /** Nguồn khách theo KGara (V1 `kgara_classification`), chỉ đọc. */
   @Column({
     type: 'varchar',
@@ -199,6 +225,13 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
 
   @Column({ type: 'jsonb', name: 'quote_detail', nullable: true })
   quoteDetail: CaseQuoteDetail | null;
+
+  /**
+   * Ghi chú sửa chữa khi hoàn thành: in ở báo giá sửa chữa (PDF, Excel) và nhắc lại khi tạo phiếu mới
+   * cùng biển. Trường V2 sở hữu, KGara không có nên sync không ghi đè.
+   */
+  @Column({ type: 'text', name: 'completion_note', nullable: true })
+  completionNote: string | null;
 
   /** Mã cảnh báo dữ liệu do quy tắc tính của V2 ghi. */
   @Column({ type: 'jsonb', name: 'data_warnings', default: () => "'[]'" })

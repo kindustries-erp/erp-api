@@ -137,7 +137,8 @@ describe('CaseLineWriter.recompute: phiếu NATIVE có đầu phiếu báo giá'
   it('ghi tổng sau chiết khấu, chi phí gồm hoa hồng và các cột báo giá', async () => {
     const { m, writer } = nativeMake({
       isInsuranceVehicle: true,
-      insurerReceivableAmount: 50,
+      wantsInvoice: true,
+      deductibleAmount: 40,
       discountRate: 10,
       brokerCommissionAmount: 5,
       generalCommissionAmount: 1,
@@ -151,8 +152,8 @@ describe('CaseLineWriter.recompute: phiếu NATIVE có đầu phiếu báo giá'
         revenue: '90.00',
         cost: '36.00',
         vatAmount: '9.00',
-        insurerReceivableAmount: '50.00',
-        customerReceivableAmount: '49.00',
+        insurerReceivableAmount: '55.00',
+        customerReceivableAmount: '44.00',
         kgaraCommissionAmount: '1.00',
         quoteDetail: expect.objectContaining({
           customerPhone: '84912345678',

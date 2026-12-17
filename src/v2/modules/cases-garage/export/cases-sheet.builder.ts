@@ -17,6 +17,10 @@ const GROUPS = [
     keys: [
       'insurerReceivableAmount',
       'customerReceivableAmount',
+      'insurerPaidAmount',
+      'insurerOutstandingAmount',
+      'customerPaidAmount',
+      'customerOutstandingAmount',
       'unassignedCommissionAmount',
       'totalAmountWithTax',
       'paidAmount',

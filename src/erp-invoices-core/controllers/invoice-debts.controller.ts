@@ -18,6 +18,7 @@ import {
   RequirePermissions,
 } from '../../auth/decorators/require-permissions.decorator';
 import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import { rejectLegacyNetoff } from '../../accounting-core/helpers/legacy-netoff.helper';
 import { InvoiceDebtsService } from '../services/invoice-debts.service';
 import { InvoiceDebtsExportBackgroundService } from '../services/invoice-debts-export-background.service';
 import { DebtNetOffAllocateDto } from '../dto/debt-net-off.dto';
@@ -200,10 +201,7 @@ export class InvoiceDebtsController {
     summary:
       'Cấn trừ khoản sao kê/quỹ chưa phân bổ vào các hóa đơn còn mở của đối tác',
   })
-  allocateNetOff(
-    @Param('taxCode') taxCode: string,
-    @Body() dto: DebtNetOffAllocateDto,
-  ) {
-    return this.service.allocateNetOff(taxCode, dto);
+  allocateNetOff() {
+    rejectLegacyNetoff();
   }
 }

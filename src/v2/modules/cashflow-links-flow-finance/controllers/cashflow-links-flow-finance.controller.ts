@@ -70,6 +70,7 @@ export class CashflowLinksFlowFinanceController {
       this.caller(req, branchId),
       voucherId,
       query.limit,
+      query.search,
     );
   }
 
@@ -101,6 +102,34 @@ export class CashflowLinksFlowFinanceController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.facade.unlink(this.caller(req, branchId), voucherId, invoiceId);
+  }
+
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Dòng tiền đang liên kết tra cứu với hóa đơn' })
+  @Get('invoices/:invoiceId/voucher-links')
+  invoiceLinks(
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.invoiceLinks(this.caller(req, branchId), invoiceId);
+  }
+
+  @RequireAnyPermissions(...any(ErpAction.READ))
+  @ApiOperation({ summary: 'Dòng tiền có thể liên kết với hóa đơn' })
+  @Get('invoices/:invoiceId/voucher-suggestions')
+  voucherSuggestions(
+    @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Query() query: QueryInvoiceSuggestionsDto,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.voucherSuggestions(
+      this.caller(req, branchId),
+      invoiceId,
+      query.limit,
+      query.search,
+    );
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
