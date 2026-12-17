@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { NETOFF_BLOCKED_TAX_STATUSES } from '@/erp-invoices-core/helpers/invoice-tax-status.helper';
+import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
 import type {
   PostingDirection,
   PostingScope,
@@ -26,7 +26,7 @@ export interface PostingRuleCoverageItem {
 const COVERAGE_SQL = `
   WITH invoice_docs AS (
     SELECT i.direction, i.category_id, count(*)::int AS documents
-      FROM erp_invoices i
+      FROM finance_invoices i
      WHERE i.is_deleted = false
        AND i.direction IN ('IN', 'OUT')
        AND i.total_amount > 0

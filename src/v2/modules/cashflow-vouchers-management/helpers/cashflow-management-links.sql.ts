@@ -20,7 +20,7 @@ export const LINKED_INVOICES_SQL = `
          to_char(i.invoice_date, 'YYYY-MM-DD') AS "invoiceDate", i.direction,
          ${PARTNER_NAME} AS "partnerName", i.total_amount AS "totalAmount"
     FROM cashflow_invoice_links l
-    JOIN erp_invoices i ON i.id = l.invoice_id
+    JOIN finance_invoices i ON i.id = l.invoice_id
    WHERE l.cashflow_voucher_id = $1 AND l.is_deleted = false
   UNION ALL
   SELECT n.invoice_id, 'NET_OFF', NULL, NULL, n.net_off_amount,
@@ -32,7 +32,7 @@ export const LINKED_INVOICES_SQL = `
              AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
              AND a.source_id = $1
            GROUP BY a.target_id) n
-    JOIN erp_invoices i ON i.id = n.invoice_id
+    JOIN finance_invoices i ON i.id = n.invoice_id
   ORDER BY "invoiceDate" NULLS LAST, "invoiceNo"
 `;
 
@@ -54,7 +54,7 @@ export const ROW_LINK_STATUS_SQL = `(CASE WHEN EXISTS (${ROW_INVOICE_IDS}) THEN 
 
 /** Các số hóa đơn của dòng, nối bằng dấu phẩy; không có thì NULL. */
 export const ROW_INVOICE_NOS_SQL = `(SELECT string_agg(i.invoice_no, ', ' ORDER BY i.invoice_no)
-    FROM erp_invoices i WHERE i.id IN (${ROW_INVOICE_IDS}))`;
+    FROM finance_invoices i WHERE i.id IN (${ROW_INVOICE_IDS}))`;
 
 /** Số đã cấn vào hóa đơn của dòng `v` (sổ cấn trừ V2). */
 const ROW_NETTED_SQL = sourceNettedSql('v.id');
@@ -90,7 +90,7 @@ export const PAGE_INVOICES_SQL = `
          AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
          AND a.source_id = ANY($1::uuid[])
     ) x
-    JOIN erp_invoices i ON i.id = x.invoice_id
+    JOIN finance_invoices i ON i.id = x.invoice_id
    ORDER BY x.voucher_id, i.invoice_no, x.kind
 `;
 

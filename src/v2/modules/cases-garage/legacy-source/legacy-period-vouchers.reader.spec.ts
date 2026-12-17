@@ -10,8 +10,10 @@ describe('loadLegacyPeriodVouchers', () => {
     });
     const [sql, params] = m.query.mock.calls[0] as [string, unknown[]];
     expect(params).toEqual(['2026-11-01', '2026-11-30', 'b1']);
-    expect(sql).toContain('FROM kgara_cashflow_vouchers v');
-    expect(sql).toContain('cg.branch_id <> $3::uuid');
+    expect(sql).toContain('FROM cashflow_vouchers_garage v');
+    expect(sql).toContain('v.is_deleted = false');
+    expect(sql).toContain('COALESCE(v.branch_id, k.branch_id) = $3::uuid');
+    expect(sql).not.toMatch(/kgara_cashflow_vouchers|kgara_cases/);
   });
 
   it('thiếu kỳ, chi nhánh thì truyền null; đổi dòng sang dạng phiếu', async () => {

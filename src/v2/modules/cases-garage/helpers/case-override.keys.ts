@@ -39,6 +39,9 @@ export const CASE_OVERRIDABLE_KEYS: ReadonlySet<string> = new Set([
   ...HEADER_COMPUTED_OVERRIDABLE,
   'status',
   'quoteDetail',
+  'customerIdentityNumber',
+  'insurerTaxCode',
+  'insurerAddress',
 ]);
 
 /** Khóa dòng sửa đè được ở v2. */

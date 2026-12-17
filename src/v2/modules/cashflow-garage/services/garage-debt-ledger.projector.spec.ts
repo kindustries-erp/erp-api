@@ -1,4 +1,10 @@
 import type { EntityManager } from 'typeorm';
+import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
+import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
+import {
+  CaseOrigin,
+  CaseStatus,
+} from '@/v2/modules/cases-garage/entities/case-garage.enums';
 import { GarageDebtLedgerProjector } from './garage-debt-ledger.projector';
 import type { GarageDebtOriginService } from './garage-debt-origin.service';
 
@@ -75,6 +81,20 @@ describe('GarageDebtLedgerProjector', () => {
       sourceType: 'CASE',
       sourceId: 'c1',
     });
+  });
+
+  it('cờ loại khỏi công nợ lấy từ vụ việc v2, không theo nguồn', async () => {
+    const { projector, origins, manager } = setup(kase);
+    (manager.query as jest.Mock).mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('FROM cases_garage')
+          ? [{ exclude_from_debt: true, exclude_from_reports: false }]
+          : [],
+      ),
+    );
+    const out = await projector.projectCase(manager, 'c1');
+    expect(out.upserted).toBe(0);
+    expect(origins.upsertOrigin).not.toHaveBeenCalled();
   });
 
   it('TK 1543 khớp thì thêm dòng nợ môi giới và giảm dòng NCC', async () => {
@@ -201,5 +221,101 @@ describe('GarageDebtLedgerProjector', () => {
     const { projector, origins, manager } = setup(kase);
     await projector.projectCase(manager, 'c1');
     expect(Object.keys(origins).sort()).toEqual(['upsertOrigin', 'voidOrigin']);
+  });
+  describe('phiếu V2 (origin NATIVE)', () => {
+    const native = (patch: Record<string, unknown> = {}) => ({
+      id: 'n1',
+      origin: CaseOrigin.NATIVE,
+      status: CaseStatus.COMPLETED,
+      completedAt: new Date('2026-12-15T03:00:00Z'),
+      isDeleted: false,
+      externalDeletedAt: null,
+      excludeFromDebt: false,
+      excludeFromReports: false,
+      branchId: 'br1',
+      licensePlate: '71A29087',
+      customerCode: 'KH1',
+      customerName: 'An',
+      customerReceivableAmount: '4000000.00',
+      insurerReceivableAmount: '6000000.00',
+      kgaraCommissionAmount: '0.00',
+      ...patch,
+    });
+    /** `cases_garage` trả phiếu V2; `kgara_cases` không có dòng nào. */
+    function setupNative(found: unknown) {
+      const kgaraFind = jest.fn().mockResolvedValue(null);
+      const origins = {
+        upsertOrigin: jest
+          .fn()
+          .mockResolvedValue({ debtId: 'd', created: false }),
+        voidOrigin: jest.fn().mockResolvedValue(true),
+      };
+      const manager = {
+        getRepository: (entity: unknown) => ({
+          findOne:
+            entity === CaseGarage
+              ? jest.fn().mockResolvedValue(found)
+              : entity === KgaraCase
+                ? kgaraFind
+                : jest.fn().mockResolvedValue(null),
+        }),
+        findOne: jest.fn().mockResolvedValue(null),
+        query: jest.fn().mockResolvedValue([]),
+      } as unknown as EntityManager;
+      const projector = new GarageDebtLedgerProjector(
+        origins as unknown as GarageDebtOriginService,
+      );
+      return { projector, origins, manager, kgaraFind };
+    }
+
+    it('Hoàn thành: upsert KH và BH, không void dòng đang có, không đọc KGara', async () => {
+      const { projector, origins, manager, kgaraFind } = setupNative(native());
+      withActive(manager, [
+        row('RECEIVABLE', 'CUSTOMER'),
+        row('RECEIVABLE', 'INSURER'),
+      ]);
+      const out = await projector.projectCase(manager, 'n1');
+      expect(out).toEqual({ upserted: 2, voided: 0 });
+      expect(origins.voidOrigin).not.toHaveBeenCalled();
+      expect(kgaraFind).not.toHaveBeenCalled();
+      expect(origins.upsertOrigin.mock.calls.map((c) => c[1])).toEqual([
+        expect.objectContaining({
+          partyType: 'INSURER',
+          originalAmount: 6000000,
+          branchExternalId: null,
+          branchId: 'br1',
+        }),
+        expect.objectContaining({
+          partyType: 'CUSTOMER',
+          originalAmount: 4000000,
+        }),
+      ]);
+    });
+
+    it('rời Hoàn thành: void mọi dòng đang có', async () => {
+      const { projector, origins, manager } = setupNative(
+        native({ status: CaseStatus.IN_PROGRESS }),
+      );
+      withActive(manager, [
+        row('RECEIVABLE', 'CUSTOMER'),
+        row('RECEIVABLE', 'INSURER'),
+      ]);
+      const out = await projector.projectCase(manager, 'n1');
+      expect(out).toEqual({ upserted: 0, voided: 2 });
+    });
+
+    it('bỏ BH khỏi báo giá: void dòng INSURER, giữ dòng KH', async () => {
+      const { projector, origins, manager } = setupNative(
+        native({ insurerReceivableAmount: '0.00' }),
+      );
+      withActive(manager, [
+        row('RECEIVABLE', 'CUSTOMER'),
+        row('RECEIVABLE', 'INSURER'),
+      ]);
+      await projector.projectCase(manager, 'n1');
+      expect(origins.voidOrigin.mock.calls.map((c) => c[1].partyType)).toEqual([
+        'INSURER',
+      ]);
+    });
   });
 });

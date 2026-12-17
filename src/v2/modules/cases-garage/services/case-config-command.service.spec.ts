@@ -1,6 +1,7 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { StrictCustomFieldsHelper } from '@/module-config/helpers/strict-custom-fields.helper';
 import { CaseOrigin } from '../entities/case-garage.enums';
+import { NATIVE_CASE_DEBT_SYNC } from '../helpers/native-case-debt.notify';
 import { CaseConfigCommandService } from './case-config-command.service';
 
 const baseCase = {
@@ -19,7 +20,6 @@ const baseCase = {
 
 interface Options {
   current?: Record<string, unknown>;
-  v1Affected?: number;
   ojHasInvoice?: boolean;
   category?: unknown;
 }
@@ -35,7 +35,7 @@ function setup(options: Options = {}) {
     update: jest.fn((entity: { name: string }, _w, patch) => {
       pending.push({ table: entity.name, patch });
       return Promise.resolve({
-        affected: entity.name === 'KgaraCase' ? (options.v1Affected ?? 1) : 1,
+        affected: 1,
       });
     }),
     find: jest.fn().mockResolvedValue([]),
@@ -58,7 +58,16 @@ function setup(options: Options = {}) {
     events.push('ledger');
     return Promise.resolve();
   });
-  const moduleRef = { get: () => ({ projectCase }) };
+  const syncCase = jest.fn(() => {
+    events.push('native-sync');
+    return Promise.resolve();
+  });
+  const moduleRef = {
+    get: (token: string) =>
+      token === NATIVE_CASE_DEBT_SYNC
+        ? { syncCase }
+        : { refreshCaseDebts: projectCase },
+  };
   const service = new CaseConfigCommandService(
     dataSource as never,
     cases as never,
@@ -66,7 +75,16 @@ function setup(options: Options = {}) {
   );
   const patchOf = (table: string) =>
     committed.find((c) => c.table === table)?.patch;
-  return { service, cases, committed, events, projectCase, patchOf };
+  return {
+    service,
+    cases,
+    committed,
+    events,
+    projectCase,
+    syncCase,
+    manager,
+    patchOf,
+  };
 }
 
 describe('CaseConfigCommandService', () => {
@@ -78,7 +96,7 @@ describe('CaseConfigCommandService', () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it('khóa dòng, ghi V2 và V1 cùng giá trị, gỡ sửa đè', async () => {
+  it('khóa dòng, chỉ ghi V2, gỡ sửa đè', async () => {
     const t = setup();
     await t.service.updateConfig('b1', 'id1', {
       excludeFromDebt: true,
@@ -100,10 +118,7 @@ describe('CaseConfigCommandService', () => {
       },
       overrides: {},
     });
-    expect(t.patchOf('KgaraCase')).toEqual({
-      excludeFromDebt: true,
-      erpNotes: 'gọi lại',
-    });
+    expect(t.committed.map((c) => c.table)).toEqual(['CaseGarage']);
   });
 
   it('gọi sổ nợ sau commit khi cờ công nợ đổi, trả ảnh chụp trước và sau', async () => {
@@ -124,7 +139,7 @@ describe('CaseConfigCommandService', () => {
     expect(t.projectCase).not.toHaveBeenCalled();
   });
 
-  it('thuộc tính sai thì rollback cả V2 và V1, không gọi sổ nợ', async () => {
+  it('thuộc tính sai thì rollback, không gọi sổ nợ', async () => {
     saveAttrs.mockRejectedValue(new BadRequestException('khóa lạ'));
     const t = setup();
     await expect(
@@ -137,21 +152,19 @@ describe('CaseConfigCommandService', () => {
     expect(t.projectCase).not.toHaveBeenCalled();
   });
 
-  it('thiếu dòng V1 thì rollback', async () => {
-    const t = setup({ v1Affected: 0 });
-    await expect(
-      t.service.updateConfig(undefined, 'id1', { excludeFromDebt: true }),
-    ).rejects.toThrow(NotFoundException);
-    expect(t.committed).toEqual([]);
-    expect(saveAttrs).not.toHaveBeenCalled();
-  });
-
-  it('phiếu nhập tay chỉ ghi V2, không sổ nợ', async () => {
+  it('phiếu nhập tay chỉ ghi V2; đổi cờ nợ thì làm lại sổ nợ V2 trong transaction', async () => {
     const t = setup({ current: { origin: CaseOrigin.NATIVE } });
     await t.service.updateConfig(undefined, 'id1', { excludeFromDebt: true });
     expect(t.patchOf('CaseGarage')).toEqual({ excludeFromDebt: true });
-    expect(t.patchOf('KgaraCase')).toBeUndefined();
     expect(t.projectCase).not.toHaveBeenCalled();
+    expect(t.syncCase).toHaveBeenCalledWith(t.manager, 'id1', null);
+    expect(t.events).toEqual(['native-sync', 'commit']);
+  });
+
+  it('phiếu nhập tay chỉ đổi ghi chú thì không làm lại sổ nợ', async () => {
+    const t = setup({ current: { origin: CaseOrigin.NATIVE } });
+    await t.service.updateConfig(undefined, 'id1', { internalNotes: 'a' });
+    expect(t.syncCase).not.toHaveBeenCalled();
   });
 
   it('xe ngoài: cờ công nợ theo hóa đơn, bỏ qua giá trị client', async () => {
@@ -160,7 +173,7 @@ describe('CaseConfigCommandService', () => {
       ojHasInvoice: false,
     });
     await t.service.updateConfig(undefined, 'id1', { excludeFromDebt: false });
-    expect(t.patchOf('KgaraCase')).toEqual({ excludeFromDebt: true });
+    expect(t.patchOf('CaseGarage')).toMatchObject({ excludeFromDebt: true });
   });
 
   it('tài khoản OJ không đổi sang loại khác, không ghi gì', async () => {

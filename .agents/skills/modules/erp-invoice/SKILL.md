@@ -5,6 +5,8 @@ description: Module tri thức Quản lý Hóa đơn Điện tử & Hóa đơn T
 
 # 📦 Module Tri Thức: Quản Lý Hóa Đơn Điện Tử (ERP Invoices) - Backend (`erp-api`)
 
+> Tài liệu này mô tả V1 (`erp_invoices*`). Từ 2026-12-16 V2 (`src/v2/modules/invoices-finance`) dùng bảng riêng `finance_invoices`, `finance_invoice_items`, `finance_invoice_adjustments`, bắt đầu trống, không dùng chung dữ liệu hay code với V1; dữ liệu V1 sang V2 qua script migrate làm sau.
+
 ## 1. Tổng quan Nghiệp vụ
 
 Phân hệ Quản lý Hóa đơn Điện tử (`erp-invoices-core`) là trung tâm xử lý, lưu trữ, đối soát và hạch toán toàn bộ hóa đơn điện tử đầu vào (hóa đơn mua hàng - `direction = 'IN'`) và hóa đơn đầu ra (hóa đơn bán hàng - `direction = 'OUT'`) của doanh nghiệp.

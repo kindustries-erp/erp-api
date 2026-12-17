@@ -17,7 +17,6 @@ import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper'
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { LOCK_MANAGEMENT_FOR_GARAGE_SQL } from '../helpers/garage-management-link.sql';
-import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
 import {
   GARAGE_DEBTS_FLOW_EVENTS,
   GarageDebtsFlowEventsService,
@@ -79,8 +78,8 @@ export function assertGarageManagementLink(
 
 /**
  * Gắn / gỡ phiếu thu chi garage ↔ dòng tiền V2 (sao kê NH hoặc sổ quỹ), thay script gắn sao kê
- * (KINDU-3516/3522). Một transaction: khóa phiếu rồi khóa dòng tiền, ghi `cashflow_management_id`, mirror sang
- * `kgara_cashflow_vouchers` + settlement (kênh ON_SYSTEM). Không đổi số tiền, không đổi phân bổ nợ,
+ * (KINDU-3516/3522). Một transaction: khóa phiếu rồi khóa dòng tiền, ghi `cashflow_management_id`.
+ * Không đổi số tiền, không đổi phân bổ nợ,
  * không cấn trừ hóa đơn.
  */
 @Injectable()
@@ -89,7 +88,6 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     protected readonly dataSource: DataSource,
     protected readonly events: GarageDebtsFlowEventsService,
     private readonly vouchers: CashflowVoucherGarageCommandService,
-    private readonly mirror: LegacyKgaraMirrorService,
     private readonly caseSplits: GarageVoucherCaseSplitService,
   ) {
     super();
@@ -99,7 +97,6 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     branchId: string | undefined,
     voucherId: string,
     managementVoucherId: string,
-    actorId: string | null,
   ): Promise<CashflowVoucherGarageRow> {
     return this.runInTransaction(async (manager, emit) => {
       const voucher = (await this.vouchers.lock(
@@ -118,14 +115,13 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
       }
       assertGarageManagementLink(voucher, row, branchId);
       voucher.cashflowManagementId = row.id;
-      return this.saveAndMirror(manager, emit, voucher, actorId);
+      return this.saveAndNotify(manager, emit, voucher);
     });
   }
 
   unlink(
     branchId: string | undefined,
     voucherId: string,
-    actorId: string | null,
   ): Promise<CashflowVoucherGarageRow> {
     return this.runInTransaction(async (manager, emit) => {
       const voucher = (await this.vouchers.lock(
@@ -137,20 +133,18 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
         throw new NotFoundException('Phiếu chưa gắn dòng tiền');
       }
       voucher.cashflowManagementId = null;
-      return this.saveAndMirror(manager, emit, voucher, actorId);
+      return this.saveAndNotify(manager, emit, voucher);
     });
   }
 
-  private async saveAndMirror(
+  private async saveAndNotify(
     manager: EntityManager,
     emit: (event: DebtFlowEvent) => void,
     voucher: CashflowVoucherGarage,
-    actorId: string | null,
   ): Promise<CashflowVoucherGarageRow> {
     const saved = await manager
       .getRepository(CashflowVoucherGarage)
       .save(voucher);
-    await this.mirror.mirrorVoucher(manager, saved, { actorId });
     const caseIds = await this.caseSplits.caseIdsOf(manager, saved);
     emit({
       type: GARAGE_DEBTS_FLOW_EVENTS.voucherChanged,

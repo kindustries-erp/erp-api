@@ -1,5 +1,5 @@
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
-import type { ParsedStatementRow } from '../legacy/legacy-statement-parsers';
+import type { ParsedStatementRow } from '../helpers/statement-parsers';
 import {
   amountsOf,
   applyStatementChanges,

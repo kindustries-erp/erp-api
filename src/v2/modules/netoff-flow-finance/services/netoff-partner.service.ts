@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
-import { buildUnallocatedByTaxSql } from '@/erp-invoices-core/services/sub-services/invoice-debts-unallocated.helper';
 import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
 import { allocateOldestFirst } from '@/v2/core/netoff-flow-core';
 
+import { buildUnallocatedByTaxSql } from '../helpers/netoff-unallocated.sql';
 import type {
   NetoffOpenInvoiceDto,
   NetoffPartnerDto,

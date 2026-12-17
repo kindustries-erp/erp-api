@@ -19,7 +19,7 @@ import {
   buildStatementExcel,
   type NetOffInvoiceItem,
   type StatementExcelRow,
-} from '../legacy/legacy-statement-excel';
+} from '../helpers/statement-excel';
 import {
   CashflowManagementQueryService,
   type CashflowManagementListQuery,
@@ -230,14 +230,14 @@ export class CashflowManagementExportService {
   private async label(q: CashflowManagementListQuery): Promise<string | null> {
     if (q.sourceType === 'CASH' && q.cashBookId) {
       const [r] = (await this.dataSource.query(
-        'SELECT name FROM erp_cash_books WHERE id = $1',
+        'SELECT name FROM finance_cash_books WHERE id = $1',
         [q.cashBookId],
       )) as { name: string }[];
       return r?.name ?? null;
     }
     if (q.sourceType !== 'CASH' && q.bankAccountId) {
       const [r] = (await this.dataSource.query(
-        'SELECT account_number AS "accountNumber" FROM erp_bank_accounts WHERE id = $1',
+        'SELECT account_number AS "accountNumber" FROM finance_bank_accounts WHERE id = $1',
         [q.bankAccountId],
       )) as { accountNumber: string }[];
       return r?.accountNumber ?? null;

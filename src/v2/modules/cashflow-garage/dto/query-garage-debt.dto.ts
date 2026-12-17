@@ -7,7 +7,12 @@ import {
   MaxLength,
 } from 'class-validator';
 import { TableQueryDto } from '@/common/dto/table-query.dto';
-import { DEBT_GROUP_BY, type DebtGroupBy } from '../helpers/debt-group.sql';
+import {
+  DEBT_GROUP_BY,
+  DEBT_PARTIES,
+  type DebtGroupBy,
+  type DebtParty,
+} from '../helpers/debt-group.sql';
 
 /** Tham số list công nợ garage. `page`, `pageSize`, `search`, bộ lọc cột kế thừa từ `TableQueryDto`. */
 export class QueryGarageDebtDto extends TableQueryDto {
@@ -37,4 +42,15 @@ export class QueryDebtGroupCasesDto extends QueryGarageDebtDto {
   @IsNotEmpty()
   @MaxLength(200)
   groupKey!: string;
+}
+
+/** Tham số phiếu thu/chi của một nhóm và một bên (popup ô tiền theo bên). */
+export class QueryDebtGroupAllocationsDto extends QueryDebtGroupCasesDto {
+  @ApiProperty({
+    description:
+      'Bên: customer, insurer (phải thu); supplier, commission (phải trả)',
+    enum: DEBT_PARTIES,
+  })
+  @IsIn(DEBT_PARTIES)
+  party!: DebtParty;
 }

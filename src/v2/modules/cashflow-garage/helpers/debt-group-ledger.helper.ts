@@ -10,7 +10,7 @@ import {
   groupLabelSql,
   MAX_AGING_SQL,
   PARTY_DISPLAY_SQL,
-  PARTY_BALANCE_COLUMNS,
+  partyAmountColumns,
   PLATE_SQL,
   VEHICLE_BRAND_SQL,
   VEHICLE_FILTER_SQL,
@@ -44,6 +44,8 @@ function ledgerSource(
   return sub;
 }
 
+const PARTY_COLUMNS = partyAmountColumns(LEDGER_COUNTED_PAID_SQL);
+
 /** Cột tiền, đối tượng và tuổi nợ dùng chung cho mọi mức gộp. */
 function amountColumns(sub: SelectQueryBuilder<ObjectLiteral>): void {
   sub
@@ -54,7 +56,7 @@ function amountColumns(sub: SelectQueryBuilder<ObjectLiteral>): void {
       'paid_amount',
     )
     .addSelect('COALESCE(SUM(d.balance_amount), 0)::numeric', 'balance_amount');
-  for (const [sql, alias] of PARTY_BALANCE_COLUMNS) sub.addSelect(sql, alias);
+  for (const [sql, alias] of PARTY_COLUMNS) sub.addSelect(sql, alias);
   sub
     .addSelect('MAX(d.due_base_date)', 'latest_date')
     .addSelect('MIN(d.due_base_date)', 'oldest_date')

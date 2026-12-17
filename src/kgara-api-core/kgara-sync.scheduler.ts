@@ -41,6 +41,14 @@ interface BranchSyncStats {
   detailsSynced: number;
 }
 
+/**
+ * Đồng bộ KGara tự động mặc định TẮT, chỉ đồng bộ tay. Muốn bật lại: đặt
+ * `KGARA_AUTO_SYNC_ENABLED=true` (cron chung cũng phải đang bật).
+ */
+function isKgaraAutoSyncEnabled(): boolean {
+  return process.env.KGARA_AUTO_SYNC_ENABLED === 'true' && isCronEnabled();
+}
+
 @Injectable()
 export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(KgaraSyncScheduler.name);
@@ -63,9 +71,9 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (!isCronEnabled()) {
+    if (!isKgaraAutoSyncEnabled()) {
       this.logger.log(
-        'Kgara auto-sync scheduler is disabled in this environment (ENABLE_CRON is not true).',
+        'Kgara auto-sync scheduler is disabled (needs KGARA_AUTO_SYNC_ENABLED=true and cron enabled). Manual sync only.',
       );
       return;
     }
@@ -88,7 +96,7 @@ export class KgaraSyncScheduler implements OnModuleInit, OnModuleDestroy {
   }
 
   private async checkAndTriggerScheduledSync() {
-    if (this.isRunning || !isCronEnabled()) {
+    if (this.isRunning || !isKgaraAutoSyncEnabled()) {
       return;
     }
 

@@ -30,7 +30,6 @@ import {
   CreateOperatingExpenseGarageDto,
   OperatingExpenseGarageListResponseDto,
   QueryOperatingExpenseGarageDto,
-  SyncOperatingExpensesGarageDto,
   UpdateOperatingExpenseGarageDto,
 } from '../dto';
 import { OperatingExpensesGarageService } from '../operating-expenses-garage.service';
@@ -90,16 +89,6 @@ export class OperatingExpensesGarageController {
       filters,
       branchId,
     );
-  }
-
-  @RequirePermissions(perm(ErpAction.UPDATE))
-  @audit('SYNC')
-  @ApiOperation({
-    summary: 'Đồng bộ lại opex V1 → V2 (toàn bộ hoặc theo khoảng kỳ)',
-  })
-  @Post('sync')
-  sync(@Body() dto: SyncOperatingExpensesGarageDto) {
-    return this.service.sync(dto);
   }
 
   @RequirePermissions(perm(ErpAction.READ))

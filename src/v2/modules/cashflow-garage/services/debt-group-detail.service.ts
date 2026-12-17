@@ -23,7 +23,17 @@ import {
   toDebtGroupCaseRow,
   toDebtGroupRow,
 } from '../helpers/debt-group-row.mapper';
-import type { DebtDirection, DebtGroupBy } from '../helpers/debt-group.sql';
+import {
+  assertParty,
+  DEBT_PARTIES,
+  type DebtDirection,
+  type DebtGroupBy,
+} from '../helpers/debt-group.sql';
+import {
+  buildDebtGroupAllocationsQuery,
+  toDebtGroupAllocationRow,
+  type DebtGroupAllocationRow,
+} from '../helpers/debt-group-allocations.helper';
 import {
   debtLedgerScope,
   type DebtGroupListQuery,
@@ -51,6 +61,14 @@ const COLUMNS: TableColumnMap = {
   totalAmount: col('g.total_amount', 'number'),
   paidAmount: col('g.paid_amount', 'number'),
   balanceAmount: col('g.balance_amount', 'number'),
+  ...Object.fromEntries(
+    DEBT_PARTIES.flatMap((p) =>
+      ['total', 'paid', 'balance'].map((k) => [
+        `${p}${k[0].toUpperCase()}${k.slice(1)}`,
+        col(`g.${p}_${k}`, 'number'),
+      ]),
+    ),
+  ),
   maxAgingDays: col('g.max_aging_days', 'number'),
 };
 
@@ -69,6 +87,7 @@ export class DebtGroupDetailService extends AbstractDebtQueryService<
     'totalAmount',
     'paidAmount',
     'balanceAmount',
+    ...DEBT_PARTIES.map((p) => `${p}Balance`),
   ].map((key) => ({ key, sql: COLUMNS[key].sql }));
   protected readonly searchColumns = [
     'g.case_code',
@@ -110,6 +129,21 @@ export class DebtGroupDetailService extends AbstractDebtQueryService<
         breakdown: breakdown.map(toDebtGroupBreakdownRow),
       },
     };
+  }
+
+  /** Phiếu thu/chi đã phân bổ vào khoản nợ của một nhóm và một bên (bên phải đúng chiều). */
+  async findGroupAllocations(
+    query: DebtGroupDetailQuery & { party: string },
+  ): Promise<DebtGroupAllocationRow[]> {
+    const rows = await buildDebtGroupAllocationsQuery(
+      this.dataSource,
+      debtLedgerScope(query),
+      {
+        ...this.filter(query),
+        party: assertParty(query.direction, query.party),
+      },
+    ).getRawMany<Record<string, unknown>>();
+    return rows.map(toDebtGroupAllocationRow);
   }
 
   private filter(

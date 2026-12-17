@@ -12,7 +12,10 @@ import {
   UpdateGarageCustomerDto,
 } from '../dto/garage-customer.dto';
 import { GarageCustomer } from '../entities/garage-customer.entity';
-import { GarageCustomerType } from '../enums/garage-customer-type.enum';
+import {
+  GarageCustomerType,
+  ORGANIZATION_CUSTOMER_TYPES,
+} from '../enums/garage-customer-type.enum';
 import { toNameSearch } from '../helpers/garage-customer-phone';
 import { nextGarageCustomerCode } from './garage-customer-resolver.service';
 
@@ -25,14 +28,13 @@ const OPTIONAL_KEYS = [
   'notes',
 ] as const;
 
-/** Field chỉ thuộc một loại khách: đổi sang loại kia thì xóa về null. */
-const FIELDS_BY_TYPE: Record<
-  GarageCustomerType,
-  ReadonlyArray<'identityNumber' | 'birthDate' | 'taxCode'>
-> = {
-  [GarageCustomerType.INDIVIDUAL]: ['taxCode'],
-  [GarageCustomerType.COMPANY]: ['identityNumber', 'birthDate'],
-};
+/** Field không thuộc loại khách: cá nhân bỏ MST, loại tổ chức bỏ CCCD và ngày sinh. */
+const fieldsClearedFor = (
+  type: GarageCustomerType,
+): ReadonlyArray<'identityNumber' | 'birthDate' | 'taxCode'> =>
+  ORGANIZATION_CUSTOMER_TYPES.has(type)
+    ? ['identityNumber', 'birthDate']
+    : ['taxCode'];
 
 const UNIQUE_MESSAGES: Record<string, string> = {
   UQ_garage_customers_phone: 'Số điện thoại đã thuộc khách khác',
@@ -118,7 +120,7 @@ export function clearOtherTypeFields(
   out: Partial<GarageCustomer>,
   customerType: GarageCustomerType,
 ): Partial<GarageCustomer> {
-  for (const key of FIELDS_BY_TYPE[customerType] ?? []) out[key] = null;
+  for (const key of fieldsClearedFor(customerType)) out[key] = null;
   return out;
 }
 

@@ -118,15 +118,11 @@ describe('VehicleReceptionCaseService.createCase', () => {
   });
 
   it('RO tạo từ phiếu tiếp nhận vào Báo giá và lên bảng tiến độ xưởng, cùng transaction', async () => {
-    const { service, m, updateStatus } = setup(reception());
+    const { service, m, create, updateStatus } = setup(reception());
     await service.createCase('r1', 'b1', formBody(), 'u1');
-    expect(updateStatus).toHaveBeenCalledWith(
-      'b1',
-      'k1',
-      CaseStatus.QUOTED,
-      'u1',
-      m,
-    );
+    expect((create.mock.calls[0] as unknown[])[4]).toBe(CaseStatus.QUOTED);
+    // Tạo thẳng ở Báo giá; gọi đổi trạng thái sau sẽ bị chặn QUOTED → QUOTED.
+    expect(updateStatus).not.toHaveBeenCalled();
     const [sql, params] = (m.query as jest.Mock).mock.calls[0];
     expect(sql).toContain('workshop_tracked_at IS NULL');
     expect(params).toEqual(['k1', 'u1']);

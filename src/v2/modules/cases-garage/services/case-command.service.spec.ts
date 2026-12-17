@@ -34,13 +34,18 @@ const make = (current: Record<string, unknown> | null) => {
     }),
     linkCase: jest.fn().mockResolvedValue(undefined),
   };
+  const debts = {
+    syncCase: jest.fn(),
+    hasLiveAllocations: jest.fn().mockResolvedValue(false),
+  };
   const svc = new CaseCommandService(
     ds as never,
     lines as never,
     projector as never,
     customers as never,
+    { get: () => debts } as never,
   );
-  return { svc, manager, lines, projector, customers };
+  return { svc, manager, lines, projector, customers, debts };
 };
 
 const owned = (origin: CaseOrigin, status = CaseStatus.INTAKE) => ({
@@ -52,7 +57,7 @@ const owned = (origin: CaseOrigin, status = CaseStatus.INTAKE) => ({
 });
 
 describe('CaseCommandService', () => {
-  it('create: NATIVE, chi nhánh ERP từ tham số, không có UUID KGara, tự sinh mã, ghi dòng', async () => {
+  it('create: NATIVE, mặc định Báo giá và lên bảng Tiến độ xưởng, chi nhánh ERP từ tham số, không có UUID KGara, tự sinh mã, ghi dòng', async () => {
     const { svc, manager, lines } = make(null);
     await svc.create(
       'B1',
@@ -66,10 +71,29 @@ describe('CaseCommandService', () => {
       branchExternalId: null,
       accountKey: 'MAIN',
       caseCode: 'VV-20261119-001',
-      status: CaseStatus.INTAKE,
+      status: CaseStatus.QUOTED,
+      kgaraStatusCode: 1,
+      workshopTrackedAt: expect.any(Date),
+      workshopTrackedBy: 'u1',
       createdBy: 'u1',
     });
     expect(lines.replaceAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('create: Tiến độ xưởng truyền trạng thái ban đầu Tiếp nhận', async () => {
+    const { svc, manager } = make(null);
+    await svc.create(
+      'B1',
+      { licensePlate: '30A-1' } as never,
+      'u1',
+      undefined,
+      CaseStatus.INTAKE,
+    );
+    const created = manager.create.mock.calls[0][1] as Record<string, unknown>;
+    expect(created).toMatchObject({
+      status: CaseStatus.INTAKE,
+      kgaraStatusCode: 0,
+    });
   });
 
   it('create: không gửi ngày phiếu thì lấy lúc tạo; có gửi thì giữ', async () => {
@@ -564,5 +588,97 @@ describe('CaseCommandService: đầu phiếu báo giá (quote)', () => {
       brokerCommissionAmount: 50000,
     });
     expect(patch.overrides).toMatchObject({ quoteDetail: true });
+  });
+});
+
+describe('CaseCommandService: sổ nợ phiếu V2 (NATIVE)', () => {
+  it('vào Hoàn thành: làm lại sổ nợ sau khi tính lại tiền, cùng transaction', async () => {
+    const { svc, manager, lines, debts } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.IN_PROGRESS),
+    );
+    await svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1');
+    expect(debts.syncCase).toHaveBeenCalledWith(manager, 'c1', 'u1');
+    expect(lines.recompute.mock.invocationCallOrder[0]).toBeLessThan(
+      debts.syncCase.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('rời Hoàn thành (mở lại về Đang làm): làm lại sổ nợ', async () => {
+    const { svc, debts } = make(owned(CaseOrigin.NATIVE, CaseStatus.COMPLETED));
+    await svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS, 'u1');
+    expect(debts.syncCase).toHaveBeenCalledTimes(1);
+  });
+
+  it('đổi trạng thái không dính Hoàn thành: không đụng sổ nợ', async () => {
+    const { svc, debts } = make(owned(CaseOrigin.NATIVE, CaseStatus.INTAKE));
+    await svc.updateStatus('B1', 'c1', CaseStatus.CANCELLED, 'u1');
+    expect(debts.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('sổ nợ lỗi thì đổi trạng thái lỗi theo (rollback)', async () => {
+    const { svc, debts } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.IN_PROGRESS),
+    );
+    debts.syncCase.mockRejectedValueOnce(new ConflictException());
+    await expect(
+      svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('phiếu KGara: không đi đường sổ nợ V2', async () => {
+    const { svc, debts } = make({
+      ...owned(CaseOrigin.KGARA_SYNC, CaseStatus.IN_PROGRESS),
+      sourceSnapshot: {},
+      overrides: {},
+    });
+    await svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1');
+    expect(debts.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('sửa khách/biển số khi đã Hoàn thành: làm lại sổ nợ', async () => {
+    const { svc, manager, debts } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.COMPLETED),
+    );
+    await svc.update('B1', 'c1', { licensePlate: '30A-2' } as never);
+    expect(debts.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
+  });
+
+  it('sửa khi chưa Hoàn thành: không đụng sổ nợ', async () => {
+    const { svc, debts } = make(owned(CaseOrigin.NATIVE, CaseStatus.QUOTED));
+    await svc.update('B1', 'c1', { licensePlate: '30A-2' } as never);
+    expect(debts.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('sửa báo giá khi đã Hoàn thành và có phiếu thu trừ nợ → 400, không ghi', async () => {
+    const { svc, manager, debts } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.COMPLETED),
+    );
+    debts.hasLiveAllocations.mockResolvedValue(true);
+    await expect(
+      svc.update('B1', 'c1', { services: [] } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it('sửa báo giá khi đã Hoàn thành, chưa có phiếu thu: cho sửa và làm lại sổ nợ', async () => {
+    const { svc, lines, debts } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.COMPLETED),
+    );
+    await svc.update('B1', 'c1', { services: [] } as never);
+    expect(lines.replaceAll).toHaveBeenCalled();
+    expect(debts.syncCase).toHaveBeenCalledTimes(1);
+  });
+
+  it('xóa mềm: làm lại sổ nợ trong transaction', async () => {
+    const { svc, manager, debts } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.COMPLETED),
+    );
+    await svc.softDelete('B1', 'c1');
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'c1' },
+      { isDeleted: true },
+    );
+    expect(debts.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
   });
 });

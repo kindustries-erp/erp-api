@@ -23,9 +23,9 @@ SELECT i.id,
        CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
        coalesce(i.total_amount, 0)::float8 AS total_amount,
        i.tax_invoice_status, i.is_deleted,
-       coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
+       coalesce((SELECT sum(a.offset_amount) FROM finance_invoice_adjustments a
                   WHERE a.original_invoice_id = i.id), 0)::float8 AS offset_amount
-  FROM erp_invoices i
+  FROM finance_invoices i
  WHERE i.id = ANY($1::uuid[])
  ORDER BY i.id
    FOR UPDATE OF i`;
@@ -46,7 +46,7 @@ SELECT v.id, coalesce(v.branch_ids, '{}') AS branch_ids
 export const INVOICE_REMAINING = `
        coalesce(i.total_amount, 0)
        - ${invoiceNettedSql('i.id')}
-       - coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
+       - coalesce((SELECT sum(a.offset_amount) FROM finance_invoice_adjustments a
                     WHERE a.original_invoice_id = i.id), 0)`;
 
 export const INVOICE_INFO = `
@@ -62,7 +62,7 @@ export const SOURCE_ALLOCATIONS_SQL = `
 SELECT al.id, al.target_type, al.target_id, al.amount::float8 AS amount,
        al.origin, al.note, al.actor_id, al.created_at,${INVOICE_INFO}
   FROM finance_netoff_allocations al
-  LEFT JOIN erp_invoices i ON i.id = al.target_id
+  LEFT JOIN finance_invoices i ON i.id = al.target_id
  WHERE al.source_type = 'CASHFLOW' AND al.source_id = $1::uuid
    AND al.reversed_at IS NULL AND al.reversal_of_id IS NULL
  ORDER BY al.created_at, al.id`;
@@ -77,7 +77,7 @@ SELECT al.id, al.target_type, al.target_id, al.amount::float8 AS amount,
 export const NETOFF_CANDIDATES_SQL = `
 SELECT i.id, p.id AS partner_id,
        CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,${INVOICE_INFO}
-  FROM erp_invoices i
+  FROM finance_invoices i
   LEFT JOIN LATERAL (
     SELECT bp.id FROM erp_business_partners bp
      WHERE bp.is_deleted = false

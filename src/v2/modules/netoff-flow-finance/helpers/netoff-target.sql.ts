@@ -39,11 +39,11 @@ SELECT i.id,
        CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
        coalesce(i.total_amount, 0)::float8 AS total_amount,
        i.tax_invoice_status, i.is_deleted,
-       coalesce((SELECT sum(a.offset_amount) FROM erp_invoice_adjustment_netoff a
+       coalesce((SELECT sum(a.offset_amount) FROM finance_invoice_adjustments a
                   WHERE a.original_invoice_id = i.id), 0)::float8 AS offset_amount,
        ${invoiceNettedSql('i.id')}::float8 AS used_amount,
        p.id AS partner_id
-  FROM erp_invoices i
+  FROM finance_invoices i
   LEFT JOIN LATERAL (
     SELECT bp.id FROM erp_business_partners bp
      WHERE bp.is_deleted = false

@@ -18,7 +18,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 - `finance_netoff_allocations` không sửa, không xóa: đổi số = đảo rồi ghi mới. `origin` NATIVE/LEGACY, `batch_id` của lô đối chiếu.
 - Mọi SQL đọc "đã cấn / còn phải cấn" dùng mảnh chung `helpers/netoff-ledger.sql.ts` (phân bổ còn hiệu lực: `reversed_at IS NULL AND reversal_of_id IS NULL`). Spec `v2-legacy-tables-boundary.spec.ts` cấm code V2 (ngoài `scripts/`) nhắc `erp_invoice_voucher_netoff`, `erp_bank_transactions`, `erp_bank_transaction_id`, `erp_cash_voucher_id`.
 - V1 bị đóng băng: các route ghi cấn trừ và nhập sao kê V1 trả 409 (`accounting-core/helpers/legacy-netoff.helper.ts`, spec `legacy-netoff-boundary.spec.ts`).
-- Chốt số liệu V1 → sổ V2 một lần mỗi DB: `bun scripts/reconcile-netoff-ledger.ts [--from= --to=] [--apply --confirm=<db>]`, mặc định dry-run. Cầu nằm ở `src/accounting-core/legacy-netoff-bridge/`, chỉ script này dùng; xóa sau khi mọi DB đã chốt.
+- Số cấn V1 đã được chốt vào sổ V2 một lần (demo, greenway-production, 2026-12-15); cầu V1 và script reconcile đã xóa. Staging và klotus chưa chốt: V1-only pair ở các DB đó sẽ không có trong sổ V2.
 
 ## 3. Route và quyền
 - `GET sources/:id`, `GET sources/:id/suggestions`, `POST preview`, `POST allocations` (header `Idempotency-Key`, tối đa 80 ký tự), `POST allocations/:id/reverse`.
@@ -45,6 +45,11 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 ## 5. Lưu ý
 - Làm mới bút toán sau cấn trừ sẽ xóa và sinh lại như V1, có thể đè bút toán hạch toán tay của cùng dòng.
 - Hóa đơn đã bị cấn vượt từ trước: V2 không tự sửa, chỉ chặn cấn thêm.
+
+## 5b. Bảng hóa đơn V2 riêng (2026-12-16)
+- Hóa đơn nằm ở `finance_invoices`, `finance_invoice_items`, `finance_invoice_adjustments` (migration `20261216100000`), bắt đầu trống; hóa đơn V1 chỉ sang V2 khi có script migrate (giữ id). `cashflow_invoice_links.invoice_id` có FK `NOT VALID` tới `finance_invoices`.
+- Gán chi nhánh sau cấn đi qua `NetoffInvoiceBranchService`; "chưa phân bổ theo mã số thuế" đọc `cashflow_vouchers_management` (`helpers/netoff-unallocated.sql.ts`). Không import `@/erp-invoices-core`.
+- Spec `v2-legacy-tables-boundary.spec.ts` chặn 9 bảng V1 và 2 module V1 (trừ `cases-garage/legacy-source`).
 
 ## 6. Kiểm tra
 - `bunx jest netoff reconciliation`

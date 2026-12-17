@@ -56,8 +56,8 @@ describe('FileAttachmentsModule wiring', () => {
       .sort();
     expect(names).toEqual([
       'erp_attachments',
-      'erp_invoices',
       'file_attachments',
+      'finance_invoices',
     ]);
     expect(ref.get(FileKeyReferenceChecker)).toBeDefined();
   });

@@ -52,10 +52,10 @@ const ACCOUNT_NAMES_SQL = `
          trim(concat_ws(' ', bank_name, account_number)) AS name,
          bank_code AS "bankCode",
          account_number AS "accountNumber"
-    FROM erp_bank_accounts WHERE id = ANY($1::uuid[])
+    FROM finance_bank_accounts WHERE id = ANY($1::uuid[])
   UNION ALL
   SELECT id, name, NULL::text AS "bankCode", NULL::text AS "accountNumber"
-    FROM erp_cash_books WHERE id = ANY($1::uuid[])
+    FROM finance_cash_books WHERE id = ANY($1::uuid[])
 `;
 
 /** Đọc dòng tiền v2 (sao kê NH + sổ quỹ): list, column-options, summaries; lọc đa chi nhánh qua lõi. */

@@ -6,7 +6,6 @@ import {
   Logger,
 } from '@nestjs/common';
 import { hasReceiptSettlement } from '@/kgara-api-core/helpers/kgara-case-remaining.helper';
-import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, QueryRunner } from 'typeorm';
 import { KgaraCashflowVoucher } from '../entities/kgara_cashflow_voucher.entity';
@@ -31,8 +30,6 @@ import {
   syncOpexFromVoucher,
 } from '../helpers/garage-cashflow-opex-sync.helper';
 import { GarageHubService } from '../hub/garage-hub.service';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
-import { notifyOpexProjector } from '../hub/opex-projector.port';
 import { resolveCaseReceiptPayer } from '../helpers/kgara-case-receipt-payer.helper';
 import { resolveVoucherQrFields } from '../helpers/garage-cashflow-qr-account.helper';
 import { toLegacyPaymentMethod } from '../helpers/garage-cashflow-catalog';
@@ -57,8 +54,6 @@ export class GarageCashflowTransactionService {
     private readonly auditCoreService?: AuditCoreService,
     @Optional()
     private readonly garageHub?: GarageHubService,
-    @Optional()
-    private readonly moduleRef?: ModuleRef,
   ) {}
 
   async createVoucher(
@@ -171,12 +166,6 @@ export class GarageCashflowTransactionService {
 
       await queryRunner.commitTransaction();
       await this.syncReceiptForecast([dto.caseId]);
-      await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-        p.projectVoucher(savedVoucher.id),
-      );
-      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
-        p.projectByVoucher(savedVoucher.id),
-      );
 
       if (this.auditCoreService) {
         this.auditCoreService.recordAction({
@@ -400,14 +389,6 @@ export class GarageCashflowTransactionService {
 
       await queryRunner.commitTransaction();
       await this.syncReceiptForecast([oldCaseId, newCaseId]);
-      await notifyLedgerProjector(this.moduleRef, this.logger, async (p) => {
-        await p.projectVoucher(updatedVoucher.id);
-        if (oldCaseId && oldCaseId !== newCaseId)
-          await p.projectCase(oldCaseId);
-      });
-      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
-        p.projectByVoucher(updatedVoucher.id),
-      );
 
       if (this.auditCoreService) {
         this.auditCoreService.recordAction({
@@ -483,12 +464,6 @@ export class GarageCashflowTransactionService {
 
       await queryRunner.commitTransaction();
       await this.syncReceiptForecast([relatedCaseId]);
-      await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-        p.removeVoucher(id, existingVoucher.caseId ?? relatedCaseId),
-      );
-      await notifyOpexProjector(this.moduleRef, this.logger, (p) =>
-        p.projectByVoucher(id),
-      );
 
       if (this.auditCoreService) {
         this.auditCoreService.recordAction({

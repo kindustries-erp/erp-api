@@ -32,7 +32,7 @@ Quản lý toàn hệ thống (RBAC `attachments`), prefix `api/v2/file-attachme
 
 ## 4. Dữ liệu & backfill
 - Migration `20261116100000-create-file-attachments.ts` (có `down()`), unique một phần `(owner_type, owner_id, file_key) WHERE is_deleted=false`.
-- Backfill `scripts/backfill-invoice-files.ts`: mặc định dry-run; `--apply --confirm=<tên DB>`; nạp env bằng `load-script-env`; khử trùng theo (hóa đơn, file_key) ưu tiên bản có metadata; idempotent. Dữ liệu legacy có `file_size = 0` (không có metadata). Script giữ `created_at` gốc của V1. Rollback: backup `pg_dump -t file_attachments --data-only` trước khi ghi rồi khôi phục từ bản đó. Không dùng `DELETE ... WHERE origin='LEGACY'` vì lệnh này xóa luôn dòng do `LegacyFileRegistrarService` ghi tự động.
+- Script `backfill-invoice-files` đã xóa (2026-12-16): V2 không đọc `erp_invoices`/`erp_invoice_attachments`. Nạp lại file hóa đơn cũ thuộc script migrate V1 → V2 (chưa có). Nhãn `legacySource` mới là `finance_invoices.pdf_file_key`; dòng cũ giữ nhãn `erp_invoices.*`.
 - **Bắt buộc**: web (V1 và V2) đọc file hóa đơn chỉ qua `file_attachments` (từ 2026-11-16). Tenant nào chưa backfill sẽ mất hết file cũ trên UI, dù object R2 và cột V1 vẫn còn. Chạy backfill trước hoặc ngay khi deploy bản web này cho tenant.
 - Trạng thái backfill theo tenant:
   - `erp_greenway_production`: đã chạy 2026-12-04 (KINDU-2969), thêm 6.053 dòng (4.129 `erp_attachments`, 457 `pdf_file_key`, 1.467 `xml_file_key`). Số hóa đơn có file ở V2 khớp V1 (4.854). Kiểm mẫu 50 key trên R2: đủ.

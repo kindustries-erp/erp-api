@@ -77,7 +77,8 @@ export class CreateGarageCustomerDto {
   @ApiPropertyOptional({
     enum: GarageCustomerType,
     default: GarageCustomerType.INDIVIDUAL,
-    description: 'Cá nhân dùng CCCD, công ty dùng MST',
+    description:
+      'INDIVIDUAL khách lẻ, COMPANY khách công ty, INSURER bảo hiểm, SUPPLIER nhà cung cấp, INTERNAL nội bộ, OUTSOURCE gia công ngoài. Cá nhân dùng CCCD, các loại còn lại dùng MST',
   })
   @IsOptional()
   @IsEnum(GarageCustomerType)
@@ -96,7 +97,7 @@ export class CreateGarageCustomerDto {
   @ApiPropertyOptional({
     example: '0312345678',
     description:
-      'MST 10 số hoặc 10 số-3 số, chỉ khách công ty; "" hoặc null để xóa',
+      'MST 10 số hoặc 10 số-3 số, chỉ khách loại tổ chức (khác INDIVIDUAL); "" hoặc null để xóa',
   })
   @IsOptional()
   @Transform(trim)

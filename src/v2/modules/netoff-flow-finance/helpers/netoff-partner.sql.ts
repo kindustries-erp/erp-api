@@ -30,8 +30,8 @@ SELECT i.id,${INVOICE_INFO},
        ${pairNettedSql('$2::uuid', 'i.id')} AS netted_with_source,
        sum(${INVOICE_REMAINING}) OVER ()::float8 AS open_total,
        count(*) OVER ()::int AS open_count
-  FROM erp_invoices i
-  JOIN erp_invoices inv ON inv.id = i.id
+  FROM finance_invoices i
+  JOIN finance_invoices inv ON inv.id = i.id
  WHERE i.is_deleted = false
    AND i.direction = '${direction}'
    AND coalesce(i.tax_invoice_status, 0) NOT IN (3, 4, 6)
@@ -62,8 +62,8 @@ export const buildOtherPartnerNettedSql = (
 ) => `
 SELECT DISTINCT concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS other_code
   FROM finance_netoff_allocations n
-  JOIN erp_invoices i ON i.id = n.target_id
-  JOIN erp_invoices inv ON inv.id = i.id
+  JOIN finance_invoices i ON i.id = n.target_id
+  JOIN finance_invoices inv ON inv.id = i.id
  WHERE n.source_type = 'CASHFLOW' AND n.target_type = 'INVOICE'
    AND n.reversed_at IS NULL AND n.reversal_of_id IS NULL
    AND n.source_id = $2::uuid
@@ -88,7 +88,7 @@ SELECT al.id, al.target_id, al.amount::float8 AS amount, al.origin, al.created_a
        coalesce(nullif(trim(reverser.full_name), ''), reverser.email) AS reversed_by_name,
        batch.file_name AS batch_file_name
   FROM finance_netoff_allocations al
-  LEFT JOIN erp_invoices i ON i.id = al.target_id
+  LEFT JOIN finance_invoices i ON i.id = al.target_id
   LEFT JOIN finance_netoff_allocations undo ON undo.reversal_of_id = al.id
   LEFT JOIN users_management creator ON creator.id::text = al.actor_id::text
   LEFT JOIN users_management reverser ON reverser.id::text = undo.actor_id::text

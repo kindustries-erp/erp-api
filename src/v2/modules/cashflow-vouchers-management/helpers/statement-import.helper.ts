@@ -1,5 +1,5 @@
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
-import type { ParsedStatementRow } from '../legacy/legacy-statement-parsers';
+import type { ParsedStatementRow } from '../helpers/statement-parsers';
 
 /** Ngày giao dịch theo giờ VN (YYYY-MM-DD), cùng quy ước cột `trans_date` của dòng tiền. */
 export function vnDateOf(at: Date): string {

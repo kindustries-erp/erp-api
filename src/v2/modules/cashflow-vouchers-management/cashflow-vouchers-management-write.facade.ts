@@ -11,7 +11,7 @@ import type {
 import type { ImportCashflowStatementDto } from './dto/cashflow-master-query.dto';
 import type { PostCashflowManagementDto } from './dto/cashflow-posting.dto';
 import { toCashflowManagementRow } from './helpers/cashflow-management.mapper';
-import type { StatementFile } from './legacy/legacy-statement-parsers';
+import type { StatementFile } from './helpers/statement-parsers';
 import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';

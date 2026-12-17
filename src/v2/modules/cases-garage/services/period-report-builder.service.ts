@@ -10,7 +10,7 @@ import {
   type PeriodReportSectionKey,
 } from '../dto/period-report.types';
 import { buildV2PeriodWorkbook } from '../export/period-report-workbook.builder';
-import { resolveLegacyPnlWindow } from '../legacy-source/legacy-period-workbook.port';
+import { resolvePnlWindow } from '../export/period-report/period-workbook.adapter';
 import { PeriodCashflowQueryService } from './period-cashflow-query.service';
 import { PeriodDebtQueryService, vnToday } from './period-debt-query.service';
 import { PeriodPnlQueryService } from './period-pnl-query.service';
@@ -86,7 +86,7 @@ export class PeriodReportBuilderService {
     ]);
 
     onProgress(60, total, 'Đang tổng hợp thu chi và báo cáo lợi nhuận...');
-    const window = resolveLegacyPnlWindow(from, to, now);
+    const window = resolvePnlWindow(from, to, now);
     const [cash, pnlMonths, rawCasePnlRows, previous, branchLabel] =
       await Promise.all([
         overview || has('cashflow')

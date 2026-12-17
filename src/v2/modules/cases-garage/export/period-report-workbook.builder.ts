@@ -1,34 +1,31 @@
 import * as ExcelJS from 'exceljs';
 
 import { createDashboardSheet, injectCharts } from '@/v2/core/xlsx-core';
-import { formatDebtExportDate } from '@/kgara-api-core/helpers/garage-debts-export.helper';
-import { applyColumnGroupStyles } from '@/kgara-api-core/helpers/kgara-excel-column-styles.helper';
+import { formatDebtExportDate } from './period-report/debt-format.helper';
+import { applyColumnGroupStyles } from './excel/excel-column-styles.helper';
+import { styleMarginCell } from './excel/excel-column-styles.helper';
 import {
   applyStandardExcelReportLayout,
   borderThin,
   getExcelColumnLetter,
   initSheetStructure,
-  styleMarginCell,
-} from '@/kgara-api-core/helpers/kgara-excel-style.helper';
+} from './excel/excel-layout.helper';
 import {
   PERIOD_REPORT_COLUMNS,
   PERIOD_REPORT_SHEET,
   buildPeriodDashboard,
-} from '@/kgara-api-core/helpers/garage-period-dashboard.builder';
-import {
-  PNL_SHEET,
-  buildPnlSheet,
-} from '@/kgara-api-core/helpers/garage-period-pnl.builder';
-import { buildCashflowSheet } from '@/kgara-api-core/helpers/garage-period-report.helper';
+} from './period-report/period-dashboard.builder';
+import { PNL_SHEET, buildPnlSheet } from './period-report/period-pnl.builder';
+import { buildCashflowSheet } from './period-report/cashflow-sheet.builder';
 import type {
   PeriodCasePnlRow,
   PeriodReportSectionKey,
   PeriodUnifiedDebtCaseRow,
 } from '../dto/period-report.types';
 import {
-  toLegacyPeriodReportData,
+  toPeriodReportData,
   type PeriodWorkbookInput,
-} from '../legacy-source/legacy-period-workbook.port';
+} from './period-report/period-workbook.adapter';
 import {
   CASE_PNL_COLUMNS,
   CASE_PNL_GROUPS,
@@ -330,15 +327,15 @@ export async function buildV2PeriodWorkbook(
   workbook.created = new Date();
 
   const has = (k: PeriodReportSectionKey) => input.sections.includes(k);
-  const legacyData = toLegacyPeriodReportData(input);
+  const reportData = toPeriodReportData(input);
 
   const dashboard = has('overview')
     ? createDashboardSheet(workbook, PERIOD_REPORT_SHEET, PERIOD_REPORT_COLUMNS)
     : null;
 
   const pnlCharts = has('pnl')
-    ? buildPnlSheet(workbook, legacyData.pnlMonths, {
-        periodSize: legacyData.pnlPeriodSize ?? 1,
+    ? buildPnlSheet(workbook, reportData.pnlMonths, {
+        periodSize: reportData.pnlPeriodSize ?? 1,
       })
     : null;
 
@@ -349,11 +346,11 @@ export async function buildV2PeriodWorkbook(
     buildUnifiedDebtSheet(workbook, input.unifiedDebtRows ?? []);
   }
   if (has('cashflow')) {
-    buildCashflowSheet(workbook, legacyData.vouchers);
+    buildCashflowSheet(workbook, reportData.vouchers);
   }
 
   const dashboardCharts = dashboard
-    ? buildPeriodDashboard(dashboard, legacyData)
+    ? buildPeriodDashboard(dashboard, reportData)
     : [];
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
   const withDashboard = await injectCharts(

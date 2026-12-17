@@ -14,6 +14,7 @@ import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 import { ErpBranchId } from '@/v2/core/branches-core';
 import { toV2OverviewResponse } from '@/v2/core/base-core';
 import {
+  QueryDebtGroupAllocationsDto,
   QueryDebtGroupCasesDto,
   QueryGarageDebtDto,
 } from '../dto/query-garage-debt.dto';
@@ -59,7 +60,7 @@ function optionsScope(
 }
 
 /**
- * Công nợ garage v2 (chỉ đọc). Route cố định (`column-options`, `customers/cases`, `suppliers/cases`, `overview`) đứng trước route có tham số.
+ * Công nợ garage v2 (chỉ đọc). Route cố định (`column-options`, `customers/cases`, `customers/allocations`, `suppliers/cases`, `suppliers/allocations`, `overview`) đứng trước route có tham số.
  * Response list: `{ items, pagination, summaries }`.
  */
 @ApiTags('cashflow-garage')
@@ -103,6 +104,18 @@ export class DebtsGarageController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.groupCases('RECEIVABLE', query, branchId);
+  }
+
+  @RequirePermissions(DEBTS_READ)
+  @ApiOperation({
+    summary: 'Phiếu thu đã phân bổ vào phải thu của một nhóm và một bên',
+  })
+  @Get('customers/allocations')
+  customerAllocations(
+    @Query() query: QueryDebtGroupAllocationsDto,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.groupAllocations('RECEIVABLE', query, branchId);
   }
 
   @RequirePermissions(DEBTS_READ)
@@ -153,6 +166,18 @@ export class DebtsGarageController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.groupCases('PAYABLE', query, branchId);
+  }
+
+  @RequirePermissions(DEBTS_READ)
+  @ApiOperation({
+    summary: 'Phiếu chi đã phân bổ vào phải trả của một nhóm và một bên',
+  })
+  @Get('suppliers/allocations')
+  supplierAllocations(
+    @Query() query: QueryDebtGroupAllocationsDto,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.groupAllocations('PAYABLE', query, branchId);
   }
 
   @RequirePermissions(DEBTS_READ)
@@ -238,6 +263,21 @@ export class DebtsGarageController {
       sortBy: query.sortBy,
       sortOrder: query.sortOrder,
       groupBy: query.groupBy,
+    });
+  }
+
+  private groupAllocations(
+    direction: 'RECEIVABLE' | 'PAYABLE',
+    query: QueryDebtGroupAllocationsDto,
+    branchId: string | undefined,
+  ) {
+    return this.groupDetail.findGroupAllocations({
+      ...query,
+      direction,
+      groupBy: query.groupBy ?? 'vehicle',
+      branchId,
+      from: query.date_from,
+      to: query.date_to,
     });
   }
 

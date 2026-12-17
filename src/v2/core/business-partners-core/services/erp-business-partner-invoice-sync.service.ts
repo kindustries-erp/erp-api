@@ -40,14 +40,14 @@ const buildCandidateRowsSql = (): string => {
     FROM (
       SELECT 'OUT'::text AS direction, ${out.taxCodeExpr} AS tax_code,
              ${out.nameExpr} AS name, inv.buyer_address AS address
-      FROM erp_invoices inv
+      FROM finance_invoices inv
       WHERE inv.is_deleted = false
         AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status <> 4)
         AND inv.direction = 'OUT'
       UNION ALL
       SELECT 'IN'::text AS direction, ${inn.taxCodeExpr} AS tax_code,
              ${inn.nameExpr} AS name, inv.seller_address AS address
-      FROM erp_invoices inv
+      FROM finance_invoices inv
       WHERE inv.is_deleted = false
         AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status <> 4)
         AND inv.direction = 'IN'

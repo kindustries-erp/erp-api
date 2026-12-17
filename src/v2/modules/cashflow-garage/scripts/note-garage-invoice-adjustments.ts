@@ -1,6 +1,6 @@
 /**
  * note-garage-invoice-adjustments.ts — ghi chú "cần lập HĐ điều chỉnh giảm" lên HĐ khách của phiếu có HH chung
- * (Plan A, KINDU-3911). Chỉ ghi cột `erp_invoices.notes`, không đổi số tiền HĐ.
+ * (Plan A, KINDU-3911). Chỉ ghi cột `finance_invoices.notes`, không đổi số tiền HĐ.
  *
  * Mặc định DRY-RUN (không ghi). `--apply --confirm=<tên DB>` mới ghi; revert JSON ở backups/garage-debts-cleanup/.
  *   node -r ts-node/register/transpile-only -r tsconfig-paths/register <script> .env.greenway-production
@@ -51,12 +51,12 @@ async function main(): Promise<void> {
     for (const t of INVOICE_ADJUSTMENT_TARGETS) {
       const [inv] = (await ds.query(
         `SELECT i.id::text AS id, i.total_amount::numeric AS total, i.notes
-           FROM erp_invoices i
+           FROM finance_invoices i
           WHERE i.invoice_no = $1 AND i.direction = 'OUT' AND i.is_deleted = false
             AND (i.settlement_order = $2
-              OR EXISTS (SELECT 1 FROM kgara_case_linked_invoice l
-                           JOIN kgara_cases k ON k.id = l."caseDbId" AND k.so_chung_tu = $2
-                          WHERE l."invoiceId" = i.id AND l."linkType" = 'OUT'))`,
+              OR EXISTS (SELECT 1 FROM case_invoice_links_garage l
+                           JOIN cases_garage k ON k.id = l.case_id AND k.case_code = $2
+                          WHERE l.invoice_id = i.id AND l.link_type = 'OUT'))`,
         [t.invoiceNo, t.caseCode],
       )) as Row[];
       if (!inv) throw new Error(`${t.caseCode}: không thấy HĐ ${t.invoiceNo}`);
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
     await ds.transaction(async (m) => {
       for (const p of todo) {
         await m.query(
-          'UPDATE erp_invoices SET notes = $2, updated_at = now() WHERE id = $1::uuid',
+          'UPDATE finance_invoices SET notes = $2, updated_at = now() WHERE id = $1::uuid',
           [p.id, p.after],
         );
       }

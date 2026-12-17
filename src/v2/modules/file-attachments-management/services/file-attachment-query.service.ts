@@ -27,7 +27,7 @@ import type { QueryFileAttachmentDto } from '../dto/query-file-attachment.dto';
 export const UPLOADER_RAW_SQL =
   "(SELECT COALESCE(NULLIF(TRIM(cu.full_name), ''), cu.email) FROM users_management cu WHERE cu.id = f.created_by)";
 export const UPLOADER_DISPLAY_SQL = `COALESCE(${UPLOADER_RAW_SQL}, '__SYSTEM__')`;
-export const OWNER_LABEL_SQL = `CASE f.owner_type WHEN 'INVOICE' THEN (SELECT CONCAT_WS('-', NULLIF(TRIM(i.serial_no), ''), NULLIF(TRIM(i.invoice_no), '')) FROM erp_invoices i WHERE i.id = f.owner_id) WHEN 'CALENDAR_EVENT' THEN (SELECT ce.title FROM calendar_events_management ce WHERE ce.id = f.owner_id) ELSE NULL END`;
+export const OWNER_LABEL_SQL = `CASE f.owner_type WHEN 'INVOICE' THEN (SELECT CONCAT_WS('-', NULLIF(TRIM(i.serial_no), ''), NULLIF(TRIM(i.invoice_no), '')) FROM finance_invoices i WHERE i.id = f.owner_id) WHEN 'CALENDAR_EVENT' THEN (SELECT ce.title FROM calendar_events_management ce WHERE ce.id = f.owner_id) ELSE NULL END`;
 
 /** Cột lọc, sắp xếp (whitelist). */
 const TABLE_COLUMNS: TableColumnMap = {
@@ -237,7 +237,7 @@ export class FileAttachmentQueryService {
     ];
     if (invoiceIds.length > 0) {
       const invoices = (await this.dataSource.query(
-        'SELECT id, serial_no, invoice_no FROM erp_invoices WHERE id = ANY($1::uuid[])',
+        'SELECT id, serial_no, invoice_no FROM finance_invoices WHERE id = ANY($1::uuid[])',
         [invoiceIds],
       )) as {
         id: string;

@@ -15,7 +15,7 @@ import type {
 } from '../dto/cashflow-management-command.dto';
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import { vnDateOf } from '../helpers/statement-import.helper';
-import { isPurposeAllowed } from '../legacy/legacy-cashflow-attributes';
+import { isPurposeAllowed } from '../constants/cashflow-attributes.constants';
 import { CashflowPostingService } from './cashflow-posting.service';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
 
@@ -46,9 +46,9 @@ const REF_CHECKS = {
   branch:
     'SELECT id FROM branches_management WHERE id = ANY($1) AND is_deleted = false',
   bankAccount:
-    'SELECT id FROM erp_bank_accounts WHERE id = ANY($1) AND is_deleted = false',
+    'SELECT id FROM finance_bank_accounts WHERE id = ANY($1) AND is_deleted = false',
   cashBook:
-    'SELECT id FROM erp_cash_books WHERE id = ANY($1) AND is_deleted = false',
+    'SELECT id FROM finance_cash_books WHERE id = ANY($1) AND is_deleted = false',
 } as const;
 
 /**

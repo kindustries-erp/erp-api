@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { InvoiceBranchService } from '@/erp-invoices-core/services/invoice-branch.service';
 import type {
   NetoffFlowEvent,
   NetoffFlowEventPort,
@@ -9,6 +8,7 @@ import type {
 import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { SOURCE_BRANCHES_SQL } from '../helpers/netoff-flow.sql';
+import { NetoffInvoiceBranchService } from './netoff-invoice-branch.service';
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
@@ -23,7 +23,7 @@ export class NetoffAfterCommitService implements NetoffFlowEventPort {
 
   constructor(
     private readonly dataSource: DataSource,
-    private readonly invoiceBranch: InvoiceBranchService,
+    private readonly invoiceBranch: NetoffInvoiceBranchService,
     private readonly postingFlow: PostingFlowService,
   ) {}
 

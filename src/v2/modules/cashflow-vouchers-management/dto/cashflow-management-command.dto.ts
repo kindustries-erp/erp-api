@@ -18,7 +18,7 @@ import {
   CASHFLOW_PURPOSES,
   type CashflowClassification,
   type CashflowPurpose,
-} from '../legacy/legacy-cashflow-attributes';
+} from '../constants/cashflow-attributes.constants';
 
 /** Trường chung của tạo tay và cập nhật (nhãn quản trị, không đổi số tiền). */
 class CashflowManagementLabelsDto {

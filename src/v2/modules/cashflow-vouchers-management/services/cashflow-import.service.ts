@@ -24,7 +24,7 @@ import {
   parseStatementFiles,
   type ParsedStatementRow,
   type StatementFile,
-} from '../legacy/legacy-statement-parsers';
+} from '../helpers/statement-parsers';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
 
 export const MAX_IMPORT_FILES = 5;
@@ -46,9 +46,9 @@ export interface CashflowImportResult {
 
 const ACCOUNT_SQL = {
   BANK: `SELECT bank_code AS "bankCode", account_number AS "accountNumber"
-           FROM erp_bank_accounts WHERE id = $1 AND is_deleted = false`,
+           FROM finance_bank_accounts WHERE id = $1 AND is_deleted = false`,
   CASH: `SELECT NULL AS "bankCode", NULL AS "accountNumber"
-           FROM erp_cash_books WHERE id = $1 AND is_deleted = false`,
+           FROM finance_cash_books WHERE id = $1 AND is_deleted = false`,
 } as const;
 
 /** Dòng trong lô còn được dùng ở chỗ khác: không cho rollback để khỏi để lại liên kết treo. */
@@ -241,7 +241,7 @@ export class CashflowImportService {
     accountId: string,
   ): Promise<void> {
     const table =
-      sourceType === 'BANK' ? 'erp_bank_accounts' : 'erp_cash_books';
+      sourceType === 'BANK' ? 'finance_bank_accounts' : 'finance_cash_books';
     await manager.query(`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [
       accountId,
     ]);

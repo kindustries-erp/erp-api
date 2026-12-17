@@ -1,11 +1,10 @@
 import 'reflect-metadata';
 import { AppModule } from '@/app.module';
-import { GARAGE_LEDGER_PROJECTOR } from '@/kgara-api-core/hub/ledger-projector.port';
+import { CASE_DEBTS_REFRESHER } from '../cases-garage/ports/case-debts-refresher.port';
 import { CashflowGarageModule } from './cashflow-garage.module';
-import { LegacyKgaraMirrorService } from './legacy/legacy-kgara-mirror.service';
-import { LegacyProjectorService } from './legacy/legacy-projector.service';
+import { GarageCaseDebtsRefresherService } from './services/garage-case-debts-refresher.service';
 
-/** Kiểm tra khai báo module (không dựng DB): đăng ký ở app.module, cổng projector cho V1. */
+/** Kiểm tra khai báo module (không dựng DB): đăng ký ở app.module, cổng dựng lại sổ nợ, không phụ thuộc lõi V1. */
 describe('CashflowGarageModule wiring', () => {
   const meta = (key: string, target: object): unknown[] =>
     Reflect.getMetadata(key, target) ?? [];
@@ -15,19 +14,20 @@ describe('CashflowGarageModule wiring', () => {
     expect(imports).toContain(CashflowGarageModule);
   });
 
-  it('module có mirror + projector', () => {
-    const providers = meta('providers', CashflowGarageModule);
-    expect(providers).toContain(LegacyKgaraMirrorService);
-    expect(providers).toContain(LegacyProjectorService);
+  it('không import module lõi V1', () => {
+    const names = meta('imports', CashflowGarageModule).map(
+      (m) => (m as { name?: string; module?: { name: string } }).name,
+    );
+    expect(names).not.toContain('KgaraApiCoreModule');
   });
 
-  it('cổng GARAGE_LEDGER_PROJECTOR trỏ tới LegacyProjectorService để V1 tìm lười', () => {
+  it('cổng dựng lại sổ nợ cho cases-garage trỏ tới service V2', () => {
     const providers = meta('providers', CashflowGarageModule) as Array<{
       provide?: unknown;
       useExisting?: unknown;
     }>;
     expect(
-      providers.find((p) => p?.provide === GARAGE_LEDGER_PROJECTOR),
-    ).toMatchObject({ useExisting: LegacyProjectorService });
+      providers.find((p) => p?.provide === CASE_DEBTS_REFRESHER),
+    ).toMatchObject({ useExisting: GarageCaseDebtsRefresherService });
   });
 });

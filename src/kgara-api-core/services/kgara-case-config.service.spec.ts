@@ -308,7 +308,7 @@ describe('KgaraCaseConfigService', () => {
       expect(result.excludeFromDebt).toBe(true);
     });
 
-    it('lưu xong thì chiếu V2 rồi cập nhật sổ nợ của vụ việc', async () => {
+    it('lưu xong thì chiếu vụ việc sang V2', async () => {
       const calls: string[] = [];
       mockManager.save.mockImplementation((_entity: unknown, data: unknown) => {
         calls.push('save');
@@ -333,11 +333,7 @@ describe('KgaraCaseConfigService', () => {
         excludeFromDebt: true,
       });
 
-      expect(calls).toEqual([
-        'save',
-        `GARAGE_CASE_PROJECTOR:${mockCase.id}`,
-        `GARAGE_LEDGER_PROJECTOR:${mockCase.id}`,
-      ]);
+      expect(calls).toEqual(['save', `GARAGE_CASE_PROJECTOR:${mockCase.id}`]);
     });
 
     it('should save only custom attributes via StrictCustomFieldsHelper', async () => {

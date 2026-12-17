@@ -3,9 +3,7 @@ import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-s
 import { CommissionSettlementGarage } from '../entities/commission-settlement-garage.entity';
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
-import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
-import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
-import { LegacyProjectorService } from '../legacy/legacy-projector.service';
+import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
   createInMemoryLedger,
   type Row,
@@ -33,11 +31,11 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PC-${Math.random()}`,
   } as never);
-  const mirror = new LegacyKgaraMirrorService(
-    { handleCashflowSettled: jest.fn().mockResolvedValue({}) } as never,
-    new GarageVoucherCaseSplitService(),
+  const sync = new GarageAllocationSyncService(
+    projector as never,
+    settlement,
+    alloc,
   );
-  const sync = new LegacyAllocationSyncService(projector as never, settlement);
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
@@ -46,7 +44,6 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     events as never,
     vouchers,
     alloc,
-    mirror,
     sync,
 
     partners as never,
@@ -57,7 +54,6 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     events as never,
     vouchers,
     settlement,
-    mirror,
   );
   db.seedCase({
     tienCoThue: 1000,
@@ -113,7 +109,10 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     broker: Number(broker?.settledAmount ?? 0),
     assessor: Number(assessor?.settledAmount ?? 0),
   });
-  const project = new LegacyProjectorService(db.dataSource, sync);
+  const project = {
+    projectCase: (caseId: string) =>
+      db.dataSource.transaction((m) => sync.syncCase(m, caseId)),
+  };
   return {
     db,
     flow,
@@ -150,7 +149,6 @@ describe('hoa hồng theo đơn trên sổ nợ garage (integration, DB giả)',
     await pay(5, GENERAL);
     await pay(7, '12. Chi ngoài phiếu dịch vụ');
     expect(db.allocations()).toHaveLength(0);
-    expect(db.v1Settlements()).toHaveLength(0);
   });
 
   it('hủy phiếu 6.1 thì nợ hoa hồng trở lại; đổi sang chi thường thì chuyển sang NCC', async () => {
@@ -220,25 +218,6 @@ describe('hoa hồng theo đơn trên sổ nợ garage (integration, DB giả)',
     });
     await pay(10, BROKER);
     expect(db.allocations()).toHaveLength(0);
-  });
-
-  it('phiếu 6.1 nhập ở V1 được chiếu vào dòng môi giới và gỡ khi xóa', async () => {
-    const { db, paid, project } = setup();
-    db.v1Vouchers().push({
-      id: 'v1-61',
-      voucherCode: 'PC-61',
-      voucherType: 'PAYMENT',
-      paymentStatus: 'PAID',
-      paymentContent: BROKER,
-      amount: 20,
-      transDate: '2026-11-18',
-      caseId: 'case-1',
-    });
-    await project.projectVoucher('v1-61');
-    expect(paid().broker).toBe(20);
-    db.v1Vouchers().length = 0;
-    await project.removeVoucher('v1-61', 'case-1');
-    expect(paid().broker).toBe(0);
   });
 
   it('dòng hoa hồng bị VOID thì phân bổ cũ được đảo và 6.1 sang dòng NCC', async () => {

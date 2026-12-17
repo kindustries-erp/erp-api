@@ -26,12 +26,12 @@ export interface LegacyFileInput {
   /** Giá trị `document_type` của V1; lạ thì về `KHAC`. */
   category?: string | null;
   isOriginal?: boolean;
-  /** Vết nguồn, ví dụ `erp_attachments:<id>` hoặc `erp_invoices.pdf_file_key`. */
+  /** Vết nguồn, ví dụ `erp_attachments:<id>` hoặc `finance_invoices.pdf_file_key`. */
   legacySource: string;
   userId?: string | null;
 }
 
-/** Cột V1 trên `erp_invoices` mà đường ghi tự động cập nhật. */
+/** Cột V1 trên `finance_invoices` mà đường ghi tự động cập nhật. */
 export type LegacyInvoiceColumn = 'pdf_file_key' | 'xml_file_key' | 'pdf_files';
 
 export interface LegacyInvoiceFileInput {
@@ -117,7 +117,7 @@ export class LegacyFileRegistrarService {
         input.column === 'xml_file_key' ? 'application/xml' : 'application/pdf',
       category: FileCategory.HOA_DON,
       isOriginal: input.column === 'pdf_file_key',
-      legacySource: `erp_invoices.${input.column}`,
+      legacySource: `finance_invoices.${input.column}`,
       userId: input.userId,
     });
   }

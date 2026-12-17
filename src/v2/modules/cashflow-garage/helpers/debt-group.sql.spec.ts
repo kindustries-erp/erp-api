@@ -4,10 +4,13 @@ import {
   INSURER_UNKNOWN_CODE,
   SUPPLIER_UNKNOWN_CODE,
 } from './garage-debt-origin.builder';
+import { BadRequestException } from '@nestjs/common';
 import {
+  assertParty,
   groupKeySql,
   groupLabelSql,
   PARTY_DISPLAY_SQL,
+  partyAmountColumns,
   PLACEHOLDER_PARTY_NAMES,
 } from './debt-group.sql';
 import { STOCK_SUPPLIER_CODE } from './payable-split.rule';
@@ -48,5 +51,41 @@ describe('debt-group.sql theo đối tượng', () => {
   it('khóa theo xe, khách không dùng party_key', () => {
     expect(groupKeySql('vehicle')).not.toContain('party_key');
     expect(groupKeySql('customer')).not.toContain('party_key');
+  });
+});
+
+describe('debt-group.sql theo bên', () => {
+  it('mỗi bên có cột tổng, đã thu/trả, còn nợ; đã thu dùng biểu thức truyền vào', () => {
+    const cols = partyAmountColumns('PAID_EXPR');
+    expect(cols.map(([, alias]) => alias)).toEqual([
+      'customer_total',
+      'customer_paid',
+      'customer_balance',
+      'insurer_total',
+      'insurer_paid',
+      'insurer_balance',
+      'supplier_total',
+      'supplier_paid',
+      'supplier_balance',
+      'commission_total',
+      'commission_paid',
+      'commission_balance',
+    ]);
+    const sql = Object.fromEntries(cols.map(([s, a]) => [a, s]));
+    expect(sql.customer_total).toContain(`d.party_type = 'CUSTOMER'`);
+    expect(sql.customer_total).toContain('d.original_amount');
+    expect(sql.insurer_paid).toContain('PAID_EXPR');
+    expect(sql.commission_balance).toContain(`LIKE 'COMMISSION%'`);
+  });
+
+  it('bên phải đúng chiều: phải thu chỉ khách/bảo hiểm, phải trả chỉ NCC/hoa hồng', () => {
+    expect(assertParty('RECEIVABLE', 'insurer')).toBe('insurer');
+    expect(assertParty('PAYABLE', 'commission')).toBe('commission');
+    expect(() => assertParty('RECEIVABLE', 'supplier')).toThrow(
+      BadRequestException,
+    );
+    expect(() => assertParty('PAYABLE', "x' OR 1=1")).toThrow(
+      BadRequestException,
+    );
   });
 });

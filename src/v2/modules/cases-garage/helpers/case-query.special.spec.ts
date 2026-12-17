@@ -20,7 +20,7 @@ describe('applyCaseSpecialFilters: cảnh báo', () => {
 
   it('mã tính lúc đọc và ANY/NONE dùng SQL cố định', () => {
     expect(run(['SUSPECT_DUPLICATE_RECEIPT'])[0][0]).toContain(
-      "dm.source_channel = 'OFF_SYSTEM_MANUAL'",
+      'dm.cashflow_management_id IS NULL',
     );
     expect(run(['ANY'])[0][0]).toContain(
       'jsonb_array_length("c"."data_warnings")',

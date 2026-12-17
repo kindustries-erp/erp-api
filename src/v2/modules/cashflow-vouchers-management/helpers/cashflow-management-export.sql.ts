@@ -6,8 +6,8 @@ export const EXPORT_LOOKUP_SQL = `
          COALESCE((SELECT string_agg(b.name, ', ' ORDER BY b.name)
                      FROM branches_management b WHERE b.id = ANY(v.branch_ids)), '') AS "branchNames"
     FROM cashflow_vouchers_management v
-    LEFT JOIN erp_bank_accounts a ON a.id = v.bank_account_id
-    LEFT JOIN erp_cash_books c ON c.id = v.cash_book_id
+    LEFT JOIN finance_bank_accounts a ON a.id = v.bank_account_id
+    LEFT JOIN finance_cash_books c ON c.id = v.cash_book_id
     LEFT JOIN erp_business_partners p ON p.id = v.partner_id
    WHERE v.id = ANY($1::uuid[])
 `;
@@ -29,7 +29,7 @@ export const EXPORT_NETOFF_SQL = `
              AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
              AND a.source_id = ANY($1::uuid[])
            GROUP BY a.source_id, a.target_id) n
-    JOIN erp_invoices i ON i.id = n.invoice_id
+    JOIN finance_invoices i ON i.id = n.invoice_id
    ORDER BY i.invoice_date ASC
 `;
 
@@ -49,7 +49,7 @@ export const EXPORT_LINKS_SQL = `
          (SELECT string_agg(ib.name, ', ' ORDER BY ib.name)
             FROM branches_management ib WHERE ib.id = ANY(i.branch_ids)) AS "invoiceBranchName"
     FROM cashflow_invoice_links l
-    JOIN erp_invoices i ON i.id = l.invoice_id
+    JOIN finance_invoices i ON i.id = l.invoice_id
    WHERE l.cashflow_voucher_id = ANY($1::uuid[]) AND l.is_deleted = false
    ORDER BY i.invoice_date ASC
 `;

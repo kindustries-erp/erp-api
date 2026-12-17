@@ -3,8 +3,8 @@ import { KGARA_CASE_FIELD_MAP } from './kgara-case.field-map';
 import { convertValue } from './kgara-field-map.engine';
 
 /**
- * Field do ERP sở hữu (KGara không có). Sửa ở v2 được ghi ngược một chiều sang V1 (trong
- * `legacy-source/`), nên không phải sửa đè: snapshot đi theo giá trị mới và không giữ dấu override.
+ * Field do ERP sở hữu (KGara không có). Projector chỉ lấy giá trị V1 khi tạo vụ việc ở v2, sau đó v2 sở hữu,
+ * nên sửa ở v2 không phải sửa đè: snapshot đi theo giá trị mới và không giữ dấu override.
  */
 export const CASE_ERP_FIELD_KEYS: ReadonlySet<string> = new Set([
   'classification',

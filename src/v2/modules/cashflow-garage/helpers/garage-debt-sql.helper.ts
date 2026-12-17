@@ -1,5 +1,6 @@
 import { DEFAULT_AGING_BUCKETS } from '@/v2/core/debts-core';
 import { casePayableCostSql } from '@/v2/modules/cases-garage/helpers/case-payable.sql';
+import { CASE_SETTLEMENT_LINES_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-lines.sql';
 import { LEGACY_PAID_ADJUSTMENT_SQL } from '@/v2/modules/cases-garage/legacy-source/legacy-case-commission.sql';
 
 /** Mốc bắt đầu theo dõi công nợ garage: từ 07/2026. Khớp V1 (`GARAGE_DEBT_BASELINE_DATE`). */
@@ -89,8 +90,8 @@ export const PAYMENT_BY_CASE_JOIN = `LEFT JOIN (
   SELECT x.case_id, SUM(x.amount)::numeric AS paid
   FROM (
     SELECT case_id, amount
-    FROM kgara_case_settlements
-    WHERE settlement_type = 'PAYMENT' AND case_id IS NOT NULL
+    FROM ${CASE_SETTLEMENT_LINES_SQL} s
+    WHERE settlement_type = 'PAYMENT'
     UNION ALL
     SELECT "c"."id", ${LEGACY_PAID_ADJUSTMENT_SQL} FROM cases_garage "c"
   ) x

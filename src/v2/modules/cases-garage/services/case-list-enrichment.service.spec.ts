@@ -4,8 +4,7 @@ import {
 } from '@/common/testing/sql-capture.testing';
 import appDataSource from '@/db/data-source';
 import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.entity';
-import { KgaraCaseLinkedInvoice } from '@/kgara-api-core/entities/kgara_case_linked_invoice.entity';
-import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
+import { CaseInvoiceLinkGarage } from '../entities/case-invoice-link-garage.entity';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
 
@@ -16,10 +15,7 @@ describe('CaseListEnrichmentService', () => {
   beforeEach(async () => {
     cap = await createSqlCapture(appDataSource.options.entities as never[]);
     service = new CaseListEnrichmentService(
-      new LegacyCaseReader(
-        cap.dataSource.getRepository(KgaraCaseSettlement),
-        cap.dataSource.getRepository(KgaraCaseLinkedInvoice),
-      ),
+      new LegacyCaseReader(cap.dataSource.getRepository(CaseInvoiceLinkGarage)),
       cap.dataSource.getRepository(ErpModuleCategory),
     );
   });
@@ -30,24 +26,28 @@ describe('CaseListEnrichmentService', () => {
     expect(cap.calls).toHaveLength(0);
   });
 
-  it('đọc cấn trừ cả trang bằng một truy vấn, gộp theo vụ việc', async () => {
-    const find = jest.fn().mockResolvedValue([
+  it('đọc cấn trừ cả trang theo lô (phiếu thu chi, hoa hồng, sổ nợ NATIVE), gộp theo vụ việc', async () => {
+    const rows = [
       { caseId: 'c1', settlementType: 'RECEIPT', amount: '100.50' },
       { caseId: 'c1', settlementType: 'PAYMENT', amount: '40' },
       { caseId: 'c2', settlementType: 'RECEIPT', amount: '7' },
       { caseId: 'c2', settlementType: 'KHAC', amount: '999' },
-    ]);
-    const svc = new CaseListEnrichmentService(
-      new LegacyCaseReader(
-        { find, query: jest.fn().mockResolvedValue([]) } as never,
-        {} as never,
+    ];
+    const query = jest.fn((sql: string) =>
+      Promise.resolve(
+        sql.includes('"commissionPaid"') || sql.includes("cg.origin = 'NATIVE'")
+          ? []
+          : rows,
       ),
+    );
+    const svc = new CaseListEnrichmentService(
+      new LegacyCaseReader({ query } as never),
       {} as never,
     );
 
     const sums = await svc.settlementSums(['c1', 'c2', 'c3']);
 
-    expect(find).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(3);
     expect(sums.get('c1')).toMatchObject({ receipts: 100.5, payments: 40 });
     expect(sums.get('c2')).toMatchObject({ receipts: 7, payments: 0 });
     expect(sums.get('c3')).toBeUndefined();

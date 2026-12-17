@@ -1,11 +1,11 @@
 import * as ExcelJS from 'exceljs';
 
-import { AGING_EXCEL_COLOR_MAP } from '@/kgara-api-core/helpers/garage-debts-export.helper';
+import { AGING_EXCEL_COLOR_MAP } from './period-report/debt-format.helper';
 import {
   COMPLETED_CASES_COLUMN_GROUPS,
   type ColumnGroupPalette,
-} from '@/kgara-api-core/helpers/kgara-excel-column-styles.helper';
-import type { ExcelReportColumnDef } from '@/kgara-api-core/helpers/kgara-excel-style.helper';
+} from './excel/excel-column-styles.helper';
+import type { ExcelReportColumnDef } from './excel/excel-layout.helper';
 
 const MONEY = '#,##0';
 

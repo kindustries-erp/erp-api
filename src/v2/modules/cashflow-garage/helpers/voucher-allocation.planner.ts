@@ -21,7 +21,7 @@ const PAYER_PARTY: Record<string, string> = { KH: 'CUSTOMER', BH: 'INSURER' };
  * Chia số tiền của một phiếu PAID cho các khoản nợ của vụ việc (thuần, không DB):
  * - Phiếu thu: dòng của bên trả (KH → CUSTOMER, BH → INSURER) trước, dòng còn lại sau.
  * - Phiếu chi thường: chỉ dòng SUPPLIER. Dòng hoa hồng chỉ trừ bằng phiếu 6.x và khoản ghi nhận từ dữ
- *   liệu cũ (`legacy/legacy-commission-plan.helper.ts`).
+ *   liệu cũ (`helpers/case-commission-plan.helper.ts`).
  * - Mỗi dòng nhận tối đa số dư còn lại; phần dư cuối cùng dồn vào dòng đầu tiên với `allowOverpay`.
  * Không có khoản nợ nào thì trả mảng rỗng (phiếu vẫn ghi, chưa có nợ để phân bổ).
  */

@@ -1,14 +1,22 @@
 import type { DebtGroupBy } from '../helpers/debt-group.sql';
 
-/** Cột tiền chung (number, làm tròn 2 chữ số). Phần đối tượng: khách, bảo hiểm (phải thu); NCC, hoa hồng (phải trả). */
+/** Cột tiền chung (number, làm tròn 2 chữ số). Theo bên (tổng, đã thu/trả, còn nợ): khách, bảo hiểm (phải thu); NCC, hoa hồng (phải trả). */
 export interface DebtAmounts {
   caseCount: number;
   totalAmount: number;
   paidAmount: number;
   balanceAmount: number;
+  customerTotal: number;
+  customerPaid: number;
   customerBalance: number;
+  insurerTotal: number;
+  insurerPaid: number;
   insurerBalance: number;
+  supplierTotal: number;
+  supplierPaid: number;
   supplierBalance: number;
+  commissionTotal: number;
+  commissionPaid: number;
   commissionBalance: number;
   latestDate: string | null;
   oldestDate: string | null;

@@ -53,13 +53,13 @@ export class VehicleReceptionCaseService {
         ...dto,
         extraData: { ...(dto.extraData ?? {}), ...receptionExtraData(header) },
       };
-      const created = await this.cases.create(branchId, body, actorId ?? '', m);
-      await this.cases.updateStatus(
+      // RO từ phiếu tiếp nhận tạo thẳng ở Báo giá (không đổi trạng thái sau: QUOTED → QUOTED bị chặn).
+      const created = await this.cases.create(
         branchId,
-        created.id,
-        CaseStatus.QUOTED,
+        body,
         actorId ?? '',
         m,
+        CaseStatus.QUOTED,
       );
       await trackCaseOnWorkshopBoard(m, created.id, actorId);
       header.caseId = created.id;

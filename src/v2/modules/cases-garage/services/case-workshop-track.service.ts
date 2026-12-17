@@ -108,6 +108,7 @@ export class CaseWorkshopTrackService {
         } as CreateCaseDto,
         actorId,
         m,
+        CaseStatus.INTAKE,
       );
       const changed = target !== created.status;
       if (changed) {

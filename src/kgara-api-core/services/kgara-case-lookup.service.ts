@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { notifyCaseProjector } from '../hub/case-projector.port';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { KgaraCase } from '../entities/kgara_case.entity';
@@ -297,15 +296,9 @@ export class KgaraCaseLookupService {
    * - `notifyProjector` (mặc định true): chiếu lại sang V2 sau khi ghi.
    * Trả true nếu đã ghi giá vốn mới.
    */
-  /**
-   * Giá vốn đổi thì phải chiếu cả bảng vụ việc v2 (`cases_garage`) lẫn sổ nợ (`debts_garage`):
-   * dòng phải trả của vụ lấy giá vốn từ lãi gộp, nên chỉ chiếu vụ việc thì sổ nợ không có dòng PAYABLE.
-   */
+  /** Giá vốn đổi thì chiếu lại vụ việc v2; cổng chiếu dựng luôn sổ nợ (dòng phải trả lấy giá vốn). */
   private async projectToV2(caseId: string): Promise<void> {
     await notifyCaseProjector(this.moduleRef, this.logger, caseId);
-    await notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-      p.projectCase(caseId),
-    );
   }
 
   async enrichCostForCase(

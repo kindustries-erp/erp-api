@@ -15,6 +15,8 @@ export interface CaseQuoteDetail {
   hasVatInvoice: boolean;
   /** Khách muốn xuất hóa đơn, người dùng chọn ở ERP. Thiếu là chưa chọn; không suy từ `hasVatInvoice`. */
   wantsInvoice?: boolean | null;
+  /** Phiếu NATIVE xe bảo hiểm: tính thuế cho phần BH trả/khách trả. Thiếu là theo `wantsInvoice`. */
+  insuranceSplitWithTax?: boolean | null;
   goodsTotalAmount: number | null;
   preTaxAmount: number | null;
   totalPayableAmount: number | null;

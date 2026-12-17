@@ -23,6 +23,7 @@ describe('KgaraSyncScheduler', () => {
 
   beforeEach(async () => {
     process.env.ENABLE_CRON = 'true';
+    process.env.KGARA_AUTO_SYNC_ENABLED = 'true';
 
     branchRepo = {
       find: jest
@@ -126,6 +127,7 @@ describe('KgaraSyncScheduler', () => {
   afterEach(() => {
     scheduler.onModuleDestroy();
     delete process.env.ENABLE_CRON;
+    delete process.env.KGARA_AUTO_SYNC_ENABLED;
     jest.clearAllMocks();
     jest.restoreAllMocks();
   });
@@ -141,6 +143,24 @@ describe('KgaraSyncScheduler', () => {
       expect.stringContaining('08:00–21:30 VN, mỗi 30 phút'),
     );
   });
+
+  it.each([undefined, 'false'])(
+    'không tự đồng bộ khi KGARA_AUTO_SYNC_ENABLED = %s (mặc định tắt)',
+    async (value) => {
+      if (value === undefined) delete process.env.KGARA_AUTO_SYNC_ENABLED;
+      else process.env.KGARA_AUTO_SYNC_ENABLED = value;
+      jest.useFakeTimers({ now: new Date('2026-12-17T09:00:00+07:00') });
+      const run = jest.spyOn(scheduler, 'runScheduledSyncCheck');
+      try {
+        scheduler.onModuleInit();
+        await jest.advanceTimersByTimeAsync(60_000);
+        await scheduler.runCronSlot();
+        expect(run).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it('should execute scheduled sync check and batch details successfully when no cases are deleted', async () => {
     await scheduler.runScheduledSyncCheck();

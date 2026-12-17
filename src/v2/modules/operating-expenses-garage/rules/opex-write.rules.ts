@@ -4,7 +4,6 @@ import { AUTO_COMMISSION_CATEGORY_KEYS } from './cost-group.rules';
 
 /**
  * Khóa ghi của opex garage V2, cùng quy tắc V1 (`garage-opex.service.ts`). Hàm thuần, ném `BadRequestException`.
- * Không áp cho projector V1 → V2: dòng chiếu chép nguyên trạng từ V1.
  */
 export const OPEX_WRITE_ERRORS = {
   autoCommission:

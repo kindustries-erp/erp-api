@@ -20,7 +20,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { GarageCashflowQrFieldsDto } from '@/kgara-api-core/dto/garage-cashflow-qr.dto';
+import { GarageCashflowQrFieldsDto } from './cashflow-qr-fields.dto';
 
 export const GARAGE_VOUCHER_TYPES = ['RECEIPT', 'PAYMENT'] as const;
 export const GARAGE_VOUCHER_STATUSES = [

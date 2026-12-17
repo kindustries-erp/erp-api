@@ -1,14 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { ModuleRef } from '@nestjs/core';
+import { DataSource, type EntityManager } from 'typeorm';
 import type { CaseServiceLineDto } from '../dto/case-service-line.dto';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
-import { CaseOrigin } from '../entities/case-garage.enums';
+import type { CaseGarage } from '../entities/case-garage.entity';
+import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
 import {
   markOverrides,
   OVERRIDE_DELETED,
   type OverrideMap,
 } from '../helpers/case-override.helper';
 import { LINE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
+import {
+  assertNativeQuoteEditable,
+  syncNativeCaseDebt,
+} from '../helpers/native-case-debt.notify';
 import { CaseCommandService } from './case-command.service';
 import { CaseLineWriter } from './case-line-writer.service';
 
@@ -26,19 +32,32 @@ export class CaseLineCommandService {
     private readonly dataSource: DataSource,
     private readonly cases: CaseCommandService,
     private readonly lines: CaseLineWriter,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
-  add(branchId: string | undefined, caseId: string, dto: CaseServiceLineDto) {
+  /**
+   * Khung chung của lệnh sửa dòng: khóa header, chặn sửa phiếu V2 đã Hoàn thành có phiếu thu trừ nợ (Q6),
+   * chạy lệnh, rồi làm lại sổ nợ nếu phiếu đang Hoàn thành (số tiền có thể đã đổi).
+   */
+  private edit(
+    branchId: string | undefined,
+    caseId: string,
+    run: (m: EntityManager, header: CaseGarage) => Promise<unknown>,
+  ) {
     return this.dataSource.transaction(async (m) => {
       const header = await this.cases.findOwned(m, branchId, caseId, true);
-      await this.lines.add(
-        m,
-        header,
-        dto,
-        header.origin !== CaseOrigin.KGARA_SYNC,
-      );
+      await assertNativeQuoteEditable(this.moduleRef, m, header);
+      await run(m, header);
+      if (header.status === CaseStatus.COMPLETED)
+        await syncNativeCaseDebt(this.moduleRef, m, header);
       return this.cases.reload(m, caseId);
     });
+  }
+
+  add(branchId: string | undefined, caseId: string, dto: CaseServiceLineDto) {
+    return this.edit(branchId, caseId, (m, header) =>
+      this.lines.add(m, header, dto, header.origin !== CaseOrigin.KGARA_SYNC),
+    );
   }
 
   replace(
@@ -47,8 +66,7 @@ export class CaseLineCommandService {
     lineId: string,
     dto: CaseServiceLineDto,
   ) {
-    return this.dataSource.transaction(async (m) => {
-      const header = await this.cases.findOwned(m, branchId, caseId, true);
+    return this.edit(branchId, caseId, async (m, header) => {
       const line = await this.lines.findLine(m, caseId, lineId);
       if (isSyncLine(line)) {
         const fields: Record<string, unknown> = { ...this.lines.toFields(dto) };
@@ -57,13 +75,11 @@ export class CaseLineCommandService {
       } else {
         await this.lines.replaceOne(m, header, lineId, dto);
       }
-      return this.cases.reload(m, caseId);
     });
   }
 
   remove(branchId: string | undefined, caseId: string, lineId: string) {
-    return this.dataSource.transaction(async (m) => {
-      await this.cases.findOwned(m, branchId, caseId, true);
+    return this.edit(branchId, caseId, async (m) => {
       const line = await this.lines.findLine(m, caseId, lineId);
       if (isSyncLine(line)) {
         const overrides: OverrideMap = {
@@ -74,7 +90,6 @@ export class CaseLineCommandService {
       } else {
         await this.lines.remove(m, caseId, lineId);
       }
-      return this.cases.reload(m, caseId);
     });
   }
 
@@ -85,8 +100,7 @@ export class CaseLineCommandService {
     lineId: string,
     partsCost: number,
   ) {
-    return this.dataSource.transaction(async (m) => {
-      await this.cases.findOwned(m, branchId, caseId, true);
+    return this.edit(branchId, caseId, async (m) => {
       const line = await this.lines.findLine(m, caseId, lineId);
       const patch = { partsCost: partsCost.toFixed(2) };
       if (isSyncLine(line)) {
@@ -95,12 +109,11 @@ export class CaseLineCommandService {
         await m.update(CaseLineGarage, { id: line.id }, patch);
         await this.lines.recompute(m, caseId);
       }
-      return this.cases.reload(m, caseId);
     });
   }
 
   private async writeOverride(
-    m: import('typeorm').EntityManager,
+    m: EntityManager,
     line: CaseLineGarage,
     fields: Record<string, unknown>,
   ): Promise<void> {

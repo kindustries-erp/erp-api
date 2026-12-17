@@ -22,7 +22,6 @@ import {
 } from '../utils/kgara-detail-snapshot.util';
 import { GarageCaseForecastService } from './garage-case-forecast.service';
 import { GarageHubService } from '../hub/garage-hub.service';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { notifyCaseProjector } from '../hub/case-projector.port';
 import { resolveCompletionDate } from '../helpers/kgara-completion-date.helper';
 import { resolveOjExcludeFromDebt } from '../helpers/kgara-oj-debt-rule.helper';
@@ -83,14 +82,6 @@ export class SyncCaseService {
     @Optional()
     private readonly finalizer?: KgaraCaseFinalizeService,
   ) {}
-
-  /** Chiếu vụ việc vừa đồng bộ sang sổ nợ v2 (lỗi chỉ log). */
-  private projectCaseToLedger(caseId?: string): Promise<void> {
-    if (!caseId) return Promise.resolve();
-    return notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-      p.projectCase(caseId),
-    );
-  }
 
   /** Chiếu vụ việc (kèm dòng đã lưu) sang bảng v2 `cases_garage` (lỗi chỉ log). */
   private projectCaseToV2(caseId?: string): Promise<void> {
@@ -459,7 +450,6 @@ export class SyncCaseService {
           }
 
           await this.caseRepo.save(gwCase);
-          await this.projectCaseToLedger(gwCase.id);
           await this.projectCaseToV2(gwCase.id);
 
           if (this.garageHub && gwCase.id) {
@@ -969,7 +959,7 @@ export class SyncCaseService {
 
       gwCase.rawData.__detailSnapshot = buildDetailSnapshot(gwCase);
       await this.caseRepo.save(gwCase);
-      await this.projectCaseToLedger(gwCase.id);
+      await this.projectCaseToV2(gwCase.id);
 
       if (this.garageHub && gwCase.id) {
         await this.garageHub.handleCaseTransition({

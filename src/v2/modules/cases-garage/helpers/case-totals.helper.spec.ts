@@ -85,7 +85,8 @@ describe('case totals có đầu phiếu báo giá (phiếu nhập tay)', () => 
   ];
   const quote = mergeNativeQuote(null, {
     isInsuranceVehicle: true,
-    insurerReceivableAmount: 50,
+    wantsInvoice: true,
+    deductibleAmount: 40,
     discountRate: 10,
     externalPartsCost: 5,
     outsourceLaborCost: 5,
@@ -114,8 +115,8 @@ describe('case totals có đầu phiếu báo giá (phiếu nhập tay)', () => 
     );
     expect(columns).toMatchObject({
       vatAmount: '9.00',
-      insurerReceivableAmount: '50.00',
-      customerReceivableAmount: '49.00',
+      insurerReceivableAmount: '55.00',
+      customerReceivableAmount: '44.00',
       kgaraCommissionAmount: '1.00',
     });
   });

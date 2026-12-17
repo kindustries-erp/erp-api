@@ -56,6 +56,13 @@ import { ErpUom } from '../inventory-core/entities/erp_uom.entity';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import { SysTag } from '../tags-core/entities/sys_tag.entity';
 import { SysEntityTag } from '../tags-core/entities/sys_entity_tag.entity';
+import {
+  FinanceBankAccount,
+  FinanceBankAccountBalance,
+  FinanceCashBook,
+  FinanceCashBookBalance,
+  FinanceStatementFile,
+} from '../v2/modules/cashflow-vouchers-management/entities/finance-masters';
 import { ErpBankAccount } from '../bank-transactions-core/entities/erp_bank_account.entity';
 import { ErpCashBook } from '../bank-transactions-core/entities/erp_cash_book.entity';
 import { ErpBankTransaction } from '../bank-transactions-core/entities/erp_bank_transaction.entity';
@@ -103,6 +110,7 @@ import { GarageInventoryBalance } from '@/v2/modules/goods-receipts-garage/entit
 import { DebtGarage } from '@/v2/modules/cashflow-garage/entities/debt-garage.entity';
 import { DebtAllocationGarage } from '@/v2/modules/cashflow-garage/entities/debt-allocation-garage.entity';
 import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
+import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-voucher-garage.entity';
@@ -267,6 +275,11 @@ const entities = [
   FileAttachment, // api-v2-module:file-attachments:entities
   FileAttachmentSettings,
   FinanceInvoiceItem,
+  FinanceBankAccount, // api-v2-module:cashflow-vouchers-management:finance-masters
+  FinanceCashBook,
+  FinanceBankAccountBalance,
+  FinanceCashBookBalance,
+  FinanceStatementFile,
   GarageGoodsReceipt, // api-v2-module:goods-receipts-garage:entities
   GarageGoodsReceiptLine,
   DebtGarage,
@@ -285,6 +298,7 @@ const entities = [
   VehicleReceptionPhotoGarage,
   CommissionSettlementGarage,
   CaseGarage,
+  CaseInvoiceLinkGarage,
   CaseLineGarage,
   CaseProgressLogGarage,
   GarageInventoryBalance,
