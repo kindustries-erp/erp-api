@@ -40,8 +40,8 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - [x] 3.2.2 (KINDU-4973) Smoke + E2E sau migrate, anh kiểm web.
 - [x] 3.3.1 (KINDU-4974) Skill, commit, push, CI.
 - [x] 3.2.3 (KINDU-4982) Mục lục drawer phiếu giật về mục cũ (E2E H15) trên dữ liệu đã migrate.
-- [ ] 4.1.1 (KINDU-4975) Staging (OK từng bước).
-- [ ] 4.2.1 (KINDU-4976) Production (runbook, diễn tập khôi phục, OK từng bước).
+- [x] 4.1.1 (KINDU-4975) Staging (OK từng bước).
+- [x] 4.2.1 (KINDU-4976) Production (runbook, diễn tập khôi phục, OK từng bước).
 
 ## Kết quả Phase 0 (đang làm)
 - 0.1.1: `GarageAllocationSyncService.syncCase` chỉ nạp phân bổ của dòng nợ chưa VOID nên tiền kẹt trên dòng VOID. Thêm `releaseVoidLines`: LEGACY trên dòng VOID thường thì đảo (`void-reverse:`), NATIVE thì đảo cả phiếu rồi chia lại vào dòng còn hiệu lực; dòng hoa hồng giữ cách cũ. Service nhận thêm `GarageVoucherAllocationService`. Spec `garage-allocation-sync.void-lines.integration.spec.ts` (3/4 lỗi trước khi sửa, 4/4 sau); jest cashflow-garage 544 pass; tsc, eslint sạch.
@@ -73,12 +73,24 @@ Consistency Check: đạt. Anh `OK` 2026-12-17 theo đề xuất: (1) chỉ xóa
 - 3 lỗi thật đã sửa ở web: (1) sơ đồ Chứng từ liên kết V1 ẩn hóa đơn backend tìm theo số đơn (không có dòng liên kết); (2) hộp "Chọn hóa đơn" bị drawer Chứng từ liên kết che (z 50 < 60); (3) xe bảo hiểm phiếu ERP không gửi `wantsInvoice` nên server không tính thuế phần chia, số sau khi lưu lệch số lúc nhập.
 - Còn lại là test cũ theo drawer mới (nút chân drawer, aria-label, menu Thao tác, bảng tổng báo giá) và tài khoản theo guard (`/cases-garage` chỉ mở cho ai-test-admin).
 
-## Kết quả 4.1.1 (đang làm, 2026-12-17, `erp_greenway_staging`)
+## Kết quả 4.1.1 (xong, 2026-12-17, `erp_greenway_staging`)
 - Code: staging thiếu 3 commit API (`64136a7c`, `13f75a25`, `7091b730`: tắt rồi gỡ cron KGara, docs) và 2 commit web; script migrate và sửa sổ nợ đã có trên staging.
 - Dry-run `--step=all` (ROLLBACK): wipe 932 phiếu, 43 dòng chia, 625 phân bổ, 564 dòng nợ, 15 hoa hồng, 143 chi phí, 205 đối tác, 0 file. Chép 915 phiếu V1, khớp 100% số phiếu và tiền theo loại/trạng thái; chi phí 143 (122 chép + 21 dựng lại); 784 vụ việc, 536 dòng nợ, đã trừ 2.371.167.845, số dư 1.567.505.177,5, 333 phân bổ. Lệch 208 dòng, đều thuộc nguyên nhân đã biết (`KHONG_THEO_DOI_NO` 168, `CHIA_KH_BH` 38, `KHONG_CO_PHAI_TRA` 2). CSV `verify-erp_greenway_staging-all-20261217T061235-dry.csv`.
 - Phiếu V2 không có ở V1 sẽ bị wipe: 15 CANCELLED và 2 MANUAL PAID (`PT-GARA-261215-001` 7.000đ, `PT-GARA-261215-002` 2.000.000đ, tạo 15/12).
 - Apply (2026-12-17, anh OK): backup `backups/garage-migration/erp_greenway_staging-before-migrate-20261217-132038.dump` (17,6 MB); `--step=all --apply --confirm=erp_greenway_staging` ĐÃ COMMIT, số khớp dry-run (915 phiếu LEGACY, 143 chi phí, 536 dòng nợ, 333 phân bổ, 208 lệch có nguyên nhân; CSV `verify-erp_greenway_staging-all-20261217T062057-apply.csv`).
+- Sync code staging: erp-api `788bb154`, erp-web `8cadc62d`, pipeline success. Smoke trên API staging (`100.75.67.115:10013`): cashflow-v2 28, rules 23, opex 22, standalone 4, debts-v2 48, qr 12, cases-v2 50 pass; `garage-dashboard-v1-v2` dừng ở "thiếu phễu tháng 2026-12" vì V1 staging không có vụ việc tháng 12 (KGara sync cuối 27/11), không do migrate.
+
+## Kết quả 4.2.1 (xong, 2026-12-17, `erp_greenway_production`)
+- Code: erp-api production đã có mọi commit cần (`4ebe1ebd`, migration `CreateCaseInvoiceLinksGarage` đã chạy); erp-web production chưa sync (anh chốt chỉ sync API).
+- Backup `backups/garage-migration/erp_greenway_production-before-migrate-20261217-133319.dump` (16,9 MB, `pg_dump` 16.16, server 16.10).
+- Diễn tập trên container tạm `postgres:16.10-alpine` (RAM, 127.0.0.1, đã xóa): restore 175 bảng OK; `--step=all --apply`: wipe 921 phiếu, 655 dòng nợ, 686 phân bổ, 67 chi phí, 225 đối tác, 15 hoa hồng; chép 934 phiếu V1 khớp 100% theo loại/trạng thái; chi phí 169 (122 chép + 47 dựng lại); 833 vụ việc, 644 dòng nợ, đã trừ 2.818.924.379, số dư 1.699.039.927, 347 phân bổ; lệch 180 dòng đều có nguyên nhân (`KHONG_THEO_DOI_NO` 174, `CHIA_KH_BH` 4, `KHONG_CO_PHAI_TRA` 2).
+- Migrate đổi 7 bảng: 6 bảng tiền V2 + `cases_garage`. Khôi phục: nạp 9 bảng từ dump vào schema `garage_mig_bak`, trong một transaction `session_replication_role=replica` thay toàn bộ bảng tiền, `cases_garage` UPDATE theo id; diễn tập xong hash 173/173 bảng khớp bản gốc. Script: `src/v2/modules/cashflow-garage/scripts/restore-garage-migration.sh <dump> <tham số psql>`.
+- Dry-run production lỗi kết nối Node: `.env.greenway-production` có `DB_SSL=false` nhưng URL `sslmode=require`, `data-source.ts` giữ `sslmode` nên `pg` kiểm chứng chỉ (tự ký) và từ chối. Anh cho phép: chạy bằng bản sao env trong scratchpad bỏ dòng `DB_SSL` (TLS không kiểm chứng chỉ, như app).
+- Dry-run lần 1 (13:37–13:40): lệch trạng thái phiếu thu và 2 vụ `V2_TRU_THIEU` do kế toán nhập 3 phiếu thu V1 và job dự thu V1 đổi 2 phiếu ngay trong lúc chạy (READ COMMITTED đọc V1 ở nhiều thời điểm). Sửa: transaction `REPEATABLE READ`.
+- Dry-run lần 2 (`REPEATABLE READ`): 937 phiếu khớp 100% theo loại/trạng thái; chi phí 169; 644 dòng nợ, đã trừ 2.822.029.379, số dư 1.695.934.927, 349 phân bổ; lệch 181 dòng đều có nguyên nhân. Chạy 2 phút 44 giây. CSV `verify-erp_greenway_production-all-20261217T064146-dry.csv`.
+- Apply (2026-12-17 13:55, anh OK): backup `erp_greenway_production-before-apply-20261217-135501.dump` (16,9 MB); `--step=all --apply --confirm=erp_greenway_production` ĐÃ COMMIT: 939 phiếu LEGACY khớp 100%, chi phí 169, 644 dòng nợ, đã trừ 2.882.289.279, số dư 1.635.675.027, 352 phân bổ, 183 lệch đều có nguyên nhân. CSV `verify-erp_greenway_production-all-20261217T065515-apply.csv`.
+- Phiếu nhập ở V1 sau 13:55 không tự sang V2; muốn cập nhật thì chạy lại `--step=all` (chỉ khi chưa ai nhập phiếu trên V2).
 
 ## ⏸️ Session Checkpoint
-- Active Task: 4.1.1 staging (đã migrate DB; sync code + smoke)
-- Hành động tiếp theo khi Resume: anh OK → `pg_dump` staging → `--step=all --apply --confirm=erp_greenway_staging` → sync code staging → smoke. Sau đó 4.2.1 production (runbook, OK từng bước).
+- Active Task: None (Story KINDU-4961 xong).
+- Còn mở: erp-web production chưa sync (anh chốt chỉ sync API); smoke `garage-dashboard-v1-v2` trên staging cần dữ liệu V1 tháng hiện tại.
