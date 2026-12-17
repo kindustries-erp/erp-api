@@ -18,7 +18,7 @@ import {
   monthKey,
   monthWindow,
 } from '../helpers/period-pnl.helper';
-import { LegacyOpexSummary } from '../legacy-source/legacy-opex-summary.port';
+import { PeriodOpexSummaryService } from './period-opex-summary.service';
 
 /** Số tháng đọc chi phí nhập tay V1 song song, như V1. */
 const OPEX_CONCURRENCY = 3;
@@ -80,7 +80,7 @@ const firstDay = (ref: PeriodMonthRef) => `${monthKey(ref)}-01`;
 export class PeriodPnlQueryService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly opex: LegacyOpexSummary,
+    private readonly opex: PeriodOpexSummaryService,
   ) {}
 
   /** `count` tháng liên tiếp kết thúc ở `end`, cũ đến mới. */

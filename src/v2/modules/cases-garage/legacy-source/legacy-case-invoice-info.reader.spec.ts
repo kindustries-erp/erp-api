@@ -43,7 +43,7 @@ describe('loadLegacyCaseInvoiceInfo', () => {
     };
     const out = await loadLegacyCaseInvoiceInfo(m as never, ['c1', 'c2', 'c1']);
     expect(m.query.mock.calls[0][1]).toEqual([['c1', 'c2']]);
-    expect(m.query.mock.calls[1][0]).toContain(`l."linkType" = 'OUT'`);
+    expect(m.query.mock.calls[1][0]).toContain(`l.link_type = 'OUT'`);
     expect(out.get('c1')).toEqual({
       vatTotal: 800,
       vatCustomer: 0,

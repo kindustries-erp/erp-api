@@ -21,15 +21,12 @@ import {
   ojClassificationFields,
 } from '../helpers/case-oj-classification.helper';
 import { sameValue } from '../helpers/case-override.helper';
-import {
-  mirrorCaseConfig,
-  refreshCaseDebts,
-} from '../legacy-source/legacy-case-config.mirror';
+import { refreshCaseDebts } from '../ports/case-debts-refresher.port';
 import { syncNativeCaseDebt } from '../helpers/native-case-debt.notify';
 import {
   isOjClassification,
   resolveOjExcludeFromDebt,
-} from '../legacy-source/legacy-oj.rules';
+} from '../rules/case-oj-debt.rules';
 import { CaseCommandService } from './case-command.service';
 
 const MODULE_KEY = 'GARAGE_CASE';
@@ -62,7 +59,7 @@ export interface CaseConfigChange {
 
 /**
  * Ghi cấu hình ERP của vụ việc (phân loại, cờ loại trừ, ghi chú, thuộc tính tùy chỉnh) trong một
- * transaction có khóa dòng. Phiếu đồng bộ ghi ngược một chiều sang V1 và không sinh sửa đè.
+ * transaction có khóa dòng. Field ERP do V2 sở hữu: không sinh sửa đè, sync KGara không ghi đè.
  */
 @Injectable()
 export class CaseConfigCommandService {
@@ -116,7 +113,6 @@ export class CaseConfigCommandService {
             }
           : {}),
       } as never);
-      if (synced) await mirrorCaseConfig(m, current.id, columns);
     }
     // Khóa lạ hoặc giá trị sai kiểu ném 400 ở đây và hủy cả phần đã ghi phía trên.
     await StrictCustomFieldsHelper.saveInTx(

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
 import { DataSource } from 'typeorm';
-import { GarageCaseLedgerHandler } from '@/kgara-api-core/hub/handlers/garage-case-ledger.handler';
+import { CASE_EXPECTED_VOUCHERS_SQL } from '../helpers/case-voucher-lines.sql';
 import { CASE_PAYABLE_COMMISSIONS } from '../rules/case-commission.rules';
 
 export interface LegacyCaseExportExtra {
@@ -43,12 +42,12 @@ LEFT JOIN LATERAL (
 WHERE k.id = ANY($1::uuid[])`;
 
 const INVOICE_SQL = `
-SELECT l."caseDbId" AS id,
-  string_agg(DISTINCT COALESCE(i.invoice_no, l."invoiceId"::text), ', ') AS "invoiceNos"
-FROM kgara_case_linked_invoice l
-LEFT JOIN erp_invoices i ON i.id = l."invoiceId"
-WHERE l."caseDbId" = ANY($1::uuid[]) AND COALESCE(i.is_deleted, false) = false
-GROUP BY l."caseDbId"`;
+SELECT l.case_id AS id,
+  string_agg(DISTINCT COALESCE(i.invoice_no, l.invoice_id::text), ', ') AS "invoiceNos"
+FROM case_invoice_links_garage l
+LEFT JOIN finance_invoices i ON i.id = l.invoice_id
+WHERE l.case_id = ANY($1::uuid[]) AND COALESCE(i.is_deleted, false) = false
+GROUP BY l.case_id`;
 
 interface CaseRow {
   id: string;
@@ -61,22 +60,22 @@ interface CaseRow {
 /** Số liệu chỉ file xuất cần, đọc theo lô. Người gọi phải lọc quyền xem trước khi đưa id vào. */
 @Injectable()
 export class LegacyCaseExportReader {
-  constructor(
-    private readonly dataSource: DataSource,
-    private readonly moduleRef: ModuleRef,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   async read(ids: string[]): Promise<Map<string, LegacyCaseExportExtra>> {
     const result = new Map<string, LegacyCaseExportExtra>();
     if (!ids.length) return result;
-    const ledger = await this.moduleRef
-      .get(GarageCaseLedgerHandler, { strict: false })
-      .loadCaseLedger(ids);
     for (let i = 0; i < ids.length; i += CHUNK) {
       const chunk = ids.slice(i, i + CHUNK);
       const cases: CaseRow[] = await this.dataSource.query(CASE_SQL, [chunk]);
       const invoices: { id: string; invoiceNos: string }[] =
         await this.dataSource.query(INVOICE_SQL, [chunk]);
+      const vouchers: {
+        id: string;
+        expectedIn: string;
+        plannedOut: string;
+      }[] = await this.dataSource.query(CASE_EXPECTED_VOUCHERS_SQL, [chunk]);
+      const voucherById = new Map(vouchers.map((r) => [r.id, r]));
       const caseById = new Map(cases.map((r) => [r.id, r]));
       const invoiceById = new Map(invoices.map((r) => [r.id, r.invoiceNos]));
       for (const id of chunk) {
@@ -87,8 +86,8 @@ export class LegacyCaseExportReader {
           sourceNote: row?.sourceNote ?? null,
           dataAsOf: row?.dataAsOf ?? null,
           invoiceNos: invoiceById.get(id) ?? null,
-          expectedIn: ledger[id]?.expectedIn ?? 0,
-          plannedOut: ledger[id]?.plannedOut ?? 0,
+          expectedIn: Number(voucherById.get(id)?.expectedIn ?? 0),
+          plannedOut: Number(voucherById.get(id)?.plannedOut ?? 0),
         });
       }
     }

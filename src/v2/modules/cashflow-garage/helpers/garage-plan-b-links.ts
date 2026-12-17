@@ -1,7 +1,7 @@
 /**
  * Plan B (KINDU-3940): ghi chú và nối HĐ ↔ sao kê ↔ phiếu dịch vụ cho đợt cấn trừ ngày 10/12/2026
  * (`garage-invoice-netoff-fix.targets.ts`). Hàm thuần + danh sách đã duyệt, không đụng DB.
- *  - HĐ: ghi `notes`, gán `settlement_order` (số phiếu QT), thêm dòng `kgara_case_linked_invoice`.
+ *  - HĐ: ghi `notes`, gán `settlement_order` (số phiếu QT), thêm dòng `case_invoice_links_garage`.
  *  - Sao kê: ghi `note`.
  * Ghi chú bắt đầu bằng marker nên chạy lại chỉ thay phần của mình, giữ ghi chú cũ.
  */
@@ -40,7 +40,7 @@ export function removeMarkedNote(
 export interface PlanBInvoiceLink {
   invoiceNo: string;
   serialNo: string;
-  /** Phiếu dịch vụ của HĐ (gán `settlement_order` và nối `kgara_case_linked_invoice`). */
+  /** Phiếu dịch vụ của HĐ (gán `settlement_order` và nối `case_invoice_links_garage`). */
   caseCode: string;
   note: string;
 }

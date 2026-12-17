@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { CASE_LINKED_PAYMENT_CONTENTS } from '@/kgara-api-core/helpers/garage-cashflow-payment-rules';
+import { CASE_LINKED_PAYMENT_CONTENTS } from '../rules/cashflow-payment.rules';
 import { branchWhere } from '@/v2/core/branches-core';
 import {
   AbstractDebtFlowService,
@@ -16,7 +16,6 @@ import { CashflowVoucherGarageCommandService } from '../services/cashflow-vouche
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../entities/debt-garage.entity';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
-import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
 import type { AllocateDebtDto } from '../dto/allocate-debt.dto';
 import {
   GARAGE_DEBTS_FLOW_EVENTS,
@@ -31,7 +30,6 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
     protected readonly events: GarageDebtsFlowEventsService,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly settlement: GarageDebtSettlementService,
-    private readonly mirror: LegacyKgaraMirrorService,
   ) {
     super();
   }
@@ -97,12 +95,6 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
         actorId,
         allowOverpay: dto.allowOverpay,
       });
-      if (!result.replayed && !dto.voucherId) {
-        const row = await manager
-          .getRepository(DebtAllocationGarage)
-          .findOne({ where: { id: result.allocation.id } });
-        if (row) await this.mirror.mirrorManualAllocation(manager, row, debt);
-      }
       this.notify(emit, result, debt.caseId);
       return result;
     });
@@ -127,13 +119,6 @@ export class GarageDebtAllocationFlowService extends AbstractDebtFlowService {
         idempotencyKey,
         actorId,
       });
-      if (!result.replayed && !allocation.voucherId) {
-        await this.mirror.unmirrorManualAllocation(
-          manager,
-          allocation.id,
-          debt?.caseId,
-        );
-      }
       this.notify(emit, result, debt?.caseId);
       return result;
     });

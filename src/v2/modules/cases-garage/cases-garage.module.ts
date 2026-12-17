@@ -3,12 +3,11 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { KgaraBranch } from '@/kgara-api-core/entities/kgara_branch.entity';
 import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.entity';
-import { KgaraCaseLinkedInvoice } from '@/kgara-api-core/entities/kgara_case_linked_invoice.entity';
-import { KgaraCaseSettlement } from '@/kgara-api-core/entities/kgara_case_settlement.entity';
 import { KgaraGrossProfit } from '@/kgara-api-core/entities/kgara_gross_profit.entity';
 import { ErpEntityAttributeValue } from '@/module-config/entities/erp_entity_attribute_value.entity';
 import { ErpModuleAttributeDef } from '@/module-config/entities/erp_module_attribute_def.entity';
 import { CaseGarage } from './entities/case-garage.entity';
+import { CaseInvoiceLinkGarage } from './entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from './entities/case-line-garage.entity';
 import { CaseProgressLogGarage } from './entities/case-progress-log-garage.entity';
 import { GARAGE_CASE_PROJECTOR } from '@/kgara-api-core/hub/case-projector.port';
@@ -61,7 +60,7 @@ import { CasesDashboardGarageService } from './services/cases-dashboard-garage.s
 import { PeriodDebtQueryService } from './services/period-debt-query.service';
 import { PeriodPnlQueryService } from './services/period-pnl-query.service';
 import { PeriodCashflowQueryService } from './services/period-cashflow-query.service';
-import { LegacyOpexSummary } from './legacy-source/legacy-opex-summary.port';
+import { PeriodOpexSummaryService } from './services/period-opex-summary.service';
 import { PeriodReportBuilderService } from './services/period-report-builder.service';
 import { PeriodReportJobsService } from './services/period-report-jobs.service';
 import { CustomerCareGarageModule } from '@/v2/modules/customer-care-garage/customer-care-garage.module';
@@ -80,6 +79,10 @@ import { VehicleReceptionCaseService } from './services/vehicle-reception-case.s
 import { VehicleReceptionPhotoService } from './services/vehicle-reception-photo.service';
 import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.service';
 
+import { CasesGarageQuoteExportController } from './controllers/cases-garage-quote-export.controller';
+import { CaseRepairQuoteExportService } from './services/case-repair-quote-export.service';
+import { CompanyProfileManagementModule } from '@/v2/modules/company-profile-management';
+import { FilesModule } from '@/files/files.module';
 /**
  * Vụ việc garage v2: CRUD trên `cases_garage` + `case_lines_garage` (xe nhập tay `NATIVE`) và bản chiếu
  * xe KGARA_SYNC từ V1 qua `CaseProjectorService` (sửa đè ở v2 bằng `overrides`, không ghi ngược KGara). Route `api/v2/cases-garage`, quyền `GARAGE`
@@ -92,10 +95,9 @@ import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.serv
       ErpModuleAttributeDef,
       ErpEntityAttributeValue,
       KgaraGrossProfit,
-      KgaraCaseSettlement,
-      KgaraCaseLinkedInvoice,
       KgaraBranch,
       CaseGarage,
+      CaseInvoiceLinkGarage,
       CaseLineGarage,
       CaseProgressLogGarage,
       VehicleReceptionGarage,
@@ -106,6 +108,8 @@ import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.serv
     VehicleCheckTemplatesGarageModule,
     FileAttachmentsModule,
     CustomerCareGarageModule,
+    CompanyProfileManagementModule,
+    FilesModule,
   ],
   // Controller ghi đứng trước để route tĩnh (`next-code`) không bị `GET :id` nuốt.
   controllers: [
@@ -120,9 +124,11 @@ import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.serv
     CasesGarageConfigController,
     CasesGarageSyncController,
     CasesGarageExportController,
+    CasesGarageQuoteExportController,
     CasesGarageController,
   ],
   providers: [
+    CaseRepairQuoteExportService,
     LegacyCaseReader,
     LegacyCaseSync,
     CaseSyncService,
@@ -163,7 +169,7 @@ import { VehicleReceptionsGarageService } from './vehicle-receptions-garage.serv
     PeriodDebtQueryService,
     PeriodPnlQueryService,
     PeriodCashflowQueryService,
-    LegacyOpexSummary,
+    PeriodOpexSummaryService,
     PeriodReportBuilderService,
     PeriodReportJobsService,
     VehicleReceptionQueryService,

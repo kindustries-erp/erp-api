@@ -33,6 +33,21 @@ interface PartnerDbRow {
 
 const SAVEPOINT = 'cashflow_partner_garage_upsert';
 
+/** Thêm hoặc tăng lượt dùng đối tượng, tham số theo `toPartnerUpsertParams`. */
+export const PARTNER_UPSERT_SQL = `INSERT INTO "cashflow_partners_garage" AS p
+     ("name", "name_key", "payer_type", "bank_bin", "bank_code", "account_number",
+      "account_name", "use_count", "last_used_at")
+   VALUES ($1, $2, $3, $4, $5, $6, $7, 1, now())
+   ON CONFLICT ("name_key", "account_number") WHERE "is_deleted" = false
+   DO UPDATE SET "name" = EXCLUDED."name",
+                 "payer_type" = COALESCE(EXCLUDED."payer_type", p."payer_type"),
+                 "bank_bin" = COALESCE(EXCLUDED."bank_bin", p."bank_bin"),
+                 "bank_code" = COALESCE(EXCLUDED."bank_code", p."bank_code"),
+                 "account_name" = COALESCE(EXCLUDED."account_name", p."account_name"),
+                 "use_count" = p."use_count" + 1,
+                 "last_used_at" = now(),
+                 "updated_at" = now()`;
+
 /** Tham số ghi danh bạ từ phiếu; null khi phiếu không có tên đối tượng. Phiếu thu chỉ ghi tên. */
 export function toPartnerUpsertParams(v: PartnerSource): unknown[] | null {
   const name = cleanPartnerText(v.partnerName, 255);
@@ -85,22 +100,7 @@ export class CashflowPartnerGarageService {
     if (!params) return;
     await manager.query(`SAVEPOINT ${SAVEPOINT}`);
     try {
-      await manager.query(
-        `INSERT INTO "cashflow_partners_garage" AS p
-           ("name", "name_key", "payer_type", "bank_bin", "bank_code", "account_number",
-            "account_name", "use_count", "last_used_at")
-         VALUES ($1, $2, $3, $4, $5, $6, $7, 1, now())
-         ON CONFLICT ("name_key", "account_number") WHERE "is_deleted" = false
-         DO UPDATE SET "name" = EXCLUDED."name",
-                       "payer_type" = COALESCE(EXCLUDED."payer_type", p."payer_type"),
-                       "bank_bin" = COALESCE(EXCLUDED."bank_bin", p."bank_bin"),
-                       "bank_code" = COALESCE(EXCLUDED."bank_code", p."bank_code"),
-                       "account_name" = COALESCE(EXCLUDED."account_name", p."account_name"),
-                       "use_count" = p."use_count" + 1,
-                       "last_used_at" = now(),
-                       "updated_at" = now()`,
-        params,
-      );
+      await manager.query(PARTNER_UPSERT_SQL, params);
       await manager.query(`RELEASE SAVEPOINT ${SAVEPOINT}`);
     } catch (error) {
       await manager.query(`ROLLBACK TO SAVEPOINT ${SAVEPOINT}`);

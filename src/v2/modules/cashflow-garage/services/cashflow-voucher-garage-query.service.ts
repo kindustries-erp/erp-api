@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
 
 import { applyBranchScope, branchWhere } from '@/v2/core/branches-core';
-import { applyGarageOverdueFilter } from '@/kgara-api-core/helpers/garage-cashflow-overdue.helper';
+import { applyGarageOverdueFilter } from '../rules/cashflow-overdue.filter';
 import {
   parseListFilterPayload,
   type TableColumnMap,

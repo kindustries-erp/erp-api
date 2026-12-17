@@ -20,16 +20,13 @@ const FORBIDDEN = [
   'erp_bank_statement_files',
 ];
 
+/** Script migrate garage V1 → V2 một lần (KINDU-4961) đọc cột liên kết sao kê của phiếu V1. */
+const EXCEPTIONS = [
+  'modules/cashflow-garage/migration/v1-migration.source.ts: erp_bank_transaction_id',
+];
+
 /** Module V1 mà code V2 không được import. */
 const FORBIDDEN_IMPORTS = ['@/erp-invoices-core', '@/bank-transactions-core'];
-
-/**
- * Ngoại lệ có chủ đích: garage còn đọc bảng V1, sẽ tách ở đợt riêng.
- * (Helper QR garage `kgara-api-core` và entity `ErpChartOfAccount` cũng còn dùng V1.)
- */
-const ALLOWED_DIRS = ['modules/cases-garage/legacy-source/'];
-const isAllowed = (file: string): boolean =>
-  ALLOWED_DIRS.some((d) => relative(V2, file).startsWith(d));
 
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -42,31 +39,27 @@ const sources = (dir: string): string[] =>
 
 describe('ranh giới V2 ↔ bảng V1', () => {
   it('code V2 không tham chiếu bảng hay cột cấn trừ, sao kê của V1', () => {
-    const offenders = sources(V2)
-      .filter((f) => !isAllowed(f))
-      .flatMap((file) => {
-        const text = readFileSync(file, 'utf8');
-        return FORBIDDEN.filter((name) => text.includes(name)).map(
-          (name) => `${relative(V2, file)}: ${name}`,
-        );
-      });
+    const offenders = sources(V2).flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      return FORBIDDEN.filter((name) => text.includes(name))
+        .map((name) => `${relative(V2, file)}: ${name}`)
+        .filter((hit) => !EXCEPTIONS.includes(hit));
+    });
     expect(offenders).toEqual([]);
   });
 
   it('code V2 không import module hóa đơn/sao kê của V1', () => {
-    const offenders = sources(V2)
-      .filter((f) => !isAllowed(f))
-      .flatMap((file) => {
-        const text = readFileSync(file, 'utf8');
-        return text
-          .split('\n')
-          .filter((l) => /\bfrom\s+'|require\(|import\(/.test(l))
-          .flatMap((l) =>
-            FORBIDDEN_IMPORTS.filter((m) => l.includes(m)).map(
-              (m) => `${relative(V2, file)}: ${m}`,
-            ),
-          );
-      });
+    const offenders = sources(V2).flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      return text
+        .split('\n')
+        .filter((l) => /\bfrom\s+'|require\(|import\(/.test(l))
+        .flatMap((l) =>
+          FORBIDDEN_IMPORTS.filter((m) => l.includes(m)).map(
+            (m) => `${relative(V2, file)}: ${m}`,
+          ),
+        );
+    });
     expect(offenders).toEqual([]);
   });
 });

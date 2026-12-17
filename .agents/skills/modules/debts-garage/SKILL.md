@@ -18,7 +18,6 @@ Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhán
 ## 2. Dữ liệu và quy tắc
 - Mọi route đọc sổ nợ `debts_garage` (+ `cases_garage` cho mã phiếu, tên khách, `account_key`), không đọc `kgara_*`. Điều kiện chung: `is_deleted = false`, `status <> 'VOID'`, `excluded = false`, `due_base_date >= GARAGE_DEBT_BASELINE_DATE (2026-07-01)`. "Đã trả" tính bằng `LEDGER_COUNTED_PAID_SQL`.
 - SQL gộp ở `helpers/debt-group.sql.ts` và `helpers/debt-group-ledger.helper.ts`; `groupBy` qua `assertGroupBy` trước khi ghép SQL, `groupKey` truyền tham số. Service: `DebtGroupQueryService` (lớp cha `CustomerDebtQueryService` / `SupplierDebtQueryService`), `DebtGroupDetailService`, `DebtsAnalyticsService` (`helpers/ledger-analytics.helper.ts`), `TimeHorizonCasesService` (`helpers/ledger-horizon.helper.ts`).
-- Logic analytics, time-horizon cũ đọc `kgara_*` giữ ở `helpers/legacy-kgara-analytics.helper.ts`, `legacy-kgara-time-horizon.helper.ts` (`@deprecated`, có spec, không nơi nào gọi).
 - Số tiền trả về là number. Không trả `raw_data`.
 - Đối chiếu staging 2026-12-04 (chỉ đọc, `erp_greenway_staging`): bảng Phải thu/Phải trả đủ 3 cách gộp × 2 phạm vi, thẻ Tổng quan và tổng 5 mốc = sổ nợ (phải thu 742.698.650, phải trả 756.105.825); reconcile `MISMATCH 0`.
 - Index: migration `1794832200000-GarageDebtsV2Indexes` (3 index).
@@ -39,7 +38,7 @@ Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhán
 
 ### Entity (cũ)
 - Entity `DebtGarage` (`debts_garage`) và `DebtAllocationGarage` (`debt_allocations_garage`) ở `entities/`, kế thừa entity base của `debts-core`. Migration `1794900000000-GarageCashflowDebtsV2Tables` đã chạy trên staging 2026-11-17 và trên DB `erp_greenway_production` (đã backfill; 2026-11-27 đối soát `MISMATCH 0` với V1, xem `debts-flow-garage` mục 3). Migration `20261118100100` thêm `branch_id` (nullable, FK `branches_management`) vào `debts_garage`, `debt_allocations_garage`, `cashflow_vouchers_garage`; từ 2026-11-25 là khóa lọc hiện hành (entity base `debts-core`/`cashflow-vouchers-core` có cột `branchId`); nợ gốc lấy `branch_id` từ `cases_garage`, phân bổ theo khoản nợ; migration `20261125140000` backfill `branch_id` theo vụ việc.
-- Logic đọc cũ tính từ `kgara_*` giữ ở `helpers/legacy-kgara-debt-read.helper.ts` (`buildLegacyCustomerDebtQuery` / `buildLegacySupplierDebtQuery`, `@deprecated`, có spec). Không nơi nào gọi; quay về khi sổ nợ có sự cố bằng cách đổi lời gọi trong hai service, giữ nguyên tham số. Bằng chứng trước khi bỏ cờ: đối soát production và staging `MISMATCH 0`, so 2 trang khi cờ tắt và bật khớp 100% (Story KINDU-2200). Chi tiết: skill `debts-core`.
+- Logic đọc, analytics và time-horizon cũ tính từ `kgara_*` đã xóa ngày 2026-12-16 (KINDU-4924, không còn nơi gọi); khi cần thì lấy lại từ git. Chi tiết sổ nợ: skill `debts-core`.
 
 ## Quy tắc "đã thu = RECEIPT-only" và số ròng (cập nhật 2026-11-19)
 

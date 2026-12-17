@@ -6,11 +6,11 @@ import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
 import {
   assertGarageVoucherRules,
   type GarageVoucherRuleState,
-} from '@/kgara-api-core/helpers/garage-cashflow-voucher-rules';
-import { assertGarageCommissionCase } from '@/kgara-api-core/helpers/garage-commission-voucher.guard';
-import { defaultGaragePartnerName } from '@/kgara-api-core/helpers/garage-cashflow-partner';
-import { resolveVoucherQrFields } from '@/kgara-api-core/helpers/garage-cashflow-qr-account.helper';
+} from '../rules/cashflow-voucher.rules';
+import { assertGarageCommissionCase } from '../rules/commission-voucher.guard';
+import { defaultGaragePartnerName } from '../rules/cashflow-partner.rules';
 import { CaseGarage } from '../../cases-garage/entities/case-garage.entity';
+import { syncCaseCollection } from '../../cases-garage/helpers/case-collection.sync';
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import type {
   CreateCashflowVoucherGarageDto,
@@ -21,8 +21,9 @@ import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper'
 import { CashflowPartnerGarageService } from '../services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
-import { LegacyAllocationSyncService } from '../legacy/legacy-allocation-sync.service';
-import { LegacyKgaraMirrorService } from '../legacy/legacy-kgara-mirror.service';
+import { resolveVoucherQrFields } from '../helpers/garage-voucher-qr.helper';
+import { GarageAllocationSyncService } from './garage-allocation-sync.service';
+import { syncOpexFromGarageVoucher } from '../../operating-expenses-garage/helpers/voucher-opex.sync';
 import {
   GARAGE_DEBTS_FLOW_EVENTS,
   GarageDebtsFlowEventsService,
@@ -63,8 +64,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     protected readonly events: GarageDebtsFlowEventsService,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly allocations: GarageVoucherAllocationService,
-    private readonly mirror: LegacyKgaraMirrorService,
-    private readonly sync: LegacyAllocationSyncService,
+    private readonly sync: GarageAllocationSyncService,
     private readonly partners: CashflowPartnerGarageService,
     private readonly caseSplits: GarageVoucherCaseSplitService,
   ) {
@@ -118,9 +118,10 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       if (split.splits.length)
         await this.caseSplits.replace(manager, voucher.id, split.splits);
       await this.allocations.applyForVoucher(manager, voucher, actorId);
-      await this.mirror.mirrorVoucher(manager, voucher, { actorId });
+      await syncOpexFromGarageVoucher(manager, voucher, actorId);
       const caseIds = await this.caseSplits.caseIdsOf(manager, voucher);
       await this.resyncPayable(manager, voucher, caseIds);
+      await syncCaseCollection(manager, caseIds);
       await this.partners.upsertFromVoucher(manager, voucher);
       this.notify(emit, voucher.id, caseIds);
       return toCashflowVoucherRow(voucher);
@@ -139,7 +140,6 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         id,
         branchId,
       )) as CashflowVoucherGarage;
-      const oldCaseId = before.caseId;
       const oldCaseIds = await this.caseSplits.caseIdsOf(manager, before);
       const partnerBefore = partnerSignature(before);
       const { caseSplits: _splits, ...input } = dto;
@@ -173,15 +173,13 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       if (split.splits)
         await this.caseSplits.replace(manager, id, split.splits);
       await this.allocations.syncForVoucher(manager, updated, actorId);
-      await this.mirror.mirrorVoucher(manager, updated, {
-        previousCaseId: oldCaseId,
-        actorId,
-      });
+      await syncOpexFromGarageVoucher(manager, updated, actorId);
       const caseIds = [
         ...oldCaseIds,
         ...(await this.caseSplits.caseIdsOf(manager, updated)),
       ];
       await this.resyncPayable(manager, updated, caseIds);
+      await syncCaseCollection(manager, caseIds);
       // Danh bạ chỉ ghi khi đổi đối tượng hoặc tài khoản nhận (sửa số tiền không tính là một lần dùng).
       if (partnerSignature(updated) !== partnerBefore)
         await this.partners.upsertFromVoucher(manager, updated);
@@ -214,9 +212,10 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
         branchId,
       )) as CashflowVoucherGarage;
       await this.allocations.syncForVoucher(manager, updated, actorId);
-      await this.mirror.mirrorVoucher(manager, updated, { actorId });
+      await syncOpexFromGarageVoucher(manager, updated, actorId);
       const caseIds = await this.caseSplits.caseIdsOf(manager, updated);
       await this.resyncPayable(manager, updated, caseIds);
+      await syncCaseCollection(manager, caseIds);
       this.notify(emit, id, caseIds);
       return toCashflowVoucherRow(updated);
     });
@@ -224,7 +223,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
 
   /**
    * Phiếu chi đổi phần hoa hồng của vụ việc (6.x trừ dòng hoa hồng, chi thường đổi số có thể chuyển
-   * sang dòng đó): tính lại sau khi đã ghi sang bảng V1, trong cùng transaction.
+   * sang dòng đó): tính lại trong cùng transaction.
    */
   private async resyncPayable(
     manager: EntityManager,

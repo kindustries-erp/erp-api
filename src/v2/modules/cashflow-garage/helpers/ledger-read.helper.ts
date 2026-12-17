@@ -5,7 +5,7 @@ import { LEDGER_COUNTED_PAID_SQL } from './garage-debt-sql.helper';
 
 /*
  * Lớp đọc công nợ v2 từ sổ nợ `debts_garage`. Từ 2026-11-28 là nguồn đọc duy nhất (bỏ cờ
- * `DEBTS_GARAGE_LEDGER_READ`); logic tính từ `kgara_*` cũ giữ ở `legacy-kgara-debt-read.helper.ts`.
+ * `DEBTS_GARAGE_LEDGER_READ`).
  */
 
 export interface LedgerReadScope {

@@ -1,16 +1,16 @@
 /**
- * SQL dùng chung của các script dựng lại sổ nợ garage (`resync-garage-payable-costs.ts`, bước `ledger`
- * và khôi phục sổ nợ của `fix-garage-commission`). Chỉ SELECT.
+ * SQL của script dựng lại sổ nợ garage (`resync-garage-payable-costs.ts`). Chỉ SELECT.
  */
-import { SUPPLIER_CASE_CONDITIONS } from '../helpers/garage-debt-sql.helper';
-
 /** Mọi vụ đã có dòng sổ nợ, cộng vụ đã kết thúc từ ngày mốc (có thể cần tạo dòng mới). `$1` mốc, `$2` mã vụ. */
 export const LEDGER_TARGET_SQL = `
 SELECT c.id::text AS id, c.so_chung_tu AS code, c.account_key AS account
 FROM kgara_cases c
+LEFT JOIN cases_garage g ON g.id = c.id
 WHERE (
     EXISTS (SELECT 1 FROM debts_garage d WHERE d.case_id = c.id AND d.is_deleted = false)
-    OR (${SUPPLIER_CASE_CONDITIONS.join(' AND ')} AND c.ngay_hoan_thanh_cong_viec >= $1)
+    OR (c.tinh_trang_dich_vu = 3 AND c.kgara_deleted_at IS NULL
+        AND g.exclude_from_reports IS NOT TRUE AND g.exclude_from_debt IS NOT TRUE
+        AND c.ngay_hoan_thanh_cong_viec >= $1)
   )
   AND ($2::text IS NULL OR c.so_chung_tu = ANY (string_to_array($2, ',')))
 ORDER BY c.so_chung_tu, c.id`;

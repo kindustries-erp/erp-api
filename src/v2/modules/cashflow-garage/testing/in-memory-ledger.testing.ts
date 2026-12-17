@@ -124,16 +124,32 @@ export function createInMemoryLedger() {
     };
   };
 
+  const receivedOf = (caseId: unknown) =>
+    (tables.get(CashflowVoucherGarage) as Row[])
+      .filter(
+        (v) =>
+          v.caseId === caseId &&
+          v.voucherType === 'RECEIPT' &&
+          v.status === 'PAID' &&
+          !v.isDeleted,
+      )
+      .reduce((sum, v) => sum + Number(v.amount), 0);
+
   const manager = {
     getRepository: (e: unknown) => repo(e),
     findOne: (e: unknown, options: { where?: Row }) => repo(e).findOne(options),
     delete: (e: unknown, where: Row) => repo(e).delete(where),
     // Kiểm chi nhánh ERP tồn tại: mọi id có thật, trừ `MISSING_BRANCH_ID`.
     // Kiểm hóa đơn của vụ việc (luật phiếu thu phải có sao kê) và sao kê vay vốn: không có.
-    query: async (sql: string, params: unknown[] = []) =>
-      /kgara_case_linked_invoice/.test(sql) || params[0] === MISSING_BRANCH_ID
+    query: async (sql: string, params: unknown[] = []) => {
+      // Tổng phiếu thu đã thu của vụ việc (`CASE_RECEIVED_SQL`), không tính dòng chia.
+      if (sql.startsWith('SELECT COALESCE(SUM(l.amount)'))
+        return [{ amount: String(receivedOf(params[0])) }];
+      return /case_invoice_links_garage/.test(sql) ||
+        params[0] === MISSING_BRANCH_ID
         ? []
-        : [{ exists: 1 }],
+        : [{ exists: 1 }];
+    },
   } as unknown as EntityManager;
   const snapshot = () =>
     new Map([...tables].map(([k, v]) => [k, v.map((r) => ({ ...r }))]));
@@ -155,9 +171,7 @@ export function createInMemoryLedger() {
     debts: () => tables.get(DebtGarage) as Row[],
     allocations: () => tables.get(DebtAllocationGarage) as Row[],
     vouchers: () => tables.get(CashflowVoucherGarage) as Row[],
-    cases: () => tables.get(KgaraCase) as Row[],
     v1Vouchers: () => tables.get(KgaraCashflowVoucher) as Row[],
-    v1Settlements: () => tables.get(KgaraCaseSettlement) as Row[],
     v2Cases: () => tables.get(CaseGarage) as Row[],
     rows: (entity: unknown) => {
       if (!tables.has(entity)) tables.set(entity, []);
@@ -201,6 +215,7 @@ export function createInMemoryLedger() {
         branchExternalId: 'KG1',
         licensePlate: (over.bienSoXe as string) ?? '30A-1',
         customerName: (over.customerName as string) ?? null,
+        origin: (over.origin as string) ?? 'KGARA_SYNC',
         isDeleted: false,
       });
     },

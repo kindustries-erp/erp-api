@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm';
 
-/** Một phiếu thu chi V1 (`kgara_cashflow_vouchers`) chưa phân nhóm. */
+/** Một phiếu thu chi của xưởng (`cashflow_vouchers_garage`) chưa phân nhóm. */
 export interface LegacyPeriodVoucher {
   voucherCode: string;
   transDate: string;
@@ -24,29 +24,27 @@ export interface LegacyVoucherScope {
 }
 
 /**
- * Chi nhánh ERP lấy qua `cases_garage.branch_id` của phiếu dịch vụ. Phiếu không gắn phiếu dịch vụ, hoặc
- * phiếu dịch vụ chưa có chi nhánh, luôn được giữ (như V1).
+ * Chi nhánh ERP của phiếu: chi nhánh ghi trên phiếu, chưa có thì theo phiếu dịch vụ. Phiếu chưa biết chi
+ * nhánh luôn được giữ.
  */
 const SQL = `
   SELECT v.voucher_code, TO_CHAR(v.trans_date, 'YYYY-MM-DD') AS trans_date, v.voucher_type,
-         v.payment_status, v.payment_content, v.partner_name,
-         COALESCE(NULLIF(v.license_plate, ''), k.bien_so_xe, '') AS license_plate,
-         COALESCE(k.so_chung_tu, '') AS so_chung_tu, v.payment_method, v.note, v.amount
-    FROM kgara_cashflow_vouchers v
-    LEFT JOIN kgara_cases k ON k.id = v.case_id
-   WHERE ($1::date IS NULL OR v.trans_date >= $1::date)
+         v.status AS payment_status, v.payment_content, v.partner_name,
+         COALESCE(NULLIF(v.license_plate, ''), k.license_plate, '') AS license_plate,
+         COALESCE(k.case_code, '') AS so_chung_tu, v.payment_method, v.note, v.amount
+    FROM cashflow_vouchers_garage v
+    LEFT JOIN cases_garage k ON k.id = v.case_id
+   WHERE v.is_deleted = false
+     AND ($1::date IS NULL OR v.trans_date >= $1::date)
      AND ($2::date IS NULL OR v.trans_date <= $2::date)
-     AND ($3::uuid IS NULL OR NOT EXISTS (
-           SELECT 1 FROM cases_garage cg
-            WHERE cg.id = v.case_id AND cg.branch_id IS NOT NULL AND cg.branch_id <> $3::uuid))
+     AND ($3::uuid IS NULL OR $3::uuid = ANY(v.branch_ids)
+          OR COALESCE(v.branch_id, k.branch_id) IS NULL
+          OR COALESCE(v.branch_id, k.branch_id) = $3::uuid)
    ORDER BY v.trans_date ASC, v.created_at ASC, v.id ASC`;
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/**
- * Phiếu thu chi xưởng V1 theo ngày phiếu trong kỳ. Cổng tạm, chỉ đọc (anh chốt 2026-12-01): bảng V2
- * `cashflow_vouchers_garage` chưa được nạp bù đủ phiếu V1; chuyển sang bảng V2 khi đã nạp bù.
- */
+/** Phiếu thu chi xưởng V2 theo ngày phiếu trong kỳ (chỉ đọc). */
 export async function loadLegacyPeriodVouchers(
   m: EntityManager,
   scope: LegacyVoucherScope,

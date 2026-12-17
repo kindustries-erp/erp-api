@@ -387,8 +387,7 @@ Nguồn quy tắc: `helpers/garage-cashflow-payment-rules.ts` (có spec). Áp d�
 - Lưu ý: nếu người dùng tự sửa số tiền phiếu Dự thu mà vẫn để trạng thái Dự thu, lần đồng bộ kế tiếp sẽ đặt lại theo còn phải thu.
 
 ## Thu chi v2 song song (2026-11-17)
-- Ghi mới ở v2: `cashflow-vouchers-garage` (đọc) + `debts-flow-garage` (ghi, một transaction phiếu + phân bổ). V2 mirror sang `kgara_cashflow_vouchers`/`kgara_case_settlements` cùng UUID để V1 đọc đúng.
-- V1 → v2: sau commit, `GarageCashflowTransactionService`, `KgaraCaseFinancialController` (3 endpoint settlement) và `SyncCaseService` gọi cổng `GARAGE_LEDGER_PROJECTOR` (ModuleRef lười, `@Optional()`, lỗi chỉ log).
+- Từ 2026-12-16 (plan `v2-standalone-garage`): V1 và V2 độc lập. Phiếu nhập ở V1 chỉ ghi bảng V1, không chiếu sang V2; phiếu nhập ở V2 không mirror về V1. Đã gỡ cổng `GARAGE_LEDGER_PROJECTOR`, `GARAGE_OPEX_PROJECTOR` và các lời gọi ở V1. V2 có bản quy tắc riêng (`cashflow-garage/rules/`); đổi danh mục, luật ở đây thì sửa cả bản V2 nếu muốn giống nhau.
 - Quy tắc trừ nợ giữ như V1 (`shouldHaveSettlement`): thu trừ nợ trừ EXPECTED/CANCELLED; chi chỉ khi PAID và không thuộc opex/hoa hồng. Chi tiết: skill `debts-flow-garage`.
 
 ## Quy tắc "đã thu = RECEIPT-only" và số ròng (cập nhật 2026-11-19)
@@ -404,7 +403,7 @@ Nguồn quy tắc: `helpers/garage-cashflow-payment-rules.ts` (có spec). Áp d�
 - **Service**: `pickVoucherQrFields(dto)` (`helpers/garage-cashflow-qr.helper.ts`) chỉ giữ key được gửi, trim, chuỗi rỗng thành `null`; dùng ở `createVoucher` và `updateVoucher` (merge), nên PUT một phần không ghi đè field không gửi.
 - **Response**: `toKgaraCashflowVoucherResponse` liệt kê field tường minh; thêm field mới cho phiếu phải thêm vào `KgaraCashflowVoucherResponseDto` và mapper, nếu không web không nhận được (list, create, update đều đi qua mapper). Spec: `dto/garage-cashflow-response.mapper.spec.ts`.
 - **Web**: drawer chỉ sửa được thông tin thanh toán ở chế độ EDIT; giá trị ghi vào `formData` và lưu cùng phiếu. In phiếu (footer drawer hoặc menu dòng) tự dựng VietQR từ thông tin đã lưu; phiếu thu cũ chưa lưu dùng tài khoản công ty đầu tiên, phiếu chi chưa lưu in không có QR. Chi tiết UI: skill web `garage-dashboard` mục D.
-- **Kiểm thử**: smoke `bun run test:smoke:garage-cashflow-qr` (11 kiểm tra) và E2E web `bun run e2e:garage-cashflow-qr` (19 kiểm tra). Tab "Phiếu thu chi" chỉ hiện phiếu thực thu/chi; phiếu `PENDING` chỉ thấy khi `tab=all`.
+- **Kiểm thử**: smoke `bun run test:smoke:garage-cashflow-qr` (12 kiểm tra, từ 2026-12-16 chạy trên API V2 `/api/v2/cashflow-garage/vouchers`) và E2E web `bun run e2e:garage-cashflow-qr` (19 kiểm tra). Tab "Phiếu thu chi" chỉ hiện phiếu thực thu/chi; phiếu `PENDING` chỉ thấy khi `tab=all`.
 
 ## Luật phiếu theo loại, đối tác và quá hạn (2026-11-28, dùng chung v1 và v2)
 

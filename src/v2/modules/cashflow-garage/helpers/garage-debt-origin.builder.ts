@@ -1,5 +1,5 @@
 import { toMoney, type UpsertDebtOriginCommand } from '@/v2/core/debts-core';
-import { resolveStoredNetPayable } from '@/kgara-api-core/utils/kgara-parser.util';
+import { resolveStoredNetPayable } from '../rules/stored-net-payable.rules';
 import type { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import type { LedgerCommissionSplit } from '@/v2/modules/cases-garage/rules/case-commission.rules';
 import { insuranceReceivable } from '@/v2/modules/cases-garage/helpers/case-list.mapper';

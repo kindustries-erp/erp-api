@@ -69,33 +69,6 @@ describe('KgaraCaseFinancialController RBAC Permissions', () => {
   });
 });
 
-describe('KgaraCaseFinancialController chiếu cấn trừ sang sổ nợ v2', () => {
-  it('xóa settlement: tính lại vụ việc rồi gọi projectCase; projector lỗi không làm hỏng', async () => {
-    const projector = {
-      projectCase: jest.fn().mockRejectedValue(new Error('x')),
-    };
-    const caseQueryService = {
-      recalculateCaseSettlementSummary: jest.fn().mockResolvedValue(undefined),
-    };
-    const controller = new KgaraCaseFinancialController(
-      {} as never,
-      {} as never,
-      { delete: jest.fn().mockResolvedValue(undefined) } as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      caseQueryService as never,
-      { get: () => projector } as never,
-    );
-    const out = await controller.removeCaseSettlement(
-      'case-1',
-      '11111111-1111-4111-8111-111111111111',
-    );
-    expect(out).toEqual({ success: true });
-    expect(projector.projectCase).toHaveBeenCalledWith('case-1');
-  });
-});
-
 describe('KgaraCaseFinancialController liên kết hóa đơn của phiếu OJ', () => {
   const CASE_ID = '22222222-2222-4222-8222-222222222222';
   const LINK_ID = '33333333-3333-4333-8333-333333333333';
@@ -107,9 +80,6 @@ describe('KgaraCaseFinancialController liên kết hóa đơn của phiếu OJ',
     const calls: string[] = [];
     const caseProjector = {
       projectCase: jest.fn(async () => void calls.push('case')),
-    };
-    const ledgerProjector = {
-      projectCase: jest.fn(async () => void calls.push('ledger')),
     };
     const manager = {
       findOne: jest.fn().mockResolvedValue({ id: CASE_ID, ...row }),
@@ -132,13 +102,13 @@ describe('KgaraCaseFinancialController liên kết hóa đơn của phiếu OJ',
       {} as never,
       {
         get: (token: unknown) =>
-          token === GARAGE_CASE_PROJECTOR ? caseProjector : ledgerProjector,
+          token === GARAGE_CASE_PROJECTOR ? caseProjector : undefined,
       } as never,
     );
     return { controller, manager, linkRepo, calls };
   }
 
-  it('gắn hóa đơn đầu ra: bật công nợ rồi chiếu V2 trước sổ nợ', async () => {
+  it('gắn hóa đơn đầu ra: bật công nợ rồi chiếu V2', async () => {
     const ctx = build({ classification: 'OJ', excludeFromDebt: true }, true);
     await ctx.controller.addLinkedInvoice(CASE_ID, {
       invoiceId: 'inv-1',
@@ -149,7 +119,7 @@ describe('KgaraCaseFinancialController liên kết hóa đơn của phiếu OJ',
       CASE_ID,
       { excludeFromDebt: false },
     );
-    expect(ctx.calls).toEqual(['case', 'ledger']);
+    expect(ctx.calls).toEqual(['case']);
   });
 
   it('gỡ hóa đơn cuối cùng: loại lại khỏi công nợ', async () => {
@@ -161,7 +131,7 @@ describe('KgaraCaseFinancialController liên kết hóa đơn của phiếu OJ',
       CASE_ID,
       { excludeFromDebt: true },
     );
-    expect(ctx.calls).toEqual(['case', 'ledger']);
+    expect(ctx.calls).toEqual(['case']);
   });
 
   it('phiếu không phải OJ: không đổi cờ, không chiếu thêm', async () => {

@@ -30,15 +30,16 @@ describe('case-query.money', () => {
     expect(PAID_SQL).not.toContain('paid_amount');
   });
 
-  it('đã thu phiếu NATIVE đọc sổ nợ V2 (khoản phải thu còn hiệu lực), phiếu KGara đọc cấn trừ V1', () => {
+  it('đã thu phiếu NATIVE đọc sổ nợ V2 (khoản phải thu còn hiệu lực), phiếu KGara đọc phiếu thu chi V2', () => {
     expect(PAID_SQL).toContain(`WHEN "c"."origin" = 'NATIVE'`);
     expect(PAID_SQL).toContain('SUM(d.settled_amount) FROM debts_garage d');
     expect(PAID_SQL).toContain(`d.direction = 'RECEIVABLE'`);
     expect(PAID_SQL).toContain(`d.status <> 'VOID'`);
-    expect(PAID_SQL).toContain('kgara_case_settlements');
+    expect(PAID_SQL).toContain('cashflow_vouchers_garage');
+    expect(PAID_SQL).not.toContain('kgara_case_settlements');
   });
 
-  it('đã thu theo bên: BH lọc payer BH (V1) hoặc INSURER (sổ nợ V2), KH là phần còn lại', () => {
+  it('đã thu theo bên: BH lọc payer BH (phiếu thu chi V2) hoặc INSURER (sổ nợ V2), KH là phần còn lại', () => {
     expect(INSURER_PAID_SQL).toContain(`party_type = 'INSURER'`);
     expect(INSURER_PAID_SQL).toContain(`= 'BH'`);
     expect(CUSTOMER_PAID_SQL).toContain(`party_type <> 'INSURER'`);

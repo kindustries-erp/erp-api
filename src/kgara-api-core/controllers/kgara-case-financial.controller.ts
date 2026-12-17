@@ -17,7 +17,6 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
 import { notifyCaseProjector } from '../hub/case-projector.port';
 import { refreshOjDebtFlag } from '../helpers/kgara-oj-debt-rule.helper';
 import { KgaraCase } from '../entities/kgara_case.entity';
@@ -68,18 +67,10 @@ export class KgaraCaseFinancialController {
     private readonly moduleRef?: ModuleRef,
   ) {}
 
-  /** Chiếu kết quả cấn trừ vừa ghi sang sổ nợ v2 (lỗi chỉ log). */
-  private projectCaseToLedger(caseId: string): Promise<void> {
-    return notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-      p.projectCase(caseId),
-    );
-  }
-
-  /** Liên kết hóa đơn đổi thì phiếu OJ đổi cờ công nợ; có đổi mới chiếu V2 rồi sổ nợ. */
+  /** Liên kết hóa đơn đổi thì phiếu OJ đổi cờ công nợ; có đổi mới chiếu V2. */
   private async syncOjDebtAfterLinkChange(caseId: string): Promise<void> {
     if (!(await refreshOjDebtFlag(this.caseRepo.manager, caseId))) return;
     await notifyCaseProjector(this.moduleRef, this.logger, caseId);
-    await this.projectCaseToLedger(caseId);
   }
 
   @Get('cases/:id/linked-invoices')
@@ -476,7 +467,6 @@ export class KgaraCaseFinancialController {
     const saved = await this.settlementRepo.save(settlement);
 
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return saved;
   }
 
@@ -508,7 +498,6 @@ export class KgaraCaseFinancialController {
 
     await this.settlementRepo.delete({ id: settlementId, caseId: id });
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return { success: true };
   }
 
@@ -570,7 +559,6 @@ export class KgaraCaseFinancialController {
     const saved = await this.settlementRepo.save(settlement);
 
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return saved;
   }
 }

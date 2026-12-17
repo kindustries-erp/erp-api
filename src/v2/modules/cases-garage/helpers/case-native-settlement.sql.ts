@@ -1,7 +1,6 @@
 /**
  * Đã thu của phiếu NATIVE (tạo ở v2) đọc từ sổ nợ V2 (`debts_garage`, `debt_allocations_garage`).
- * Phiếu NATIVE không có `kgara_cases` nên phiếu thu không được chép sang `kgara_case_settlements`
- * (xem `LegacyKgaraMirrorService`); phiếu KGara vẫn đọc bảng V1. Cùng nguồn "đã thanh toán" với trang Công nợ.
+ * Phiếu KGara đọc phiếu thu chi V2 (`legacy-case.reader.ts`). Cùng nguồn "đã thanh toán" với trang Công nợ.
  */
 
 /** Khoản phải thu còn hiệu lực của một phiếu. */

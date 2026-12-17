@@ -27,7 +27,7 @@ export const monthKey = (ref: PeriodMonthRef) =>
 
 /**
  * Lãi lỗ một tháng, cùng công thức `GaragePnlService.getPnlReport` của V1. Doanh thu, giá vốn từ phiếu
- * lấy theo quy tắc V2 (`cases_garage`); chi phí nhập tay lấy từ V1. Hoa hồng Sale và DV tính tự động.
+ * lấy theo quy tắc V2 (`cases_garage`); chi phí nhập tay lấy từ opex V2. Hoa hồng Sale và DV tính tự động.
  */
 export function buildPnlMonthRow(
   ref: PeriodMonthRef,

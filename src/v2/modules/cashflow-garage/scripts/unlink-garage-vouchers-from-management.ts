@@ -3,8 +3,8 @@
  *
  * Gỡ liên kết dòng tiền/sao kê của phiếu thu chi garage gắn nhầm, trong danh sách đã duyệt
  * (`helpers/garage-unlink-management.targets.ts`), qua `GarageVoucherManagementLinkService.unlink`
- * (xóa `cashflow_management_id`, mirror sang
- * `kgara_cashflow_vouchers` và settlement). Phiếu giữ nguyên trạng thái và số tiền.
+ * (xóa `cashflow_management_id`).
+ * Phiếu giữ nguyên trạng thái và số tiền.
  *
  * Mặc định DRY-RUN (chỉ đọc). `--apply` mới ghi; DB production cần thêm `--confirm=<tên DB>`.
  * Env tường minh (`load-script-env.ts`), ví dụ:
@@ -12,7 +12,7 @@
  *     --target=greenway-production [--apply --confirm=erp_greenway_production]
  *
  * Trước khi ghi, ghi file revert `backups/garage-debts-cleanup/revert-unlink-<giờ>.json` (id phiếu, dòng đã gắn).
- * Khôi phục: `GarageVoucherManagementLinkService.link(undefined, id, managementId, null)`; riêng phiếu chi gắn
+ * Khôi phục: `GarageVoucherManagementLinkService.link(undefined, id, managementId)`; riêng phiếu chi gắn
  * dòng tiền về thì `link` sẽ từ chối (chỉ gắn đúng loại), khi đó khôi phục bằng SQL từ file revert.
  */
 import { mkdirSync, writeFileSync } from 'fs';
@@ -160,11 +160,10 @@ async function main(): Promise<void> {
       unlink: (
         branchId: string | undefined,
         voucherId: string,
-        actorId: string | null,
       ) => Promise<unknown>;
     };
     for (const p of todo) {
-      await link.unlink(undefined, p.voucher!.id, null);
+      await link.unlink(undefined, p.voucher!.id);
       console.log(`[OK] gỡ liên kết ${p.voucher!.voucherCode}`);
     }
 

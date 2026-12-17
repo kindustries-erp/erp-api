@@ -20,11 +20,17 @@ const SQL = `
     SELECT 'case-1'::text AS id, $1::text AS status, $2::jsonb AS overrides
   ), kgara_cases AS (
     SELECT 'case-1'::text AS id, $3::jsonb AS raw_data
-  ), kgara_cashflow_vouchers AS (
-    SELECT 'case-1'::text AS case_id, v->>'voucherType' AS voucher_type,
-      v->>'paymentStatus' AS payment_status, v->>'paymentContent' AS payment_content,
-      (v->>'amount')::numeric AS amount
-    FROM jsonb_array_elements($4::jsonb) v
+  ), cashflow_voucher_case_splits_garage AS (
+    SELECT NULL::text AS voucher_id, NULL::text AS case_id, 0::numeric AS amount,
+      false AS is_deleted WHERE false
+  ), cashflow_vouchers_garage AS (
+    SELECT n::text AS id, 'case-1'::text AS case_id, v->>'voucherType' AS voucher_type,
+      v->>'paymentStatus' AS status, v->>'paymentContent' AS payment_content,
+      (v->>'amount')::numeric AS amount, false AS is_deleted,
+      NULL::text AS payer_type, NULL::text AS payment_method, NULL::date AS trans_date,
+      NULL::text AS partner_name, NULL::text AS note, NULL::text AS voucher_code,
+      NULL::text AS cashflow_management_id, now() AS created_at
+    FROM jsonb_array_elements($4::jsonb) WITH ORDINALITY AS t(v, n)
   ), commission_settlements_garage AS (
     SELECT 'case-1'::text AS case_id, s->>'commissionType' AS commission_type,
       s->>'method' AS method, (s->>'amount')::numeric AS amount,
@@ -77,9 +83,16 @@ describeWithDb('hoa hồng đã trả của V2 bằng V1', () => {
     const excess = async (status: string, overrides: object) => {
       // HH chung 5 nằm trong chi phí, không thuộc số phải trả
       const { rows } = await client.query<{ excess: string }>(
-        `WITH kgara_case_settlements AS (
-    SELECT 'case-1'::text AS case_id, 'PAYMENT'::text AS settlement_type, p::numeric AS amount
-    FROM jsonb_array_elements_text($1::jsonb) p
+        `WITH cashflow_voucher_case_splits_garage AS (
+    SELECT NULL::text AS voucher_id, NULL::text AS case_id, 0::numeric AS amount,
+      false AS is_deleted WHERE false
+  ), cashflow_vouchers_garage AS (
+    SELECT n::text AS id, 'case-1'::text AS case_id, 'PAYMENT'::text AS voucher_type,
+      'PAID'::text AS status, NULL::text AS payment_content, p::numeric AS amount,
+      false AS is_deleted, NULL::text AS payer_type, NULL::text AS payment_method,
+      NULL::date AS trans_date, NULL::text AS partner_name, NULL::text AS note,
+      NULL::text AS voucher_code, NULL::text AS cashflow_management_id, now() AS created_at
+    FROM jsonb_array_elements_text($1::jsonb) WITH ORDINALITY AS t(p, n)
   ), debts_garage AS (
     SELECT 'case-1'::text AS case_id, 'PAYABLE'::text AS direction, l->>'partyType' AS party_type,
       (l->>'amount')::numeric AS original_amount, COALESCE(l->>'status', 'OPEN') AS status,

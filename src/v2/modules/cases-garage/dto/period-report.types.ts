@@ -250,7 +250,7 @@ export interface PeriodOpexGroup {
   items: PeriodPnlLineItem[];
 }
 
-/** Chi phí nhập tay của tháng, đã phân nhóm như V1 (`GarageOpexService.getSummaryByPeriod`). */
+/** Chi phí của tháng trong sổ chi phí, đã phân nhóm theo mục P&L. */
 export interface PeriodOpexSummary {
   directCost: PeriodOpexGroup;
   /** Chi phí bán hàng (HHBH). */

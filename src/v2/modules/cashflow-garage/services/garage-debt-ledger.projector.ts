@@ -15,6 +15,12 @@ import { buildNativeCaseDebtOrigins } from '../helpers/native-case-debt-origin.b
 import { readNativeCaseDebtSource } from '../helpers/native-case-debt.reader';
 import { GarageDebtOriginService } from './garage-debt-origin.service';
 
+type StoredDebtCase = StoredCaseCost & {
+  branch_id: string | null;
+  exclude_from_debt: boolean;
+  exclude_from_reports: boolean;
+};
+
 /**
  * Dựng nợ gốc của sổ nợ từ một vụ việc (`source_type = CASE`). Phiếu V2 (`origin = NATIVE`) dựng từ
  * `cases_garage` (chỉ phải thu); phiếu KGara dựng từ `kgara_cases` như cũ.
@@ -65,7 +71,14 @@ export class GarageDebtLedgerProjector {
     const payable = await resolveLegacyCasePayable(manager, kgaraCase, stored);
     if (!payable) return [];
     return buildCaseDebtOrigins(
-      kgaraCase,
+      // Cờ loại trừ do v2 sở hữu; chưa có vụ việc v2 thì theo nguồn.
+      stored
+        ? {
+            ...kgaraCase,
+            excludeFromDebt: stored.exclude_from_debt,
+            excludeFromReports: stored.exclude_from_reports,
+          }
+        : kgaraCase,
       payable.amount,
       payable.commissionLines,
       payable.journalItems,
@@ -98,12 +111,12 @@ export class GarageDebtLedgerProjector {
   private async v2CaseOf(
     manager: EntityManager,
     caseId: string,
-  ): Promise<(StoredCaseCost & { branch_id: string | null }) | null> {
-    const rows: Array<StoredCaseCost & { branch_id: string | null }> =
-      await manager.query(
-        `SELECT branch_id, cost, kgara_commission_amount, overrides FROM cases_garage WHERE id = $1 LIMIT 1`,
-        [caseId],
-      );
+  ): Promise<StoredDebtCase | null> {
+    const rows: StoredDebtCase[] = await manager.query(
+      `SELECT branch_id, cost, kgara_commission_amount, overrides, exclude_from_debt, exclude_from_reports
+         FROM cases_garage WHERE id = $1 LIMIT 1`,
+      [caseId],
+    );
     return rows[0] ?? null;
   }
 }
