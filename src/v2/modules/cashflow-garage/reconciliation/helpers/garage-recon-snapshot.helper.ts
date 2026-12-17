@@ -1,3 +1,6 @@
+import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
+
+import { buildGarageReconCaseRow } from './garage-recon-case-row.helper';
 import { GARAGE_RECON_BLANK_PER_CASE } from './garage-recon-columns';
 import type { GarageReconSheetRow } from './garage-recon-columns';
 import {
@@ -38,31 +41,30 @@ export function voucherTexts(v: GarageReconVoucherRow): GarageReconTexts {
   };
 }
 
-function caseLocked(c: GarageReconCaseInfo): GarageReconSheetRow {
-  return {
-    caseCode: c.code,
-    plate: c.plate,
-    customer: c.customer,
-    caseDate: c.caseDate,
-    caseTotal: money(c.caseTotal),
-    received: money(c.received),
-    outstanding: money(c.outstanding),
-  };
-}
-
 /**
- * Ảnh chụp + dòng file: mỗi PDV gồm các phiếu đang có (một dòng một phiếu, ô điền là giá trị hiện tại)
- * rồi vài dòng trống để điền khoản mới. Khóa dòng nối dòng file với ảnh chụp.
+ * Ảnh chụp + dòng file: mỗi PDV gồm dòng PDV (cột "Chi tiết trong kỳ", chỉ để xem), các phiếu đang có
+ * (một dòng một phiếu, ô điền là giá trị hiện tại) rồi vài dòng trống để điền khoản mới.
+ * Khóa dòng nối dòng phiếu với ảnh chụp; dòng PDV không vào ảnh chụp.
  */
 export function buildGarageReconSnapshot(input: {
   cases: GarageReconCaseInfo[];
   vouchers: GarageReconVoucherRow[];
+  pnl?: Map<string, PeriodCasePnlRow>;
+  invoiceLabels?: Map<string, string>;
 }): { snapshot: GarageReconExportSnapshot; sheet: GarageReconSheetRow[] } {
   const snapshot: GarageReconExportSnapshot = { rows: [], cases: {} };
   const sheet: GarageReconSheetRow[] = [];
-  for (const c of input.cases) {
+  input.cases.forEach((c, index) => {
     snapshot.cases[c.id] = c;
-    const locked = caseLocked(c);
+    sheet.push(
+      buildGarageReconCaseRow({
+        stt: index + 1,
+        info: c,
+        pnl: input.pnl?.get(c.id),
+        invoices: input.invoiceLabels?.get(c.id),
+      }),
+    );
+    const locked: GarageReconSheetRow = { caseCode: c.code };
     const vouchers = input.vouchers
       .filter((v) => v.caseId === c.id)
       .sort(
@@ -98,6 +100,6 @@ export function buildGarageReconSnapshot(input: {
       });
       sheet.push({ ...locked, voucherCode: '', rowKey: key });
     }
-  }
+  });
   return { snapshot, sheet };
 }

@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
-import { nextDocumentNo } from '@/common/numbering/document-numbering';
 import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
 import {
   assertOjClassificationEdit,
@@ -24,6 +23,10 @@ import {
   DEFAULT_CASE_ACCOUNT_KEY,
 } from '../entities/case-garage.enums';
 import { assertHeaderPatchAllowed } from '../helpers/case-origin.guard';
+import {
+  isOjCaseInput,
+  nextGarageCaseCode,
+} from '../helpers/garage-case-code.helper';
 import { normalizeCompletionNote } from '../helpers/case-erp-field.helper';
 import { markOverrides } from '../helpers/case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
@@ -38,7 +41,6 @@ import {
 import { CaseLineWriter } from './case-line-writer.service';
 import { CaseProjectorService } from './case-projector.service';
 
-const CASE_NO_PREFIX = 'VV';
 const DATE_KEYS = [
   'issuedAt',
   'receivedAt',
@@ -127,9 +129,10 @@ export class CaseCommandService {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
       await assertErpBranchExists(m, branchId);
+      // Mã chuẩn KGara: GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX), nhân bản cũng lấy số kế tiếp.
       const caseCode =
         dto.caseCode?.trim() ||
-        (await nextDocumentNo(m, CaseGarage, 'caseCode', CASE_NO_PREFIX));
+        (await nextGarageCaseCode(m, await isOjCaseInput(m, dto)));
       const customer = await resolveCaseCustomer(
         m,
         this.customers,

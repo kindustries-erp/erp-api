@@ -59,6 +59,7 @@ import { CaseDashboardVehiclesQueryService } from './services/case-dashboard-veh
 import { CasesDashboardGarageService } from './services/cases-dashboard-garage.service';
 import { PeriodDebtQueryService } from './services/period-debt-query.service';
 import { PeriodPnlQueryService } from './services/period-pnl-query.service';
+import { CasePnlDetailService } from './services/case-pnl-detail.service';
 import { PeriodCashflowQueryService } from './services/period-cashflow-query.service';
 import { PeriodOpexSummaryService } from './services/period-opex-summary.service';
 import { PeriodReportBuilderService } from './services/period-report-builder.service';
@@ -168,6 +169,7 @@ import { FilesModule } from '@/files/files.module';
     CasesDashboardGarageService,
     PeriodDebtQueryService,
     PeriodPnlQueryService,
+    CasePnlDetailService,
     PeriodCashflowQueryService,
     PeriodOpexSummaryService,
     PeriodReportBuilderService,
@@ -194,6 +196,7 @@ import { FilesModule } from '@/files/files.module';
     VehicleReceptionsGarageService,
     CaseProjectorService,
     GARAGE_CASE_PROJECTOR,
+    CasePnlDetailService,
   ],
 })
 export class CasesGarageModule {}

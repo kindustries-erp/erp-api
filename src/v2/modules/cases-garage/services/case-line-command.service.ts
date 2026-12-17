@@ -15,6 +15,7 @@ import {
   assertNativeQuoteEditable,
   syncNativeCaseDebt,
 } from '../helpers/native-case-debt.notify';
+import { recomputeSyncedCaseTotals } from '../helpers/synced-case-totals.helper';
 import { CaseCommandService } from './case-command.service';
 import { CaseLineWriter } from './case-line-writer.service';
 
@@ -24,7 +25,7 @@ const isSyncLine = (l: CaseLineGarage) => l.externalId != null;
 /**
  * Lệnh trên từng dòng hạng mục. Xe NATIVE và dòng nhập tay ghi trực tiếp (tổng header tính lại).
  * Dòng sync từ KGara: sửa ghi cột hiệu lực + `overrides`, xóa là đặt `_deleted`; không ghi ngược `kgara_*`.
- * Header của xe sync không tính lại từ dòng (số tiền header cũng là field override được).
+ * Xe sync: sau mỗi lệnh dòng, tổng header tính theo dòng hiệu lực và ghi thành sửa đè (KGara đã ngừng).
  */
 @Injectable()
 export class CaseLineCommandService {
@@ -48,6 +49,11 @@ export class CaseLineCommandService {
       const header = await this.cases.findOwned(m, branchId, caseId, true);
       await assertNativeQuoteEditable(this.moduleRef, m, header);
       await run(m, header);
+      if (header.origin === CaseOrigin.KGARA_SYNC) {
+        // KGara đã ngừng: tổng tiền theo dòng hiệu lực (sửa đè), rồi đã thu/còn thu theo tổng mới.
+        await recomputeSyncedCaseTotals(m, caseId);
+        await this.cases.refreshAmounts(m, header);
+      }
       if (header.status === CaseStatus.COMPLETED)
         await syncNativeCaseDebt(this.moduleRef, m, header);
       return this.cases.reload(m, caseId);

@@ -1,5 +1,5 @@
 // Smoke đối chiếu thu chi phiếu dịch vụ bằng file Excel: tải file một PDV (tiêu đề (*), ghi chú, hàng VD,
-// sheet Hóa đơn) → điền 1 phiếu thu 1.000 + 1 hóa đơn smoke → xem trước → áp dụng (tạo phiếu, trừ công nợ,
+// dòng PDV theo cột "Chi tiết trong kỳ", sheet Hóa đơn) → điền 1 phiếu thu 1.000 + 1 hóa đơn smoke → xem trước → áp dụng (tạo phiếu, trừ công nợ,
 // gắn hóa đơn) → lịch sử, tải lại file → lô 2: gắn sao kê cho phiếu vừa tạo → hoàn tác lô 2 rồi lô 1.
 // Hóa đơn smoke tạo qua API (nháp, chiều Ra) và xóa mềm ở cuối.
 // GHI DB và R2: chỉ chạy khi GARAGE_RECON_SMOKE_WRITE=1, trên DB dev/demo, không chạy production.
@@ -198,9 +198,23 @@ try {
     ),
     JSON.stringify(headers),
   );
+  const isCaseRow = (r, c = col) =>
+    String(r.getCell(c('Khóa dòng')).value ?? '').startsWith('CASE:');
+  const caseRow = sheet.getRow(3);
+  check(
+    'A2b hàng 3 là dòng PDV: đủ cột Chi tiết trong kỳ, in đậm, khóa dòng CASE:',
+    isCaseRow(caseRow) &&
+      ['STT', 'Biển số xe', 'Tổng Doanh thu', 'Còn phải thu', 'Lợi nhuận gộp', 'Hóa đơn đã gắn'].every(
+        (h) => col(h) > 0,
+      ) &&
+      col('Hóa đơn đã gắn') < col('Loại') &&
+      caseRow.getCell(col('Mã PDV')).font?.bold === true &&
+      typeof caseRow.getCell(col('Tổng Doanh thu')).value === 'number',
+    JSON.stringify(caseRow.values).slice(0, 300),
+  );
   let blank = 0;
   sheet.eachRow((r, n) => {
-    if (n <= 2 || blank) return;
+    if (n <= 2 || blank || isCaseRow(r)) return;
     const filled = ['Mã phiếu', 'Loại', 'Số tiền'].some(
       (h) => r.getCell(col(h)).value,
     );
@@ -326,6 +340,13 @@ try {
         second.wb.getWorksheet('Hóa đơn')?.getSheetValues() ?? [],
       ).includes(serial),
     `row=${voucherRow} code=${voucherCode}`,
+  );
+  check(
+    'F1b dòng PDV liệt kê hóa đơn vừa gắn ở cột Hóa đơn đã gắn',
+    String(
+      s2.getRow(3).getCell(h2.indexOf('Hóa đơn đã gắn')).value ?? '',
+    ).includes(serial),
+    String(s2.getRow(3).getCell(h2.indexOf('Hóa đơn đã gắn')).value),
   );
   if (management && voucherRow) {
     s2.getRow(voucherRow).getCell(h2.indexOf('Mã dòng tiền')).value =

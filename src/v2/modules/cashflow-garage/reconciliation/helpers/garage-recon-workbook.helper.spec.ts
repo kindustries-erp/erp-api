@@ -42,14 +42,32 @@ describe('buildGarageReconWorkbook', () => {
       await buildGarageReconWorkbook({ batchId: 'batch-1', rows: sheet }),
     );
     const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
-    expect(ws.getCell('A1').value).toBe('Mã PDV (*)');
-    expect(ws.getCell(`${col('caseCode')}3`).value).toBe('GR-PDV-001');
-    expect(ws.getCell(`${col('voucherCode')}3`).value).toBe('PT-001');
-    expect(ws.getCell(`${col('type')}3`).value).toBe('Thu');
-    expect(ws.getCell(`${col('rowKey')}5`).value).toBe(3);
+    // Cột y như "Chi tiết trong kỳ" (Số phiếu đổi thành Mã PDV), rồi cột điền.
+    expect(ws.getCell('A1').value).toBe('STT');
+    expect(ws.getCell('B1').value).toBe('Mã PDV (*)');
+    expect(ws.getCell(`${col('revenue')}1`).value).toBe('Tổng Doanh thu');
+    expect(ws.getCell(`${col('linkedInvoices')}1`).value).toBe(
+      'Hóa đơn đã gắn',
+    );
+    // Hàng 3 là dòng PDV: xám, in đậm, không dropdown.
+    expect(ws.getCell(`${col('rowKey')}3`).value).toBe('CASE:c1');
+    expect(ws.getCell(`${col('caseCode')}3`).font?.bold).toBe(true);
+    const caseFill = ws.getCell(`${col('revenue')}3`)
+      .fill as ExcelJS.FillPattern;
+    expect(caseFill.fgColor).toEqual({ argb: 'FFEDEDED' });
+    expect(ws.getCell(`${col('type')}3`).dataValidation?.type).toBeUndefined();
+    // Hàng 4 là phiếu PT-001; 5..6 dòng trống.
+    expect(ws.getCell(`${col('caseCode')}4`).value).toBe('GR-PDV-001');
+    expect(ws.getCell(`${col('voucherCode')}4`).value).toBe('PT-001');
+    expect(ws.getCell(`${col('type')}4`).value).toBe('Thu');
+    expect(ws.getCell(`${col('rowKey')}6`).value).toBe(3);
     expect(ws.getColumn(col('rowKey')).hidden).toBe(true);
-    const fill = ws.getCell(`${col('caseCode')}3`).fill as ExcelJS.FillPattern;
+    const fill = ws.getCell(`${col('caseCode')}4`).fill as ExcelJS.FillPattern;
     expect(fill.fgColor).toEqual({ argb: 'FFEDEDED' });
+    const viewFill = ws.getCell(`${col('revenue')}4`).fill as
+      | ExcelJS.FillPattern
+      | undefined;
+    expect(viewFill?.fgColor).toBeUndefined();
     const meta = wb.getWorksheet(GARAGE_RECON_META_SHEET)!;
     expect(meta.state).toBe('veryHidden');
     expect(meta.getCell('A1').value).toBe('batch-1');
@@ -87,7 +105,7 @@ describe('buildGarageReconWorkbook', () => {
     expect(ws.getCell(`${col('note')}2`).font?.italic).toBe(true);
     expect(ws.views[0]).toMatchObject({
       state: 'frozen',
-      xSplit: 1,
+      xSplit: 2,
       ySplit: 2,
     });
   });

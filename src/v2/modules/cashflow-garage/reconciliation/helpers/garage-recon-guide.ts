@@ -28,19 +28,12 @@ export const GARAGE_RECON_REQUIRED_KEYS: readonly GarageReconColumnKey[] = [
   'content',
 ];
 
-const LOCKED = 'Cột khóa, tải từ hệ thống. Không sửa, sửa thì cả dòng bị bỏ.';
 const STATUS = GARAGE_RECON_STATUS_LABELS;
 
 /** Ghi chú hướng dẫn gắn vào ô tiêu đề từng cột. */
 export const GARAGE_RECON_COLUMN_NOTES: Record<GarageReconColumnKey, string> = {
   caseCode:
-    'Mã phiếu dịch vụ. Dòng tải sẵn: không sửa. Dòng trống cuối file: bắt buộc điền mã PDV có trong file.',
-  plate: LOCKED,
-  customer: LOCKED,
-  caseDate: LOCKED,
-  caseTotal: LOCKED,
-  received: LOCKED,
-  outstanding: LOCKED,
+    'Mã phiếu dịch vụ. Dòng in đậm nền xám là dòng PDV (cột "Chi tiết trong kỳ", chỉ để xem). Các dòng phiếu thu chi của PDV nằm ngay dưới. Dòng tải sẵn: không sửa. Thêm phiếu: chèn dòng dưới PDV hoặc dùng dòng trống cuối file và điền mã PDV có trong file.',
   voucherCode: 'Mã phiếu thu chi đã có. Không sửa; để trống ở dòng thêm mới.',
   type: `Bắt buộc. Chọn "${GARAGE_RECON_TYPE_LABELS.RECEIPT}" (thu) hoặc "${GARAGE_RECON_TYPE_LABELS.PAYMENT}" (chi).`,
   date: 'Bắt buộc. Ngày thu chi, định dạng dd/mm/yyyy.',
