@@ -174,6 +174,7 @@ export class CasesGarageCommandsController {
       id,
       dto.status,
       req.user?.sub ?? '',
+      dto.completionNote,
     );
   }
 

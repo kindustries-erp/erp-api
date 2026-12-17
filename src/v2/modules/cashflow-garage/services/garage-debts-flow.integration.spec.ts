@@ -111,6 +111,52 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
     );
   });
 
+  it('recordVoucherWithin: nhiều phiếu một transaction, ghi nguồn và extraData, sự kiện phát sau commit', async () => {
+    const { db, flow, events } = setup();
+    db.seedDebt({});
+    await flow.runFlowTransaction(async (manager, emit) => {
+      await flow.recordVoucherWithin(manager, emit, 'B1', receipt(), 'u1', {
+        source: 'RECONCILIATION',
+        extraData: { reconBatchId: 'rb1' },
+      });
+      await flow.recordVoucherWithin(
+        manager,
+        emit,
+        'B1',
+        receipt({ amount: 100 }),
+        'u1',
+      );
+      expect(events.publish).not.toHaveBeenCalled();
+    });
+    expect(db.vouchers().map((v) => v.source)).toEqual([
+      'RECONCILIATION',
+      'MANUAL',
+    ]);
+    expect(db.vouchers()[0].extraData).toEqual({ reconBatchId: 'rb1' });
+    expect(db.debts()[0]).toMatchObject({ settledAmount: '400.00' });
+    expect(events.publish).toHaveBeenCalledTimes(2);
+  });
+
+  it('recordVoucherWithin: phiếu sau lỗi thì rollback cả phiếu trước, không phát sự kiện', async () => {
+    const { db, flow, events } = setup();
+    db.seedDebt({});
+    await expect(
+      flow.runFlowTransaction(async (manager, emit) => {
+        await flow.recordVoucherWithin(manager, emit, 'B1', receipt(), 'u1');
+        await flow.recordVoucherWithin(
+          manager,
+          emit,
+          'B1',
+          receipt({ paymentContent: '9. Phụ tùng / vật tư' }),
+          'u1',
+        );
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.vouchers()).toHaveLength(0);
+    expect(db.debts()[0]).toMatchObject({ settledAmount: '0.00' });
+    expect(events.publish).not.toHaveBeenCalled();
+  });
+
   it('phiếu chi mặc định PENDING: chưa phân bổ cho tới khi xác nhận PAID', async () => {
     const { db, flow } = setup();
     db.seedDebt({

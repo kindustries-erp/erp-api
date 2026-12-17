@@ -14,4 +14,4 @@ Plane: KINDU-4986 (task 4987–4990), liên quan KINDU-3607
 - [x] 2.2.1 Scheduler đọc cờ (KINDU-4987) - `bunx tsc --noEmit`
 - [x] 2.2.2 Spec + `.env.example` (KINDU-4988) - `bunx jest src/kgara-api-core/kgara-sync.scheduler.spec.ts`
 - [x] 3.2.1 Skill `garage-cases`, AFFiNE (KINDU-4989)
-- [/] 3.1.1 Commit, push `erp-master`, CI xanh (KINDU-4990)
+- [x] 3.1.1 Commit 64136a7c, push `erp-master`, CI xanh (run 49975302862) (KINDU-4990)

@@ -155,6 +155,21 @@ describe('GarageVoucherManagementLinkService', () => {
     expect(row.id).toBe('g1');
   });
 
+  it('linkWithin: dùng transaction có sẵn, chỉ gom sự kiện qua emit', async () => {
+    const { service, save, events } = setup();
+    const manager = {
+      query: jest.fn().mockResolvedValue([mgmt()]),
+      getRepository: () => ({ save }),
+    } as unknown as EntityManager;
+    const emit = jest.fn();
+    await service.linkWithin(manager, emit, 'b1', 'g1', 'm1');
+    expect(save.mock.calls[0][0]).toMatchObject({ cashflowManagementId: 'm1' });
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ documentId: 'g1' }),
+    );
+    expect(events.publish).not.toHaveBeenCalled();
+  });
+
   it('link CASH: cũng chỉ ghi cashflow_management_id', async () => {
     const { service, save } = setup(voucher(), [mgmt({ source_type: 'CASH' })]);
     await service.link(undefined, 'g1', 'm1');

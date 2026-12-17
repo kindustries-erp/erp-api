@@ -93,6 +93,8 @@ export interface CaseResponse {
   excludeFromReports: boolean;
   excludeFromDebt: boolean;
   internalNotes: string | null;
+  /** Ghi chú sửa chữa khi hoàn thành, in ở báo giá. */
+  completionNote: string | null;
   requestDescription: string | null;
   diagnosis: string | null;
   advisorCode: string | null;

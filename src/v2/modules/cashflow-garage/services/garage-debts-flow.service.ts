@@ -1,7 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import type { CashflowVoucherStatus } from '@/v2/core/cashflow-vouchers-core';
-import { AbstractDebtFlowService } from '@/v2/core/debts-core';
+import {
+  AbstractDebtFlowService,
+  type DebtFlowEvent,
+} from '@/v2/core/debts-core';
 import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
 import {
   assertGarageVoucherRules,
@@ -29,6 +32,15 @@ import {
   GarageDebtsFlowEventsService,
 } from './garage-debts-flow-events.service';
 import { GarageVoucherAllocationService } from './garage-voucher-allocation.service';
+
+/** Hàm gom sự kiện của transaction luồng công nợ (phát sau commit). */
+export type DebtFlowEmit = (event: DebtFlowEvent) => void;
+
+/** Tùy chọn khi phiếu được tạo bởi luồng khác thay vì nhập tay. */
+export interface RecordVoucherOptions {
+  source?: string;
+  extraData?: Record<string, unknown>;
+}
 
 /** Phiếu v2 theo hình dạng của luật nhập phiếu dùng chung với v1 (v1 gọi trạng thái là `paymentStatus`). */
 const toRuleState = (v: {
@@ -76,56 +88,82 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     dto: CreateCashflowVoucherGarageDto,
     actorId: string | null,
   ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction(async (manager, emit) => {
-      // Nhiều phiếu DV: phiếu DV đầu là `caseId` của phiếu, tổng chia ≤ số tiền (kiểm trước khi ghi).
-      const { caseSplits: _splits, ...input } = dto;
-      const split = this.caseSplits.planCreate(dto);
-      const caseId = split.caseId ?? undefined;
-      // Mặc định như V1: phiếu thu đã thu, phiếu chi chờ duyệt.
-      const status =
-        dto.status ?? (dto.voucherType === 'RECEIPT' ? 'PAID' : 'PENDING');
-      assertGarageVoucherRules(toRuleState({ ...input, caseId, status }));
-      await assertGarageCommissionCase(
-        manager,
-        toRuleState({ ...input, caseId, status }),
-      );
-      const kase = await this.findCase(manager, branchId, caseId);
-      if (!kase) await assertErpBranchExists(manager, branchId);
-      await this.findOtherCases(manager, branchId, split.splits);
-      // Tài khoản công ty (nếu chọn) ghi đè ngân hàng/số TK/tên TK bằng dữ liệu server.
-      const qr = await resolveVoucherQrFields(manager, dto);
-      const voucher = (await this.vouchers.create(manager, {
-        ...input,
-        ...qr,
-        caseId: caseId ?? null,
-        // Chi nhánh ERP theo vụ việc (nếu có), không thì chi nhánh đang chọn; UUID KGara chỉ theo vụ việc.
-        branchId: kase?.branchId ?? branchId ?? null,
-        branchExternalId: kase?.branchExternalId ?? null,
-        licensePlate: input.licensePlate ?? kase?.licensePlate ?? null,
-        partnerName:
-          dto.partnerName ||
-          defaultGaragePartnerName(dto.voucherType, kase?.customerName) ||
-          null,
-        status,
-        payerType:
-          dto.payerType ??
-          (dto.voucherType === 'RECEIPT'
-            ? await this.allocations.resolvePayer(manager, caseId)
-            : 'KH'),
-        createdBy: actorId,
-        source: 'MANUAL',
-      })) as CashflowVoucherGarage;
-      if (split.splits.length)
-        await this.caseSplits.replace(manager, voucher.id, split.splits);
-      await this.allocations.applyForVoucher(manager, voucher, actorId);
-      await syncOpexFromGarageVoucher(manager, voucher, actorId);
-      const caseIds = await this.caseSplits.caseIdsOf(manager, voucher);
-      await this.resyncPayable(manager, voucher, caseIds);
-      await syncCaseCollection(manager, caseIds);
-      await this.partners.upsertFromVoucher(manager, voucher);
-      this.notify(emit, voucher.id, caseIds);
-      return toCashflowVoucherRow(voucher);
-    });
+    return this.runInTransaction((manager, emit) =>
+      this.recordVoucherWithin(manager, emit, branchId, dto, actorId),
+    );
+  }
+
+  /**
+   * Chạy `work` trong MỘT transaction của luồng công nợ garage; sự kiện gom qua `emit`
+   * và chỉ phát sau commit. Dùng cho luồng ghi nhiều phiếu một lần (đối chiếu file).
+   */
+  runFlowTransaction<T>(
+    work: (manager: EntityManager, emit: DebtFlowEmit) => Promise<T>,
+  ): Promise<T> {
+    return this.runInTransaction(work);
+  }
+
+  /**
+   * Thân của `recordVoucher` trong transaction có sẵn: kiểm luật, ghi phiếu, phân bổ công nợ.
+   * `options.source`/`extraData` cho phiếu sinh tự động (vd. `RECONCILIATION`).
+   */
+  async recordVoucherWithin(
+    manager: EntityManager,
+    emit: DebtFlowEmit,
+    branchId: string | undefined,
+    dto: CreateCashflowVoucherGarageDto,
+    actorId: string | null,
+    options: RecordVoucherOptions = {},
+  ): Promise<CashflowVoucherGarageRow> {
+    // Nhiều phiếu DV: phiếu DV đầu là `caseId` của phiếu, tổng chia ≤ số tiền (kiểm trước khi ghi).
+    const { caseSplits: _splits, ...input } = dto;
+    const split = this.caseSplits.planCreate(dto);
+    const caseId = split.caseId ?? undefined;
+    // Mặc định như V1: phiếu thu đã thu, phiếu chi chờ duyệt.
+    const status =
+      dto.status ?? (dto.voucherType === 'RECEIPT' ? 'PAID' : 'PENDING');
+    assertGarageVoucherRules(toRuleState({ ...input, caseId, status }));
+    await assertGarageCommissionCase(
+      manager,
+      toRuleState({ ...input, caseId, status }),
+    );
+    const kase = await this.findCase(manager, branchId, caseId);
+    if (!kase) await assertErpBranchExists(manager, branchId);
+    await this.findOtherCases(manager, branchId, split.splits);
+    // Tài khoản công ty (nếu chọn) ghi đè ngân hàng/số TK/tên TK bằng dữ liệu server.
+    const qr = await resolveVoucherQrFields(manager, dto);
+    const voucher = (await this.vouchers.create(manager, {
+      ...input,
+      ...qr,
+      caseId: caseId ?? null,
+      // Chi nhánh ERP theo vụ việc (nếu có), không thì chi nhánh đang chọn; UUID KGara chỉ theo vụ việc.
+      branchId: kase?.branchId ?? branchId ?? null,
+      branchExternalId: kase?.branchExternalId ?? null,
+      licensePlate: input.licensePlate ?? kase?.licensePlate ?? null,
+      partnerName:
+        dto.partnerName ||
+        defaultGaragePartnerName(dto.voucherType, kase?.customerName) ||
+        null,
+      status,
+      payerType:
+        dto.payerType ??
+        (dto.voucherType === 'RECEIPT'
+          ? await this.allocations.resolvePayer(manager, caseId)
+          : 'KH'),
+      createdBy: actorId,
+      source: options.source ?? 'MANUAL',
+      ...(options.extraData ? { extraData: options.extraData } : {}),
+    })) as CashflowVoucherGarage;
+    if (split.splits.length)
+      await this.caseSplits.replace(manager, voucher.id, split.splits);
+    await this.allocations.applyForVoucher(manager, voucher, actorId);
+    await syncOpexFromGarageVoucher(manager, voucher, actorId);
+    const caseIds = await this.caseSplits.caseIdsOf(manager, voucher);
+    await this.resyncPayable(manager, voucher, caseIds);
+    await syncCaseCollection(manager, caseIds);
+    await this.partners.upsertFromVoucher(manager, voucher);
+    this.notify(emit, voucher.id, caseIds);
+    return toCashflowVoucherRow(voucher);
   }
 
   updateVoucher(
@@ -195,30 +233,49 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     next: CashflowVoucherStatus,
     actorId: string | null,
   ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction(async (manager, emit) => {
-      const before = (await this.vouchers.lock(
+    return this.runInTransaction((manager, emit) =>
+      this.changeVoucherStatusWithin(
         manager,
-        id,
+        emit,
         branchId,
-      )) as CashflowVoucherGarage;
-      assertGarageVoucherRules(
-        toRuleState({ ...before, status: next }),
-        toRuleState(before),
-      );
-      const updated = (await this.vouchers.changeStatus(
-        manager,
         id,
         next,
-        branchId,
-      )) as CashflowVoucherGarage;
-      await this.allocations.syncForVoucher(manager, updated, actorId);
-      await syncOpexFromGarageVoucher(manager, updated, actorId);
-      const caseIds = await this.caseSplits.caseIdsOf(manager, updated);
-      await this.resyncPayable(manager, updated, caseIds);
-      await syncCaseCollection(manager, caseIds);
-      this.notify(emit, id, caseIds);
-      return toCashflowVoucherRow(updated);
-    });
+        actorId,
+      ),
+    );
+  }
+
+  /** Thân của `changeVoucherStatus` trong transaction có sẵn (vd. hoàn tác file đối chiếu). */
+  async changeVoucherStatusWithin(
+    manager: EntityManager,
+    emit: DebtFlowEmit,
+    branchId: string | undefined,
+    id: string,
+    next: CashflowVoucherStatus,
+    actorId: string | null,
+  ): Promise<CashflowVoucherGarageRow> {
+    const before = (await this.vouchers.lock(
+      manager,
+      id,
+      branchId,
+    )) as CashflowVoucherGarage;
+    assertGarageVoucherRules(
+      toRuleState({ ...before, status: next }),
+      toRuleState(before),
+    );
+    const updated = (await this.vouchers.changeStatus(
+      manager,
+      id,
+      next,
+      branchId,
+    )) as CashflowVoucherGarage;
+    await this.allocations.syncForVoucher(manager, updated, actorId);
+    await syncOpexFromGarageVoucher(manager, updated, actorId);
+    const caseIds = await this.caseSplits.caseIdsOf(manager, updated);
+    await this.resyncPayable(manager, updated, caseIds);
+    await syncCaseCollection(manager, caseIds);
+    this.notify(emit, id, caseIds);
+    return toCashflowVoucherRow(updated);
   }
 
   /**

@@ -18,10 +18,11 @@ const row = (id: string, plate: string, name = 'An') => ({
   issued_at: null,
 });
 
-function makeRepo(rows: unknown[] = []) {
+function makeRepo(rows: unknown[] = [], noteRows: unknown[] = []) {
   const qb: Record<string, jest.Mock> = {};
   for (const m of [
     'select',
+    'distinctOn',
     'where',
     'andWhere',
     'orderBy',
@@ -29,7 +30,10 @@ function makeRepo(rows: unknown[] = []) {
     'limit',
   ])
     qb[m] = jest.fn(() => qb);
-  qb.getRawMany = jest.fn().mockResolvedValue(rows);
+  qb.getRawMany = jest
+    .fn()
+    .mockResolvedValueOnce(rows)
+    .mockResolvedValueOnce(noteRows);
   const raw = { createQueryBuilder: jest.fn(() => qb) };
   return { repo: raw as unknown as Repository<CaseGarage>, raw, qb };
 }
@@ -75,5 +79,43 @@ describe('CasePlateSuggestService', () => {
       ['3', 'Mới'],
       ['1', 'An'],
     ]);
+  });
+
+  it('kèm ghi chú sửa chữa gần nhất có nội dung của từng biển', async () => {
+    const { repo, qb } = makeRepo(
+      [row('3', '51L-906.83'), row('1', '51H20870')],
+      [
+        {
+          plate: '51L90683',
+          id: '2',
+          case_code: 'GR-2',
+          completion_note: '  Thay má phanh lần sau  ',
+          completed_at: null,
+        },
+      ],
+    );
+    const out = await new CasePlateSuggestService(repo).suggest(
+      undefined,
+      '51',
+    );
+    expect(out.map((s) => s.lastCompletionNote)).toEqual([
+      {
+        note: 'Thay má phanh lần sau',
+        caseId: '2',
+        caseCode: 'GR-2',
+        completedAt: null,
+      },
+      null,
+    ]);
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      expect.stringContaining('IN (:...plates)'),
+      { plates: ['51L90683', '51H20870'] },
+    );
+  });
+
+  it('không có biển nào thì không query ghi chú', async () => {
+    const { repo, qb } = makeRepo([]);
+    await new CasePlateSuggestService(repo).suggest(undefined, '51');
+    expect(qb.getRawMany).toHaveBeenCalledTimes(1);
   });
 });
