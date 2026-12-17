@@ -13,12 +13,14 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
 import { toInvoiceDto } from '../../helpers/invoice-mapper.helper';
 import type { ErpInvoiceQuery } from '../../erp-invoices-core.service';
 import {
   _loadNetOffAmounts,
   _applyColumnSearch,
   _applyColumnFilters,
+  queryUnnestedColumnOptions,
 } from './invoice-query-helpers';
 
 @Injectable()
@@ -94,32 +96,9 @@ export class InvoiceListQueryService {
     else if (column === 'totalAmount') selectField = 'inv.total_amount';
     else if (column === 'licensePlate') selectField = 'inv.license_plate';
     else if (column === 'settlementOrder') selectField = 'inv.settlement_order';
-    // branch_ids là mảng: liệt kê mọi chi nhánh đã gán (mảng rỗng không sinh giá trị)
-    else if (column === 'branchId') selectField = 'UNNEST(inv.branch_ids)';
+    else if (column === 'branchId') selectField = 'inv.branch_ids';
     else if (column === 'notes') selectField = 'inv.notes';
     else return { items: [], total: 0, page, pageSize, totalPages: 0 };
-
-    if (isCustomGroupColumn) {
-      qb.select(`${selectField}`, 'value').addSelect(
-        `${customSecondaryField}`,
-        'secondary_val',
-      );
-      qb.andWhere(
-        `((${selectField} IS NOT NULL AND CAST(${selectField} AS TEXT) != '') OR (${customSecondaryField} IS NOT NULL AND CAST(${customSecondaryField} AS TEXT) != ''))`,
-      );
-      qb.groupBy(`${selectField}`).addGroupBy(`${customSecondaryField}`);
-    } else if (column === 'branchId') {
-      qb.select(`DISTINCT ${selectField}`, 'value');
-    } else {
-      qb.select(`DISTINCT ${selectField}`, 'value');
-      if (isDateColumn) {
-        qb.andWhere('inv.invoice_date IS NOT NULL');
-        qb.andWhere(`${selectField} != ''`);
-      } else {
-        qb.andWhere(`${selectField} IS NOT NULL`);
-        qb.andWhere(`CAST(${selectField} AS TEXT) != ''`);
-      }
-    }
 
     if (filtersStr) {
       try {
@@ -144,6 +123,38 @@ export class InvoiceListQueryService {
         }
       } catch {
         // ignore malformed filters
+      }
+    }
+
+    // branch_ids là mảng uuid[]: bọc UNNEST trong subquery để COUNT(*) và search không lỗi SRF
+    if (column === 'branchId') {
+      return queryUnnestedColumnOptions({
+        repo: this.repository,
+        qb,
+        arrayColumnSql: 'inv.branch_ids',
+        search,
+        page,
+        pageSize,
+      });
+    }
+
+    if (isCustomGroupColumn) {
+      qb.select(`${selectField}`, 'value').addSelect(
+        `${customSecondaryField}`,
+        'secondary_val',
+      );
+      qb.andWhere(
+        `((${selectField} IS NOT NULL AND CAST(${selectField} AS TEXT) != '') OR (${customSecondaryField} IS NOT NULL AND CAST(${customSecondaryField} AS TEXT) != ''))`,
+      );
+      qb.groupBy(`${selectField}`).addGroupBy(`${customSecondaryField}`);
+    } else {
+      qb.select(`DISTINCT ${selectField}`, 'value');
+      if (isDateColumn) {
+        qb.andWhere('inv.invoice_date IS NOT NULL');
+        qb.andWhere(`${selectField} != ''`);
+      } else {
+        qb.andWhere(`${selectField} IS NOT NULL`);
+        qb.andWhere(`CAST(${selectField} AS TEXT) != ''`);
       }
     }
 
@@ -184,23 +195,23 @@ export class InvoiceListQueryService {
             'search_partner',
           );
         }
+      } else if (
+        [
+          'preVatAmount',
+          'vatRate',
+          'vatAmount',
+          'discountAmount',
+          'totalAmount',
+        ].includes(column)
+      ) {
+        applyNumberSearchFilter(qb, selectField, search, 'search');
       } else {
-        let searchField = `CAST(${selectField} AS TEXT)`;
-        let searchKeyword = search;
-
-        if (
-          [
-            'preVatAmount',
-            'vatAmount',
-            'discountAmount',
-            'totalAmount',
-          ].includes(column)
-        ) {
-          searchField = `REPLACE(REPLACE(CAST(${selectField} AS TEXT), '.', ''), ',', '')`;
-          searchKeyword = search.replace(/[,.]/g, '');
-        }
-
-        applyMultiKeywordFilter(qb, searchField, searchKeyword, 'search');
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${selectField} AS TEXT)`,
+          search,
+          'search',
+        );
       }
     }
 

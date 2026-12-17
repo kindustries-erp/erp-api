@@ -152,6 +152,31 @@ export class InvoiceAttachmentsController {
 
   @RequirePermissions({
     resource: ErpResource.INVOICES,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({ summary: 'Stream nội dung tệp qua API proxy (tránh CORS)' })
+  @Get(':attachmentId/content')
+  async content(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { buffer, fileName, mimeType } =
+      await this.files.downloadContentForOwner(
+        FileOwnerType.INVOICE,
+        id,
+        attachmentId,
+      );
+    res.set({
+      'Content-Type': mimeType,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      'Content-Length': buffer.length,
+    });
+    res.send(buffer);
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.INVOICES,
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Xóa mềm tài liệu của hóa đơn' })

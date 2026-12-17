@@ -20,6 +20,12 @@ export class GarageItemResponseDto {
   @ApiPropertyOptional()
   itemType?: string;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Nhóm sản phẩm' })
+  itemGroup: string | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Đơn giá bán' })
+  unitPrice: number | null;
+
   @ApiProperty()
   source: string;
 

@@ -17,6 +17,7 @@ describe('KgaraCustomerCasesDetailService', () => {
     };
     settlementRepo = {
       createQueryBuilder: jest.fn(),
+      manager: { query: jest.fn().mockResolvedValue([]) },
     };
     grossProfitRepo = {
       createQueryBuilder: jest.fn(),
@@ -95,6 +96,10 @@ describe('KgaraCustomerCasesDetailService', () => {
     };
     grossProfitRepo.createQueryBuilder.mockReturnValue(mockGpQb);
 
+    settlementRepo.manager.query.mockResolvedValue([
+      { caseId: 'case-1', commissionPaid: '1500000', supplierExcess: '500000' },
+    ]);
+
     const result = await service.getCasesByCustomer('BRANCH_01', 'KH001');
 
     expect(result).toHaveLength(1);
@@ -107,8 +112,10 @@ describe('KgaraCustomerCasesDetailService', () => {
 
     // Payables checks (preferred from gross_profit gp.chi_phi = 7000000)
     expect(item.chiPhi).toBe(7000000);
-    expect(item.tienDaChi).toBe(2500000);
-    expect(item.tienConPhaiChi).toBe(4500000); // 7,000,000 - 2,500,000
+    // 2.500.000 settlement PAYMENT + 1.500.000 hoa hồng đã trả - 500.000 chi vượt phần NCC
+    expect(item.tienDaChi).toBe(3500000);
+    expect(item.chiVuotNcc).toBe(500000);
+    expect(item.tienConPhaiChi).toBe(3500000); // 7,000,000 - 3,500,000
     expect(item.isCompleted).toBe(true);
     expect(item.agingDays).toBeGreaterThanOrEqual(4);
   });

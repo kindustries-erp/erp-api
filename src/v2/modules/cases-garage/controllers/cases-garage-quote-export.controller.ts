@@ -1,0 +1,49 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
+import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpBranchId } from '@/v2/core/branches-core';
+import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { CaseRepairQuoteExportService } from '../services/case-repair-quote-export.service';
+
+const XLSX_MIME =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Tải Excel "Báo giá sửa chữa" của một phiếu (menu In báo giá phía web). Cùng quyền xem phiếu. */
+@ApiTags('cases-garage')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, CoreRbacGuard)
+@Controller('api/v2/cases-garage')
+export class CasesGarageQuoteExportController {
+  constructor(private readonly quotes: CaseRepairQuoteExportService) {}
+
+  @RequirePermissions({ resource: ErpResource.GARAGE, action: ErpAction.READ })
+  @AuditLog({
+    module: 'cases-garage',
+    actionType: 'EXPORT_EXCEL',
+    entityType: 'GARAGE_CASE',
+  })
+  @ApiOperation({ summary: 'Xuất Excel báo giá sửa chữa của phiếu' })
+  @Get(':id/export/repair-quote')
+  async repairQuote(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @ErpBranchId() branchId: string | undefined,
+    @Res() res: Response,
+  ) {
+    const { buffer, fileName } = await this.quotes.export(branchId, id);
+    res.setHeader('Content-Type', XLSX_MIME);
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  }
+}

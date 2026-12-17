@@ -1,5 +1,7 @@
+import { isAdminEmail } from './admin-email.helper';
+
 /**
- * Tài khoản E2E và role test chỉ hiển thị cho admin@liouni.com.
+ * Tài khoản E2E và role test chỉ hiển thị cho admin@liouni.com và admin-*@liouni.com.
  * Đây là nguồn duy nhất của danh sách ẩn; mọi lọc users/role đều đi qua file này.
  */
 export const TEST_ACCOUNT_VIEWER_EMAIL = 'admin@liouni.com';
@@ -21,7 +23,7 @@ export const HIDDEN_TEST_ROLE_NAMES: readonly string[] = [
 export function canViewTestAccounts(
   viewerEmail: string | null | undefined,
 ): boolean {
-  return (viewerEmail ?? '').trim().toLowerCase() === TEST_ACCOUNT_VIEWER_EMAIL;
+  return isAdminEmail(viewerEmail);
 }
 
 export function isHiddenTestEmail(email: string | null | undefined): boolean {

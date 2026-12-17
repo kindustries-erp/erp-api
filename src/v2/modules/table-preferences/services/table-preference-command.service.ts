@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CoreUserTablePreference } from '../entities/core-user-table-preference.entity';
+import { TablePreference } from '../entities/table-preference.entity';
 import type {
   TablePreferenceColumnsPatch,
   TablePreferenceFilterQueryPatch,
@@ -12,8 +12,8 @@ import type {
 @Injectable()
 export class TablePreferenceCommandService {
   constructor(
-    @InjectRepository(CoreUserTablePreference)
-    private readonly repo: Repository<CoreUserTablePreference>,
+    @InjectRepository(TablePreference)
+    private readonly repo: Repository<TablePreference>,
   ) {}
 
   /**
@@ -24,11 +24,11 @@ export class TablePreferenceCommandService {
     userId: string,
     tableId: string,
     patch: TablePreferencePatch,
-  ): Promise<CoreUserTablePreference> {
+  ): Promise<TablePreference> {
     // Ghi đè is_deleted=false để dòng đã xóa mềm được dùng lại thay vì bị giữ nguyên trạng thái xóa
     const overwrite: string[] = ['updated_at', 'is_deleted'];
     const values: Pick<
-      CoreUserTablePreference,
+      TablePreference,
       'userId' | 'tableId' | 'columns' | 'views' | 'isDeleted'
     > = {
       userId,
@@ -50,7 +50,7 @@ export class TablePreferenceCommandService {
     await this.repo
       .createQueryBuilder()
       .insert()
-      .into(CoreUserTablePreference)
+      .into(TablePreference)
       .values(values)
       .orUpdate(overwrite, ['user_id', 'table_id'])
       .execute();

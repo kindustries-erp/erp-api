@@ -2,9 +2,14 @@ import { SelectQueryBuilder } from 'typeorm';
 
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { getCaseColumnSelectExpr } from './kgara-case-filter.helper';
+import {
+  CASE_COST_SQL,
+  CASE_PAYABLE_SQL,
+  CASE_PROFIT_SQL,
+} from './kgara-case-money-sql.helper';
 
 /**
- * Áp dụng sorts của bảng Vụ việc (`-col` là giảm dần) lên query alias `case`.
+ * Áp dụng sorts của bảng Vụ việc (`-col` là giảm dần) lên query alias `case`, đã join bảng lãi gộp `gp`.
  * Dùng chung cho danh sách và xuất Excel theo filter hiện tại.
  */
 export function applyCaseListSorts(
@@ -13,6 +18,15 @@ export function applyCaseListSorts(
 ): void {
   const sortList = Array.isArray(sorts) ? sorts : [sorts];
   let first = true;
+  const computed = new Set<string>();
+  /** Cột tính phải chọn kèm alias: khi phân trang, TypeORM không sắp được theo biểu thức thô. */
+  const sortByExpr = (alias: string, expr: string): string => {
+    if (!computed.has(alias)) {
+      query.addSelect(expr, alias);
+      computed.add(alias);
+    }
+    return alias;
+  };
   for (const s of sortList) {
     const isDesc = s.startsWith('-');
     const col = isDesc ? s.substring(1) : s;
@@ -31,11 +45,14 @@ export function applyCaseListSorts(
       targetCol = 'case.bienSoXe';
     else if (col === 'khachHangName' || col === 'customerName')
       targetCol = 'case.khachHangName';
+    else if (col === 'tenKhachHang' || col === 'voucherCustomerName')
+      targetCol = 'case.tenKhachHang';
     else if (col === 'khachHangCode' || col === 'customerCode')
       targetCol = 'case.khachHangCode';
     else if (col === 'doanhThu') targetCol = 'case.doanhThu';
+    else if (col === 'chiPhi')
+      targetCol = sortByExpr('sort_cost', CASE_COST_SQL);
     else if (
-      col === 'chiPhi' ||
       col === 'costProgress' ||
       col === 'tongPhaiTra' ||
       col === 'totalPayable' ||
@@ -43,8 +60,9 @@ export function applyCaseListSorts(
       col === 'conPhaiTra' ||
       col === 'remainingPayable'
     )
-      targetCol = 'case.chiPhi';
-    else if (col === 'loiNhuan') targetCol = 'case.loiNhuan';
+      targetCol = sortByExpr('sort_payable', CASE_PAYABLE_SQL);
+    else if (col === 'loiNhuan')
+      targetCol = sortByExpr('sort_profit', CASE_PROFIT_SQL);
     else if (
       col === 'tienCoThue' ||
       col === 'totalAmount' ||
@@ -54,9 +72,15 @@ export function applyCaseListSorts(
     )
       targetCol = 'case.tienCoThue';
     else if (col === 'phaiThuKhachHang' || col === 'phaiThuKH')
-      targetCol = `(${getCaseColumnSelectExpr('phaiThuKhachHang')})`;
+      targetCol = sortByExpr(
+        'sort_due_kh',
+        getCaseColumnSelectExpr('phaiThuKhachHang') as string,
+      );
     else if (col === 'phaiThuBaoHiem' || col === 'phaiThuBH')
-      targetCol = `(${getCaseColumnSelectExpr('phaiThuBaoHiem')})`;
+      targetCol = sortByExpr(
+        'sort_due_bh',
+        getCaseColumnSelectExpr('phaiThuBaoHiem') as string,
+      );
     else if (col === 'tienDaThanhToan' || col === 'paidAmount')
       targetCol = 'case.tienDaThanhToan';
     else if (

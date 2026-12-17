@@ -18,6 +18,7 @@ export const TABLE_COLUMNS: TableColumnMap = {
   request_no: { sql: 'h.requestNo', type: 'text' },
   requestDate: { sql: 'h.requestDate', type: 'date' },
   request_date: { sql: 'h.requestDate', type: 'date' },
+  approvedAt: { sql: 'h.approvedAt', type: 'date' },
   neededDate: { sql: 'h.neededDate', type: 'date' },
   needed_date: { sql: 'h.neededDate', type: 'date' },
   title: { sql: 'h.title', type: 'text' },

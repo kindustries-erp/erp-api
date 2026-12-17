@@ -6,8 +6,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { CoreUser } from './users/entities/core-user.entity';
-import { CoreUserPreference } from './users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from './v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from './v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from './v2/modules/table-preferences/entities/table-preference.entity';
 import { NotificationInbox } from './v2/modules/notifications-inbox/entities/notification-inbox.entity';
 import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
@@ -27,6 +27,8 @@ import { ProductionCoreModule } from './production-core/production-core.module';
 import { BranchesManagementModule } from './v2/modules/branches-management/branches-management.module';
 import { BanksManagementModule } from './v2/modules/banks-management/banks-management.module';
 import { TablePreferencesModule } from './v2/modules/table-preferences/table-preferences.module';
+import { UserPreferencesModule } from './v2/modules/user-preferences/user-preferences.module';
+import { CalendarEventsModule } from './v2/modules/calendar-events-management/calendar-events.module';
 import { NotificationsInboxModule } from './v2/modules/notifications-inbox/notifications-inbox.module';
 import { FileAttachmentsModule } from './v2/modules/file-attachments-management/file-attachments-management.module';
 import { SchedulerJobsModule } from './v2/modules/scheduler-jobs/scheduler-jobs.module';
@@ -75,16 +77,31 @@ import { InventoryMovementsGarageVouchersModule } from './v2/modules/inventory-m
 import { InventoryMovementsGarageIssuesModule } from './v2/modules/inventory-movements-garage-issues/inventory-movements-garage-issues.module'; // api-v2-module:inventory-movements-garage-issues:app-imports
 import { InventoryMovementsGarageAdjustmentsModule } from './v2/modules/inventory-movements-garage-adjustments/inventory-movements-garage-adjustments.module'; // api-v2-module:inventory-movements-garage-adjustments:app-imports
 import { LoansModule } from './v2/modules/loans-tool/loans.module'; // api-v2-module:loans:app-imports
+import { SpreadsheetPersonalModule } from './v2/modules/spreadsheet-personal/spreadsheet-personal.module';
 import { ItemsGarageModule } from './v2/modules/items-garage/items-garage.module'; // api-v2-module:items-garage:app-imports
 import { AiHubGatewayModule } from './v2/modules/ai-hub-gateway/ai-hub-gateway.module'; // api-v2-module:ai-hub-gateway:app-imports
 import { AiHubGarageModule } from './v2/modules/ai-hub-garage/ai-hub-garage.module'; // api-v2-module:ai-hub-garage:app-imports
-import { DebtsGarageModule } from './v2/modules/debts-garage/debts-garage.module'; // api-v2-module:debts-garage:app-imports
-import { CashflowVouchersGarageModule } from './v2/modules/cashflow-vouchers-garage/cashflow-vouchers-garage.module'; // api-v2-module:cashflow-vouchers-garage:app-imports
-import { DebtsFlowGarageModule } from './v2/modules/debts-flow-garage/debts-flow-garage.module'; // api-v2-module:debts-flow-garage:app-imports
+import { CashflowGarageModule } from './v2/modules/cashflow-garage/cashflow-garage.module'; // api-v2-module:cashflow-garage:app-imports
+import { GarageCaseReconciliationModule } from './v2/modules/cashflow-garage/reconciliation/garage-case-reconciliation.module';
+import { CashflowVouchersManagementModule } from './v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module'; // api-v2-module:cashflow-vouchers-management:app-imports
+import { CashflowLinksFlowFinanceModule } from './v2/modules/cashflow-links-flow-finance/cashflow-links-flow-finance.module'; // api-v2-module:cashflow-links-flow-finance:app-imports
+import { NetoffFlowFinanceModule } from './v2/modules/netoff-flow-finance/netoff-flow-finance.module';
 import { CasesGarageModule } from './v2/modules/cases-garage/cases-garage.module'; // api-v2-module:cases-garage:app-imports
-import { CasesDashboardGarageModule } from './v2/modules/cases-dashboard-garage/cases-dashboard-garage.module'; // api-v2-module:cases-dashboard-garage:app-imports
+import { OperatingExpensesGarageModule } from './v2/modules/operating-expenses-garage/operating-expenses-garage.module'; // api-v2-module:operating-expenses-garage:app-imports
+import { VehicleCheckTemplatesGarageModule } from './v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.module';
 import { UsersManagementModule } from './v2/modules/users-management/users-management.module'; // api-v2-module:users-management:app-imports
 import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.module'; // api-v2-module:auth-sessions:app-imports
+import { CompanyProfileManagementModule } from './v2/modules/company-profile-management/company-profile-management.module'; // api-v2-module:company-profile-management:app-imports
+import {
+  isPgSslDisabled,
+  resolvePgConnection,
+} from './db/pg-connection.helper';
+import { GarageCustomersModule } from './v2/modules/customers-garage/garage-customers.module';
+import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/customer-care-garage.module';
+import { ChartOfAccountsManagementModule } from './v2/modules/chart-of-accounts-management/chart-of-accounts-management.module'; // api-v2-module:chart-of-accounts-management:app-imports
+import { JournalEntriesFinanceModule } from './v2/modules/journal-entries-finance/journal-entries-finance.module';
+import { PostingRulesFinanceModule } from './v2/modules/posting-rules-finance/posting-rules-finance.module';
+import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/posting-flow-finance.module';
 // plop:api-v2-imports
 
 @Module({
@@ -99,21 +116,18 @@ import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.mod
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {
         const databaseUrl = configService.get<string>('DATABASE_URL');
-        const isSslDisabled =
-          configService.get<string>('DB_SSL') === 'false' ||
-          (databaseUrl &&
-            (databaseUrl.includes('sslmode=disable') ||
-              databaseUrl.includes('ssl=false')));
+        const dbSsl = configService.get<string>('DB_SSL');
+        const isSslDisabled = isPgSslDisabled(databaseUrl, dbSsl);
 
         if (databaseUrl) {
           return {
             type: 'postgres' as const,
             schema: 'public',
-            url: databaseUrl,
+            url: resolvePgConnection(databaseUrl, dbSsl).url,
             entities: [
               CoreUser,
-              CoreUserPreference,
-              CoreUserTablePreference,
+              UserPreference,
+              TablePreference,
               NotificationInbox,
               RbacRole,
               RbacPermission,
@@ -137,8 +151,8 @@ import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.mod
           database: configService.get<string>('DB_DATABASE', 'erp_core'),
           entities: [
             CoreUser,
-            CoreUserPreference,
-            CoreUserTablePreference,
+            UserPreference,
+            TablePreference,
             NotificationInbox,
             RbacRole,
             RbacPermission,
@@ -177,6 +191,8 @@ import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.mod
     BranchesManagementModule,
     BanksManagementModule,
     TablePreferencesModule,
+    UserPreferencesModule,
+    CalendarEventsModule,
     SchedulerJobsModule,
     NotificationsInboxModule, // api-v2-module:notifications-inbox:module
     FileAttachmentsModule, // api-v2-module:file-attachments:module
@@ -218,16 +234,27 @@ import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.mod
     InventoryMovementsGarageIssuesModule, // api-v2-module:inventory-movements-garage-issues:app-modules
     InventoryMovementsGarageAdjustmentsModule, // api-v2-module:inventory-movements-garage-adjustments:app-modules
     LoansModule, // api-v2-module:loans:app-modules
+    SpreadsheetPersonalModule,
     ItemsGarageModule, // api-v2-module:items-garage:app-modules
     AiHubGatewayModule, // api-v2-module:ai-hub-gateway:app-modules
     AiHubGarageModule, // api-v2-module:ai-hub-garage:app-modules
-    DebtsGarageModule, // api-v2-module:debts-garage:app-modules
-    CashflowVouchersGarageModule, // api-v2-module:cashflow-vouchers-garage:app-modules
-    DebtsFlowGarageModule, // api-v2-module:debts-flow-garage:app-modules
+    CashflowGarageModule, // api-v2-module:cashflow-garage:app-modules
+    GarageCaseReconciliationModule,
+    CashflowVouchersManagementModule, // api-v2-module:cashflow-vouchers-management:app-modules
+    CashflowLinksFlowFinanceModule, // api-v2-module:cashflow-links-flow-finance:app-modules
+    NetoffFlowFinanceModule,
     CasesGarageModule, // api-v2-module:cases-garage:app-modules
-    CasesDashboardGarageModule, // api-v2-module:cases-dashboard-garage:app-modules
+    OperatingExpensesGarageModule, // api-v2-module:operating-expenses-garage:app-modules
+    VehicleCheckTemplatesGarageModule,
     UsersManagementModule, // api-v2-module:users-management:app-modules
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
+    CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
+    GarageCustomersModule,
+    CustomerCareGarageModule,
+    ChartOfAccountsManagementModule, // api-v2-module:chart-of-accounts-management:app-modules
+    JournalEntriesFinanceModule,
+    PostingRulesFinanceModule,
+    PostingFlowFinanceModule,
     // plop:api-v2-modules
   ],
   controllers: [AppController],

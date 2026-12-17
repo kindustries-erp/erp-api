@@ -1,5 +1,6 @@
 import type { EntityTarget } from 'typeorm';
 import type { TransitionRule } from '@/v2/core/approval-core/approval.engine';
+import type { BaseItemEntity } from '@/v2/core/items-core';
 import type { BaseStockBalanceEntity } from '../entities/ledger/base-stock-balance.entity';
 import type { BaseStockCostLayerEntity } from '../entities/ledger/base-stock-cost-layer.entity';
 import type { BaseStockTransactionEntity } from '../entities/ledger/base-stock-transaction.entity';
@@ -53,10 +54,22 @@ export interface StockLedgerTables {
   costLayer: EntityTarget<BaseStockCostLayerEntity>;
 }
 
+/**
+ * Danh mục mã hàng làm nguồn dòng cho bảng tồn kho. Khi khai báo, bảng tồn chỉ liệt kê mã
+ * đang dùng trong danh mục (chưa xóa mềm, `isActive`), số dư nối theo mã (mã chưa có phiếu tồn 0).
+ */
+export interface StockLedgerItemCatalog {
+  entity: EntityTarget<BaseItemEntity>;
+  /** Thuộc tính nhóm sản phẩm của entity danh mục (nếu có), trả về ở cột `itemGroup`. */
+  groupField?: string;
+}
+
 /** Cấu hình một ledger tồn kho: phạm vi tách số liệu, phương pháp giá vốn và bảng của ledger. */
 export interface StockLedgerConfig {
   /** Mã phạm vi, ví dụ GARAGE. Tồn của các phạm vi khác nhau không lẫn vào nhau. */
   ledgerScope: string;
   costingMethod: CostingMethod;
   tables: StockLedgerTables;
+  /** Không khai báo: bảng tồn liệt kê theo bảng số dư như trước. */
+  itemCatalog?: StockLedgerItemCatalog;
 }

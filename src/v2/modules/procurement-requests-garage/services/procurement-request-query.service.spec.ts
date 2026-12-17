@@ -44,7 +44,22 @@ describe('GarageProcurementRequestQueryService', () => {
       ]),
     };
 
+    const countRepo = (rows: unknown[]) => {
+      const counter: any = {
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        select: jest.fn().mockReturnThis(),
+        addSelect: jest.fn().mockReturnThis(),
+        groupBy: jest.fn().mockReturnThis(),
+        getRawMany: jest.fn().mockResolvedValue(rows),
+      };
+      return { createQueryBuilder: jest.fn().mockReturnValue(counter) };
+    };
+
     headersRepo = {
+      manager: {
+        getRepository: () => countRepo([{ id: 'req-1', count: '2' }]),
+      },
       createQueryBuilder: jest.fn().mockReturnValue(qb),
       findAndCount: jest.fn(),
       findOne: jest.fn(),
@@ -62,7 +77,7 @@ describe('GarageProcurementRequestQueryService', () => {
 
     service = new GarageProcurementRequestQueryService(
       headersRepo,
-      {} as any,
+      countRepo([{ id: 'req-1', count: '3' }]) as any,
       {} as any,
       ordersRepo,
     );
@@ -274,5 +289,13 @@ describe('GarageProcurementRequestQueryService', () => {
     headersRepo.findOne.mockResolvedValue(null);
 
     await expect(service.findApprovalSnapshot('missing')).resolves.toBeNull();
+  });
+
+  it('trả số dòng và số tệp của từng đề nghị trên trang', async () => {
+    const result = await service.list({ page: 1, pageSize: 20 });
+    expect(result.counts.get('req-1')).toEqual({
+      attachmentCount: 2,
+      lineCount: 3,
+    });
   });
 });

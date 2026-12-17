@@ -30,7 +30,7 @@ Module `bank-statement` (đặt tại `src/bank-transactions-core/`) là trung t
     - Khi cấn trừ với Hóa đơn Bán ra (`OUT`): Chiều đối ứng `T0001` tự động biến đổi thành `131` (Phải thu KH).
     - Khi tháo gỡ cấn trừ: Chiều đối ứng tự động hoàn nguyên về `T0001`.
     - Phần tiền còn lại (nếu có): Tiếp tục treo ở `T0001`.
-  - **Guard An Toàn `ENABLE_LIVE_AUTO_POSTING`**: Hệ thống kiểm tra biến môi trường; nếu chưa bật và giao dịch chưa từng có bút toán trước đó, hệ thống sẽ không tự tiện ghi live vào Nhật ký chung nhằm phục vụ an toàn trong giai đoạn backfill số liệu lịch sử.
+  - Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`). Các mô tả đổi đối ứng ở trên chỉ áp cho bút toán lịch sử.
 
 ---
 
@@ -103,7 +103,7 @@ erp_bank_transactions (Sổ giao dịch dòng tiền)
 | `correspondent_name` | `varchar(255)` | `NULL` | Tên đối tác / Người thụ hưởng đối ứng |
 | `correspondent_bank` | `varchar(255)` | `NULL` | Ngân hàng của đối tác |
 | `correspondent_accounting_account_id` | `uuid` | `FK -> erp_chart_of_accounts(id)`, `NULL` | Tài khoản kế toán đối ứng (vd: 331, 131) |
-| `category_id` | `uuid` | `FK -> erp_module_categories(id)`, `NULL` | Danh mục phân loại giao dịch (`module_key = 'BANK_TXN'`) |
+| `category_id` | `uuid` | `FK -> categories_management(id)`, `NULL` | Danh mục phân loại giao dịch (`module_key = 'BANK_TXN'`) |
 | `import_batch_id` | `varchar(50)` | `NULL` | Mã UUID của đợt upload file sao kê |
 | `is_deleted` | `boolean` | `default: false` | Cờ xóa mềm (hoặc khi rollback batch) |
 
@@ -128,7 +128,7 @@ erp_bank_transactions (Sổ giao dịch dòng tiền)
 - **Backfill theo kỳ** (`scripts/classify-bank-period.ts --from=YYYY-MM-DD --to=YYYY-MM-DD`, dùng cho Q2/2026 trở đi): chỉ ghi dòng đang NULL cả hai cột. Thứ tự: (1) rule nội dung `utils/cashflow-rule-classifier.ts`; bảo hiểm → `OPERATING/CUSTOMER_PAYMENT` + ghi chú `Bảo hiểm`; (2) nếu rule không khớp thì theo hướng HĐ cấn trừ liên kết (`utils/cashflow-invoice-link-classifier.ts`: HĐ OUT ↔ tiền vào → `CUSTOMER_PAYMENT`, HĐ IN ↔ tiền ra → `SUPPLIER_PAYMENT`, lệch hướng → NULL); (3) còn lại giữ NULL và ghi chú nối thêm `; check lại`. Ghi chú: chỉ bỏ câu hỏi "Thu tiền của đối tượng nào? Hóa đơn số bao nhiêu?" (`utils/temp-note-question.ts`), phần còn lại giữ nguyên. Rule đã thêm: `HOMEBANKING`/`PHI QLTK` → `BANK_FEE`, `DIEN NUOC` → `OPEX`; Q3: `TT POS` (thu → `CUSTOMER_PAYMENT`, chi → `BANK_FEE`, cờ `flagForCheck` nối `check lại`), `CHUYEN TIEN NOI BO` → `INTERNAL_TRANSFER`, `CONG DOAN`/`KPCD` → `SOCIAL_INSURANCE`, chi đúng 110.000 với nội dung chỉ là số TK (886111) → `BANK_FEE`. Dry-run mặc định, `--apply --confirm=erp_greenway_production --backup=<csv>` để ghi.
   - Kết quả Q2/2026 trên `erp_greenway_production` (đã ghi 2026-10-26): 467 dòng gán (302 thu khách hàng, 41 chi NCC, 28 OPEX, 27 vay, 26 chuyển nội bộ, …), 10 dòng NULL có ghi chú `check lại` chờ kế toán duyệt tay.
   - Kết quả Q3/2026 (đã ghi): 429 dòng gán, 8 dòng NULL có ghi chú `check lại`, 10 dòng POS có ghi chú `check lại`; không có dòng nào sai hướng.
-- Hai cột cố định trên `erp_bank_transactions` (nullable, không backfill dữ liệu cũ, không FK, không đi qua `erp_module_categories`/EAV):
+- Hai cột cố định trên `erp_bank_transactions` (nullable, không backfill dữ liệu cũ, không FK, không đi qua `categories_management`/EAV):
   - `cashflow_classification` varchar(50) — `OPERATING` | `INVESTING` | `FINANCING` | `OTHER` (không có `INTERNAL_TRANSFER`; mục này nằm ở Mục đích)
   - `cashflow_purpose` varchar(50) — 19 giá trị, **phụ thuộc Phân loại** (cascading, không có migration riêng; ánh xạ nằm trong code):
     - `OPERATING`: `CUSTOMER_PAYMENT`, `SUPPLIER_PAYMENT`, `SALARY`, `TAX`, `SOCIAL_INSURANCE`, `BANK_FEE`, `RENT`, `INSURANCE_CLAIM`, `ADVANCE`, `REFUND`, `OPEX`, `OTHER`
@@ -203,14 +203,14 @@ Guards: `JwtAuthGuard`, `CoreRbacGuard`
 | | `DELETE`| `/cash-books/:id` | `{ resource: 'cash_statements', action: 'delete' }` | Xóa mềm sổ quỹ |
 | **Transactions** | `GET` | `/transactions` | `bank_statements` OR `cash_statements` (`read`) | Danh sách giao dịch (hỗ trợ phân trang, lọc đa cột) |
 | | `GET` | `/transactions/:id` | `bank_statements` OR `cash_statements` (`read`) | Chi tiết giao dịch (kèm trạng thái hạch toán & cấn trừ). `description` là diễn giải gốc của ngân hàng (không bị posting ghi đè); mô tả bút toán nằm ở `postingDescription`. |
-| | `GET` | `/transactions/:id/traceability-graph` | `bank_statements` OR `cash_statements` (`read`) | Lấy đồ thị mạng lưới chứng từ liên kết đa tầng kèm Zero-Trust RBAC mask |
+| | `GET` | `/transactions/:id/traceability-graph` | `bank_statements` OR `cash_statements` (`read`) | Lấy đồ thị mạng lưới chứng từ liên kết đa tầng kèm Zero-Trust RBAC mask. Từ dòng sao kê đi theo: cấn trừ hóa đơn (`erp_invoice_voucher_netoff`), bút toán, và phiếu dịch vụ garage qua `kgara_case_settlements.bank_transaction_id` (kể cả phiếu không có hóa đơn; helper `common/services/document-traceability-garage-case.helper.ts`). Phiếu thu/chi garage (`cashflow_vouchers_garage`) không có node riêng, hiện qua settlement |
 | | `GET` | `/transactions/:id/posting` | `bank_statements` OR `cash_statements` (`read`) | Lấy thông tin bút toán kế toán hiện thời |
 | | `POST` | `/transactions/:id/net-off-invoices` | `bank_statements` OR `cash_statements` (`update`) | Ghép nối cấn trừ hóa đơn vào giao dịch ngân hàng |
 | | `DELETE`| `/transactions/:id/net-off-invoices/:netOffId` | `bank_statements` OR `cash_statements` (`update`) | Gỡ bỏ liên kết cấn trừ hóa đơn |
 | | `GET` | `/transactions/column-options` | `bank_statements` OR `cash_statements` (`read`) | Lấy danh sách options duy nhất cho bộ lọc dropdown |
 | | `POST` | `/transactions/manual` | `bank_statements` OR `cash_statements` (`create`) | Tạo giao dịch thu/chi thủ công |
 | | `PATCH`| `/transactions/:id` | `bank_statements` OR `cash_statements` (`update`) | Cập nhật ghi chú/thông tin đối tác giao dịch |
-| | `POST` | `/transactions/:id/post` | `bank_statements` OR `cash_statements` (`update`) | Hạch toán ghi nhận bút toán kế toán |
+| | `POST` | `/transactions/:id/post` | `bank_statements` OR `cash_statements` (`update`) | Trả 409 (sổ cũ đã đóng) |
 | | `POST` | `/transactions/:id/unpost` | `bank_statements` OR `cash_statements` (`update`) | Hủy hạch toán bút toán kế toán |
 | | `POST` | `/transactions/import` | `bank_statements` OR `cash_statements` (`create`) | Upload file sao kê (Multipart: tối đa 5 file .csv/.xlsx) |
 | | `DELETE`| `/transactions/batch/:batchId` | `bank_statements` OR `cash_statements` (`delete`) | Rollback (xóa) toàn bộ giao dịch theo lô import |
@@ -239,13 +239,8 @@ Guards: `JwtAuthGuard`, `CoreRbacGuard`
    - Nếu trùng khớp hoàn toàn: Tăng biến đếm bỏ qua (`skippedCount`).
 6. Gán `importBatchId = randomUUID()` cho toàn bộ các bản ghi tạo mới để phục vụ tính năng Rollback khi cần.
 
-### 5.2. Nguyên tắc Hạch toán Kế toán Kép (`TransactionAccountingService`)
-- Khi người dùng thực hiện `POST /transactions/:id/post`:
-  1. Kiểm tra chi nhánh (`branchId`) và tính hợp lệ của từng dòng định khoản.
-  2. Bắt buộc mỗi dòng chỉ được có `debit > 0` HOẶC `credit > 0` (không được đồng thời cả 2 hoặc âm).
-  3. Kiểm tra tính cân đối tổng thể:
-     $$|\sum \text{debit} - \sum \text{credit}| < 0.01$$
-  4. Tạo hoặc cập nhật chứng từ `erp_journal_entries` với mã tham chiếu nguồn `sourceId = txn.id`, `sourceType = 'BANK'` hoặc `'CASH'`.
+### 5.2. Hạch toán
+- Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`).
 
 ### 5.3. Thuật toán Bộ Lọc Nâng Cao, Sắp Xếp Tự Động & Xử Lý Giá Trị Trống (`TransactionQueryService`)
 - **Sắp xếp Tự động Server-Side (Default Server-side Sorting)**:
@@ -427,7 +422,6 @@ src/modules/bank-statements/components/BankStatementsTab/
 - **Quản lý Cập nhật Giao dịch**:
   - Cho phép chỉnh sửa Chi nhánh (`branchIds` qua `V2MultiCombobox`) và **Ghi chú ERP** (`note` qua `BufferedTextarea`). "Diễn giải ngân hàng" (`description`) hiển thị chỉ đọc.
   - Tự động lưu qua `bankStatementApi.updateTransaction(transactionId, { branchIds?, note, cashflowClassification, cashflowPurpose })`. FE không gửi `description`; backend `updateTransaction` xóa `description` khỏi payload và `UpdateBankTransactionDto` đã omit `description`.
-  - Hạch toán (`POST /transactions/:id/post`) không ghi đè Ghi chú ERP: `dto.description` chỉ dùng làm diễn giải bút toán.
 - **Cấu trúc Cột Phải (Right Panel) 2 Tầng Chuẩn Hóa**:
   1. **Tầng 1 — `THÔNG TIN CHUNG` (`BankTransactionGeneralInfoSection`)**:
      - View mode: Icon `<Building2>` (Đối tác), `<MapPin>` (Chi nhánh kèm tên tường minh), `<CreditCard>` (Tài khoản nguồn), `<Calendar>` (Ngày GD), `<FileText>` (Diễn giải ngân hàng chỉ đọc + Ghi chú ERP), `<EntityTagSelector>` (Thẻ nhãn) kèm nút Copy.
@@ -518,3 +512,7 @@ src/modules/bank-statements/components/BankStatementsTab/
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `bank-statement-export-background.v2.spec.ts`.
+
+## Bản V2 (2026-12-10)
+- Sao kê/sổ quỹ V2: `api/v2/cashflow-vouchers-management` (skill `cashflow-vouchers-management`), bảng `cashflow_vouchers_management` cùng UUID với `erp_bank_transactions`. Lệnh ghi V2 mirror sang bảng V1 trong cùng transaction; lệnh ghi V1 (`bank-transactions-core.service.ts`, `transaction-import.service.ts`) gọi projector V1 → V2 sau commit (tắt bằng `CASHFLOW_V2_PROJECTOR_ENABLED=false`). Hành vi endpoint V1 không đổi.
+- Link dòng tiền ↔ HĐ không cấn trừ: `cashflow-links-flow-finance` (bảng `cashflow_invoice_links`). Cấn trừ vẫn chỉ ở V1 (`erp_invoice_voucher_netoff`).

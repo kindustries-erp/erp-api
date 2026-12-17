@@ -33,6 +33,7 @@ export class TransactionImportService {
     private readonly bankAccountRepo: Repository<ErpBankAccount>,
     @InjectRepository(ErpBankTransaction)
     private readonly transactionRepo: Repository<ErpBankTransaction>,
+    /** Ranh giới V1 → V2: chiếu dòng vừa import/rollback sang `cashflow_vouchers_management`. */
   ) {}
 
   async importFiles(

@@ -14,7 +14,6 @@ interface Fixture {
   txn?: Record<string, unknown> | null;
   invoices?: Record<string, unknown>[];
   existingNetOff?: Record<string, unknown> | null;
-  txnRefreshFails?: boolean;
 }
 
 function setup(fixture: Fixture = {}) {
@@ -54,20 +53,9 @@ function setup(fixture: Fixture = {}) {
     ),
   };
   const branchService: any = { assign: jest.fn(async () => ({})) };
-  const transactionAccounting: any = {
-    refreshJournalEntriesForBankTransaction: fixture.txnRefreshFails
-      ? jest.fn(async () => {
-          throw new Error('journal down');
-        })
-      : jest.fn(async () => undefined),
-  };
 
-  const service = new InvoiceDebtsNetOffService(
-    dataSource,
-    branchService,
-    transactionAccounting,
-  );
-  return { service, manager, branchService, transactionAccounting, saved };
+  const service = new InvoiceDebtsNetOffService(dataSource, branchService);
+  return { service, manager, branchService, saved };
 }
 
 function invoiceRow(id: string, total: number, overrides: object = {}) {
@@ -102,7 +90,7 @@ describe('InvoiceDebtsNetOffService', () => {
   });
 
   it('phân bổ một giao dịch chi cho nhiều hóa đơn NCC và ghi đủ link', async () => {
-    const { service, saved, transactionAccounting } = setup();
+    const { service, saved } = setup();
 
     const result = await service.allocate(
       PARTNER_TAX,
@@ -122,9 +110,6 @@ describe('InvoiceDebtsNetOffService', () => {
       { invoiceId: INV_A, amount: 600000 },
       { invoiceId: INV_B, amount: 400000 },
     ]);
-    expect(
-      transactionAccounting.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith(TXN_ID);
   });
 
   it('cộng dồn khi cặp hóa đơn-giao dịch đã có link trước đó', async () => {
@@ -165,20 +150,6 @@ describe('InvoiceDebtsNetOffService', () => {
     expect(branchService.assign).toHaveBeenCalledWith([INV_A], ['branch-1'], {
       onlyIfUnassigned: true,
     });
-  });
-
-  it('không làm fail giao dịch khi làm mới bút toán lỗi sau commit', async () => {
-    const { service, saved } = setup({
-      txnRefreshFails: true,
-    });
-
-    await expect(
-      service.allocate(
-        PARTNER_TAX,
-        dto([{ invoiceId: INV_A, amount: 100000 }]),
-      ),
-    ).resolves.toBeDefined();
-    expect(saved).toHaveLength(1);
   });
 
   it('từ chối MST rỗng hoặc KHONG_MST', async () => {

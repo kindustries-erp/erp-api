@@ -14,10 +14,12 @@ type FakeQb = {
   where: jest.Mock;
   andWhere: jest.Mock;
   groupBy: jest.Mock;
+  addGroupBy: jest.Mock;
   orderBy: jest.Mock;
   addOrderBy: jest.Mock;
   getRawMany: jest.Mock;
   getRawOne: jest.Mock;
+  clone: jest.Mock;
 };
 
 const MONTH_ROWS = [
@@ -78,6 +80,7 @@ function createFakeQb(registry: FakeQb[]): FakeQb {
     grouped: false,
   } as FakeQb;
   const self = () => qb;
+  qb.clone = jest.fn(() => createFakeQb(registry));
   const record = (expr: string, alias: string) => {
     qb.exprs.push(expr);
     qb.aliases.push(alias);
@@ -92,6 +95,7 @@ function createFakeQb(registry: FakeQb[]): FakeQb {
   qb.where = jest.fn(self);
   qb.andWhere = jest.fn(self);
   qb.orderBy = jest.fn(self);
+  qb.addGroupBy = jest.fn(self);
   qb.addOrderBy = jest.fn(self);
   qb.groupBy = jest.fn(() => {
     qb.grouped = true;

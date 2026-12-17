@@ -4,9 +4,9 @@ import { Repository } from 'typeorm';
 
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { GARAGE_AGING_BUCKET_RANGES } from '../helpers/garage-aging-bucket.helper';
+import { GARAGE_DEBT_BASELINE_DATE } from '../helpers/kgara-completion-date.helper';
 
-/** Mốc bắt đầu theo dõi công nợ: từ 07/2026 (2026-07-01). */
-export const GARAGE_DEBT_BASELINE_DATE = '2026-07-01';
+export { GARAGE_DEBT_BASELINE_DATE };
 
 export type CustomersDebtQueryParams = {
   page?: string;
@@ -32,7 +32,7 @@ export class KgaraCustomersDebtQueryService {
   ) {}
 
   async getCustomersDebt(
-    branchId: string,
+    branchId: string | undefined,
     params: CustomersDebtQueryParams,
     options: { unpaged?: boolean } = {},
   ) {

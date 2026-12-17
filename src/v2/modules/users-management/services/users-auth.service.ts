@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import type { EntityManager } from 'typeorm';
@@ -14,15 +10,13 @@ import {
   verifyPassword,
 } from '@/v2/core/users-core';
 import { UsersManagement } from '../entities/users-management.entity';
+import { applyUserProfileOverride } from '../helpers/user-profile-override.helper';
 import {
   revokeAllUserSessions,
   syncToLegacyCoreUser,
 } from './legacy-core-user.sync';
 
-const PG_UNIQUE_VIOLATION = '23505';
-
 export interface OwnProfileInput {
-  email?: string | null;
   fullName?: string | null;
   phone?: string | null;
   notes?: string | null;
@@ -116,33 +110,18 @@ export class UsersAuthService {
     user: UsersManagement;
     employee: EmployeeManagement | null;
   } | null> {
-    const email = input.email ? normalizeEmail(input.email) : undefined;
-    try {
-      return await this.dataSource.transaction(async (manager) => {
-        const user = await this.lock(manager, userId);
-        if (!user) return null;
-        if (email && email !== user.email) {
-          const taken = await manager
-            .getRepository(UsersManagement)
-            .exists({ where: { email } });
-          if (taken) throw new ConflictException('Email đã tồn tại');
-          user.email = email;
-        }
-        const employee = await this.applyEmployeeFields(
-          manager,
-          user,
-          input,
-          email,
-        );
-        await this.persist(manager, user);
-        return { user, employee };
-      });
-    } catch (error) {
-      if ((error as { code?: string }).code === PG_UNIQUE_VIOLATION) {
-        throw new ConflictException('Email đã tồn tại');
-      }
-      throw error;
-    }
+    return this.dataSource.transaction(async (manager) => {
+      const user = await this.lock(manager, userId);
+      if (!user) return null;
+      const employee = user.employeeId
+        ? await manager.getRepository(EmployeeManagement).findOne({
+            where: { id: user.employeeId },
+          })
+        : null;
+      applyUserProfileOverride(user, input, employee);
+      await this.persist(manager, user);
+      return { user, employee };
+    });
   }
 
   /** Tạo tài khoản quản trị mặc định khi chưa có (seed lúc khởi động). Idempotent. */
@@ -158,6 +137,12 @@ export class UsersAuthService {
           passwordHash,
           status: USER_STATUS_ACTIVE,
           employeeId: null,
+          fullName: null,
+          phone: null,
+          department: null,
+          notes: null,
+          sourceSnapshot: {},
+          overrides: {},
           lastLoginAt: null,
           createdBy: null,
           passwordChangedAt: null,
@@ -167,38 +152,6 @@ export class UsersAuthService {
       );
       await syncToLegacyCoreUser(manager, user);
     });
-  }
-
-  private async applyEmployeeFields(
-    manager: EntityManager,
-    user: UsersManagement,
-    input: OwnProfileInput,
-    email: string | undefined,
-  ): Promise<EmployeeManagement | null> {
-    const hasFields =
-      input.fullName !== undefined ||
-      input.phone !== undefined ||
-      input.notes !== undefined;
-    const employee = user.employeeId
-      ? await manager.getRepository(EmployeeManagement).findOne({
-          where: { id: user.employeeId },
-          lock: { mode: 'pessimistic_write' },
-        })
-      : null;
-    if (!employee) {
-      if (hasFields) {
-        throw new BadRequestException(
-          'Tài khoản chưa liên kết hồ sơ nhân viên, chưa thể cập nhật họ tên/số điện thoại/ghi chú.',
-        );
-      }
-      return null;
-    }
-    const fullName = input.fullName?.trim();
-    if (fullName) employee.fullName = fullName;
-    if (input.phone !== undefined) employee.phone = input.phone?.trim() || null;
-    if (input.notes !== undefined) employee.notes = input.notes?.trim() || null;
-    if (email) employee.email = email;
-    return manager.getRepository(EmployeeManagement).save(employee);
   }
 
   private lock(

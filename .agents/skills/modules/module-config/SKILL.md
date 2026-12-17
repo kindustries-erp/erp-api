@@ -1,6 +1,6 @@
 ---
 name: module-config
-description: Module tri thức Quản lý Cấu hình Danh mục, Thuộc tính động & Thuộc tính chung Đa Module (Dynamic Module Categories, Custom Fields & Global Attributes) trong erp-api (module-config). Chứa toàn bộ database schema (erp_module_categories, erp_module_attribute_defs, erp_entity_attribute_values), DTOs, API endpoints, logic phân vùng module_key, Dual-Key Access, cơ chế response 3 trường (attributeValues, customAttributes, attributes), Global Attributes auto-inject và tích hợp liên module với Invoices, Bank Transactions, BOM, Production, Chứng từ kho & frontend drawer controls.
+description: Module tri thức Quản lý Cấu hình Danh mục, Thuộc tính động & Thuộc tính chung Đa Module (Dynamic Module Categories, Custom Fields & Global Attributes) trong erp-api (module-config). Chứa toàn bộ database schema (categories_management, erp_module_attribute_defs, erp_entity_attribute_values), DTOs, API endpoints, logic phân vùng module_key, Dual-Key Access, cơ chế response 3 trường (attributeValues, customAttributes, attributes), Global Attributes auto-inject và tích hợp liên module với Invoices, Bank Transactions, BOM, Production, Chứng từ kho & frontend drawer controls.
 ---
 
 # 📦 Module Tri Thức: Quản lý Cấu hình Danh mục & Trường tùy chỉnh Đa Module (`module-config`)
@@ -70,19 +70,21 @@ Khi truy vấn chi tiết một bản ghi thực thể (VD: Phiếu nhập kho, 
 
 ```mermaid
 erDiagram
-    erp_module_categories ||--o{ erp_module_attribute_defs : "has many"
-    erp_module_categories ||--o{ erp_entity_attribute_values : "scopes (optional)"
+    categories_management ||--o{ erp_module_attribute_defs : "has many"
+    categories_management ||--o{ erp_entity_attribute_values : "scopes (optional)"
     erp_module_attribute_defs ||--o{ erp_entity_attribute_values : "defines"
-    erp_module_categories ||--o{ erp_invoices : "categorizes"
-    erp_module_categories ||--o{ erp_bank_transactions : "categorizes"
-    erp_module_categories ||--o{ erp_boms : "categorizes"
-    erp_module_categories ||--o{ erp_goods_receipts : "categorizes"
-    erp_module_categories ||--o{ erp_goods_issues : "categorizes"
-    erp_module_categories ||--o{ erp_inventory_adjustments : "categorizes"
-    erp_module_categories ||--o{ erp_inventory_items : "categorizes"
+    categories_management ||--o{ erp_invoices : "categorizes"
+    categories_management ||--o{ erp_bank_transactions : "categorizes"
+    categories_management ||--o{ erp_boms : "categorizes"
+    categories_management ||--o{ erp_goods_receipts : "categorizes"
+    categories_management ||--o{ erp_goods_issues : "categorizes"
+    categories_management ||--o{ erp_inventory_adjustments : "categorizes"
+    categories_management ||--o{ erp_inventory_items : "categorizes"
 ```
 
-### A. Bảng Danh mục Module: `erp_module_categories`
+### A. Bảng Danh mục Module: `categories_management`
+
+Bảng đổi tên từ `erp_module_categories` bằng migration `20261214120000`. View cùng tên cũ còn lại để script cũ đọc ghi được; code mới dùng tên mới.
 | Tên cột | Kiểu dữ liệu | Nullable | Ràng buộc / Mặc định | Mô tả |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | `PK`, `gen_random_uuid()` | Khóa chính |
@@ -102,7 +104,7 @@ erDiagram
 | Tên cột | Kiểu dữ liệu | Nullable | Ràng buộc / Mặc định | Mô tả |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | `PK`, `gen_random_uuid()` | Khóa chính |
-| `category_id` | `uuid` | YES | `FK -> erp_module_categories(id) ON DELETE CASCADE` | Danh mục sở hữu (NULL nếu `is_global = true`) |
+| `category_id` | `uuid` | YES | `FK -> categories_management(id) ON DELETE CASCADE` | Danh mục sở hữu (NULL nếu `is_global = true`) |
 | `is_global` | `boolean` | NO | Default `false` | Cờ xác định thuộc tính chung toàn module |
 | `module_key_global` | `varchar(50)` | YES | Index `(module_key_global, code)` | Phân hệ của thuộc tính chung khi `is_global = true` |
 | `code` | `varchar(100)` | NO | | Mã thuộc tính viết thường / snake_case |
@@ -125,7 +127,7 @@ erDiagram
 | `id` | `uuid` | NO | `PK`, `gen_random_uuid()` | Khóa chính |
 | `entity_type` | `varchar(50)` | NO | Index | Phân loại module (`'INVENTORY_ITEM'`, `'INVOICE_IN'`, `'INVOICE_OUT'`, `'GOODS_RECEIPT'`, `'GOODS_ISSUE'`, `'INVENTORY_ADJUSTMENT'`, `'BOM'`, `'PRODUCTION'`, `'BANK_TXN'`) |
 | `entity_id` | `uuid` | NO | Index `(entity_type, entity_id)` | Khóa chính của bản ghi thực thể |
-| `category_id` | `uuid` | YES | `FK -> erp_module_categories(id) ON DELETE SET NULL` | ID Danh mục (NULL đối với Global Attributes) |
+| `category_id` | `uuid` | YES | `FK -> categories_management(id) ON DELETE SET NULL` | ID Danh mục (NULL đối với Global Attributes) |
 | `attr_def_id` | `uuid` | NO | `FK -> erp_module_attribute_defs(id) ON DELETE CASCADE` | ID Định nghĩa thuộc tính |
 | `value_text` | `text` | YES | | Giá trị thực tế đã nhập |
 | `created_at` | `timestamptz` | NO | Default `now()` | Thời điểm tạo |
@@ -147,7 +149,7 @@ src/module-config/
 │   ├── update-module-attr-def.dto.ts
 │   └── save-entity-values.dto.ts
 ├── entities/
-│   ├── erp_module_category.entity.ts      # Entity ErpModuleCategory (erp_module_categories)
+│   ├── erp_module_category.entity.ts      # Entity ErpModuleCategory (categories_management)
 │   ├── erp_module_attribute_def.entity.ts # Entity ErpModuleAttributeDef (erp_module_attribute_defs)
 │   └── erp_entity_attribute_value.entity.ts # Entity ErpEntityAttributeValue (erp_entity_attribute_values)
 ├── helpers/
@@ -323,7 +325,7 @@ cd erp/erp-web && bun run type:check && bun run test
 - `enrichOne`/`enrichMany`: module có registry được thêm `builtin` (từ cột) và `custom.byCode` (EAV tùy chỉnh) bên cạnh alias cũ `customAttributes`/`attributes`/`attributeValues`. **TODO dọn alias** khi mọi module chuyển xong (đã chốt giữ alias 1 release).
 - `PUT /module-config/values/:entityType/:id` với module có registry → 400; ghi qua endpoint riêng của module (vd `PATCH /cases/:id/config`).
 
-**Category `semantic_key`** (cột `erp_module_categories.semantic_key`, migration `20261014120000`): khóa nghiệp vụ do code sở hữu (GARAGE_CASE: `GENERAL`, `INTERNAL`, `OJ`, `OTHER`, hằng `GARAGE_CASE_SEMANTIC`). Logic nghiệp vụ dựa vào `semantic_key`, KHÔNG dựa vào `code` (admin sửa tự do). Category có `semantic_key` hoặc đang được `kgara_cases` dùng → `deleteCategory` trả 409 (chỉ cho ngừng hoạt động).
+**Category `semantic_key`** (cột `categories_management.semantic_key`, migration `20261014120000`): khóa nghiệp vụ do code sở hữu (GARAGE_CASE: `GENERAL`, `INTERNAL`, `OJ`, `OTHER`, hằng `GARAGE_CASE_SEMANTIC`). Logic nghiệp vụ dựa vào `semantic_key`, KHÔNG dựa vào `code` (admin sửa tự do). Category có `semantic_key` hoặc đang được `kgara_cases` dùng → `deleteCategory` trả 409 (chỉ cho ngừng hoạt động).
 
 **Unique def global**: partial unique index `uq_erp_module_attribute_defs_global_code (module_key_global, code) WHERE category_id IS NULL AND is_global` (migration `20261014121000`).
 

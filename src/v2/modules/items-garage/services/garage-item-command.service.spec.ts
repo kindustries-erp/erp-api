@@ -70,6 +70,26 @@ describe('GarageItemCommandService', () => {
     });
   });
 
+  it('tạo và sửa đơn giá; gửi null là xóa giá', async () => {
+    const saved = await service.create({ ...dto, unitPrice: 85000 });
+    expect(saved).toMatchObject({ unitPrice: '85000.00' });
+
+    const entity = { id: 'id-1', unitPrice: '85000.00' } as GarageItem;
+    await service.update(entity, { unitPrice: 90000.5 });
+    expect(entity.unitPrice).toBe('90000.50');
+
+    await service.update(entity, { unitPrice: null });
+    expect(entity.unitPrice).toBeNull();
+  });
+
+  it('cập nhật không gửi đơn giá thì giữ giá cũ', async () => {
+    const entity = { id: 'id-1', unitPrice: '85000.00' } as GarageItem;
+
+    await service.update(entity, { itemName: 'Lọc gió' });
+
+    expect(entity.unitPrice).toBe('85000.00');
+  });
+
   it('xóa mềm bằng cờ isDeleted', async () => {
     const entity = { id: 'id-1', isDeleted: false } as GarageItem;
 

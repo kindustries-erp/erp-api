@@ -1,5 +1,10 @@
 import { Brackets, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
-import { applyMultiKeywordFilter } from '../query-builder.util';
+import {
+  applyMultiKeywordFilter,
+  escapeSqlLike,
+  normalizeSearchKeyword,
+  normalizeSqlTextExpr,
+} from '../query-builder.util';
 import {
   isOperatorAllowed,
   parseFiniteNumber,
@@ -29,12 +34,180 @@ const selectionExpression = (def: TableColumnDef): string => {
   return def.sql;
 };
 
+const CURRENCY_PREFIX_RE = /^(?:đ|₫|vnđ|vnd|\$)\s*/i;
+const CURRENCY_SUFFIX_RE = /\s*(?:đ|₫|vnđ|vnd|\$)$/i;
+const PARTIAL_THOUSAND_RE = /^-?(?:\d{1,3}(?:[.,]\d{3})+[.,]\d{0,2}|\d+[.,])$/;
+
+export interface NumberSearchFilterOptions {
+  /** Bỏ dấu `-` đầu khi cột chỉ lưu số dương (vd cột Tiền ra `chi` hiển thị `-1.500.000` ở UI). */
+  unsignedAmount?: boolean;
+}
+
+export interface ParsedNumberSearchKeyword {
+  isExact: boolean;
+  cleaned: string;
+  parsed: number | null;
+  partialDigits: string | null;
+}
+
+const normalizeNumericKeyword = (
+  raw: string,
+  unsignedAmount = false,
+): string => {
+  let cleaned = raw
+    .trim()
+    .replace(CURRENCY_PREFIX_RE, '')
+    .replace(CURRENCY_SUFFIX_RE, '')
+    .replace(/[\s\u00A0]+/g, '')
+    .replace(/^\+/, '');
+  if (unsignedAmount && cleaned.startsWith('-')) {
+    cleaned = cleaned.slice(1);
+  }
+  return cleaned;
+};
+
+/** Phân tích danh sách từ khóa số (tách `;`, hỗ trợ `"..."`, đơn vị tiền và chuỗi gõ dở nhóm ngàn). */
+export const parseNumberSearchKeywords = (
+  searchString: string,
+  options?: NumberSearchFilterOptions,
+): ParsedNumberSearchKeyword[] => {
+  if (!searchString) return [];
+  return searchString
+    .split(';')
+    .map((k) => k.trim())
+    .filter(Boolean)
+    .map((kw) => {
+      const isExact = kw.startsWith('"') && kw.endsWith('"') && kw.length >= 2;
+      const inner = isExact ? kw.slice(1, -1).trim() : kw;
+      const cleaned = normalizeNumericKeyword(inner, options?.unsignedAmount);
+      const parsed = cleaned ? parseFiniteNumber(cleaned) : null;
+      const partialDigits =
+        parsed === null &&
+        !isExact &&
+        cleaned &&
+        PARTIAL_THOUSAND_RE.test(cleaned)
+          ? (cleaned.startsWith('-') ? '-' : '') +
+            cleaned.replace(/^-/, '').replace(/[.,]/g, '')
+          : null;
+      return {
+        isExact,
+        cleaned: cleaned || inner,
+        parsed,
+        partialDigits,
+      };
+    });
+};
+
+const buildSingleNumberClause = (
+  sqlField: string,
+  textField: string,
+  kw: ParsedNumberSearchKeyword,
+  paramPrefix: string,
+  index: number,
+): { condition: string; params: Record<string, unknown> } => {
+  const numParam = `${paramPrefix}_num_${index}`;
+  const likeParam = `${paramPrefix}_like_${index}`;
+
+  if (kw.parsed !== null) {
+    if (kw.isExact) {
+      return {
+        condition: `${sqlField} = :${numParam}`,
+        params: { [numParam]: kw.parsed },
+      };
+    }
+    return {
+      condition: `(${sqlField} = :${numParam} OR ${textField} LIKE :${likeParam} ESCAPE '\\')`,
+      params: {
+        [numParam]: kw.parsed,
+        [likeParam]: `%${escapeSqlLike(String(kw.parsed))}%`,
+      },
+    };
+  }
+
+  const patternSource = kw.partialDigits ?? kw.cleaned;
+  return {
+    condition: `${textField} LIKE :${likeParam} ESCAPE '\\'`,
+    params: {
+      [likeParam]: kw.isExact
+        ? escapeSqlLike(patternSource)
+        : `%${escapeSqlLike(patternSource)}%`,
+    },
+  };
+};
+
+/** Dựng mệnh đề SQL OR + params cho tìm kiếm cột số (dùng lại được cho `andWhere` và `andHaving`). */
+export const buildNumberSearchCondition = (
+  sqlField: string,
+  searchString: string,
+  paramPrefix: string,
+  options?: NumberSearchFilterOptions,
+): { clause: string; params: Record<string, unknown> } | null => {
+  const keywords = parseNumberSearchKeywords(searchString, options);
+  if (keywords.length === 0) return null;
+
+  const textField = `CAST(${sqlField} AS TEXT)`;
+  const conditions: string[] = [];
+  const params: Record<string, unknown> = {};
+  keywords.forEach((kw, index) => {
+    const built = buildSingleNumberClause(
+      sqlField,
+      textField,
+      kw,
+      paramPrefix,
+      index,
+    );
+    conditions.push(built.condition);
+    Object.assign(params, built.params);
+  });
+
+  return {
+    clause: `(${conditions.join(' OR ')})`,
+    params,
+  };
+};
+
+/**
+ * Tìm kiếm cột kiểu `number` theo danh sách từ khóa phân tách bởi `;`:
+ * hỗ trợ số thường, chia hàng ngàn `.` / `,`, thập phân `.` / `,`, đơn vị tiền và số đang gõ dở.
+ */
+export const applyNumberSearchFilter = <T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  sqlField: string,
+  searchString: string,
+  paramPrefix: string,
+  options?: NumberSearchFilterOptions,
+): void => {
+  const keywords = parseNumberSearchKeywords(searchString, options);
+  if (keywords.length === 0) return;
+
+  const textField = `CAST(${sqlField} AS TEXT)`;
+  qb.andWhere(
+    new Brackets((sqb) => {
+      keywords.forEach((kw, index) => {
+        const { condition, params } = buildSingleNumberClause(
+          sqlField,
+          textField,
+          kw,
+          paramPrefix,
+          index,
+        );
+        if (index === 0) sqb.where(condition, params);
+        else sqb.orWhere(condition, params);
+      });
+    }),
+  );
+};
+
 const applySearch = <T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,
   def: TableColumnDef,
   value: string,
   param: string,
 ) => {
+  if (def.type === 'number') {
+    applyNumberSearchFilter(qb, def.sql, value, param);
+    return;
+  }
   const field =
     def.type === 'text' || def.type === 'status'
       ? def.sql
@@ -86,27 +259,38 @@ const applyTextOperator = <T extends ObjectLiteral>(
   filter: TableOperatorFilter,
   param: string,
 ) => {
-  const value = filter.value?.trim() ?? '';
-  if (!value) return;
+  const normalized = normalizeSearchKeyword(filter.value ?? '');
+  if (!normalized) return;
+
+  const expr = normalizeSqlTextExpr(def.sql);
+  const escaped = escapeSqlLike(normalized);
 
   switch (filter.operator) {
     case 'contains':
-      qb.andWhere(`${def.sql} ILIKE :${param}`, { [param]: `%${value}%` });
+      qb.andWhere(`${expr} LIKE :${param} ESCAPE '\\'`, {
+        [param]: `%${escaped}%`,
+      });
       return;
     case 'not_contains':
-      qb.andWhere(`${def.sql} NOT ILIKE :${param}`, { [param]: `%${value}%` });
+      qb.andWhere(`${expr} NOT LIKE :${param} ESCAPE '\\'`, {
+        [param]: `%${escaped}%`,
+      });
       return;
     case 'starts_with':
-      qb.andWhere(`${def.sql} ILIKE :${param}`, { [param]: `${value}%` });
+      qb.andWhere(`${expr} LIKE :${param} ESCAPE '\\'`, {
+        [param]: `${escaped}%`,
+      });
       return;
     case 'ends_with':
-      qb.andWhere(`${def.sql} ILIKE :${param}`, { [param]: `%${value}` });
+      qb.andWhere(`${expr} LIKE :${param} ESCAPE '\\'`, {
+        [param]: `%${escaped}`,
+      });
       return;
     case 'equals':
-      qb.andWhere(`LOWER(${def.sql}) = LOWER(:${param})`, { [param]: value });
+      qb.andWhere(`${expr} = :${param}`, { [param]: normalized });
       return;
     case 'not_equals':
-      qb.andWhere(`LOWER(${def.sql}) <> LOWER(:${param})`, { [param]: value });
+      qb.andWhere(`${expr} <> :${param}`, { [param]: normalized });
       return;
     default:
       return;

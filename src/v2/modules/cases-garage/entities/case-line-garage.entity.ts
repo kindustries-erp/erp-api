@@ -67,6 +67,35 @@ export class CaseLineGarage extends BaseCaseLineEntity {
   })
   warehouseCode: string | null;
 
+  // ── Field báo giá (chiếu từ KGara và giá vốn ERP; dòng nhập tay để null) ──
+  /** Nhóm in trên báo giá. */
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'print_group_name',
+    nullable: true,
+  })
+  printGroupName: string | null;
+
+  @Column({ type: 'boolean', name: 'is_insurance', nullable: true })
+  isInsurance: boolean | null;
+
+  @Column({ ...MONEY, name: 'insurance_approved_amount' })
+  insuranceApprovedAmount: string | null;
+
+  /** Tổng vốn của dòng do ERP khớp hoặc nhập tay. */
+  @Column({ ...MONEY, name: 'total_cost' })
+  totalCost: string | null;
+
+  /** Nguồn giá vốn: `WAREHOUSE_ISSUE` hoặc `MANUAL_ERP`. */
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'cost_allocation_type',
+    nullable: true,
+  })
+  costAllocationType: string | null;
+
   @Index()
   @Column({ type: 'timestamptz', name: 'external_deleted_at', nullable: true })
   externalDeletedAt: Date | null;

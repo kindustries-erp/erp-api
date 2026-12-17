@@ -1,9 +1,24 @@
-import { EntityManager } from 'typeorm';
+import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import { ErpInvoice } from '../../entities/erp_invoice.entity';
 import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
+  escapeSqlLike,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
+
+const INVOICE_NUMERIC_SEARCH_SQL: Record<string, [string, string]> = {
+  preVatAmount: ['inv.pre_vat_amount', 'preVatSearch'],
+  vatRate: ['inv.vat_rate', 'vatRateSearch'],
+  vatAmount: ['inv.vat_amount', 'vatSearch'],
+  discountAmount: ['inv.discount_amount', 'discountSearch'],
+  totalAmount: ['inv.total_amount', 'totalSearch'],
+  netOffAmount: ['COALESCE(netoff_agg.net_off_sum, 0)', 'netOffSearch'],
+  remainingAmount: [
+    '(inv.total_amount - COALESCE(netoff_agg.net_off_sum, 0))',
+    'remainingSearch',
+  ],
+};
 
 export function getExcelColumnLetter(colIndex: number): string {
   let letter = '';
@@ -282,55 +297,9 @@ export function _applyColumnSearch(
       }
     } else if (key === 'description') {
       applyMultiKeywordFilter(qb, 'inv.description', val, 'descSearch');
-    } else if (key === 'preVatAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.pre_vat_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'preVatSearch',
-      );
-    } else if (key === 'vatRate') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.vat_rate AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'vatRateSearch',
-      );
-    } else if (key === 'vatAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.vat_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'vatSearch',
-      );
-    } else if (key === 'discountAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.discount_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'discountSearch',
-      );
-    } else if (key === 'totalAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(inv.total_amount AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'totalSearch',
-      );
-    } else if (key === 'netOffAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST(COALESCE(netoff_agg.net_off_sum, 0) AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'netOffSearch',
-      );
-    } else if (key === 'remainingAmount') {
-      applyMultiKeywordFilter(
-        qb,
-        "REPLACE(REPLACE(CAST((inv.total_amount - COALESCE(netoff_agg.net_off_sum, 0)) AS TEXT), '.', ''), ',', '')",
-        val.replace(/[,.]/g, ''),
-        'remainingSearch',
-      );
+    } else if (INVOICE_NUMERIC_SEARCH_SQL[key]) {
+      const [sqlExpr, paramPrefix] = INVOICE_NUMERIC_SEARCH_SQL[key];
+      applyNumberSearchFilter(qb, sqlExpr, val, paramPrefix);
     } else if (key === 'settlementOrder') {
       applyMultiKeywordFilter(
         qb,
@@ -705,4 +674,70 @@ export function _applyColumnFiltersExport(
   direction?: string,
 ) {
   _applyColumnFilters(qb, columnFilters, direction);
+}
+
+export interface UnnestedColumnOptionsInput {
+  repo: { query: (sql: string, parameters?: unknown[]) => Promise<any[]> };
+  qb: SelectQueryBuilder<any>;
+  arrayColumnSql: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+/**
+ * Truy vấn giá trị distinct cho cột kiểu mảng (vd `inv.branch_ids`) bằng subquery bọc ngoài `UNNEST(...)`.
+ * Tránh lỗi PostgreSQL khi đặt `UNNEST` trong `COUNT(DISTINCT ...)` hoặc `WHERE`.
+ */
+export async function queryUnnestedColumnOptions({
+  repo,
+  qb,
+  arrayColumnSql,
+  search,
+  page = 1,
+  pageSize = 20,
+}: UnnestedColumnOptionsInput) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safePageSize = Math.max(1, Number(pageSize) || 20);
+
+  qb.select(`DISTINCT UNNEST(${arrayColumnSql})`, 'value');
+  const [innerSql, innerParams] = qb.getQueryAndParameters();
+
+  const whereParts = ['sub.value IS NOT NULL', "CAST(sub.value AS TEXT) != ''"];
+  const params: unknown[] = [...innerParams];
+
+  const keywords = (search ?? '')
+    .split(';')
+    .map((k) => k.trim())
+    .filter(Boolean);
+  if (keywords.length > 0) {
+    const orConds = keywords.map((kw) => {
+      params.push(`%${escapeSqlLike(kw)}%`);
+      return `CAST(sub.value AS TEXT) ILIKE $${params.length} ESCAPE '\\'`;
+    });
+    whereParts.push(`(${orConds.join(' OR ')})`);
+  }
+
+  const whereClause = whereParts.join(' AND ');
+  const countSql = `SELECT COUNT(*) AS cnt FROM (${innerSql}) sub WHERE ${whereClause}`;
+  const countRows = await repo.query(countSql, params);
+  const total = parseInt(countRows?.[0]?.cnt || '0', 10);
+
+  const limitIdx = params.length + 1;
+  const offsetIdx = params.length + 2;
+  const dataSql = `SELECT sub.value AS value FROM (${innerSql}) sub WHERE ${whereClause} ORDER BY sub.value ASC LIMIT $${limitIdx} OFFSET $${offsetIdx}`;
+  const results = await repo.query(dataSql, [
+    ...params,
+    safePageSize,
+    (safePage - 1) * safePageSize,
+  ]);
+
+  const items = results.map((r) => String(r.value)).filter(Boolean);
+  return {
+    items,
+    total,
+    page: safePage,
+    pageSize: safePageSize,
+    totalPages: Math.ceil(total / safePageSize),
+  };
 }

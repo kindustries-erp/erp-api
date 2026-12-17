@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { ApprovalEventService } from '@/v2/modules/approval-management/services/approval-event.service';
 import {
   AbstractPurchaseRequestCommandService,
@@ -39,6 +41,8 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
   protected readonly docType = 'GARAGE_PROCUREMENT_REQUEST';
   protected readonly numberPrefix = 'GDNM';
   protected readonly restrictApproverToDecision = true;
+  /** Đề nghị garage được lưu và gửi duyệt khi chưa có dòng hàng. */
+  protected readonly allowEmptyLines = true;
 
   constructor(
     dataSource: DataSource,
@@ -47,6 +51,39 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
     private readonly links: ProcurementRequestLinkEngine,
   ) {
     super(dataSource, events);
+  }
+
+  /**
+   * Gửi duyệt: bắt buộc Nội dung, Ngày cần hàng không trước ngày đề nghị và ít nhất
+   * một tệp đính kèm còn hiệu lực (loại nào cũng được).
+   */
+  protected async assertSubmittable(
+    header: GarageProcurementRequest,
+    manager: EntityManager,
+  ): Promise<void> {
+    if (!header.title?.trim()) {
+      throw new BadRequestException('Nhập Nội dung trước khi gửi duyệt');
+    }
+    if (!header.neededDate) {
+      throw new BadRequestException('Nhập Ngày cần hàng trước khi gửi duyệt');
+    }
+    if (header.neededDate < header.requestDate) {
+      throw new BadRequestException(
+        'Ngày cần hàng không được trước ngày đề nghị',
+      );
+    }
+    const files = await manager.count(FileAttachment, {
+      where: {
+        ownerType: FileOwnerType.GARAGE_PROCUREMENT_REQUEST,
+        ownerId: header.id,
+        isDeleted: false,
+      },
+    });
+    if (files === 0) {
+      throw new BadRequestException(
+        'Đính kèm ít nhất 1 tệp trước khi gửi duyệt',
+      );
+    }
   }
 
   /** Chuẩn hóa mã hàng theo danh mục garage trước khi ghi dòng; mã chưa có sẽ được tạo. */

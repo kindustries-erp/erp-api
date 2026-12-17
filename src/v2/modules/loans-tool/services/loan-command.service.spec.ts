@@ -1,10 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { LoanCommandService } from './loan-command.service';
 import { LoanEntity, LoanPaymentEntity } from '../entities';
 import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
-import { RbacAccessService } from '@/v2/core/rbac-core';
 
 describe('LoanCommandService', () => {
   let service: LoanCommandService;
@@ -46,12 +49,6 @@ describe('LoanCommandService', () => {
           provide: DataSource,
           useValue: dataSource,
         },
-        {
-          provide: RbacAccessService,
-          useValue: {
-            hasAnyPermission: jest.fn().mockResolvedValue(true),
-          },
-        },
       ],
     }).compile();
 
@@ -88,17 +85,22 @@ describe('LoanCommandService', () => {
       amortizationMethod: AmortizationMethod.AMORTIZED,
       startDate: '2026-01-01',
       firstPaymentDate: '2026-01-01',
+      createdBy: 'user-1',
     });
 
-    const res = await service.update('l1', {
-      title: 'New Title',
-      lenderName: 'VCB',
-      principalAmount: 200000000,
-      annualInterestRate: 8.5,
-      tenorMonths: 24,
-      amortizationMethod: AmortizationMethod.EQUAL_PRINCIPAL,
-      startDate: '2026-03-01',
-    });
+    const res = await service.update(
+      'l1',
+      {
+        title: 'New Title',
+        lenderName: 'VCB',
+        principalAmount: 200000000,
+        annualInterestRate: 8.5,
+        tenorMonths: 24,
+        amortizationMethod: AmortizationMethod.EQUAL_PRINCIPAL,
+        startDate: '2026-03-01',
+      },
+      'user-1',
+    );
     expect(res.title).toBe('New Title');
     expect(res.lenderName).toBe('VCB');
     expect(res.principalAmount).toBe(200000000);
@@ -123,6 +125,7 @@ describe('LoanCommandService', () => {
       startDate: '2026-01-01',
       firstPaymentDate: '2026-02-01',
       status: LoanStatus.ACTIVE,
+      createdBy: 'user-1',
     };
 
     queryRunner.manager.findOne.mockResolvedValue(mockLoan);
@@ -189,6 +192,7 @@ describe('LoanCommandService', () => {
       startDate: '2026-01-01',
       firstPaymentDate: '2026-02-01',
       status: LoanStatus.ACTIVE,
+      createdBy: 'user-1',
     };
 
     queryRunner.manager.findOne.mockResolvedValue(mockLoan);
@@ -225,6 +229,7 @@ describe('LoanCommandService', () => {
         totalPaidInterest: '5000000',
         remainingPrincipal: '80000000',
         status: LoanStatus.ACTIVE,
+        createdBy: 'user-1',
       };
 
       const mockPayment = {
@@ -250,10 +255,15 @@ describe('LoanCommandService', () => {
         },
       ]);
 
-      const res = await service.updatePayment('l1', 'p1', {
-        principalPaid: 30000000,
-        interestPaid: 4000000,
-      });
+      const res = await service.updatePayment(
+        'l1',
+        'p1',
+        {
+          principalPaid: 30000000,
+          interestPaid: 4000000,
+        },
+        'user-1',
+      );
 
       expect(queryRunner.manager.save).toHaveBeenCalled();
       expect(res.totalPaidPrincipal).toBe(30000000);
@@ -276,6 +286,7 @@ describe('LoanCommandService', () => {
       startDate: '2026-01-01',
       firstPaymentDate: '2026-02-01',
       status: LoanStatus.ACTIVE,
+      createdBy: 'user-1',
     };
 
     const payload = {
@@ -289,9 +300,9 @@ describe('LoanCommandService', () => {
       queryRunner.manager.findOne.mockResolvedValue({ ...baseLoan });
       queryRunner.manager.count.mockResolvedValueOnce(1);
 
-      await expect(service.recordPayment('l1', payload)).rejects.toThrow(
-        ConflictException,
-      );
+      await expect(
+        service.recordPayment('l1', payload, 'user-1'),
+      ).rejects.toThrow(ConflictException);
       expect(queryRunner.manager.save).not.toHaveBeenCalled();
       expect(queryRunner.rollbackTransaction).toHaveBeenCalled();
     });
@@ -300,7 +311,9 @@ describe('LoanCommandService', () => {
       queryRunner.manager.findOne.mockResolvedValue({ ...baseLoan });
       queryRunner.manager.count.mockResolvedValueOnce(0);
 
-      await expect(service.recordPayment('l1', payload)).resolves.toBeDefined();
+      await expect(
+        service.recordPayment('l1', payload, 'user-1'),
+      ).resolves.toBeDefined();
       expect(queryRunner.commitTransaction).toHaveBeenCalled();
     });
 
@@ -319,7 +332,7 @@ describe('LoanCommandService', () => {
       queryRunner.manager.count.mockResolvedValueOnce(1);
 
       await expect(
-        service.updatePayment('l1', 'p1', { periodNumber: 2 }),
+        service.updatePayment('l1', 'p1', { periodNumber: 2 }, 'user-1'),
       ).rejects.toThrow(ConflictException);
       expect(queryRunner.manager.save).not.toHaveBeenCalled();
     });
@@ -340,10 +353,15 @@ describe('LoanCommandService', () => {
       queryRunner.manager.count.mockResolvedValueOnce(0);
 
       await expect(
-        service.updatePayment('l1', 'p1', {
-          periodNumber: 1,
-          interestPaid: 2000000,
-        }),
+        service.updatePayment(
+          'l1',
+          'p1',
+          {
+            periodNumber: 1,
+            interestPaid: 2000000,
+          },
+          'user-1',
+        ),
       ).resolves.toBeDefined();
       expect(queryRunner.manager.count).toHaveBeenCalledWith(
         LoanPaymentEntity,
@@ -369,6 +387,7 @@ describe('LoanCommandService', () => {
         totalPaidInterest: '5000000',
         remainingPrincipal: '0',
         status: LoanStatus.COMPLETED,
+        createdBy: 'user-1',
       };
 
       const mockPayment = {
@@ -383,7 +402,7 @@ describe('LoanCommandService', () => {
       queryRunner.manager.remove = jest.fn().mockResolvedValueOnce(mockPayment);
       queryRunner.manager.find = jest.fn().mockResolvedValueOnce([]);
 
-      const res = await service.deletePayment('l1', 'p1');
+      const res = await service.deletePayment('l1', 'p1', 'user-1');
 
       expect(queryRunner.manager.remove).toHaveBeenCalledWith(mockPayment);
       expect(res.totalPaidPrincipal).toBe(0);
@@ -395,7 +414,11 @@ describe('LoanCommandService', () => {
   describe('hardDelete', () => {
     it('xóa cứng thành công khi khoản vay đã xóa mềm và không có lịch sử thanh toán', async () => {
       const manager = {
-        findOne: jest.fn().mockResolvedValue({ id: 'l1', isDeleted: true }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'l1',
+          isDeleted: true,
+          createdBy: 'user-1',
+        }),
         count: jest.fn().mockResolvedValue(0),
         delete: jest.fn().mockResolvedValue({ affected: 1 }),
       };
@@ -403,7 +426,7 @@ describe('LoanCommandService', () => {
         cb(manager),
       );
 
-      await service.hardDelete('l1');
+      await service.hardDelete('l1', 'user-1');
 
       expect(manager.findOne).toHaveBeenCalledWith(LoanEntity, {
         where: { id: 'l1' },
@@ -423,27 +446,37 @@ describe('LoanCommandService', () => {
         cb(manager),
       );
 
-      await expect(service.hardDelete('missing')).rejects.toThrow(
+      await expect(service.hardDelete('missing', 'user-1')).rejects.toThrow(
         NotFoundException,
       );
     });
 
     it('ném ConflictException nếu khoản vay chưa xóa mềm', async () => {
       const manager = {
-        findOne: jest.fn().mockResolvedValue({ id: 'l1', isDeleted: false }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'l1',
+          isDeleted: false,
+          createdBy: 'user-1',
+        }),
         delete: jest.fn(),
       };
       dataSource.transaction.mockImplementationOnce(async (cb: any) =>
         cb(manager),
       );
 
-      await expect(service.hardDelete('l1')).rejects.toThrow(ConflictException);
+      await expect(service.hardDelete('l1', 'user-1')).rejects.toThrow(
+        ConflictException,
+      );
       expect(manager.delete).not.toHaveBeenCalled();
     });
 
     it('ném ConflictException nếu khoản vay đã có lịch sử thanh toán', async () => {
       const manager = {
-        findOne: jest.fn().mockResolvedValue({ id: 'l1', isDeleted: true }),
+        findOne: jest.fn().mockResolvedValue({
+          id: 'l1',
+          isDeleted: true,
+          createdBy: 'user-1',
+        }),
         count: jest.fn().mockResolvedValue(2),
         delete: jest.fn(),
       };
@@ -451,8 +484,44 @@ describe('LoanCommandService', () => {
         cb(manager),
       );
 
-      await expect(service.hardDelete('l1')).rejects.toThrow(ConflictException);
+      await expect(service.hardDelete('l1', 'user-1')).rejects.toThrow(
+        ConflictException,
+      );
       expect(manager.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('strict personal ownership', () => {
+    it('chặn update/remove/hardDelete của user khác hoặc khi thiếu userId', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 'l1',
+        isDeleted: false,
+        createdBy: 'user-a',
+      });
+
+      await expect(
+        service.update('l1', { title: 'Hack' }, 'admin-user'),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(service.remove('l1', 'admin-user')).rejects.toThrow(
+        ForbiddenException,
+      );
+      await expect(service.remove('l1', undefined)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      const manager = {
+        findOne: jest.fn().mockResolvedValue({
+          id: 'l1',
+          isDeleted: true,
+          createdBy: 'user-a',
+        }),
+      };
+      dataSource.transaction.mockImplementationOnce(async (cb: any) =>
+        cb(manager),
+      );
+      await expect(service.hardDelete('l1', 'admin-user')).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 });

@@ -17,7 +17,6 @@ import {
   UpdateCashBookBalanceDto,
 } from './dto/create-cash-book-balance.dto';
 import { CreateBankTransactionDto } from './dto/create-bank-transaction.dto';
-import { PostBankTransactionDto } from './dto/post-bank-transaction.dto';
 import { BankAccountLifecycleService } from './services/bank-account-lifecycle.service';
 import { CashBookLifecycleService } from './services/cash-book-lifecycle.service';
 import { BalanceStatementLifecycleService } from './services/balance-statement-lifecycle.service';
@@ -38,6 +37,7 @@ export class BankTransactionsCoreService {
     private readonly transactionAnalyticsService: TransactionAnalyticsService,
     private readonly transactionAccountingService: TransactionAccountingService,
     private readonly exportBackgroundService: BankStatementExportBackgroundService,
+    /** Ranh giới V1 → V2: chiếu dòng V1 vừa ghi sang `cashflow_vouchers_management` sau khi commit. */
   ) {}
 
   // --- Bank Accounts ---
@@ -95,10 +95,6 @@ export class BankTransactionsCoreService {
     return this.transactionAccountingService.getTransactionPosting(id);
   }
 
-  async postTransaction(id: string, dto: PostBankTransactionDto) {
-    return this.transactionAccountingService.postTransaction(id, dto);
-  }
-
   async unpostTransaction(id: string) {
     return this.transactionAccountingService.unpostTransaction(id);
   }
@@ -142,17 +138,6 @@ export class BankTransactionsCoreService {
     dto: import('./dto/update-bank-transaction.dto').UpdateBankTransactionDto,
   ) {
     return this.transactionAccountingService.updateTransaction(id, dto);
-  }
-
-  /**
-   * Re-generates journal entries for a bank transaction.
-   * Handles split entries when multiple invoices with different subjects
-   * are linked to the same bank transaction.
-   */
-  async refreshJournalEntriesForBankTransaction(txnId: string): Promise<void> {
-    return this.transactionAccountingService.refreshJournalEntriesForBankTransaction(
-      txnId,
-    );
   }
 
   async importFiles(

@@ -243,7 +243,7 @@ export class ModuleEntityValueService {
 
     const { categoryId, attributes = {}, globalAttributes = {} } = dto;
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       // 1. Check required GLOBAL attributes (Soft check without throwing exception)
       const globalDefs = await manager.find(ErpModuleAttributeDef, {
         where: [
@@ -496,5 +496,6 @@ export class ModuleEntityValueService {
         await manager.save(ErpEntityAttributeValue, newEntities);
       }
     });
+    return result;
   }
 }

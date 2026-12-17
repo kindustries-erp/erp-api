@@ -10,8 +10,7 @@ import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
 const ADMIN_EMAIL = process.env.E2E_TAO_EMAIL ?? 'ai-test-tao@example.com';
-const ADMIN_PASSWORD =
-  process.env.E2E_PASSWORD;
+const ADMIN_PASSWORD = process.env.E2E_PASSWORD;
 if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
   console.error('Thiếu E2E_PASSWORD.');
   process.exit(2);
@@ -138,7 +137,7 @@ const emp = await call(
   {
     employeeCode: `SMBE${tag}`,
     fullName: `Smoke Branch Employee ${tag}`,
-    branchId: id,
+    branchIds: [id],
   },
   [201],
 );

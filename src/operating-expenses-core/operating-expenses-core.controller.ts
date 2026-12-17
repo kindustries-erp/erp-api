@@ -19,7 +19,8 @@ import {
   ApplyRecurringOperatingExpenseDto,
   ListOperatingExpensesQueryDto,
 } from './dto/operating-expense-query.dto';
-import { PostExpenseDto, SettleInvoiceDto } from './dto/settle-invoice.dto';
+import { SettleInvoiceDto } from './dto/settle-invoice.dto';
+import { rejectLegacyPosting } from '../accounting-core/helpers/legacy-posting.helper';
 
 @ApiTags('operating-expenses')
 @ApiBearerAuth()
@@ -82,8 +83,8 @@ export class OperatingExpensesCoreController {
   }
 
   @Post(':id/post')
-  postExpense(@Param('id') id: string, @Body() dto: PostExpenseDto) {
-    return this.service.postExpense(id, dto);
+  postExpense() {
+    rejectLegacyPosting();
   }
 
   @Post(':id/unpost')

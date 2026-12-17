@@ -4,6 +4,7 @@ import { AiTierModels, parseTierModels } from '@/v2/core/ai-hub-core';
 const DEFAULT_BASE_URL = 'https://9router.liouni.com/v1';
 
 export interface AiGatewayConfig {
+  enabled: boolean;
   baseUrl: string;
   apiKey: string;
   timeoutMs: number;
@@ -14,7 +15,12 @@ export interface AiGatewayConfig {
 
 /** Đọc cấu hình 9router từ env. Không có giá trị mặc định cho tên model. */
 export function readAiGatewayConfig(config: ConfigService): AiGatewayConfig {
+  const rawEnabled = config.get<string>('NINE_ROUTER_ENABLED');
+  const normalizedEnabled = String(rawEnabled ?? 'true')
+    .trim()
+    .toLowerCase();
   return {
+    enabled: normalizedEnabled !== 'false' && normalizedEnabled !== '0',
     baseUrl: (
       config.get<string>('NINE_ROUTER_BASE_URL') || DEFAULT_BASE_URL
     ).replace(/\/+$/, ''),

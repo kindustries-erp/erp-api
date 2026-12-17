@@ -27,6 +27,8 @@ describe('GarageItem mapper', () => {
       itemName: 'Lọc dầu',
       unit: undefined,
       itemType: undefined,
+      itemGroup: null,
+      unitPrice: null,
       source: 'AI',
       isActive: true,
       createdAt,
@@ -44,6 +46,47 @@ describe('GarageItem mapper', () => {
       itemCode: 'VT-DAU',
       itemName: 'Dầu nhớt',
       nameNormalized: 'dau nhot',
+    });
+  });
+
+  it('trả đơn giá dạng số và nhóm sản phẩm', () => {
+    const entity = {
+      id: 'id-2',
+      itemCode: 'DV-1',
+      itemName: 'Thay dầu',
+      nameNormalized: 'thay dau',
+      itemGroup: 'DV-S',
+      unitPrice: '150000.50',
+      source: 'SEED',
+      isActive: true,
+      createdAt,
+      updatedAt: createdAt,
+    } as GarageItem;
+
+    expect(toGarageItemResponse(entity)).toMatchObject({
+      itemGroup: 'DV-S',
+      unitPrice: 150000.5,
+    });
+  });
+
+  it('ghi đơn giá dạng chuỗi 2 số lẻ; null là xóa giá', () => {
+    expect(toGarageItemEntityFields({ unitPrice: 150000.5 })).toEqual({
+      unitPrice: '150000.50',
+    });
+    expect(toGarageItemEntityFields({ unitPrice: null })).toEqual({
+      unitPrice: null,
+    });
+  });
+
+  it('nhóm sản phẩm chuẩn hóa chữ hoa; chuỗi rỗng hoặc null là xóa nhóm', () => {
+    expect(toGarageItemEntityFields({ itemGroup: ' dv-scc ' })).toEqual({
+      itemGroup: 'DV-SCC',
+    });
+    expect(toGarageItemEntityFields({ itemGroup: '' })).toEqual({
+      itemGroup: null,
+    });
+    expect(toGarageItemEntityFields({ itemGroup: null })).toEqual({
+      itemGroup: null,
     });
   });
 

@@ -1,0 +1,521 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+
+import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
+import type { CaseLinkedInvoiceCommandService } from '@/v2/modules/cases-garage/services/case-linked-invoice-command.service';
+
+import { CashflowVoucherGarageCommandService } from '../../services/cashflow-voucher-garage-command.service';
+import { GarageAllocationSyncService } from '../../services/garage-allocation-sync.service';
+import { GarageDebtSettlementService } from '../../services/garage-debt-settlement.service';
+import { GarageDebtsFlowService } from '../../services/garage-debts-flow.service';
+import { GarageVoucherAllocationService } from '../../services/garage-voucher-allocation.service';
+import { GarageVoucherCaseSplitService } from '../../services/garage-voucher-case-split.service';
+import type { GarageVoucherManagementLinkService } from '../../services/garage-voucher-management-link.service';
+import {
+  createInMemoryLedger,
+  type Row,
+} from '../../testing/in-memory-ledger.testing';
+import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
+import {
+  groupSignature,
+  reconEntityKey,
+  type GarageReconChange,
+  type GarageReconCurrent,
+} from '../helpers/garage-recon-changes.helper';
+import type { GarageReconDraft } from '../helpers/garage-recon-rows.helper';
+import { voucherTexts } from '../helpers/garage-recon-snapshot.helper';
+import { GarageReconApplyService } from './garage-recon-apply.service';
+import type { GarageReconDataService } from './garage-recon-data.service';
+import { GarageReconLinkApplyService } from './garage-recon-link-apply.service';
+
+/** Phiếu V2 còn hiệu lực trong DB giả, dạng ô điền như data service đọc. */
+function currentOf(vouchers: Row[], caseIds: string[]): GarageReconCurrent {
+  const out: GarageReconCurrent = {
+    vouchers: new Map(),
+    groups: new Map(caseIds.map((id) => [id, []])),
+  };
+  for (const v of vouchers) {
+    if (v.isDeleted || v.status === 'CANCELLED' || !caseIds.includes(v.caseId))
+      continue;
+    const key = reconEntityKey(v.caseId, v.id);
+    out.vouchers.set(
+      key,
+      voucherTexts({
+        caseId: v.caseId,
+        voucherId: v.id,
+        voucherCode: v.voucherCode,
+        voucherType: v.voucherType,
+        transDate: v.transDate,
+        payerType: v.payerType ?? null,
+        partnerName: v.partnerName ?? null,
+        amount: Number(v.amount),
+        paymentMethod: v.paymentMethod ?? null,
+        managementCode: null,
+        paymentContent: v.paymentContent ?? null,
+        status: v.status,
+        note: v.note ?? null,
+        source: v.source,
+      }),
+    );
+    out.groups.get(v.caseId)!.push(key);
+  }
+  return out;
+}
+
+function setup() {
+  const db = createInMemoryLedger();
+  const events = { publish: jest.fn().mockResolvedValue(undefined) };
+  const settlement = new GarageDebtSettlementService();
+  const projector = {
+    projectCase: jest.fn().mockResolvedValue({ upserted: 0, voided: 0 }),
+  };
+  const alloc = new GarageVoucherAllocationService(
+    settlement,
+    projector as never,
+    new GarageVoucherCaseSplitService(),
+  );
+  const flow = new GarageDebtsFlowService(
+    db.dataSource,
+    events as never,
+    new CashflowVoucherGarageCommandService({
+      next: async () => `PT-${Math.random()}`,
+    } as never),
+    alloc,
+    new GarageAllocationSyncService(projector as never, settlement, alloc),
+    { upsertFromVoucher: jest.fn().mockResolvedValue(undefined) } as never,
+    new GarageVoucherCaseSplitService(),
+  );
+  // Giả lập gắn/gỡ dòng tiền trên DB giả để kiểm được hoàn tác.
+  const setManagement = (voucherId: string, id: string | null) => {
+    const v = db.vouchers().find((x) => x.id === voucherId);
+    if (v) v.cashflowManagementId = id;
+  };
+  const links = {
+    linkWithin: jest.fn(
+      (_m: unknown, _e: unknown, _b: unknown, vId: string, mId: string) => {
+        setManagement(vId, mId);
+        return Promise.resolve(undefined);
+      },
+    ),
+    unlinkWithin: jest.fn(
+      (_m: unknown, _e: unknown, _b: unknown, vId: string) => {
+        setManagement(vId, null);
+        return Promise.resolve(undefined);
+      },
+    ),
+  };
+  const data = {
+    current: jest.fn((ids: string[]) =>
+      Promise.resolve(currentOf(db.vouchers(), ids)),
+    ),
+    caseStates: jest.fn((ids: string[]) =>
+      Promise.resolve(
+        new Map(
+          db
+            .v2Cases()
+            .filter((c) => ids.includes(c.id))
+            .map((c) => [
+              c.id,
+              {
+                status: c.status ?? 'IN_PROGRESS',
+                isDeleted: !!c.isDeleted,
+                branchId: c.branchId,
+              },
+            ]),
+        ),
+      ),
+    ),
+  };
+  // Gắn/gỡ hóa đơn trên DB giả; cờ công nợ OJ coi như đổi mỗi lần.
+  const invoiceRows = () => db.rows(CaseInvoiceLinkGarage);
+  const invoices = {
+    linkInTransaction: jest.fn(
+      (
+        _m: unknown,
+        _b: unknown,
+        caseId: string,
+        items: { invoiceId: string; linkType: string; note?: string }[],
+      ) => {
+        const created = items
+          .filter(
+            (i) =>
+              !invoiceRows().some(
+                (r) => r.caseId === caseId && r.invoiceId === i.invoiceId,
+              ),
+          )
+          .map((i) => {
+            const row = { id: `link-${i.invoiceId}`, caseId, ...i };
+            invoiceRows().push(row);
+            return row;
+          });
+        return Promise.resolve({
+          created,
+          skippedInvoiceIds: [],
+          excludeFromDebt: created.length ? true : null,
+        });
+      },
+    ),
+    unlinkInTransaction: jest.fn(
+      (_m: unknown, _b: unknown, _caseId: string, linkId: string) => {
+        const rows = invoiceRows();
+        rows.splice(
+          rows.findIndex((r) => r.id === linkId),
+          1,
+        );
+        return Promise.resolve({ excludeFromDebt: false });
+      },
+    ),
+    afterCommit: jest.fn().mockResolvedValue(undefined),
+  };
+  const linkService = links as unknown as GarageVoucherManagementLinkService;
+  const service = new GarageReconApplyService(
+    flow,
+    linkService,
+    data as unknown as GarageReconDataService,
+    new GarageReconLinkApplyService(
+      linkService,
+      invoices as unknown as CaseLinkedInvoiceCommandService,
+    ),
+  );
+  db.seedCase();
+  db.seedDebt({});
+  return { db, service, links, events, invoices, invoiceRows };
+}
+
+const draft = (over: Partial<GarageReconDraft> = {}): GarageReconDraft => ({
+  voucherType: 'RECEIPT',
+  transDate: '2026-12-05',
+  payerType: null,
+  partnerName: null,
+  amount: 300,
+  paymentMethod: 'Tiền mặt',
+  managementCode: null,
+  paymentContent: '2. Tất toán',
+  status: 'PAID',
+  note: null,
+  ...over,
+});
+
+/** Lô PREVIEWED với dấu PDV tính từ DB giả lúc "xem trước". */
+function seedBatch(
+  db: ReturnType<typeof setup>['db'],
+  changes: Partial<GarageReconChange>[],
+): string {
+  const signature = groupSignature(
+    currentOf(db.vouchers(), ['case-1']),
+    'case-1',
+  );
+  const rows = db.rows(ReconciliationBatchGarage);
+  rows.push({
+    id: 'batch-up',
+    kind: 'UPLOAD',
+    status: 'PREVIEWED',
+    branchId: 'B1',
+    caseIds: ['case-1'],
+    changes: changes.map((c, i) => ({
+      id: `create:${i + 3}`,
+      kind: 'CREATE',
+      groupId: 'case-1',
+      entityId: null,
+      rowNumber: i + 3,
+      caseCode: 'GR-1',
+      voucherCode: null,
+      draft: draft(),
+      managementId: null,
+      conflict: false,
+      groupSignature: signature,
+      ...c,
+    })),
+  });
+  return 'batch-up';
+}
+
+const caller = { userId: 'u1' };
+
+describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB giả)', () => {
+  it('áp dụng: tạo phiếu nguồn RECONCILIATION, trừ công nợ như tạo tay, lô APPLIED', async () => {
+    const { db, service, links, events } = setup();
+    const id = seedBatch(db, [
+      {},
+      {
+        draft: draft({
+          voucherType: 'PAYMENT',
+          amount: 100,
+          paymentContent: '9. Phụ tùng / vật tư',
+          status: 'PENDING',
+        }),
+        managementId: 'm1',
+      },
+    ]);
+    const out = await service.apply(id, ['create:3', 'create:4'], caller);
+    expect(out.applied).toBe(2);
+    const [receipt, payment] = db.vouchers();
+    expect(receipt).toMatchObject({
+      source: 'RECONCILIATION',
+      status: 'PAID',
+      caseId: 'case-1',
+      // Không gửi chi nhánh: phiếu lấy chi nhánh của PDV.
+      branchId: 'B1',
+      extraData: { reconBatchId: id, reconRow: 3 },
+    });
+    expect(payment).toMatchObject({
+      voucherType: 'PAYMENT',
+      status: 'PENDING',
+    });
+    expect(db.debts()[0]).toMatchObject({
+      settledAmount: '300.00',
+      balanceAmount: '700.00',
+    });
+    expect(links.linkWithin).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Function),
+      undefined,
+      payment.id,
+      'm1',
+    );
+    const batch = db.rows(ReconciliationBatchGarage)[0];
+    expect(batch.status).toBe('APPLIED');
+    expect(batch.changes[0]).toMatchObject({
+      applied: true,
+      voucherId: receipt.id,
+    });
+    expect(events.publish).toHaveBeenCalled();
+  });
+
+  it('áp lại lô đã áp: 409, không tạo trùng', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}]);
+    await service.apply(id, ['create:3'], caller);
+    await expect(
+      service.apply(id, ['create:3'], caller),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(db.vouchers()).toHaveLength(1);
+  });
+
+  it('PDV có phiếu mới sau lúc xem trước: 409, không ghi gì', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}]);
+    db.vouchers().push({
+      id: 'other',
+      caseId: 'case-1',
+      voucherType: 'RECEIPT',
+      status: 'PAID',
+      amount: '50.00',
+      transDate: '2026-12-01',
+      isDeleted: false,
+    });
+    await expect(service.apply(id, ['create:3'], caller)).rejects.toThrow(
+      /upload lại/,
+    );
+    expect(db.vouchers()).toHaveLength(1);
+    expect(db.rows(ReconciliationBatchGarage)[0].status).toBe('PREVIEWED');
+  });
+
+  it('chọn sai id, dòng lệch, lô không có: 400/404', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [
+      {},
+      { id: 'mismatch:x:amount', kind: 'MISMATCH' },
+    ]);
+    await expect(service.apply(id, ['nope'], caller)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      service.apply(id, ['mismatch:x:amount'], caller),
+    ).rejects.toThrow(/dòng lệch chỉ để xem/);
+    await expect(
+      service.apply('missing', ['create:3'], caller),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('một dòng lỗi luật phiếu thì rollback cả lô', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [
+      {},
+      { draft: draft({ paymentContent: '9. Phụ tùng / vật tư' }) },
+    ]);
+    await expect(
+      service.apply(id, ['create:3', 'create:4'], caller),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.vouchers()).toHaveLength(0);
+    expect(db.debts()[0]).toMatchObject({ settledAmount: '0.00' });
+  });
+
+  it('gắn dòng tiền cho phiếu có sẵn (LINK_ADD) cùng tạo phiếu mới; hoàn tác gỡ liên kết', async () => {
+    const { db, service, links } = setup();
+    db.vouchers().push({
+      id: 'old',
+      caseId: 'case-1',
+      voucherCode: 'PT-OLD',
+      voucherType: 'RECEIPT',
+      status: 'PAID',
+      amount: '50.00',
+      transDate: '2026-12-01',
+      isDeleted: false,
+      cashflowManagementId: null,
+    });
+    const id = seedBatch(db, [
+      {},
+      {
+        id: 'mismatch:case-1:old:managementCode',
+        kind: 'LINK_ADD',
+        target: 'MANAGEMENT',
+        entityId: 'case-1:old',
+        field: 'managementCode',
+        after: 'NH-001',
+        draft: null,
+        voucherId: 'old',
+        managementId: 'm9',
+      },
+    ]);
+    const out = await service.apply(
+      id,
+      ['create:3', 'mismatch:case-1:old:managementCode'],
+      caller,
+    );
+    expect(out.applied).toBe(2);
+    expect(out.voucherIds).toHaveLength(1);
+    expect(links.linkWithin).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Function),
+      undefined,
+      'old',
+      'm9',
+    );
+    expect(db.vouchers()[0].cashflowManagementId).toBe('m9');
+    const saved = db.rows(ReconciliationBatchGarage)[0].changes;
+    expect(saved[1]).toMatchObject({ applied: true, voucherId: 'old' });
+
+    const dry = await service.revert(id, true, caller);
+    expect(dry.revertable.map((c) => c.kind).sort()).toEqual([
+      'CREATE',
+      'LINK_ADD',
+    ]);
+    await service.revert(id, false, caller);
+    expect(links.unlinkWithin).toHaveBeenCalledTimes(1);
+    expect(db.vouchers()[0]).toMatchObject({
+      id: 'old',
+      status: 'PAID',
+      cashflowManagementId: null,
+    });
+    expect(db.vouchers()[1].status).toBe('CANCELLED');
+  });
+
+  it('hoàn tác bỏ qua liên kết đã bị gỡ hoặc đổi sau khi áp', async () => {
+    const { db, service } = setup();
+    db.vouchers().push({
+      id: 'old',
+      caseId: 'case-1',
+      voucherType: 'RECEIPT',
+      status: 'PAID',
+      amount: '50.00',
+      transDate: '2026-12-01',
+      isDeleted: false,
+      cashflowManagementId: null,
+    });
+    const id = seedBatch(db, [
+      {
+        id: 'link',
+        kind: 'LINK_ADD',
+        target: 'MANAGEMENT',
+        entityId: 'case-1:old',
+        draft: null,
+        voucherId: 'old',
+        managementId: 'm9',
+      },
+    ]);
+    await service.apply(id, ['link'], caller);
+    db.vouchers()[0].cashflowManagementId = 'm-other';
+    const dry = await service.revert(id, true, caller);
+    expect(dry.revertable).toEqual([]);
+    expect(dry.skipped.map((c) => c.id)).toEqual(['link']);
+  });
+
+  it('hoàn tác: dry-run liệt kê; hủy phiếu chưa bị sửa, bỏ qua phiếu đã sửa, công nợ trả lại', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}, { draft: draft({ amount: 100 }) }]);
+    await service.apply(id, ['create:3', 'create:4'], caller);
+    expect(db.debts()[0]).toMatchObject({ settledAmount: '400.00' });
+    db.vouchers()[1].amount = '90.00';
+
+    const dry = await service.revert(id, true, caller);
+    expect(dry.revertable.map((c) => c.id)).toEqual(['create:3']);
+    expect(dry.skipped.map((c) => c.id)).toEqual(['create:4']);
+    expect(db.vouchers()[0].status).toBe('PAID');
+
+    const done = await service.revert(id, false, caller);
+    expect(done.revertable).toHaveLength(1);
+    expect(db.vouchers()[0].status).toBe('CANCELLED');
+    expect(db.vouchers()[1].status).toBe('PAID');
+    const batches = db.rows(ReconciliationBatchGarage);
+    expect(batches[0].status).toBe('REVERTED');
+    expect(batches[1]).toMatchObject({
+      kind: 'REVERT',
+      status: 'APPLIED',
+      parentId: id,
+    });
+    await expect(service.revert(id, false, caller)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
+  const invoiceChange = (over: Partial<GarageReconChange> = {}) => ({
+    id: 'invoice:add:3',
+    kind: 'LINK_ADD' as const,
+    target: 'INVOICE' as const,
+    entityId: 'inv-1',
+    field: 'invoice',
+    after: '1C26TAA 123',
+    draft: null,
+    invoiceId: 'inv-1',
+    linkType: 'OUT' as const,
+    invoiceNote: 'từ file',
+    ...over,
+  });
+
+  it('gắn hóa đơn cho PDV (LINK_ADD INVOICE): ghi liên kết, lưu linkId, dựng sổ nợ sau commit; hoàn tác gỡ', async () => {
+    const { db, service, invoices, invoiceRows } = setup();
+    const id = seedBatch(db, [invoiceChange()]);
+    const out = await service.apply(id, ['invoice:add:3'], caller);
+    expect(out).toMatchObject({ applied: 1, voucherIds: [] });
+    expect(invoices.linkInTransaction).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      'case-1',
+      [{ invoiceId: 'inv-1', linkType: 'OUT', note: 'từ file' }],
+    );
+    expect(invoiceRows()).toHaveLength(1);
+    expect(invoices.afterCommit).toHaveBeenCalledWith('case-1', {
+      excludeFromDebt: true,
+    });
+    const saved = db.rows(ReconciliationBatchGarage)[0].changes;
+    expect(saved[0]).toMatchObject({ applied: true, linkId: 'link-inv-1' });
+
+    const dry = await service.revert(id, true, caller);
+    expect(dry.revertable).toHaveLength(1);
+    await service.revert(id, false, caller);
+    expect(invoices.unlinkInTransaction).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      'case-1',
+      'link-inv-1',
+    );
+    expect(invoiceRows()).toHaveLength(0);
+    expect(invoices.afterCommit).toHaveBeenCalledTimes(2);
+  });
+
+  it('hóa đơn đã được gắn trước lúc áp: không tạo trùng, không dựng sổ nợ, hoàn tác bỏ qua', async () => {
+    const { db, service, invoices, invoiceRows } = setup();
+    invoiceRows().push({ id: 'manual', caseId: 'case-1', invoiceId: 'inv-1' });
+    const id = seedBatch(db, [invoiceChange()]);
+    await service.apply(id, ['invoice:add:3'], caller);
+    expect(invoiceRows()).toHaveLength(1);
+    expect(invoices.afterCommit).not.toHaveBeenCalled();
+    const dry = await service.revert(id, true, caller);
+    expect(dry.revertable).toEqual([]);
+    expect(dry.skipped).toHaveLength(1);
+  });
+});

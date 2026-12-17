@@ -1,0 +1,24 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { FileCategory } from '@/v2/core/file-attachments-core';
+
+export class UploadCalendarEventAttachmentBodyDto {
+  @ApiPropertyOptional({
+    enum: Object.values(FileCategory),
+    default: FileCategory.KHAC,
+  })
+  @IsOptional()
+  @IsIn(Object.values(FileCategory))
+  category?: FileCategory;
+}
+
+export class CalendarEventAttachmentDownloadQueryDto {
+  @ApiPropertyOptional({
+    description: 'true: mở xem trước (inline); mặc định tải về',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  inline?: boolean;
+}

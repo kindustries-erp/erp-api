@@ -8,6 +8,7 @@ describe('FinanceInvoiceController', () => {
   let service: {
     findAll: jest.Mock;
     findColumnOptions: jest.Mock;
+    getStats: jest.Mock;
     findOne: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
@@ -21,6 +22,7 @@ describe('FinanceInvoiceController', () => {
     service = {
       findAll: jest.fn(),
       findColumnOptions: jest.fn(),
+      getStats: jest.fn(),
       findOne: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
@@ -41,14 +43,20 @@ describe('FinanceInvoiceController', () => {
     expect(service.findAll).toHaveBeenCalledWith(query);
   });
 
+  it('delegates stats to the facade', async () => {
+    await controller.getStats();
+
+    expect(service.getStats).toHaveBeenCalledTimes(1);
+  });
+
   it('delegates column options with parsed paging', async () => {
-    await controller.columnOptions(
-      'code',
-      'ab',
-      '2',
-      '50',
-      '{"status":["ACTIVE"]}',
-    );
+    await controller.columnOptions({
+      column: 'code',
+      search: 'ab',
+      page: 2,
+      pageSize: 50,
+      filters: '{"status":["ACTIVE"]}',
+    });
 
     expect(service.findColumnOptions).toHaveBeenCalledWith(
       'code',

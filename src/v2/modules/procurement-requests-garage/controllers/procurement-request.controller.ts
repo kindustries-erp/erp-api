@@ -82,6 +82,16 @@ export class GarageProcurementRequestController {
     resource: ErpResource.GARAGE_PROCUREMENT_REQUESTS,
     action: ErpAction.READ,
   })
+  @ApiOperation({ summary: 'Số liệu tổng quan đề nghị mua (chip tab)' })
+  @Get('stats')
+  stats(@Req() req: RequestWithUser) {
+    return this.service.stats(req.user?.sub ?? '');
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_PROCUREMENT_REQUESTS,
+    action: ErpAction.READ,
+  })
   @ApiOperation({
     summary: 'Gợi ý giá trị của một cột, áp dụng bộ lọc các cột khác',
   })

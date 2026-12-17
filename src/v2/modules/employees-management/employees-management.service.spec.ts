@@ -1,4 +1,10 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { UserAuditContext } from '@/v2/modules/users-management/helpers/audit-context';
+import type { UsersManagementService } from '@/v2/modules/users-management/users-management.service';
 import { EmployeeManagement } from './entities/employee-management.entity';
 import { EmployeeCommandService } from './services/employee-command.service';
 import { EmployeeQueryService } from './services/employee-query.service';
@@ -18,6 +24,8 @@ const row = (over: Partial<EmployeeManagement> = {}): EmployeeManagement =>
     ...over,
   }) as EmployeeManagement;
 
+const ctx = { actorUserId: 'admin' } as UserAuditContext;
+
 function build() {
   const query = {
     findAll: jest.fn(),
@@ -25,21 +33,24 @@ function build() {
     findById: jest.fn(),
     findNationalId: jest.fn(),
     findLinkedUsers: jest.fn().mockResolvedValue(new Map()),
+    findBranches: jest.fn().mockResolvedValue(new Map()),
+    findBanks: jest.fn().mockResolvedValue(new Map()),
     findColumnOptions: jest.fn(),
   };
   const command = {
-    assertCodeAvailable: jest.fn().mockResolvedValue(undefined),
     assertNationalIdAvailable: jest.fn().mockResolvedValue(undefined),
     create: jest.fn(),
     update: jest.fn(),
     setStatus: jest.fn(),
     softDelete: jest.fn(),
   };
+  const users = { deactivateForEmployee: jest.fn().mockResolvedValue(null) };
   const service = new EmployeesManagementService(
     query as unknown as EmployeeQueryService,
     command as unknown as EmployeeCommandService,
+    users as unknown as UsersManagementService,
   );
-  return { service, query, command };
+  return { service, query, command, users };
 }
 
 describe('EmployeesManagementService', () => {
@@ -62,30 +73,23 @@ describe('EmployeesManagementService', () => {
     expect(res.items[0]).not.toHaveProperty('nationalId');
   });
 
-  it('create không nhập mã thì tự sinh NV-001 và kiểm tra trùng', async () => {
+  it('create giao DTO cho command (mã do command cấp) và trả mã đã sinh', async () => {
     const { service, query, command } = build();
     command.create.mockResolvedValue(row());
     query.findById.mockResolvedValue(row());
-    await service.create({ fullName: 'A' });
-    expect(command.assertCodeAvailable).toHaveBeenCalledWith('NV-001');
-    expect(command.create).toHaveBeenCalledWith(
-      expect.objectContaining({ employeeCode: 'NV-001' }),
-    );
+    const res = await service.create({ fullName: 'A' });
+    expect(command.create).toHaveBeenCalledWith({ fullName: 'A' });
+    expect(res.data.employeeCode).toBe('NV-001');
   });
 
-  it('create chuẩn hóa mã nhập, kiểm tra trùng CCCD và truyền lỗi 409 lên', async () => {
+  it('create kiểm tra trùng CCCD và truyền lỗi 409 lên', async () => {
     const { service, command } = build();
     command.assertNationalIdAvailable.mockRejectedValue(
       new ConflictException('CCCD'),
     );
     await expect(
-      service.create({
-        fullName: 'A',
-        employeeCode: ' nv-9 ',
-        nationalId: '001234567890',
-      }),
+      service.create({ fullName: 'A', nationalId: '001234567890' }),
     ).rejects.toBeInstanceOf(ConflictException);
-    expect(command.assertCodeAvailable).toHaveBeenCalledWith('NV-9');
     expect(command.create).not.toHaveBeenCalled();
   });
 
@@ -103,24 +107,20 @@ describe('EmployeesManagementService', () => {
     await expect(service.findOne('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    await expect(service.update('x', {})).rejects.toBeInstanceOf(
+    await expect(service.update('x', {}, ctx)).rejects.toBeInstanceOf(
       NotFoundException,
     );
     await expect(
-      service.updateStatus('x', { status: 'INACTIVE' }),
+      service.updateStatus('x', { status: 'INACTIVE' }, ctx),
     ).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.remove('x')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('update loại trừ chính bản ghi khi kiểm tra trùng mã và CCCD', async () => {
+  it('update loại trừ chính bản ghi khi kiểm tra trùng CCCD', async () => {
     const { service, query, command } = build();
     query.findById.mockResolvedValue(row());
     command.update.mockResolvedValue(row());
-    await service.update('e1', {
-      employeeCode: 'nv-2',
-      nationalId: '123456789',
-    });
-    expect(command.assertCodeAvailable).toHaveBeenCalledWith('NV-2', 'e1');
+    await service.update('e1', { nationalId: '123456789' }, ctx);
     expect(command.assertNationalIdAvailable).toHaveBeenCalledWith(
       '123456789',
       'e1',
@@ -155,5 +155,61 @@ describe('EmployeesManagementService', () => {
     await expect(service.getNationalId('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('nhân viên nghỉ việc khóa tài khoản liên kết', () => {
+    it('đổi trạng thái sang INACTIVE thì khóa tài khoản liên kết', async () => {
+      const { service, query, command, users } = build();
+      const entity = row({ userId: 'u1' });
+      query.findById.mockResolvedValue(entity);
+      command.setStatus.mockImplementation((e: EmployeeManagement) => {
+        e.status = 'INACTIVE';
+        return Promise.resolve(e);
+      });
+      await service.updateStatus('e1', { status: 'INACTIVE' }, ctx);
+      expect(users.deactivateForEmployee).toHaveBeenCalledWith('e1', ctx);
+    });
+
+    it('form sửa chuyển sang INACTIVE cũng khóa tài khoản', async () => {
+      const { service, query, command, users } = build();
+      query.findById.mockResolvedValue(row({ userId: 'u1' }));
+      command.update.mockImplementation(
+        (e: EmployeeManagement, dto: { status?: string }) => {
+          Object.assign(e, dto);
+          return Promise.resolve(e);
+        },
+      );
+      await service.update('e1', { status: 'INACTIVE' }, ctx);
+      expect(users.deactivateForEmployee).toHaveBeenCalledWith('e1', ctx);
+    });
+
+    it('đi làm lại không tự mở tài khoản; chưa liên kết thì không gọi', async () => {
+      const { service, query, command, users } = build();
+      query.findById.mockResolvedValue(
+        row({ userId: 'u1', status: 'INACTIVE' }),
+      );
+      command.setStatus.mockImplementation((e: EmployeeManagement) => {
+        e.status = 'ACTIVE';
+        return Promise.resolve(e);
+      });
+      await service.updateStatus('e1', { status: 'ACTIVE' }, ctx);
+      query.findById.mockResolvedValue(row({ userId: null }));
+      command.setStatus.mockImplementation((e: EmployeeManagement) => {
+        e.status = 'INACTIVE';
+        return Promise.resolve(e);
+      });
+      await service.updateStatus('e1', { status: 'INACTIVE' }, ctx);
+      expect(users.deactivateForEmployee).not.toHaveBeenCalled();
+    });
+
+    it('không cho tự chuyển chính mình sang nghỉ việc', async () => {
+      const { service, query, command, users } = build();
+      query.findById.mockResolvedValue(row({ userId: 'admin' }));
+      await expect(
+        service.updateStatus('e1', { status: 'INACTIVE' }, ctx),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(command.setStatus).not.toHaveBeenCalled();
+      expect(users.deactivateForEmployee).not.toHaveBeenCalled();
+    });
   });
 });

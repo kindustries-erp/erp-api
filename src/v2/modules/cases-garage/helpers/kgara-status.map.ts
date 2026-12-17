@@ -1,4 +1,4 @@
-import { CaseStatus } from '../entities/case-garage.enums';
+import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
 
 /** `tinh_trang_dich_vu` của KGara → trạng thái v2. */
 const KGARA_TO_STATUS: Readonly<Record<number, CaseStatus>> = {
@@ -39,6 +39,14 @@ const TRANSITIONS: Readonly<Record<CaseStatus, readonly CaseStatus[]>> = {
   [CaseStatus.CANCELLED]: [CaseStatus.INTAKE],
 };
 
-export function canTransition(from: CaseStatus, to: CaseStatus): boolean {
+/**
+ * Bảng chuyển trạng thái đồng nhất cho mọi phiếu (cả `NATIVE` và `KGARA_SYNC`): chặn bước lùi,
+ * chỉ cho phép mở lại `COMPLETED → IN_PROGRESS` và `CANCELLED → INTAKE`.
+ */
+export function canTransition(
+  from: CaseStatus,
+  to: CaseStatus,
+  _origin: CaseOrigin = CaseOrigin.NATIVE,
+): boolean {
   return TRANSITIONS[from]?.includes(to) ?? false;
 }

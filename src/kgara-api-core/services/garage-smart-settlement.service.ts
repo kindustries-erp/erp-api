@@ -8,6 +8,11 @@ import {
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
 import { resolveStoredNetPayable } from '../utils/kgara-parser.util';
+import {
+  loadCasePaidExtras,
+  paidAdjustmentOf,
+  resolveRecordedCaseCost,
+} from '../helpers/kgara-case-paid.helper';
 
 export interface GarageSmartSettlementSuggestion {
   txn: {
@@ -150,10 +155,19 @@ export class GarageSmartSettlementService {
         .reduce((sum, s) => sum + Number(s.amount || 0), 0);
       targetAmount = Math.max(0, targetRevenue - totalCollected);
     } else {
-      const targetCost = Number(kCase.chiPhi || 0);
+      const targetCost = await resolveRecordedCaseCost(
+        this.caseRepo.manager,
+        kCase,
+      );
+      const paidExtras = await loadCasePaidExtras(this.caseRepo.manager, [
+        caseId,
+      ]);
       const totalPaid = settlements
         .filter((s) => s.settlementType === 'PAYMENT')
-        .reduce((sum, s) => sum + Number(s.amount || 0), 0);
+        .reduce(
+          (sum, s) => sum + Number(s.amount || 0),
+          paidAdjustmentOf(paidExtras.get(caseId)),
+        );
       targetAmount = Math.max(0, targetCost - totalPaid);
     }
 
@@ -419,7 +433,10 @@ export class GarageSmartSettlementService {
     if (direction === 'OUT') {
       targetAmount = resolveStoredNetPayable(kCase);
     } else {
-      targetAmount = Number(kCase.chiPhi || 0);
+      targetAmount = await resolveRecordedCaseCost(
+        this.caseRepo.manager,
+        kCase,
+      );
     }
 
     // Extract prioritized matching signals

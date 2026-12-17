@@ -37,6 +37,8 @@ describe('Invoice mapper', () => {
     pdfSource: 'provider_original',
     pdfError: null,
     providerCode: 'MISA',
+    lookupUrl: 'https://www.meinvoice.vn/tra-cuu',
+    lookupCode: 'ABC123',
     effectiveData: { isAdjusted: false },
     isDeleted: false,
     createdAt,
@@ -44,7 +46,10 @@ describe('Invoice mapper', () => {
   } as unknown as Invoice;
 
   it('maps the entity to the response DTO without isDeleted', () => {
-    expect(toInvoiceResponse(entity)).toEqual({
+    const branches = new Map([
+      ['branch-1', { id: 'branch-1', code: 'PQ', name: 'Phổ Quang' }],
+    ]);
+    expect(toInvoiceResponse(entity, undefined, branches)).toEqual({
       id: 'id-1',
       extraData: {},
       invoiceNo: 'sample',
@@ -66,6 +71,7 @@ describe('Invoice mapper', () => {
       totalAmount: 12.5,
       notes: 'sample',
       branchIds: ['branch-1'],
+      branches: [{ id: 'branch-1', code: 'PQ', name: 'Phổ Quang' }],
       categoryId: 'category-1',
       isValid: true,
       postingStatus: 'UNPOSTED',
@@ -74,6 +80,8 @@ describe('Invoice mapper', () => {
       pdfSource: 'provider_original',
       pdfError: undefined,
       providerCode: 'MISA',
+      lookupUrl: 'https://www.meinvoice.vn/tra-cuu',
+      lookupCode: 'ABC123',
       effectiveData: { isAdjusted: false },
       createdAt,
       updatedAt: createdAt,

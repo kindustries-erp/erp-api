@@ -46,6 +46,10 @@ export class GarageProcurementOrdersService {
     private readonly requestRef: GarageProcurementOrderRequestRefService,
   ) {}
 
+  stats() {
+    return this.query.stats();
+  }
+
   async create(
     dto: CreateProcurementOrderDto,
     actorId: string,

@@ -113,6 +113,52 @@ export class StockVoucherUnionQueryService {
     };
   }
 
+  /** Tổng `totalAmount` và đếm số phiếu theo trạng thái / loại cho chip tabs (tiền loại trừ CANCELLED). */
+  async getStats() {
+    const rows: Array<{
+      type: string;
+      status: string;
+      count: number;
+      amount: string;
+    }> = await this.dataSource.query(
+      `SELECT u."type" AS type, u."status" AS status, count(*)::int AS count, COALESCE(SUM(CASE WHEN u."status" <> 'CANCELLED' THEN u."totalAmount" ELSE 0 END), 0)::text AS amount FROM (${this.unionSql}) u GROUP BY u."type", u."status"`,
+    );
+
+    const typeCounts: Record<string, number> = Object.fromEntries(
+      this.types.map((t) => [t, 0]),
+    );
+    const amountByType: Record<string, number> = Object.fromEntries(
+      this.types.map((t) => [t, 0]),
+    );
+    const statusCounts: Record<string, number> = {};
+    let total = 0;
+    let totalAmount = 0;
+
+    for (const row of rows) {
+      const count = Number(row.count ?? 0);
+      const amount = Number(row.amount ?? 0);
+      total += count;
+      totalAmount += amount;
+      if (row.type) {
+        typeCounts[row.type] = (typeCounts[row.type] ?? 0) + count;
+        amountByType[row.type] = (amountByType[row.type] ?? 0) + amount;
+      }
+      if (row.status) {
+        statusCounts[row.status] = (statusCounts[row.status] ?? 0) + count;
+      }
+    }
+
+    return {
+      total,
+      metrics: { totalAmount },
+      groups: {
+        status: statusCounts,
+        type: typeCounts,
+        amountByType,
+      },
+    };
+  }
+
   /**
    * Số phiếu theo từng loại, áp dụng các bộ lọc khác nhưng bỏ bộ lọc loại
    * (để badge từng tab không bị triệt tiêu khi đang chọn một loại).

@@ -7,11 +7,13 @@ import {
   applyMultiKeywordFilter,
   applyMultiKeywordMultiFieldFilter,
 } from '../../../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../../../common/utils/table-query';
 import { parseVatRateForDisplay } from '../../helpers/invoice-mapper.helper';
 import {
   _applyItemColumnSearch,
   _applyItemColumnFilters,
 } from './invoice-items-query-helpers';
+import { queryUnnestedColumnOptions } from './invoice-query-helpers';
 
 export interface ErpInvoiceItemQuery {
   direction?: 'IN' | 'OUT';
@@ -545,10 +547,39 @@ export class InvoiceItemsQueryService {
     else if (column === 'taxInvoiceStatus')
       selectField = 'inv.tax_invoice_status';
     else if (column === 'branchId' || column === 'branchName')
-      selectField = 'UNNEST(inv.branch_ids)';
+      selectField = 'inv.branch_ids';
     else if (column === 'licensePlate') selectField = 'inv.license_plate';
     else if (column === 'settlementOrder') selectField = 'inv.settlement_order';
     else return { items: [], total: 0, page, pageSize, totalPages: 0 };
+
+    if (filtersStr) {
+      try {
+        const filters = JSON.parse(filtersStr) as Record<string, string[]>;
+        const activeFilters: Record<string, string[]> = {};
+        for (const [col, vals] of Object.entries(filters)) {
+          if (!vals || vals.length === 0) continue;
+          if (col === column) continue;
+          activeFilters[col] = vals;
+        }
+        if (Object.keys(activeFilters).length > 0) {
+          _applyItemColumnFilters(qb, activeFilters, direction);
+        }
+      } catch {
+        // ignore malformed filters
+      }
+    }
+
+    // branch_ids là mảng uuid[]: bọc UNNEST trong subquery để COUNT(*) và search không lỗi SRF
+    if (column === 'branchId' || column === 'branchName') {
+      return queryUnnestedColumnOptions({
+        repo: itemRepo,
+        qb,
+        arrayColumnSql: 'inv.branch_ids',
+        search,
+        page,
+        pageSize,
+      });
+    }
 
     if (isCustomGroupColumn) {
       qb.select(`${selectField}`, 'value').addSelect(
@@ -567,23 +598,6 @@ export class InvoiceItemsQueryService {
       } else {
         qb.andWhere(`${selectField} IS NOT NULL`);
         qb.andWhere(`CAST(${selectField} AS TEXT) != ''`);
-      }
-    }
-
-    if (filtersStr) {
-      try {
-        const filters = JSON.parse(filtersStr) as Record<string, string[]>;
-        const activeFilters: Record<string, string[]> = {};
-        for (const [col, vals] of Object.entries(filters)) {
-          if (!vals || vals.length === 0) continue;
-          if (col === column) continue;
-          activeFilters[col] = vals;
-        }
-        if (Object.keys(activeFilters).length > 0) {
-          _applyItemColumnFilters(qb, activeFilters, direction);
-        }
-      } catch {
-        // ignore malformed filters
       }
     }
 
@@ -624,28 +638,23 @@ export class InvoiceItemsQueryService {
             'itemOptPartnerSearch',
           );
         }
+      } else if (
+        [
+          'quantity',
+          'unitPrice',
+          'preVatAmount',
+          'vatRate',
+          'vatAmount',
+          'discountAmount',
+          'totalAmount',
+        ].includes(column)
+      ) {
+        applyNumberSearchFilter(qb, selectField, search, 'itemOptSearch');
       } else {
-        let searchField = `CAST(${selectField} AS TEXT)`;
-        let searchKeyword = search;
-
-        if (
-          [
-            'quantity',
-            'unitPrice',
-            'preVatAmount',
-            'vatAmount',
-            'discountAmount',
-            'totalAmount',
-          ].includes(column)
-        ) {
-          searchField = `REPLACE(REPLACE(CAST(${selectField} AS TEXT), '.', ''), ',', '')`;
-          searchKeyword = search.replace(/[,.]/g, '');
-        }
-
         applyMultiKeywordFilter(
           qb,
-          searchField,
-          searchKeyword,
+          `CAST(${selectField} AS TEXT)`,
+          search,
           'itemOptSearch',
         );
       }

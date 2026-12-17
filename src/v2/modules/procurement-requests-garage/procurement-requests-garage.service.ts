@@ -51,7 +51,7 @@ export class GarageProcurementRequestsService {
     const saved = await this.command.createDraft(
       { id: actorId, roles: await this.roles(actorId) },
       header,
-      lines,
+      lines ?? [],
     );
     return this.findOne(saved.id);
   }
@@ -76,19 +76,24 @@ export class GarageProcurementRequestsService {
     const emailOf = await resolveApprovalEmails(this.actors, out.rows);
     const related = await this.orderRef.forRequests(out.rows.map((h) => h.id));
     return toPaginatedResult(
-      out.rows.map((h) =>
-        toGarageProcurementRequestResponse(
+      out.rows.map((h) => ({
+        ...toGarageProcurementRequestResponse(
           h,
           [],
           emailOf,
           related.get(h.id) ?? [],
         ),
-      ),
+        ...out.counts?.get(h.id),
+      })),
       out.page,
       out.pageSize,
       out.total,
       out.summaries,
     );
+  }
+
+  stats(actorId: string) {
+    return this.query.stats(actorId);
   }
 
   findColumnOptions(
@@ -145,7 +150,7 @@ export class GarageProcurementRequestsService {
     id: string,
     dto: ReplaceRequestLinesDto,
   ): Promise<GarageProcurementRequestResponseDto> {
-    await this.command.replaceDraftLines(id, dto.lines);
+    await this.command.replaceDraftLines(id, dto.lines ?? []);
     return this.findOne(id);
   }
 
@@ -225,7 +230,7 @@ export class GarageProcurementRequestsService {
     }
     const saved = await this.flow.saveAndSubmit(
       id,
-      { header, lines },
+      { header, lines: lines ?? [] },
       { id: actorId, roles: await this.roles(actorId) },
       approverId ?? null,
     );

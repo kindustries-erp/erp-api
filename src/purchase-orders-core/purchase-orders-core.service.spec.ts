@@ -5,7 +5,7 @@ import { PurchaseOrdersCoreService } from './purchase-orders-core.service';
 import { ErpPurchaseOrder } from './entities/erp_purchase_order.entity';
 import { ErpPurchaseOrderLine } from './entities/erp_purchase_order_line.entity';
 import { DocumentDependenciesCoreService } from '../document-dependencies-core/document-dependencies-core.service';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 
 describe('PurchaseOrdersCoreService - Items & Supplier Stats', () => {
   let service: PurchaseOrdersCoreService;
@@ -47,7 +47,7 @@ describe('PurchaseOrdersCoreService - Items & Supplier Stats', () => {
           useValue: mockDependencyService,
         },
         {
-          provide: CompanyProfileService,
+          provide: CompanyProfileManagementService,
           useValue: mockCompanyProfileService,
         },
       ],
@@ -139,10 +139,17 @@ describe('PurchaseOrdersCoreService - Items & Supplier Stats', () => {
         .fn()
         .mockReturnValue(mockQb);
 
-      const result = await service.getColumnOptions('totalAmount');
+      const result = await service.getColumnOptions(
+        'totalAmount',
+        '1.500.000 đ',
+      );
       expect(result).toBeDefined();
       expect(result.items).toEqual(['1000000', '5000000']);
       expect(result.total).toBe(2);
+      expect(mockQb.andHaving).toHaveBeenCalledWith(
+        expect.stringContaining('akw_num_0'),
+        { akw_num_0: 1500000, akw_like_0: '%1500000%' },
+      );
     });
   });
 

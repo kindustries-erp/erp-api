@@ -7,6 +7,18 @@ import { ErpInventoryBalance } from '../inventory-core/entities/erp_inventory_ba
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpInventoryTransaction } from '../inventory-core/entities/erp_inventory_transaction.entity';
 import { applyMultiKeywordFilter } from '../common/utils/query-builder.util';
+import { applyNumberSearchFilter } from '../common/utils/table-query';
+
+const STOCK_NUMERIC_SEARCH_SQL: Record<string, string> = {
+  on_hand_qty: 'b.qtyOnHand',
+  reserved_qty: 'b.qtyReserved',
+  received_qty:
+    "(SELECT COALESCE(SUM(CASE WHEN txn.transaction_type NOT IN ('ADJUSTMENT', 'ADJUSTMENT_CANCEL') THEN txn.qty_in ELSE 0 END), 0) FROM erp_inventory_transactions txn WHERE txn.\"item_id\" = item.id)",
+  issued_qty:
+    "(SELECT COALESCE(SUM(CASE WHEN txn.transaction_type NOT IN ('ADJUSTMENT', 'ADJUSTMENT_CANCEL') THEN txn.qty_out ELSE 0 END), 0) FROM erp_inventory_transactions txn WHERE txn.\"item_id\" = item.id)",
+  adjusted_qty:
+    "(SELECT COALESCE(SUM(CASE WHEN txn.transaction_type IN ('ADJUSTMENT', 'ADJUSTMENT_CANCEL') THEN txn.qty_in - txn.qty_out ELSE 0 END), 0) FROM erp_inventory_transactions txn WHERE txn.\"item_id\" = item.id)",
+};
 
 @Injectable()
 export class InventoryStockCoreService {
@@ -111,40 +123,12 @@ export class InventoryStockCoreService {
           val,
           `${prefix}_tracking_policy_name`,
         );
-      else if (col === 'on_hand_qty')
-        applyMultiKeywordFilter(
+      else if (STOCK_NUMERIC_SEARCH_SQL[col])
+        applyNumberSearchFilter(
           qb,
-          'CAST(b.qtyOnHand AS TEXT)',
+          STOCK_NUMERIC_SEARCH_SQL[col],
           val,
-          `${prefix}_onhand`,
-        );
-      else if (col === 'reserved_qty')
-        applyMultiKeywordFilter(
-          qb,
-          'CAST(b.qtyReserved AS TEXT)',
-          val,
-          `${prefix}_reserved`,
-        );
-      else if (col === 'received_qty')
-        applyMultiKeywordFilter(
-          qb,
-          "CAST((SELECT COALESCE(SUM(CASE WHEN txn.transaction_type NOT IN ('ADJUSTMENT', 'ADJUSTMENT_CANCEL') THEN txn.qty_in ELSE 0 END), 0) FROM erp_inventory_transactions txn WHERE txn.\"item_id\" = item.id) AS TEXT)",
-          val,
-          `${prefix}_received`,
-        );
-      else if (col === 'issued_qty')
-        applyMultiKeywordFilter(
-          qb,
-          "CAST((SELECT COALESCE(SUM(CASE WHEN txn.transaction_type NOT IN ('ADJUSTMENT', 'ADJUSTMENT_CANCEL') THEN txn.qty_out ELSE 0 END), 0) FROM erp_inventory_transactions txn WHERE txn.\"item_id\" = item.id) AS TEXT)",
-          val,
-          `${prefix}_issued`,
-        );
-      else if (col === 'adjusted_qty')
-        applyMultiKeywordFilter(
-          qb,
-          `CAST((SELECT COALESCE(SUM(CASE WHEN txn.transaction_type IN ('ADJUSTMENT', 'ADJUSTMENT_CANCEL') THEN txn.qty_in - txn.qty_out ELSE 0 END), 0) FROM erp_inventory_transactions txn WHERE txn."item_id" = item.id) AS TEXT)`,
-          val,
-          `${prefix}_adjusted`,
+          `${prefix}_${col}`,
         );
       else if (col === 'last')
         applyMultiKeywordFilter(
@@ -552,12 +536,16 @@ export class InventoryStockCoreService {
                 targetField = 'trackingPolicy.code';
               else if (col === 'tracking_policy_name')
                 targetField = 'trackingPolicy.name';
-              else if (col === 'on_hand_qty')
-                targetField = 'CAST(b.qtyOnHand AS TEXT)';
-              else if (col === 'reserved_qty')
-                targetField = 'CAST(b.qtyReserved AS TEXT)';
-              else if (col === 'last')
+              else if (STOCK_NUMERIC_SEARCH_SQL[col]) {
+                applyNumberSearchFilter(
+                  qb,
+                  STOCK_NUMERIC_SEARCH_SQL[col],
+                  searchStr,
+                  `optAllMatch_${col}`,
+                );
+              } else if (col === 'last') {
                 targetField = 'CAST(b.updatedAt AS TEXT)';
+              }
               if (targetField) {
                 applyMultiKeywordFilter(
                   qb,
@@ -638,12 +626,16 @@ export class InventoryStockCoreService {
     }
 
     if (search) {
-      applyMultiKeywordFilter(
-        qb,
-        `CAST(${selectField} AS TEXT)`,
-        search,
-        'colOptSearch',
-      );
+      if (STOCK_NUMERIC_SEARCH_SQL[column]) {
+        applyNumberSearchFilter(qb, selectField, search, 'colOptSearch');
+      } else {
+        applyMultiKeywordFilter(
+          qb,
+          `CAST(${selectField} AS TEXT)`,
+          search,
+          'colOptSearch',
+        );
+      }
     }
 
     qb.orderBy('value', 'ASC');

@@ -10,6 +10,10 @@ import type {
   BaseCashflowVoucherEntity,
   CashflowVoucherStatus,
 } from '../entities/base-cashflow-voucher.entity';
+import {
+  applyVoucherBranchScope,
+  normalizeBranchColumns,
+} from '../helpers/voucher-branch.helper';
 
 const DRAFT: CashflowVoucherStatus[] = ['EXPECTED', 'PENDING'];
 
@@ -17,14 +21,20 @@ const DRAFT: CashflowVoucherStatus[] = ['EXPECTED', 'PENDING'];
  * Lệnh ghi phiếu thu chi (abstract, không @Injectable). Chỉ ghi dòng phiếu trong `manager`
  * của transaction orchestrator; việc phân bổ vào công nợ do orchestrator lo, không nằm ở đây.
  */
-export abstract class AbstractCashflowVoucherCommandService {
-  protected abstract readonly voucherTarget: EntityTarget<BaseCashflowVoucherEntity>;
+export abstract class AbstractCashflowVoucherCommandService<
+  TEntity extends BaseCashflowVoucherEntity = BaseCashflowVoucherEntity,
+  TCreate extends CreateCashflowVoucherInput = CreateCashflowVoucherInput,
+  TUpdate extends { amount?: number } = UpdateCashflowVoucherInput<TCreate>,
+> {
+  protected abstract readonly voucherTarget: EntityTarget<TEntity>;
   protected abstract readonly codes: CashflowVoucherCodePort;
 
-  async create(
-    manager: EntityManager,
-    input: CreateCashflowVoucherInput,
-  ): Promise<BaseCashflowVoucherEntity> {
+  /** Giá trị mặc định riêng của module con (ví dụ garage: `payerType`), gộp trước khi ghi. */
+  protected defaults(_input: TCreate): Partial<TEntity> {
+    return {};
+  }
+
+  async create(manager: EntityManager, input: TCreate): Promise<TEntity> {
     if (!(input.amount > 0)) {
       throw new BadRequestException('Số tiền phiếu phải lớn hơn 0');
     }
@@ -42,13 +52,14 @@ export abstract class AbstractCashflowVoucherCommandService {
     }
     return repo.save(
       repo.create({
+        ...this.defaults(input),
         ...input,
+        ...normalizeBranchColumns(input),
         voucherCode: code,
         amount: input.amount.toFixed(2),
         status: input.status ?? 'PENDING',
-        payerType: input.payerType ?? 'KH',
         source: input.source ?? 'MANUAL',
-      } as never) as unknown as BaseCashflowVoucherEntity,
+      } as never) as unknown as TEntity,
     );
   }
 
@@ -56,10 +67,10 @@ export abstract class AbstractCashflowVoucherCommandService {
   async updateDraft(
     manager: EntityManager,
     id: string,
-    patch: UpdateCashflowVoucherInput,
-    branchExternalId?: string,
-  ): Promise<BaseCashflowVoucherEntity> {
-    const row = await this.load(manager, id, branchExternalId);
+    patch: TUpdate,
+    branchId?: string,
+  ): Promise<TEntity> {
+    const row = await this.load(manager, id, branchId);
     if (!DRAFT.includes(row.status)) {
       throw new BadRequestException(`Phiếu ${row.status} không sửa được`);
     }
@@ -73,30 +84,30 @@ export abstract class AbstractCashflowVoucherCommandService {
   async updateActive(
     manager: EntityManager,
     id: string,
-    patch: UpdateCashflowVoucherInput,
-    branchExternalId?: string,
-  ): Promise<BaseCashflowVoucherEntity> {
-    const row = await this.load(manager, id, branchExternalId);
+    patch: TUpdate,
+    branchId?: string,
+  ): Promise<TEntity> {
+    const row = await this.load(manager, id, branchId);
     if (row.status === 'CANCELLED') {
       throw new BadRequestException('Phiếu đã hủy không sửa được');
     }
     return this.applyPatch(manager, row, patch);
   }
 
-  /** Khóa dòng phiếu (`pessimistic_write`); khác chi nhánh coi như không tồn tại. */
+  /** Khóa dòng phiếu (`pessimistic_write`); có chọn chi nhánh ERP thì khác chi nhánh coi như không tồn tại. */
   lock(
     manager: EntityManager,
     id: string,
-    branchExternalId?: string,
-  ): Promise<BaseCashflowVoucherEntity> {
-    return this.load(manager, id, branchExternalId);
+    branchId?: string,
+  ): Promise<TEntity> {
+    return this.load(manager, id, branchId);
   }
 
   private applyPatch(
     manager: EntityManager,
-    row: BaseCashflowVoucherEntity,
-    patch: UpdateCashflowVoucherInput,
-  ): Promise<BaseCashflowVoucherEntity> {
+    row: TEntity,
+    patch: TUpdate,
+  ): Promise<TEntity> {
     if (patch.amount !== undefined && !(patch.amount > 0)) {
       throw new BadRequestException('Số tiền phiếu phải lớn hơn 0');
     }
@@ -110,9 +121,9 @@ export abstract class AbstractCashflowVoucherCommandService {
     manager: EntityManager,
     id: string,
     next: CashflowVoucherStatus,
-    branchExternalId?: string,
-  ): Promise<BaseCashflowVoucherEntity> {
-    const row = await this.load(manager, id, branchExternalId);
+    branchId?: string,
+  ): Promise<TEntity> {
+    const row = await this.load(manager, id, branchId);
     if (!CASHFLOW_VOUCHER_TRANSITIONS[row.status].includes(next)) {
       throw new BadRequestException(`Không chuyển ${row.status} sang ${next}`);
     }
@@ -123,18 +134,14 @@ export abstract class AbstractCashflowVoucherCommandService {
   protected async load(
     manager: EntityManager,
     id: string,
-    branchExternalId?: string,
-  ): Promise<BaseCashflowVoucherEntity> {
+    branchId?: string,
+  ): Promise<TEntity> {
     const qb = manager
       .getRepository(this.voucherTarget)
       .createQueryBuilder('v')
       .setLock('pessimistic_write')
       .where('v.id = :id AND v.isDeleted = false', { id });
-    if (branchExternalId) {
-      qb.andWhere('v.branchExternalId = :branchExternalId', {
-        branchExternalId,
-      });
-    }
+    applyVoucherBranchScope(qb, 'v', { branchId }, 'branchId');
     const row = await qb.getOne();
     if (!row) throw new NotFoundException('Không có phiếu thu chi');
     return row;

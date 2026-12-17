@@ -18,11 +18,11 @@ import { ErpGoodsReceiptLine } from '../goods-receipts-core/entities/erp_goods_r
 import { ProductionCoreController } from './production-core.controller';
 import { ProductionCoreService } from './production-core.service';
 
-import { CompanyProfileModule } from '../company-profile/company-profile.module';
+import { CompanyProfileManagementModule } from '@/v2/modules/company-profile-management';
 
 @Module({
   imports: [
-    CompanyProfileModule,
+    CompanyProfileManagementModule,
     TypeOrmModule.forFeature([
       ErpBom,
       ErpBomLine,

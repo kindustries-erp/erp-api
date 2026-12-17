@@ -85,11 +85,16 @@ export interface OrderDraftLineInput {
   requestLineId?: string | null;
 }
 
-/** Dòng đơn mua: loại hợp lệ, số lượng dương, và khớp với có/không có PR nguồn. */
+/**
+ * Dòng đơn mua: loại hợp lệ, số lượng dương, và khớp với có/không có PR nguồn.
+ * `freeLines`: PR nguồn không có dòng, dòng PO nhập tự do và không được gắn dòng đề nghị.
+ */
 export function assertValidOrderLines(
   lines: OrderDraftLineInput[],
   requestId: string | null,
+  options: { freeLines?: boolean } = {},
 ): void {
+  const linked = !!requestId && !options.freeLines;
   if (lines.length === 0) {
     throw new BadRequestException('Đơn mua phải có ít nhất một dòng');
   }
@@ -105,14 +110,16 @@ export function assertValidOrderLines(
     if (l.unitPrice != null && l.unitPrice < 0) {
       throw new BadRequestException(`Dòng ${i + 1}: đơn giá không được âm`);
     }
-    if (requestId && !l.requestLineId) {
+    if (linked && !l.requestLineId) {
       throw new BadRequestException(
         `Dòng ${i + 1}: đơn mua từ đề nghị phải gắn dòng đề nghị`,
       );
     }
-    if (!requestId && l.requestLineId) {
+    if (!linked && l.requestLineId) {
       throw new BadRequestException(
-        `Dòng ${i + 1}: chỉ gắn dòng đề nghị khi đơn có đề nghị nguồn`,
+        requestId
+          ? `Dòng ${i + 1}: đề nghị nguồn không có dòng, không gắn dòng đề nghị`
+          : `Dòng ${i + 1}: chỉ gắn dòng đề nghị khi đơn có đề nghị nguồn`,
       );
     }
   });

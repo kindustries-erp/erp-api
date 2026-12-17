@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -17,6 +18,10 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import {
+  buildAuditContext,
+  type UserRequest,
+} from '@/v2/modules/users-management/helpers/audit-context';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
@@ -28,6 +33,7 @@ import {
   UpdateEmployeeManagementDto,
   UpdateEmployeeStatusDto,
 } from '../dto';
+import { getEmployeeCatalog } from '../helpers/employee-org.catalog';
 import { EmployeesManagementService } from '../employees-management.service';
 
 @ApiTags('employees')
@@ -48,7 +54,7 @@ export class EmployeeManagementController {
     return this.service.findAll(query);
   }
 
-  // Đặt trước `:id` để `column-options` và `next-code` không bị hiểu thành id
+  // Đặt trước `:id` để `column-options`, `catalog` và `next-code` không bị hiểu thành id
   @RequirePermissions({
     resource: ErpResource.EMPLOYEES,
     action: ErpAction.READ,
@@ -70,6 +76,18 @@ export class EmployeeManagementController {
       Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
       filters,
     );
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.EMPLOYEES,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({
+    summary: 'Danh mục phòng ban và hình thức làm việc (cố định trong code)',
+  })
+  @Get('catalog')
+  getCatalog() {
+    return getEmployeeCatalog();
   }
 
   @RequirePermissions({
@@ -122,21 +140,26 @@ export class EmployeeManagementController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEmployeeManagementDto,
+    @Req() request: UserRequest,
   ) {
-    return this.service.update(id, dto);
+    return this.service.update(id, dto, buildAuditContext(request));
   }
 
   @RequirePermissions({
     resource: ErpResource.EMPLOYEES,
     action: ErpAction.UPDATE,
   })
-  @ApiOperation({ summary: 'Đổi trạng thái ACTIVE/INACTIVE' })
+  @ApiOperation({
+    summary:
+      'Đổi trạng thái ACTIVE/INACTIVE; INACTIVE khóa tài khoản liên kết và thu hồi phiên đăng nhập',
+  })
   @Post(':id/status')
   updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEmployeeStatusDto,
+    @Req() request: UserRequest,
   ) {
-    return this.service.updateStatus(id, dto);
+    return this.service.updateStatus(id, dto, buildAuditContext(request));
   }
 
   @RequirePermissions({

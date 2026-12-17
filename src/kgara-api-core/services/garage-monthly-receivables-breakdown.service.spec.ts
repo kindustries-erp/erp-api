@@ -19,6 +19,7 @@ describe('GarageMonthlyReceivablesBreakdownService', () => {
     };
     mockSettlementRepo = {
       createQueryBuilder: jest.fn(),
+      manager: { query: jest.fn().mockResolvedValue([]) },
     };
     mockLinkedInvoiceRepo = {
       createQueryBuilder: jest.fn(),

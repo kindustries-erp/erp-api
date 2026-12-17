@@ -2,8 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { AppConfigService } from './app-config.service';
-import { CoreUserPreference } from '../users/entities/core-user-preference.entity';
-import { CoreUserTablePreference } from '@/v2/modules/table-preferences/entities/core-user-table-preference.entity';
+import { UserPreference } from '@/v2/modules/user-preferences/entities/user-preference.entity';
+import { TablePreference } from '@/v2/modules/table-preferences/entities/table-preference.entity';
 
 describe('AppConfigService', () => {
   let service: AppConfigService;
@@ -44,11 +44,11 @@ describe('AppConfigService', () => {
       providers: [
         AppConfigService,
         {
-          provide: getRepositoryToken(CoreUserPreference),
+          provide: getRepositoryToken(UserPreference),
           useValue: repo,
         },
         {
-          provide: getRepositoryToken(CoreUserTablePreference),
+          provide: getRepositoryToken(TablePreference),
           useValue: tablePreferenceRepo,
         },
         {

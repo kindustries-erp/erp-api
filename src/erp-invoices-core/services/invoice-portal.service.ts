@@ -1569,8 +1569,8 @@ export class InvoicePortalService implements OnModuleInit {
   /**
    * Sync related original invoice status in DB and re-download its latest XML/ZIP.
    * If original invoice is found:
-   * - If current invoice is replacement (tthai === 3) -> original taxInvoiceStatus = 5 (replaced)
-   * - If current invoice is adjustment (tthai === 2) -> original taxInvoiceStatus = 4 (adjusted)
+   * - If current invoice is adjustment (tthai === 3) -> original taxInvoiceStatus = 5 (bị điều chỉnh)
+   * - If current invoice is replacement (tthai === 2) -> original taxInvoiceStatus = 4 (bị thay thế)
    * - Re-download latest XML/ZIP from GDT portal to R2 for the original invoice.
    * If not found in DB: log warning and skip.
    */
@@ -1619,8 +1619,8 @@ export class InvoicePortalService implements OnModuleInit {
         );
       }
       if (original) {
-        // tthai = 3 (current is replacement) -> original becomes 5 (replaced)
-        // tthai = 2 (current is adjustment) -> original becomes 4 (adjusted)
+        // tthai = 3 (current is adjustment) -> original becomes 5 (bị điều chỉnh)
+        // tthai = 2 (current is replacement) -> original becomes 4 (bị thay thế)
         const newStatus = currentInvoice.taxInvoiceStatus === 3 ? 5 : 4;
         await this.repository.update(original.id, {
           taxInvoiceStatus: newStatus,

@@ -7,9 +7,12 @@ import {
 } from './test-account-visibility.helper';
 
 describe('test-account-visibility.helper', () => {
-  it('chỉ admin@liouni.com được xem tài khoản test (không phân biệt hoa thường, bỏ khoảng trắng)', () => {
+  it('chỉ admin@liouni.com và admin-*@liouni.com được xem tài khoản test (không phân biệt hoa thường, bỏ khoảng trắng)', () => {
     expect(canViewTestAccounts('admin@liouni.com')).toBe(true);
     expect(canViewTestAccounts('  Admin@Liouni.com ')).toBe(true);
+    expect(canViewTestAccounts('admin-son@liouni.com')).toBe(true);
+    expect(canViewTestAccounts('ADMIN-E2E@LIOUNI.COM')).toBe(true);
+    expect(canViewTestAccounts('admin-@liouni.com')).toBe(false);
     expect(canViewTestAccounts('ai-test-tao@example.com')).toBe(false);
     expect(canViewTestAccounts('ai-test-admin@example.com')).toBe(false);
     expect(canViewTestAccounts('other@liouni.com')).toBe(false);

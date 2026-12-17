@@ -9,6 +9,7 @@ dist/
 .env.local*
 .env.production
 .env.demo
+.env.staging
 .env.klotus-*
 .env.greenway-*
 .env.blueway-*
@@ -27,11 +28,18 @@ yarn-error.log*
 !/scripts/sync-db.sh
 !/scripts/backfill-out-invoices.ts
 !/scripts/backfill-invoice-license-plates.ts
-!/scripts/backfill-invoice-categories-autopost.ts
-!/scripts/standardize-journal-entry-numbers.ts
 !/scripts/sync-invoice-netoffs-to-case-settlements.ts
 !/scripts/backfill-garage-forecast.ts
 !/scripts/final-gate.sh
 !/scripts/seed-admin-full.ts
+!/scripts/analyze-cases-garage-money.ts
+!/scripts/backfill-cases-garage-quote-fields.ts
+!/scripts/check-cases-garage-invariants.ts
+!/scripts/check-cases-garage-source.ts
+!/scripts/create-legacy-kgara-opening-receipts.ts
+!/scripts/restore-cases-garage-backfill.ts
 backups/
 scratch/
+
+# Log chạy local (vd. webhook Zalo)
+logs/

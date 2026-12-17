@@ -1,0 +1,67 @@
+import type {
+  SpreadsheetBorderLineStyle,
+  SpreadsheetCellAlign,
+  SpreadsheetCellFormat,
+  SpreadsheetCellVerticalAlign,
+} from '../enums/spreadsheet-style.enum';
+
+export interface SpreadsheetBorderEdge {
+  style: SpreadsheetBorderLineStyle;
+  color?: string;
+}
+
+export interface SpreadsheetCellBorder {
+  top?: SpreadsheetBorderEdge;
+  right?: SpreadsheetBorderEdge;
+  bottom?: SpreadsheetBorderEdge;
+  left?: SpreadsheetBorderEdge;
+}
+
+export interface SpreadsheetCellStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  fontSize?: number;
+  color?: string;
+  bg?: string;
+  align?: SpreadsheetCellAlign;
+  verticalAlign?: SpreadsheetCellVerticalAlign;
+  wrap?: boolean;
+  format?: SpreadsheetCellFormat;
+  decimalPlaces?: number;
+  border?: SpreadsheetCellBorder;
+}
+
+export interface SpreadsheetCellData {
+  raw: string;
+  style?: SpreadsheetCellStyle;
+  /** Ghi chú (text thuần) của ô. */
+  note?: string;
+}
+
+/** Vùng gộp ô: ô trên-trái (0-based) và số dòng/cột phủ. */
+export interface SpreadsheetMerge {
+  row: number;
+  col: number;
+  rowSpan: number;
+  colSpan: number;
+}
+
+export interface SpreadsheetSheetData {
+  id: string;
+  name: string;
+  rowCount: number;
+  colCount: number;
+  colWidths?: Record<string, number>;
+  rowHeights?: Record<string, number>;
+  freezeRow?: number;
+  /** Số cột cố định bên trái (0 = không cố định). */
+  freezeCol?: number;
+  filterRow?: number | null;
+  columnFilters?: Record<string, string[]>;
+  hiddenRows?: number[];
+  hiddenCols?: number[];
+  merges?: SpreadsheetMerge[];
+  cells: Record<string, SpreadsheetCellData>;
+}

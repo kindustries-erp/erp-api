@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { ErpInvoicesCoreController } from './erp-invoices-core.controller';
 
@@ -102,36 +102,11 @@ describe('ErpInvoicesCoreController', () => {
     );
   });
 
-  it('delegates linkVouchers endpoint to service.linkVouchersToInvoice', async () => {
-    const payload = [
-      { bankTransactionId: 'txn-1', netOffAmount: 100 },
-      { bankTransactionId: 'txn-2', netOffAmount: 50 },
-    ];
-    service.linkVouchersToInvoice.mockResolvedValue({
-      message: 'Đã liên kết phiếu thành công',
-    });
-
-    const result = await controller.linkVouchers('inv-1', payload);
-
-    expect(service.linkVouchersToInvoice).toHaveBeenCalledWith(
-      'inv-1',
-      payload,
-    );
-    expect(result).toEqual({ message: 'Đã liên kết phiếu thành công' });
-  });
-
-  it('delegates removeVoucherLink endpoint to service.removeVoucherFromInvoice', async () => {
-    service.removeVoucherFromInvoice.mockResolvedValue({
-      message: 'Đã xóa liên kết phiếu thành công',
-    });
-
-    const result = await controller.removeVoucherLink('inv-1', 'txn-1');
-
-    expect(service.removeVoucherFromInvoice).toHaveBeenCalledWith(
-      'inv-1',
-      'txn-1',
-    );
-    expect(result).toEqual({ message: 'Đã xóa liên kết phiếu thành công' });
+  it('rejects linkVouchers and removeVoucherLink with 409 (V1 frozen)', () => {
+    expect(() => controller.linkVouchers()).toThrow(ConflictException);
+    expect(() => controller.removeVoucherLink()).toThrow(ConflictException);
+    expect(service.linkVouchersToInvoice).not.toHaveBeenCalled();
+    expect(service.removeVoucherFromInvoice).not.toHaveBeenCalled();
   });
 
   it('delegates getSmartNetOffSuggestions endpoint to service.getSmartNetOffSuggestions', async () => {

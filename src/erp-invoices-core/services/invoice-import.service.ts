@@ -20,6 +20,7 @@ import {
 } from '../xml-parser/vietnam-invoice-xml.parser';
 import { normalizeInvoiceNo } from '../utils/normalize-invoice-no';
 import { extractInvoiceMetadata } from '../helpers/invoice-metadata.helper';
+import { resolveImportedTaxInvoiceStatus } from '../helpers/invoice-tax-status.helper';
 import { buildInvoiceR2Key } from '../helpers/invoice-gdt.helper';
 import {
   resolveOutInvoiceBranchCode,
@@ -551,18 +552,10 @@ export class InvoiceImportService {
         }
 
         // 3.2. Determine Tax Invoice Status (Adjustment vs Replacement vs Standard)
-        let taxInvoiceStatus = 1; // Standard confirmed
-        if (
-          parsed.rawSource?.includes('REPLACE') ||
-          parsed.relatedNote?.toLowerCase().includes('thay thế')
-        ) {
-          taxInvoiceStatus = 3; // Thay thế
-        } else if (
-          parsed.rawSource?.includes('ADJUST') ||
-          parsed.relatedNote?.toLowerCase().includes('điều chỉnh')
-        ) {
-          taxInvoiceStatus = 2; // Điều chỉnh
-        }
+        const taxInvoiceStatus = resolveImportedTaxInvoiceStatus(
+          parsed.rawSource,
+          parsed.relatedNote,
+        );
 
         const newInvoiceData: any = {
           invoiceNo: parsed.invoiceNo,

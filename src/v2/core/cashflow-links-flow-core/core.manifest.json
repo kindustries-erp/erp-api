@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "family": "cashflow-links-flow-core",
+  "entity": "CashflowLinksFlow",
+  "style": "orchestrator",
+  "barrel": "src/v2/core/cashflow-links-flow-core/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "CashflowLinksFlowEventPort",
+    "service": "AbstractCashflowLinksFlowService"
+  },
+  "serviceFile": "abstract-cashflow-links-flow.service.ts",
+  "permissionPattern": "cashflow-links-flow-core",
+  "requiredModuleFiles": ["services"]
+}

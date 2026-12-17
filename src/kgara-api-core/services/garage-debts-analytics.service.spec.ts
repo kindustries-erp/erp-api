@@ -58,6 +58,8 @@ describe('GarageDebtsAnalyticsService', () => {
           totalReceivable: '100000000',
           paidReceivable: '60000000',
           remainingReceivable: '40000000',
+          overCollected: '3000000',
+          overCollectedCount: 2,
           aging0To30: '20000000',
           aging31To60: '10000000',
           aging61To90: '5000000',
@@ -71,6 +73,8 @@ describe('GarageDebtsAnalyticsService', () => {
           totalPayable: '50000000',
           paidPayable: '30000000',
           remainingPayable: '20000000',
+          overPaid: '1500000',
+          overPaidCount: 1,
           aging0To30: '10000000',
           aging31To60: '5000000',
           aging61To90: '3000000',
@@ -118,6 +122,16 @@ describe('GarageDebtsAnalyticsService', () => {
     expect(res.summary.paidPayable).toBe(30000000);
     expect(res.summary.remainingPayable).toBe(20000000);
     expect(res.summary.netBalance).toBe(20000000); // 40M - 20M
+    expect(res.summary.overCollected).toBe(3000000);
+    expect(res.summary.overCollectedCount).toBe(2);
+    expect(res.summary.overPaid).toBe(1500000);
+    expect(res.summary.overPaidCount).toBe(1);
+    const [recSql] = mockCaseRepo.manager.query.mock.calls[0];
+    expect(recSql).toContain('as "overCollected"');
+    expect(recSql).toContain('COUNT(*) FILTER (WHERE');
+    const [paySql] = mockCaseRepo.manager.query.mock.calls[1];
+    expect(paySql).toContain('as "overPaid"');
+    expect(paySql).toContain('as "overPaidCount"');
 
     expect(res.agingComparison).toHaveLength(4);
     expect(res.agingComparison[0].receivableAmount).toBe(20000000);
@@ -159,7 +173,7 @@ describe('GarageDebtsAnalyticsService', () => {
     for (const sql of [payableSql, trendSql, suppSql]) {
       expect(sql).toContain(`"settlement_type" = 'PAYMENT'`);
     }
-    expect(payableSql).toContain('<> 0');
+    expect(payableSql).not.toContain('COALESCE("pay"."paid", 0)::numeric <> 0');
     expect(res.summary.paidPayable).toBe(1200000);
     expect(res.summary.remainingPayable).toBe(-200000);
     expect(res.summary.netBalance).toBe(200000);
@@ -208,6 +222,32 @@ describe('GarageDebtsAnalyticsService', () => {
     expect(res.items).toHaveLength(1);
     expect(res.summary.receivableAmount).toBe(500000);
     expect(res.summary.topPartners).toHaveLength(1);
+  });
+
+  describe('alias bảng lãi gộp', () => {
+    /** "đã chi" và chi phí ghi nhận đọc `"gp"."chi_phi"`: câu nào có alias này phải join kgara_gross_profit. */
+    const JOIN_GP = '"kgara_gross_profit" "gp"';
+
+    it('getDebtsAnalytics: câu SQL nào dùng "gp". đều có join kgara_gross_profit (lỗi 500 missing FROM-clause entry for table gp)', async () => {
+      mockCaseRepo.manager.query
+        .mockResolvedValueOnce([{}])
+        .mockResolvedValueOnce([{}])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await service.getDebtsAnalytics();
+
+      const calls = mockCaseRepo.manager.query.mock.calls.map(
+        (c: any[]) => c[0] as string,
+      );
+      const usingGp = calls.filter((sql: string) => sql.includes('"gp".'));
+      // phải trả, trend (đã chi), top nhà cung cấp
+      expect(usingGp.length).toBeGreaterThanOrEqual(3);
+      for (const sql of usingGp) {
+        expect(sql).toContain(JOIN_GP);
+      }
+    });
   });
 
   describe('chỉ tính phiếu hoàn thành (tình trạng 3)', () => {

@@ -1,3 +1,7 @@
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { countBy, sumActive } from '@/common/utils/count-by';
+import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -36,6 +40,19 @@ export { TABLE_COLUMNS, SEARCH_COLUMNS };
 /** Mã loại chứng từ của họ Garage trong nhật ký duyệt. Khớp với docType của command. */
 const GARAGE_PURCHASE_REQUEST_DOC_TYPE = 'GARAGE_PROCUREMENT_REQUEST';
 
+export interface RequestRowCounts {
+  attachmentCount: number;
+  lineCount: number;
+}
+
+export interface GarageProcurementRequestStats {
+  total: number;
+  byStatus: Record<string, number>;
+  byOrderingStatus: Record<string, number>;
+  awaitingMyApproval: number;
+  estimatedTotal: number;
+}
+
 @Injectable()
 export class GarageProcurementRequestQueryService {
   constructor(
@@ -67,6 +84,7 @@ export class GarageProcurementRequestQueryService {
     page: number;
     pageSize: number;
     summaries: Record<string, SummaryMetric | null>;
+    counts: Map<string, RequestRowCounts>;
   }>;
   async list(
     page: number,
@@ -78,6 +96,7 @@ export class GarageProcurementRequestQueryService {
     page: number;
     pageSize: number;
     summaries: Record<string, SummaryMetric | null>;
+    counts: Map<string, RequestRowCounts>;
   }>;
   async list(
     dtoOrPage: ListProcurementRequestsDto | number = 1,
@@ -142,7 +161,76 @@ export class GarageProcurementRequestQueryService {
       .take(pageSize)
       .getManyAndCount();
 
-    return { rows, total, page, pageSize, summaries };
+    const counts = await this.countsFor(rows.map((row) => row.id));
+    return { rows, total, page, pageSize, summaries, counts };
+  }
+
+  /** Số tệp còn hiệu lực và số dòng hàng của từng đề nghị trên trang (mỗi loại một query). */
+  private async countsFor(
+    ids: string[],
+  ): Promise<Map<string, RequestRowCounts>> {
+    const result = new Map<string, RequestRowCounts>(
+      ids.map((id) => [id, { attachmentCount: 0, lineCount: 0 }]),
+    );
+    if (!ids.length) return result;
+    const grouped = (qb: SelectQueryBuilder<ObjectLiteral>, column: string) =>
+      qb
+        .select(column, 'id')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy(column)
+        .getRawMany<{ id: string; count: string }>();
+    const [lines, files] = await Promise.all([
+      grouped(
+        this.lines
+          .createQueryBuilder('l')
+          .where('l.requestId IN (:...ids)', { ids }),
+        'l.requestId',
+      ),
+      grouped(
+        this.headers.manager
+          .getRepository(FileAttachment)
+          .createQueryBuilder('f')
+          .where('f.ownerType = :type', {
+            type: FileOwnerType.GARAGE_PROCUREMENT_REQUEST,
+          })
+          .andWhere('f.ownerId IN (:...ids)', { ids })
+          .andWhere('f.isDeleted = false'),
+        'f.ownerId',
+      ),
+    ]);
+    for (const row of lines) {
+      const entry = result.get(row.id);
+      if (entry) entry.lineCount = Number(row.count);
+    }
+    for (const row of files) {
+      const entry = result.get(row.id);
+      if (entry) entry.attachmentCount = Number(row.count);
+    }
+    return result;
+  }
+
+  /** Số liệu tổng quan cho chip tab: toàn bộ đề nghị chưa xóa, không theo bộ lọc bảng. */
+  async stats(actorId: string): Promise<GarageProcurementRequestStats> {
+    const [byStatus, byOrderingStatus, estimatedTotal, awaitingMyApproval] =
+      await Promise.all([
+        countBy(this.headers, 'status'),
+        countBy(this.headers, 'orderingStatus'),
+        sumActive(this.headers, 'estimatedTotal'),
+        this.headers.count({
+          where: {
+            isDeleted: false,
+            status: 'PENDING_APPROVAL',
+            approverId: actorId,
+          },
+        }),
+      ]);
+    return {
+      total: Object.values(byStatus).reduce((sum, n) => sum + n, 0),
+      byStatus,
+      byOrderingStatus,
+      awaitingMyApproval,
+      estimatedTotal,
+    };
   }
 
   /** Gợi ý danh sách giá trị của một cột cho Popover Filter trên Header bảng V2. */

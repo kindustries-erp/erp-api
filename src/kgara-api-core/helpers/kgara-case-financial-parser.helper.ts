@@ -1,3 +1,5 @@
+import { KGARA_COMMISSION_KEYS } from '../utils/kgara-commission.util';
+
 export interface KgaraCaseFinancialSummary {
   driverName: string | null;
   totalAmount: number;
@@ -110,7 +112,9 @@ export class KgaraCaseFinancialParserHelper {
       rawData?.TongTienThanhToan || rawData?.TienCoThue || 0,
     );
 
-    const commissionGeneral = Number(rawData?.TienHoaHong || 0);
+    const commissionGeneral = Number(
+      rawData?.[KGARA_COMMISSION_KEYS.general] || 0,
+    );
     const commissionGdv = Number(rawData?.TienHoaHongBaoHiem || 0);
     const commissionGdvRate = Number(rawData?.TyLeHoaHongBaoHiem || 0);
     const gdvName = rawData?.GiamDinhVienName || null;

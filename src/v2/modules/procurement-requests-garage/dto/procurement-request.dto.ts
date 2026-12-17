@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMinSize,
   IsArray,
   IsDateString,
   IsIn,
@@ -77,21 +76,29 @@ export class CreateProcurementRequestDto {
   @ExtraDataField()
   extraData?: Record<string, unknown>;
 
-  @ApiProperty({ type: [GarageProcurementRequestLineDto] })
+  @ApiPropertyOptional({
+    type: [GarageProcurementRequestLineDto],
+    description:
+      'Dòng hàng, không bắt buộc (bỏ trống hoặc [] = đề nghị chưa có dòng)',
+  })
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => GarageProcurementRequestLineDto)
-  lines: GarageProcurementRequestLineDto[];
+  lines?: GarageProcurementRequestLineDto[];
 }
 
 export class ReplaceRequestLinesDto {
-  @ApiProperty({ type: [GarageProcurementRequestLineDto] })
+  @ApiPropertyOptional({
+    type: [GarageProcurementRequestLineDto],
+    description:
+      'Dòng hàng, không bắt buộc (bỏ trống hoặc [] = đề nghị chưa có dòng)',
+  })
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => GarageProcurementRequestLineDto)
-  lines: GarageProcurementRequestLineDto[];
+  lines?: GarageProcurementRequestLineDto[];
 }
 
 export class ListProcurementRequestsDto extends TableQueryDto {
@@ -177,12 +184,16 @@ export class CreateAndSubmitProcurementRequestDto extends CreateProcurementReque
 
 /** Cập nhật đề nghị nháp (đầu đề + dòng) rồi gửi duyệt trong một bước. */
 export class UpdateAndSubmitProcurementRequestDto extends UpdateProcurementRequestHeaderDto {
-  @ApiProperty({ type: [GarageProcurementRequestLineDto] })
+  @ApiPropertyOptional({
+    type: [GarageProcurementRequestLineDto],
+    description:
+      'Dòng hàng, không bắt buộc (bỏ trống hoặc [] = đề nghị chưa có dòng)',
+  })
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => GarageProcurementRequestLineDto)
-  lines: GarageProcurementRequestLineDto[];
+  lines?: GarageProcurementRequestLineDto[];
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()

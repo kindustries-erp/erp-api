@@ -1,3 +1,7 @@
+import {
+  adjustRecordedCost,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -5,6 +9,10 @@ import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { resolveStoredNetPayable } from '../utils/kgara-parser.util';
+import {
+  loadCasePaidExtras,
+  paidAdjustmentOf,
+} from '../helpers/kgara-case-paid.helper';
 
 export interface EnrichedCustomerCaseItem extends Record<string, any> {
   id: string;
@@ -34,7 +42,7 @@ export class KgaraCustomerCasesDetailService {
   ) {}
 
   async getCasesByCustomer(
-    branchId: string,
+    branchId: string | undefined,
     customerCode: string,
     licensePlate?: string,
   ): Promise<EnrichedCustomerCaseItem[]> {
@@ -108,6 +116,11 @@ export class KgaraCustomerCasesDetailService {
       }
     }
 
+    const paidExtras = await loadCasePaidExtras(
+      this.settlementRepo.manager,
+      caseIds,
+    );
+
     const gpMap = new Map<string, number>();
     if (caseCodes.length > 0) {
       const gpRows = await this.grossProfitRepo
@@ -154,9 +167,15 @@ export class KgaraCustomerCasesDetailService {
 
       // Nhóm Phải trả (Payables)
       const gpCost = c.soChungTu ? gpMap.get(c.soChungTu) : undefined;
-      const costAmount = gpCost !== undefined ? gpCost : Number(c.chiPhi) || 0;
-      const paidCost = setInfo ? setInfo.payments : 0;
-      const balanceCost = costAmount - paidCost;
+      const commissions = getKgaraCommissions(c);
+      const costAmount = adjustRecordedCost(
+        gpCost !== undefined ? gpCost : Number(c.chiPhi) || 0,
+        commissions,
+      );
+      const extras = paidExtras.get(c.id);
+      const paidCost = (setInfo?.payments ?? 0) + paidAdjustmentOf(extras);
+      // HH chung nằm trong chi phí nhưng tạm đứng ngoài công nợ phải trả
+      const balanceCost = costAmount - commissions.general - paidCost;
 
       return {
         ...c,
@@ -167,6 +186,7 @@ export class KgaraCustomerCasesDetailService {
         tienConPhaiThanhToan: remainingBal,
         chiPhi: costAmount,
         tienDaChi: paidCost,
+        chiVuotNcc: extras?.supplierExcess ?? 0,
         tienConPhaiChi: balanceCost,
       };
     });

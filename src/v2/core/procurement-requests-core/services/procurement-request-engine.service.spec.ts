@@ -122,6 +122,16 @@ describe('dòng đề nghị', () => {
     ).not.toThrow();
   });
 
+  it('allowEmpty cho phép 0 dòng nhưng vẫn kiểm dòng có mặt', () => {
+    expect(() => assertValidDraftLines([], { allowEmpty: true })).not.toThrow();
+    expect(() =>
+      assertValidDraftLines([{ lineType: 'GOODS', qtyRequested: 0 }], {
+        allowEmpty: true,
+      }),
+    ).toThrow(BadRequestException);
+    expect(estimatedTotalOf([])).toBe(0);
+  });
+
   it('tổng ước tính làm tròn 2 chữ số, dòng không có giá tính 0', () => {
     expect(
       estimatedTotalOf([

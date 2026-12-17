@@ -25,6 +25,7 @@ const RETRY_AFTER_CAP_MS = 10000;
 @Injectable()
 export class NineRouterClient {
   private readonly logger = new Logger(NineRouterClient.name);
+  private readonly enabled: boolean;
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly timeoutMs: number;
@@ -32,6 +33,14 @@ export class NineRouterClient {
   private readonly tierModels: Record<string, string>;
 
   constructor(private readonly configService: ConfigService) {
+    const rawEnabled =
+      this.configService?.get<string>('NINE_ROUTER_ENABLED') ??
+      process.env.NINE_ROUTER_ENABLED;
+    this.enabled =
+      String(rawEnabled ?? 'true')
+        .trim()
+        .toLowerCase() !== 'false' && String(rawEnabled ?? '').trim() !== '0';
+
     this.baseUrl =
       this.configService?.get<string>('NINE_ROUTER_BASE_URL') ||
       process.env.NINE_ROUTER_BASE_URL ||
@@ -47,7 +56,7 @@ export class NineRouterClient {
         process.env.NINE_ROUTER_TIER_MODELS,
     );
 
-    if (!this.apiKey) {
+    if (this.enabled && !this.apiKey) {
       this.logger.warn(
         'NINE_ROUTER_API_KEY chưa được cấu hình: mọi lời gọi tới 9router sẽ bị từ chối (401) và giải captcha sẽ dừng ngay.',
       );
@@ -72,6 +81,12 @@ export class NineRouterClient {
   async complete(
     request: ChatCompletionRequest,
   ): Promise<ChatCompletionResponse> {
+    if (!this.enabled) {
+      throw new NineRouterError(
+        '9router is temporarily disabled (NINE_ROUTER_ENABLED=false)',
+        { retryable: false },
+      );
+    }
     const url = `${this.cleanBaseUrl()}/chat/completions`;
     const resolved = { ...request, model: this.resolveModel(request.model) };
     let lastError: NineRouterError | null = null;
@@ -116,6 +131,15 @@ export class NineRouterClient {
   }> {
     const start = Date.now();
     const hasApiKey = !!this.apiKey;
+    if (!this.enabled) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        modelsCount: 0,
+        hasApiKey,
+        message: '9router is temporarily disabled (NINE_ROUTER_ENABLED=false)',
+      };
+    }
     try {
       const url = `${this.cleanBaseUrl()}/models`;
       const controller = new AbortController();

@@ -13,9 +13,11 @@ import {
   ListOperatingExpensesQueryDto,
 } from './dto/operating-expense-query.dto';
 import { applyMultiKeywordFilter } from '../common/utils/query-builder.util';
-import { SmartAccountMappingService } from './services/smart-account-mapping.service';
+import { applyNumberSearchFilter } from '../common/utils/table-query';
+
+const OPEX_NUMERIC_COLUMNS = new Set(['totalAmount', 'total_amount', 'amount']);
 import { AccountingCoreService } from '../accounting-core/services/accounting-core.service';
-import { PostExpenseDto, SettleInvoiceDto } from './dto/settle-invoice.dto';
+import { SettleInvoiceDto } from './dto/settle-invoice.dto';
 
 @Injectable()
 export class OperatingExpensesCoreService {
@@ -25,7 +27,6 @@ export class OperatingExpensesCoreService {
     private readonly dataSource: DataSource,
     @InjectRepository(ErpOperatingExpense)
     private readonly repository: Repository<ErpOperatingExpense>,
-    private readonly smartAccountMappingService: SmartAccountMappingService,
     private readonly accountingCoreService: AccountingCoreService,
   ) {}
 
@@ -364,12 +365,21 @@ export class OperatingExpensesCoreService {
             } else {
               const sqlField = this.mapColumnToSqlField(colKey);
               if (sqlField) {
-                applyMultiKeywordFilter(
-                  qb,
-                  `CAST(${sqlField} AS text)`,
-                  searchVal.trim(),
-                  `col_search_${idx}`,
-                );
+                if (OPEX_NUMERIC_COLUMNS.has(colKey)) {
+                  applyNumberSearchFilter(
+                    qb,
+                    sqlField,
+                    searchVal.trim(),
+                    `col_search_${idx}`,
+                  );
+                } else {
+                  applyMultiKeywordFilter(
+                    qb,
+                    `CAST(${sqlField} AS text)`,
+                    searchVal.trim(),
+                    `col_search_${idx}`,
+                  );
+                }
               }
             }
           }
@@ -448,12 +458,21 @@ export class OperatingExpensesCoreService {
               if (values[0] === '__ALL_MATCHING__') {
                 const searchStr = (values[1] || '').trim();
                 if (searchStr) {
-                  applyMultiKeywordFilter(
-                    qb,
-                    `CAST(${sqlField} AS text)`,
-                    searchStr,
-                    `col_flt_all_${idx}`,
-                  );
+                  if (OPEX_NUMERIC_COLUMNS.has(colKey)) {
+                    applyNumberSearchFilter(
+                      qb,
+                      sqlField,
+                      searchStr,
+                      `col_flt_all_${idx}`,
+                    );
+                  } else {
+                    applyMultiKeywordFilter(
+                      qb,
+                      `CAST(${sqlField} AS text)`,
+                      searchStr,
+                      `col_flt_all_${idx}`,
+                    );
+                  }
                 }
                 return;
               }
@@ -645,7 +664,8 @@ export class OperatingExpensesCoreService {
     }
 
     let distinctField = 'exp.title';
-    let fieldAlias = 'value';
+    const fieldAlias = 'value';
+    const isNumericColumn = OPEX_NUMERIC_COLUMNS.has(column);
 
     if (column === 'period') {
       distinctField = `LPAD(COALESCE(exp.period_month, 1)::text, 2, '0') || '/' || COALESCE(exp.period_year, 2026)::text`;
@@ -659,12 +679,8 @@ export class OperatingExpensesCoreService {
       distinctField = 'exp.expense_category';
     } else if (column === 'recurrenceType' || column === 'recurrence_type') {
       distinctField = 'exp.recurrence_type';
-    } else if (
-      column === 'totalAmount' ||
-      column === 'total_amount' ||
-      column === 'amount'
-    ) {
-      distinctField = 'exp.total_amount::text';
+    } else if (isNumericColumn) {
+      distinctField = 'exp.total_amount';
     } else if (column === 'paymentStatus' || column === 'payment_status') {
       distinctField = 'exp.payment_status';
     } else if (column === 'status') {
@@ -731,15 +747,27 @@ export class OperatingExpensesCoreService {
 
     // Search within this column
     if (search && search.trim()) {
-      qb.andWhere(`${distinctField} ILIKE :colSearch`, {
-        colSearch: `%${search.trim()}%`,
-      });
+      if (isNumericColumn) {
+        applyNumberSearchFilter(
+          qb,
+          'exp.total_amount',
+          search.trim(),
+          'colSearch',
+        );
+      } else {
+        qb.andWhere(`${distinctField} ILIKE :colSearch`, {
+          colSearch: `%${search.trim()}%`,
+        });
+      }
     }
 
-    qb.select(`DISTINCT (${distinctField})`, fieldAlias)
-      .andWhere(`${distinctField} IS NOT NULL`)
-      .andWhere(`${distinctField} != ''`)
-      .orderBy(fieldAlias, 'ASC');
+    qb.select(`DISTINCT (${distinctField})`, fieldAlias).andWhere(
+      `${distinctField} IS NOT NULL`,
+    );
+    if (!isNumericColumn) {
+      qb.andWhere(`${distinctField} != ''`);
+    }
+    qb.orderBy(fieldAlias, 'ASC');
 
     const totalRaw = await qb.getRawMany();
     const allItems = totalRaw
@@ -1072,92 +1100,6 @@ export class OperatingExpensesCoreService {
     });
   }
 
-  async postExpense(id: string, dto?: PostExpenseDto) {
-    const expense = await this.repository.findOne({
-      where: { id, isDeleted: false },
-    });
-    if (!expense) throw new NotFoundException(`Expense ${id} not found`);
-    if (expense.postingStatus === 'POSTED') {
-      throw new BadRequestException('Khoản chi này đã được ghi sổ rồi.');
-    }
-    const accrualMode = (dto?.accrualMode || expense.accrualMode || 'NONE') as
-      | 'NONE'
-      | 'ACCRUED';
-    const accounts =
-      await this.smartAccountMappingService.resolveExpenseAccounts(
-        expense.categoryKey || 'KHAC',
-        accrualMode,
-      );
-
-    let branchId = expense.branchId;
-    if (!branchId) {
-      const branchRows = await this.dataSource.query(
-        `SELECT id FROM branches_management WHERE is_deleted = false LIMIT 1`,
-      );
-      if (branchRows.length > 0) branchId = branchRows[0].id;
-    }
-    if (!branchId) {
-      throw new BadRequestException('Chưa chọn chi nhánh cho khoản chi này.');
-    }
-
-    const postingDate = dto?.postingDate
-      ? new Date(dto.postingDate)
-      : expense.documentDate
-        ? new Date(expense.documentDate)
-        : new Date();
-
-    const description =
-      dto?.description?.trim() ||
-      expense.title ||
-      `Chi phí ${expense.expenseNo}`;
-
-    const amount = Number(expense.totalAmount) || 0;
-    if (amount <= 0) {
-      throw new BadRequestException(
-        'Số tiền chi phí phải lớn hơn 0 để ghi sổ.',
-      );
-    }
-
-    const journalEntry = await this.accountingCoreService.createJournalEntry({
-      branchId,
-      date: postingDate,
-      documentDate: expense.documentDate
-        ? new Date(expense.documentDate)
-        : undefined,
-      description,
-      subjectName: expense.supplierNameSnapshot || undefined,
-      sourceType: 'OPEX',
-      sourceId: expense.id,
-      reference: expense.expenseNo,
-      entryNoPrefix: 'PKT',
-      lines: [
-        {
-          accountId: accounts.debitAccountId,
-          debit: amount,
-          credit: 0,
-          description,
-        },
-        {
-          accountId: accounts.creditAccountId,
-          debit: 0,
-          credit: amount,
-          description,
-        },
-      ],
-    });
-
-    expense.postingStatus = 'POSTED';
-    expense.accrualMode = accrualMode;
-    expense.journalEntryId = journalEntry.id;
-    await this.repository.save(expense);
-
-    return {
-      message: 'Hạch toán ghi sổ thành công',
-      data: expense,
-      journalEntry,
-    };
-  }
-
   async unpostExpense(id: string) {
     const expense = await this.repository.findOne({
       where: { id, isDeleted: false },
@@ -1217,71 +1159,6 @@ export class OperatingExpensesCoreService {
       throw new BadRequestException(
         `Hóa đơn ${invoice.invoice_no} đã được gắn với khoản chi ${otherLinked.expenseNo}.`,
       );
-    }
-
-    const settleAmount = dto.settleAmount ?? Number(expense.totalAmount);
-    const vatAmount = dto.vatAmount ?? Number(invoice.vat_amount || 0);
-    const totalSettle = Math.round((settleAmount + vatAmount) * 100) / 100;
-
-    // If live auto-posting is enabled, generate settlement journal entry
-    if (process.env.ENABLE_LIVE_AUTO_POSTING === 'true') {
-      const accounts =
-        await this.smartAccountMappingService.resolveExpenseAccounts(
-          expense.categoryKey || 'KHAC',
-          'SETTLED',
-        );
-      const t0003Acc =
-        await this.smartAccountMappingService.findAccountByCode('T0003');
-      const clearingCreditAccountId = t0003Acc
-        ? t0003Acc.id
-        : accounts.creditAccountId;
-
-      const branchId = expense.branchId || invoice.branch_id;
-      const postingDate = dto.postingDate
-        ? new Date(dto.postingDate)
-        : new Date();
-      const description =
-        dto.description ||
-        `Tất toán trích trước ${expense.expenseNo} với HĐ ${invoice.invoice_no}`;
-
-      const lines: {
-        accountId: string;
-        debit: number;
-        credit: number;
-        description?: string;
-      }[] = [
-        {
-          accountId: accounts.debitAccountId, // 335
-          debit: settleAmount,
-          credit: 0,
-          description,
-        },
-      ];
-      if (vatAmount > 0 && accounts.vatAccountId) {
-        lines.push({
-          accountId: accounts.vatAccountId, // 1331
-          debit: vatAmount,
-          credit: 0,
-          description: `Thuế GTGT khấu trừ HĐ ${invoice.invoice_no}`,
-        });
-      }
-      lines.push({
-        accountId: clearingCreditAccountId, // T0003
-        debit: 0,
-        credit: totalSettle,
-        description,
-      });
-
-      await this.accountingCoreService.createJournalEntry({
-        branchId,
-        date: postingDate,
-        description,
-        reference: `${expense.expenseNo}-${invoice.invoice_no}`,
-        sourceType: 'OPEX_SETTLEMENT',
-        sourceId: expense.id,
-        entryNoPrefix: 'PKT',
-        lines,
-      });
     }
 
     expense.accrualMode = 'SETTLED';

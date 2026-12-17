@@ -84,7 +84,7 @@ export class GaragePnlCommissionHandler {
         opex.amount = item.amount;
         opex.note = opexNote;
       }
-      await this.opexRepo.save(opex);
+      const savedOpex = await this.opexRepo.save(opex);
       syncedOpex++;
 
       // 2. Đồng bộ vào bảng kgara_cashflow_vouchers

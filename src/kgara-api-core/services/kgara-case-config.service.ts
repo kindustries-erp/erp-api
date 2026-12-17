@@ -10,6 +10,10 @@ import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-cus
 import { StrictCustomFieldsHelper } from '../../module-config/helpers/strict-custom-fields.helper';
 import { GARAGE_CASE_SEMANTIC } from '../../module-config/registry/module-field-registry';
 import { UpdateCaseConfigDto } from '../dto/update-case-config.dto';
+import {
+  isOjClassification,
+  resolveOjExcludeFromDebt,
+} from '../helpers/kgara-oj-debt-rule.helper';
 
 /**
  * Sub-Service chuyên trách quản lý cấu hình, phân loại danh mục,
@@ -114,10 +118,13 @@ export class KgaraCaseConfigService {
         caseData.classification = normalizedClass;
         if (cat) {
           caseData.categoryId = cat.id;
+          // Quan hệ `category` đã nạp sẵn; không gán theo thì save giữ category_id cũ
+          caseData.category = cat;
         }
       } else {
         caseData.classification = null;
         caseData.categoryId = null;
+        caseData.category = null as any;
         caseData.classificationManuallyCleared = true;
       }
     }
@@ -135,11 +142,14 @@ export class KgaraCaseConfigService {
     if (dto.excludeFromReports !== undefined) {
       caseData.excludeFromReports = dto.excludeFromReports;
     }
-    if (dto.excludeFromDebt !== undefined) {
+    if (isOjClassification(caseData.classification)) {
+      // Xe ngoài (OJ): cờ công nợ luôn theo hóa đơn đầu ra, không theo giá trị client gửi
+      caseData.excludeFromDebt = await resolveOjExcludeFromDebt(
+        this.dataSource,
+        caseData.id,
+      );
+    } else if (dto.excludeFromDebt !== undefined) {
       caseData.excludeFromDebt = dto.excludeFromDebt;
-    } else if (caseData.classification === 'OJ') {
-      // Tự động kích hoạt loại trừ công nợ cho phân loại Xe ngoài (OJ) nếu chưa được chỉ định
-      caseData.excludeFromDebt = true;
     }
 
     // 3. Cập nhật ghi chú ERP
@@ -168,7 +178,7 @@ export class KgaraCaseConfigService {
       }
     });
 
-    // 5b. Chiếu bản ghi đã lưu sang v2 (lỗi chỉ log)
+    // 5b. Chiếu bản ghi đã lưu sang v2 (lỗi chỉ log).
     await notifyCaseProjector(this.moduleRef, this.logger, caseData.id);
 
     // 6. Làm giàu dữ liệu EAV Custom Fields

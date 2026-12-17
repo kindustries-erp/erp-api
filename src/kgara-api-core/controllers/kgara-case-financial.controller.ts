@@ -17,7 +17,8 @@ import {
 import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { notifyLedgerProjector } from '../hub/ledger-projector.port';
+import { notifyCaseProjector } from '../hub/case-projector.port';
+import { refreshOjDebtFlag } from '../helpers/kgara-oj-debt-rule.helper';
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
@@ -26,6 +27,11 @@ import { DocumentTraceabilityService } from '../../common/services/document-trac
 import { GarageSmartSettlementService } from '../services/garage-smart-settlement.service';
 import { KgaraCaseQueryService } from '../services/kgara-case-query.service';
 import { resolveStoredNetPayable } from '../utils/kgara-parser.util';
+import {
+  adjustRecordedCost,
+  adjustRecordedProfit,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { CoreRbacGuard } from '../../auth/guards/core-rbac.guard';
 import {
@@ -33,6 +39,12 @@ import {
   RequireAnyPermissions,
 } from '../../auth/decorators/require-permissions.decorator';
 import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import {
+  loadCasePaidExtras,
+  paidAdjustmentOf,
+} from '../helpers/kgara-case-paid.helper';
+import { loadCaseCommissionStatus } from '../helpers/kgara-case-commission-status.helper';
+import { assertNotBankLoanTransaction } from '../../common/utils/bank-loan-counterparty';
 
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('greenway')
@@ -55,11 +67,10 @@ export class KgaraCaseFinancialController {
     private readonly moduleRef?: ModuleRef,
   ) {}
 
-  /** Chiếu kết quả cấn trừ vừa ghi sang sổ nợ v2 (lỗi chỉ log). */
-  private projectCaseToLedger(caseId: string): Promise<void> {
-    return notifyLedgerProjector(this.moduleRef, this.logger, (p) =>
-      p.projectCase(caseId),
-    );
+  /** Liên kết hóa đơn đổi thì phiếu OJ đổi cờ công nợ; có đổi mới chiếu V2. */
+  private async syncOjDebtAfterLinkChange(caseId: string): Promise<void> {
+    if (!(await refreshOjDebtFlag(this.caseRepo.manager, caseId))) return;
+    await notifyCaseProjector(this.moduleRef, this.logger, caseId);
   }
 
   @Get('cases/:id/linked-invoices')
@@ -151,6 +162,8 @@ export class KgaraCaseFinancialController {
       }
     }
 
+    if (results.length > 0) await this.syncOjDebtAfterLinkChange(id);
+
     return Array.isArray(body) || (body as any)?.items ? results : results[0];
   }
 
@@ -203,6 +216,7 @@ export class KgaraCaseFinancialController {
     if (link) {
       // Chỉ gỡ liên kết tham chiếu (Reference-only), không xóa settlement và không can thiệp net-off
       await this.linkedInvoiceRepo.delete({ id: linkedId, caseDbId: id });
+      await this.syncOjDebtAfterLinkChange(id);
     }
     return { success: true };
   }
@@ -240,9 +254,14 @@ export class KgaraCaseFinancialController {
     const isCompleted = c.tinhTrangDichVu === 3;
     const totalPayable = resolveStoredNetPayable(c);
     const targetRevenue = totalPayable;
-    const targetCost = Number(c.chiPhi ?? gp?.chiPhi ?? 0);
+    const commissions = getKgaraCommissions(c);
+    const recordedCost = Number(c.chiPhi ?? gp?.chiPhi ?? 0);
+    const targetCost = adjustRecordedCost(recordedCost, commissions);
     const expectedProfit = isCompleted
-      ? Number(c.loiNhuan ?? gp?.loiNhuan ?? targetRevenue - targetCost)
+      ? adjustRecordedProfit(
+          Number(c.loiNhuan ?? gp?.loiNhuan ?? targetRevenue - recordedCost),
+          commissions,
+        )
       : null;
 
     // Direct Settlements is the single source of truth for cashflow & payments
@@ -280,10 +299,22 @@ export class KgaraCaseFinancialController {
       ? totalCollected - targetRevenue
       : 0;
 
-    const totalPaid = directPaymentOnSystem + directPaymentOffSystem;
-    const remainingPayable = Math.max(0, targetCost - totalPaid);
+    const extras = (
+      await loadCasePaidExtras(this.settlementRepo.manager, [c.id])
+    ).get(c.id);
+    const commissionPaid = extras?.commissionPaid ?? 0;
+    const supplierExcess = extras?.supplierExcess ?? 0;
+    const totalPaid =
+      directPaymentOnSystem + directPaymentOffSystem + paidAdjustmentOf(extras);
+    // HH chung nằm trong chi phí nhưng tạm đứng ngoài công nợ phải trả
+    const remainingPayable = Math.max(0, recordedCost - totalPaid);
 
-    const realizedCashProfit = totalCollected - totalPaid;
+    // Tiền thực chi gồm cả phần chi vượt phần NCC
+    const realizedCashProfit = totalCollected - totalPaid - supplierExcess;
+    const commissionStatus = await loadCaseCommissionStatus(
+      this.settlementRepo.manager,
+      c,
+    );
     const kgaraPaidAmount = Number(c.tienDaThanhToan || 0);
     const reconciliationDiscrepancy = Math.abs(
       kgaraPaidAmount - totalCollected,
@@ -298,6 +329,9 @@ export class KgaraCaseFinancialController {
       isCompleted,
       targetRevenue,
       targetCost,
+      // Chi phí phải trả: `targetCost` trừ HH chung (HH chung tạm đứng ngoài công nợ phải trả)
+      payableCost: recordedCost,
+      commissionStatus,
       expectedProfit,
       breakdown: {
         receipts: {
@@ -311,6 +345,8 @@ export class KgaraCaseFinancialController {
         payments: {
           directPaymentOnSystem,
           directPaymentOffSystem,
+          commissionPaid,
+          supplierExcess,
           totalPaid,
           remainingPayable,
         },
@@ -414,6 +450,9 @@ export class KgaraCaseFinancialController {
       body.sourceChannel ||
       (body.bankTransactionId ? 'ON_SYSTEM' : 'OFF_SYSTEM_MANUAL');
 
+    const manager = this.settlementRepo.manager;
+    await assertNotBankLoanTransaction(manager, body.bankTransactionId);
+
     const settlement = this.settlementRepo.create({
       caseId: id,
       bankTransactionId: body.bankTransactionId || undefined,
@@ -428,7 +467,6 @@ export class KgaraCaseFinancialController {
     const saved = await this.settlementRepo.save(settlement);
 
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return saved;
   }
 
@@ -460,7 +498,6 @@ export class KgaraCaseFinancialController {
 
     await this.settlementRepo.delete({ id: settlementId, caseId: id });
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return { success: true };
   }
 
@@ -512,8 +549,6 @@ export class KgaraCaseFinancialController {
       );
     }
 
-    const oldAmount = Number(settlement.amount || 0);
-
     if (body.category !== undefined) settlement.category = body.category;
     if (body.note !== undefined) settlement.note = body.note;
     if (body.transDate !== undefined) settlement.transDate = body.transDate;
@@ -523,38 +558,7 @@ export class KgaraCaseFinancialController {
 
     const saved = await this.settlementRepo.save(settlement);
 
-    if (
-      body.amount !== undefined &&
-      Number(body.amount) !== oldAmount &&
-      settlement.bankTransactionId
-    ) {
-      try {
-        const linkedInvoices = await this.linkedInvoiceRepo.query(
-          `SELECT DISTINCT i.id
-           FROM erp_invoices i
-           LEFT JOIN kgara_case_linked_invoice l ON l."invoiceId" = i.id
-           WHERE (l."caseDbId"::text = $1 OR i.settlement_order = $1)
-             AND i.is_deleted = false`,
-          [id],
-        );
-        const invIds = linkedInvoices.map((i: any) => i.id).filter(Boolean);
-        if (invIds.length > 0) {
-          await this.settlementRepo.manager.query(
-            `UPDATE erp_invoice_voucher_netoff
-             SET net_off_amount = $1, updated_at = now()
-             WHERE bank_transaction_id = $2 AND invoice_id = ANY($3::uuid[])`,
-            [Number(body.amount), settlement.bankTransactionId, invIds],
-          );
-        }
-      } catch (updateSyncErr) {
-        this.logger.warn(
-          `Could not update invoice netoff on settlement update: ${updateSyncErr}`,
-        );
-      }
-    }
-
     await this.caseQueryService.recalculateCaseSettlementSummary(id);
-    await this.projectCaseToLedger(id);
     return saved;
   }
 }

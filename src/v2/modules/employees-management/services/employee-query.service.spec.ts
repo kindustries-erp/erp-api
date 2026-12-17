@@ -32,7 +32,7 @@ function build() {
 }
 
 describe('EmployeeQueryService', () => {
-  it('findAll chỉ đọc dòng chưa xóa mềm, nạp chi nhánh và áp bộ lọc status/branchId', async () => {
+  it('findAll chỉ đọc dòng chưa xóa mềm, áp bộ lọc status và chi nhánh (một trong các nơi làm)', async () => {
     const { service, qb } = build();
     await service.findAll({
       page: 2,
@@ -40,18 +40,35 @@ describe('EmployeeQueryService', () => {
       status: 'ACTIVE',
       branchId: 'b1',
     } as never);
-    expect(qb.leftJoinAndSelect).toHaveBeenCalledWith('e.branch', 'b');
+    expect(qb.leftJoinAndSelect).not.toHaveBeenCalled();
     expect(qb.where).toHaveBeenCalledWith('e.isDeleted = :isDeleted', {
       isDeleted: false,
     });
     expect(qb.andWhere).toHaveBeenCalledWith('e.status = :status', {
       status: 'ACTIVE',
     });
-    expect(qb.andWhere).toHaveBeenCalledWith('e.branchId = :branchId', {
+    expect(qb.andWhere).toHaveBeenCalledWith(':branchId = ANY(e.branchIds)', {
       branchId: 'b1',
     });
     expect(qb.skip).toHaveBeenCalledWith(10);
     expect(qb.take).toHaveBeenCalledWith(10);
+  });
+
+  it('lọc cột chi nhánh (branchIds/branchId) theo mảng: overlap, __BLANK__, bỏ giá trị không phải UUID', async () => {
+    const { service, qb } = build();
+    const B1 = '11111111-1111-4111-8111-111111111111';
+    await service.findAll({
+      column_filters: JSON.stringify({
+        branchIds: [B1, 'x'],
+        branchId: ['__BLANK__'],
+      }),
+    } as never);
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      '(e.branchIds && ARRAY[:...filterBranchIds]::uuid[] OR cardinality(e.branchIds) = 0)',
+      { filterBranchIds: [B1] },
+    );
+    const sqls = qb.andWhere.mock.calls.map((c: unknown[]) => String(c[0]));
+    expect(sqls.some((q: string) => q.includes('e.branchId '))).toBe(false);
   });
 
   it('findAll giới hạn pageSize tối đa 200', async () => {

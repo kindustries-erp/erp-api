@@ -1,5 +1,11 @@
-import { Entity, Index } from 'typeorm';
+import { Column, Entity, Index } from 'typeorm';
 import { BaseUserEntity } from '@/v2/core/users-core';
+import {
+  LINK_OVERRIDES_COLUMN,
+  LINK_SNAPSHOT_COLUMN,
+  type LinkOverrideColumns,
+  type OverrideMap,
+} from '@/v2/core/link-override-core';
 
 /**
  * Tài khoản người dùng ERP (v2). Bảng tách khỏi `core_users` (v1).
@@ -12,4 +18,30 @@ import { BaseUserEntity } from '@/v2/core/users-core';
   unique: true,
   where: '"employee_id" IS NOT NULL',
 })
-export class UsersManagement extends BaseUserEntity {}
+export class UsersManagement
+  extends BaseUserEntity
+  implements LinkOverrideColumns
+{
+  @Column({ type: 'varchar', length: 100, name: 'full_name', nullable: true })
+  fullName: string | null;
+
+  @Column({ type: 'varchar', length: 20, name: 'phone', nullable: true })
+  phone: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'department',
+    nullable: true,
+  })
+  department: string | null;
+
+  @Column({ type: 'text', name: 'notes', nullable: true })
+  notes: string | null;
+
+  @Column(LINK_SNAPSHOT_COLUMN)
+  sourceSnapshot: Record<string, unknown>;
+
+  @Column(LINK_OVERRIDES_COLUMN)
+  overrides: OverrideMap;
+}

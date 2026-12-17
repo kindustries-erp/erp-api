@@ -2,6 +2,7 @@ import type { CaseProgressItem } from '../dto/case-progress.dto';
 import type { CaseGarage } from '../entities/case-garage.entity';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { overriddenFields } from './case-override.helper';
+import { caseStatusName } from './case-status-label.helper';
 
 const iso = (v: Date | null | undefined) => (v ? v.toISOString() : null);
 const FINISHED: ReadonlySet<CaseStatus> = new Set([
@@ -9,14 +10,18 @@ const FINISHED: ReadonlySet<CaseStatus> = new Set([
   CaseStatus.CANCELLED,
 ]);
 
-/** Số phút đã làm. Hiệu hai instant tuyệt đối nên không phụ thuộc múi giờ; null khi thiếu mốc bắt đầu. */
+/**
+ * Số phút đã làm. Hiệu hai instant tuyệt đối nên không phụ thuộc múi giờ; null khi thiếu mốc bắt đầu.
+ * Chỉ chốt ở `completedAt` khi xe đang Hoàn thành (xe mở lại thì đếm tiếp tới hiện tại).
+ */
 export function computeElapsedMinutes(
-  c: Pick<CaseGarage, 'startedAt' | 'receivedAt' | 'completedAt'>,
+  c: Pick<CaseGarage, 'status' | 'startedAt' | 'receivedAt' | 'completedAt'>,
   now: Date,
 ): number | null {
   const start = c.startedAt ?? c.receivedAt;
   if (!start) return null;
-  const end = c.completedAt ?? now;
+  const end =
+    c.status === CaseStatus.COMPLETED && c.completedAt ? c.completedAt : now;
   return Math.max(0, Math.floor((end.getTime() - start.getTime()) / 60000));
 }
 
@@ -45,6 +50,7 @@ export function toCaseProgressItem(
     vehicleBrandName: c.vehicleBrandName ?? null,
     vehicleModelName: c.vehicleModelName ?? null,
     customerName: c.customerName ?? null,
+    voucherCustomerName: c.voucherCustomerName ?? null,
     receivedAt: iso(c.receivedAt),
     startedAt: iso(c.startedAt),
     workSummary: c.requestDescription?.trim() || lineSummary,
@@ -56,7 +62,10 @@ export function toCaseProgressItem(
     progressPercent: c.progressPercent ?? null,
     expectedCompletionAt: iso(c.expectedCompletionAt),
     status: c.status,
-    statusName: c.statusName ?? null,
+    origin: c.origin,
+    statusName: caseStatusName(c.statusName, c.status),
+    completedAt: iso(c.completedAt),
+    workshopTrackedAt: iso(c.workshopTrackedAt),
     elapsedMinutes: computeElapsedMinutes(c, now),
     isOverdue: computeIsOverdue(c, now),
     overriddenFields: overriddenFields(c.overrides),

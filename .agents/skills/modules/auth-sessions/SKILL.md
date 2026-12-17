@@ -29,6 +29,8 @@ Mọi response `{ message, data }`, không bao giờ có `passwordHash`. Login, 
 - `AuthSessionCleanupJob extends ScheduledJob`: 03:00 mỗi ngày (giờ VN) xóa cứng phiên đã hết hạn; phiên thu hồi nhưng chưa hết hạn giữ lại để phát hiện dùng lại token.
 - `LegacyRefreshTokenExchange` (TẠM, xóa khi bỏ v1): refresh bằng refresh token v1 còn hạn được đổi một lần sang phiên v2 để người đang đăng nhập không bị văng.
 - JWT dùng chung secret và payload `{ sub, email, status }` với v1 qua `AuthModule` (`JwtStrategy`, `JwtAuthGuard`, RBAC không đổi).
+- `JwtStrategy.validate` (2026-12-02) kiểm trạng thái tài khoản `sub` (và `impersonatorId` nếu có) ở mỗi request qua `UsersAuthService.findById`, cache `userStatusCache` 30 s trong tiến trình; không ACTIVE hoặc đã xóa → 401 dù token còn hạn. Instance khác nhận trạng thái mới sau tối đa 30 s.
+- `GET /profile`: `employee` có thêm `jobTitle`, `departmentLabel` (nhãn danh mục, `department` vẫn là mã).
 
 ## 3. Nguồn dữ liệu người dùng
 

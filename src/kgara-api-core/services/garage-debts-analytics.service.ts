@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   PAYMENT_BY_CASE_JOIN,
-  buildPayableExprs,
+  buildCasePayableExprs,
 } from '../helpers/garage-payable-settlement.helper';
 import { KgaraCase } from '../entities/kgara_case.entity';
 import { KgaraPayable } from '../entities/kgara_payable.entity';
@@ -77,6 +77,8 @@ export class GarageDebtsAnalyticsService {
         COALESCE(SUM("c"."tien_co_thue"), 0)::numeric as "totalReceivable",
         COALESCE(SUM(${CASE_PAID_SQL}), 0)::numeric as "paidReceivable",
         COALESCE(SUM(${CASE_REMAINING_SQL}), 0)::numeric as "remainingReceivable",
+        COALESCE(SUM(GREATEST(${CASE_PAID_SQL} - COALESCE("c"."tien_co_thue", 0), 0)), 0)::numeric as "overCollected",
+        COUNT(*) FILTER (WHERE ${CASE_PAID_SQL} - COALESCE("c"."tien_co_thue", 0) > 0)::int as "overCollectedCount",
         COALESCE(SUM(CASE WHEN ${CASE_REMAINING_SQL} > 0 AND (CURRENT_DATE - DATE("c"."ngay_hoan_thanh_cong_viec")) <= 30 THEN ${CASE_REMAINING_SQL} ELSE 0 END), 0)::numeric as "aging0To30",
         COALESCE(SUM(CASE WHEN ${CASE_REMAINING_SQL} > 0 AND (CURRENT_DATE - DATE("c"."ngay_hoan_thanh_cong_viec")) BETWEEN 31 AND 60 THEN ${CASE_REMAINING_SQL} ELSE 0 END), 0)::numeric as "aging31To60",
         COALESCE(SUM(CASE WHEN ${CASE_REMAINING_SQL} > 0 AND (CURRENT_DATE - DATE("c"."ngay_hoan_thanh_cong_viec")) BETWEEN 61 AND 90 THEN ${CASE_REMAINING_SQL} ELSE 0 END), 0)::numeric as "aging61To90",
@@ -105,9 +107,8 @@ export class GarageDebtsAnalyticsService {
     const payableParams: any[] = [effectiveFrom];
     const dateExpr =
       'COALESCE("c"."ngay_hoan_thanh_cong_viec", ("gp"."raw_data"->>\'NgayKetThuc\')::timestamp, "c"."ngay_phat_sinh")';
-    const costExpr = 'COALESCE("gp"."chi_phi", "c"."chi_phi", 0)::numeric';
-    const { paidExpr, balanceExpr, hasPayableCondition } =
-      buildPayableExprs(costExpr);
+    const { costExpr, paidExpr, balanceExpr, hasPayableCondition } =
+      buildCasePayableExprs('COALESCE("gp"."chi_phi", "c"."chi_phi", 0)');
 
     let payableWhere = `
       "c"."id" IS NOT NULL
@@ -135,6 +136,8 @@ export class GarageDebtsAnalyticsService {
         COALESCE(SUM(${costExpr}), 0)::numeric as "totalPayable",
         COALESCE(SUM(${paidExpr}), 0)::numeric as "paidPayable",
         COALESCE(SUM(${balanceExpr}), 0)::numeric as "remainingPayable",
+        COALESCE(SUM(GREATEST(${paidExpr} - ${costExpr}, 0)), 0)::numeric as "overPaid",
+        COUNT(*) FILTER (WHERE ${paidExpr} - ${costExpr} > 0)::int as "overPaidCount",
         COALESCE(SUM(CASE WHEN ${agingDaysExpr} <= 30 THEN ${balanceExpr} ELSE 0 END), 0)::numeric as "aging0To30",
         COALESCE(SUM(CASE WHEN ${agingDaysExpr} BETWEEN 31 AND 60 THEN ${balanceExpr} ELSE 0 END), 0)::numeric as "aging31To60",
         COALESCE(SUM(CASE WHEN ${agingDaysExpr} BETWEEN 61 AND 90 THEN ${balanceExpr} ELSE 0 END), 0)::numeric as "aging61To90",
@@ -167,6 +170,7 @@ export class GarageDebtsAnalyticsService {
         COALESCE(SUM("c"."tien_da_thanh_toan"), 0)::numeric as "cashIn",
         COALESCE(SUM(${paidExpr}), 0)::numeric as "cashOut"
       FROM "kgara_cases" "c"
+      LEFT JOIN "kgara_gross_profit" "gp" ON "gp"."vu_viec_code" = "c"."so_chung_tu"
       ${PAYMENT_BY_CASE_JOIN}
       WHERE ${caseWhere}
       GROUP BY TO_CHAR("c"."ngay_hoan_thanh_cong_viec", 'YYYY-MM')
@@ -316,9 +320,13 @@ export class GarageDebtsAnalyticsService {
         totalReceivable: totalRec,
         paidReceivable: paidRec,
         remainingReceivable: remRec,
+        overCollected: Number(caseAgg.overCollected) || 0,
+        overCollectedCount: Number(caseAgg.overCollectedCount) || 0,
         totalPayable: totalPay,
         paidPayable: paidPay,
         remainingPayable: remPay,
+        overPaid: Number(payableAgg.overPaid) || 0,
+        overPaidCount: Number(payableAgg.overPaidCount) || 0,
         netBalance: remRec - remPay,
         collectionRate:
           totalRec > 0 ? Math.round((paidRec / totalRec) * 1000) / 10 : 0,

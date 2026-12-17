@@ -13,6 +13,18 @@ export class StockBalanceItemDto {
   @ApiProperty() itemCode: string;
   @ApiProperty() itemName: string;
   @ApiProperty() unit: string;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'Loại hàng, lấy từ danh mục khi ledger có itemCatalog',
+  })
+  itemType?: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'Nhóm sản phẩm, lấy từ danh mục khi ledger có itemCatalog',
+  })
+  itemGroup?: string | null;
   @ApiProperty() qtyOnHand: number;
   @ApiProperty() avgCost: number;
   @ApiProperty() inventoryValue: number;

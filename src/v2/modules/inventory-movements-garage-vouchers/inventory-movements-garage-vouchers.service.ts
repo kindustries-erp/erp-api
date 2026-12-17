@@ -27,4 +27,8 @@ export class InventoryMovementsGarageVouchersService {
   columnOptions(query: QueryStockVoucherUnionOptionsDto) {
     return this.union.findColumnOptions(query);
   }
+
+  stats() {
+    return this.union.getStats();
+  }
 }

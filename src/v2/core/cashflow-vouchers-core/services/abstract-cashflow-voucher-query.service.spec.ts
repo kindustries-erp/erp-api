@@ -15,10 +15,12 @@ interface Entity {
 }
 
 const getManyAndCount = jest.fn();
+const getMany = jest.fn();
 const qb = {
   skip: jest.fn().mockReturnThis(),
   take: jest.fn().mockReturnThis(),
   getManyAndCount,
+  getMany,
 } as unknown as SelectQueryBuilder<Entity>;
 
 class TestQuery extends AbstractCashflowVoucherQueryService<string, Entity> {
@@ -67,5 +69,20 @@ describe('AbstractCashflowVoucherQueryService', () => {
     const out = await new TestQuery().findColumnOptions('hack', {});
     expect(tableQuery.findTableColumnOptions).not.toHaveBeenCalled();
     expect(out).toBeDefined();
+  });
+
+  it('findForExport: cùng lọc và sắp như trang, không phân trang, giới hạn dòng', async () => {
+    getMany.mockResolvedValue([
+      { voucherCode: 'PT-1' },
+      { voucherCode: 'PC-2' },
+    ]);
+    const out = await new TestQuery().findForExport({ sort: 'code:asc' }, 501);
+    expect(tableQuery.applyTableFilters).toHaveBeenCalled();
+    expect((tableQuery.applyTableSort as jest.Mock).mock.calls[0][1]).toBe(
+      'code:asc',
+    );
+    expect(qb.skip).not.toHaveBeenCalled();
+    expect(qb.take).toHaveBeenCalledWith(501);
+    expect(out).toEqual(['PT-1', 'PC-2']);
   });
 });

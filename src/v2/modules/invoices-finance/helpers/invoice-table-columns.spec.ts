@@ -2,6 +2,8 @@ import { resolveTableColumn } from '@/common/utils/table-query';
 import {
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
+  takeInvoiceBranchFilter,
+  INVOICE_SEARCH_COLUMNS,
 } from './invoice-table-columns';
 
 describe('invoice-table-columns', () => {
@@ -37,11 +39,41 @@ describe('invoice-table-columns', () => {
     );
   });
 
+  it('gộp số hóa đơn và ký hiệu hóa đơn bằng ::: để tìm và hiện options dạng Số HĐ (Ký hiệu)', () => {
+    expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, 'invoiceNo')?.sql).toBe(
+      "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
+    );
+  });
+
   it('sums netoff and remaining in the summary row', () => {
     const keys = INVOICE_SUMMARY_COLUMNS.map((column) => column.key);
 
     expect(keys).toEqual(
       expect.arrayContaining(['netOffAmount', 'remainingAmount']),
     );
+  });
+
+  it('extracts valid branch UUIDs and __BLANK__ from branchId/branchIds filters', () => {
+    const validId = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+    const { payload, branchValues } = takeInvoiceBranchFilter({
+      columnFilters: {
+        branchIds: [validId, 'hn'],
+        branchId: ['__BLANK__', validId],
+        status: ['ACTIVE'],
+      },
+    });
+
+    expect(branchValues).toEqual([validId, '__BLANK__']);
+    expect(payload.columnFilters).toEqual({ status: ['ACTIVE'] });
+  });
+});
+
+describe('INVOICE_SEARCH_COLUMNS', () => {
+  it('cột ngày được đổi ra chữ, tìm được tên khách cá nhân', () => {
+    expect(INVOICE_SEARCH_COLUMNS).not.toContain('e.invoiceDate');
+    expect(INVOICE_SEARCH_COLUMNS).toContain(
+      "to_char(e.invoiceDate, 'DD/MM/YYYY')",
+    );
+    expect(INVOICE_SEARCH_COLUMNS).toContain('e.buyerPersonalName');
   });
 });

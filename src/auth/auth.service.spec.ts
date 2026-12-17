@@ -246,7 +246,6 @@ describe('AuthService', () => {
       });
 
       expect(usersService.updateOwnProfile).toHaveBeenCalledWith('u1', {
-        email: 'new@example.com',
         fullName: 'New Name',
         phone: '0909123456',
         notes: 'updated',

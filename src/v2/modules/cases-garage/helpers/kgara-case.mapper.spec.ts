@@ -34,6 +34,12 @@ const v1 = (over: Partial<KgaraCase> = {}) =>
   }) as unknown as KgaraCase;
 
 describe('kgaraCaseToCaseGarage', () => {
+  it('không chiếu khách garage (customerId, customerPhone) để đồng bộ không ghi đè', () => {
+    const r = kgaraCaseToCaseGarage(v1());
+    expect(r).not.toHaveProperty('customerId');
+    expect(r).not.toHaveProperty('customerPhone');
+  });
+
   it('gắn origin, giữ cùng UUID và map tên EN', () => {
     const r = kgaraCaseToCaseGarage(v1());
     expect(r).toMatchObject({
@@ -50,10 +56,31 @@ describe('kgaraCaseToCaseGarage', () => {
       payerCode: 'BH1',
       status: CaseStatus.IN_PROGRESS,
       kgaraStatusCode: 2,
-      totalAmountWithTax: '1500000.50',
       internalNotes: 'ghi chú',
     });
     expect(r).not.toHaveProperty('rawData');
+    // Tiền của phiếu do `rules/` tính, không chép cột V1.
+    expect(r).not.toHaveProperty('totalAmountWithTax');
+  });
+
+  it('mang theo tiền và đầu phiếu báo giá từ raw_data cho projector ghi', () => {
+    const r = kgaraCaseToCaseGarage(
+      v1({
+        rawData: { TongTienThanhToan: 1320, TienThue: 120, SoKM: 5 } as never,
+      }),
+    );
+    expect(r.vatAmount).toBe('120.00');
+    expect(r.customerReceivableAmount).toBe('1320.00');
+    expect(r.insurerReceivableAmount).toBe('0.00');
+    expect(r.quoteDetail).toMatchObject({ odometerKm: 5 });
+  });
+
+  it('tên danh mục và tên trên phiếu map riêng, không gộp', () => {
+    const r = kgaraCaseToCaseGarage(
+      v1({ khachHangName: 'ACTR', tenKhachHang: 'SAILUN' }),
+    );
+    expect(r.customerName).toBe('ACTR');
+    expect(r.voucherCustomerName).toBe('SAILUN');
   });
 
   it('bỏ qua undefined, chuỗi rỗng thành null, mã trạng thái lạ rơi về INTAKE', () => {

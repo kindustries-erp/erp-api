@@ -37,4 +37,19 @@ describe('AiGatewayHealthService', () => {
     expect(result.ok).toBe(false);
     expect(result.message).toContain('down');
   });
+
+  it('trả ok=false ngay khi NINE_ROUTER_ENABLED=false mà không gọi fetch', async () => {
+    const fetchSpy = jest.fn();
+    global.fetch = fetchSpy as unknown as typeof fetch;
+    const disabled = new AiGatewayHealthService({
+      get: (key: string) =>
+        key === 'NINE_ROUTER_ENABLED' ? 'false' : env[key],
+    } as unknown as ConfigService);
+
+    const result = await disabled.check();
+
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('NINE_ROUTER_ENABLED=false');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

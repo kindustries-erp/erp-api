@@ -8,11 +8,15 @@ import type {
   RoleUserResponse,
 } from '../dto/rbac-response.dto';
 
-/** Chỉ lộ id và email của người dùng; không trả password_hash hay các cột khác. */
+/** Chỉ lộ id, email và status của người dùng; không trả password_hash hay các cột khác. */
 export function toRoleUser(
-  user: Pick<UsersManagement, 'id' | 'email'> | null | undefined,
+  user: Pick<UsersManagement, 'id' | 'email' | 'status'> | null | undefined,
 ): RoleUserResponse {
-  return { id: user?.id as string, email: user?.email as string };
+  return {
+    id: user?.id as string,
+    email: user?.email as string,
+    status: user?.status,
+  };
 }
 
 /** Dòng danh sách role: giữ tên trường `is_active` như v1. */

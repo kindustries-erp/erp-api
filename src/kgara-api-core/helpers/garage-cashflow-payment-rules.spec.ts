@@ -1,5 +1,6 @@
 import {
   getOpexCategoryForContent,
+  isCommissionPaymentContent,
   isDebtOffsetPayment,
   isPaymentLocked,
   isRecordedToOpex,
@@ -113,8 +114,35 @@ describe('garage-cashflow-payment-rules', () => {
       expect(
         getOpexCategoryForContent('10. Vật tư tiêu hao')?.categoryKey,
       ).toBe('VAT_TU_TIEU_HAO');
+      expect(
+        getOpexCategoryForContent('12. Chi ngoài phiếu dịch vụ')?.categoryKey,
+      ).toBe('CHI_NGOAI_PHIEU_DV');
       expect(getOpexCategoryForContent('1. KH thanh toán')).toBeNull();
       expect(getOpexCategoryForContent(undefined)).toBeNull();
+    });
+  });
+
+  describe('chi ngoài phiếu dịch vụ', () => {
+    const voucher = {
+      voucherType: 'PAYMENT',
+      paymentStatus: 'PAID',
+      paymentContent: '12. Chi ngoài phiếu dịch vụ',
+    };
+
+    it('không trừ công nợ (V1, V2, sổ nợ đều dựa vào settlement)', () => {
+      expect(isDebtOffsetPayment(voucher)).toBe(false);
+      expect(shouldHaveSettlement(voucher)).toBe(false);
+    });
+
+    it('ghi chi phí khi đã duyệt hoặc đã chi, và không phải hoa hồng', () => {
+      expect(isRecordedToOpex(voucher)).toBe(true);
+      expect(isRecordedToOpex({ ...voucher, paymentStatus: 'APPROVED' })).toBe(
+        true,
+      );
+      expect(isRecordedToOpex({ ...voucher, paymentStatus: 'PENDING' })).toBe(
+        false,
+      );
+      expect(isCommissionPaymentContent(voucher.paymentContent)).toBe(false);
     });
   });
 

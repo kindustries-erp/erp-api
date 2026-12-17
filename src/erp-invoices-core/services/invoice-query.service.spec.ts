@@ -875,6 +875,60 @@ describe('InvoiceQueryService', () => {
     expect(res.items).toEqual([{ value: '1100000', label: '1100000' }]);
   });
 
+  it('getItemColumnOptions wraps UNNEST(inv.branch_ids) in subquery for branchId without putting UNNEST in WHERE', async () => {
+    const innerSql =
+      'SELECT DISTINCT UNNEST(inv.branch_ids) AS "value" FROM "erp_invoices" "inv" INNER JOIN "erp_invoice_items" "ii" ON ... WHERE inv.is_deleted = false AND inv.direction = $1';
+    const itemQb: any = {
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getQueryAndParameters: jest.fn().mockReturnValue([innerSql, ['IN']]),
+    };
+    const itemRepo: any = {
+      createQueryBuilder: jest.fn().mockReturnValue(itemQb),
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([{ cnt: '2' }])
+        .mockResolvedValueOnce([{ value: 'b-1' }, { value: 'b-2' }]),
+    };
+
+    const service = createInvoiceQueryService(
+      {} as any,
+      { find: jest.fn().mockResolvedValue([]) } as any,
+      itemRepo,
+    );
+
+    const res = await service.getItemColumnOptions(
+      'branchId',
+      '',
+      1,
+      20,
+      undefined,
+      'IN',
+    );
+
+    expect(itemQb.select).toHaveBeenCalledWith(
+      'DISTINCT UNNEST(inv.branch_ids)',
+      'value',
+    );
+    expect(itemQb.andWhere).not.toHaveBeenCalledWith(
+      expect.stringContaining('UNNEST'),
+    );
+    expect(itemRepo.query).toHaveBeenCalledTimes(2);
+    const [countSql, countParams] = itemRepo.query.mock.calls[0];
+    expect(countSql).toContain('SELECT COUNT(*) AS cnt FROM (');
+    expect(countSql).not.toContain('COUNT(DISTINCT UNNEST');
+    expect(countParams).toEqual(['IN']);
+    expect(res).toEqual({
+      items: ['b-1', 'b-2'],
+      total: 2,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+  });
+
   it('findAllItems dynamically computes vatAmount and totalAmount when DB values are 0', async () => {
     const itemQb: any = {
       innerJoin: jest.fn().mockReturnThis(),
@@ -1171,6 +1225,54 @@ describe('InvoiceQueryService', () => {
     expect(res.items).toEqual([
       { value: '0123456789:::CONG TY ABC', label: 'CONG TY ABC (0123456789)' },
     ]);
+  });
+
+  it('getColumnOptions wraps UNNEST(inv.branch_ids) in subquery instead of COUNT(DISTINCT UNNEST(...))', async () => {
+    const innerSql =
+      'SELECT DISTINCT UNNEST(inv.branch_ids) AS "value" FROM "erp_invoices" "inv" WHERE inv.is_deleted = false AND inv.direction = $1';
+    const qb: any = {
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      getQueryAndParameters: jest.fn().mockReturnValue([innerSql, ['IN']]),
+    };
+    const repository: any = {
+      createQueryBuilder: jest.fn().mockReturnValue(qb),
+      query: jest
+        .fn()
+        .mockResolvedValueOnce([{ cnt: '1' }])
+        .mockResolvedValueOnce([{ value: 'branch-uuid-1' }]),
+    };
+
+    const service = createInvoiceQueryService(repository);
+    const res = await service.getColumnOptions(
+      'branchId',
+      'branch-uuid',
+      1,
+      20,
+      undefined,
+      'IN',
+    );
+
+    expect(qb.select).toHaveBeenCalledWith(
+      'DISTINCT UNNEST(inv.branch_ids)',
+      'value',
+    );
+    expect(repository.query).toHaveBeenCalledTimes(2);
+    const [countSql, countParams] = repository.query.mock.calls[0];
+    const [dataSql, dataParams] = repository.query.mock.calls[1];
+    expect(countSql).toContain('SELECT COUNT(*) AS cnt FROM (');
+    expect(countSql).not.toContain('COUNT(DISTINCT UNNEST');
+    expect(countParams).toEqual(['IN', '%branch-uuid%']);
+    expect(dataSql).toContain('ORDER BY sub.value ASC LIMIT $3 OFFSET $4');
+    expect(dataParams).toEqual(['IN', '%branch-uuid%', 20, 0]);
+    expect(res).toEqual({
+      items: ['branch-uuid-1'],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
   });
 
   it('exportExcel generates 6 sheets for single invoice (id specified) including partner aggregated sheets', async () => {

@@ -15,6 +15,13 @@ const HEADER_LOCKED = [
   'customerSourceName',
   'customerSourceCode',
 ];
+/** Tiền do `rules/` tính, vẫn cho sửa đè ở v2. */
+const HEADER_COMPUTED_OVERRIDABLE = [
+  'totalAmountWithTax',
+  'revenue',
+  'cost',
+  'profit',
+];
 const LINE_LOCKED = ['externalDeletedAt'];
 
 const keysOf = (
@@ -25,11 +32,16 @@ const keysOf = (
     .filter((e) => e.group === 'source' && !locked.includes(e.to))
     .map((e) => e.to);
 
-/** Khóa header sửa đè được ở v2 (từ điển KGara cộng nhóm tiến độ và `status`). */
+/** Khóa header sửa đè được ở v2 (từ điển KGara cộng nhóm tiến độ, `status` và `quoteDetail`). */
 export const CASE_OVERRIDABLE_KEYS: ReadonlySet<string> = new Set([
   ...keysOf(KGARA_CASE_FIELD_MAP, HEADER_LOCKED),
   ...keysOf(KGARA_CASE_RAW_PROGRESS_MAP, []),
+  ...HEADER_COMPUTED_OVERRIDABLE,
   'status',
+  'quoteDetail',
+  'customerIdentityNumber',
+  'insurerTaxCode',
+  'insurerAddress',
 ]);
 
 /** Khóa dòng sửa đè được ở v2. */

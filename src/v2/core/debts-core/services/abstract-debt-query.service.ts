@@ -44,6 +44,11 @@ export abstract class AbstractDebtQueryService<
   /** Cột bảo đảm thứ tự ổn định khi sort trùng giá trị. */
   protected abstract readonly tieBreaker: string;
 
+  /** Danh sách cột lọc/sắp xếp theo query (mặc định dùng `this.columns`). */
+  protected resolveColumns(_query: DebtListQuery): TableColumnMap {
+    return this.columns;
+  }
+
   /** Truy vấn gốc đã có điều kiện bắt buộc (chi nhánh, chưa xóa, ...). */
   protected abstract createBaseQuery(
     query: DebtListQuery,
@@ -71,19 +76,9 @@ export abstract class AbstractDebtQueryService<
         'debt_search',
       );
     }
-    applyTableFilters(
-      qb,
-      parseListFilterPayload(query),
-      this.columns,
-      'filter',
-    );
-    applyTableSort(
-      qb,
-      query.sort,
-      this.columns,
-      this.defaultSort,
-      this.tieBreaker,
-    );
+    const columns = this.resolveColumns(query);
+    applyTableFilters(qb, parseListFilterPayload(query), columns, 'filter');
+    applyTableSort(qb, query.sort, columns, this.defaultSort, this.tieBreaker);
 
     const summaries = await applyListSummaries(qb, {
       columns: this.summaryColumns,
@@ -116,17 +111,12 @@ export abstract class AbstractDebtQueryService<
     query: DebtListQuery & Record<string, unknown> = {},
   ): Promise<TableOptionsPage> {
     const { page, pageSize } = this.resolvePaging(options);
-    const def = resolveTableColumn(this.columns, column);
+    const columns = this.resolveColumns(query);
+    const def = resolveTableColumn(columns, column);
     if (!def) return emptyOptionsPage(page, pageSize);
 
     const qb = this.createBaseQuery(query);
-    applyTableFilters(
-      qb,
-      options.filters ?? {},
-      this.columns,
-      'col_opt',
-      column,
-    );
+    applyTableFilters(qb, options.filters ?? {}, columns, 'col_opt', column);
     return findTableColumnOptions(qb, def, options.search, page, pageSize);
   }
 

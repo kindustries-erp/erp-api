@@ -256,6 +256,19 @@ export abstract class BaseInvoiceEntity
   })
   providerCode: string | null;
 
+  /** Đường dẫn cổng tra cứu chính thức của nhà cung cấp hóa đơn */
+  @Column({ type: 'text', name: 'lookup_url', nullable: true })
+  lookupUrl: string | null;
+
+  /** Mã tra cứu / Fkey / mã bí mật của hóa đơn điện tử */
+  @Column({
+    type: 'varchar',
+    length: 255,
+    name: 'lookup_code',
+    nullable: true,
+  })
+  lookupCode: string | null;
+
   @Column({
     type: 'varchar',
     length: 20,

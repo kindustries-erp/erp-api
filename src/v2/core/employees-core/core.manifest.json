@@ -15,7 +15,5 @@
   },
   "serviceFile": null,
   "permissionPattern": null,
-  "requiredModuleFiles": [
-    "entities"
-  ]
+  "requiredModuleFiles": ["entities"]
 }

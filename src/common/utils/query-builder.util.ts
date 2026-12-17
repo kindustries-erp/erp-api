@@ -1,13 +1,65 @@
 import { Brackets, WhereExpressionBuilder } from 'typeorm';
 
+const COMBINING_MARKS = /[\u0300-\u036f]/g;
+const VI_ACCENTED_LOWER =
+  'áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđ_';
+const VI_PLAIN_LOWER =
+  'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd ';
+
+/**
+ * Chuẩn hóa từ khóa tìm kiếm: bỏ dấu tiếng Việt, chuyển thường, đổi chuỗi `_` thành khoảng trắng.
+ */
+export function normalizeSearchKeyword(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(COMBINING_MARKS, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/_+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Escape ký tự đặc biệt của SQL LIKE (`\` và `%`, `_`). */
+export function escapeSqlLike(text: string): string {
+  return text.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * Biểu thức SQL PostgreSQL chuẩn hóa cột văn bản đồng bộ với `normalizeSearchKeyword`:
+ * chuyển thường, bỏ dấu tiếng Việt và gom chuỗi `_` / khoảng trắng về một khoảng trắng.
+ */
+export function normalizeSqlTextExpr(sqlField: string): string {
+  return `regexp_replace(translate(LOWER(${sqlField}), '${VI_ACCENTED_LOWER}', '${VI_PLAIN_LOWER}'), '\\s+', ' ', 'g')`;
+}
+
+interface ParsedKeyword {
+  isExact: boolean;
+  raw: string;
+  normalized: string;
+}
+
+function parseKeywords(searchString: string): ParsedKeyword[] {
+  return searchString
+    .split(';')
+    .map((k) => k.trim())
+    .filter((k) => k.length > 0)
+    .map((kw) => {
+      const isExact = kw.startsWith('"') && kw.endsWith('"') && kw.length >= 2;
+      const raw = isExact ? kw.slice(1, -1) : kw;
+      return {
+        isExact,
+        raw,
+        normalized: isExact ? raw : normalizeSearchKeyword(raw),
+      };
+    })
+    .filter((item) => item.isExact || item.normalized.length > 0);
+}
+
 /**
  * Parses a search string separated by semicolon into an array of non-empty keywords.
- * Builds an OR condition for the given sqlField using ILIKE for each keyword.
+ * Builds an OR condition for the given sqlField (case-, accent-, and underscore-insensitive for partial matches).
  * Uses parameter bindings to prevent SQL injection.
- *
- * Example:
- * applyMultiKeywordFilter(qb, 'inv.serial_no', 'aa;tt', 'serialSearch')
- * will append: AND (inv.serial_no ILIKE :serialSearch_0 OR inv.serial_no ILIKE :serialSearch_1)
  */
 export function applyMultiKeywordFilter(
   qb: WhereExpressionBuilder,
@@ -17,26 +69,23 @@ export function applyMultiKeywordFilter(
 ): WhereExpressionBuilder {
   if (!searchString) return qb;
 
-  const keywords = searchString
-    .split(';')
-    .map((k) => k.trim())
-    .filter((k) => k.length > 0);
-
+  const keywords = parseKeywords(searchString);
   if (keywords.length === 0) return qb;
+
+  const normalizedField = normalizeSqlTextExpr(sqlField);
 
   return qb.andWhere(
     new Brackets((sqb) => {
       keywords.forEach((kw, index) => {
-        let isExact = false;
-        let cleanKw = kw;
-        if (kw.startsWith('"') && kw.endsWith('"') && kw.length >= 2) {
-          isExact = true;
-          cleanKw = kw.slice(1, -1);
-        }
-
         const paramName = `${paramPrefix}_${index}`;
-        const condition = `${sqlField} ILIKE :${paramName}`;
-        const params = { [paramName]: isExact ? cleanKw : `%${cleanKw}%` };
+        const condition = kw.isExact
+          ? `${sqlField} ILIKE :${paramName}`
+          : `${normalizedField} LIKE :${paramName} ESCAPE '\\'`;
+        const params = {
+          [paramName]: kw.isExact
+            ? kw.raw
+            : `%${escapeSqlLike(kw.normalized)}%`,
+        };
 
         if (index === 0) {
           sqb.where(condition, params);
@@ -50,8 +99,6 @@ export function applyMultiKeywordFilter(
 
 /**
  * Applies multi-keyword filter when there are multiple fields to search for EACH keyword (e.g., OR between fields).
- * Example: Searching partner name across seller_name and buyer_name.
- * For each keyword, it creates (seller ILIKE X OR buyer ILIKE X)
  */
 export function applyMultiKeywordMultiFieldFilter(
   qb: WhereExpressionBuilder,
@@ -61,30 +108,30 @@ export function applyMultiKeywordMultiFieldFilter(
 ): WhereExpressionBuilder {
   if (!searchString || sqlFields.length === 0) return qb;
 
-  const keywords = searchString
-    .split(';')
-    .map((k) => k.trim())
-    .filter((k) => k.length > 0);
-
+  const keywords = parseKeywords(searchString);
   if (keywords.length === 0) return qb;
+
+  const normalizedFields = sqlFields.map((field) =>
+    normalizeSqlTextExpr(field),
+  );
 
   return qb.andWhere(
     new Brackets((sqb) => {
       keywords.forEach((kw, index) => {
-        let isExact = false;
-        let cleanKw = kw;
-        if (kw.startsWith('"') && kw.endsWith('"') && kw.length >= 2) {
-          isExact = true;
-          cleanKw = kw.slice(1, -1);
-        }
-
         const paramName = `${paramPrefix}_${index}`;
-        const params = { [paramName]: isExact ? cleanKw : `%${cleanKw}%` };
+        const params = {
+          [paramName]: kw.isExact
+            ? kw.raw
+            : `%${escapeSqlLike(kw.normalized)}%`,
+        };
 
-        // For each keyword, it matches ANY of the sqlFields
-        const condition = sqlFields
-          .map((field) => `${field} ILIKE :${paramName}`)
-          .join(' OR ');
+        const condition = kw.isExact
+          ? sqlFields
+              .map((field) => `${field} ILIKE :${paramName}`)
+              .join(' OR ')
+          : normalizedFields
+              .map((field) => `${field} LIKE :${paramName} ESCAPE '\\'`)
+              .join(' OR ');
 
         if (index === 0) {
           sqb.where(`(${condition})`, params);

@@ -2,7 +2,11 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { EntityManager, EntityTarget, FindOptionsWhere } from 'typeorm';
 import { BasePurchaseRequestEntity } from '../entities/base-purchase-request.entity';
 import { BasePurchaseRequestLineEntity } from '../entities/base-purchase-request-line.entity';
-import { PurchaseRequestStatus } from '../contracts/procurement-requests.contract';
+import {
+  PURCHASE_REQUEST_ORDERING_STATUS,
+  PURCHASE_REQUEST_STATUS,
+  PurchaseRequestStatus,
+} from '../contracts/procurement-requests.contract';
 import {
   assertOrderable,
   orderingStatusOf,
@@ -37,6 +41,10 @@ export abstract class AbstractPurchaseRequestOrderingService<
   ): Promise<void> {
     const header = await this.lockHeader(manager, requestId);
     const lines = await this.lockLines(manager, requestId);
+    if (lines.length === 0) {
+      await this.reserveLineless(manager, header, items);
+      return;
+    }
 
     for (const item of items) {
       const line = this.findLine(lines, item.requestLineId);
@@ -67,6 +75,11 @@ export abstract class AbstractPurchaseRequestOrderingService<
   ): Promise<void> {
     const header = await this.lockHeader(manager, requestId);
     const lines = await this.lockLines(manager, requestId);
+    if (lines.length === 0) {
+      header.orderingStatus = PURCHASE_REQUEST_ORDERING_STATUS.NONE;
+      await manager.save(this.headerEntity, header);
+      return;
+    }
 
     for (const item of items) {
       const line = this.findLine(lines, item.requestLineId);
@@ -74,6 +87,39 @@ export abstract class AbstractPurchaseRequestOrderingService<
     }
     await manager.save(this.lineEntity, lines);
     await this.refreshHeader(manager, header, lines);
+  }
+
+  /** Đề nghị chưa có dòng nào (họ Garage cho phép). PO từ đề nghị này nhập dòng tự do. */
+  async isLineless(
+    manager: EntityManager,
+    requestId: string,
+  ): Promise<boolean> {
+    const count = await manager.count(this.lineEntity, {
+      where: { [this.lineForeignKey]: requestId } as FindOptionsWhere<L>,
+    });
+    return count === 0;
+  }
+
+  /**
+   * Đề nghị không có dòng: PO không gắn dòng đề nghị. Chỉ đặt từ đề nghị đã duyệt, mỗi đề nghị
+   * một PO còn hiệu lực; có PO thì coi như đã đặt đủ (FULL), PO hủy/xóa thì trả về NONE.
+   */
+  private async reserveLineless(
+    manager: EntityManager,
+    header: H,
+    items: OrderingItem[],
+  ): Promise<void> {
+    if (items.length > 0) {
+      throw new NotFoundException('Dòng đề nghị không thuộc chứng từ này');
+    }
+    if (header.status !== PURCHASE_REQUEST_STATUS.APPROVED) {
+      throw new ConflictException('Chỉ đặt hàng từ đề nghị đã duyệt');
+    }
+    if (header.orderingStatus === PURCHASE_REQUEST_ORDERING_STATUS.FULL) {
+      throw new ConflictException('Đề nghị không có dòng đã có đơn mua');
+    }
+    header.orderingStatus = PURCHASE_REQUEST_ORDERING_STATUS.FULL;
+    await manager.save(this.headerEntity, header);
   }
 
   protected async lockHeader(manager: EntityManager, id: string): Promise<H> {

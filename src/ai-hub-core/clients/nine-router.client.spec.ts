@@ -394,4 +394,35 @@ data: [DONE]
     expect(health.modelsCount).toBe(2);
     expect(health.hasApiKey).toBe(true);
   });
+
+  describe('NINE_ROUTER_ENABLED=false', () => {
+    it('fails fast on complete() and healthCheck() without calling fetch or warning on missing key', async () => {
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const disabledConfig = {
+        get: jest.fn((key: string) =>
+          key === 'NINE_ROUTER_ENABLED' ? 'false' : undefined,
+        ),
+      } as unknown as ConfigService;
+      const fetchSpy = jest.fn();
+      global.fetch = fetchSpy as any;
+
+      const disabledClient = new NineRouterClient(disabledConfig);
+
+      expect(warn).not.toHaveBeenCalled();
+      await expect(
+        disabledClient.complete({
+          model: 'low',
+          messages: [{ role: 'user', content: 'hi' }],
+        }),
+      ).rejects.toThrow('NINE_ROUTER_ENABLED=false');
+
+      const health = await disabledClient.healthCheck({ deep: true });
+      expect(health.ok).toBe(false);
+      expect(health.message).toContain('NINE_ROUTER_ENABLED=false');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
 });

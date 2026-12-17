@@ -1,5 +1,13 @@
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { CaseStatus } from '../entities/case-garage.enums';
+import { LEGACY_HAS_LINKED_INVOICE_SQL as LINKED } from '../legacy-source/legacy-case.sql';
+import { CaseDataWarning } from '../rules/case-warnings.rules';
+import {
+  COMPUTED_WARNING_SQL,
+  OUTSTANDING_SQL,
+  PAID_SQL,
+  WARNING_COUNT_SQL,
+} from './case-query.money';
 
 type Qb = SelectQueryBuilder<ObjectLiteral>;
 type Filters = Record<string, string[]> | undefined;
@@ -10,10 +18,26 @@ const TAB_STATUSES: Record<string, CaseStatus[]> = {
   completed: [CaseStatus.COMPLETED],
 };
 
-const LINKED =
-  'EXISTS (SELECT 1 FROM kgara_case_linked_invoice l WHERE l."caseDbId" = "c"."id")';
+const STORED_WARNINGS: readonly string[] = Object.values(CaseDataWarning);
 
-/** Bộ lọc đặc thù của danh sách vụ việc không phải cột đơn (tab trạng thái, tiến độ thu, loại trừ, HĐ liên kết). */
+/** Lọc theo mã cảnh báo, hoặc `ANY` (có cảnh báo) / `NONE` (không có). Mã lạ bị bỏ qua. */
+function applyWarningFilter(qb: Qb, values: string[]): void {
+  const cond: string[] = [];
+  const params: Record<string, string> = {};
+  values.forEach((value, i) => {
+    if (value === 'ANY') cond.push(`(${WARNING_COUNT_SQL}) > 0`);
+    else if (value === 'NONE') cond.push(`(${WARNING_COUNT_SQL}) = 0`);
+    else if (STORED_WARNINGS.includes(value)) {
+      cond.push(`jsonb_exists("c"."data_warnings", :warning${i})`);
+      params[`warning${i}`] = value;
+    } else if (Object.hasOwn(COMPUTED_WARNING_SQL, value)) {
+      cond.push(COMPUTED_WARNING_SQL[value]);
+    }
+  });
+  if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`, params);
+}
+
+/** Bộ lọc đặc thù của danh sách vụ việc không phải cột đơn (tab trạng thái, tiến độ thu, loại trừ, HĐ liên kết, cảnh báo). */
 export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
   if (!filters) return;
   const tab = filters.statusTab;
@@ -26,8 +50,8 @@ export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
   }
   const progress = filters.collectionProgress;
   if (progress?.length) {
-    const paid = 'COALESCE("c"."paid_amount", 0)';
-    const out = 'COALESCE("c"."outstanding_amount", 0)';
+    const paid = PAID_SQL;
+    const out = OUTSTANDING_SQL;
     const cond: string[] = [];
     if (progress.includes('PAID')) cond.push(`(${out} <= 0 AND ${paid} > 0)`);
     if (progress.includes('PARTIAL')) cond.push(`(${paid} > 0 AND ${out} > 0)`);
@@ -53,5 +77,8 @@ export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
     if (linked.includes('YES')) cond.push(LINKED);
     if (linked.includes('NO')) cond.push(`NOT ${LINKED}`);
     if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`);
+  }
+  if (filters.dataWarnings?.length) {
+    applyWarningFilter(qb, filters.dataWarnings);
   }
 }

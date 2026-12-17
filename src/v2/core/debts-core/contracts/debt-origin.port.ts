@@ -1,13 +1,18 @@
 import type { EntityManager } from 'typeorm';
 import type { DebtDirection } from './debt-account.contract';
 
-/** Nợ phát sinh từ một chứng từ nguồn (vụ việc, phiếu nhập kho...). Khóa: nguồn + chiều + đối tượng nợ. */
+/** Nợ phát sinh từ một chứng từ nguồn (vụ việc, phiếu nhập kho...). Khóa: nguồn + chiều + đối tượng nợ + `partyKey`. */
 export interface UpsertDebtOriginCommand {
-  branchExternalId: string;
+  /** Đơn vị KGara; `null` với chứng từ nhập ở ERP (phiếu dịch vụ V2). */
+  branchExternalId: string | null;
+  /** Chi nhánh ERP; `undefined` thì giữ nguyên giá trị đang có của dòng nợ. */
+  branchId?: string | null;
   sourceType: string;
   sourceId: string;
   direction: DebtDirection;
   partyType: string;
+  /** Tách nhiều khoản cùng loại đối tượng (ví dụ từng NCC); bỏ trống là khoản mặc định `''`. */
+  partyKey?: string;
   partyCode: string;
   partyName?: string | null;
   caseId?: string | null;
@@ -26,6 +31,8 @@ export interface VoidDebtOriginCommand {
   sourceId: string;
   direction: DebtDirection;
   partyType: string;
+  /** Bỏ trống là khoản mặc định `''`. */
+  partyKey?: string;
 }
 
 /**

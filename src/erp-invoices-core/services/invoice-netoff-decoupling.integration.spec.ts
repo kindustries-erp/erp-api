@@ -115,9 +115,7 @@ function setupFixture() {
     },
   };
 
-  const bankTransactionsCoreService = {
-    refreshJournalEntriesForBankTransaction: jest.fn(async () => undefined),
-  };
+  const bankTransactionsCoreService = {};
 
   const accountingCoreService = {
     createJournalEntry: jest.fn(),
@@ -132,9 +130,6 @@ function setupFixture() {
   repository.manager.transaction = jest.fn(async (run: any) =>
     run(repository.manager),
   );
-  const transactionAccountingService = {
-    refreshJournalEntriesForBankTransaction: jest.fn(async () => undefined),
-  };
 
   const service = new InvoiceLifecycleService(
     repository,
@@ -142,7 +137,6 @@ function setupFixture() {
     { deleteObject: jest.fn() } as any,
     bankTransactionsCoreService as any,
     accountingCoreService as any,
-    transactionAccountingService as any,
     { assign: jest.fn(async () => ({ updated: [], skipped: [] })) } as any,
   );
 
@@ -153,19 +147,12 @@ function setupFixture() {
     repository,
     bankTransactionsCoreService,
     accountingCoreService,
-    transactionAccountingService,
   };
 }
 
 describe('Invoice net-off decoupling integration', () => {
-  it('does not refresh statement journals across link, unlink, and unpost flow', async () => {
-    const {
-      service,
-      invoice,
-      netOffs,
-      bankTransactionsCoreService,
-      accountingCoreService,
-    } = setupFixture();
+  it('keeps net-offs consistent across link, unlink, and unpost flow', async () => {
+    const { service, invoice, netOffs, accountingCoreService } = setupFixture();
 
     await service.linkVouchersToInvoice('inv-1', [
       { bankTransactionId: 'txn-1', netOffAmount: 100 },
@@ -174,17 +161,11 @@ describe('Invoice net-off decoupling integration', () => {
 
     expect(invoice.branchId).toBe('branch-a');
     expect(netOffs).toHaveLength(2);
-    expect(
-      bankTransactionsCoreService.refreshJournalEntriesForBankTransaction,
-    ).not.toHaveBeenCalled();
 
     await service.removeVoucherFromInvoice('inv-1', 'txn-2');
 
     expect(netOffs).toHaveLength(1);
     expect(netOffs[0].bankTransactionId).toBe('txn-1');
-    expect(
-      bankTransactionsCoreService.refreshJournalEntriesForBankTransaction,
-    ).not.toHaveBeenCalled();
 
     invoice.postingStatus = 'POSTED';
     await service.unpostInvoice('inv-1');
@@ -194,14 +175,10 @@ describe('Invoice net-off decoupling integration', () => {
     ).toHaveBeenCalledWith('inv-1', 'INVOICE');
     expect(netOffs).toHaveLength(0);
     expect(invoice.postingStatus).toBe('UNPOSTED');
-    expect(
-      bankTransactionsCoreService.refreshJournalEntriesForBankTransaction,
-    ).not.toHaveBeenCalled();
   });
 
-  it('updates invoice data without mutating statement journals even when net-offs exist', async () => {
-    const { service, netOffs, bankTransactionsCoreService, invoice } =
-      setupFixture();
+  it('updates invoice data even when net-offs exist', async () => {
+    const { service, netOffs, invoice } = setupFixture();
 
     netOffs.push({
       invoiceId: 'inv-1',
@@ -215,8 +192,5 @@ describe('Invoice net-off decoupling integration', () => {
 
     expect(invoice.notes).toBe('updated note');
     expect(result.data.notes).toBe('updated note');
-    expect(
-      bankTransactionsCoreService.refreshJournalEntriesForBankTransaction,
-    ).not.toHaveBeenCalled();
   });
 });

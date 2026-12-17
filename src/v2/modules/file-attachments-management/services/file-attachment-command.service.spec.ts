@@ -14,12 +14,13 @@ const pdf = (name = 'a.pdf', size = 10) => ({
   buffer: Buffer.alloc(size, 1),
 });
 
-function setup(opts: { saveFails?: boolean } = {}) {
+function setup(opts: { saveFails?: boolean; maxFiles?: number } = {}) {
   const owner: FileOwnerPolicyPort = {
     ownerType: FileOwnerType.INVOICE,
     allowedCategories: () => ['HOA_DON', 'KHAC'],
     assertExists: jest.fn().mockResolvedValue(undefined),
     assertCanModify: jest.fn().mockResolvedValue(undefined),
+    ...(opts.maxFiles ? { maxFilesPerOwner: () => opts.maxFiles! } : {}),
   };
   const registry = new FileOwnerRegistry();
   registry.register(owner);
@@ -39,6 +40,7 @@ function setup(opts: { saveFails?: boolean } = {}) {
   const repo = {
     create: jest.fn((v: unknown) => v),
     findOne: jest.fn(),
+    count: jest.fn().mockResolvedValue(0),
     save: jest.fn((v: unknown) => Promise.resolve(v)),
     manager,
   };
@@ -109,6 +111,27 @@ describe('FileAttachmentCommandService', () => {
     await expect(service.upload({ ...base, files: [pdf()] })).rejects.toThrow(
       'khóa',
     );
+  });
+
+  it('owner giới hạn số file: vượt thì 400, không gọi R2', async () => {
+    const { service, repo, gateway } = setup({ maxFiles: 3 });
+    repo.count.mockResolvedValue(2);
+    await expect(
+      service.upload({ ...base, files: [pdf('a.pdf'), pdf('b.pdf')] }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(gateway.upload).not.toHaveBeenCalled();
+    expect(repo.count).toHaveBeenCalledWith({
+      where: { ownerType: base.ownerType, ownerId: 'inv-1', isDeleted: false },
+    });
+    await expect(
+      service.upload({ ...base, files: [pdf('c.pdf')] }),
+    ).resolves.toHaveLength(1);
+  });
+
+  it('owner không khai báo giới hạn thì không đếm', async () => {
+    const { service, repo } = setup();
+    await service.upload({ ...base, files: [pdf()] });
+    expect(repo.count).not.toHaveBeenCalled();
   });
 
   it('lỗi DB thì xóa object vừa upload', async () => {

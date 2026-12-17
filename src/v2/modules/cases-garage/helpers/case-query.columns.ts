@@ -3,13 +3,26 @@ import type {
   TableSummaryColumn,
 } from '@/common/utils/table-query';
 import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
+import {
+  AGING_DAYS_SQL,
+  COST_SQL,
+  CUSTOMER_OUTSTANDING_SQL,
+  CUSTOMER_PAID_SQL,
+  INSURER_OUTSTANDING_SQL,
+  INSURER_PAID_SQL,
+  OUTSTANDING_SQL,
+  OVER_COLLECTED_SQL,
+  OVER_PAID_SQL,
+  PAYABLE_SQL,
+  PAID_OUT_SQL,
+  PAID_SQL,
+  PROFIT_SQL,
+  REMAINING_PAYABLE_SQL,
+  REVENUE_SQL,
+  WARNING_COUNT_SQL,
+} from './case-query.money';
+import { caseStatusNameSql } from './case-status-label.helper';
 
-/** Lãi gộp KGara khớp theo mã chứng từ + chi nhánh (subquery 1 dòng, không nhân dòng của danh sách). */
-const gp = (col: string) =>
-  `(SELECT g.${col} FROM kgara_gross_profit g WHERE g.vu_viec_code = "c"."case_code" AND g.branch_external_id = "c"."branch_external_id" ORDER BY g.updated_at DESC LIMIT 1)`;
-const REVENUE = `COALESCE("c"."revenue", ${gp('doanh_thu')})`;
-const COST = `COALESCE("c"."cost", ${gp('chi_phi')})`;
-const PROFIT = `COALESCE("c"."profit", ${gp('loi_nhuan')}, CASE WHEN ${REVENUE} IS NOT NULL THEN ${REVENUE} - COALESCE(${COST}, 0) END)`;
 const t = (sql: string) => ({ sql, type: 'text' as const });
 const n = (sql: string) => ({ sql, type: 'number' as const });
 const d = (sql: string) => ({ sql, type: 'date' as const });
@@ -17,14 +30,21 @@ const d = (sql: string) => ({ sql, type: 'date' as const });
 const b = (sql: string) => t(`CAST(${sql} AS TEXT)`);
 const col = (c: string) => `"c"."${c}"`;
 
-/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = erp_module_categories. */
+/** Cột của danh sách vụ việc v2 (key camelCase EN). Alias `c` = cases_garage, `cat` = categories_management. */
 export const CASE_COLUMNS: TableColumnMap = {
   origin: t(col('origin')),
   caseCode: t(col('case_code')),
   externalId: t(col('external_id')),
   branchExternalId: t(col('branch_external_id')),
   accountKey: t(col('account_key')),
-  licensePlate: t(col('license_plate')),
+  // Biển số (Số khung) để lọc/tìm kiếm theo cả biển số lẫn số khung.
+  licensePlate: t(
+    `CASE WHEN NULLIF(TRIM("c"."chassis_number"), '') IS NOT NULL THEN TRIM(COALESCE("c"."license_plate", '')) || ' (' || TRIM("c"."chassis_number") || ')' ELSE TRIM(COALESCE("c"."license_plate", '')) END`,
+  ),
+  // Hãng xe (Dòng xe) để lọc/tìm kiếm theo cả hãng lẫn dòng xe.
+  vehicleInfo: t(
+    `CASE WHEN NULLIF(TRIM(COALESCE("c"."vehicle_model_name", "c"."vehicle_model_code")), '') IS NOT NULL THEN TRIM(COALESCE("c"."vehicle_brand_name", "c"."vehicle_brand_code", '')) || ' (' || TRIM(COALESCE("c"."vehicle_model_name", "c"."vehicle_model_code")) || ')' ELSE TRIM(COALESCE("c"."vehicle_brand_name", "c"."vehicle_brand_code", '')) END`,
+  ),
   chassisNumber: t(col('chassis_number')),
   vehicleBrandCode: t(col('vehicle_brand_code')),
   vehicleBrandName: t(col('vehicle_brand_name')),
@@ -33,15 +53,17 @@ export const CASE_COLUMNS: TableColumnMap = {
   manufactureYear: n(col('manufacture_year')),
   customerCode: t(col('customer_code')),
   customerName: t(col('customer_name')),
+  voucherCustomerName: t(col('voucher_customer_name')),
+  // Mã khách hàng để trong ngoặc đơn; phiếu thiếu cả tên lẫn mã ra chuỗi rỗng, khớp bộ lọc `(Trống)`.
   customer: t(
-    `CONCAT(COALESCE("c"."customer_name", ''), ' ', COALESCE("c"."customer_code", ''))`,
+    `CASE WHEN NULLIF(TRIM("c"."customer_code"), '') IS NOT NULL THEN TRIM(COALESCE("c"."customer_name", '')) || ' (' || TRIM("c"."customer_code") || ')' ELSE TRIM(COALESCE("c"."customer_name", '')) END`,
   ),
   customerSourceName: t(col('customer_source_name')),
   customerSourceCode: t(col('customer_source_code')),
   payerCode: t(col('payer_code')),
   payerName: t(col('payer_name')),
   status: t(col('status')),
-  statusName: t(col('status_name')),
+  statusName: t(caseStatusNameSql('c')),
   kgaraStatusCode: n(col('kgara_status_code')),
   categoryId: t(col('category_id')),
   categoryCode: t('"cat"."code"'),
@@ -57,13 +79,35 @@ export const CASE_COLUMNS: TableColumnMap = {
   createdAt: d(col('created_at')),
   updatedAt: d(col('updated_at')),
   totalAmountWithTax: n(col('total_amount_with_tax')),
-  paidAmount: n(col('paid_amount')),
-  outstandingAmount: n(col('outstanding_amount')),
-  revenue: n(REVENUE),
-  cost: n(COST),
-  profit: n(PROFIT),
+  paidAmount: n(PAID_SQL),
+  outstandingAmount: n(OUTSTANDING_SQL),
+  agingDays: n(AGING_DAYS_SQL),
+  paidOutAmount: n(PAID_OUT_SQL),
+  remainingPayable: n(REMAINING_PAYABLE_SQL),
+  overCollectedAmount: n(OVER_COLLECTED_SQL),
+  overPaidAmount: n(OVER_PAID_SQL),
+  warningCount: n(`(${WARNING_COUNT_SQL})`),
+  revenue: n(REVENUE_SQL),
+  cost: n(COST_SQL),
+  /** Cột "Tổng phải trả" của web: chi phí trừ HH chung (tạm không vào công nợ). */
+  costProgress: n(PAYABLE_SQL),
+  profit: n(PROFIT_SQL),
   margin: n(
-    `CASE WHEN COALESCE(${REVENUE}, 0) > 0 THEN ROUND((${PROFIT} / ${REVENUE} * 100)::numeric, 1) END`,
+    `CASE WHEN ${REVENUE_SQL} > 0 THEN ROUND((${PROFIT_SQL} / ${REVENUE_SQL} * 100)::numeric, 1) END`,
+  ),
+  vatAmount: n(col('vat_amount')),
+  customerReceivableAmount: n(col('customer_receivable_amount')),
+  insurerReceivableAmount: n(col('insurer_receivable_amount')),
+  customerPaidAmount: n(CUSTOMER_PAID_SQL),
+  insurerPaidAmount: n(INSURER_PAID_SQL),
+  customerOutstandingAmount: n(CUSTOMER_OUTSTANDING_SQL),
+  insurerOutstandingAmount: n(INSURER_OUTSTANDING_SQL),
+  /** "Thuế GTGT" của V1: đã tạo hóa đơn thuế hoặc phiếu có tiền thuế. */
+  hasInvoice: t(
+    `CASE WHEN "c"."quote_detail" ->> 'hasVatInvoice' = 'true' THEN 'YES' ELSE 'NO' END`,
+  ),
+  branchName: t(
+    '(SELECT bm.name FROM branches_management bm WHERE bm.id = "c"."branch_id")',
   ),
 };
 
@@ -71,10 +115,15 @@ export const CASE_COLUMNS: TableColumnMap = {
 export const CASE_SUMMARY_KEYS = [
   'revenue',
   'cost',
+  'costProgress',
   'profit',
   'totalAmountWithTax',
   'paidAmount',
   'outstandingAmount',
+  'remainingPayable',
+  // Cột KH/BH của web cộng theo còn thu (số chính của ô); util giới hạn 10 khóa.
+  'customerOutstandingAmount',
+  'insurerOutstandingAmount',
 ];
 
 const s = (c: string) => `"s"."${c}"`;
@@ -102,7 +151,7 @@ export const SERVICE_COLUMNS: TableColumnMap = {
   licensePlate: t(col('license_plate')),
   customerName: t(col('customer_name')),
   customerCode: t(col('customer_code')),
-  statusName: t(col('status_name')),
+  statusName: t(caseStatusNameSql('c')),
   classification: t(col('classification')),
   branchExternalId: t(col('branch_external_id')),
   caseDate: d(vnDateSql('COALESCE("c"."received_at", "c"."issued_at")')),

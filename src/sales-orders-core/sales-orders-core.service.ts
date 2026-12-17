@@ -26,7 +26,7 @@ import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.
 import { ErpSerialLifecycle } from '../inventory-core/entities/erp_serial_lifecycle.entity';
 import { ErpGoodsIssue } from '../goods-issues-core/entities/erp_goods_issue.entity';
 import { DocumentDependenciesCoreService } from '../document-dependencies-core/document-dependencies-core.service';
-import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import * as ExcelJS from 'exceljs';
@@ -41,7 +41,7 @@ export class SalesOrdersCoreService {
     @InjectRepository(ErpSalesOrderLine)
     private readonly lineRepository: Repository<ErpSalesOrderLine>,
     private readonly dependencyService: DocumentDependenciesCoreService,
-    private readonly companyProfileService: CompanyProfileService,
+    private readonly companyProfileService: CompanyProfileManagementService,
   ) {}
 
   private async getSalesOrderOrThrow(
@@ -1137,7 +1137,7 @@ export class SalesOrdersCoreService {
     // Row 1: Company
     sheet.mergeCells('A1:I1');
     sheet.getCell('A1').value = (
-      companyProfile?.company_name || 'Đơn vị: ............................'
+      companyProfile?.companyName || 'Đơn vị: ............................'
     ).toUpperCase();
     sheet.getCell('A1').font = { ...defaultFont, bold: true };
     sheet.getCell('A1').alignment = {

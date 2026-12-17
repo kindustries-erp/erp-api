@@ -4,8 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
-import { nextDocumentNo } from '@/common/numbering/document-numbering';
+import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
+import {
+  assertOjClassificationEdit,
+  findOjCategoryId,
+  isOjAccount,
+} from '../helpers/case-oj-classification.helper';
+import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
 import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
 import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';
@@ -16,12 +23,24 @@ import {
   DEFAULT_CASE_ACCOUNT_KEY,
 } from '../entities/case-garage.enums';
 import { assertHeaderPatchAllowed } from '../helpers/case-origin.guard';
+import {
+  isOjCaseInput,
+  nextGarageCaseCode,
+} from '../helpers/garage-case-code.helper';
+import { normalizeCompletionNote } from '../helpers/case-erp-field.helper';
 import { markOverrides } from '../helpers/case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
+import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
+import { resolveCaseCustomer } from '../helpers/case-customer.sync';
+import { mergeNativeQuote } from '../helpers/case-native-quote.helper';
+import {
+  assertNativeQuoteEditable,
+  syncNativeCaseDebt,
+} from '../helpers/native-case-debt.notify';
 import { CaseLineWriter } from './case-line-writer.service';
+import { CaseProjectorService } from './case-projector.service';
 
-const CASE_NO_PREFIX = 'VV';
 const DATE_KEYS = [
   'issuedAt',
   'receivedAt',
@@ -31,9 +50,9 @@ const DATE_KEYS = [
   'deliveredAt',
 ];
 
-/** Chuyển chuỗi ngày ISO của DTO thành Date; bỏ `services` (xử lý riêng). */
+/** Chuyển chuỗi ngày ISO của DTO thành Date; bỏ `services` và `quote` (xử lý riêng). */
 function headerFields(dto: Record<string, unknown>): Partial<CaseGarage> {
-  const { services: _s, ...rest } = dto;
+  const { services: _s, quote: _q, ...rest } = dto;
   for (const k of DATE_KEYS) {
     if (typeof rest[k] === 'string') rest[k] = new Date(rest[k] as string);
   }
@@ -42,30 +61,51 @@ function headerFields(dto: Record<string, unknown>): Partial<CaseGarage> {
 
 function rethrowUnique(e: unknown): never {
   if ((e as { code?: string })?.code === '23505') {
-    throw new ConflictException('Số chứng từ đã tồn tại trong chi nhánh này.');
+    throw new ConflictException('Số chứng từ đã tồn tại.');
   }
   throw e;
 }
 
-/** Ghi header vụ việc v2. Mọi truy vấn kèm `branchExternalId` (cách ly chi nhánh, AC-8). */
+/**
+ * Ghi header vụ việc v2. `branchId` là chi nhánh ERP đang chọn (không bắt buộc): có thì chỉ thao tác trên
+ * vụ việc của chi nhánh đó, không có thì mọi chi nhánh. Không dùng UUID KGara (GR/GN dùng chung UUID).
+ */
 @Injectable()
 export class CaseCommandService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly lines: CaseLineWriter,
+    private readonly projector: CaseProjectorService,
+    private readonly customers: GarageCustomerResolverService,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
-  /** Tìm vụ việc đang hoạt động của đúng chi nhánh; khác chi nhánh coi như không tồn tại. */
+  /**
+   * Gọi sau mọi lệnh ghi làm đổi status: doanh thu, chi phí, lãi, còn thu phụ thuộc status.
+   * Phiếu đồng bộ tính từ nguồn KGara, phiếu nhập tay tính từ dòng.
+   */
+  async refreshAmounts(
+    m: EntityManager,
+    current: Pick<CaseGarage, 'id' | 'origin'>,
+  ): Promise<void> {
+    if (current.origin === CaseOrigin.KGARA_SYNC) {
+      await this.projector.recomputeAmounts(m, current.id);
+    } else {
+      await this.lines.recompute(m, current.id);
+    }
+  }
+
+  /** Tìm vụ việc đang hoạt động; có chọn chi nhánh thì khác chi nhánh coi như không tồn tại. */
   async findOwned(
     manager: EntityManager,
-    branchExternalId: string,
+    branchId: string | undefined,
     id: string,
     lock = false,
   ): Promise<CaseGarage> {
     const found = await manager.findOne(CaseGarage, {
       where: {
         id,
-        branchExternalId,
+        ...branchWhere(branchId),
         isDeleted: false,
         externalDeletedAt: IsNull(),
       },
@@ -75,32 +115,59 @@ export class CaseCommandService {
     return found;
   }
 
+  /**
+   * Tạo phiếu NATIVE. Mặc định bắt đầu ở Báo giá; Tiến độ xưởng ("thêm xe mới") truyền `INTAKE`
+   * để giữ luồng tiếp nhận rồi mới chuyển trạng thái.
+   */
   async create(
-    branchExternalId: string,
+    branchId: string | undefined,
     dto: CreateCaseDto,
     actorId: string,
     outer?: EntityManager,
+    initialStatus: CaseStatus = CaseStatus.QUOTED,
   ): Promise<CaseGarage> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
+      await assertErpBranchExists(m, branchId);
+      // Mã chuẩn KGara: GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX), nhân bản cũng lấy số kế tiếp.
       const caseCode =
         dto.caseCode?.trim() ||
-        (await nextDocumentNo(m, CaseGarage, 'caseCode', CASE_NO_PREFIX));
+        (await nextGarageCaseCode(m, await isOjCaseInput(m, dto)));
+      const customer = await resolveCaseCustomer(
+        m,
+        this.customers,
+        dto,
+        null,
+        actorId,
+      );
+      const fields = headerFields(dto as unknown as Record<string, unknown>);
       const header = m.create(CaseGarage, {
-        ...headerFields(dto as unknown as Record<string, unknown>),
+        ...fields,
+        ...customer?.fields,
+        // Ngày phiếu (Ngày BG) mặc định lúc tạo như KGara: không có thì phiếu mới bị xếp cuối danh sách
+        // khi sắp theo ngày phiếu (NULLS LAST) và không lọc được theo khoảng ngày.
+        issuedAt: fields.issuedAt ?? new Date(),
         caseCode,
-        branchExternalId,
+        branchId: branchId ?? null,
+        branchExternalId: null,
         accountKey: DEFAULT_CASE_ACCOUNT_KEY,
         origin: CaseOrigin.NATIVE,
-        status: CaseStatus.INTAKE,
-        kgaraStatusCode: statusToKgaraCode(CaseStatus.INTAKE),
+        status: initialStatus,
+        kgaraStatusCode: statusToKgaraCode(initialStatus),
+        // Phiếu mới tự lên bảng Tiến độ xưởng; trạng thái hai bên là cùng cột `status`.
+        workshopTrackedAt: new Date(),
+        workshopTrackedBy: actorId || null,
         createdBy: actorId || null,
         extraData: dto.extraData ?? {},
+        quoteDetail: mergeNativeQuote(null, dto.quote),
       });
       try {
         const saved = await m.save(CaseGarage, header);
         if (dto.services?.length) {
           await this.lines.replaceAll(m, saved, dto.services);
+        } else if (dto.quote) {
+          // Không có dòng vẫn phải điền số tự tính của báo giá.
+          await this.lines.recompute(m, saved.id);
         }
         return await this.reload(m, saved.id);
       } catch (e) {
@@ -110,19 +177,39 @@ export class CaseCommandService {
   }
 
   async update(
-    branchExternalId: string,
+    branchId: string | undefined,
     id: string,
     dto: UpdateCaseDto,
     outer?: EntityManager,
   ): Promise<CaseGarage> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
-      const current = await this.findOwned(m, branchExternalId, id, true);
+      const current = await this.findOwned(m, branchId, id, true);
       const patch = dto as unknown as Record<string, unknown>;
       assertHeaderPatchAllowed(current.origin, patch);
-      const fields = headerFields(patch);
+      if (isOjAccount(current.accountKey)) {
+        assertOjClassificationEdit(
+          current.accountKey,
+          patch,
+          await findOjCategoryId(m),
+        );
+      }
+      const customer = await resolveCaseCustomer(
+        m,
+        this.customers,
+        dto,
+        current,
+      );
+      const fields = { ...headerFields(patch), ...customer?.fields };
+      if (dto.services !== undefined || dto.quote !== undefined)
+        await assertNativeQuoteEditable(this.moduleRef, m, current);
       try {
         if (current.origin === CaseOrigin.KGARA_SYNC) {
+          if (dto.quote !== undefined)
+            fields.quoteDetail = mergeNativeQuote(
+              current.quoteDetail,
+              dto.quote,
+            );
           // Sửa đè ở v2: ghi cột hiệu lực + `overrides`, không ghi ngược `kgara_*`.
           const overrides = markOverrides(
             fields as Record<string, unknown>,
@@ -132,32 +219,58 @@ export class CaseCommandService {
           );
           await m.update(CaseGarage, { id }, { ...fields, overrides } as never);
         } else {
+          if (dto.quote !== undefined)
+            fields.quoteDetail = mergeNativeQuote(
+              current.quoteDetail,
+              dto.quote,
+            );
           await m.update(CaseGarage, { id }, fields as never);
           if (dto.services !== undefined) {
             await this.lines.replaceAll(m, current, dto.services);
+          } else if (dto.quote !== undefined || 'customerPhone' in fields) {
+            // Báo giá hoặc SĐT đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
+            await this.lines.recompute(m, id);
           }
         }
       } catch (e) {
         rethrowUnique(e);
       }
+      // Phiếu tiếp nhận đã nối RO này nhận cùng khách; đang gắn khách khác thì 400.
+      if (customer) await this.customers.linkCase(m, id, customer.customer);
+      if (current.status === CaseStatus.COMPLETED)
+        await syncNativeCaseDebt(this.moduleRef, m, current);
       return this.reload(m, id);
     });
   }
 
   async updateStatus(
-    branchExternalId: string,
+    branchId: string | undefined,
     id: string,
     status: CaseStatus,
+    actorId = '',
+    outer?: EntityManager,
+    completionNote?: string | null,
   ): Promise<CaseGarage> {
-    return this.dataSource.transaction(async (m) => {
-      const current = await this.findOwned(m, branchExternalId, id, true);
-      if (!canTransition(current.status, status)) {
+    return runInOptionalTransaction(this.dataSource, outer, async (m) => {
+      const current = await this.findOwned(m, branchId, id, true);
+      if (!canTransition(current.status, status, current.origin)) {
         throw new BadRequestException(
           `Không chuyển được trạng thái ${current.status} → ${status}.`,
         );
       }
+      // Xe ERP rời Hoàn thành thì bỏ mốc xong cũ; xe KGara giữ giá trị nguồn (mapper chỉ dùng khi đang Hoàn thành).
       const completed =
-        status === CaseStatus.COMPLETED ? { completedAt: new Date() } : {};
+        status === CaseStatus.COMPLETED
+          ? { completedAt: new Date() }
+          : current.origin !== CaseOrigin.KGARA_SYNC && current.completedAt
+            ? { completedAt: null }
+            : {};
+      // Ghi chú sửa chữa là field chỉ V2 có: ghi thẳng ở mọi nguồn phiếu, chỉ khi chuyển sang Hoàn thành.
+      if (status === CaseStatus.COMPLETED && completionNote !== undefined) {
+        await m.update(CaseGarage, { id }, {
+          completionNote: normalizeCompletionNote(completionNote),
+        } as never);
+      }
       if (current.origin === CaseOrigin.KGARA_SYNC) {
         // Trạng thái KGara giữ ở snapshot; v2 đổi trạng thái hiệu lực và đánh dấu override.
         const overrides = markOverrides(
@@ -178,14 +291,20 @@ export class CaseCommandService {
           ...completed,
         } as never);
       }
+      await this.refreshAmounts(m, current);
+      // Status nhỏ thuộc status cũ: đóng công đoạn đang mở, bỏ mã không còn hợp lệ.
+      await syncStageOnStatusChange(m, current, status, actorId);
+      if ([current.status, status].includes(CaseStatus.COMPLETED))
+        await syncNativeCaseDebt(this.moduleRef, m, current, actorId);
       return this.reload(m, id);
     });
   }
 
-  async softDelete(branchExternalId: string, id: string): Promise<void> {
+  async softDelete(branchId: string | undefined, id: string): Promise<void> {
     await this.dataSource.transaction(async (m) => {
-      const current = await this.findOwned(m, branchExternalId, id, true);
+      const current = await this.findOwned(m, branchId, id, true);
       await m.update(CaseGarage, { id }, { isDeleted: true } as never);
+      await syncNativeCaseDebt(this.moduleRef, m, current);
     });
   }
 

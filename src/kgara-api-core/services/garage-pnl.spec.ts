@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { GarageDashboardService } from '../garage-dashboard.service';
+import { DASHBOARD_COST_SQL } from '../helpers/kgara-case-money-sql.helper';
 import { GaragePnlService } from './garage-pnl.service';
 import { GarageDashboardStatsService } from './garage-dashboard-stats.service';
 import { GarageCheckpointService } from './garage-checkpoint.service';
@@ -569,6 +570,49 @@ describe('GarageDashboardService & GaragePnlService - PnL Commission Calculation
     expect(ojSegment?.revenue).toBe(120000000);
     expect(ojSegment?.cogs).toBe(70000000);
     expect(ojSegment?.caseCount).toBe(5);
+  });
+
+  it('HH chung: giá vốn cộng HH chung, trả thành dòng riêng, hoa hồng tính trên lãi đã trừ', async () => {
+    const mockQb = {
+      leftJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({
+        revenue: '100000000',
+        cogs: '69302000', // đã gồm HH chung do SQL cộng
+        generalCommissionCogs: '9302000',
+        ojGeneralCommissionCogs: '1000000',
+        caseCount: '2',
+        ojRevenue: '20000000',
+        ojCogs: '11000000',
+        ojCaseCount: '1',
+      }),
+    };
+    mockCaseRepo.createQueryBuilder.mockReturnValue(mockQb);
+    mockOpexService.getSummaryByPeriod.mockResolvedValue({
+      directCost: { total: 0, ojTotal: 0, items: [] },
+      selling: { total: 0, ojTotal: 0, items: [] },
+      opex: { total: 0, ojTotal: 0, items: [] },
+      financialExpense: { total: 0, ojTotal: 0, items: [] },
+      commission: { total: 0, ojTotal: 0, items: [] },
+    });
+
+    const report = await service.getPnlReport(2026, 10);
+
+    expect(report.cogs).toBe(69302000);
+    expect(report.cogsGeneralCommission).toBe(9302000);
+    expect(report.oj.cogsGeneralCommission).toBe(1000000);
+    expect(report.grossProfit).toBe(30698000);
+    expect(report.commission.auto.dvCommission).toBe(3069800);
+
+    const selects: [string, string][] = mockQb.addSelect.mock.calls;
+    const sqlOf = (alias: string) =>
+      selects.find(([, name]) => name === alias)?.[0] ?? '';
+    for (const alias of ['cogs', 'kyGuiCogs', 'suaChuaChungCogs', 'ojCogs']) {
+      expect(sqlOf(alias)).toContain(DASHBOARD_COST_SQL);
+    }
   });
 
   describe('syncCommissionVouchers()', () => {

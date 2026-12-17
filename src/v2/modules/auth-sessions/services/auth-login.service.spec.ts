@@ -161,12 +161,29 @@ describe('AuthLoginService', () => {
   });
 
   describe('impersonate', () => {
-    it('chỉ admin@liouni.com được phép', async () => {
+    it('chỉ admin@liouni.com và admin-*@liouni.com được phép', async () => {
       users.findById.mockResolvedValueOnce(user({ email: 'other@x.com' }));
       await expect(service.impersonate('u9', 't1')).rejects.toThrow(
         IMPERSONATOR_EMAIL,
       );
       expect(sessions.issue).not.toHaveBeenCalled();
+    });
+
+    it('admin-*@liouni.com được phép impersonate', async () => {
+      users.findById
+        .mockResolvedValueOnce(
+          user({ id: 'adm-2', email: 'admin-son@liouni.com' }),
+        )
+        .mockResolvedValueOnce(user({ id: 't1', email: 't@x.com' }));
+      const res = await service.impersonate('adm-2', 't1');
+      expect(res.accessToken).toBe('jwt');
+      expect(audit.recordAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorUserId: 'adm-2',
+          actorEmail: 'admin-son@liouni.com',
+          actionType: 'IMPERSONATE',
+        }),
+      );
     });
 
     it('user đích không tồn tại hoặc không ACTIVE: 401', async () => {

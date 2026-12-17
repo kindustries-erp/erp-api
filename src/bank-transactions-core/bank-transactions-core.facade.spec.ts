@@ -58,10 +58,8 @@ describe('BankTransactionsCoreService facade delegation', () => {
 
     transactionAccountingService = {
       getTransactionPosting: jest.fn(),
-      postTransaction: jest.fn(),
       unpostTransaction: jest.fn(),
       updateTransaction: jest.fn(),
-      refreshJournalEntriesForBankTransaction: jest.fn(),
       createManualTransaction: jest.fn(),
     };
 
@@ -143,32 +141,19 @@ describe('BankTransactionsCoreService facade delegation', () => {
     transactionAccountingService.getTransactionPosting.mockResolvedValue({
       postingStatus: 'POSTED',
     });
-    transactionAccountingService.postTransaction.mockResolvedValue({
-      postingStatus: 'POSTED',
-    });
     transactionAccountingService.unpostTransaction.mockResolvedValue({
       postingStatus: 'UNPOSTED',
     });
     transactionAccountingService.updateTransaction.mockResolvedValue({
       id: 'txn-1',
     });
-    transactionAccountingService.refreshJournalEntriesForBankTransaction.mockResolvedValue(
-      undefined,
-    );
-
     await service.getTransactionPosting('txn-1');
-    await service.postTransaction('txn-1', { lines: [] } as any);
     await service.unpostTransaction('txn-1');
     await service.updateTransaction('txn-1', {} as any);
-    await service.refreshJournalEntriesForBankTransaction('txn-1');
 
     expect(
       transactionAccountingService.getTransactionPosting,
     ).toHaveBeenCalledWith('txn-1');
-    expect(transactionAccountingService.postTransaction).toHaveBeenCalledWith(
-      'txn-1',
-      { lines: [] },
-    );
     expect(transactionAccountingService.unpostTransaction).toHaveBeenCalledWith(
       'txn-1',
     );
@@ -176,9 +161,6 @@ describe('BankTransactionsCoreService facade delegation', () => {
       'txn-1',
       {},
     );
-    expect(
-      transactionAccountingService.refreshJournalEntriesForBankTransaction,
-    ).toHaveBeenCalledWith('txn-1');
   });
 
   it('delegates import and rollback to import service', async () => {

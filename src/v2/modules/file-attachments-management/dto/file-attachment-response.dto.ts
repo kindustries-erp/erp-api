@@ -5,6 +5,9 @@ export class FileAttachmentResponseDto {
   @ApiProperty({ format: 'uuid' }) id: string;
   @ApiProperty() ownerType: string;
   @ApiProperty({ format: 'uuid' }) ownerId: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) ownerLabel:
+    | string
+    | null;
   @ApiProperty() category: string;
   @ApiProperty() isOriginal: boolean;
   @ApiProperty() fileName: string;
@@ -14,6 +17,9 @@ export class FileAttachmentResponseDto {
     | null;
   @ApiProperty({ enum: ['V2', 'LEGACY'] }) origin: string;
   @ApiPropertyOptional({ nullable: true, type: String }) createdBy:
+    | string
+    | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) createdByName:
     | string
     | null;
   @ApiProperty() createdAt: string;

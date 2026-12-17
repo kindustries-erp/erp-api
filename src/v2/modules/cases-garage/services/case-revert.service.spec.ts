@@ -1,22 +1,28 @@
 import { BadRequestException } from '@nestjs/common';
+import { CaseProgressLogGarage } from '../entities/case-progress-log-garage.entity';
 import { CaseRevertService } from './case-revert.service';
 
 const make = (
   header: Record<string, unknown>,
   line?: Record<string, unknown>,
+  openStage?: Record<string, unknown>,
 ) => {
   const manager = {
     update: jest.fn(),
-    findOne: jest.fn().mockResolvedValue(line ?? null),
+    findOne: jest.fn(async (entity: unknown) =>
+      entity === CaseProgressLogGarage ? (openStage ?? null) : (line ?? null),
+    ),
   };
   const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
   const cases = {
     findOwned: jest.fn().mockResolvedValue(header),
     reload: jest.fn().mockResolvedValue({ id: 'c1' }),
+    refreshAmounts: jest.fn(),
   };
   return {
     svc: new CaseRevertService(ds as never, cases as never, {} as never),
     manager,
+    cases,
   };
 };
 
@@ -54,6 +60,21 @@ describe('CaseRevertService', () => {
     );
   });
 
+  it('về trạng thái KGara: chép status từ snapshot, bỏ dấu override', async () => {
+    const { svc, manager } = make({
+      id: 'c1',
+      status: 'INTAKE',
+      sourceSnapshot: { status: 'QUOTED' },
+      overrides: { status: true },
+    });
+    await svc.revertCase('B1', 'c1', ['status']);
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'c1' },
+      { status: 'QUOTED', overrides: {} },
+    );
+  });
+
   it('field chưa bị override → 400, không ghi', async () => {
     const { svc, manager } = make(header);
     await expect(
@@ -74,5 +95,55 @@ describe('CaseRevertService', () => {
       { id: 'l1' },
       { overrides: {} },
     );
+  });
+
+  it('về status KGara khác status hiện tại: đóng công đoạn mở, bỏ công đoạn không còn thuộc status', async () => {
+    const { svc, manager } = make(
+      {
+        id: 'c1',
+        status: 'IN_PROGRESS',
+        progressStage: 'PAINTING',
+        sourceSnapshot: { status: 'QUOTED' },
+        overrides: { status: true },
+      },
+      undefined,
+      { id: 'l1', startedAt: new Date('2026-11-24T07:00:00.000Z') },
+    );
+    await svc.revertCase('B1', 'c1', ['status'], 'u1');
+    expect(manager.update).toHaveBeenCalledWith(
+      CaseProgressLogGarage,
+      { id: 'l1' },
+      expect.objectContaining({ updatedBy: 'u1' }),
+    );
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'c1' },
+      { progressStage: null },
+    );
+  });
+});
+
+describe('CaseRevertService: tính lại tiền', () => {
+  const header = {
+    id: 'c1',
+    origin: 'KGARA_SYNC',
+    status: 'COMPLETED',
+    sourceSnapshot: { status: 'IN_PROGRESS' },
+    overrides: { status: true },
+  };
+
+  it('về trạng thái nguồn: tính lại sau khi ghi, cùng transaction', async () => {
+    const { svc, manager, cases } = make(header);
+    await svc.revertCase('B1', 'c1', ['status']);
+    expect(cases.refreshAmounts).toHaveBeenCalledWith(manager, header);
+    expect(manager.update.mock.invocationCallOrder[0]).toBeLessThan(
+      cases.refreshAmounts.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('không có gì để khôi phục thì không tính lại', async () => {
+    const { svc, cases } = make({ ...header, overrides: {} });
+    await svc.revertCase('B1', 'c1');
+    expect(cases.refreshAmounts).not.toHaveBeenCalled();
   });
 });

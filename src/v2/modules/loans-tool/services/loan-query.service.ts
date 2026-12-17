@@ -31,10 +31,9 @@ import {
 } from '../dto';
 import { LoanMapper } from '../helpers/loan.mapper';
 import { LoanAmortizationEngine, LoanStatus } from '@/v2/core/loans-core';
-import { RbacAccessService } from '@/v2/core/rbac-core';
 import {
   assertLoanOwnership,
-  isLoanSuperAdmin,
+  requireAuthenticatedUserId,
 } from '../helpers/loan-ownership.helper';
 
 export interface LoanListPageResult {
@@ -50,13 +49,13 @@ export class LoanQueryService {
   constructor(
     @InjectRepository(LoanEntity)
     private readonly loanRepo: Repository<LoanEntity>,
-    private readonly rbacAccessService: RbacAccessService,
   ) {}
 
   async findAll(
     query: QueryLoanDto,
     userId?: string,
   ): Promise<LoanListPageResult> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const page = Math.max(1, Number(query.page || 1));
     const pageSize = Math.max(1, Math.min(200, Number(query.pageSize || 20)));
 
@@ -64,12 +63,8 @@ export class LoanQueryService {
       .createQueryBuilder('loan')
       .where('loan.isDeleted = :deleted', {
         deleted: query.deleted === 'only',
-      });
-
-    const isSuperAdmin = await isLoanSuperAdmin(this.rbacAccessService, userId);
-    if (!isSuperAdmin && userId) {
-      qb.andWhere('loan.createdBy = :userId', { userId });
-    }
+      })
+      .andWhere('loan.createdBy = :userId', { userId: ownerId });
 
     if (query.status) {
       qb.andWhere('loan.status = :status', { status: query.status });
@@ -139,17 +134,14 @@ export class LoanQueryService {
     deleted?: 'only',
     userId?: string,
   ): Promise<TableOptionsPage> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const def = resolveTableColumn(TABLE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
 
     const qb = this.loanRepo
       .createQueryBuilder('loan')
-      .where('loan.isDeleted = :deleted', { deleted: deleted === 'only' });
-
-    const isSuperAdmin = await isLoanSuperAdmin(this.rbacAccessService, userId);
-    if (!isSuperAdmin && userId) {
-      qb.andWhere('loan.createdBy = :userId', { userId });
-    }
+      .where('loan.isDeleted = :deleted', { deleted: deleted === 'only' })
+      .andWhere('loan.createdBy = :userId', { userId: ownerId });
 
     applyTableFilters(
       qb,
@@ -162,6 +154,7 @@ export class LoanQueryService {
   }
 
   async findOne(id: string, userId?: string): Promise<LoanResponseDto> {
+    const ownerId = requireAuthenticatedUserId(userId);
     const loan = await this.loanRepo.findOne({
       where: { id, isDeleted: false },
       relations: ['payments'],
@@ -172,8 +165,7 @@ export class LoanQueryService {
       throw new NotFoundException(`Loan with ID "${id}" not found`);
     }
 
-    const isSuperAdmin = await isLoanSuperAdmin(this.rbacAccessService, userId);
-    assertLoanOwnership(loan, userId, isSuperAdmin);
+    assertLoanOwnership(loan, ownerId);
 
     return LoanMapper.toDto(loan, true);
   }
@@ -182,11 +174,12 @@ export class LoanQueryService {
     includeAllPeriods = false,
     userId?: string,
   ): Promise<CashflowProjectionResponseDto> {
-    const isSuperAdmin = await isLoanSuperAdmin(this.rbacAccessService, userId);
-    const whereCondition: any = { isDeleted: false, status: LoanStatus.ACTIVE };
-    if (!isSuperAdmin && userId) {
-      whereCondition.createdBy = userId;
-    }
+    const ownerId = requireAuthenticatedUserId(userId);
+    const whereCondition = {
+      isDeleted: false,
+      status: LoanStatus.ACTIVE,
+      createdBy: ownerId,
+    };
 
     const activeLoans = await this.loanRepo.find({
       where: whereCondition,

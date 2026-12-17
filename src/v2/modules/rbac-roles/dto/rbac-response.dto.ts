@@ -6,6 +6,7 @@ import type { PaginationMeta } from '@/common/utils/paginated-result';
 export interface RoleUserResponse {
   id: string;
   email: string;
+  status?: string;
 }
 
 /** Một dòng trong danh sách role (GET roles). */

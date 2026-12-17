@@ -23,4 +23,9 @@ export interface RequestLinkPort {
     requestId: string,
     items: RequestLineItem[],
   ): Promise<void>;
+  /**
+   * PR nguồn không có dòng nào (họ Garage cho phép). Khi true, dòng PO nhập tự do,
+   * không gắn dòng đề nghị. Họ không hỗ trợ thì bỏ trống (coi như false).
+   */
+  isLineless?(manager: EntityManager, requestId: string): Promise<boolean>;
 }

@@ -29,7 +29,10 @@ describe('KgaraCasesController', () => {
       expect(caseLookupServiceMock.findCaseByCodeOrId).toHaveBeenCalledWith(
         codeOrUuid,
       );
-      expect(result).toEqual(mockResult);
+      expect(result).toMatchObject({
+        ...mockResult,
+        kgaraCommissions: { general: 0, assessor: 0, broker: 0 },
+      });
     });
   });
 

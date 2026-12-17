@@ -8,6 +8,7 @@ import { ModuleConfigService } from './module-config.service';
 import { ModuleCategoryService } from './services/module-category.service';
 import { ModuleAttributeDefService } from './services/module-attribute-def.service';
 import { ModuleEntityValueService } from './services/module-entity-value.service';
+import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { ModuleEntityValueService } from './services/module-entity-value.service
       ErpModuleAttributeDef,
       ErpEntityAttributeValue,
     ]),
+    CashflowVouchersManagementModule,
   ],
   controllers: [ModuleConfigController],
   providers: [

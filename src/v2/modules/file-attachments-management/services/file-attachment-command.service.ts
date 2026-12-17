@@ -64,6 +64,12 @@ export class FileAttachmentCommandService {
     }
     await owner.assertExists(ownerId);
     await owner.assertCanModify(ownerId);
+    await this.assertWithinOwnerLimit(
+      ownerType,
+      ownerId,
+      files.length,
+      owner.maxFilesPerOwner?.(),
+    );
 
     const policy = await this.policies.resolve(ownerType, category);
     this.validate(files, policy);
@@ -102,6 +108,24 @@ export class FileAttachmentCommandService {
     } catch (error) {
       await this.rollbackObjects(uploadedKeys);
       throw error;
+    }
+  }
+
+  /** Chặn khi số file còn hiệu lực + số file đang tải vượt giới hạn của owner. */
+  private async assertWithinOwnerLimit(
+    ownerType: FileOwnerType,
+    ownerId: string,
+    incoming: number,
+    max: number | undefined,
+  ): Promise<void> {
+    if (max == null) return;
+    const active = await this.repo.count({
+      where: { ownerType, ownerId, isDeleted: false },
+    });
+    if (active + incoming > max) {
+      throw new BadRequestException(
+        `Mỗi chứng từ đính kèm tối đa ${max} tệp (đang có ${active})`,
+      );
     }
   }
 

@@ -56,7 +56,7 @@ describe('InvoiceQueryService', () => {
       isDeleted: false,
     });
     expect(qb.leftJoin).toHaveBeenCalledWith(
-      expect.stringContaining('erp_invoice_voucher_netoff'),
+      expect.stringContaining('finance_netoff_allocations'),
       'netoff_agg',
       'netoff_agg.invoice_id = e.id',
     );
@@ -136,8 +136,25 @@ describe('InvoiceQueryService', () => {
     } as QueryInvoiceDto);
 
     expect(qb.andWhere).toHaveBeenCalledWith(
-      '(e.branchIds && CAST(:branchIds AS uuid[]) OR cardinality(e.branchIds) = 0)',
+      '(e.branchIds && ARRAY[:...branchIds]::uuid[] OR cardinality(e.branchIds) = 0)',
       { branchIds: [branch] },
+    );
+  });
+
+  it('applies branchIds filter in findColumnOptions', async () => {
+    const branch = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
+    await service.findColumnOptions(
+      'sellerName',
+      undefined,
+      1,
+      20,
+      JSON.stringify({ branchIds: [branch] }),
+    );
+
+    expect(qb.andWhere).toHaveBeenCalledWith(
+      'e.branchIds && ARRAY[:...colOptBranchIds]::uuid[]',
+      { colOptBranchIds: [branch] },
     );
   });
 

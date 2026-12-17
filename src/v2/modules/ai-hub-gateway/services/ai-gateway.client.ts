@@ -56,6 +56,11 @@ export class AiGatewayClient implements AiGatewayPort {
   }
 
   async complete(request: AiCompletionRequest): Promise<AiCompletionResult> {
+    if (!this.settings.enabled) {
+      throw new ServiceUnavailableException(
+        '9router AI gateway hiện đang tạm tắt (NINE_ROUTER_ENABLED=false)',
+      );
+    }
     const models = this.settings.tierModels[request.tier] ?? [];
     if (!models.length) {
       throw new ServiceUnavailableException(

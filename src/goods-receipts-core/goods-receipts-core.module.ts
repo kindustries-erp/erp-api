@@ -12,7 +12,7 @@ import { GoodsReceiptsCoreController } from './goods-receipts-core.controller';
 import { GoodsReceiptsCoreService } from './goods-receipts-core.service';
 import { GoodsReceiptsCronService } from './goods-receipts-cron.service';
 import { DocumentDependenciesCoreModule } from '../document-dependencies-core/document-dependencies-core.module';
-import { CompanyProfileModule } from '../company-profile/company-profile.module';
+import { CompanyProfileManagementModule } from '@/v2/modules/company-profile-management';
 import { InventoryCoreModule } from '../inventory-core/inventory-core.module';
 
 @Module({
@@ -28,7 +28,7 @@ import { InventoryCoreModule } from '../inventory-core/inventory-core.module';
       ErpInventoryTrackingSerial,
     ]),
     DocumentDependenciesCoreModule,
-    CompanyProfileModule,
+    CompanyProfileManagementModule,
     InventoryCoreModule,
   ],
   controllers: [GoodsReceiptsCoreController],

@@ -281,12 +281,12 @@ export abstract class AbstractProcurementOrderCommandService<
     lines: Array<OrderDraftLineInput & OrderDraftLineFields>,
     outerManager?: EntityManager,
   ): Promise<H> {
-    assertValidOrderLines(lines, input.requestId ?? null);
     if (input.extraData !== undefined) assertValidExtraData(input.extraData);
     return runInOptionalTransaction(
       this.dataSource,
       outerManager,
       async (manager) => {
+        await this.assertLines(manager, lines, input.requestId ?? null);
         const orderNo = await nextDocumentNo(
           manager,
           this.headerEntity,
@@ -333,7 +333,7 @@ export abstract class AbstractProcurementOrderCommandService<
       async (manager) => {
         const header = await this.lockHeader(manager, id);
         assertEditable(header.status as ProcurementOrderStatus);
-        assertValidOrderLines(lines, header.requestId);
+        await this.assertLines(manager, lines, header.requestId);
 
         const oldLines = await this.loadLines(manager, id);
         if (header.requestId) {
@@ -428,6 +428,18 @@ export abstract class AbstractProcurementOrderCommandService<
     id: string,
   ): Promise<void> {
     await Promise.resolve([manager, id]);
+  }
+
+  /** Kiểm dòng đơn; PR nguồn không có dòng (cổng báo `isLineless`) thì cho nhập dòng tự do. */
+  private async assertLines(
+    manager: EntityManager,
+    lines: OrderDraftLineInput[],
+    requestId: string | null,
+  ): Promise<void> {
+    const freeLines =
+      !!requestId &&
+      !!(await this.requestLink.isLineless?.(manager, requestId));
+    assertValidOrderLines(lines, requestId, { freeLines });
   }
 
   /** Trả số lượng đã giữ trên PR nguồn về PR, nếu đơn có liên kết. */

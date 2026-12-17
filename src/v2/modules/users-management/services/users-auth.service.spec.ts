@@ -146,54 +146,44 @@ describe('UsersAuthService', () => {
   });
 
   describe('updateOwnProfile', () => {
-    it('đổi email trùng người khác trả 409', async () => {
+    it('chưa liên kết nhân viên vẫn cập nhật được họ tên, SĐT, ghi chú trên user', async () => {
       userRepo.findOne.mockResolvedValue(makeUser());
-      userRepo.exists.mockResolvedValue(true);
-      await expect(
-        service.updateOwnProfile('u1', { email: 'Khac@b.co' }),
-      ).rejects.toBeInstanceOf(ConflictException);
-      expect(userRepo.save).not.toHaveBeenCalled();
+      const res = await service.updateOwnProfile('u1', {
+        fullName: ' Nguyễn An ',
+        phone: '0901',
+        notes: 'Ghi chú',
+      });
+      expect(res?.user.fullName).toBe('Nguyễn An');
+      expect(res?.user.phone).toBe('0901');
+      expect(res?.user.notes).toBe('Ghi chú');
+      expect(res?.user.overrides).toEqual({
+        fullName: true,
+        phone: true,
+        notes: true,
+      });
+      expect(employeeRepo.save).not.toHaveBeenCalled();
     });
 
-    it('chưa có hồ sơ nhân viên mà sửa họ tên: 400', async () => {
-      userRepo.findOne.mockResolvedValue(makeUser());
-      await expect(
-        service.updateOwnProfile('u1', { fullName: 'A' }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('có nhân viên: cập nhật email, họ tên, điện thoại, khóa hàng nhân viên', async () => {
+    it('đã liên kết nhân viên: lưu override trên user và sourceSnapshot, KHÔNG ghi đè employee', async () => {
       userRepo.findOne.mockResolvedValue(makeUser({ employeeId: 'e1' }));
       employeeRepo.findOne.mockResolvedValue({
         id: 'e1',
         fullName: 'Cũ',
-        phone: null,
+        phone: '0900',
+        department: 'Kho',
         notes: null,
-        email: null,
+        email: 'nv@b.co',
       });
       const res = await service.updateOwnProfile('u1', {
-        email: 'Moi@B.co',
         fullName: ' Mới ',
         phone: '0909',
       });
-      expect(res?.user.email).toBe('moi@b.co');
-      expect(res?.employee?.fullName).toBe('Mới');
-      expect(res?.employee?.phone).toBe('0909');
-      expect(res?.employee?.email).toBe('moi@b.co');
-      expect(employeeRepo.findOne.mock.calls[0][0].lock).toEqual({
-        mode: 'pessimistic_write',
-      });
-      expect(coreUserRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ email: 'moi@b.co' }),
-      );
-    });
-
-    it('vi phạm unique do đua request cũng trả 409', async () => {
-      userRepo.findOne.mockResolvedValue(makeUser());
-      userRepo.save.mockRejectedValue({ code: '23505' });
-      await expect(
-        service.updateOwnProfile('u1', { email: 'moi@b.co' }),
-      ).rejects.toBeInstanceOf(ConflictException);
+      expect(res?.user.email).toBe('a@b.co');
+      expect(res?.user.fullName).toBe('Mới');
+      expect(res?.user.phone).toBe('0909');
+      expect(res?.user.overrides).toEqual({ fullName: true, phone: true });
+      expect(res?.employee?.fullName).toBe('Cũ');
+      expect(employeeRepo.save).not.toHaveBeenCalled();
     });
   });
 

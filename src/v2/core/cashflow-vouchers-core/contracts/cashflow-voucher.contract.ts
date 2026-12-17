@@ -3,9 +3,15 @@ import type {
   CashflowVoucherType,
 } from '../entities/base-cashflow-voucher.entity';
 
-/** Dữ liệu tạo phiếu thu chi (đã validate ở DTO của module con). */
+/**
+ * Dữ liệu tạo phiếu thu chi đa ngành (đã validate ở DTO của module con).
+ * Module con mở rộng interface này cho trường riêng (ví dụ garage: vụ việc, biển số, bên trả).
+ */
 export interface CreateCashflowVoucherInput {
-  branchExternalId: string;
+  /** Chi nhánh ERP chính; nếu bỏ trống mà có `branchIds` thì lấy phần tử đầu. */
+  branchId?: string | null;
+  /** Mọi chi nhánh ERP của phiếu; lõi luôn gộp `branchId` vào đây. */
+  branchIds?: string[] | null;
   voucherType: CashflowVoucherType;
   transDate: string;
   /** Dương. */
@@ -13,24 +19,27 @@ export interface CreateCashflowVoucherInput {
   /** Bỏ trống thì sinh mã tự động. */
   voucherCode?: string | null;
   status?: CashflowVoucherStatus;
-  caseId?: string | null;
-  licensePlate?: string | null;
   paymentMethod?: string | null;
-  paymentContent?: string | null;
+  partnerId?: string | null;
   partnerName?: string | null;
-  payerType?: string;
   note?: string | null;
   source?: string;
   createdBy?: string | null;
 }
 
-/** Trường được sửa khi phiếu còn nháp (EXPECTED/PENDING). */
-export type UpdateCashflowVoucherInput = Partial<
-  Omit<
-    CreateCashflowVoucherInput,
-    'branchExternalId' | 'voucherType' | 'voucherCode' | 'source' | 'createdBy'
-  >
->;
+/** Trường không sửa được sau khi tạo (chi nhánh đổi qua lệnh riêng của module con). */
+export type CashflowVoucherImmutableKey =
+  | 'branchId'
+  | 'branchIds'
+  | 'voucherType'
+  | 'voucherCode'
+  | 'source'
+  | 'createdBy';
+
+/** Trường được sửa; module con truyền kiểu create của mình để có cả trường riêng. */
+export type UpdateCashflowVoucherInput<
+  TCreate extends CreateCashflowVoucherInput = CreateCashflowVoucherInput,
+> = Partial<Omit<TCreate, CashflowVoucherImmutableKey>>;
 
 /** Cổng sinh mã phiếu; module con cài theo quy tắc mã của mình (ví dụ PT-GARA-yymmdd-xxx). */
 export interface CashflowVoucherCodePort {

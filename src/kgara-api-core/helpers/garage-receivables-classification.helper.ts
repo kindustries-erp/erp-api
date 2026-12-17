@@ -2,6 +2,11 @@
  * Pure Engine Helper trích xuất theo chuẩn /erp-api-structure
  * Tính toán 4 nhóm phân loại nghiệp vụ & chi phí (TrendItem) từ danh sách cases
  */
+import {
+  adjustRecordedCost,
+  getKgaraCommissions,
+} from '../utils/kgara-commission.util';
+import { unpaidCost } from './garage-dashboard-payable.helper';
 import { computeCaseRemaining } from './kgara-case-remaining.helper';
 
 export interface CaseClassificationTotals {
@@ -13,6 +18,7 @@ export interface CaseClassificationTotals {
   receivableNoInvoice: number;
   cost: number;
   paidCost: number;
+  generalCommissionCost: number;
   payableCost: number;
   payableCostWithInvoice: number;
   payableCostNoInvoice: number;
@@ -28,6 +34,7 @@ function emptyClassificationTotals(): CaseClassificationTotals {
     receivableNoInvoice: 0,
     cost: 0,
     paidCost: 0,
+    generalCommissionCost: 0,
     payableCost: 0,
     payableCostWithInvoice: 0,
     payableCostNoInvoice: 0,
@@ -52,7 +59,7 @@ function populateGroup(
   res[`payableCost${prefix}`] = g.payableCost;
   res[`payableCostWithInvoice${prefix}`] = g.payableCostWithInvoice;
   res[`payableCostNoInvoice${prefix}`] = g.payableCostNoInvoice;
-  res[`costRate${prefix}`] = rate(g.paidCost, g.cost);
+  res[`costRate${prefix}`] = rate(g.paidCost, g.cost - g.generalCommissionCost);
 }
 
 export function buildReceivablesTrendItem(
@@ -75,6 +82,7 @@ export function buildReceivablesTrendItem(
   let totalRemaining = 0;
   let totalCost = 0;
   let totalPaidCost = 0;
+  let totalGeneralCommission = 0;
 
   for (const c of cases) {
     let key: keyof typeof groups = 'OTHER';
@@ -98,9 +106,13 @@ export function buildReceivablesTrendItem(
       excludeFromDebt: c.excludeFromDebt,
     });
 
-    const cost = gpCostByCaseId.get(c.id) ?? Number(c.chiPhi || c.chi_phi || 0);
+    const commissions = getKgaraCommissions(c);
+    const cost = adjustRecordedCost(
+      gpCostByCaseId.get(c.id) ?? Number(c.chiPhi || c.chi_phi || 0),
+      commissions,
+    );
     const paidCost = paidCostByCaseId.get(c.id) ?? 0;
-    const remainingCost = Math.max(0, cost - paidCost);
+    const remainingCost = unpaidCost(cost, commissions.general, paidCost);
 
     const rawTax = c.rawData?.TienThueKH ?? c.raw_data?.TienThueKH;
     const hasInvoice =
@@ -119,6 +131,7 @@ export function buildReceivablesTrendItem(
     }
 
     g.cost += cost;
+    g.generalCommissionCost += commissions.general;
     g.paidCost += paidCost;
     g.payableCost += remainingCost;
 
@@ -126,6 +139,7 @@ export function buildReceivablesTrendItem(
     totalPaid += paid;
     totalRemaining += remaining;
     totalCost += cost;
+    totalGeneralCommission += commissions.general;
     totalPaidCost += paidCost;
   }
 
@@ -141,8 +155,8 @@ export function buildReceivablesTrendItem(
     collectionRate: rate(totalPaid, totalBilled),
     cost: totalCost,
     paidCost: totalPaidCost,
-    payableCost: Math.max(0, totalCost - totalPaidCost),
-    costPaymentRate: rate(totalPaidCost, totalCost),
+    payableCost: unpaidCost(totalCost, totalGeneralCommission, totalPaidCost),
+    costPaymentRate: rate(totalPaidCost, totalCost - totalGeneralCommission),
     caseCount: cases.length,
     revenue: totalBilled,
     profit: totalBilled - totalCost,

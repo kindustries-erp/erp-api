@@ -16,8 +16,14 @@ export const PAYMENT_CONTENT_HHBH = '4. HHBH';
 export const PAYMENT_CONTENT_SALE_COMMISSION = '5. HH Bán hàng';
 export const PAYMENT_CONTENT_DV_COMMISSION = '6. HH Xưởng';
 export const PAYMENT_CONTENT_DV_COMMISSION_LEGACY = '6. HH Thưởng';
+/** Hoa hồng KGara theo từng phiếu dịch vụ. Số 6.x chỉ để xếp gần nhau, không thuộc HH Xưởng. */
+export const PAYMENT_CONTENT_BROKER_COMMISSION = '6.1. HH môi giới';
+export const PAYMENT_CONTENT_ASSESSOR_COMMISSION = '6.2. HH giám định viên';
+export const PAYMENT_CONTENT_GENERAL_COMMISSION = '6.3. HH chung';
 export const PAYMENT_CONTENT_CONSUMABLES = '10. Vật tư tiêu hao';
 export const PAYMENT_CONTENT_CONSUMABLES_LEGACY = '8. Vật tư tiêu hao';
+/** Chi cho một phiếu dịch vụ nhưng không nằm trong chi phí phiếu: không trừ công nợ, vào Giá vốn. */
+export const PAYMENT_CONTENT_OUTSIDE_CASE = '12. Chi ngoài phiếu dịch vụ';
 
 export const COMMISSION_PAYMENT_CONTENTS = [
   PAYMENT_CONTENT_HHBH,
@@ -25,6 +31,22 @@ export const COMMISSION_PAYMENT_CONTENTS = [
   PAYMENT_CONTENT_DV_COMMISSION,
   PAYMENT_CONTENT_DV_COMMISSION_LEGACY,
   '5. HHNV',
+  PAYMENT_CONTENT_BROKER_COMMISSION,
+  PAYMENT_CONTENT_ASSESSOR_COMMISSION,
+  PAYMENT_CONTENT_GENERAL_COMMISSION,
+];
+
+/** Hoa hồng theo đơn: bắt buộc gắn phiếu dịch vụ, ghi chú không thay được. */
+export const CASE_COMMISSION_PAYMENT_CONTENTS: readonly string[] = [
+  PAYMENT_CONTENT_BROKER_COMMISSION,
+  PAYMENT_CONTENT_ASSESSOR_COMMISSION,
+  PAYMENT_CONTENT_GENERAL_COMMISSION,
+];
+
+/** Nội dung chi bắt buộc gắn phiếu dịch vụ, ghi chú không thay được. */
+export const CASE_LINKED_PAYMENT_CONTENTS: readonly string[] = [
+  ...CASE_COMMISSION_PAYMENT_CONTENTS,
+  PAYMENT_CONTENT_OUTSIDE_CASE,
 ];
 
 export function isCommissionPaymentContent(content?: string | null): boolean {
@@ -58,6 +80,10 @@ export const OPEX_ROUTED_PAYMENT_CONTENTS: Record<
     categoryKey: 'VAT_TU_TIEU_HAO',
     categoryName: 'Vật tư tiêu hao',
   },
+  [PAYMENT_CONTENT_OUTSIDE_CASE]: {
+    categoryKey: 'CHI_NGOAI_PHIEU_DV',
+    categoryName: 'Chi ngoài phiếu dịch vụ',
+  },
 };
 
 const isOpexRoutedContent = (content?: string | null): boolean =>
@@ -83,7 +109,7 @@ export function isReceiptSettled(v: GaragePaymentRuleInput): boolean {
   );
 }
 
-/** Phiếu thu có settlement khi không phải Dự thu; phiếu chi chỉ khi Đã chi và không thuộc nhóm 4/8. */
+/** Phiếu thu có settlement khi không phải Dự thu; phiếu chi chỉ khi Đã chi và không thuộc nhóm ghi chi phí trực tiếp hoặc hoa hồng. */
 export function shouldHaveSettlement(v: GaragePaymentRuleInput): boolean {
   if (v.voucherType === 'RECEIPT') {
     return isReceiptSettled(v);
@@ -91,7 +117,7 @@ export function shouldHaveSettlement(v: GaragePaymentRuleInput): boolean {
   return isDebtOffsetPayment(v);
 }
 
-/** Phiếu chi 4/8 đã duyệt hoặc đã chi được ghi vào garage-opex. */
+/** Phiếu chi nhóm chi phí trực tiếp (`OPEX_ROUTED_PAYMENT_CONTENTS`) đã duyệt hoặc đã chi được ghi vào garage-opex. */
 export function isRecordedToOpex(v: GaragePaymentRuleInput): boolean {
   return (
     v.voucherType === 'PAYMENT' &&

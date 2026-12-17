@@ -10,7 +10,7 @@ import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inven
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import { GoodsIssuesCoreController } from './goods-issues-core.controller';
 import { GoodsIssuesCoreService } from './goods-issues-core.service';
-import { CompanyProfileModule } from '../company-profile/company-profile.module';
+import { CompanyProfileManagementModule } from '@/v2/modules/company-profile-management';
 import { InventoryCoreModule } from '../inventory-core/inventory-core.module';
 
 @Module({
@@ -25,7 +25,7 @@ import { InventoryCoreModule } from '../inventory-core/inventory-core.module';
       ErpInventoryTrackingSerial,
       ErpVehicle,
     ]),
-    CompanyProfileModule,
+    CompanyProfileManagementModule,
     InventoryCoreModule,
   ],
   controllers: [GoodsIssuesCoreController],

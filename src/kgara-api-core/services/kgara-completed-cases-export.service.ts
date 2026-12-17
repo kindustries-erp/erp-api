@@ -9,6 +9,7 @@ import { KgaraBranch } from '../entities/kgara_branch.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { KgaraCaseLinkedInvoice } from '../entities/kgara_case_linked_invoice.entity';
 import { GarageHubService } from '../hub/garage-hub.service';
+import { attachOjHasInvoice } from '../helpers/kgara-oj-debt-rule.helper';
 import { applyCaseListFilters } from '../helpers/kgara-case-filter.helper';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
 import {
@@ -27,6 +28,7 @@ import {
   buildSheet2PnlTracking,
 } from '../helpers/kgara-completed-cases-sheet.builder';
 import { buildItemizedSheets } from '../helpers/kgara-itemized-sheets.builder';
+import { attachCasePaidAdjustment } from '../helpers/kgara-case-paid.helper';
 
 export interface CompletedCasesExportParams {
   branchId?: string;
@@ -75,8 +77,11 @@ export class KgaraCompletedCasesExportService {
     params: CompletedCasesExportParams,
   ): Promise<Buffer> {
     const cases = await this.queryCompletedCases(params);
+    if (this.linkedInvoiceRepo)
+      await attachOjHasInvoice(this.linkedInvoiceRepo.manager, cases);
     const caseDbIds = cases.map((c) => c.id).filter(Boolean);
     const hdIds = cases.map((c) => c.hdPhieuDichVuId).filter(Boolean);
+    await attachCasePaidAdjustment(this.settlementRepo.manager, cases);
 
     const [
       branchNameMap,
@@ -224,6 +229,7 @@ export class KgaraCompletedCasesExportService {
             .where('case.soChungTu ILIKE :q', { q: `%${params.q}%` })
             .orWhere('case.bienSoXe ILIKE :q', { q: `%${params.q}%` })
             .orWhere('case.khachHangName ILIKE :q', { q: `%${params.q}%` })
+            .orWhere('case.tenKhachHang ILIKE :q', { q: `%${params.q}%` })
             .orWhere('case.khachHangCode ILIKE :q', { q: `%${params.q}%` });
           if (matchAmount) {
             sub

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CompanyProfileModule } from '../company-profile/company-profile.module';
+import { CompanyProfileManagementModule } from '@/v2/modules/company-profile-management';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ErpSalesOrder } from './entities/erp_sales_order.entity';
 import { ErpSalesOrderLine } from './entities/erp_sales_order_line.entity';
@@ -9,7 +9,7 @@ import { SalesOrdersCoreService } from './sales-orders-core.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([ErpSalesOrder, ErpSalesOrderLine]),
-    CompanyProfileModule,
+    CompanyProfileManagementModule,
   ],
   controllers: [SalesOrdersCoreController],
   providers: [SalesOrdersCoreService],

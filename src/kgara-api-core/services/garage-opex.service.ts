@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
@@ -22,6 +23,8 @@ import {
 
 @Injectable()
 export class GarageOpexService {
+  private readonly logger = new Logger(GarageOpexService.name);
+
   constructor(
     @InjectRepository(KgaraOperatingExpense)
     private readonly opexRepo: Repository<KgaraOperatingExpense>,
@@ -326,6 +329,7 @@ export class GarageOpexService {
 
     let updatedCount = 0;
     let createdCount = 0;
+    const touchedIds: string[] = [saved.id];
 
     for (const p of periods) {
       const existing = await this.opexRepo.findOne({
@@ -346,6 +350,7 @@ export class GarageOpexService {
         existing.recurrenceUntilMonth = item.recurrenceUntilMonth;
         existing.recurrenceAnchorId = anchorId;
         await this.opexRepo.save(existing);
+        touchedIds.push(existing.id);
         updatedCount++;
       } else {
         const newItem = this.opexRepo.create({
@@ -362,7 +367,8 @@ export class GarageOpexService {
           recurrenceAnchorId: anchorId,
           createdBy: userId || null,
         });
-        await this.opexRepo.save(newItem);
+        const createdItem = await this.opexRepo.save(newItem);
+        touchedIds.push(createdItem.id);
         createdCount++;
       }
     }

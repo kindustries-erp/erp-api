@@ -8,9 +8,9 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 import { ErpInvoiceVoucherNetOff } from '../../entities/erp_invoice_voucher_netoff.entity';
 import { InvoiceBranchService } from '../invoice-branch.service';
-import { TransactionAccountingService } from '../../../bank-transactions-core/services/transaction-accounting.service';
 import { readBranchIds } from '../../../common/utils/branch-ids.util';
 import { KHONG_MST } from '../../../common/utils/invoice-partner-key.util';
+import { assertNotBankLoanTransaction } from '../../../common/utils/bank-loan-counterparty';
 import {
   DebtNetOffAllocateDto,
   DebtNetOffAllocationDto,
@@ -54,7 +54,6 @@ export class InvoiceDebtsNetOffService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
     private readonly branchService: InvoiceBranchService,
-    private readonly transactionAccountingService: TransactionAccountingService,
   ) {}
 
   async allocate(taxCode: string, dto: DebtNetOffAllocateDto) {
@@ -82,6 +81,7 @@ export class InvoiceDebtsNetOffService {
           partnerTaxCode,
           dto.partnerType,
         );
+        await assertNotBankLoanTransaction(manager, dto.bankTransactionId);
         const unallocatedCents =
           toCents(this.transactionAmount(txn, dto.partnerType)) -
           toCents(txn.netOffAmount);
@@ -229,7 +229,7 @@ export class InvoiceDebtsNetOffService {
       ) a ON a.original_invoice_id = inv.id
       WHERE inv.id = ANY($1::uuid[])
         AND inv.is_deleted = false
-        AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status != 4)
+        AND (inv.tax_invoice_status IS NULL OR inv.tax_invoice_status NOT IN (4, 6))
       ORDER BY inv.id
       FOR UPDATE OF inv
       `,
@@ -255,7 +255,7 @@ export class InvoiceDebtsNetOffService {
       const inv = byId.get(item.invoiceId);
       if (!inv) {
         throw new NotFoundException(
-          `Hóa đơn ${item.invoiceId} không tồn tại hoặc đã bị thay thế`,
+          `Hóa đơn ${item.invoiceId} không tồn tại, đã bị thay thế hoặc đã bị hủy`,
         );
       }
       if (inv.direction !== expectedDirection) {
@@ -314,7 +314,7 @@ export class InvoiceDebtsNetOffService {
     await manager.save(ErpInvoiceVoucherNetOff, created);
   }
 
-  /** Các bước phụ sau khi đã commit: gán chi nhánh cho hóa đơn và làm mới bút toán sao kê. */
+  /** Bước phụ sau khi đã commit: gán chi nhánh cho hóa đơn. */
   private async afterCommit(
     bankTransactionId: string,
     txnBranchIds: string[],
@@ -324,15 +324,6 @@ export class InvoiceDebtsNetOffService {
       await this.branchService.assign(invoiceIds, txnBranchIds, {
         onlyIfUnassigned: true,
       });
-    }
-    try {
-      await this.transactionAccountingService.refreshJournalEntriesForBankTransaction(
-        bankTransactionId,
-      );
-    } catch (err: any) {
-      this.logger.warn(
-        `Failed to refresh journal entry for bank transaction ${bankTransactionId}: ${err?.message}`,
-      );
     }
   }
 }

@@ -7,7 +7,7 @@ import {
 } from './garage-cashflow-payment-rules';
 
 /**
- * Đồng bộ dòng garage-opex (nhóm Giá vốn) từ phiếu chi 4. HHBH / 8. Vật tư tiêu hao.
+ * Đồng bộ dòng garage-opex (nhóm Giá vốn) từ phiếu chi thuộc `OPEX_ROUTED_PAYMENT_CONTENTS`.
  * Phiếu đủ điều kiện thì upsert theo `source_cashflow_voucher_id`, ngược lại gỡ dòng cũ.
  * Chạy trong transaction của phiếu.
  */
