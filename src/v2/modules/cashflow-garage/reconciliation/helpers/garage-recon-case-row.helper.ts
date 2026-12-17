@@ -1,19 +1,14 @@
 import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
-import { formatDebtExportDate } from '@/v2/modules/cases-garage/export/period-report/debt-format.helper';
 
 import {
   GARAGE_RECON_CASE_ROW_PREFIX,
-  GARAGE_RECON_SHEET_COLUMNS,
+  GARAGE_RECON_PNL_KEYS,
   type GarageReconSheetRow,
 } from './garage-recon-columns';
 import type {
   GarageReconCaseInfo,
   GarageReconInvoiceLinkRow,
 } from './garage-recon.types';
-
-const VIEW_KEYS = GARAGE_RECON_SHEET_COLUMNS.filter((c) => c.view).map(
-  (c) => c.key,
-);
 
 /** Ký hiệu-số các hóa đơn đã gắn của mỗi PDV, nối bằng dấu phẩy. */
 export function garageReconInvoiceLabels(
@@ -29,8 +24,8 @@ export function garageReconInvoiceLabels(
 }
 
 /**
- * Dòng PDV của sheet Đối chiếu: đủ cột "Chi tiết trong kỳ" như báo cáo garage (giá trị, không công thức).
- * PDV không có dòng PnL (đã xóa bên KGara) thì chỉ điền mã, biển số, khách hàng.
+ * Dòng PDV của sheet Đối chiếu: số liệu thô của cột "Chi tiết trong kỳ" (ngày ISO, số chưa định dạng);
+ * workbook ghi công thức và định dạng như báo cáo kỳ. PDV không có dòng PnL thì chỉ có mã, biển số, khách hàng.
  */
 export function buildGarageReconCaseRow(input: {
   stt: number;
@@ -40,7 +35,7 @@ export function buildGarageReconCaseRow(input: {
 }): GarageReconSheetRow {
   const { stt, info, pnl } = input;
   const row: GarageReconSheetRow = {};
-  for (const key of VIEW_KEYS) {
+  for (const key of GARAGE_RECON_PNL_KEYS) {
     const value = (pnl as unknown as Record<string, unknown> | undefined)?.[
       key
     ];
@@ -54,8 +49,6 @@ export function buildGarageReconCaseRow(input: {
     caseCode: info.code,
     licensePlate: pnl?.licensePlate || info.plate,
     customerName: pnl?.customerName || info.customer,
-    customerGroup: pnl?.customerGroup || '—',
-    completedDate: formatDebtExportDate(pnl?.completedDate) || '',
     linkedInvoices: input.invoices ?? '',
     rowKey: `${GARAGE_RECON_CASE_ROW_PREFIX}${info.id}`,
   };

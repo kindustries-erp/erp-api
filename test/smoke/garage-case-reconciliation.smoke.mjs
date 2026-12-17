@@ -110,9 +110,12 @@ let batchId = null;
 let linkBatchId = null;
 let invoiceId = null;
 
+/** Sheet Đối chiếu: dòng 1–2 tổng, dòng 3 dải vùng, dòng 4 tiêu đề, dòng 5 ví dụ, dữ liệu từ dòng 6. */
+const RECON_HEADER_ROW = 4;
+const RECON_FIRST_DATA_ROW = 6;
 /** Tiêu đề bỏ hậu tố bắt buộc ` (*)`. */
-const headerOf = (ws) =>
-  (ws.getRow(1).values ?? []).map((h) =>
+const headerOf = (ws, rowNo = 1) =>
+  (ws.getRow(rowNo).values ?? []).map((h) =>
     typeof h === 'string' ? h.replace(/\s*\(\*\)$/, '') : h,
   );
 const noteOf = (cell) =>
@@ -164,20 +167,34 @@ try {
     `${exported.status} ${exported.message}`,
   );
   const sheet = wb.getWorksheet('Đối chiếu');
-  const headers = headerOf(sheet);
+  const headers = headerOf(sheet, RECON_HEADER_ROW);
+  const hdr = sheet.getRow(RECON_HEADER_ROW);
   const col = (name) => headers.indexOf(name);
   check(
     'A1b tiêu đề bắt buộc có (*), ô tiêu đề có ghi chú',
-    sheet.getRow(1).getCell(col('Loại')).value === 'Loại (*)' &&
-      sheet.getRow(1).getCell(col('Ghi chú')).value === 'Ghi chú' &&
-      /Bắt buộc/.test(noteOf(sheet.getRow(1).getCell(col('Số tiền')))),
-    JSON.stringify(sheet.getRow(1).values),
+    hdr.getCell(col('Loại')).value === 'Loại (*)' &&
+      hdr.getCell(col('Ghi chú')).value === 'Ghi chú' &&
+      /Bắt buộc/.test(noteOf(hdr.getCell(col('Số tiền')))),
+    JSON.stringify(hdr.values),
   );
   check(
-    'A1c hàng 2 là ví dụ (Khóa dòng VD), cố định 2 hàng đầu',
-    sheet.getRow(2).getCell(col('Khóa dòng')).value === 'VD' &&
-      sheet.views?.[0]?.ySplit === 2,
+    'A1c hàng 5 là ví dụ (Khóa dòng VD), cố định 4 hàng đầu và 2 cột đầu',
+    sheet.getRow(5).getCell(col('Khóa dòng')).value === 'VD' &&
+      sheet.views?.[0]?.ySplit === RECON_HEADER_ROW &&
+      sheet.views?.[0]?.xSplit === 2,
     JSON.stringify(sheet.views),
+  );
+  const bandText = JSON.stringify(sheet.getRow(3).values ?? []);
+  const revenueTotal = sheet.getRow(1).getCell(col('Tổng Doanh thu')).value;
+  check(
+    'A1e dòng 1 có SUM, dòng 3 có nhãn VÙNG ĐIỀN và CHỈ XEM, cột điền đứng trước cột xem',
+    String(revenueTotal?.formula ?? '').startsWith('SUM(') &&
+      bandText.includes('VÙNG ĐIỀN') &&
+      bandText.includes('CHỈ XEM') &&
+      col('Mã PDV') === 2 &&
+      col('Loại') < col('Hóa đơn đã gắn') &&
+      col('Mã phiếu') < col('Biển số xe'),
+    `${JSON.stringify(revenueTotal)} ${bandText.slice(0, 200)}`,
   );
   const invSheet = wb.getWorksheet('Hóa đơn');
   const invHeaders = invSheet ? headerOf(invSheet) : [];
@@ -200,27 +217,41 @@ try {
   );
   const isCaseRow = (r, c = col) =>
     String(r.getCell(c('Khóa dòng')).value ?? '').startsWith('CASE:');
-  const caseRow = sheet.getRow(3);
+  const caseRow = sheet.getRow(RECON_FIRST_DATA_ROW);
+  const revenue = caseRow.getCell(col('Tổng Doanh thu')).value;
   check(
-    'A2b hàng 3 là dòng PDV: đủ cột Chi tiết trong kỳ, in đậm, khóa dòng CASE:',
+    'A2b hàng 6 là dòng PDV: đủ cột Chi tiết trong kỳ, in đậm, khóa dòng CASE:',
     isCaseRow(caseRow) &&
       ['STT', 'Biển số xe', 'Tổng Doanh thu', 'Còn phải thu', 'Lợi nhuận gộp', 'Hóa đơn đã gắn'].every(
         (h) => col(h) > 0,
       ) &&
-      col('Hóa đơn đã gắn') < col('Loại') &&
       caseRow.getCell(col('Mã PDV')).font?.bold === true &&
-      typeof caseRow.getCell(col('Tổng Doanh thu')).value === 'number',
+      (typeof revenue === 'number' || typeof revenue?.formula === 'string'),
     JSON.stringify(caseRow.values).slice(0, 300),
   );
   let blank = 0;
+  let childRows = 0;
+  let childOutlined = true;
   sheet.eachRow((r, n) => {
-    if (n <= 2 || blank || isCaseRow(r)) return;
+    if (n <= RECON_FIRST_DATA_ROW) return;
+    if (!r.getCell(col('Mã PDV')).value) return;
+    if (isCaseRow(r)) return;
+    childRows++;
+    if (r.outlineLevel !== 1) childOutlined = false;
+  });
+  check(
+    'A2c dòng phiếu và dòng trống là cấp 2 dưới dòng PDV',
+    childRows > 0 && childOutlined && !caseRow.outlineLevel,
+    `children=${childRows} caseOutline=${caseRow.outlineLevel}`,
+  );
+  sheet.eachRow((r, n) => {
+    if (n < RECON_FIRST_DATA_ROW || blank || isCaseRow(r)) return;
     const filled = ['Mã phiếu', 'Loại', 'Số tiền'].some(
       (h) => r.getCell(col(h)).value,
     );
     if (r.getCell(col('Mã PDV')).value && !filled) blank = n;
   });
-  check('A3 có dòng trống của PDV để điền', blank > 2);
+  check('A3 có dòng trống của PDV để điền', blank > RECON_FIRST_DATA_ROW);
 
   // ---------- B. Điền 1 phiếu thu + 1 hóa đơn và xem trước ----------
   const row = sheet.getRow(blank);
@@ -326,7 +357,7 @@ try {
   }
   const second = await exportCase();
   const s2 = second.wb.getWorksheet('Đối chiếu');
-  const h2 = headerOf(s2);
+  const h2 = headerOf(s2, RECON_HEADER_ROW);
   const voucherCode = (await call(`${VOUCHERS}/${createdVoucherId}`)).d
     ?.voucherCode;
   let voucherRow = 0;
@@ -335,7 +366,7 @@ try {
   });
   check(
     'F1 file mới có dòng phiếu vừa tạo, hóa đơn đã gắn nằm ở sheet Hóa đơn',
-    voucherRow > 2 &&
+    voucherRow > RECON_FIRST_DATA_ROW &&
       JSON.stringify(
         second.wb.getWorksheet('Hóa đơn')?.getSheetValues() ?? [],
       ).includes(serial),
@@ -344,9 +375,13 @@ try {
   check(
     'F1b dòng PDV liệt kê hóa đơn vừa gắn ở cột Hóa đơn đã gắn',
     String(
-      s2.getRow(3).getCell(h2.indexOf('Hóa đơn đã gắn')).value ?? '',
+      s2.getRow(RECON_FIRST_DATA_ROW).getCell(h2.indexOf('Hóa đơn đã gắn'))
+        .value ?? '',
     ).includes(serial),
-    String(s2.getRow(3).getCell(h2.indexOf('Hóa đơn đã gắn')).value),
+    String(
+      s2.getRow(RECON_FIRST_DATA_ROW).getCell(h2.indexOf('Hóa đơn đã gắn'))
+        .value,
+    ),
   );
   if (management && voucherRow) {
     s2.getRow(voucherRow).getCell(h2.indexOf('Mã dòng tiền')).value =

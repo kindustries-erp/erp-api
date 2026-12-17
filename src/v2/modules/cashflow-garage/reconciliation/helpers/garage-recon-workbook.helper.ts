@@ -1,6 +1,15 @@
 import * as ExcelJS from 'exceljs';
 
-import { buildImportTemplate } from '@/v2/core/xlsx-core';
+import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
+import {
+  addCasePnlSums,
+  applyCasePnlSheetLayout,
+  casePnlCellValues,
+  casePnlColumnLetter,
+  createCasePnlSums,
+  styleCasePnlCells,
+} from '@/v2/modules/cases-garage/export/case-pnl-sheet.helper';
+import { initSheetStructure } from '@/v2/modules/cases-garage/export/excel/excel-layout.helper';
 
 import {
   GARAGE_PAYMENT_CONTENTS,
@@ -11,8 +20,10 @@ import {
   GARAGE_RECON_LIST_SHEET,
   GARAGE_RECON_META_SHEET,
   GARAGE_RECON_SHEET,
+  GARAGE_RECON_PNL_KEYS,
   GARAGE_RECON_SHEET_COLUMNS,
   GARAGE_RECON_SPARE_ROWS,
+  GARAGE_RECON_ZONE_COLORS,
   garageReconColumnLetter as col,
   isGarageReconCaseRowKey,
   type GarageReconColumnKey,
@@ -22,6 +33,7 @@ import {
   GARAGE_RECON_COLUMN_NOTES,
   GARAGE_RECON_EXAMPLE_ROW,
   GARAGE_RECON_REQUIRED_KEYS,
+  GARAGE_RECON_REQUIRED_MARK,
 } from './garage-recon-guide';
 import {
   addGarageReconInvoiceSheet,
@@ -50,8 +62,14 @@ const EXAMPLE_FILL: ExcelJS.Fill = {
   pattern: 'solid',
   fgColor: { argb: 'FFFFF6D5' },
 };
-/** Hàng 1 tiêu đề, hàng 2 dòng ví dụ; dữ liệu từ hàng 3. */
-export const GARAGE_RECON_FIRST_DATA_ROW = 3;
+/** Hàng 1–2 tổng, hàng 3 nhãn vùng, hàng 4 tiêu đề, hàng 5 dòng ví dụ; dữ liệu từ hàng 6. */
+export const GARAGE_RECON_ZONE_ROW = 3;
+export const GARAGE_RECON_HEADER_ROW = 4;
+export const GARAGE_RECON_FIRST_DATA_ROW = 6;
+export const GARAGE_RECON_FILL_ZONE_LABEL =
+  'VÙNG ĐIỀN: kế toán nhập phiếu thu chi';
+export const GARAGE_RECON_VIEW_ZONE_LABEL =
+  'CHỈ XEM: thông tin PDV, hệ thống không đọc';
 
 function addList(
   wb: ExcelJS.Workbook,
@@ -121,86 +139,198 @@ export function garageReconValidation(
   }
 }
 
-/** Hàng 2: dòng ví dụ nền vàng nhạt, chữ nghiêng. */
-function styleExampleRow(ws: ExcelJS.Worksheet): void {
+const solid = (argb: string): ExcelJS.Fill => ({
+  type: 'pattern',
+  pattern: 'solid',
+  fgColor: { argb },
+});
+
+const COLUMNS = GARAGE_RECON_SHEET_COLUMNS;
+const FILL_COLUMNS = COLUMNS.filter((c) => c.zone === 'fill');
+const columnNo = (key: string) => COLUMNS.findIndex((c) => c.key === key) + 1;
+const ZONE = GARAGE_RECON_ZONE_COLORS;
+const VIEW_NOTE = 'Chỉ xem, sửa ô này không có tác dụng (hệ thống không đọc).';
+
+/** Hàng 3: dải nhãn hai vùng, mỗi vùng một ô gộp. */
+function addZoneBand(ws: ExcelJS.Worksheet): void {
+  const lastFill = FILL_COLUMNS.length;
+  const band = ws.getRow(GARAGE_RECON_ZONE_ROW);
+  band.height = 20;
+  const zones = [
+    {
+      from: 1,
+      to: lastFill,
+      text: GARAGE_RECON_FILL_ZONE_LABEL,
+      color: ZONE.fillBand,
+    },
+    {
+      from: lastFill + 1,
+      to: COLUMNS.length,
+      text: GARAGE_RECON_VIEW_ZONE_LABEL,
+      color: ZONE.viewBand,
+    },
+  ];
+  for (const z of zones) {
+    ws.mergeCells(GARAGE_RECON_ZONE_ROW, z.from, GARAGE_RECON_ZONE_ROW, z.to);
+    const cell = band.getCell(z.from);
+    cell.value = z.text;
+    cell.fill = solid(z.color);
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+  }
+}
+
+/**
+ * Tiêu đề: cột bắt buộc có `(*)`, ghi chú từng cột (cột xem ghi "Chỉ xem"), vùng điền nền hổ phách
+ * (cả dòng SUM/SUBTOTAL), viền dày ở mép trái vùng xem.
+ */
+function styleZones(ws: ExcelJS.Worksheet, lastRow: number): void {
+  const header = ws.getRow(GARAGE_RECON_HEADER_ROW);
+  COLUMNS.forEach((c, i) => {
+    const cell = header.getCell(i + 1);
+    if (c.zone === 'view') {
+      cell.note = VIEW_NOTE;
+      return;
+    }
+    const note = (GARAGE_RECON_COLUMN_NOTES as Record<string, string>)[c.key];
+    if (note) cell.note = note;
+    cell.fill = solid(ZONE.fillHeader);
+    ws.getRow(1).getCell(i + 1).fill = solid(ZONE.fillSummary);
+    ws.getRow(2).getCell(i + 1).fill = solid(ZONE.fillSummary);
+  });
+  const firstView = FILL_COLUMNS.length + 1;
+  for (let row = 1; row <= lastRow; row++) {
+    const cell = ws.getRow(row).getCell(firstView);
+    cell.border = {
+      ...cell.border,
+      left: { style: 'medium', color: { argb: ZONE.divider } },
+    };
+  }
+}
+
+/** Dòng PDV: vùng điền in đậm nền xám, vùng xem theo "Chi tiết trong kỳ" (công thức, định dạng), chữ xám đậm. */
+function writeCaseRow(
+  ws: ExcelJS.Worksheet,
+  rowNo: number,
+  data: GarageReconSheetRow,
+  letter: (key: string) => string,
+): void {
+  const row = ws.getRow(rowNo);
+  const pnl = data as unknown as PeriodCasePnlRow;
+  const values = casePnlCellValues(pnl, rowNo, letter);
+  for (const key of GARAGE_RECON_PNL_KEYS) {
+    row.getCell(columnNo(key)).value = values[key] ?? null;
+  }
+  styleCasePnlCells(row, COLUMNS, pnl.marginRate, GARAGE_RECON_PNL_KEYS);
+  for (const key of GARAGE_RECON_PNL_KEYS) {
+    if (key === 'marginRate') continue;
+    const cell = row.getCell(columnNo(key));
+    cell.font = { ...cell.font, color: { argb: ZONE.viewText } };
+  }
+  FILL_COLUMNS.forEach((c) => {
+    const cell = row.getCell(columnNo(c.key));
+    cell.fill = LOCKED_FILL;
+    cell.font = { bold: true };
+  });
+}
+
+/** Dòng phiếu, dòng trống và vùng trống cuối file: dropdown; ô khóa (Mã PDV, Mã phiếu) nền xám trong phạm vi file. */
+function decorateInputRow(
+  ws: ExcelJS.Worksheet,
+  rowNo: number,
+  inFile: boolean,
+): void {
+  for (const c of FILL_COLUMNS) {
+    const cell = ws.getRow(rowNo).getCell(columnNo(c.key));
+    if (c.style?.numFmt) cell.numFmt = c.style.numFmt;
+    if (inFile && c.locked && c.key !== 'stt') cell.fill = LOCKED_FILL;
+    const validation = garageReconValidation(c.key, rowNo);
+    if (validation) cell.dataValidation = validation;
+  }
+}
+
+/** Dòng ví dụ ngay dưới tiêu đề: nền vàng nhạt, chữ nghiêng, chỉ ở vùng điền. */
+function writeExampleRow(ws: ExcelJS.Worksheet): void {
   const row = ws.getRow(GARAGE_RECON_FIRST_DATA_ROW - 1);
-  for (let c = 1; c <= GARAGE_RECON_SHEET_COLUMNS.length; c++) {
-    const cell = row.getCell(c);
+  for (const c of FILL_COLUMNS) {
+    const cell = row.getCell(columnNo(c.key));
+    cell.value = GARAGE_RECON_EXAMPLE_ROW[c.key] ?? null;
+    if (c.style?.numFmt) cell.numFmt = c.style.numFmt;
     cell.fill = EXAMPLE_FILL;
     cell.font = { italic: true, color: { argb: 'FF7A6A2E' } };
   }
 }
 
-/** Dòng PDV: nền xám, in đậm, không dropdown. Dòng phiếu: chỉ cột khóa nhập (Mã PDV, Mã phiếu) nền xám. */
-function decorate(
+/**
+ * Sheet `Đối chiếu` theo layout "Chi tiết trong kỳ": dòng 1 SUM, dòng 2 SUBTOTAL, dòng 3 nhãn vùng,
+ * dòng 4 tiêu đề, dòng 5 ví dụ, dữ liệu từ dòng 6. Dòng phiếu và dòng trống là cấp 2 dưới dòng PDV.
+ */
+function buildReconSheet(
   wb: ExcelJS.Workbook,
-  ws: ExcelJS.Worksheet,
-  data: GarageReconWorkbookData,
+  rows: GarageReconSheetRow[],
 ): void {
+  const ws = wb.addWorksheet(GARAGE_RECON_SHEET);
+  initSheetStructure(ws, COLUMNS);
+  writeExampleRow(ws);
+  const letter = casePnlColumnLetter(COLUMNS);
+  const sums = createCasePnlSums();
+  rows.forEach((data, i) => {
+    const rowNo = GARAGE_RECON_FIRST_DATA_ROW + i;
+    const row = ws.getRow(rowNo);
+    for (const c of FILL_COLUMNS) {
+      const value = data[c.key];
+      if (value !== undefined && value !== null && value !== '') {
+        row.getCell(columnNo(c.key)).value = value;
+      }
+    }
+    if (isGarageReconCaseRowKey(data.rowKey)) {
+      addCasePnlSums(sums, data as unknown as PeriodCasePnlRow);
+      writeCaseRow(ws, rowNo, data, letter);
+      row.getCell(columnNo('linkedInvoices')).value =
+        data.linkedInvoices ?? null;
+    } else {
+      row.outlineLevel = 1;
+      decorateInputRow(ws, rowNo, true);
+    }
+  });
+  const filled = GARAGE_RECON_FIRST_DATA_ROW + rows.length - 1;
+  const headerCols = COLUMNS.map((c) =>
+    (GARAGE_RECON_REQUIRED_KEYS as readonly string[]).includes(c.key)
+      ? { ...c, header: `${c.header}${GARAGE_RECON_REQUIRED_MARK}` }
+      : c,
+  );
+  applyCasePnlSheetLayout(ws, headerCols, columnNo('caseCode'), sums);
+  for (let r = filled + 1; r <= filled + GARAGE_RECON_SPARE_ROWS; r++) {
+    decorateInputRow(ws, r, false);
+  }
+  addZoneBand(ws);
+  styleZones(ws, Math.max(filled, GARAGE_RECON_FIRST_DATA_ROW));
+  ws.getColumn(columnNo('rowKey')).hidden = true;
+  ws.properties.outlineLevelRow = 1;
+  ws.properties.outlineProperties = { summaryBelow: false, summaryRight: true };
+  ws.views = [
+    {
+      state: 'frozen',
+      xSplit: columnNo('caseCode'),
+      ySplit: GARAGE_RECON_HEADER_ROW,
+    },
+  ];
+}
+
+/**
+ * File đối chiếu thu chi PDV: sheet `Đối chiếu` (vùng điền ở đầu, vùng xem theo "Chi tiết trong kỳ"),
+ * sheet `Hóa đơn`, danh mục ẩn, mã lô ở sheet veryHidden.
+ */
+export async function buildGarageReconWorkbook(
+  data: GarageReconWorkbookData,
+): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'ERP';
+  buildReconSheet(wb, data.rows);
   addLists(wb);
   wb
     .addWorksheet(GARAGE_RECON_META_SHEET, { state: 'veryHidden' })
     .getCell('A1').value = data.batchId;
-  const caseRows = new Set(
-    data.rows.flatMap((r, i) =>
-      isGarageReconCaseRowKey(r.rowKey)
-        ? [i + GARAGE_RECON_FIRST_DATA_ROW]
-        : [],
-    ),
-  );
-  const filled = data.rows.length + GARAGE_RECON_FIRST_DATA_ROW - 1;
-  const last = filled + GARAGE_RECON_SPARE_ROWS;
-  for (const column of GARAGE_RECON_SHEET_COLUMNS) {
-    const letter = col(column.key);
-    if (column.numFmt) ws.getColumn(letter).numFmt = column.numFmt;
-    for (let row = 2; row <= last; row++) {
-      const cell = ws.getCell(`${letter}${row}`);
-      if (caseRows.has(row)) {
-        cell.fill = LOCKED_FILL;
-        cell.font = { bold: true };
-        continue;
-      }
-      const inFile = row >= GARAGE_RECON_FIRST_DATA_ROW && row <= filled;
-      if (column.locked && !column.view && inFile) cell.fill = LOCKED_FILL;
-      const validation = garageReconValidation(column.key, row);
-      if (validation) cell.dataValidation = validation;
-    }
-  }
-  ws.getColumn(col('rowKey')).hidden = true;
-  styleExampleRow(ws);
-  ws.views = [
-    {
-      state: 'frozen',
-      xSplit:
-        GARAGE_RECON_SHEET_COLUMNS.findIndex((c) => c.key === 'caseCode') + 1,
-      ySplit: GARAGE_RECON_FIRST_DATA_ROW - 1,
-    },
-  ];
-  ws.autoFilter = `A1:${col('voucherCode')}1`;
   addGarageReconInvoiceSheet(wb, data.invoiceRows ?? []);
-}
-
-/** File đối chiếu thu chi PDV: sheet `Đối chiếu` (dòng PDV theo "Chi tiết trong kỳ" + dòng phiếu), sheet `Hóa đơn`, danh mục ẩn, mã lô ở sheet veryHidden. */
-export function buildGarageReconWorkbook(
-  data: GarageReconWorkbookData,
-): Promise<Buffer> {
-  return buildImportTemplate<GarageReconSheetRow>(
-    {
-      columns: GARAGE_RECON_SHEET_COLUMNS.map((c) => ({
-        key: c.key,
-        header: c.header,
-        width: c.width,
-        type: 'string' as const,
-        required: (GARAGE_RECON_REQUIRED_KEYS as readonly string[]).includes(
-          c.key,
-        ),
-        note: (GARAGE_RECON_COLUMN_NOTES as Record<string, string>)[c.key],
-      })),
-    },
-    {
-      sheetName: GARAGE_RECON_SHEET,
-      exampleRows: [GARAGE_RECON_EXAMPLE_ROW, ...data.rows],
-      decorate: (wb, ws) => decorate(wb, ws, data),
-    },
-  );
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }

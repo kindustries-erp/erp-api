@@ -56,10 +56,41 @@ const isExampleRow = (cells: GarageReconParsedRow['cells']) =>
     .trim()
     .toUpperCase() === GARAGE_RECON_EXAMPLE_KEY;
 
+/** Số dòng đầu được dò tìm tiêu đề: file mới tiêu đề ở dòng 4 (dưới dòng tổng và nhãn vùng), file cũ ở dòng 1. */
+const HEADER_SEARCH_ROWS = 6;
+
+function headerColumns(row: ExcelJS.Row): Map<number, GarageReconColumnKey> {
+  const columns = new Map<number, GarageReconColumnKey>();
+  row.eachCell((cell, index) => {
+    const header = garageReconHeaderText(
+      String(normalizeCellValue(cell.value) ?? ''),
+    );
+    const column = GARAGE_RECON_COLUMNS.find((c) => c.header === header);
+    if (column) columns.set(index, column.key);
+  });
+  return columns;
+}
+
+/** Dòng tiêu đề là dòng đầu tiên khớp nhiều cột nhập nhất trong vài dòng đầu. */
+function findHeader(sheet: ExcelJS.Worksheet): {
+  headerRow: number;
+  columns: Map<number, GarageReconColumnKey>;
+} {
+  let best = { headerRow: 1, columns: headerColumns(sheet.getRow(1)) };
+  for (let r = 2; r <= HEADER_SEARCH_ROWS; r++) {
+    const columns = headerColumns(sheet.getRow(r));
+    if (new Set(columns.values()).size > new Set(best.columns.values()).size) {
+      best = { headerRow: r, columns };
+    }
+  }
+  return best;
+}
+
 /**
  * Đọc file đối chiếu PDV: mã lô ở sheet ẩn, cột nhập nhận theo tiêu đề (đổi thứ tự, có hay không `(*)` đều được),
- * bỏ dòng ví dụ. Cột "Chi tiết trong kỳ" không đọc; dòng PDV (`CASE:`) không có ô điền nên tự bị bỏ, có ô điền
- * thì `readGarageReconRows` báo lỗi. File bố cục cũ (cột PDV lặp trên từng dòng) vẫn đọc được.
+ * bỏ dòng ví dụ. Dòng tiêu đề tìm trong vài dòng đầu (file mới ở dòng 4, file cũ ở dòng 1); dòng tổng và nhãn
+ * vùng phía trên không đọc. Cột "Chi tiết trong kỳ" không đọc; dòng PDV (`CASE:`) không có ô điền nên tự bị bỏ,
+ * có ô điền thì `readGarageReconRows` báo lỗi. File bố cục cũ vẫn đọc được.
  */
 export async function parseGarageReconFile(
   buffer: Buffer,
@@ -78,14 +109,7 @@ export async function parseGarageReconFile(
       'Đây không phải file đối chiếu PDV tải từ hệ thống',
     );
   }
-  const columns = new Map<number, GarageReconColumnKey>();
-  sheet.getRow(1).eachCell((cell, index) => {
-    const header = garageReconHeaderText(
-      String(normalizeCellValue(cell.value) ?? ''),
-    );
-    const column = GARAGE_RECON_COLUMNS.find((c) => c.header === header);
-    if (column) columns.set(index, column.key);
-  });
+  const { headerRow, columns } = findHeader(sheet);
   const found = new Set(columns.values());
   const missing = GARAGE_RECON_COLUMNS.filter((c) => !found.has(c.key));
   if (missing.length) {
@@ -95,7 +119,7 @@ export async function parseGarageReconFile(
   }
   const rows: GarageReconParsedRow[] = [];
   sheet.eachRow((row, rowNumber) => {
-    if (rowNumber === 1) return;
+    if (rowNumber <= headerRow) return;
     const cells: GarageReconParsedRow['cells'] = {};
     columns.forEach((key, index) => {
       const value = readCell(row.getCell(index));

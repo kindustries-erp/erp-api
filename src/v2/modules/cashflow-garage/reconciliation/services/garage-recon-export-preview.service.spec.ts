@@ -164,15 +164,17 @@ describe('GarageReconExportService', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
     const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
-    expect(ws.getCell(`${col('rowKey')}3`).value).toBe('CASE:c1');
-    expect(ws.getCell(`${col('revenue')}3`).value).toBe(900);
-    expect(ws.getCell(`${col('linkedInvoices')}3`).value).toBe(
+    expect(ws.getCell(`${col('rowKey')}6`).value).toBe('CASE:c1');
+    expect(ws.getCell(`${col('revenue')}6`).value).toMatchObject({
+      result: 900,
+    });
+    expect(ws.getCell(`${col('linkedInvoices')}6`).value).toBe(
       '1C26TAA-00000099',
     );
-    expect(ws.getCell(`${col('voucherCode')}4`).value).toBe('PT-001');
-    expect(ws.getCell(`${col('revenue')}4`).value).toBeNull();
-    expect(ws.getCell(`${col('rowKey')}7`).value).toBe('CASE:c2');
-    expect(ws.getCell(`${col('licensePlate')}7`).value).toBe('30A-1');
+    expect(ws.getCell(`${col('voucherCode')}7`).value).toBe('PT-001');
+    expect(ws.getCell(`${col('revenue')}7`).value).toBeNull();
+    expect(ws.getCell(`${col('rowKey')}9`).value).toBe('CASE:c2');
+    expect(ws.getCell(`${col('licensePlate')}9`).value).toBe('30A-1');
   });
 
   it('lưu file lỗi: export ném lại lỗi (lô đã được storeOrDiscard xóa)', async () => {
@@ -214,8 +216,8 @@ describe('GarageReconPreviewService', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
     const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
-    // Dòng 3 là PDV c1, 4 phiếu PT-001, 5..6 trống; dòng 7 là PDV c2, 8..9 trống.
-    for (const row of [5, 8]) {
+    // Dòng 6 là PDV c1, 7 phiếu PT-001, 8 trống; dòng 9 là PDV c2, 10 trống.
+    for (const row of [8, 10]) {
       ws.getCell(`${col('type')}${row}`).value = 'Thu';
       ws.getCell(`${col('date')}${row}`).value = '2026-12-05';
       ws.getCell(`${col('amount')}${row}`).value = 200;
@@ -236,13 +238,13 @@ describe('GarageReconPreviewService', () => {
       expect.objectContaining({
         kind: 'CREATE',
         groupId: 'c1',
-        rowNumber: 5,
+        rowNumber: 8,
         conflict: false,
         draft: expect.objectContaining({ amount: 200, status: 'PAID' }),
       }),
     ]);
     expect(result.errors).toEqual([
-      { rowNumber: 8, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
+      { rowNumber: 10, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
     ]);
     expect(saved[1]).toMatchObject({
       kind: 'UPLOAD',
@@ -281,7 +283,7 @@ describe('GarageReconPreviewService', () => {
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
     const ws = wb.getWorksheet(GARAGE_RECON_SHEET)!;
-    ws.getCell(`${col('managementCode')}4`).value = 'NH-001';
+    ws.getCell(`${col('managementCode')}7`).value = 'NH-001';
     const buffer = Buffer.from(await wb.xlsx.writeBuffer());
     const result = await previewer.preview({
       exported: saved[0] as ReconciliationBatchGarage,
