@@ -72,3 +72,9 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 ## Smoke danh mục tài khoản V2
 
 `test/smoke/chart-of-accounts-management.smoke.mjs`: cần `E2E_PASSWORD`, `COA_SMOKE_WRITE=1` (ghi DB dev/demo, tự dọn bằng xóa mềm).
+
+## Smoke đối chiếu thu chi phiếu dịch vụ (2026-12-17, KINDU-4995)
+
+- `GARAGE_RECON_SMOKE_WRITE=1 node test/smoke/garage-case-reconciliation.smoke.mjs` (13 kiểm tra, CÓ GHI DB và R2, chỉ DB test): tải file một PDV còn phải thu → điền 1 phiếu thu 1.000 vào dòng trống → xem trước có đúng 1 `CREATE` → áp dụng, công nợ PDV giảm 1.000, phiếu `PAID` nguồn `RECONCILIATION`, áp lần 2 bị chặn → lịch sử theo PDV, tải lại file → dry-run rồi hoàn tác, công nợ trở lại, phiếu `CANCELLED`. `finally` hủy phiếu còn sót.
+- Smoke không gửi header chi nhánh. Khi server chỉ nghe IP Tailscale, đặt `E2E_API_URL=http://<IP>:<PORT>`.
+- 13/13 PASS ngày 2026-12-17 trên `erp_demo`.

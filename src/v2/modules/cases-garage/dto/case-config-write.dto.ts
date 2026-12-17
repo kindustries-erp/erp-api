@@ -9,6 +9,9 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+/** Độ dài tối đa của ghi chú sửa chữa khi hoàn thành. */
+export const COMPLETION_NOTE_MAX = 1000;
+
 /** Cấu hình ERP của vụ việc. Field không gửi giữ nguyên. */
 export class UpdateCaseConfigDto {
   @ApiPropertyOptional({
@@ -46,6 +49,15 @@ export class UpdateCaseConfigDto {
   @IsOptional()
   @IsString()
   internalNotes?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Ghi chú sửa chữa in ở báo giá; rỗng hoặc null là xóa',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(COMPLETION_NOTE_MAX)
+  completionNote?: string | null;
 
   @ApiPropertyOptional({
     description:

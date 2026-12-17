@@ -194,6 +194,32 @@ describe('buildRepairQuoteWorkbook', () => {
     expect(sheet.getImages()).toHaveLength(1);
   });
 
+  it('có ghi chú sửa chữa thì in khung "Ghi chú" dưới ghi chú bảo hành; không có thì bỏ', async () => {
+    const read = async (completionNote: string | null) => {
+      const buffer = await buildRepairQuoteWorkbook(
+        buildRepairQuoteModel({ ...caseDetail(), completionNote }),
+        { companyName: 'Garage Demo', address: null, phone: null },
+        fallbackQuoteLogo(),
+      );
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer as never);
+      const texts: string[] = [];
+      workbook.worksheets[0].eachRow((row) =>
+        row.eachCell((cell) => {
+          if (cell.isMerged && cell.master !== cell) return;
+          if (typeof cell.value === 'string') texts.push(cell.value);
+        }),
+      );
+      return texts;
+    };
+    expect(await read('  Lần sau thay má phanh  ')).toContain(
+      'Ghi chú: Lần sau thay má phanh',
+    );
+    expect((await read(null)).some((t) => t.startsWith('Ghi chú:'))).toBe(
+      false,
+    );
+  });
+
   it('tên file chỉ giữ ký tự an toàn', () => {
     expect(repairQuoteFileName('VV-2026/01')).toBe(
       'BaoGiaSuaChua_VV-2026_01.xlsx',

@@ -24,6 +24,7 @@ import {
   DEFAULT_CASE_ACCOUNT_KEY,
 } from '../entities/case-garage.enums';
 import { assertHeaderPatchAllowed } from '../helpers/case-origin.guard';
+import { normalizeCompletionNote } from '../helpers/case-erp-field.helper';
 import { markOverrides } from '../helpers/case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from '../helpers/case-override.keys';
 import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
@@ -245,6 +246,7 @@ export class CaseCommandService {
     status: CaseStatus,
     actorId = '',
     outer?: EntityManager,
+    completionNote?: string | null,
   ): Promise<CaseGarage> {
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
       const current = await this.findOwned(m, branchId, id, true);
@@ -260,6 +262,12 @@ export class CaseCommandService {
           : current.origin !== CaseOrigin.KGARA_SYNC && current.completedAt
             ? { completedAt: null }
             : {};
+      // Ghi chú sửa chữa là field chỉ V2 có: ghi thẳng ở mọi nguồn phiếu, chỉ khi chuyển sang Hoàn thành.
+      if (status === CaseStatus.COMPLETED && completionNote !== undefined) {
+        await m.update(CaseGarage, { id }, {
+          completionNote: normalizeCompletionNote(completionNote),
+        } as never);
+      }
       if (current.origin === CaseOrigin.KGARA_SYNC) {
         // Trạng thái KGara giữ ở snapshot; v2 đổi trạng thái hiệu lực và đánh dấu override.
         const overrides = markOverrides(

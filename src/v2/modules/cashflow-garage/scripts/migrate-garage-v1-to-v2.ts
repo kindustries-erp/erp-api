@@ -97,7 +97,8 @@ async function main(): Promise<void> {
   await ds.initialize();
   const qr = ds.createQueryRunner();
   await qr.connect();
-  await qr.startTransaction();
+  // REPEATABLE READ: mọi bước đọc V1 cùng một ảnh chụp, phiếu người dùng nhập giữa chừng không làm lệch verify.
+  await qr.startTransaction('REPEATABLE READ');
   try {
     const [{ db }] = (await qr.manager.query(
       'SELECT current_database() AS db',

@@ -121,6 +121,26 @@ describe('CaseConfigCommandService', () => {
     expect(t.committed.map((c) => c.table)).toEqual(['CaseGarage']);
   });
 
+  it('ghi chú sửa chữa là field chỉ V2 có: phiếu đồng bộ ghi thẳng cột, không snapshot, không sửa đè', async () => {
+    const t = setup();
+    const change = await t.service.updateConfig(undefined, 'id1', {
+      completionNote: ' Thay lọc gió lần sau ',
+    });
+    expect(t.patchOf('CaseGarage')).toEqual({
+      completionNote: 'Thay lọc gió lần sau',
+      sourceSnapshot: { classification: 'SUA_CHUA' },
+      overrides: { excludeFromDebt: true },
+    });
+    expect(change.after.completionNote).toBe('Thay lọc gió lần sau');
+    expect(t.projectCase).not.toHaveBeenCalled();
+  });
+
+  it('phiếu nhập tay: ghi chú sửa chữa rỗng thành null', async () => {
+    const t = setup({ current: { origin: CaseOrigin.NATIVE } });
+    await t.service.updateConfig(undefined, 'id1', { completionNote: '  ' });
+    expect(t.patchOf('CaseGarage')).toEqual({ completionNote: null });
+  });
+
   it('gọi sổ nợ sau commit khi cờ công nợ đổi, trả ảnh chụp trước và sau', async () => {
     const t = setup();
     const change = await t.service.updateConfig(undefined, 'id1', {

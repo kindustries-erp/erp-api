@@ -109,10 +109,18 @@ export class CasesGarageService {
     id: string,
     status: CaseStatus,
     actorId = '',
+    completionNote?: string | null,
   ) {
     return wrap(
       'Đã đổi trạng thái',
-      await this.commands.updateStatus(branch, id, status, actorId),
+      await this.commands.updateStatus(
+        branch,
+        id,
+        status,
+        actorId,
+        undefined,
+        completionNote,
+      ),
     );
   }
 

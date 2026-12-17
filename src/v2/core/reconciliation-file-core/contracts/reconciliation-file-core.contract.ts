@@ -64,3 +64,58 @@ export interface ReconDiff {
   changes: ReconChange[];
   errors: ReconRowError[];
 }
+
+/*
+ * Đối chiếu theo thực thể (vd. phiếu thu chi của một phiếu dịch vụ): mỗi dòng file là một thực thể
+ * có sẵn hoặc một thực thể mới cần tạo. Nhóm (`groupId`) là chủ của thực thể (vd. phiếu dịch vụ).
+ */
+
+/** Thực thể có sẵn lúc tải file. */
+export interface ReconEntitySnapshot {
+  entityId: string;
+  groupId: string;
+  fields: ReconFields;
+}
+
+/** Dòng file khớp một thực thể có sẵn. */
+export interface ReconEntityRow {
+  rowNumber: number;
+  entityId: string;
+  groupId: string;
+  fields: ReconFields;
+}
+
+/** Dòng file không có thực thể: đề nghị tạo mới. */
+export interface ReconCreateRow {
+  rowNumber: number;
+  groupId: string;
+  fields: ReconFields;
+}
+
+export interface ReconEntityCurrent {
+  /** Thực thể còn hiệu lực → giá trị hiện tại; không có = đã mất (hủy, xóa, chuyển nhóm). */
+  entities: Map<string, ReconFields>;
+  /** Nhóm → id các thực thể còn hiệu lực hiện tại. */
+  groups: Map<string, string[]>;
+}
+
+export type ReconEntityChangeKind = 'CREATE' | 'MISMATCH' | 'MISSING';
+
+export interface ReconEntityChange {
+  id: string;
+  kind: ReconEntityChangeKind;
+  groupId: string;
+  entityId: string | null;
+  field: string | null;
+  before: string | null;
+  after: string | null;
+  current: string | null;
+  /**
+   * CREATE: nhóm đã đổi thực thể sau lúc tải (dễ tạo trùng). MISMATCH: ô đó đã đổi trên hệ thống.
+   * MISSING: thực thể đã mất trên hệ thống. Xung đột thì mặc định không chọn.
+   */
+  conflict: boolean;
+  rowNumber: number | null;
+  /** CREATE: toàn bộ giá trị của dòng mới. */
+  fields: ReconFields | null;
+}

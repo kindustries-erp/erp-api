@@ -102,6 +102,7 @@ export function toCaseResponse(c: CaseGarage): CaseResponse {
     excludeFromReports: c.excludeFromReports,
     excludeFromDebt: c.excludeFromDebt,
     internalNotes: c.internalNotes ?? null,
+    completionNote: c.completionNote ?? null,
     requestDescription: c.requestDescription ?? null,
     diagnosis: c.diagnosis ?? null,
     advisorCode: c.advisorCode ?? null,
