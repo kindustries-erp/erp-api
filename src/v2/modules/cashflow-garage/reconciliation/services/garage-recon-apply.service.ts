@@ -20,6 +20,7 @@ import {
 } from '../helpers/garage-recon-changes.helper';
 import type { GarageReconDraft } from '../helpers/garage-recon-rows.helper';
 import { GarageReconDataService } from './garage-recon-data.service';
+import { GarageReconLinkApplyService } from './garage-recon-link-apply.service';
 
 export interface GarageReconCaller {
   userId: string | null;
@@ -60,6 +61,10 @@ export function draftToDto(
   } as CreateCashflowVoucherGarageDto;
 }
 
+/** Dòng áp dụng được: tạo phiếu có nháp, hoặc gắn chứng từ. MISMATCH/MISSING chỉ để xem. */
+export const isApplicable = (c: GarageReconChange) =>
+  (c.kind === 'CREATE' && !!c.draft) || c.kind === 'LINK_ADD';
+
 /** Phiếu tạo từ lô vẫn đúng như lúc tạo (chưa ai sửa, chưa hủy) thì mới được hoàn tác. */
 export function untouchedSinceApply(
   voucher: CashflowVoucherGarage | null,
@@ -79,7 +84,8 @@ export function untouchedSinceApply(
 /**
  * Áp và hoàn tác lô đối chiếu PDV trong MỘT transaction của luồng công nợ garage.
  * Tạo phiếu đi qua `recordVoucherWithin` (cùng luật, cùng phân bổ công nợ như tạo tay),
- * gắn dòng tiền qua `linkWithin`, hoàn tác qua `changeVoucherStatusWithin`.
+ * gắn dòng tiền hoặc hóa đơn qua `GarageReconLinkApplyService`, hoàn tác qua `changeVoucherStatusWithin`.
+ * Gắn hóa đơn đổi cờ công nợ OJ thì dựng lại sổ nợ sau commit.
  */
 @Injectable()
 export class GarageReconApplyService {
@@ -87,10 +93,12 @@ export class GarageReconApplyService {
     private readonly flow: GarageDebtsFlowService,
     private readonly links: GarageVoucherManagementLinkService,
     private readonly data: GarageReconDataService,
+    private readonly linker: GarageReconLinkApplyService,
   ) {}
 
-  apply(batchId: string, changeIds: string[], caller: GarageReconCaller) {
-    return this.flow.runFlowTransaction(async (manager, emit) => {
+  async apply(batchId: string, changeIds: string[], caller: GarageReconCaller) {
+    const refresh: (string | null)[] = [];
+    const result = await this.flow.runFlowTransaction(async (manager, emit) => {
       const batch = await this.lockBatch(manager, batchId, 'PREVIEWED');
       const all = batch.changes as GarageReconChange[];
       const wanted = new Set(changeIds);
@@ -98,14 +106,20 @@ export class GarageReconApplyService {
       if (!selected.length || selected.length !== wanted.size) {
         throw new BadRequestException('Danh sách thay đổi không hợp lệ');
       }
-      if (selected.some((c) => c.kind !== 'CREATE' || !c.draft)) {
+      if (selected.some((c) => !isApplicable(c))) {
         throw new BadRequestException(
-          'Chỉ áp dụng được dòng tạo phiếu; dòng lệch chỉ để xem',
+          'Chỉ áp dụng được dòng tạo phiếu hoặc gắn chứng từ; dòng lệch chỉ để xem',
         );
       }
       await this.assertFresh(manager, selected);
       const created = await this.existingByRow(manager, batch.id);
       for (const change of selected) {
+        if (change.kind === 'LINK_ADD') {
+          const linked = await this.linker.apply(manager, emit, change);
+          Object.assign(change, linked.change);
+          refresh.push(linked.refreshCaseId);
+          continue;
+        }
         if (created.has(change.rowNumber ?? -1)) {
           change.voucherId = created.get(change.rowNumber ?? -1);
           continue;
@@ -126,35 +140,49 @@ export class GarageReconApplyService {
           appliedAt: new Date(),
           changes: all.map((c) => ({
             ...c,
+            ...byId.get(c.id),
             applied: wanted.has(c.id),
-            voucherId: byId.get(c.id)?.voucherId ?? null,
+            voucherId: byId.get(c.id)?.voucherId ?? c.voucherId ?? null,
           })) as never,
         },
       );
       return {
         batchId: batch.id,
         applied: selected.length,
-        voucherIds: selected.map((c) => c.voucherId as string),
+        voucherIds: selected
+          .filter((c) => c.kind === 'CREATE')
+          .map((c) => c.voucherId as string),
       };
     });
+    await this.linker.afterCommit(refresh);
+    return result;
   }
 
   /** Hủy các phiếu lô đã tạo nếu chưa bị sửa; phiếu đã sửa thì liệt kê để người dùng xử lý tay. */
-  revert(batchId: string, dryRun: boolean, caller: GarageReconCaller) {
-    return this.flow.runFlowTransaction(async (manager, emit) => {
+  async revert(batchId: string, dryRun: boolean, caller: GarageReconCaller) {
+    const refresh: (string | null)[] = [];
+    const result = await this.flow.runFlowTransaction(async (manager, emit) => {
       const batch = await this.lockBatch(manager, batchId, 'APPLIED');
       const applied = (batch.changes as GarageReconAppliedChange[]).filter(
-        (c) => c.applied && c.voucherId,
+        (c) => c.applied && (c.kind === 'LINK_ADD' || c.voucherId),
       );
-      const vouchers = applied.length
+      const createdIds = applied
+        .filter((c) => c.kind === 'CREATE')
+        .map((c) => c.voucherId as string);
+      const vouchers = createdIds.length
         ? await manager.getRepository(CashflowVoucherGarage).find({
-            where: { id: In(applied.map((c) => c.voucherId as string)) },
+            where: { id: In(createdIds) },
           })
         : [];
       const byId = new Map(vouchers.map((v) => [v.id, v]));
-      const revertable = applied.filter((c) =>
-        untouchedSinceApply(byId.get(c.voucherId as string) ?? null, c),
-      );
+      const revertable: GarageReconAppliedChange[] = [];
+      for (const c of applied) {
+        const ok =
+          c.kind === 'LINK_ADD'
+            ? await this.linker.canRevert(manager, c)
+            : untouchedSinceApply(byId.get(c.voucherId as string) ?? null, c);
+        if (ok) revertable.push(c);
+      }
       const skipped = applied.filter((c) => !revertable.includes(c));
       if (dryRun) return { batchId, revertable, skipped };
       if (!revertable.length) {
@@ -162,7 +190,11 @@ export class GarageReconApplyService {
           'Mọi phiếu của lô đã bị sửa hoặc hủy, không còn gì để hoàn tác',
         );
       }
-      for (const change of revertable) {
+      // Gỡ liên kết trước, hủy phiếu sau (phiếu mới có thể đang gắn dòng tiền của chính lô).
+      for (const change of revertable.filter((c) => c.kind === 'LINK_ADD')) {
+        refresh.push(await this.linker.revert(manager, emit, change));
+      }
+      for (const change of revertable.filter((c) => c.kind === 'CREATE')) {
         await this.flow.changeVoucherStatusWithin(
           manager,
           emit,
@@ -190,6 +222,8 @@ export class GarageReconApplyService {
       await batches(manager).update({ id: batch.id }, { status: 'REVERTED' });
       return { batchId: reverted.id, revertable, skipped };
     });
+    await this.linker.afterCommit(refresh);
+    return result;
   }
 
   private async create(

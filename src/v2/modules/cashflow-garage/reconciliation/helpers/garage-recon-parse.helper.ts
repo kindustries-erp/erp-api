@@ -12,6 +12,14 @@ import {
   GARAGE_RECON_SPARE_ROWS,
   type GarageReconColumnKey,
 } from './garage-recon-columns';
+import {
+  readGarageReconInvoiceSheet,
+  type GarageReconInvoiceParsedRow,
+} from './garage-recon-invoice-sheet.helper';
+import {
+  GARAGE_RECON_EXAMPLE_KEY,
+  garageReconHeaderText,
+} from './garage-recon-guide';
 
 export interface GarageReconParsedRow {
   rowNumber: number;
@@ -21,6 +29,8 @@ export interface GarageReconParsedRow {
 export interface GarageReconParsedFile {
   batchId: string;
   rows: GarageReconParsedRow[];
+  /** Sheet Hóa đơn; `null` khi file không có sheet này (file cũ). */
+  invoiceRows: GarageReconInvoiceParsedRow[] | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -40,7 +50,13 @@ const hasContent = (cells: GarageReconParsedRow['cells']) =>
   cells.voucherCode !== undefined ||
   GARAGE_RECON_EDITABLE_KEYS.some((k) => cells[k] !== undefined);
 
-/** Đọc file đối chiếu PDV: mã lô ở sheet ẩn, cột nhận theo tiêu đề (đổi thứ tự vẫn được). */
+/** Dòng ví dụ (Khóa dòng = VD): luôn bỏ qua, kể cả khi người dùng sửa ô khác. */
+const isExampleRow = (cells: GarageReconParsedRow['cells']) =>
+  String(cells.rowKey ?? '')
+    .trim()
+    .toUpperCase() === GARAGE_RECON_EXAMPLE_KEY;
+
+/** Đọc file đối chiếu PDV: mã lô ở sheet ẩn, cột nhận theo tiêu đề (đổi thứ tự, có hay không `(*)` đều được), bỏ dòng ví dụ. */
 export async function parseGarageReconFile(
   buffer: Buffer,
 ): Promise<GarageReconParsedFile> {
@@ -60,7 +76,9 @@ export async function parseGarageReconFile(
   }
   const columns = new Map<number, GarageReconColumnKey>();
   sheet.getRow(1).eachCell((cell, index) => {
-    const header = String(normalizeCellValue(cell.value) ?? '').trim();
+    const header = garageReconHeaderText(
+      String(normalizeCellValue(cell.value) ?? ''),
+    );
     const column = GARAGE_RECON_COLUMNS.find((c) => c.header === header);
     if (column) columns.set(index, column.key);
   });
@@ -79,10 +97,13 @@ export async function parseGarageReconFile(
       const value = readCell(row.getCell(index));
       if (value !== null) cells[key] = value;
     });
+    if (isExampleRow(cells)) return;
     if (hasContent(cells)) rows.push({ rowNumber, cells });
   });
-  if (rows.length > GARAGE_RECON_MAX_ROWS + GARAGE_RECON_SPARE_ROWS) {
+  const invoiceRows = readGarageReconInvoiceSheet(wb);
+  const total = rows.length + (invoiceRows?.length ?? 0);
+  if (total > GARAGE_RECON_MAX_ROWS + GARAGE_RECON_SPARE_ROWS) {
     throw new BadRequestException(`File vượt ${GARAGE_RECON_MAX_ROWS} dòng`);
   }
-  return { batchId, rows };
+  return { batchId, rows, invoiceRows };
 }

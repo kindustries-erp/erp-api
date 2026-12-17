@@ -134,18 +134,28 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     branchId: string | undefined,
     voucherId: string,
   ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction(async (manager, emit) => {
-      const voucher = (await this.vouchers.lock(
-        manager,
-        voucherId,
-        branchId,
-      )) as CashflowVoucherGarage;
-      if (!linkedManagementId(voucher)) {
-        throw new NotFoundException('Phiếu chưa gắn dòng tiền');
-      }
-      voucher.cashflowManagementId = null;
-      return this.saveAndNotify(manager, emit, voucher);
-    });
+    return this.runInTransaction((manager, emit) =>
+      this.unlinkWithin(manager, emit, branchId, voucherId),
+    );
+  }
+
+  /** Thân của `unlink` trong transaction có sẵn (vd. hoàn tác lô đối chiếu). */
+  async unlinkWithin(
+    manager: EntityManager,
+    emit: (event: DebtFlowEvent) => void,
+    branchId: string | undefined,
+    voucherId: string,
+  ): Promise<CashflowVoucherGarageRow> {
+    const voucher = (await this.vouchers.lock(
+      manager,
+      voucherId,
+      branchId,
+    )) as CashflowVoucherGarage;
+    if (!linkedManagementId(voucher)) {
+      throw new NotFoundException('Phiếu chưa gắn dòng tiền');
+    }
+    voucher.cashflowManagementId = null;
+    return this.saveAndNotify(manager, emit, voucher);
   }
 
   private async saveAndNotify(

@@ -54,6 +54,24 @@ export class GarageReconFileService {
     });
   }
 
+  /**
+   * Lưu file của lô vừa tạo; lỗi (vd. kho lưu trữ) thì xóa lô đó rồi ném lại lỗi gốc.
+   * Lô chưa từng trả về người dùng nên xóa là bù trừ, không mất dữ liệu.
+   */
+  async storeOrDiscard(
+    batch: ReconciliationBatchGarage,
+    fileName: string,
+    buffer: Buffer,
+    userId: string | null,
+  ): Promise<void> {
+    try {
+      await this.store(batch, fileName, buffer, userId);
+    } catch (error) {
+      await this.batches.delete(batch.id);
+      throw error;
+    }
+  }
+
   async read(
     batch: ReconciliationBatchGarage,
   ): Promise<{ fileName: string; buffer: Buffer }> {

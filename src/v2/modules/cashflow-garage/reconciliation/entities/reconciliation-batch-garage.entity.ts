@@ -9,7 +9,10 @@ export type GarageReconBatchStatus =
   | 'APPLIED'
   | 'REVERTED';
 
-/** Một lần tải, upload hoặc hoàn tác file đối chiếu thu chi phiếu dịch vụ. Không xóa, chỉ đổi trạng thái. */
+/**
+ * Một lần tải, upload hoặc hoàn tác file đối chiếu thu chi phiếu dịch vụ. Không xóa, chỉ đổi trạng thái;
+ * ngoại lệ: lô vừa tạo mà lưu file lỗi thì bị xóa ngay (bù trừ, chưa từng trả về người dùng).
+ */
 @Entity('reconciliation_batches_garage')
 @Index('IDX_reconciliation_batches_garage_created', ['createdAt'])
 @Index('IDX_reconciliation_batches_garage_parent', ['parentId'])
