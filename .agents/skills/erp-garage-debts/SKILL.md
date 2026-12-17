@@ -39,24 +39,45 @@ Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-gara
 
 ## 5. Sao kê (chỉ phiếu có hóa đơn)
 
-- Chỉ gắn dòng tiền thật từ KH/BH. Bỏ dòng "Chuyển vốn nội bộ".
-- Trùng số tiền chưa đủ: cần thêm số phiếu, biển số hoặc tên người trả. Thiếu thì hỏi.
+- Chỉ gắn dòng tiền thật từ KH/BH. Bỏ dòng "Chuyển vốn nội bộ" (kể cả khi nội dung ghi số HĐ, biển số); gắn dòng gốc ở tài khoản khách chuyển vào.
+- Trùng số tiền chưa đủ: cần thêm số phiếu, số HĐ, biển số hoặc tên người trả. Thiếu thì hỏi.
+- Dò đủ mọi tài khoản công ty (BIDV và các tài khoản TCB). Kiểm ngày sao kê mới nhất trước khi kết luận "chưa có tiền".
 - Một dòng sao kê dùng chung nhiều hóa đơn: tổng cấn trừ không vượt số tiền của dòng.
 - Tổng phiếu garage còn hiệu lực gắn vào một dòng sao kê không vượt số tiền của dòng (thu so với `credit_amount`, chi so với `debit_amount`). Sau mỗi lần dọn hoặc gắn sao kê chạy `check-garage-bank-link-invariants.ts` (chỉ đọc), kỳ vọng `OVERLINK 0` và `ON_CANCELLED_CASE 0`.
 - Không tự ghi "đã thu" khi không có bằng chứng. Phiếu tự sinh (Auto Forecast) PAID không có sao kê thì mở lại nợ.
+- Guard "khoản đã thu phải gắn sao kê" đã gỡ (commit `1fe72ddc`, 14/12/2026). App cho lưu đã thu không sao kê, nên người làm phải tự giữ rule trên.
 
-## 6. Sửa dữ liệu
+### Đã thu nhưng tiền chưa vào đúng tài khoản công ty
+
+Chỉ ghi khi người dùng xác nhận. Không gắn sao kê, không cấn trừ HĐ; ghi chú rõ tiền đang ở đâu.
+
+| Trường hợp | Phương thức | Ghi chú |
+|---|---|---|
+| Thu qua tài khoản cá nhân | `Chuyển khoản khác` | `Đã thu qua TK <tên> -> cần chuyển vào tài khoản công ty vì có xuất HĐ` |
+| Khách chuyển nhầm tài khoản không có trong ERP | `Chuyển khoản` | Số tài khoản nhận, mã giao dịch, nội dung CK, và `cần chuyển vào tài khoản công ty vì có xuất HĐ` |
+
+Khi có sao kê chuyển về thì gắn và cấn trừ sau.
+
+## 6. Gắn sao kê và cấn trừ hóa đơn (V2)
+
+- Phiếu gắn sao kê bằng `cashflow_vouchers_garage.cashflow_management_id` → `cashflow_vouchers_management`. Cột `erp_bank_transaction_id` đã bị xóa. Dịch vụ: `GarageVoucherManagementLinkService.link`.
+- Cấn trừ HĐ: `NetoffFlowCommandService.execute`, ghi `finance_netoff_allocations`. Không ghi `erp_invoice_voucher_netoff`, nên trang V1 không thấy.
+- Ghi phiếu: `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`).
+- Dự thu tự sinh khớp số tiền: đổi nội dung `1. KH thanh toán` hoặc `3. BH thanh toán`, lấy ngày sao kê, gắn sao kê, rồi chuyển `PAID`.
+- Nhập sao kê V1 đã bị chặn. Ứng dụng đọc dòng tiền ở `cashflow_vouchers_management`; nếu người dùng cần cả trang V1 thì ghi cùng ID vào `erp_bank_transactions` và đối số dư cả hai bên với sao kê.
+- Script `link-garage-receipts-to-bank-and-invoices.ts` và bộ `--set` không còn dùng (đã xóa ở `erp-master`; bản còn trên nhánh production đọc cột đã xóa).
+
+## 7. Sửa dữ liệu
 
 1. Đọc trước, `SELECT current_database();`, báo anh tên DB.
-2. Không sửa phiếu LEGACY KGara qua UI hay `updateVoucher` (nợ bị tính trùng).
-3. Dùng script: SQL trong một transaction + `GarageAllocationSyncService.syncCase`, dry-run rollback, file revert. Mẫu: `debts-flow-garage/scripts/fix-garage-discount-receipts.ts`.
-4. Anh duyệt bảng chạy thử rồi mới `--apply --confirm=<DB>`.
-5. Sau khi ghi: chạy lại dry-run và so nợ phải thu trước, sau trên `debts_garage`.
+2. Phiếu `LEGACY` KGara: không sửa tay qua UI. Nếu đi qua service thì phải chạy thử và so công nợ trước, sau để loại trường hợp nợ bị tính trùng.
+3. Chạy bằng đúng code của nhánh đang deploy trên DB đích (ví dụ worktree của `erp-greenway-production`), không dùng `erp-master` khi schema lệch.
+4. Chạy thử trọn luồng trong một transaction rồi rollback, chặn sự kiện sau commit; anh duyệt bảng trước, sau rồi mới ghi thật.
+5. Sau khi ghi: so nợ phải thu trên `debts_garage` và chạy kiểm bất biến sao kê.
 
-## 7. Phiếu dịch vụ Copy và phiếu đã hủy (2026-12-11, KINDU-4109)
+## 8. Phiếu dịch vụ Copy và phiếu đã hủy (2026-12-11, KINDU-4109)
 
 - Phiếu dịch vụ bị hủy rồi tách thành `-CopyN`: khoản thu chỉ nằm ở bản copy. Phiếu thu còn PAID trên phiếu gốc đã hủy là thừa (nó làm dòng sao kê bị gắn vượt và báo cáo thu tiền cao hơn thực tế); hủy phiếu đó, giữ phiếu ở bản copy.
 - Hai phiếu dịch vụ giống nhau (cùng khách, biển số, số tiền) cùng đòi một dòng sao kê: so số KGara ghi đã thu và hóa đơn đã cấn trừ trước khi chọn phiếu giữ; nhờ kế toán xác nhận.
 - Hủy phiếu thu thừa: thêm vào `helpers/garage-duplicate-receipts.targets.ts` (`keepInOtherCase: true` khi phiếu giữ nằm ở phiếu dịch vụ khác) rồi chạy `cancel-duplicate-garage-receipts.ts` (dry-run, anh duyệt, `--apply --confirm=<DB>`).
-- Dự thu tự sinh (EXPECTED) đã có sao kê khớp số tiền, bên trả và hóa đơn: chuyển đã thu bằng bộ `--set` của `link-garage-receipts-to-bank-and-invoices.ts` (chế độ `CONVERT_EXPECTED`; ví dụ `t12e` cho `GR-PDV2611-0008-Copy3` ngày 2026-12-11). Script gắn sao kê trước rồi mới chuyển PAID vì guard KGara chặn phiếu thu đã thu của phiếu dịch vụ có hóa đơn khi chưa có sao kê.
 - Trước khi chạy trên DB production, kiểm các migration cashflow V2 đã áp dụng (`migration:show` với `DATABASE_URL` của DB đích); thiếu thì `changeVoucherStatus` lỗi `column v.branch_ids does not exist`.
