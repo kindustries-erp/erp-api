@@ -20,6 +20,11 @@ const FORBIDDEN = [
   'erp_bank_statement_files',
 ];
 
+/** Script migrate garage V1 → V2 một lần (KINDU-4961) đọc cột liên kết sao kê của phiếu V1. */
+const EXCEPTIONS = [
+  'modules/cashflow-garage/migration/v1-migration.source.ts: erp_bank_transaction_id',
+];
+
 /** Module V1 mà code V2 không được import. */
 const FORBIDDEN_IMPORTS = ['@/erp-invoices-core', '@/bank-transactions-core'];
 
@@ -36,9 +41,9 @@ describe('ranh giới V2 ↔ bảng V1', () => {
   it('code V2 không tham chiếu bảng hay cột cấn trừ, sao kê của V1', () => {
     const offenders = sources(V2).flatMap((file) => {
       const text = readFileSync(file, 'utf8');
-      return FORBIDDEN.filter((name) => text.includes(name)).map(
-        (name) => `${relative(V2, file)}: ${name}`,
-      );
+      return FORBIDDEN.filter((name) => text.includes(name))
+        .map((name) => `${relative(V2, file)}: ${name}`)
+        .filter((hit) => !EXCEPTIONS.includes(hit));
     });
     expect(offenders).toEqual([]);
   });

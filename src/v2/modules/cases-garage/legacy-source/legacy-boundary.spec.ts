@@ -28,9 +28,16 @@ const V1_OWN_TABLES = [
   'kgara_case_linked_invoice',
 ];
 
-/** Script đối chiếu và nạp bù `cases_garage` một lần còn đọc settlement V1 để so số. */
+/**
+ * Script một lần còn đọc bảng tiền V1: nạp bù `cases_garage` (so settlement) và migrate garage V1 → V2
+ * (KINDU-4961: nguồn phiếu, settlement, chi phí; bước wipe giữ file của phiếu có id V1).
+ */
 const TABLE_EXCEPTIONS = [
   'modules/cases-garage/legacy-source/legacy-case-backfill.source.ts: kgara_case_settlements',
+  'modules/cashflow-garage/migration/v1-migration.source.ts: kgara_case_settlements',
+  'modules/cashflow-garage/migration/v1-migration.source.ts: kgara_cashflow_vouchers',
+  'modules/cashflow-garage/migration/v1-migration.source.ts: kgara_operating_expenses',
+  'modules/cashflow-garage/migration/v1-migration.wipe.ts: kgara_cashflow_vouchers',
 ];
 
 const V1_IMPORT =

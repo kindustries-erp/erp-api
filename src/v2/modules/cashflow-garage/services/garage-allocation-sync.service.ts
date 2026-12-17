@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { In, type EntityManager } from 'typeorm';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../entities/debt-garage.entity';
 import { GarageDebtLedgerProjector } from './garage-debt-ledger.projector';
 import { GarageDebtSettlementService } from './garage-debt-settlement.service';
+import { GarageVoucherAllocationService } from './garage-voucher-allocation.service';
 import {
   loadCaseVoucherShares,
   settlingLines,
@@ -37,6 +38,7 @@ export class GarageAllocationSyncService {
   constructor(
     private readonly ledger: GarageDebtLedgerProjector,
     private readonly settlement: GarageDebtSettlementService,
+    private readonly vouchers: GarageVoucherAllocationService,
   ) {}
 
   /** Dựng nợ gốc rồi đưa phân bổ LEGACY của vụ việc về đúng dữ liệu nguồn hiện có. */
@@ -46,6 +48,7 @@ export class GarageAllocationSyncService {
       where: { caseId, isDeleted: false },
       order: { id: 'ASC' },
     });
+    await this.releaseVoidLines(manager, caseDebts);
     const debts = caseDebts.filter((d) => d.status !== 'VOID');
     const shares = await loadCaseVoucherShares(manager, caseId);
     const settlements = settlingLines(shares);
@@ -131,6 +134,47 @@ export class GarageAllocationSyncService {
         allowOverpay: true,
       });
       await repo.update({ id: out.allocation.id }, { origin: 'LEGACY' });
+    }
+  }
+
+  /**
+   * Dòng nợ thường bị VOID (nguồn hết nợ, ví dụ chiết khấu bằng toàn bộ chi phí) mà còn phân bổ hiệu lực thì
+   * tiền kẹt trên dòng đã hủy, không hiện ở đâu. Đảo các phân bổ đó: phiếu nhập trên V2 (NATIVE) được chia lại
+   * vào các dòng còn hiệu lực của phiếu; phân bổ LEGACY đảo ở đây rồi bước dưới tự áp lại theo dữ liệu nguồn.
+   * Dòng hoa hồng VOID đã có cách xử lý riêng (`loadAllocations`), không đụng.
+   */
+  private async releaseVoidLines(
+    manager: EntityManager,
+    caseDebts: DebtGarage[],
+  ): Promise<void> {
+    const voidIds = caseDebts
+      .filter(
+        (d) => d.status === 'VOID' && !d.partyType.startsWith('COMMISSION_'),
+      )
+      .map((d) => d.id);
+    if (!voidIds.length) return;
+    const stuck = (
+      await manager
+        .getRepository(DebtAllocationGarage)
+        .find({ where: { debtId: In(voidIds) } })
+    ).filter((a) => !a.reversalOfId && !a.reversedAt);
+    const replan = new Set<string>();
+    for (const a of stuck) {
+      if (a.origin === 'NATIVE' && a.voucherId) {
+        replan.add(a.voucherId);
+        continue;
+      }
+      await this.settlement.reverse(manager, {
+        allocationId: a.id,
+        idempotencyKey: `void-reverse:${a.id}`,
+      });
+    }
+    for (const voucherId of replan) {
+      const voucher = await manager
+        .getRepository(CashflowVoucherGarage)
+        .findOne({ where: { id: voucherId } });
+      await this.vouchers.reverseForVoucher(manager, voucherId, null);
+      if (voucher) await this.vouchers.applyForVoucher(manager, voucher, null);
     }
   }
 

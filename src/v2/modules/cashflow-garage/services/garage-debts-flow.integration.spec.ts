@@ -41,7 +41,7 @@ function setup() {
     events as never,
     vouchers,
     alloc,
-    new GarageAllocationSyncService(projector as never, settlement),
+    new GarageAllocationSyncService(projector as never, settlement, alloc),
 
     partners as never,
     new GarageVoucherCaseSplitService(),

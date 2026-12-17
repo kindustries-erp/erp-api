@@ -19,6 +19,8 @@ import {
 import { GarageAllocationSyncService } from '../services/garage-allocation-sync.service';
 import { GarageDebtLedgerProjector } from '../services/garage-debt-ledger.projector';
 import { GarageDebtOriginService } from '../services/garage-debt-origin.service';
+import { GarageVoucherAllocationService } from '../services/garage-voucher-allocation.service';
+import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
 
 type Row = Record<string, string | number | null>;
@@ -113,9 +115,16 @@ async function main(): Promise<void> {
     console.log(
       `Vụ cần xử lý${all ? ' (--all)' : ' (lệch)'}: ${targets.length}\n`,
     );
+    const ledger = new GarageDebtLedgerProjector(new GarageDebtOriginService());
+    const settlement = new GarageDebtSettlementService();
     const sync = new GarageAllocationSyncService(
-      new GarageDebtLedgerProjector(new GarageDebtOriginService()),
-      new GarageDebtSettlementService(),
+      ledger,
+      settlement,
+      new GarageVoucherAllocationService(
+        settlement,
+        ledger,
+        new GarageVoucherCaseSplitService(),
+      ),
     );
     const report: Row[] = [];
     for (const t of targets) {

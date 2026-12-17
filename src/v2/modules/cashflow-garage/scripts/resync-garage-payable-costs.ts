@@ -24,6 +24,8 @@ import {
 } from '../../../../common/scripts/load-script-env';
 import { GarageDebtLedgerProjector } from '../services/garage-debt-ledger.projector';
 import { GarageDebtOriginService } from '../services/garage-debt-origin.service';
+import { GarageVoucherAllocationService } from '../services/garage-voucher-allocation.service';
+import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
 import { GarageAllocationSyncService } from '../services/garage-allocation-sync.service';
 import { GARAGE_DEBT_BASELINE_DATE as BASELINE } from '../helpers/garage-debt-sql.helper';
@@ -107,9 +109,15 @@ async function main(): Promise<void> {
     console.log(`Vụ được đồng bộ lại: ${targets.length}`);
 
     const ledger = new GarageDebtLedgerProjector(new GarageDebtOriginService());
+    const settlement = new GarageDebtSettlementService();
     const sync = new GarageAllocationSyncService(
       ledger,
-      new GarageDebtSettlementService(),
+      settlement,
+      new GarageVoucherAllocationService(
+        settlement,
+        ledger,
+        new GarageVoucherCaseSplitService(),
+      ),
     );
     const rebuild = (id: string) =>
       withAllocations ? sync.syncCase(m, id) : ledger.projectCase(m, id);

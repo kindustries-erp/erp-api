@@ -30,7 +30,7 @@ function setup() {
     events as never,
     vouchers,
     alloc,
-    new GarageAllocationSyncService(projector as never, settlement),
+    new GarageAllocationSyncService(projector as never, settlement, alloc),
     { upsertFromVoucher: jest.fn().mockResolvedValue(undefined) } as never,
     splits,
   );

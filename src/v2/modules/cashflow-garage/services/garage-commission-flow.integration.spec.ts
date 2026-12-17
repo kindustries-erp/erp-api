@@ -31,7 +31,11 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PC-${Math.random()}`,
   } as never);
-  const sync = new GarageAllocationSyncService(projector as never, settlement);
+  const sync = new GarageAllocationSyncService(
+    projector as never,
+    settlement,
+    alloc,
+  );
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
