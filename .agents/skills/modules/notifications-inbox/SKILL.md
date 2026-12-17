@@ -82,7 +82,7 @@ await this.notificationsPublisher.createForUsers(userIds, {
 - Producer tự resolve danh sách `userIds`. Module không biết role hay chi nhánh.
 
 ## 5. Ràng buộc đã biết
-- Đã chuyển sang v2: `erp-invoices-core` (controller, cron, invoice-portal), `sinvoice-cron`, `kgara-sync.scheduler`. Mọi producer dùng `NotificationsPublisherService` (`/usr/bin/grep -rn NotificationsPublisherService src` để xem danh sách).
+- Đã chuyển sang v2: `erp-invoices-core` (controller, cron, invoice-portal), `sinvoice-cron`, `kgara-sync.service` (sync tay; `kgara-sync.scheduler` đã gỡ 2026-12-17). Mọi producer dùng `NotificationsPublisherService` (`/usr/bin/grep -rn NotificationsPublisherService src` để xem danh sách).
 - Module v1 `NotificationsModule` và bảng `core_notifications` còn nguyên cho Web cũ chưa deploy. Gỡ v1 là task riêng.
 - Web (`erp-web` `@/core/api/notifications`) đã gọi `/api/v2/notifications-inbox`. `findAll` lấy `items` với `pageSize=50`. Chưa dùng `unreadCount` của API (3 consumer còn tự đếm).
 - Chưa có realtime (SSE/WebSocket). Web chỉ polling hoặc refetch.
