@@ -26,7 +26,6 @@ import { RequirePermissions } from '@/auth/decorators/require-permissions.decora
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
 import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
 
 import {
@@ -57,10 +56,8 @@ const audit = (actionType: string) =>
     entityType: 'GARAGE_CASE_RECONCILIATION',
   });
 
-const caller = (req: RequestWithUser, branchId: string | undefined) => ({
-  userId: actorOf(req),
-  branchId,
-});
+/** Đối chiếu PDV không theo chi nhánh: garage coi chi nhánh là field tùy chọn của phiếu. */
+const caller = (req: RequestWithUser) => ({ userId: actorOf(req) });
 
 function asDownload(res: Response, fileName: string, buffer: Buffer) {
   res.set({
@@ -86,10 +83,9 @@ export class GarageCaseReconciliationController {
   async export(
     @Body() dto: ExportGarageReconDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const file = await this.facade.export(caller(req, branchId), dto);
+    const file = await this.facade.export(caller(req), dto);
     return asDownload(res, file.fileName, file.buffer);
   }
 
@@ -105,20 +101,15 @@ export class GarageCaseReconciliationController {
   preview(
     @UploadedFile() file: GarageReconUploadedFile | undefined,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.facade.preview(caller(req, branchId), file);
+    return this.facade.preview(caller(req), file);
   }
 
   @RequirePermissions(perm(ErpAction.READ))
   @ApiOperation({ summary: 'Lịch sử tải, upload, hoàn tác' })
   @Get('history')
-  history(
-    @Query() query: QueryGarageReconDto,
-    @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
-  ) {
-    return this.facade.history(caller(req, branchId), query);
+  history(@Query() query: QueryGarageReconDto, @Req() req: RequestWithUser) {
+    return this.facade.history(caller(req), query);
   }
 
   @RequirePermissions(perm(ErpAction.READ))
@@ -127,9 +118,8 @@ export class GarageCaseReconciliationController {
   detail(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.facade.detail(caller(req, branchId), batchId);
+    return this.facade.detail(caller(req), batchId);
   }
 
   @RequirePermissions(perm(ErpAction.READ))
@@ -138,10 +128,9 @@ export class GarageCaseReconciliationController {
   async file(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const file = await this.facade.file(caller(req, branchId), batchId);
+    const file = await this.facade.file(caller(req), batchId);
     return asDownload(res, file.fileName, file.buffer);
   }
 
@@ -153,9 +142,8 @@ export class GarageCaseReconciliationController {
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Body() dto: ApplyGarageReconDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.facade.apply(caller(req, branchId), batchId, dto.changeIds);
+    return this.facade.apply(caller(req), batchId, dto.changeIds);
   }
 
   @RequirePermissions(perm(ErpAction.CREATE), perm(ErpAction.DELETE))
@@ -168,12 +156,7 @@ export class GarageCaseReconciliationController {
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Body() dto: RevertGarageReconDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
   ) {
-    return this.facade.revert(
-      caller(req, branchId),
-      batchId,
-      dto.dryRun ?? false,
-    );
+    return this.facade.revert(caller(req), batchId, dto.dryRun ?? false);
   }
 }

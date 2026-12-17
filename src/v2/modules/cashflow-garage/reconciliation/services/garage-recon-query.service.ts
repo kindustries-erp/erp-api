@@ -9,8 +9,6 @@ import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-gara
 export interface GarageReconHistoryQuery {
   page: number;
   limit: number;
-  /** Chi nhánh người dùng đang chọn: chỉ thấy lô của chi nhánh đó. */
-  branchId: string | null;
   /** Chỉ lô có PDV này (mở từ drawer một PDV). */
   caseId: string | null;
 }
@@ -46,13 +44,10 @@ export class GarageReconQueryService {
     private readonly users: Repository<UsersManagement>,
   ) {}
 
-  /** Lô theo id; lô thuộc chi nhánh khác coi như không có. */
-  async require(
-    id: string,
-    branchId: string | null,
-  ): Promise<ReconciliationBatchGarage> {
+  /** Lô theo id (không lọc chi nhánh). */
+  async require(id: string): Promise<ReconciliationBatchGarage> {
     const batch = await this.batches.findOne({ where: { id } });
-    if (!batch || (branchId && batch.branchId && batch.branchId !== branchId)) {
+    if (!batch) {
       throw new NotFoundException('Không tìm thấy lô đối chiếu');
     }
     return batch;
@@ -79,9 +74,6 @@ export class GarageReconQueryService {
       .orderBy('b.createdAt', 'DESC')
       .skip((query.page - 1) * query.limit)
       .take(query.limit);
-    if (query.branchId) {
-      qb.andWhere('b.branchId = :branchId', { branchId: query.branchId });
-    }
     if (query.caseId) {
       qb.andWhere('b.caseIds @> CAST(:caseIds AS jsonb)', {
         caseIds: JSON.stringify([query.caseId]),

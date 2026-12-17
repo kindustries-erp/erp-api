@@ -69,7 +69,6 @@ function setup() {
 }
 
 const scope = {
-  branchId: 'b1',
   dateFrom: '2026-12-01',
   dateTo: '2026-12-31',
   caseIds: null,
@@ -82,7 +81,7 @@ describe('GarageReconExportService', () => {
     expect(saved[0]).toMatchObject({
       kind: 'EXPORT',
       status: 'EXPORTED',
-      branchId: 'b1',
+      branchId: null,
       caseIds: ['c1', 'c2'],
       actorId: 'u1',
     });
@@ -118,10 +117,7 @@ describe('GarageReconExportService', () => {
       'doi-chieu-pdv-GR-1.xlsx',
     );
     expect(
-      exportFileName(
-        { branchId: null, dateFrom: null, dateTo: null, caseIds: null },
-        'x',
-      ),
+      exportFileName({ dateFrom: null, dateTo: null, caseIds: null }, 'x'),
     ).toBe('doi-chieu-pdv.xlsx');
   });
 });
@@ -148,7 +144,6 @@ describe('GarageReconPreviewService', () => {
       exported: saved[0] as ReconciliationBatchGarage,
       parsed,
       file: { originalname: 'up.xlsx', buffer },
-      branchId: 'b1',
       userId: 'u1',
     });
     expect(result.changes).toEqual([

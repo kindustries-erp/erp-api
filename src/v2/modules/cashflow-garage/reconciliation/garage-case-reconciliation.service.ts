@@ -15,8 +15,6 @@ import { GarageReconQueryService } from './services/garage-recon-query.service';
 
 export interface GarageReconCallerInput {
   userId: string | null;
-  /** Chi nhánh ERP đang chọn (`x-erp-branch-id`); không có = mọi chi nhánh. */
-  branchId: string | undefined;
 }
 
 export interface GarageReconUploadedFile {
@@ -25,7 +23,7 @@ export interface GarageReconUploadedFile {
 }
 
 /**
- * Facade đối chiếu thu chi PDV: kiểm đầu vào và phạm vi chi nhánh rồi gọi service.
+ * Facade đối chiếu thu chi PDV: kiểm đầu vào rồi gọi service. Không lọc theo chi nhánh.
  * Quyền theo tài nguyên GARAGE_CASHFLOW nằm ở controller.
  */
 @Injectable()
@@ -50,7 +48,6 @@ export class GarageCaseReconciliationService {
     }
     return this.exporter.export(
       {
-        branchId: caller.branchId ?? null,
         dateFrom: byCases ? null : (dto.dateFrom ?? null),
         dateTo: byCases ? null : (dto.dateTo ?? null),
         caseIds: byCases ? [...new Set(dto.caseIds)] : null,
@@ -70,11 +67,9 @@ export class GarageCaseReconciliationService {
       throw new BadRequestException('File vượt 10 MB');
     }
     const parsed = await parseGarageReconFile(file.buffer);
-    const exported = await this.query
-      .require(parsed.batchId, caller.branchId ?? null)
-      .catch(() => {
-        throw new BadRequestException('Mã lô trong file không hợp lệ');
-      });
+    const exported = await this.query.require(parsed.batchId).catch(() => {
+      throw new BadRequestException('Mã lô trong file không hợp lệ');
+    });
     if (exported.kind !== 'EXPORT') {
       throw new BadRequestException('Mã lô trong file không hợp lệ');
     }
@@ -82,7 +77,6 @@ export class GarageCaseReconciliationService {
       exported,
       parsed,
       file,
-      branchId: caller.branchId ?? null,
       userId: caller.userId,
     });
   }
@@ -109,7 +103,6 @@ export class GarageCaseReconciliationService {
     return this.query.history({
       page: dto.page ?? 1,
       limit: dto.limit ?? 20,
-      branchId: caller.branchId ?? null,
       caseId: dto.caseId ?? null,
     });
   }
@@ -126,6 +119,6 @@ export class GarageCaseReconciliationService {
     caller: GarageReconCallerInput,
     batchId: string,
   ): Promise<ReconciliationBatchGarage> {
-    return this.query.require(batchId, caller.branchId ?? null);
+    return this.query.require(batchId);
   }
 }

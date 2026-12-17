@@ -165,7 +165,7 @@ function seedBatch(
   return 'batch-up';
 }
 
-const caller = { userId: 'u1', branchId: 'B1' };
+const caller = { userId: 'u1' };
 
 describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB giả)', () => {
   it('áp dụng: tạo phiếu nguồn RECONCILIATION, trừ công nợ như tạo tay, lô APPLIED', async () => {
@@ -189,6 +189,8 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
       source: 'RECONCILIATION',
       status: 'PAID',
       caseId: 'case-1',
+      // Không gửi chi nhánh: phiếu lấy chi nhánh của PDV.
+      branchId: 'B1',
       extraData: { reconBatchId: id, reconRow: 3 },
     });
     expect(payment).toMatchObject({
@@ -202,7 +204,7 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     expect(links.linkWithin).toHaveBeenCalledWith(
       expect.anything(),
       expect.any(Function),
-      'B1',
+      undefined,
       payment.id,
       'm1',
     );

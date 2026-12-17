@@ -65,7 +65,7 @@ describe('GarageCaseReconciliationService (facade)', () => {
     );
     return { facade, exporter, applier, query };
   };
-  const caller = { userId: 'u1', branchId: 'br1' };
+  const caller = { userId: 'u1' };
 
   it('export: cần kỳ hoặc PDV; kỳ đảo ngược bị chặn; theo PDV thì bỏ kỳ và bỏ trùng id', async () => {
     const { facade, exporter } = setup();
@@ -78,7 +78,7 @@ describe('GarageCaseReconciliationService (facade)', () => {
       caseIds: ['c1', 'c1'],
     });
     expect(exporter.export).toHaveBeenCalledWith(
-      { branchId: 'br1', dateFrom: null, dateTo: null, caseIds: ['c1'] },
+      { dateFrom: null, dateTo: null, caseIds: ['c1'] },
       'u1',
     );
   });
@@ -96,10 +96,10 @@ describe('GarageCaseReconciliationService (facade)', () => {
     ).rejects.toThrow('Không đọc được file Excel');
   });
 
-  it('apply/revert: kiểm lô theo chi nhánh trước khi ghi', async () => {
+  it('apply/revert: kiểm lô tồn tại trước khi ghi, không theo chi nhánh', async () => {
     const { facade, applier, query } = setup();
     await facade.apply(caller, 'b1', ['create:3']);
-    expect(query.require).toHaveBeenCalledWith('b1', 'br1');
+    expect(query.require).toHaveBeenCalledWith('b1');
     expect(applier.apply).toHaveBeenCalledWith('b1', ['create:3'], caller);
     query.require.mockRejectedValueOnce(new Error('404'));
     await expect(facade.revert(caller, 'b1', true)).rejects.toThrow('404');

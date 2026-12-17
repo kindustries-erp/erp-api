@@ -21,8 +21,6 @@ export interface GarageReconPreviewInput {
   exported: ReconciliationBatchGarage;
   parsed: GarageReconParsedFile;
   file: { originalname: string; buffer: Buffer };
-  /** Chi nhánh người dùng đang chọn; null = không giới hạn. */
-  branchId: string | null;
   userId: string | null;
 }
 
@@ -45,7 +43,7 @@ export class GarageReconPreviewService {
   async preview(
     input: GarageReconPreviewInput,
   ): Promise<GarageReconPreviewResult> {
-    const { exported, parsed, file, branchId, userId } = input;
+    const { exported, parsed, file, userId } = input;
     const snapshot = exported.snapshot as unknown as GarageReconExportSnapshot;
     const read = readGarageReconRows({ parsed: parsed.rows, snapshot });
     const caseIds = Object.keys(snapshot.cases);
@@ -60,7 +58,6 @@ export class GarageReconPreviewService {
       cases: snapshot.cases,
       caseStates: await this.data.caseStates(caseIds),
       managements: await this.data.managements(codes),
-      branchId,
       extraErrors: await this.data.commissionErrors(diffed),
     });
     const errors = [...read.errors, ...checked.errors].sort(

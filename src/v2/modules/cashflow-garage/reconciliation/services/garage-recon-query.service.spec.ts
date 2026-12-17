@@ -45,18 +45,15 @@ function setup(rows: ReconciliationBatchGarage[] = [batch()]) {
 }
 
 describe('GarageReconQueryService', () => {
-  it('lịch sử: lọc chi nhánh và PDV, tên người làm, phân trang', async () => {
+  it('lịch sử: lọc PDV, không lọc chi nhánh, tên người làm, phân trang', async () => {
     const { service, qb } = setup();
     const out = await service.history({
       page: 2,
       limit: 10,
-      branchId: 'br1',
       caseId: 'c1',
     });
     expect(qb.skip).toHaveBeenCalledWith(10);
-    expect(qb.andWhere).toHaveBeenCalledWith('b.branchId = :branchId', {
-      branchId: 'br1',
-    });
+    expect(qb.andWhere).toHaveBeenCalledTimes(1);
     expect(qb.andWhere).toHaveBeenCalledWith(
       'b.caseIds @> CAST(:caseIds AS jsonb)',
       {
@@ -77,24 +74,21 @@ describe('GarageReconQueryService', () => {
     });
   });
 
-  it('không chọn chi nhánh/PDV thì không lọc', async () => {
+  it('không chọn PDV thì không lọc', async () => {
     const { service, qb } = setup();
-    await service.history({ page: 1, limit: 20, branchId: null, caseId: null });
+    await service.history({ page: 1, limit: 20, caseId: null });
     expect(qb.andWhere).not.toHaveBeenCalled();
   });
 
-  it('require: lô chi nhánh khác hoặc không có thì 404; chi tiết kèm lỗi dòng', async () => {
+  it('require: không có thì 404, không chặn theo chi nhánh; chi tiết kèm lỗi dòng', async () => {
     const { service } = setup();
-    await expect(service.require('b1', 'br9')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    const found = await service.require('b1', 'br1');
+    const found = await service.require('b1');
     const detail = await service.detail(found);
     expect(detail).toMatchObject({
       changes: [{ id: 'create:3' }],
       errors: [{ rowNumber: 5, message: 'x' }],
     });
-    await expect(setup([]).service.require('x', null)).rejects.toBeInstanceOf(
+    await expect(setup([]).service.require('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
   });

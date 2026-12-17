@@ -133,8 +133,6 @@ export interface GarageReconCheckContext {
   caseStates: Map<string, GarageReconCaseState>;
   /** Mã dòng tiền (hoa thường như DB) → dòng tiền V2 (không khóa). */
   managements: Map<string, ManagementRowForGarage>;
-  /** Chi nhánh người dùng đang chọn; null = không giới hạn. */
-  branchId: string | null;
   /** Lỗi kiểm cần DB (vd. hoa hồng 6.x) theo số dòng. */
   extraErrors?: Map<number, string>;
 }
@@ -183,7 +181,7 @@ function managementError(
 }
 
 /**
- * Kiểm từng dòng tạo phiếu: PDV còn hiệu lực và đúng chi nhánh, luật nhập phiếu, mã dòng tiền.
+ * Kiểm từng dòng tạo phiếu: PDV còn hiệu lực, luật nhập phiếu, mã dòng tiền (dòng tiền phải dùng được cho chi nhánh của PDV).
  * Dòng lỗi bị bỏ khỏi danh sách thay đổi và trả về như lỗi dòng.
  */
 export function checkGarageReconCreates(
@@ -206,8 +204,6 @@ export function checkGarageReconCreates(
     if (!state || state.isDeleted) message = `PDV ${caseCode} không còn`;
     else if (state.status === 'CANCELLED') {
       message = `PDV ${caseCode} đã hủy, không ghi thu chi`;
-    } else if (ctx.branchId && state.branchId !== ctx.branchId) {
-      message = `PDV ${caseCode} không thuộc chi nhánh đang chọn`;
     }
     message ??= ruleError(draft, change.groupId);
     message ??= ctx.extraErrors?.get(rowNumber) ?? null;

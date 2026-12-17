@@ -23,8 +23,10 @@ import { GarageReconDataService } from './garage-recon-data.service';
 
 export interface GarageReconCaller {
   userId: string | null;
-  branchId: string | undefined;
 }
+
+/** Không giới hạn chi nhánh: phiếu tạo ra lấy chi nhánh của PDV. */
+const ANY_BRANCH = undefined;
 
 /** Thay đổi đã lưu sau khi áp dụng. */
 export type GarageReconAppliedChange = GarageReconChange & {
@@ -164,7 +166,7 @@ export class GarageReconApplyService {
         await this.flow.changeVoucherStatusWithin(
           manager,
           emit,
-          caller.branchId,
+          ANY_BRANCH,
           change.voucherId as string,
           'CANCELLED',
           caller.userId,
@@ -200,7 +202,7 @@ export class GarageReconApplyService {
     const row = await this.flow.recordVoucherWithin(
       manager,
       emit,
-      caller.branchId,
+      ANY_BRANCH,
       draftToDto(change.draft!, change.groupId),
       caller.userId,
       {
@@ -212,7 +214,7 @@ export class GarageReconApplyService {
       await this.links.linkWithin(
         manager,
         emit,
-        caller.branchId,
+        ANY_BRANCH,
         row.id,
         change.managementId,
       );

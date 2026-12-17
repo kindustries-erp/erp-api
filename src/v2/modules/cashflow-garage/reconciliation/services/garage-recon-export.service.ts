@@ -53,7 +53,7 @@ export class GarageReconExportService {
         kind: 'EXPORT',
         status: 'EXPORTED',
         parentId: null,
-        branchId: scope.branchId,
+        branchId: null,
         dateFrom: scope.dateFrom,
         dateTo: scope.dateTo,
         caseIds: cases.map((c) => c.id),

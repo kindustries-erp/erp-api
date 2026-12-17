@@ -143,7 +143,6 @@ describe('checkGarageReconCreates', () => {
       ['c2', { status: 'CANCELLED', isDeleted: false, branchId: 'b1' }],
     ]),
     managements: new Map([['BNK-1', mgmt()]]),
-    branchId: null,
     ...over,
   });
   const changesFor = (...rows: ReturnType<typeof createRow>[]) =>
@@ -163,7 +162,7 @@ describe('checkGarageReconCreates', () => {
       current: current(),
     });
 
-  it('PDV hủy, khác chi nhánh, sai luật phiếu, lỗi cần DB: bỏ dòng, trả lỗi', () => {
+  it('PDV hủy, sai luật phiếu, lỗi cần DB: bỏ dòng, trả lỗi', () => {
     const changes = changesFor(
       createRow(3, 'c1', draft({ paymentContent: '9. Phụ tùng / vật tư' })),
       createRow(5, 'c2'),
@@ -182,11 +181,16 @@ describe('checkGarageReconCreates', () => {
       { rowNumber: 5, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
       { rowNumber: 6, message: 'không có hoa hồng' },
     ]);
+    // Không lọc chi nhánh: PDV ở chi nhánh nào cũng tạo được phiếu.
     const other = checkGarageReconCreates(
       changesFor(createRow(3, 'c1')),
-      ctx({ branchId: 'b9' }),
+      ctx({
+        caseStates: new Map([
+          ['c1', { status: 'IN_PROGRESS', isDeleted: false, branchId: null }],
+        ]),
+      }),
     );
-    expect(other.errors[0].message).toContain('chi nhánh đang chọn');
+    expect(other.errors).toEqual([]);
   });
 
   it('mã dòng tiền: gắn id; cộng dồn các dòng trong file khi so số tiền', () => {

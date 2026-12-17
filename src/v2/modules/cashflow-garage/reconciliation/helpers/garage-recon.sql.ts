@@ -2,7 +2,7 @@
 const CASE_DAY = `(coalesce(c.issued_at, c.received_at, c.created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
 /**
- * PDV đưa vào file. $1 chi nhánh (null = mọi), $2/$3 kỳ (null = bỏ), $4 id PDV (null = bỏ), $5 giới hạn.
+ * PDV đưa vào file, mọi chi nhánh. $1/$2 kỳ (null = bỏ), $3 id PDV (null = bỏ), $4 giới hạn.
  * Bỏ PDV đã xóa hoặc KGara đã xóa.
  */
 export const GARAGE_RECON_CASES_SQL = `
@@ -15,12 +15,11 @@ SELECT c.id, c.case_code AS code, c.account_key, c.branch_id, c.status,
        coalesce(c.outstanding_amount, 0)::float8 AS outstanding
   FROM cases_garage c
  WHERE c.is_deleted = false AND c.external_deleted_at IS NULL
-   AND ($1::uuid IS NULL OR c.branch_id = $1::uuid)
-   AND ($2::date IS NULL OR ${CASE_DAY} >= $2::date)
-   AND ($3::date IS NULL OR ${CASE_DAY} <= $3::date)
-   AND ($4::uuid[] IS NULL OR c.id = ANY($4::uuid[]))
+   AND ($1::date IS NULL OR ${CASE_DAY} >= $1::date)
+   AND ($2::date IS NULL OR ${CASE_DAY} <= $2::date)
+   AND ($3::uuid[] IS NULL OR c.id = ANY($3::uuid[]))
  ORDER BY case_date, c.case_code
- LIMIT $5`;
+ LIMIT $4`;
 
 /**
  * Phần tiền của từng phiếu V2 còn hiệu lực (chưa xóa, chưa hủy) cho các PDV $1.

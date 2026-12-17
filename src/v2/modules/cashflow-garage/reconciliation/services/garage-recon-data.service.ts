@@ -21,9 +21,8 @@ import type {
   GarageReconVoucherRow,
 } from '../helpers/garage-recon.types';
 
-/** Phạm vi file: kỳ + chi nhánh, hoặc danh sách PDV. */
+/** Phạm vi file: kỳ, hoặc danh sách PDV (không lọc chi nhánh). */
 export interface GarageReconScope {
-  branchId: string | null;
   dateFrom: string | null;
   dateTo: string | null;
   caseIds: string[] | null;
@@ -70,7 +69,6 @@ export class GarageReconDataService {
     limit: number,
   ): Promise<GarageReconCaseInfo[]> {
     const rows = (await this.dataSource.query(GARAGE_RECON_CASES_SQL, [
-      scope.branchId,
       scope.dateFrom,
       scope.dateTo,
       scope.caseIds,

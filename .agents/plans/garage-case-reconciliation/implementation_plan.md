@@ -130,10 +130,11 @@ flowchart LR
 ### Phase 4: QC
 - [x] **4.1.1** [NEW] smoke `test/smoke/garage-case-reconciliation.smoke.mjs` (ghi DB, chỉ DB test) + skill `erp-e2e-api-smoke`. Verification: chạy trên API local `erp_demo`.
 - [x] **4.1.2** [NEW] E2E `e2e/garage-case-reconciliation.e2e.mjs` + skill `erp-e2e-playwright`. Verification: chạy trên web 5173.
-- [ ] **4.2.1** Skill API `cashflow-garage`/`garage-cashflow`, commit, pull --rebase, push `erp-master` hai repo, CI xanh. Staging/production chỉ khi anh yêu cầu.
+- [x] **4.2.1** Skill API `cashflow-garage`/`garage-cashflow`, commit, pull --rebase, push `erp-master` hai repo, CI xanh. Staging/production chỉ khi anh yêu cầu.
+- [x] **4.3.1** (KINDU-5018, anh chốt 2026-12-17) Bỏ lọc chi nhánh khỏi đối chiếu PDV: API không đọc `x-erp-branch-id`, web không gửi; phiếu lấy chi nhánh của PDV. Verification: jest 614 pass, vitest 300 pass, smoke ALL PASS, E2E 8/8 (shell khác chi nhánh PDV) trên `erp_demo`.
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: `4.2.1` (commit, push, CI). Smoke 13/13, E2E 8/8 PASS trên `erp_demo` ngày 2026-12-17.
+- **Active Task**: hoàn tất (4.3.1 push). Smoke 13/13, E2E 8/8 PASS trên `erp_demo` ngày 2026-12-17.
 - **Tiến độ**: Phase 1 + 2 xong (Plane KINDU-4996..5007 Done). Migration đã chạy trên `erp_demo`. API: `src/v2/modules/cashflow-garage/reconciliation/` (module riêng, đăng ký `app.module`), core thêm `diffEntityRows`; `GarageDebtsFlowService` tách `recordVoucherWithin`/`changeVoucherStatusWithin`/`runFlowTransaction`, link service tách `linkWithin`. jest reconciliation 36/36, cashflow-garage + core pass, tsc + eslint sạch. Chưa commit.
 - **Hợp đồng API cho Web**: `POST export {dateFrom,dateTo}|{caseIds}` → xlsx; `POST preview` multipart `file` → `{batchId, changes[], errors[]}` (change: `id, kind CREATE|MISMATCH|MISSING, groupId, caseCode, voucherCode, field, before, after, current, conflict, rowNumber, draft`); `POST :id/apply {changeIds}` chỉ CREATE; `POST :id/revert {dryRun}` → `{revertable, skipped}`; `GET history?caseId&page&limit`; `GET :id`; `GET :id/file`.
 - **Hành động tiếp theo khi Resume**: 3.1.1 → 3.2.1 → 3.2.2 → 3.3.1 → 4.x.
