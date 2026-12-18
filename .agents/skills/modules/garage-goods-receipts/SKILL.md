@@ -170,7 +170,7 @@ Module `garage-goods-receipts` (`src/v2/modules/goods-receipts-garage/`) sử d�
 - Endpoint mới: `POST /api/v2/garage-goods-receipts/save-and-post` (tạo rồi ghi sổ) và `PATCH /api/v2/garage-goods-receipts/:id/save-and-post` (sửa nháp rồi ghi sổ). Điều phối qua `GarageProcurementProcessService.saveAndPost`, một transaction.
 - `GarageGoodsReceiptCommandService.create/update` nhận `outerManager?` (qua `runInOptionalTransaction`).
 - Response phiếu POSTED có thêm `reversible` và `reverseBlockedReason`. Hoàn nhập bị chặn (409) khi hàng đã xuất/điều chỉnh sau phiếu.
-- Endpoint cũ `POST /:id/post`, `POST /:id/cancel` giữ nguyên.
+- `POST /:id/post`, `POST /:id/cancel` và hai route `save-and-post`: từ 2026-12-18 bắt buộc `Idempotency-Key`, nhận `dryRun`, `note`, trả `FlowResult` (phiếu ở `data`, dòng đơn mua ở `balances`, không còn `message` khi thành công). Chi tiết: skill `procurement-process-garage` mục 5. Tạo, sửa, xóa nháp giữ `{ message, data }`.
 
 ## Hợp đồng phân trang chuẩn v2 (pagination)
 

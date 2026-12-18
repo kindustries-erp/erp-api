@@ -28,10 +28,13 @@ export class GarageProcurementProcessEventsService implements ProcurementFlowEve
     private readonly publisher: NotificationsPublisherService,
   ) {}
 
-  async publish(event: ProcurementFlowEvent): Promise<void> {
-    const plan = await this.planFor(event);
-    if (!plan) return;
-    await this.publisher.createForUser(plan.userId, plan.payload);
+  async publish(events: ProcurementFlowEvent[]): Promise<void> {
+    for (const event of events) {
+      const plan = await this.planFor(event);
+      if (plan) {
+        await this.publisher.createForUser(plan.userId, plan.payload);
+      }
+    }
   }
 
   private async planFor(

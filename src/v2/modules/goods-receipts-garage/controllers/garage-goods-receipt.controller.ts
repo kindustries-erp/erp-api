@@ -11,17 +11,36 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKey,
+} from '@/v2/core/platform/flow-idempotency';
 import { GarageGoodsReceiptsCoreService } from '../goods-receipts-garage-core.service';
 import { CreateGarageGoodsReceiptDto } from '../dto/create-garage-goods-receipt.dto';
 import { QueryGarageGoodsReceiptDto } from '../dto/query-garage-goods-receipt.dto';
+import {
+  CreateAndPostGarageGoodsReceiptDto,
+  UpdateAndPostGarageGoodsReceiptDto,
+} from '../dto/save-and-post-garage-goods-receipt.dto';
 import { UpdateGarageGoodsReceiptDto } from '../dto/update-garage-goods-receipt.dto';
+
+interface RequestWithUser {
+  user?: { sub?: string };
+}
 
 @ApiTags('garage-goods-receipts')
 @ApiBearerAuth()
@@ -125,9 +144,16 @@ export class GarageGoodsReceiptController {
   @ApiOperation({
     summary: 'Tạo phiếu và nhập kho trong một bước (một transaction)',
   })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @Post('save-and-post')
-  createAndPost(@Body() dto: CreateGarageGoodsReceiptDto) {
-    return this.service.createAndPost(dto);
+  createAndPost(
+    @Body() dto: CreateAndPostGarageGoodsReceiptDto,
+    @IdempotencyKey() key: string,
+    @Req() req: RequestWithUser,
+  ) {
+    const { dryRun, note, ...input } = dto;
+    const meta = toFlowMeta({ dryRun, note }, key, req.user?.sub);
+    return this.service.createAndPost(input, meta);
   }
 
   @RequirePermissions({
@@ -135,12 +161,17 @@ export class GarageGoodsReceiptController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Cập nhật phiếu nháp và nhập kho trong một bước' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @Patch(':id/save-and-post')
   updateAndPost(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateGarageGoodsReceiptDto,
+    @Body() dto: UpdateAndPostGarageGoodsReceiptDto,
+    @IdempotencyKey() key: string,
+    @Req() req: RequestWithUser,
   ) {
-    return this.service.updateAndPost(id, dto);
+    const { dryRun, note, ...input } = dto;
+    const meta = toFlowMeta({ dryRun, note }, key, req.user?.sub);
+    return this.service.updateAndPost(id, input, meta);
   }
 
   @RequirePermissions({
@@ -148,9 +179,15 @@ export class GarageGoodsReceiptController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Ghi sổ nhập kho và tăng tồn kho' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @Post(':id/post')
-  postReceipt(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.post(id);
+  postReceipt(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FlowCommandDto,
+    @IdempotencyKey() key: string,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.service.post(id, toFlowMeta(dto, key, req.user?.sub));
   }
 
   @RequirePermissions({
@@ -158,9 +195,15 @@ export class GarageGoodsReceiptController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Hủy phiếu nhập kho' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @Post(':id/cancel')
-  cancelReceipt(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.cancel(id);
+  cancelReceipt(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FlowCommandDto,
+    @IdempotencyKey() key: string,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.service.cancel(id, toFlowMeta(dto, key, req.user?.sub));
   }
 
   @RequirePermissions({

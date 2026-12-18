@@ -16,6 +16,7 @@ function setup() {
   };
   const flow = new GarageProcurementOrderFlowService(
     dataSource,
+    {} as never,
     command as never,
   );
   return { flow, command, manager, dataSource };

@@ -5,6 +5,7 @@
 //   E2E_TAO_EMAIL    (mặc định ai-test-tao@example.com)
 //   E2E_ADMIN_EMAIL  (mặc định ai-test-admin@example.com)
 // Chạy: bun run test:smoke:procurement
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 import { attachPrFile } from './pr-attachment.mjs';
 const BASE = resolveApiUrl();
@@ -42,6 +43,8 @@ async function call(session, method, path, body, expect) {
     headers: {
       Authorization: `Bearer ${session.token}`,
       'Content-Type': 'application/json',
+      // Lệnh ghi của flow bắt buộc có khóa; route khác bỏ qua.
+      ...(method === 'GET' ? {} : { 'Idempotency-Key': randomUUID() }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

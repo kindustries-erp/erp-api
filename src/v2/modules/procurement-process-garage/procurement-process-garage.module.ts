@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { GoodsReceiptsCoreModule } from '@/v2/core/data/goods-receipts/goods-receipts-core.module';
 import { InventoryMovementsCoreModule } from '@/v2/core/flows/inventory-movements/inventory-movements-core.module';
 import { InventoryMovementsGarageLedgerModule } from '@/v2/modules/inventory-movements-garage-ledger/inventory-movements-garage-ledger.module';
@@ -21,6 +22,7 @@ import { ItemsGarageModule } from '@/v2/modules/items-garage/items-garage.module
   providers: [
     GarageProcurementProcessService,
     GarageProcurementProcessEventsService,
+    FlowIdempotencyStore,
     GarageProcurementProcessStockAdapter,
   ],
   exports: [GarageProcurementProcessService],

@@ -43,9 +43,13 @@ export function toStockLines(
   }));
 }
 
-/** Chứng từ gốc ghi vào sổ tồn: chính phiếu nhập. Chi nhánh trống ghi null. */
+/**
+ * Chứng từ gốc ghi vào sổ tồn: chính phiếu nhập. Chi nhánh trống ghi null.
+ * `createdBy` là người ghi sổ hoặc hoàn nhập; thiếu thì lấy người lập phiếu.
+ */
 export function toStockDocument(
   receipt: GarageGoodsReceipt,
+  actorId: string | null,
 ): ProcurementFlowStockDocument {
   const date = new Date(receipt.receiptDate);
   return {
@@ -53,7 +57,7 @@ export function toStockDocument(
     documentType: GARAGE_GOODS_RECEIPT_DOC_TYPE,
     documentId: receipt.id,
     transactionDate: Number.isNaN(date.getTime()) ? new Date() : date,
-    createdBy: receipt.createdBy ?? null,
+    createdBy: actorId ?? receipt.createdBy ?? null,
   };
 }
 
@@ -119,7 +123,7 @@ export async function findReverseBlockedReason(
   return (await qb.getCount()) > 0 ? GOODS_USED_MESSAGE : null;
 }
 
-/** Chỉ cho hoàn nhập khi hàng của phiếu chưa xuất/điều chỉnh (409 nếu đã dùng). */
+/** Chỉ cho hoàn nhập khi hàng của phiếu chưa xuất/điều chỉnh (đã dùng thì ném lỗi nghiệp vụ). */
 export async function assertGoodsUnused(
   manager: EntityManager,
   receipt: GarageGoodsReceipt,

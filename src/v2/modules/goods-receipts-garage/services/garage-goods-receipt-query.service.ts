@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { type EntityManager, In, Repository } from 'typeorm';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
 import { findReverseBlockedReason } from '@/v2/modules/procurement-process-garage/helpers/garage-receipt-process.helper';
 import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
@@ -91,16 +91,15 @@ export class GarageGoodsReceiptQueryService {
   /** Số đơn và tổng tiền của các đơn mua được phiếu nhập tham chiếu (một truy vấn cho cả trang). */
   async findOrderSummaries(
     orderIds: string[],
+    manager: EntityManager = this.repo.manager,
   ): Promise<Map<string, GarageReceiptOrderSummary>> {
     const ids = [...new Set(orderIds.filter(Boolean))];
     const result = new Map<string, GarageReceiptOrderSummary>();
     if (ids.length === 0) return result;
-    const orders = await this.repo.manager
-      .getRepository(GarageProcurementOrder)
-      .find({
-        where: { id: In(ids) },
-        select: { id: true, orderNo: true, totalAmount: true },
-      });
+    const orders = await manager.getRepository(GarageProcurementOrder).find({
+      where: { id: In(ids) },
+      select: { id: true, orderNo: true, totalAmount: true },
+    });
     for (const o of orders) {
       result.set(o.id, {
         orderNo: o.orderNo,
@@ -184,13 +183,10 @@ export class GarageGoodsReceiptQueryService {
   /** Lý do không hoàn nhập được phiếu đã ghi sổ; null khi hàng chưa dùng hoặc phiếu chưa POSTED. */
   async findReverseBlockedReason(
     entity: GarageGoodsReceipt,
+    manager: EntityManager = this.repo.manager,
   ): Promise<string | null> {
     if (entity.status !== 'POSTED') return null;
-    return findReverseBlockedReason(
-      this.repo.manager,
-      entity,
-      entity.lines ?? [],
-    );
+    return findReverseBlockedReason(manager, entity, entity.lines ?? []);
   }
 
   findById(id: string): Promise<GarageGoodsReceipt | null> {

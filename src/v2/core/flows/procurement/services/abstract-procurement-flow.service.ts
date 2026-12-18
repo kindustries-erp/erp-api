@@ -1,4 +1,7 @@
 import { EntityManager } from 'typeorm';
+
+import { AbstractFlow } from '@/v2/core/flows/base';
+
 import type {
   ProcurementFlowEvent,
   ProcurementFlowReceiptInput,
@@ -7,18 +10,16 @@ import type {
   ProcurementReceiptStockPort,
 } from '../contracts/procurement-flow-core.contract';
 import { PROCUREMENT_FLOW_EVENTS } from '../contracts/procurement-flow-core.contract';
-import { AbstractTransactionalFlow } from './abstract-transactional-flow.service';
 
 /**
- * Khung điều phối procurement-flow-core (abstract): chạy các bước trong MỘT transaction, gom sự kiện,
- * và chỉ phát sự kiện sau khi commit. Không có @Injectable và không đăng ký trong lõi:
- * module con kế thừa, khai báo `dataSource`, `events`, `fulfilment`, `stock` bằng Clean DI constructor
- * (một chữ ký, không overload).
+ * Khung điều phối chuỗi mua (abstract) trên nền `AbstractFlow`: transaction, chống ghi trùng, chạy thử
+ * và phát sự kiện sau commit do nền lo. Không có @Injectable và không đăng ký trong lõi: module con kế
+ * thừa, khai báo `dataSource`, `events`, `idempotency`, `fulfilment`, `stock` bằng Clean DI constructor.
  *
  * Lõi chỉ định nghĩa THỨ TỰ bước của chuỗi mua (nhận hàng vào đơn mua, ghi sổ tồn, phát sự kiện).
  * Khóa chứng từ, kiểm hợp lệ và đổi trạng thái phiếu là việc của lớp con.
  */
-export abstract class AbstractProcurementFlowService extends AbstractTransactionalFlow {
+export abstract class AbstractProcurementFlowService extends AbstractFlow<ProcurementFlowEvent> {
   protected abstract readonly fulfilment: ProcurementOrderFulfilmentPort;
   protected abstract readonly stock: ProcurementReceiptStockPort;
 

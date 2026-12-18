@@ -6,7 +6,7 @@ description: Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → 
 # procurement-process-garage
 
 ## 1. Cấu trúc (/erp-api-structure Phần B)
-- Lõi `src/v2/core/flows/procurement/` (style `orchestrator`, không entity/controller): `contracts/` (cổng `ProcurementOrderFulfilmentPort`, `ProcurementReceiptStockPort`, `ProcurementFlowEventPort`), `services/abstract-procurement-flow.service.ts` (`runInTransaction`, `applyReceipt`, `revertReceipt`, `publishAfterCommit`).
+- Lõi `src/v2/core/flows/procurement/` (style `orchestrator`, không entity/controller): `contracts/` (cổng `ProcurementOrderFulfilmentPort`, `ProcurementReceiptStockPort`, `ProcurementFlowEventPort`), `services/abstract-procurement-flow.service.ts` (`applyReceipt`, `revertReceipt`; kế thừa `AbstractFlow` của `core/flows/base`, nơi lo transaction, chống ghi trùng, chạy thử và phát sự kiện sau commit).
 - Module `src/v2/modules/procurement-process-garage/`: `GarageProcurementProcessService` (facade, Clean DI một chữ ký), `GarageProcurementProcessStockAdapter` (engine + `INVENTORY_MOVEMENTS_GARAGE_LEDGER`), `GarageProcurementProcessEventsService` (thông báo), `helpers/garage-receipt-process.helper.ts`. Không controller, không route.
 - `GarageGoodsReceiptsCoreModule` import `GarageProcurementProcessModule`; module flow KHÔNG import module GR (chỉ dùng entity theo đường dẫn file) để tránh vòng.
 
@@ -22,6 +22,13 @@ description: Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → 
 
 ## 4. Cập nhật 2026-11-12: lưu-và-nhập-kho và hoàn nhập có kiểm tra
 
-- `GarageProcurementProcessService.saveAndPost(save)`: lưu phiếu rồi ghi sổ trong MỘT transaction. Thân ghi sổ tách thành `postReceiptIn(manager, emit, id)` để dùng chung cho post riêng và save-and-post.
-- `cancelReceipt` gọi `assertGoodsUnused` trước khi đảo: nếu sổ `garage_stock_transactions` có ISSUE/ADJUSTMENT cùng mã hàng và chi nhánh sau thời điểm ghi sổ phiếu thì trả 409 "Hàng đã xuất/điều chỉnh sau khi nhập kho, không thể hoàn nhập".
+- `GarageProcurementProcessService.saveAndPost(save, payload, command)`: lưu phiếu rồi ghi sổ trong MỘT transaction. Thân ghi sổ tách thành `postReceiptIn(context, id)` để dùng chung cho post riêng và save-and-post.
+- `cancelReceipt` gọi `assertGoodsUnused` trước khi đảo: nếu sổ `garage_stock_transactions` có ISSUE/ADJUSTMENT cùng mã hàng và chi nhánh sau thời điểm ghi sổ phiếu thì chặn (400, `RECEIPT_RULE`) "Hàng đã xuất/điều chỉnh sau khi nhập kho, không thể hoàn nhập".
 - Helper: `findReverseBlockedReason` (trả lý do hoặc null) và `assertGoodsUnused` trong `helpers/garage-receipt-process.helper.ts`.
+
+## 5. Hợp đồng FlowResult (2026-12-18, KINDU-5248)
+
+- `postReceipt`, `saveAndPost`, `cancelReceipt` nhận `ReceiptCommand { meta, present }`, trả `FlowResult`. Operation: `garage-receipt.post|save-and-post|cancel`. `present(manager, receipt)` do `goods-receipts-garage` truyền vào để dựng response trong transaction, vì kết quả được lưu theo khóa idempotency.
+- `balances` là số đặt / đã nhận của mọi dòng hàng hóa trên đơn mua (`helpers/garage-order-balances.reader.ts`, `ref.type` = `PROCUREMENT_ORDER_LINE_GARAGE`, 3 số lẻ), đọc trước khi ghi và sau khi khóa đầu đơn; `adding` âm khi hoàn nhập. Phiếu không gắn đơn thì rỗng.
+- Lỗi nghiệp vụ của phiếu, đơn mua, sổ tồn (400 và 409 của lõi) đều thành 400 mã `RECEIPT_RULE`; chạy thử thì nằm trong `issues`, `data` null. 404 ném thẳng; 409 chỉ còn khi khóa đã dùng cho lệnh khác.
+- `created_by` trong sổ tồn và `actorId` của sự kiện là người bấm lệnh (trước đây lấy người lập phiếu), nên người tạo đơn tự nhập kho không nhận thông báo của chính mình. Ghi chú của lệnh lưu ở `extra_data.statusNote` của phiếu.

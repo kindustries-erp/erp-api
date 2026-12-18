@@ -26,7 +26,7 @@ describe('GarageProcurementProcessEventsService', () => {
       orderNo: 'PO-1',
       createdBy: 'creator',
     });
-    await svc.publish({ ...base, type: 'GOODS_RECEIPT_POSTED' });
+    await svc.publish([{ ...base, type: 'GOODS_RECEIPT_POSTED' }]);
     expect(createForUser).toHaveBeenCalledWith(
       'creator',
       expect.objectContaining({
@@ -44,19 +44,17 @@ describe('GarageProcurementProcessEventsService', () => {
       orderNo: 'PO-1',
       createdBy: 'receiver',
     });
-    await svc.publish({ ...base, type: 'GOODS_RECEIPT_POSTED' });
+    await svc.publish([{ ...base, type: 'GOODS_RECEIPT_POSTED' }]);
     expect(createForUser).not.toHaveBeenCalled();
   });
 
   it('bỏ qua sự kiện lạ hoặc không có đơn mua', async () => {
     const { svc, createForUser } = setup(null);
-    await svc.publish({ ...base, type: 'OTHER' });
-    await svc.publish({
-      ...base,
-      type: 'GOODS_RECEIPT_POSTED',
-      payload: { orderId: null },
-    });
-    await svc.publish({ ...base, type: 'GOODS_RECEIPT_CANCELLED' });
+    await svc.publish([
+      { ...base, type: 'OTHER' },
+      { ...base, type: 'GOODS_RECEIPT_POSTED', payload: { orderId: null } },
+      { ...base, type: 'GOODS_RECEIPT_CANCELLED' },
+    ]);
     expect(createForUser).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApprovalManagementModule } from '@/v2/modules/approval-management/approval-management.module';
 import { createApprovalConfigController } from '@/v2/modules/approval-management/controllers/approval-config.controller';
@@ -57,6 +58,7 @@ const GarageProcurementRequestApprovalConfigController =
   providers: [
     GarageProcurementRequestCommandService,
     GarageProcurementRequestFlowService,
+    FlowIdempotencyStore,
     GarageProcurementRequestQueryService,
     GarageProcurementRequestsService,
     GarageProcurementRequestOrderingService,

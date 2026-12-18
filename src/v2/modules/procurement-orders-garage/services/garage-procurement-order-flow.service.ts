@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import {
-  AbstractTransactionalFlow,
-  NO_PROCUREMENT_FLOW_EVENTS,
-  type SaveAndActPort,
-} from '@/v2/core/flows/procurement';
+  AbstractFlow,
+  internalFlowMeta,
+  NO_FLOW_EVENTS,
+} from '@/v2/core/flows/base';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import type { OrderActor } from '@/v2/core/data/procurement-orders/services/abstract-procurement-order-command.service';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
 import type {
@@ -29,52 +30,67 @@ export interface SaveOrderInput {
  * không để lại PO nháp mồ côi chiếm phần còn lại của PR.
  */
 @Injectable()
-export class GarageProcurementOrderFlowService extends AbstractTransactionalFlow {
-  protected readonly events = NO_PROCUREMENT_FLOW_EVENTS;
+export class GarageProcurementOrderFlowService extends AbstractFlow<never> {
+  protected readonly events = NO_FLOW_EVENTS;
 
   constructor(
     protected readonly dataSource: DataSource,
+    protected readonly idempotency: FlowIdempotencyStore,
     private readonly command: GarageProcurementOrderCommandService,
   ) {
     super();
   }
 
   /** `id` null = tạo mới; có id = cập nhật đơn nháp. Khóa duyệt tắt thì submit tự duyệt (ghi nhận). */
-  saveAndSubmit(
+  async saveAndSubmit(
     id: string | null,
     input: SaveOrderInput,
     actor: OrderActor,
     approverId: string | null,
   ): Promise<GarageProcurementOrder> {
-    const port: SaveAndActPort<SaveOrderInput, GarageProcurementOrder> = {
-      save: async (manager, targetId, data) => {
-        if (!targetId) {
-          const created = await this.command.createDraft(
-            actor,
-            data.header as Omit<CreateProcurementOrderDto, 'lines'>,
-            data.lines,
-            manager,
-          );
-          return { id: created.id };
-        }
-        await this.command.updateHeader(
-          targetId,
-          data.header as UpdateProcurementOrderHeaderDto,
-          manager,
-        );
-        await this.command.replaceDraftLines(targetId, data.lines, manager);
-        return { id: targetId };
+    const result = await this.run(
+      {
+        operation: 'garage-order.save-and-submit',
+        meta: internalFlowMeta(actor.id),
+        payload: null,
       },
-      act: (manager, _emit, savedId) =>
-        this.command.transition(
+      async ({ manager }) => {
+        const savedId = await this.save(manager, id, input, actor);
+        const data = await this.command.transition(
           savedId,
           'submit',
           actor,
           undefined,
           approverId,
           manager,
-        ),
-    };
-    return this.saveAndAct(port, id, input);
+        );
+        return { data };
+      },
+    );
+    return result.data;
+  }
+
+  private async save(
+    manager: EntityManager,
+    id: string | null,
+    { header, lines }: SaveOrderInput,
+    actor: OrderActor,
+  ): Promise<string> {
+    if (!id) {
+      const created = await this.command.createDraft(
+        actor,
+        header as Omit<CreateProcurementOrderDto, 'lines'>,
+        lines,
+        manager,
+      );
+      return created.id;
+    }
+    await this.command.updateHeader(
+      id,
+      header as UpdateProcurementOrderHeaderDto,
+      manager,
+    );
+    await this.command.replaceDraftLines(id, lines, manager);
+    return id;
   }
 }

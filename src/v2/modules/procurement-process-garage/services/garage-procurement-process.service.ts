@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,12 +9,20 @@ import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services
 import {
   AbstractProcurementFlowService,
   type ProcurementFlowEvent,
-  type SaveAndActPort,
 } from '@/v2/core/flows/procurement';
+import {
+  type Balance,
+  type FlowCommandMeta,
+  type FlowContext,
+  type FlowResult,
+  issue,
+} from '@/v2/core/flows/base';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { GarageGoodsReceipt } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt.entity';
 import { GarageGoodsReceiptLine } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt-line.entity';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import { GarageProcurementOrderFulfilmentService } from '@/v2/modules/procurement-orders-garage/services/procurement-order-fulfilment.service';
+import { lockOrderBalances } from '../helpers/garage-order-balances.reader';
 import {
   assertGoodsUnused,
   assertReceiptMatchesOrder,
@@ -24,15 +33,34 @@ import {
 import { GarageProcurementProcessEventsService } from './garage-procurement-process-events.service';
 import { GarageProcurementProcessStockAdapter } from './garage-procurement-process-stock.adapter';
 
+/** Lệnh trên phiếu nhập do module giữ route gọi. */
+export interface ReceiptCommand<T> {
+  meta: FlowCommandMeta;
+  /** Dựng response của phiếu trong transaction đang mở (kết quả được lưu theo khóa idempotency). */
+  present: (manager: EntityManager, receipt: GarageGoodsReceipt) => Promise<T>;
+}
+
+/** Phần dùng chung của một lệnh; `balances` giữ lại được cả khi bước sau bị chặn. */
+interface ReceiptContext extends Pick<
+  FlowContext<ProcurementFlowEvent>,
+  'manager' | 'emit'
+> {
+  meta: FlowCommandMeta;
+  balances: Balance[];
+}
+
 /**
  * Facade luồng nhận hàng garage: khóa phiếu, kiểm trạng thái, rồi để lõi điều phối
  * (đơn mua → sổ garage_stock_* → sự kiện sau commit) trong một transaction.
+ * Lệnh trả `FlowResult`: `balances` là số đặt / đã nhận của các dòng đơn mua; lỗi nghiệp vụ ở bất kỳ
+ * bước nào thành `issues` (400), 404 ném thẳng.
  */
 @Injectable()
 export class GarageProcurementProcessService extends AbstractProcurementFlowService {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: GarageProcurementProcessEventsService,
+    protected readonly idempotency: FlowIdempotencyStore,
     protected readonly fulfilment: GarageProcurementOrderFulfilmentService,
     protected readonly stock: GarageProcurementProcessStockAdapter,
     private readonly voucherEngine: BaseVoucherEngineService,
@@ -41,29 +69,85 @@ export class GarageProcurementProcessService extends AbstractProcurementFlowServ
     super();
   }
 
-  postReceipt(receiptId: string): Promise<GarageGoodsReceipt> {
-    return this.runInTransaction((manager, emit) =>
-      this.postReceiptIn(manager, emit, receiptId),
+  postReceipt<T>(
+    receiptId: string,
+    command: ReceiptCommand<T>,
+  ): Promise<FlowResult<T | null>> {
+    return this.runReceipt(
+      'garage-receipt.post',
+      { receiptId },
+      command,
+      (context) => this.postReceiptIn(context, receiptId),
     );
   }
 
-  /** Lưu phiếu (do `save` đảm nhiệm) rồi ghi sổ, cùng một transaction, sự kiện phát sau commit. */
-  saveAndPost(
+  /**
+   * Lưu phiếu (do `save` đảm nhiệm) rồi ghi sổ, cùng một transaction, sự kiện phát sau commit.
+   * `payload` là nội dung phiếu và id, để phát hiện khóa idempotency dùng lại cho phiếu khác.
+   */
+  saveAndPost<T>(
     save: (manager: EntityManager) => Promise<{ id: string }>,
-  ): Promise<GarageGoodsReceipt> {
-    const port: SaveAndActPort<null, GarageGoodsReceipt> = {
-      save: (manager) => save(manager),
-      act: (manager, emit, id) => this.postReceiptIn(manager, emit, id),
-    };
-    return this.saveAndAct(port, null, null);
+    payload: unknown,
+    command: ReceiptCommand<T>,
+  ): Promise<FlowResult<T | null>> {
+    return this.runReceipt(
+      'garage-receipt.save-and-post',
+      payload,
+      command,
+      async (context) => {
+        const { id } = await save(context.manager);
+        return this.postReceiptIn(context, id);
+      },
+    );
   }
 
-  /** Thân ghi sổ: dùng chung cho post riêng lẻ và save-and-post (manager do orchestrator giữ). */
+  cancelReceipt<T>(
+    receiptId: string,
+    command: ReceiptCommand<T>,
+  ): Promise<FlowResult<T | null>> {
+    return this.runReceipt(
+      'garage-receipt.cancel',
+      { receiptId },
+      command,
+      (context) => this.cancelReceiptIn(context, receiptId),
+    );
+  }
+
+  /** Vỏ chung của ba lệnh: gom lỗi nghiệp vụ của phiếu, đơn mua, sổ tồn vào `issues`. */
+  private runReceipt<T>(
+    operation: string,
+    payload: unknown,
+    { meta, present }: ReceiptCommand<T>,
+    work: (context: ReceiptContext) => Promise<GarageGoodsReceipt>,
+  ): Promise<FlowResult<T | null>> {
+    return this.run<T | null>(
+      { operation, meta, payload },
+      async ({ manager, emit, issues }) => {
+        const context: ReceiptContext = { manager, emit, meta, balances: [] };
+        try {
+          const receipt = await work(context);
+          const data = await present(manager, receipt);
+          return { data, balances: context.balances };
+        } catch (error) {
+          if (
+            !(error instanceof BadRequestException) &&
+            !(error instanceof ConflictException)
+          ) {
+            throw error;
+          }
+          issues.push(issue('RECEIPT_RULE', error.message));
+          return { data: null, balances: context.balances };
+        }
+      },
+    );
+  }
+
+  /** Thân ghi sổ: dùng chung cho post riêng lẻ và save-and-post. */
   private async postReceiptIn(
-    manager: EntityManager,
-    emit: (event: ProcurementFlowEvent) => void,
+    context: ReceiptContext,
     receiptId: string,
   ): Promise<GarageGoodsReceipt> {
+    const { manager, emit, meta } = context;
     const receipt = await this.lockReceipt(manager, receiptId);
     this.voucherEngine.validateVoucherTransition(receipt.status, 'post');
     const lines = await this.loadLines(manager, receipt.id);
@@ -72,15 +156,50 @@ export class GarageProcurementProcessService extends AbstractProcurementFlowServ
     }
     await this.fillMissingItemCodes(manager, lines);
     if (receipt.garageProcurementOrderId) {
+      context.balances = await lockOrderBalances(manager, receipt, lines, 1);
       await assertReceiptMatchesOrder(manager, receipt, lines);
     }
     await this.applyReceipt(manager, emit, {
       orderId: receipt.garageProcurementOrderId ?? null,
       items: receipt.garageProcurementOrderId ? toFulfilmentItems(lines) : [],
-      stock: { ...toStockDocument(receipt), lines: toStockLines(lines) },
+      stock: {
+        ...toStockDocument(receipt, meta.actorId),
+        lines: toStockLines(lines),
+      },
     });
-    receipt.status = 'POSTED';
     receipt.lines = lines;
+    return this.saveStatus(manager, receipt, 'POSTED', meta);
+  }
+
+  private async cancelReceiptIn(
+    context: ReceiptContext,
+    receiptId: string,
+  ): Promise<GarageGoodsReceipt> {
+    const { manager, emit, meta } = context;
+    const receipt = await this.lockReceipt(manager, receiptId);
+    this.voucherEngine.validateVoucherTransition(receipt.status, 'cancel');
+    if (receipt.status === 'POSTED') {
+      const lines = await this.loadLines(manager, receipt.id);
+      context.balances = await lockOrderBalances(manager, receipt, lines, -1);
+      await assertGoodsUnused(manager, receipt, lines);
+      await this.revertReceipt(manager, emit, {
+        orderId: receipt.garageProcurementOrderId ?? null,
+        items: receipt.garageProcurementOrderId ? toFulfilmentItems(lines) : [],
+        stock: toStockDocument(receipt, meta.actorId),
+      });
+    }
+    return this.saveStatus(manager, receipt, 'CANCELLED', meta);
+  }
+
+  /** Ghi chú của lệnh (lý do hủy...) lưu ở `extra_data.statusNote`. */
+  private saveStatus(
+    manager: EntityManager,
+    receipt: GarageGoodsReceipt,
+    status: 'POSTED' | 'CANCELLED',
+    { note }: FlowCommandMeta,
+  ): Promise<GarageGoodsReceipt> {
+    receipt.status = status;
+    if (note) receipt.extraData = { ...receipt.extraData, statusNote: note };
     return manager.save(GarageGoodsReceipt, receipt);
   }
 
@@ -101,33 +220,13 @@ export class GarageProcurementProcessService extends AbstractProcurementFlowServ
     await manager.save(GarageGoodsReceiptLine, missing);
   }
 
-  async cancelReceipt(receiptId: string): Promise<GarageGoodsReceipt> {
-    return this.runInTransaction(async (manager, emit) => {
-      const receipt = await this.lockReceipt(manager, receiptId);
-      this.voucherEngine.validateVoucherTransition(receipt.status, 'cancel');
-      if (receipt.status === 'POSTED') {
-        const lines = await this.loadLines(manager, receipt.id);
-        await assertGoodsUnused(manager, receipt, lines);
-        await this.revertReceipt(manager, emit, {
-          orderId: receipt.garageProcurementOrderId ?? null,
-          items: receipt.garageProcurementOrderId
-            ? toFulfilmentItems(lines)
-            : [],
-          stock: toStockDocument(receipt),
-        });
-      }
-      receipt.status = 'CANCELLED';
-      return manager.save(GarageGoodsReceipt, receipt);
-    });
-  }
-
   /** Khóa phiếu để post/cancel không chạy song song trên cùng một phiếu. */
   private async lockReceipt(
     manager: EntityManager,
     id: string,
   ): Promise<GarageGoodsReceipt> {
     const receipt = await manager.findOne(GarageGoodsReceipt, {
-      where: { id },
+      where: { id, isDeleted: false },
       lock: { mode: 'pessimistic_write' },
     });
     if (!receipt) throw new NotFoundException('Không tìm thấy phiếu nhập kho');

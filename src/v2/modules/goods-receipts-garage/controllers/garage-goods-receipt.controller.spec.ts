@@ -23,6 +23,13 @@ describe('GarageGoodsReceiptController', () => {
   };
   let controller: GarageGoodsReceiptController;
   const reflector = new Reflector();
+  const req = { user: { sub: 'u1' } };
+  const meta = {
+    actorId: 'u1',
+    idempotencyKey: 'k',
+    dryRun: false,
+    note: null,
+  };
 
   beforeEach(() => {
     service = {
@@ -81,15 +88,18 @@ describe('GarageGoodsReceiptController', () => {
     await controller.findOne('id-1');
     await controller.create(createDto);
     await controller.update('id-1', updateDto);
-    await controller.postReceipt('id-1');
-    await controller.cancelReceipt('id-1');
+    await controller.postReceipt('id-1', {}, 'k', req);
+    await controller.cancelReceipt('id-1', { note: ' nhầm ' }, 'k', req);
     await controller.remove('id-1');
 
     expect(service.findOne).toHaveBeenCalledWith('id-1');
     expect(service.create).toHaveBeenCalledWith(createDto);
     expect(service.update).toHaveBeenCalledWith('id-1', updateDto);
-    expect(service.post).toHaveBeenCalledWith('id-1');
-    expect(service.cancel).toHaveBeenCalledWith('id-1');
+    expect(service.post).toHaveBeenCalledWith('id-1', meta);
+    expect(service.cancel).toHaveBeenCalledWith('id-1', {
+      ...meta,
+      note: 'nhầm',
+    });
     expect(service.remove).toHaveBeenCalledWith('id-1');
   });
 
@@ -123,11 +133,16 @@ describe('GarageGoodsReceiptController', () => {
   });
 
   it('save-and-post: tạo cần CREATE và UPDATE, sửa cần UPDATE, ủy quyền cho facade', async () => {
-    const dto = {} as CreateGarageGoodsReceiptDto;
-    await controller.createAndPost(dto);
-    await controller.updateAndPost('id-1', dto);
-    expect(service.createAndPost).toHaveBeenCalledWith(dto);
-    expect(service.updateAndPost).toHaveBeenCalledWith('id-1', dto);
+    const dto = { remarks: 'x', dryRun: true } as never;
+    await controller.createAndPost(dto, 'k', req);
+    await controller.updateAndPost('id-1', dto, 'k', req);
+    const dry = { ...meta, dryRun: true };
+    expect(service.createAndPost).toHaveBeenCalledWith({ remarks: 'x' }, dry);
+    expect(service.updateAndPost).toHaveBeenCalledWith(
+      'id-1',
+      { remarks: 'x' },
+      dry,
+    );
 
     const perms = (fn: object) =>
       (reflector.get(RBAC_PERMISSIONS_KEY, fn as never) ?? []).map(

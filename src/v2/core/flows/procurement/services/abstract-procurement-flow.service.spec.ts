@@ -1,4 +1,7 @@
 import { DataSource, EntityManager } from 'typeorm';
+
+import type { FlowIdempotencyPort } from '@/v2/core/platform/flow-idempotency';
+
 import type {
   ProcurementFlowEvent,
   ProcurementFlowEventPort,
@@ -10,22 +13,17 @@ import type {
 import { AbstractProcurementFlowService } from './abstract-procurement-flow.service';
 
 class TestFlow extends AbstractProcurementFlowService {
+  protected readonly dataSource = {} as DataSource;
+  protected readonly events: ProcurementFlowEventPort = {
+    publish: () => Promise.resolve(),
+  };
+  protected readonly idempotency = {} as FlowIdempotencyPort;
+
   constructor(
-    protected readonly dataSource: DataSource,
-    protected readonly events: ProcurementFlowEventPort,
     protected readonly fulfilment: ProcurementOrderFulfilmentPort,
     protected readonly stock: ProcurementReceiptStockPort,
   ) {
     super();
-  }
-
-  run<T>(
-    work: (
-      manager: EntityManager,
-      emit: (e: ProcurementFlowEvent) => void,
-    ) => Promise<T>,
-  ) {
-    return this.runInTransaction(work);
   }
 
   apply(
@@ -68,7 +66,6 @@ const receipt: ProcurementFlowReceiptInput = {
 function setup() {
   const calls: string[] = [];
   const manager = {} as EntityManager;
-  const publish = jest.fn().mockResolvedValue(undefined);
   const fulfilment: ProcurementOrderFulfilmentPort = {
     applyGoodsReceipt: jest.fn(async () => {
       calls.push('order.apply');
@@ -85,55 +82,9 @@ function setup() {
       calls.push('stock.reverse');
     }),
   };
-  const dataSource = {
-    transaction: jest.fn((cb: (m: EntityManager) => Promise<unknown>) =>
-      cb(manager),
-    ),
-  } as unknown as DataSource;
-  const flow = new TestFlow(dataSource, { publish }, fulfilment, stock);
-  return { flow, manager, publish, fulfilment, stock, calls };
+  const flow = new TestFlow(fulfilment, stock);
+  return { flow, manager, fulfilment, stock, calls };
 }
-
-describe('AbstractProcurementFlowService.runInTransaction', () => {
-  const event: ProcurementFlowEvent = {
-    type: 'DONE',
-    documentType: 'DOC',
-    documentId: 'd1',
-  };
-
-  it('phát sự kiện sau khi commit, không phát trong lúc đang chạy', async () => {
-    const { flow, publish } = setup();
-    const out = await flow.run(async (_m, emit) => {
-      emit(event);
-      expect(publish).not.toHaveBeenCalled();
-      return 'ok';
-    });
-    expect(out).toBe('ok');
-    expect(publish).toHaveBeenCalledWith(event);
-  });
-
-  it('rollback thì không phát sự kiện nào', async () => {
-    const { flow, publish } = setup();
-    await expect(
-      flow.run(async (_m, emit) => {
-        emit(event);
-        throw new Error('lỗi bước giữa');
-      }),
-    ).rejects.toThrow('lỗi bước giữa');
-    expect(publish).not.toHaveBeenCalled();
-  });
-
-  it('lỗi phát sự kiện chỉ ghi log, kết quả đã commit vẫn trả về', async () => {
-    const { flow, publish } = setup();
-    publish.mockRejectedValue(new Error('hết hạn'));
-    await expect(
-      flow.run(async (_m, emit) => {
-        emit(event);
-        return 'ok';
-      }),
-    ).resolves.toBe('ok');
-  });
-});
 
 describe('AbstractProcurementFlowService.applyReceipt', () => {
   it('nhận hàng vào đơn mua trước rồi ghi sổ tồn, và phát sự kiện GOODS_RECEIPT_POSTED', async () => {

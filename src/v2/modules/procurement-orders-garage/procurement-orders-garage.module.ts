@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApprovalManagementModule } from '@/v2/modules/approval-management/approval-management.module';
 import { ErpResource } from '@/v2/core/platform/rbac';
@@ -57,6 +58,7 @@ const GarageProcurementOrderApprovalConfigController =
     },
     GarageProcurementOrderCommandService,
     GarageProcurementOrderFlowService,
+    FlowIdempotencyStore,
     GarageProcurementOrderFulfilmentService,
     GarageProcurementOrderQueryService,
     GarageProcurementOrdersService,
