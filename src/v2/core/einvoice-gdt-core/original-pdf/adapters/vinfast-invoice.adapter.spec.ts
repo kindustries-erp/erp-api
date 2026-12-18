@@ -1,5 +1,5 @@
 import { VinfastInvoiceAdapter } from './vinfast-invoice.adapter';
-import { InvoiceCaptchaSolverService } from '../original-pdf/invoice-captcha-solver.service';
+import { InvoiceCaptchaSolverService } from '../invoice-captcha-solver.service';
 import { ProviderAdapterRegistry } from './provider-adapter.registry';
 
 describe('VinfastInvoiceAdapter', () => {

@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
-import { NineRouterError } from '../../../ai-hub-core/clients/nine-router.error';
-import { NineRouterClient } from '../../../ai-hub-core/clients/nine-router.client';
+import { NineRouterError } from '@/ai-hub-core/clients/nine-router.error';
+import { NineRouterClient } from '@/ai-hub-core/clients/nine-router.client';
 import {
   CaptchaSolverConfigError,
   InvoiceCaptchaSolverService,

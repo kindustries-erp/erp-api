@@ -3,7 +3,7 @@ import { EasyInvoiceAdapter } from './easy-invoice.adapter';
 import {
   CaptchaSolverConfigError,
   InvoiceCaptchaSolverService,
-} from '../original-pdf/invoice-captcha-solver.service';
+} from '../invoice-captcha-solver.service';
 import { ProviderAdapterRegistry } from './provider-adapter.registry';
 
 describe('EasyInvoiceAdapter', () => {

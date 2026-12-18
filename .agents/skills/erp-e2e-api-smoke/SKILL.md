@@ -1,6 +1,6 @@
 ---
 name: erp-e2e-api-smoke
-description: Quy trình E2E/smoke cho erp-api. Gồm jest e2e (`*.e2e-spec.ts`, bun run test:e2e) và smoke script Node trên API đang chạy (test/smoke/*.smoke.mjs) cho luồng PR/PO nhân bản và garage. Dùng khi cần kiểm tra luồng nghiệp vụ end-to-end phía API.
+description: Quy trình E2E/smoke cho erp-api. Gồm jest e2e (`*.e2e-spec.ts`, bun run test:e2e) và smoke script Node trên API đang chạy (test/smoke/*.smoke.mjs) cho luồng PR/PO nhân bản, garage và hóa đơn (nhập XML, PDF gốc). Dùng khi cần kiểm tra luồng nghiệp vụ end-to-end phía API.
 ---
 
 # ERP API — E2E và Smoke
@@ -82,3 +82,18 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Bước F chọn PDV còn nợ mà chi nhánh có dòng sao kê thu ≥ 1.000.000; không có thì in `SKIP F` (không tạo dòng tiền giả vì API dòng tiền không xóa được một dòng tạo tay). Trên `erp_demo` mọi PDV còn nợ thuộc chi nhánh không có sao kê nên F bị SKIP; phần gắn sao kê do integration spec phủ.
 - Smoke không gửi header chi nhánh. Khi server chỉ nghe IP Tailscale, đặt `E2E_API_URL=http://<IP>:<PORT>`.
 - 13/13 PASS ngày 2026-12-17 trên `erp_demo`; bản KINDU-5023: ALL PASS 20/20 (F SKIP) ngày 2026-12-17 trên `erp_demo`. Staging `erp_greenway_staging` (API container cổng 10013, `1f35d82e`): ALL PASS 23/23 có cả bước F ngày 2026-12-17. F3/F4 so `cashflowManagementId` của phiếu với id dòng tiền (API chi tiết phiếu không trả mã dòng tiền).
+
+## Smoke nhập XML hóa đơn qua V2 (2026-12-18, module `invoices-v2-actions`)
+
+- `node test/smoke/einvoice-xml-import.smoke.mjs` (CÓ GHI DB và R2, chỉ DB demo/dev): cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL` (DB của đúng API đang chạy; script in `current_database()`). Nhập lại XML thật của một HĐ IN → `DUPLICATE`, không sinh bản mới; bản sao số HĐ giả + PDF cùng tên → `finance_invoices` có HĐ mới nguồn `XML`, V1 cùng id và cùng XML/PDF; `runId` sai dạng → 400. Cuối script xóa mềm HĐ giả ở cả V2 và V1.
+- API chạy cron tắt (`ENABLE_CRON=false`, `ENABLE_INVOICE_CRON=false`) và không dùng chung `dist/` với API của người dùng.
+- Sau smoke chạy `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc).
+
+## Smoke PDF gốc NCC và hardening nhập XML (2026-12-18, module `invoices-v2-hardening`)
+
+- `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf.smoke.mjs` (CÓ GHI DB và R2, chỉ DB demo/dev; thiếu `EINVOICE_SMOKE_WRITE=1` thì dừng). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL` (script in `current_database()`).
+- Phần A (nhập XML): A1 cùng số khác ký hiệu → tạo HĐ mới; A2 hai lượt nhập song song cùng file → 1 dòng V2, 1 dòng V1; A3 ZIP 501 file → 400, không ghi gì; A4 terminal có dòng `pdf` của hook trước dòng `done`.
+- Phần B (PDF gốc): B1 HĐ OUT tải qua S-Invoice, V1 = V2; B2 HĐ IN lỗi có lý do, V1 = V2; B3 `lookup-info`; B4 lượt theo kỳ (`sync-advanced` với `runId`), gọi chồng → 409, phiên V1 `completed`; B5 tải lên file không phải PDF → 400, `manual_upload` giữ nguyên khi tải lại.
+- B1 gọi API đọc file của Viettel S-Invoice bằng cấu hình `sinvoice_configs` của DB. Chạy trên DB demo/dev có cấu hình thật thì chỉ dùng một vài HĐ.
+- Dọn: xóa mềm HĐ giả ở V2 và V1. Sau smoke chạy `bun scripts/verify-invoice-mirror.ts <env>`.
+- API smoke nên dùng bản build riêng (`tsc -p tsconfig.build.json --outDir <thư mục riêng>` + `tsc-alias`), không chạy `start:dev` thứ hai dùng chung `dist/` với API đang chạy của người dùng.

@@ -3,7 +3,7 @@ import { ProviderAdapterRegistry } from './provider-adapter.registry';
 import {
   CaptchaSolverConfigError,
   InvoiceCaptchaSolverService,
-} from '../original-pdf/invoice-captcha-solver.service';
+} from '../invoice-captcha-solver.service';
 
 describe('CyberbillInvoiceAdapter', () => {
   let adapter: CyberbillInvoiceAdapter;
