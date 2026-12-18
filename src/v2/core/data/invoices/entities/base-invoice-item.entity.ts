@@ -30,7 +30,7 @@ export abstract class BaseInvoiceItemEntity
 
   @Column({
     type: 'varchar',
-    length: 32,
+    length: 128,
     name: 'item_code',
     nullable: true,
   })

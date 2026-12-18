@@ -2,6 +2,7 @@ import { EntityManager } from 'typeorm';
 
 import { FinanceInvoiceItem } from '@/v2/modules/invoices-finance/entities/finance-invoice-item.entity';
 
+import { capInvoiceItemCode } from './invoice-item-code-limit.helper';
 import { PortalDetailItem } from './portal-detail-payload.mapper';
 
 /** Chèn dòng hàng mới cho một hóa đơn (số lưu dạng chuỗi decimal). */
@@ -16,7 +17,7 @@ export async function insertFinanceInvoiceItems(
     items.map((item) =>
       manager.create(FinanceInvoiceItem, {
         invoiceId,
-        itemCode: item.itemCode ?? null,
+        itemCode: capInvoiceItemCode(item.itemCode),
         description: item.description ?? null,
         unit: item.unit ?? null,
         quantity: item.quantity != null ? String(item.quantity) : null,

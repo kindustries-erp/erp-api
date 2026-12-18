@@ -57,6 +57,7 @@ Guard `JwtAuthGuard` + `CoreRbacGuard`, resource `invoices`. Không import `src/
 ## 3. Tiến độ theo `runId`
 - Client tạo `runId` (uuid v4) TRƯỚC khi gọi route; route V1 và V2 đều nhận `runId`, không truyền thì server tự sinh. Web V2 theo dõi mọi lượt qua `runs/stream` và nạp lại log cũ bằng `runs/:id/lines?afterSeq`, bỏ trùng theo `seq`.
 - `portal/sync` từ web chạy nền: trả ngay số 0 kèm `note`. Số liệu thật ở dòng `store` tổng kết ("Đã lưu n hóa đơn: thêm…, có sẵn…, lỗi…") và dòng `done`.
+- Lượt `gdt-range`/`xml-refetch` có hóa đơn tải chi tiết lỗi thì dòng `done` mức `warn`: "Hoàn tất lượt đồng bộ IN, 1/54 hóa đơn lỗi chi tiết." Trạng thái lượt vẫn là `done`.
 
 ## 3b. PDF gốc NCC
 - Route V1 `original-pdf/*` ủy quyền qua `InvoiceOriginalPdfFacade` sang hai service V2; response giữ nguyên. `sync-advanced` vẫn tạo dòng `erp_einvoice_sync` (V1 poll được), nhận thêm `includeFailed` (mặc định true) và `runId`, trả `runId`. `queryType` không còn tác dụng. Worker V1 `invoice-pdf-download-worker` đã bỏ.
@@ -69,6 +70,7 @@ Guard `JwtAuthGuard` + `CoreRbacGuard`, resource `invoices`. Không import `src/
 ## 4. Quy tắc mirror
 - Hóa đơn: chưa có ở V1 thì chép đủ cột chung; đã có thì ghi đè cột Cổng quản (người bán/mua, tiền, trạng thái thuế, loại, HĐ gốc, `xml_file_key`, `updated_at`). `settlement_order`, `license_plate`, `invoice_no_normalized`, `branch_id` chỉ điền khi V1 trống; `branch_ids` chỉ điền khi V1 rỗng. Danh mục, ghi chú không đụng. Năm cột PDF/tra cứu (`pdf_file_key`, `pdf_source`, `pdf_error`, `provider_code`, `lookup_*`) do V2 làm chủ và luôn ghi đè; `verify-invoice-mirror` so cả các cột này.
 - Dòng hàng: xóa dòng V1 không còn ở V2 của cùng hóa đơn, rồi upsert theo id (không đè `item_code`).
+- `item_code` dài tối đa 128 ký tự ở cả `finance_invoice_items` và `erp_invoice_items` (migration `20261218190000-widen-invoice-item-code`); đổi độ dài phải đổi cả hai bảng và `INVOICE_ITEM_CODE_MAX_LENGTH`. `insertFinanceInvoiceItems` cắt mã dài hơn bằng `capInvoiceItemCode`. `vinfast_parts_ledger.part_sku` vẫn là 32 ký tự và tự cắt.
 - Chặn trùng: V2 có id mới nhưng V1 đã có hóa đơn cùng khóa (số, ký hiệu, đối tác, năm, tiền) thì ném `LEGACY_IDENTITY_MISMATCH` và rollback. Nghĩa là phải chạy script migrate V1 → V2 trước khi bật đồng bộ V2 trên DB đó.
 
 ## 5. Vận hành

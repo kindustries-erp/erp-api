@@ -135,7 +135,14 @@ export class EinvoiceGdtSyncService {
           .then(async (done) => {
             // Nhả khóa đồng bộ trước hook: hook chậm (PDF gốc) không chặn lượt đồng bộ kế tiếp.
             await release();
-            await this.runHooks(run, 'range', direction, done, input);
+            await this.runHooks(
+              run,
+              'range',
+              direction,
+              done,
+              pendingIds.length,
+              input,
+            );
           })
           .catch((err) => {
             this.logger.error(
@@ -181,12 +188,16 @@ export class EinvoiceGdtSyncService {
     };
   }
 
-  /** Chạy hook sau commit rồi đóng lượt; lỗi hook chỉ ghi log (registry đã nuốt). */
+  /**
+   * Chạy hook sau commit rồi đóng lượt; lỗi hook chỉ ghi log (registry đã nuốt).
+   * `detailTotal` là số hóa đơn cần tải chi tiết, lớn hơn `invoiceIds` khi có hóa đơn lỗi.
+   */
   private async runHooks(
     run: EinvoiceSyncRunReporter,
     trigger: 'range' | 'bulk',
     direction: GdtDirection,
     invoiceIds: string[],
+    detailTotal: number,
     range?: { dateFrom: string; dateTo: string },
   ): Promise<void> {
     run.line({
@@ -202,6 +213,14 @@ export class EinvoiceGdtSyncService {
       progress$: this.progress.progress$,
       runId: run.runId,
     });
+    const failed = detailTotal - invoiceIds.length;
+    if (failed > 0) {
+      run.finish(
+        `Hoàn tất lượt đồng bộ ${direction}, ${failed}/${detailTotal} hóa đơn lỗi chi tiết.`,
+        'warn',
+      );
+      return;
+    }
     run.finish(`Hoàn tất lượt đồng bộ ${direction}.`);
   }
 
@@ -419,7 +438,7 @@ export class EinvoiceGdtSyncService {
     )
       .then(async (done) => {
         await release();
-        await this.runHooks(run, 'bulk', direction, done);
+        await this.runHooks(run, 'bulk', direction, done, invoices.length);
       })
       .catch((err) => {
         this.logger.error(`Tải hàng loạt lỗi: ${(err as Error).message}`);

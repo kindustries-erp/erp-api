@@ -170,6 +170,23 @@ describe('EinvoiceGdtSyncService', () => {
     });
   });
 
+  it('có hóa đơn lỗi chi tiết: dòng kết thúc là cảnh báo, nêu số hóa đơn lỗi', async () => {
+    const { service, details, events, hook } = setup();
+    details.syncOne.mockRejectedValueOnce(new Error('value too long'));
+    await service.bulkDownloadXml('t', undefined, 'IN');
+    for (let i = 0; i < 200 && !events.some((e) => e.completed); i++)
+      await new Promise((r) => setTimeout(r, 5));
+    expect(events[events.length - 1]).toMatchObject({
+      stage: 'done',
+      completed: true,
+      level: 'warn',
+      message: 'Hoàn tất lượt đồng bộ IN, 1/2 hóa đơn lỗi chi tiết.',
+    });
+    expect(hook).toHaveBeenCalledWith(
+      expect.objectContaining({ trigger: 'bulk', invoiceIds: ['x2'] }),
+    );
+  });
+
   it('không chờ: trả runId ngay để client lọc SSE', async () => {
     const { service, release } = setup();
     const res = await service.syncRange({
