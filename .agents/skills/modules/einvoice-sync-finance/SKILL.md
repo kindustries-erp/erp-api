@@ -1,0 +1,60 @@
+---
+name: einvoice-sync-finance
+description: Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction, cron einvoice-gdt-sync, nhập XML/ZIP/PDF (V1 bulk-import-xml ủy quyền), SSE tiến độ theo runId, hook sau đồng bộ và tải PDF gốc NCC cho cả HĐ đầu vào và đầu ra (S-Invoice cho HĐ công ty tự phát hành). Lõi HTTP và helper GDT ở src/v2/core/einvoice-gdt-core.
+---
+
+# Module Backend: Đồng bộ Cổng HĐĐT trên V2 (`einvoice-sync-finance`)
+
+Plan: `.agents/plans/invoice-gdt-sync-v2/implementation_plan.md`, PDF gốc + hardening: `.agents/plans/invoice-original-pdf-v2/implementation_plan.md` (Plane module `invoices-v2-hardening`). Plan gốc (Plane module `einvoice-sync-v2`, KINDU-5037..5057). Nhập XML + terminal tiến độ: plan `erp-web/.agents/plans/invoices-v2-header-actions/implementation_plan.md` (Plane module `invoices-v2-actions`).
+
+## 1. Vai trò
+- V2 là nơi duy nhất kéo hóa đơn từ GDT. Ghi `finance_invoices`/`finance_invoice_items` trước, rồi `LegacyInvoiceMirror` chép về `erp_invoices`/`erp_invoice_items` (cùng id) trong cùng transaction, để VinFast ledger, garage và màn hình V1 vẫn đọc được.
+- V1 không còn luồng ghi GDT: `ErpInvoicesCronService` chỉ giữ `resumeAfterPasswordUpdate`/`isAuthPaused`; `InvoicePortalService` (V1) ủy quyền sang module này, route/DTO/response giữ nguyên nên erp-web không đổi.
+- Không có route V2 riêng. Route dùng vẫn là `/api/v1/erp-invoices/portal/*`, `:id/sync-detail` và `bulk-import-xml/buyer|seller`.
+
+## 2. Thành phần
+| Thành phần | Việc |
+| :--- | :--- |
+| `src/v2/core/einvoice-gdt-core/` | Helper GDT (move từ V1, V1 còn file re-export) và `GdtPortalClient` (danh sách theo cửa sổ ngày, chia đôi khi 400 hoặc chạm 50 trang, relogin một lần khi token hết hạn, chi tiết, HĐ gốc, XML, hồ sơ người nộp thuế). Không có bảng. |
+| `services/gdt-session.service.ts` | Token/cookie/tài khoản trong `company_profile` (mật khẩu mã hóa), captcha, đăng nhập, tự đăng nhập lại (một lần dùng chung, lỗi xác thực thì `GdtCronStateHelper.pauseDueToAuthError`), kiểm MST (`GDT_TAXPAYER_MISMATCH`), `ensureSession`. |
+| `services/einvoice-invoice-store.service.ts` | `upsertListItem`, `applyDetail` (chỉ field Cổng quản, dòng khớp giữ id), `linkOriginal` (2 → gốc 4, 3 → gốc 5, khóa `pessimistic_write`), `setXmlKey`. Mỗi hàm một transaction và gọi mirror. |
+| `services/einvoice-branch-resolver.service.ts` | Chi nhánh: OUT theo lệnh quyết toán + MST mua; IN theo MST, không ra thì lấy HĐ IN gần nhất cùng người bán trên `finance_invoices`. |
+| `services/einvoice-detail-sync.service.ts` | Một hóa đơn: JSON chi tiết → XML lên R2 (`buildInvoiceR2Key`, `LegacyFileRegistrarService`) → HĐ gốc nếu 2/3. |
+| `services/einvoice-gdt-sync.service.ts` | `syncRange`, `syncDetail`, `bulkDownloadXml`, `progress$`. Tải chi tiết chạy nền, chờ 4–7 giây giữa hai hóa đơn. Bước kéo danh sách + lưu từng dòng nằm ở `helpers/gdt-list-store.helper.ts` (`listAndStoreRange`, nhận dependency qua tham số). |
+| `services/einvoice-sync-lock.service.ts` | `pg_try_advisory_lock(hashtext('einvoice-gdt-sync:<IN|OUT>'))` giữ trên một kết nối đến hết phần chạy nền. Đang bị giữ: 409 `{ code: 'INVOICE_SYNC_RUNNING' }`. |
+| `invoice-sync-hook.registry.ts` | Hook chạy sau commit, tuần tự theo thứ tự đăng ký, lỗi chỉ log. V1 đăng ký qua `InvoiceSyncHooksRegistrar`: `vinfast-parts` (range: catalog IN + ledger theo khoảng; detail: ledger theo id) và `invoice-category-autopost` (HĐ IN). |
+| `jobs/einvoice-gdt-sync.job.ts` | `ScheduledJob` `einvoice-gdt-sync`, `0 15 9-21 * * *` (Asia/Ho_Chi_Minh). IN rồi OUT (cách 5 giây), lùi `GDT_CRON_LOOKBACK_DAYS` (mặc định 35). Cổng: `isCronEnabled()` + `ENABLE_INVOICE_CRON` + không tạm dừng. Thông báo qua `EinvoiceSyncNotifier` (người có resource `invoices` hoặc `*`). |
+| `services/einvoice-sync-progress.service.ts` + `einvoice-sync-run-reporter.ts` | Kênh SSE chung `portal/progress` (cả cron). Sự kiện thêm trường tùy chọn `runId`, `stage` (`session|list|store|detail|xml|related|hooks|import|pdf|done`), `level` (`info|success|warn|error`), `invoiceId`, `direction`; V1 bỏ qua. `RunReporter` gắn `runId` cho mọi dòng, `finish()` phát `done` (`completed: true`). |
+| `services/einvoice-xml-import.service.ts` | Nhập XML/ZIP/PDF: giải nén (giới hạn tổng 50MB, tối đa 500 entry, ZIP lồng tối đa 2 cấp; vượt thì 400, kiểm `header.size` trước `getData()`), tách XML/PDF (`helpers/xml-import-files.helper.ts`), `EinvoiceXmlInvoiceStore.upsertFromXml` (khóa định danh, dòng hàng qua `finance-invoice-item.writer.ts`, mirror cùng transaction), lưu R2 + registrar, ghép PDF cùng tên, PDF lẻ (`xml-import-orphans.ts`, try/catch từng file, lỗi vào `pdfOrphans` kèm lý do), PDF ghép bị bỏ vì HĐ đã có PDF vào `pdfSkipped`, hook và `finish` nằm trong `finally`. Upload R2 rồi transaction lỗi thì xóa file vừa upload. Route `bulk-import-xml/*` cần `invoices:update` hoặc `invoices:create`, hook trigger `xml`. Trả đúng dạng `BulkImportResult` của V1. V1 `InvoiceImportService.bulkImportMixed` chỉ ủy quyền. |
+| Khóa định danh hóa đơn | `buildInvoiceIdentityWhere` (core `helpers/invoice-identity.helper.ts`): số chuẩn hóa, ký hiệu, năm, chiều, đối tác (người bán với IN, người mua với OUT; null so `IS NULL`). `upsertListItem` và `upsertFromXml` gọi `pg_advisory_xact_lock(hashtext(<khóa>))` trước khi tìm và chèn, nên hai lượt song song không sinh trùng. Không có unique index. |
+| `original-pdf/` (module) | `SinvoiceOriginalPdfClient` (HĐ OUT có `seller_tax_code` = `sinvoice_configs.supplier_tax_code` đang bật: POST `InvoiceUtilsWS/getInvoiceRepresentationFile`, `invoiceNo` = ký hiệu + số, `templateCode` = `<KHMSHDon>/001` hoặc env `SINVOICE_TEMPLATE_CODE`, timeout 30s), `OriginalPdfFetcher` (OUT thử S-Invoice trước, đã xử lý thì lấy kết quả đó; còn lại dò NCC từ XML → adapter → `XML_LINK`), `OriginalPdfHookRegistrar`, `original-pdf.helper.ts`. Adapter, registry, detector, captcha solver và XML reader nằm ở core `einvoice-gdt-core/original-pdf/` (V1 còn re-export) qua `OriginalPdfProvidersModule`. |
+| `services/einvoice-original-pdf.service.ts` | `downloadOne(id, { force })`: tải, upload R2 `invoices/pdf/<id>.pdf` (kiểm `%PDF`), một transaction ghi `pdf_file_key/pdf_source/pdf_error/provider_code/lookup_*` rồi mirror. Không ghi đè `manual_upload` trừ khi `force`. `uploadManual` (≤ 10MB, đúng PDF), `getLookupInfo` (`msttcgp` chỉ đọc từ XML). Persist lỗi thì xóa key mới upload. |
+| `services/einvoice-original-pdf-batch.service.ts` | Lượt theo chiều: khóa `einvoice-original-pdf:<IN|OUT>` (`EinvoiceSyncLock.acquireKey`, bận thì 409 `INVOICE_SYNC_RUNNING`), chọn HĐ chưa có PDF từ `finance_invoices` (bỏ `failed` trừ khi `includeFailed`), lọc ids/kỳ, song song 3, mỗi HĐ một dòng SSE `stage: 'pdf'` rồi dòng tổng kết. `runIfIdle` trả null khi khóa bận. |
+| `src/v2/modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts` | Chỗ duy nhất của V2 ghi bảng V1 (ngoại lệ trong `v2-legacy-tables-boundary.spec.ts`). |
+
+## 3. Tiến độ theo `runId`
+- Client tạo `runId` (uuid v4) TRƯỚC khi gọi route và lọc SSE theo nó; `PortalFetchDto`, `BulkDownloadXmlDto` và `bulk-import-xml/*` (`?runId=`, `ParseUUIDPipe` tùy chọn) nhận `runId`. Không truyền thì server tự sinh.
+- `portal/sync` từ web chạy nền: trả ngay số 0 kèm `note`. Số liệu thật ở dòng `store` tổng kết ("Đã lưu n hóa đơn: thêm…, có sẵn…, lỗi…") và dòng `done`.
+
+## 3b. PDF gốc NCC
+- Route V1 `original-pdf/*` ủy quyền qua `InvoiceOriginalPdfFacade` sang hai service V2; response giữ nguyên. `sync-advanced` vẫn tạo dòng `erp_einvoice_sync` (V1 poll được), nhận thêm `includeFailed` (mặc định true) và `runId`, trả `runId`. `queryType` không còn tác dụng. Worker V1 `invoice-pdf-download-worker` đã bỏ.
+- Quyền: route ghi cần `invoices:update`; `lookup-info` và `sync-status` cần `invoices:read`.
+- Hook `original-pdf` (order 100, chạy sau các hook khác) cho trigger `range`, `detail`, `xml`: tải PDF cho HĐ của lượt chưa có PDF, tối đa `ORIGINAL_PDF_HOOK_LIMIT` (mặc định 50, 0 là tắt), dùng chung `runId` và không phát `done` riêng. Trigger `detail` chạy nền. Khóa bận thì ghi dòng cảnh báo rồi bỏ qua.
+
+## 4. Quy tắc mirror
+- Hóa đơn: chưa có ở V1 thì chép đủ cột chung; đã có thì ghi đè cột Cổng quản (người bán/mua, tiền, trạng thái thuế, loại, HĐ gốc, `xml_file_key`, `updated_at`). `settlement_order`, `license_plate`, `invoice_no_normalized`, `branch_id` chỉ điền khi V1 trống; `branch_ids` chỉ điền khi V1 rỗng. Danh mục, ghi chú không đụng. Năm cột PDF/tra cứu (`pdf_file_key`, `pdf_source`, `pdf_error`, `provider_code`, `lookup_*`) do V2 làm chủ và luôn ghi đè; `verify-invoice-mirror` so cả các cột này.
+- Dòng hàng: xóa dòng V1 không còn ở V2 của cùng hóa đơn, rồi upsert theo id (không đè `item_code`).
+- Chặn trùng: V2 có id mới nhưng V1 đã có hóa đơn cùng khóa (số, ký hiệu, đối tác, năm, tiền) thì ném `LEGACY_IDENTITY_MISMATCH` và rollback. Nghĩa là phải chạy script migrate V1 → V2 trước khi bật đồng bộ V2 trên DB đó.
+
+## 5. Vận hành
+- Trước khi deploy lên một DB: `bun scripts/migrate-v1-invoices-to-finance.ts <env>` (dry-run), rồi `--apply` (production thêm `--confirm=<db>`). Sau đó `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc, thoát mã 1 nếu lệch).
+- Rollback code: revert commit, cron V1 cũ chạy lại. V1 không mất dòng nào vì mirror chỉ upsert và chỉ xóa dòng hàng mà Cổng đã bỏ.
+- Ngoài phạm vi: sửa tay và tạo hóa đơn ở V1 không sang V2; `finance_invoice_adjustments` chưa có đường tạo trong V2. Nhập XML đã chạy qua V2.
+- Xuất Excel/PDF/XML của invoices-v2 vẫn đọc `erp_invoices` (route V1): cột chỉ sửa trên V2 (ví dụ phân loại) có thể chưa có trong file.
+
+## 6. Test
+`bunx jest src/v2/modules/einvoice-sync-finance src/v2/core/einvoice-gdt-core src/v2/modules/invoices-finance/legacy-mirror src/erp-invoices-core/services/original-pdf src/erp-invoices-core/services/invoice-portal.service src/erp-invoices-core/services/invoice-sync-hooks src/erp-invoices-core/erp-invoices-cron v2-legacy-tables-boundary verify-invoice-mirror migrate-v1-invoices invoice-import`
+
+Smoke nhập XML (API đang chạy, DB demo/dev): `node test/smoke/einvoice-xml-import.smoke.mjs` (đọc `E2E_API_URL`, `E2E_PASSWORD`, `SMOKE_DATABASE_URL` tường minh; in `current_database()`).
+
+Smoke PDF gốc + hardening: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf.smoke.mjs` (cùng biến như trên; kiểm khóa định danh XML, nhập song song, hook `pdf`, ZIP vượt giới hạn, PDF gốc IN/OUT, khóa 409, tải lên tay; dọn bằng soft-delete). Chạy xong thì `bun scripts/verify-invoice-mirror.ts <env>`.

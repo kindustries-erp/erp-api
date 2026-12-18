@@ -35,6 +35,7 @@ describe('GarageCaseReconciliation wiring và quyền', () => {
     expect(permsOf('file')).toEqual(['garage_cashflow:read']);
     expect(permsOf('preview')).toEqual(['garage_cashflow:create']);
     expect(permsOf('apply')).toEqual(['garage_cashflow:create']);
+    expect(permsOf('discard')).toEqual(['garage_cashflow:create']);
     expect(permsOf('revert')).toEqual([
       'garage_cashflow:create',
       'garage_cashflow:delete',
@@ -49,13 +50,18 @@ describe('GarageCaseReconciliationService (facade)', () => {
     const applier = {
       apply: jest.fn().mockResolvedValue({}),
       revert: jest.fn().mockResolvedValue({}),
+      discard: jest.fn().mockResolvedValue({}),
     };
     const query = {
       require: jest.fn().mockResolvedValue({ id: 'b1', kind: 'EXPORT' }),
       history: jest.fn().mockResolvedValue({}),
       detail: jest.fn().mockResolvedValue({}),
     };
-    const files = { read: jest.fn().mockResolvedValue({}) };
+    const files = {
+      read: jest.fn().mockResolvedValue({}),
+      readResult: jest.fn().mockResolvedValue({}),
+      storeResult: jest.fn().mockResolvedValue({}),
+    };
     const facade = new GarageCaseReconciliationService(
       exporter as never,
       previewer as never,
@@ -63,7 +69,7 @@ describe('GarageCaseReconciliationService (facade)', () => {
       query as never,
       files as never,
     );
-    return { facade, exporter, applier, query };
+    return { facade, exporter, applier, query, files };
   };
   const caller = { userId: 'u1' };
 
@@ -104,5 +110,34 @@ describe('GarageCaseReconciliationService (facade)', () => {
     query.require.mockRejectedValueOnce(new Error('404'));
     await expect(facade.revert(caller, 'b1', true)).rejects.toThrow('404');
     expect(applier.revert).not.toHaveBeenCalled();
+  });
+
+  it('apply: lưu file kết quả sau khi áp; lưu lỗi thì lần áp vẫn thành công', async () => {
+    const { facade, applier, files } = setup();
+    applier.apply.mockResolvedValue({ applied: 1 });
+    await expect(facade.apply(caller, 'b1', ['create:3'])).resolves.toEqual({
+      applied: 1,
+    });
+    expect(files.storeResult).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'b1' }),
+      'u1',
+    );
+    files.storeResult.mockRejectedValueOnce(new Error('S3'));
+    await expect(facade.apply(caller, 'b1', ['create:3'])).resolves.toEqual({
+      applied: 1,
+    });
+  });
+
+  it('discard và file: variant result đọc file kết quả, mặc định file gốc', async () => {
+    const { facade, applier, files } = setup();
+    await facade.discard(caller, 'b1');
+    expect(applier.discard).toHaveBeenCalledWith('b1');
+    await facade.file(caller, 'b1');
+    expect(files.read).toHaveBeenCalled();
+    await facade.file(caller, 'b1', 'result');
+    expect(files.readResult).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'b1' }),
+      'u1',
+    );
   });
 });

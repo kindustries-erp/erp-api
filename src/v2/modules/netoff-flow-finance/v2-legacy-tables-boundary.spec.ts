@@ -23,6 +23,9 @@ const FORBIDDEN = [
 /** Script migrate garage V1 → V2 một lần (KINDU-4961) đọc cột liên kết sao kê của phiếu V1. */
 const EXCEPTIONS = [
   'modules/cashflow-garage/migration/v1-migration.source.ts: erp_bank_transaction_id',
+  // Đồng bộ GDT trên V2 mirror hóa đơn về bảng V1 (cùng id) cho các chỗ V1 còn đọc (invoice-gdt-sync-v2).
+  'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoices',
+  'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoice_items',
 ];
 
 /** Module V1 mà code V2 không được import. */

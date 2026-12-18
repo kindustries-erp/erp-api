@@ -1,0 +1,67 @@
+import { mapPortalDetail } from './portal-detail-payload.mapper';
+
+const ctx = {
+  direction: 'IN',
+  sellerTaxCode: '0101',
+  buyerTaxCode: '0202',
+  taxInvoiceStatus: 1,
+};
+
+describe('portal-detail-payload.mapper', () => {
+  it('header lấy field Cổng, diễn giải là dòng đầu', () => {
+    const { header } = mapPortalDetail(
+      {
+        tgtcthue: 1000,
+        tgtthue: 80,
+        tgtttbso: 1080,
+        nbten: 'CÔNG TY A',
+        tthai: 1,
+        hdhhdvu: [{ ten: 'Dầu máy', thtien: 1000, tsuat: '8%', tthue: 80 }],
+      },
+      ctx,
+    );
+    expect(header).toMatchObject({
+      preVatAmount: 1000,
+      vatAmount: 80,
+      totalAmount: 1080,
+      sellerName: 'CÔNG TY A',
+      description: 'Dầu máy',
+      taxInvoiceStatus: 1,
+    });
+    expect(header.discountAmount).toBeUndefined();
+  });
+
+  it('dòng hàng: tự tính thuế khi Cổng để trống, thành tiền = trước thuế + thuế - chiết khấu', () => {
+    const { items } = mapPortalDetail(
+      {
+        hdhhdvu: [
+          {
+            ten: 'Lọc gió',
+            thtien: 1000,
+            tsuat: 10,
+            stckhau: 50,
+            sluong: 2,
+            dgia: 500,
+          },
+        ],
+      },
+      ctx,
+    );
+    expect(items[0]).toMatchObject({
+      description: 'Lọc gió',
+      quantity: 2,
+      unitPrice: 500,
+      preVatAmount: 1000,
+      vatRate: 10,
+      vatAmount: 100,
+      discountAmount: 50,
+      totalAmount: 1050,
+    });
+  });
+
+  it('không có dòng hàng thì danh sách rỗng, không diễn giải', () => {
+    const payload = mapPortalDetail({}, ctx);
+    expect(payload.items).toEqual([]);
+    expect(payload.header.description).toBeUndefined();
+  });
+});

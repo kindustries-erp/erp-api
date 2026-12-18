@@ -20,8 +20,8 @@ type Setter = (
 ) => void;
 
 /**
- * Hàng 2 là dòng ví dụ. c1: dòng PDV (3), phiếu PT-001 (4), 2 dòng trống (5..6);
- * c2: dòng PDV (7), 2 dòng trống (8..9).
+ * Hàng 1–2 tổng, 3 nhãn vùng, 4 tiêu đề, 5 dòng ví dụ. c1: dòng PDV (6), phiếu PT-001 (7), dòng trống (8);
+ * c2: dòng PDV (9), dòng trống (10). Vùng trống cuối file từ hàng 11.
  */
 async function roundTrip(change: (set: Setter, ws: ExcelJS.Worksheet) => void) {
   const built = buildGarageReconSnapshot({
@@ -72,19 +72,19 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
 
   it('dòng trống dưới PDV: đọc thành phiếu nháp, mặc định trạng thái theo loại', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      fillReceipt(set, 5);
-      set('type', 8, 'Chi');
-      set('date', 8, '2026-12-06');
-      set('amount', 8, '1.500.000');
-      set('method', 8, 'Tiền mặt');
-      set('content', 8, '9. Phụ tùng / vật tư');
-      set('partner', 8, 'NCC  B');
+      fillReceipt(set, 8);
+      set('type', 10, 'Chi');
+      set('date', 10, '2026-12-06');
+      set('amount', 10, '1.500.000');
+      set('method', 10, 'Tiền mặt');
+      set('content', 10, '9. Phụ tùng / vật tư');
+      set('partner', 10, 'NCC  B');
     });
     expect(errors).toEqual([]);
     const drafts = rows.filter((r) => r.draft);
     expect(drafts.map((r) => [r.key, r.caseId])).toEqual([
       [2, 'c1'],
-      [4, 'c2'],
+      [3, 'c2'],
     ]);
     expect(drafts[0].draft).toMatchObject({
       voucherType: 'RECEIPT',
@@ -114,49 +114,66 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
       caseId: 'c2',
     });
     expect(errors).toEqual([
-      { rowNumber: 21, message: expect.stringContaining('GR-PDV-999') },
-      { rowNumber: 22, message: 'Thiếu Mã PDV' },
+      expect.objectContaining({
+        rowNumber: 21,
+        message: expect.stringContaining('GR-PDV-999'),
+      }),
+      {
+        rowNumber: 22,
+        message: 'Thiếu Mã PDV',
+        hint: expect.stringContaining('Mã PDV'),
+        sheet: 'RECON',
+      },
     ]);
   });
 
   it('sửa ô khóa hoặc chép khóa dòng: loại cả dòng', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      set('caseCode', 4, 'GR-PDV-002');
-      fillReceipt(set, 5);
-      set('rowKey', 5, 3);
-      fillReceipt(set, 6);
+      set('caseCode', 7, 'GR-PDV-002');
+      fillReceipt(set, 8);
+      set('rowKey', 8, 3);
+      fillReceipt(set, 10);
     });
     expect(rows).toEqual([]);
-    expect(errors.map((e) => e.rowNumber)).toEqual([4, 5, 6]);
+    expect(errors.map((e) => e.rowNumber)).toEqual([7, 8, 10]);
     expect(errors[0].message).toContain('Mã PDV');
     expect(errors[1].message).toContain('Khóa dòng');
     expect(errors[2].message).toContain('Khóa dòng');
   });
 
-  it('dòng ví dụ (hàng 2) luôn bị bỏ qua, kể cả khi bị sửa', async () => {
+  it('dòng ví dụ (hàng 5) luôn bị bỏ qua, kể cả khi bị sửa', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      set('caseCode', 2, 'GR-PDV-002');
-      set('amount', 2, 999);
+      set('caseCode', 5, 'GR-PDV-002');
+      set('amount', 5, 999);
     });
     expect(errors).toEqual([]);
-    expect(rows.map((r) => r.rowNumber)).toEqual([4]);
+    expect(rows.map((r) => r.rowNumber)).toEqual([7]);
   });
 
   it('dòng PDV: không sửa thì bỏ qua; điền phiếu vào dòng PDV thì báo lỗi', async () => {
     const { rows, errors } = await roundTrip((set) => {
-      set('revenue', 3, 123);
-      fillReceipt(set, 7);
+      set('revenue', 6, 123);
+      fillReceipt(set, 9);
     });
-    expect(rows.map((r) => r.rowNumber)).toEqual([4]);
+    expect(rows.map((r) => r.rowNumber)).toEqual([7]);
     expect(errors).toEqual([
-      { rowNumber: 7, message: expect.stringContaining('Dòng PDV') },
+      {
+        rowNumber: 9,
+        message: expect.stringContaining('Dòng PDV'),
+        hint: expect.stringContaining('dòng PDV chỉ để xem'),
+        sheet: 'RECON',
+      },
     ]);
   });
 
-  it('file cũ (không có (*), không có dòng ví dụ) vẫn đọc đúng', async () => {
+  it('file cũ (tiêu đề ở hàng 1, không có (*), không có dòng ví dụ) vẫn đọc đúng', async () => {
     const { rows, errors } = await roundTrip((set, ws) => {
+      ws.unMergeCells('A3');
+      ws.spliceRows(1, 3);
       ws.getRow(1).eachCell((cell) => {
-        cell.value = (cell.value as string).replace(' (*)', '');
+        if (typeof cell.value === 'string') {
+          cell.value = cell.value.replace(' (*)', '');
+        }
       });
       ws.spliceRows(2, 1);
       fillReceipt(set, 4);

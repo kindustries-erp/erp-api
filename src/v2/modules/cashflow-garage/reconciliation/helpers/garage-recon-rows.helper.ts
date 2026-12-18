@@ -8,6 +8,7 @@ import {
   GARAGE_PAYMENT_METHODS,
   getGarageContentsForType,
 } from '../../rules/cashflow-catalog';
+import { GARAGE_RECON_HINTS } from './garage-recon-hints';
 import {
   GARAGE_RECON_CASE_LOCKED_KEYS,
   GARAGE_RECON_COLUMNS,
@@ -58,6 +59,10 @@ export interface GarageReconUploadedRow {
 export interface GarageReconRowError {
   rowNumber: number;
   message: string;
+  /** Cách sửa, hiện trong drawer xem trước. */
+  hint?: string | null;
+  /** Sheet sinh lỗi; mặc định sheet Đối chiếu. */
+  sheet?: 'RECON' | 'INVOICE';
 }
 
 const header = (key: GarageReconColumnKey) =>
@@ -196,11 +201,14 @@ export function readGarageReconRows(input: {
   const rows: GarageReconUploadedRow[] = [];
   const errors: GarageReconRowError[] = [];
   for (const row of parsed) {
-    const fail = (message: string) =>
-      errors.push({ rowNumber: row.rowNumber, message });
+    const fail = (message: string, hint: string) =>
+      errors.push({ rowNumber: row.rowNumber, message, hint, sheet: 'RECON' });
     const rawKey = row.cells.rowKey;
     if (isGarageReconCaseRowKey(rawKey)) {
-      fail('Dòng PDV chỉ để xem, thêm phiếu ở dòng ngay dưới PDV');
+      fail(
+        'Dòng PDV chỉ để xem, thêm phiếu ở dòng ngay dưới PDV',
+        GARAGE_RECON_HINTS.caseRow,
+      );
       continue;
     }
     let snap: GarageReconSnapshotRow | null = null;
@@ -208,23 +216,35 @@ export function readGarageReconRows(input: {
     if (rawKey !== undefined) {
       snap = byKey.get(Number(rawKey)) ?? null;
       if (!snap || (keyCount.get(snap.key) ?? 0) > 1) {
-        fail(`${header('rowKey')} không hợp lệ (dòng bị chép?)`);
+        fail(
+          `${header('rowKey')} không hợp lệ (dòng bị chép?)`,
+          GARAGE_RECON_HINTS.lockedColumn,
+        );
         continue;
       }
       info = snapshot.cases[snap.caseId];
       const locked = changedLockedColumn(row, info, snap);
       if (locked) {
-        fail(`Cột "${locked}" bị sửa, dòng này không được áp`);
+        fail(
+          `Cột "${locked}" bị sửa, dòng này không được áp`,
+          GARAGE_RECON_HINTS.lockedColumn,
+        );
         continue;
       }
     } else {
       if (row.cells.voucherCode !== undefined) {
-        fail(`${header('voucherCode')} chỉ có ở dòng tải từ hệ thống`);
+        fail(
+          `${header('voucherCode')} chỉ có ở dòng tải từ hệ thống`,
+          GARAGE_RECON_HINTS.voucherCode,
+        );
         continue;
       }
       const found = caseByCode(snapshot, squashText(row.cells.caseCode));
       if (typeof found === 'string') {
-        fail(row.cells.caseCode === undefined ? 'Thiếu Mã PDV' : found);
+        fail(
+          row.cells.caseCode === undefined ? 'Thiếu Mã PDV' : found,
+          GARAGE_RECON_HINTS.caseCode,
+        );
         continue;
       }
       info = found;
@@ -243,7 +263,7 @@ export function readGarageReconRows(input: {
     }
     const draft = readDraft(row);
     if (typeof draft === 'string') {
-      fail(draft);
+      fail(draft, GARAGE_RECON_HINTS.rule);
       continue;
     }
     rows.push({

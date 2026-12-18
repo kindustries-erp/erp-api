@@ -50,8 +50,9 @@ export class TenJobPurge extends ScheduledJob {
 | Job | Module | Lịch | Biến môi trường |
 | :--- | :--- | :--- | :--- |
 | `notifications-purge` | `notifications-inbox` | `0 30 2 * * *` (Asia/Ho_Chi_Minh) | `NOTIFICATION_PURGE_RETENTION_DAYS` (mặc định 90) |
+| `einvoice-gdt-sync` | `einvoice-sync-finance` | `0 15 9-21 * * *` (Asia/Ho_Chi_Minh) | `ENABLE_INVOICE_CRON` (tắt khi `false`), `GDT_CRON_LOOKBACK_DAYS` (mặc định 35), `GDT_QUERY_WINDOW_DAYS` |
 
-**Chưa chuyển sang scheduler-jobs** (vẫn dùng cơ chế cũ, đang chạy theo cổng riêng): `auth.service` (`@Cron` dọn refresh token, không có cổng), `audit-retention.scheduler` (`@Cron` 02:00, cổng `ENABLE_AUDIT_LOG`), `erp-invoices-cron.service`, `sinvoice-cron.service`, `goods-receipts-cron.service`. Chuyển là task riêng, cần lệnh của người dùng. `kgara-sync.scheduler` đã gỡ hẳn 2026-12-17 (KINDU-4991), KGara chỉ đồng bộ tay.
+**Chưa chuyển sang scheduler-jobs** (vẫn dùng cơ chế cũ, đang chạy theo cổng riêng): `auth.service` (`@Cron` dọn refresh token, không có cổng), `audit-retention.scheduler` (`@Cron` 02:00, cổng `ENABLE_AUDIT_LOG`), `sinvoice-cron.service`, `goods-receipts-cron.service`. Chuyển là task riêng, cần lệnh của người dùng. Cron GDT của `erp-invoices-cron.service` đã chuyển sang `einvoice-gdt-sync` (plan `invoice-gdt-sync-v2`, KINDU-5050/5051). `kgara-sync.scheduler` đã gỡ hẳn 2026-12-17 (KINDU-4991), KGara chỉ đồng bộ tay.
 
 ## 6. Co-located tests
 - `src/v2/modules/scheduler-jobs/services/scheduler-jobs.service.spec.ts` (gồm test tự phát hiện `ScheduledJob`, trùng `jobName`)

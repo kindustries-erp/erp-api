@@ -1,5 +1,6 @@
 import { normalizeInvoiceNo } from '@/v2/modules/invoices-finance/helpers/invoice-no.helper';
 
+import { GARAGE_RECON_HINTS } from './garage-recon-hints';
 import {
   groupSignature,
   type GarageReconCaseState,
@@ -44,9 +45,15 @@ export const invoiceLookupKey = (c: GarageReconInvoiceCandidate) =>
 export const invoiceLabel = (t: { serialNo: string; invoiceNo: string }) =>
   `${t.serialNo} ${t.invoiceNo}`.trim();
 
-const rowError = (rowNumber: number, message: string): GarageReconRowError => ({
+const rowError = (
+  rowNumber: number,
+  message: string,
+  hint: string,
+): GarageReconRowError => ({
   rowNumber,
   message: `${GARAGE_RECON_INVOICE_SHEET}: ${message}`,
+  hint,
+  sheet: 'INVOICE',
 });
 
 const DIRECTION_BY_LABEL = new Map<string, 'IN' | 'OUT'>([
@@ -116,7 +123,11 @@ export function readGarageReconInvoiceRows(input: {
       const snap = byKey.get(cells.rowKey);
       if (!snap || seen.has(cells.rowKey)) {
         out.errors.push(
-          rowError(rowNumber, 'Khóa dòng không hợp lệ (dòng bị chép?)'),
+          rowError(
+            rowNumber,
+            'Khóa dòng không hợp lệ (dòng bị chép?)',
+            GARAGE_RECON_HINTS.lockedColumn,
+          ),
         );
         continue;
       }
@@ -166,22 +177,37 @@ function readCandidate(
   errors: GarageReconRowError[],
 ): GarageReconInvoiceCandidate | null {
   const { cells, rowNumber } = row;
-  const fail = (message: string) => {
-    errors.push(rowError(rowNumber, message));
+  const fail = (message: string, hint: string) => {
+    errors.push(rowError(rowNumber, message, hint));
     return null;
   };
   const found = caseByCode.get((cells.caseCode ?? '').toUpperCase());
-  if (!cells.caseCode) return fail('Thiếu Mã PDV');
-  if (!found) return fail(`Mã PDV ${cells.caseCode} không có trong file`);
+  if (!cells.caseCode) return fail('Thiếu Mã PDV', GARAGE_RECON_HINTS.caseCode);
+  if (!found)
+    return fail(
+      `Mã PDV ${cells.caseCode} không có trong file`,
+      GARAGE_RECON_HINTS.caseCode,
+    );
   const linkType = DIRECTION_BY_LABEL.get(
     (cells.direction ?? GARAGE_RECON_DIRECTION_LABELS.OUT).toLowerCase(),
   );
-  if (!linkType) return fail('Chiều phải là "Ra" hoặc "Vào"');
+  if (!linkType)
+    return fail(
+      'Chiều phải là "Ra" hoặc "Vào"',
+      GARAGE_RECON_HINTS.invoiceDirection,
+    );
   const normalized = normalizeInvoiceNo(cells.invoiceNo);
-  if (!cells.serialNo || !normalized) return fail('Thiếu Ký hiệu hoặc Số HĐ');
+  if (!cells.serialNo || !normalized)
+    return fail(
+      'Thiếu Ký hiệu hoặc Số HĐ',
+      GARAGE_RECON_HINTS.invoiceMissingKey,
+    );
   const tax = cells.sellerTaxCode?.replace(/\s+/g, '') || null;
   if (linkType === 'IN' && !tax) {
-    return fail('Hóa đơn vào phải có MST người bán');
+    return fail(
+      'Hóa đơn vào phải có MST người bán',
+      GARAGE_RECON_HINTS.invoiceSellerTax,
+    );
   }
   return {
     rowNumber,
@@ -217,12 +243,24 @@ export function checkGarageReconInvoiceLinks(
     const label = invoiceLabel(c);
     const state = ctx.caseStates.get(c.caseId);
     if (!state || state.isDeleted || state.status === 'CANCELLED') {
-      errors.push(rowError(c.rowNumber, `PDV ${c.caseCode} đã hủy hoặc xóa`));
+      errors.push(
+        rowError(
+          c.rowNumber,
+          `PDV ${c.caseCode} đã hủy hoặc xóa`,
+          GARAGE_RECON_HINTS.caseCancelled,
+        ),
+      );
       continue;
     }
     const ids = ctx.matches.get(invoiceLookupKey(c)) ?? [];
     if (!ids.length) {
-      errors.push(rowError(c.rowNumber, `Không tìm thấy hóa đơn ${label}`));
+      errors.push(
+        rowError(
+          c.rowNumber,
+          `Không tìm thấy hóa đơn ${label}`,
+          GARAGE_RECON_HINTS.invoiceNotFound,
+        ),
+      );
       continue;
     }
     if (ids.length > 1) {
@@ -230,6 +268,7 @@ export function checkGarageReconInvoiceLinks(
         rowError(
           c.rowNumber,
           `Có ${ids.length} hóa đơn ${label}, hãy điền MST người bán`,
+          GARAGE_RECON_HINTS.invoiceAmbiguous,
         ),
       );
       continue;

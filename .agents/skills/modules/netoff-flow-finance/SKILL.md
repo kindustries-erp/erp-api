@@ -47,7 +47,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 - Hóa đơn đã bị cấn vượt từ trước: V2 không tự sửa, chỉ chặn cấn thêm.
 
 ## 5b. Bảng hóa đơn V2 riêng (2026-12-16)
-- Hóa đơn nằm ở `finance_invoices`, `finance_invoice_items`, `finance_invoice_adjustments` (migration `20261216100000`), bắt đầu trống; hóa đơn V1 chỉ sang V2 khi có script migrate (giữ id). `cashflow_invoice_links.invoice_id` có FK `NOT VALID` tới `finance_invoices`.
+- Hóa đơn nằm ở `finance_invoices`, `finance_invoice_items`, `finance_invoice_adjustments` (migration `20261216100000`), bắt đầu trống; hóa đơn V1 sang V2 bằng `scripts/migrate-v1-invoices-to-finance.ts` (giữ id). Từ plan `invoice-gdt-sync-v2`, đồng bộ GDT ghi V2 rồi mirror về V1 (skill `einvoice-sync-finance`). `cashflow_invoice_links.invoice_id` có FK `NOT VALID` tới `finance_invoices`.
 - Gán chi nhánh sau cấn đi qua `NetoffInvoiceBranchService`; "chưa phân bổ theo mã số thuế" đọc `cashflow_vouchers_management` (`helpers/netoff-unallocated.sql.ts`). Không import `@/erp-invoices-core`.
 - Spec `v2-legacy-tables-boundary.spec.ts` chặn 9 bảng V1 và 2 module V1 (trừ `cases-garage/legacy-source`).
 

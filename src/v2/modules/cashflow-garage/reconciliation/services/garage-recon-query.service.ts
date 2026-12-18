@@ -28,6 +28,14 @@ export function toGarageReconBatchItem(
     caseCount: batch.caseIds?.length ?? 0,
     fileName: batch.fileName,
     changeCount: batch.changes?.length ?? 0,
+    /** Số thay đổi đã áp (lô upload đã áp hoặc đã hoàn tác). */
+    appliedCount: ((batch.changes ?? []) as { applied?: boolean }[]).filter(
+      (c) => c.applied,
+    ).length,
+    /** Lô đã áp luôn tải được file kết quả (chưa lưu thì dựng khi tải). */
+    hasResultFile:
+      batch.kind === 'UPLOAD' &&
+      (batch.status === 'APPLIED' || batch.status === 'REVERTED'),
     actorName: actorNames.get(batch.actorId ?? '') || null,
     appliedAt: batch.appliedAt,
     createdAt: batch.createdAt,

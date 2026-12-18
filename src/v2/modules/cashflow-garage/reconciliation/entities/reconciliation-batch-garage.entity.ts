@@ -7,7 +7,9 @@ export type GarageReconBatchStatus =
   | 'EXPORTED'
   | 'PREVIEWED'
   | 'APPLIED'
-  | 'REVERTED';
+  | 'REVERTED'
+  /** Lô upload chưa áp, bị bỏ (tay hoặc khi có lô khác cùng file xuất được upload/áp). */
+  | 'DISCARDED';
 
 /**
  * Một lần tải, upload hoặc hoàn tác file đối chiếu thu chi phiếu dịch vụ. Không xóa, chỉ đổi trạng thái;

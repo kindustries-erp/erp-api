@@ -77,6 +77,23 @@ export abstract class BaseInvoiceEntity
   @Column({ type: 'int', name: 'tax_process_status', nullable: true })
   taxProcessStatus: number | null;
 
+  /** Loại hóa đơn trên Cổng: `STANDARD` (có mã) hoặc `CASH_REGISTER` (máy tính tiền). */
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'tax_invoice_type',
+    nullable: true,
+  })
+  taxInvoiceType: string | null;
+
+  /** Nguồn tạo hóa đơn, ví dụ `PORTAL` (đồng bộ Cổng HĐĐT), `XML`, `MANUAL`. */
+  @Column({ type: 'varchar', length: 64, name: 'source', nullable: true })
+  source: string | null;
+
+  /** Khóa ngoài của nguồn, với Cổng là `<ký hiệu>_<số>`. */
+  @Column({ type: 'varchar', length: 255, name: 'external_id', nullable: true })
+  externalId: string | null;
+
   @Column({ type: 'varchar', length: 64, name: 'serial_no', nullable: true })
   serialNo: string | null;
 
