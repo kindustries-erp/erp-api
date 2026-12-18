@@ -6,7 +6,8 @@ import { GarageCustomerType } from '../enums/garage-customer-type.enum';
 
 /**
  * Khách garage (bảng `garage_customers`), tách khỏi `erp_business_partners`.
- * `phone` dạng Zalo OA (`84` + 9 số), duy nhất trong các khách chưa xóa.
+ * `phone` dạng Zalo OA (`84` + 9 số), duy nhất trong các khách chưa xóa; `null` khi chưa có SĐT
+ * (khách nhập từ file đối tác thiếu SĐT, bổ sung sau trên màn hình quản lý hoặc khi lập phiếu).
  * `nameSearch` là tên bỏ dấu, chữ thường (service tự tính khi ghi).
  * CCCD (`identityNumber`) và MST (`taxCode`) duy nhất trong các khách chưa xóa.
  */
@@ -37,8 +38,8 @@ export class GarageCustomer extends CoreSoftDeletableEntity {
   @Column({ type: 'varchar', length: 255, name: 'name_search', default: '' })
   nameSearch: string;
 
-  @Column({ type: 'varchar', length: 20, name: 'phone' })
-  phone: string;
+  @Column({ type: 'varchar', length: 20, name: 'phone', nullable: true })
+  phone: string | null;
 
   @Column({ type: 'varchar', length: 255, name: 'email', nullable: true })
   email: string | null;

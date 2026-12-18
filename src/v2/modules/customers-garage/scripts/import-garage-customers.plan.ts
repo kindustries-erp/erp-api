@@ -36,19 +36,24 @@ export interface GarageCustomerInsert {
   code: string;
   name: string;
   nameSearch: string;
-  phone: string;
+  /** `null` khi file trống SĐT hoặc SĐT sai định dạng (giá trị gốc ở `extraData.rawPhone`). */
+  phone: string | null;
   email: string | null;
   address: string | null;
   customerType: GarageCustomerType;
   identityNumber: string | null;
   taxCode: string | null;
-  extraData: { importSource: string; kgaraGroup: string | null };
+  extraData: {
+    importSource: string;
+    kgaraGroup: string | null;
+    /** SĐT gốc trong file khi không chuẩn hóa được (để tra và sửa sau). */
+    rawPhone?: string;
+  };
 }
 
 export type SkipReason =
   | 'THIẾU_MÃ'
   | 'THIẾU_TÊN'
-  | 'SĐT_SAI_HOẶC_TRỐNG'
   | 'TRÙNG_MÃ_TRONG_FILE'
   | 'TRÙNG_SĐT_TRONG_FILE'
   | 'TRÙNG_MÃ_DB'
@@ -75,6 +80,8 @@ export interface ImportPlan {
   skipped: SkippedRow[];
   /** Ghi chú không chặn: MST/email sai định dạng bị bỏ trống. */
   warnings: string[];
+  /** Số khách được thêm nhưng không có SĐT hợp lệ (trống hoặc sai định dạng). */
+  withoutPhone: number;
 }
 
 export const IMPORT_SOURCE = 'kgara-partners-file';
@@ -115,8 +122,9 @@ export function customerTypeOf(
 }
 
 /**
- * Lập kế hoạch import: bỏ dòng thiếu mã/tên, SĐT trống hoặc sai định dạng, và dòng trùng mã/SĐT/MST
- * (trong file hoặc với khách đã có). Cá nhân bỏ MST, loại tổ chức bỏ CCCD (như màn hình quản lý).
+ * Lập kế hoạch import: bỏ dòng thiếu mã/tên và dòng trùng mã/SĐT/MST (trong file hoặc với khách đã có).
+ * SĐT trống hoặc sai định dạng vẫn thêm khách với `phone = null`, giữ SĐT gốc trong `extraData.rawPhone`.
+ * Cá nhân bỏ MST, loại tổ chức bỏ CCCD (như màn hình quản lý).
  */
 export function planGarageCustomerImport(
   rows: KgaraPartnerRow[],
@@ -128,6 +136,7 @@ export function planGarageCustomerImport(
   const codes = new Set<string>();
   const phones = new Set<string>();
   const taxCodes = new Set<string>();
+  let withoutPhone = 0;
 
   for (const raw of rows) {
     const code = clean(raw.code);
@@ -143,11 +152,8 @@ export function planGarageCustomerImport(
       skip('THIẾU_TÊN');
       continue;
     }
-    const phone = normalizeVnPhone(raw.phone);
-    if (!phone) {
-      skip('SĐT_SAI_HOẶC_TRỐNG');
-      continue;
-    }
+    const rawPhone = clean(raw.phone);
+    const phone = normalizeVnPhone(rawPhone);
     if (codes.has(code)) {
       skip('TRÙNG_MÃ_TRONG_FILE');
       continue;
@@ -156,11 +162,11 @@ export function planGarageCustomerImport(
       skip('TRÙNG_MÃ_DB');
       continue;
     }
-    if (phones.has(phone)) {
+    if (phone && phones.has(phone)) {
       skip('TRÙNG_SĐT_TRONG_FILE');
       continue;
     }
-    if (existing.phones.has(phone)) {
+    if (phone && existing.phones.has(phone)) {
       skip('TRÙNG_SĐT_DB');
       continue;
     }
@@ -191,7 +197,8 @@ export function planGarageCustomerImport(
     const identity = clean(raw.identityNumber).replace(/\s/g, '');
 
     codes.add(code);
-    phones.add(phone);
+    if (phone) phones.add(phone);
+    else withoutPhone++;
     if (taxCode) taxCodes.add(taxCode);
     inserts.push({
       code,
@@ -206,8 +213,9 @@ export function planGarageCustomerImport(
       extraData: {
         importSource: IMPORT_SOURCE,
         kgaraGroup: clean(raw.group) || null,
+        ...(!phone && rawPhone ? { rawPhone } : {}),
       },
     });
   }
-  return { inserts, skipped, warnings };
+  return { inserts, skipped, warnings, withoutPhone };
 }

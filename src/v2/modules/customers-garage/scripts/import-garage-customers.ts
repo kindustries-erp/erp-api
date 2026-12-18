@@ -2,8 +2,10 @@
  * import-garage-customers.ts
  *
  * Import khách garage từ file đối tác KGara (`Khach hang - NCC`, định dạng .xlsx) vào `garage_customers`.
- * Giữ mã KH của file, loại khách theo "Tên nhóm" (xem `customerTypeOf`). Bỏ qua dòng SĐT trống/sai định dạng
- * và dòng trùng mã/SĐT/MST (trong file hoặc với khách chưa xóa). Chạy lại an toàn: dòng đã import bị bỏ vì trùng mã.
+ * Giữ mã KH của file, loại khách theo "Tên nhóm" (xem `customerTypeOf`). SĐT trống/sai định dạng vẫn thêm
+ * với `phone = null` (SĐT gốc lưu ở `extra_data.rawPhone`). Bỏ qua dòng trùng mã/SĐT/MST (trong file hoặc với
+ * khách chưa xóa). Chạy lại an toàn: dòng đã import bị bỏ vì trùng mã.
+ * Cần migration AllowGarageCustomersNullPhone20261218120000.
  * File .xls cũ: mở bằng Excel rồi "Save As" .xlsx.
  *
  * Env: <.env.xxx> (tham số vị trí) | --env=<file> | --target=<tenant>-<stage> | ENV_FILE | .env
@@ -110,14 +112,16 @@ async function main() {
       console.log(`current_database(): ${db.rows[0].db}`);
       const current = await client.query<{
         code: string;
-        phone: string;
+        phone: string | null;
         tax_code: string | null;
       }>(
         `SELECT code, phone, tax_code FROM garage_customers WHERE is_deleted = false`,
       );
       const existing: ExistingCustomerKeys = {
         codes: new Set(current.rows.map((r) => r.code)),
-        phones: new Set(current.rows.map((r) => r.phone)),
+        phones: new Set(
+          current.rows.map((r) => r.phone).filter((p): p is string => !!p),
+        ),
         taxCodes: new Set(
           current.rows.map((r) => r.tax_code).filter((t): t is string => !!t),
         ),
@@ -153,7 +157,9 @@ async function main() {
   for (const s of plan.skipped)
     byReason[s.reason] = (byReason[s.reason] ?? 0) + 1;
   console.log(`Dòng trong file: ${rows.length}`);
-  console.log(`Thêm mới: ${plan.inserts.length}`);
+  console.log(
+    `Thêm mới: ${plan.inserts.length} (không có SĐT hợp lệ: ${plan.withoutPhone})`,
+  );
   console.table(byType);
   console.log(`Bỏ qua: ${plan.skipped.length}`);
   console.table(byReason);
