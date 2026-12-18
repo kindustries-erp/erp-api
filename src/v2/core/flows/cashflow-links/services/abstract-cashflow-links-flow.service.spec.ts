@@ -1,65 +1,64 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
+import {
+  type FlowCommandMeta,
+  FlowRejectedException,
+} from '@/v2/core/flows/base';
+import type { FlowIdempotencyPort } from '@/v2/core/platform/flow-idempotency';
+
 import type {
-  CashflowLinkMeta,
   CashflowLinkPair,
+  CashflowLinksFlowEventPort,
   CashflowLinkStorePort,
   CashflowLinkTarget,
   CashflowLinkTargetPort,
   CashflowLinkVoucher,
   CashflowLinkVoucherPort,
-  CashflowLinksFlowEvent,
-  CashflowLinksFlowEventPort,
 } from '../contracts/cashflow-links-flow-core.contract';
 import {
   AbstractCashflowLinksFlowService,
   MAX_CASHFLOW_LINK_PAIRS,
 } from './abstract-cashflow-links-flow.service';
 
+type Guard = (v: CashflowLinkVoucher, t: CashflowLinkTarget) => string | null;
+
 class TestFlow extends AbstractCashflowLinksFlowService {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: CashflowLinksFlowEventPort,
+    protected readonly idempotency: FlowIdempotencyPort,
     protected readonly vouchers: CashflowLinkVoucherPort,
     protected readonly targets: CashflowLinkTargetPort,
     protected readonly store: CashflowLinkStorePort,
-    private readonly guard?: (
-      v: CashflowLinkVoucher,
-      t: CashflowLinkTarget,
-    ) => void,
+    private readonly guard: Guard = () => null,
   ) {
     super();
   }
 
-  protected assertPair(v: CashflowLinkVoucher, t: CashflowLinkTarget): void {
-    this.guard?.(v, t);
+  protected checkPair(v: CashflowLinkVoucher, t: CashflowLinkTarget) {
+    return this.guard(v, t);
   }
 
-  run<T>(
-    work: (
-      manager: EntityManager,
-      emit: (e: CashflowLinksFlowEvent) => void,
-    ) => Promise<T>,
-  ) {
-    return this.runInTransaction(work);
+  link(pairs: CashflowLinkPair[], meta: FlowCommandMeta) {
+    return this.linkPairs(pairs, meta, { branchId: null, source: 'MANUAL' });
   }
 
-  link(pairs: CashflowLinkPair[], meta: CashflowLinkMeta) {
-    return this.linkPairs(pairs, meta);
-  }
-
-  unlink(pair: CashflowLinkPair, meta: CashflowLinkMeta) {
-    return this.unlinkPair(pair, meta);
+  unlink(pair: CashflowLinkPair, meta: FlowCommandMeta, branchId = 'b1') {
+    return this.unlinkPair(pair, meta, { branchId });
   }
 }
 
-const event: CashflowLinksFlowEvent = {
-  type: 'DONE',
-  documentType: 'DOC',
-  documentId: 'd1',
+const meta: FlowCommandMeta = {
+  actorId: 'u1',
+  idempotencyKey: 'k1',
+  dryRun: false,
+  note: 'ghi chú',
 };
-const meta: CashflowLinkMeta = { actorId: 'u1', branchId: null };
+const ref = (voucherId: string, targetId: string) => ({
+  source: { type: 'CASHFLOW', id: voucherId, code: `BNK-${voucherId}` },
+  target: { type: 'INVOICE', id: targetId, code: `HD-${targetId}` },
+});
 
 const voucher = (id: string): CashflowLinkVoucher => ({
   id,
@@ -85,11 +84,10 @@ const target = (
 
 function setup(
   opts: {
-    publish?: jest.Mock;
     targets?: CashflowLinkTarget[];
     active?: CashflowLinkPair[];
     removed?: boolean;
-    guard?: (v: CashflowLinkVoucher, t: CashflowLinkTarget) => void;
+    guard?: Guard;
   } = {},
 ) {
   const manager = {} as EntityManager;
@@ -98,7 +96,7 @@ function setup(
       cb(manager),
     ),
   } as unknown as DataSource;
-  const publish = opts.publish ?? jest.fn().mockResolvedValue(undefined);
+  const publish = jest.fn().mockResolvedValue(undefined);
   const vouchers = {
     lockVouchers: jest.fn((_m: EntityManager, ids: string[]) =>
       Promise.resolve(ids.filter((id) => id !== 'missing').map(voucher)),
@@ -115,9 +113,17 @@ function setup(
     insert: jest.fn().mockResolvedValue(undefined),
     remove: jest.fn().mockResolvedValue(opts.removed ?? true),
   };
+  const saved = new Map<string, unknown>();
+  const idempotency: FlowIdempotencyPort = {
+    claim: async (_m, c) => saved.get(`${c.operation}|${c.key}`) ?? null,
+    save: async (_m, c, result) => {
+      saved.set(`${c.operation}|${c.key}`, result);
+    },
+  };
   const flow = new TestFlow(
     dataSource,
     { publish },
+    idempotency,
     vouchers,
     targets,
     store,
@@ -127,41 +133,7 @@ function setup(
 }
 
 describe('AbstractCashflowLinksFlowService', () => {
-  describe('runInTransaction', () => {
-    it('phát sự kiện sau khi commit', async () => {
-      const { flow, publish } = setup();
-      const out = await flow.run(async (_m, emit) => {
-        emit(event);
-        expect(publish).not.toHaveBeenCalled();
-        return 'ok';
-      });
-      expect(out).toBe('ok');
-      expect(publish).toHaveBeenCalledWith(event);
-    });
-
-    it('rollback thì không phát sự kiện nào', async () => {
-      const { flow, publish } = setup();
-      await expect(
-        flow.run(async (_m, emit) => {
-          emit(event);
-          throw new Error('lỗi bước giữa');
-        }),
-      ).rejects.toThrow('lỗi bước giữa');
-      expect(publish).not.toHaveBeenCalled();
-    });
-
-    it('lỗi phát sự kiện chỉ ghi log, kết quả đã commit vẫn trả về', async () => {
-      const { flow } = setup({
-        publish: jest.fn().mockRejectedValue(new Error('hết hạn')),
-      });
-      await expect(
-        flow.run(async (_m, emit) => {
-          emit(event);
-          return 'ok';
-        }),
-      ).resolves.toBe('ok');
-    });
-  });
+  const pair = { voucherId: 'v1', targetId: 't1' };
 
   describe('linkPairs', () => {
     it('gộp cặp trùng, khóa theo thứ tự id, bỏ qua cặp đã link', async () => {
@@ -178,51 +150,77 @@ describe('AbstractCashflowLinksFlowService', () => {
       );
       expect(vouchers.lockVouchers.mock.calls[0][1]).toEqual(['v1', 'v2']);
       expect(targets.lockTargets.mock.calls[0][1]).toEqual(['t1', 't2']);
-      expect(out.linked).toEqual([{ voucherId: 'v2', targetId: 't1' }]);
-      expect(out.skipped).toEqual([{ voucherId: 'v1', targetId: 't2' }]);
+      expect(out).toEqual({
+        operation: 'cashflow-links.link',
+        dryRun: false,
+        replayed: false,
+        data: { linked: [ref('v2', 't1')], skipped: [ref('v1', 't2')] },
+        balances: [],
+        issues: [],
+      });
       expect(store.insert).toHaveBeenCalledWith(
         expect.anything(),
-        out.linked,
-        meta,
+        [{ voucherId: 'v2', targetId: 't1' }],
+        { actorId: 'u1', note: 'ghi chú', source: 'MANUAL' },
       );
       expect(publish).toHaveBeenCalledTimes(1);
-      expect(publish.mock.calls[0][0]).toMatchObject({
-        type: 'CASHFLOW_LINKED',
-        documentId: 'v2',
-        payload: { targetType: 'INVOICE', targetId: 't1' },
-      });
+      expect(publish.mock.calls[0][0]).toMatchObject([
+        {
+          type: 'CASHFLOW_LINKED',
+          documentId: 'v2',
+          payload: { targetType: 'INVOICE', targetId: 't1' },
+        },
+      ]);
     });
 
     it('mọi cặp đã link: không insert, không phát sự kiện', async () => {
-      const pair = { voucherId: 'v1', targetId: 't1' };
       const { flow, store, publish } = setup({ active: [pair] });
-      await expect(flow.link([pair], meta)).resolves.toEqual({
-        linked: [],
-        skipped: [pair],
-      });
+      const { data } = await flow.link([pair], meta);
+      expect(data).toEqual({ linked: [], skipped: [ref('v1', 't1')] });
       expect(store.insert).not.toHaveBeenCalled();
       expect(publish).not.toHaveBeenCalled();
     });
 
-    it('chặn đích bị khóa (blockedReason)', async () => {
-      const { flow, store } = setup({
-        targets: [target('t1', 'Hóa đơn đã hủy')],
+    it('gửi lại cùng khóa trả kết quả đã lưu, không ghi lần hai', async () => {
+      const { flow, store, publish } = setup();
+      const first = await flow.link([pair], meta);
+      await expect(flow.link([pair], meta)).resolves.toEqual({
+        ...first,
+        replayed: true,
       });
-      await expect(
-        flow.link([{ voucherId: 'v1', targetId: 't1' }], meta),
-      ).rejects.toThrow('HD-t1: Hóa đơn đã hủy');
+      expect(store.insert).toHaveBeenCalledTimes(1);
+      expect(publish).toHaveBeenCalledTimes(1);
+    });
+
+    it('báo đủ mọi đích bị chặn trong issues, không ghi', async () => {
+      const { flow, store } = setup({
+        targets: [target('t1', 'Hóa đơn đã hủy'), target('t2')],
+        guard: (_v, t) => (t.id === 't2' ? 'sai chiều' : null),
+      });
+      const pairs = [pair, { voucherId: 'v1', targetId: 't2' }];
+      const error = await flow
+        .link(pairs, meta)
+        .catch((e: FlowRejectedException) => e);
+      expect((error as FlowRejectedException).getResponse()).toMatchObject({
+        message: 'HD-t1: Hóa đơn đã hủy; HD-t2: sai chiều',
+        issues: [
+          { code: 'BLOCKED_TARGET', ref: ref('v1', 't1').target, rowNumber: 1 },
+          { code: 'PAIR_REJECTED', ref: ref('v1', 't2').target, rowNumber: 2 },
+        ],
+      });
+      const dry = await flow.link(pairs, { ...meta, dryRun: true });
+      expect(dry.issues).toHaveLength(2);
       expect(store.insert).not.toHaveBeenCalled();
     });
 
-    it('hook assertPair của lớp con chặn được cặp', async () => {
-      const { flow } = setup({
-        guard: () => {
-          throw new BadRequestException('sai chiều');
-        },
+    it('chạy thử trả cặp sẽ link nhưng không phát sự kiện', async () => {
+      const { flow, publish } = setup();
+      const out = await flow.link([pair], { ...meta, dryRun: true });
+      expect(out).toMatchObject({
+        dryRun: true,
+        data: { linked: [ref('v1', 't1')] },
       });
-      await expect(
-        flow.link([{ voucherId: 'v1', targetId: 't1' }], meta),
-      ).rejects.toThrow('sai chiều');
+      expect(publish).not.toHaveBeenCalled();
     });
 
     it('thiếu dòng tiền hoặc đích: 404', async () => {
@@ -239,41 +237,54 @@ describe('AbstractCashflowLinksFlowService', () => {
     it('đầu vào rỗng hoặc quá giới hạn: 400', async () => {
       const { flow } = setup();
       await expect(flow.link([], meta)).rejects.toBeInstanceOf(
-        BadRequestException,
+        FlowRejectedException,
       );
       const many = Array.from(
         { length: MAX_CASHFLOW_LINK_PAIRS + 1 },
-        (_, i) => ({
-          voucherId: 'v1',
-          targetId: `t${i}`,
-        }),
+        (_, i) => ({ voucherId: 'v1', targetId: `t${i}` }),
       );
-      await expect(flow.link(many, meta)).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
+      await expect(flow.link(many, meta)).rejects.toThrow('Tối đa 200');
     });
   });
 
   describe('unlinkPair', () => {
-    it('khóa dòng tiền theo phạm vi chi nhánh, xóa mềm và phát sự kiện', async () => {
+    it('khóa dòng tiền theo chi nhánh, xóa mềm và phát sự kiện; gửi lại thì replay', async () => {
       const { flow, vouchers, store, publish } = setup();
-      const pair = { voucherId: 'v1', targetId: 't1' };
-      await expect(
-        flow.unlink(pair, { ...meta, branchId: 'b1' }),
-      ).resolves.toEqual(pair);
+      const out = await flow.unlink(pair, meta);
+      expect(out).toMatchObject({
+        operation: 'cashflow-links.unlink',
+        data: { unlinked: ref('v1', 't1') },
+      });
       expect(vouchers.lockVouchers.mock.calls[0].slice(1)).toEqual([
         ['v1'],
         'b1',
       ]);
-      expect(store.remove).toHaveBeenCalled();
-      expect(publish.mock.calls[0][0].type).toBe('CASHFLOW_UNLINKED');
+      expect(store.remove).toHaveBeenCalledWith(expect.anything(), pair, {
+        actorId: 'u1',
+        note: 'ghi chú',
+      });
+      expect(publish.mock.calls[0][0][0].type).toBe('CASHFLOW_UNLINKED');
+      await expect(flow.unlink(pair, meta)).resolves.toMatchObject({
+        replayed: true,
+      });
+      expect(store.remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('đích đã xóa vẫn gỡ được, mã là null', async () => {
+      const { flow } = setup({ targets: [] });
+      const { data } = await flow.unlink(pair, meta);
+      expect(data.unlinked.target).toEqual({
+        type: 'INVOICE',
+        id: 't1',
+        code: null,
+      });
     });
 
     it('không có link: 404, không phát sự kiện', async () => {
       const { flow, publish } = setup({ removed: false });
-      await expect(
-        flow.unlink({ voucherId: 'v1', targetId: 't1' }, meta),
-      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(flow.unlink(pair, meta)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
       expect(publish).not.toHaveBeenCalled();
     });
   });

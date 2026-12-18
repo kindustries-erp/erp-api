@@ -1,5 +1,7 @@
 import type { EntityManager } from 'typeorm';
 
+import type { DocumentRef, FlowEventPort } from '@/v2/core/flows/base';
+
 /**
  * Hợp đồng lõi orchestrator cashflow-links-flow-core: liên kết dòng tiền ↔ chứng từ đích
  * (hóa đơn, ...) CHỈ ở mức tra cứu: không cấn trừ, không trừ công nợ, không sinh bút toán.
@@ -16,10 +18,8 @@ export interface CashflowLinksFlowEvent {
   payload?: Record<string, unknown>;
 }
 
-/** Cổng phát sự kiện. Lỗi phát chỉ được ghi log, không làm hỏng transaction đã commit. */
-export interface CashflowLinksFlowEventPort {
-  publish(event: CashflowLinksFlowEvent): Promise<void>;
-}
+/** Nhận cả lô sự kiện của một lệnh đã commit. */
+export type CashflowLinksFlowEventPort = FlowEventPort<CashflowLinksFlowEvent>;
 
 /** Chiều tiền: IN = thu, OUT = chi. */
 export type CashflowLinkDirection = 'IN' | 'OUT';
@@ -53,22 +53,46 @@ export interface CashflowLinkTarget {
   blockedReason: string | null;
 }
 
-/** Thông tin chung của một lần link/gỡ link. */
-export interface CashflowLinkMeta {
-  actorId: string | null;
+/** Phần riêng của lệnh link, ngoài `FlowCommandMeta`. */
+export interface CashflowLinkOptions {
   /** Chi nhánh header: null = không giới hạn (quyền toàn hệ thống). */
   branchId: string | null;
-  note?: string | null;
+  /** Nguồn gốc của link, vd. MANUAL hoặc SUGGESTION. */
   source?: string;
 }
 
-export interface CashflowLinkResult {
-  linked: CashflowLinkPair[];
-  /** Cặp đã có link còn hiệu lực: bỏ qua, không báo lỗi (idempotent). */
-  skipped: CashflowLinkPair[];
+/** Thông tin ghi kèm vào kho link. */
+export interface CashflowLinkWriteMeta {
+  actorId: string | null;
+  note: string | null;
+  source?: string;
 }
 
-/** Cổng dòng tiền. Khóa theo thứ tự id; thiếu hoặc ngoài phạm vi chi nhánh thì ném 404. */
+/** Một cặp trong kết quả: dòng tiền ↔ chứng từ đích. */
+export interface CashflowLinkedPair {
+  source: DocumentRef;
+  target: DocumentRef;
+}
+
+/** `data` của lệnh link. */
+export interface CashflowLinkResultData {
+  linked: CashflowLinkedPair[];
+  /** Cặp đã có link còn hiệu lực: bỏ qua, không báo lỗi. */
+  skipped: CashflowLinkedPair[];
+}
+
+/** `data` của lệnh gỡ link. */
+export interface CashflowUnlinkResultData {
+  unlinked: CashflowLinkedPair;
+}
+
+export type CashflowLinkIssueCode =
+  | 'NO_LINES'
+  | 'TOO_MANY_LINES'
+  | 'BLOCKED_TARGET'
+  | 'PAIR_REJECTED';
+
+/** Cổng dòng tiền. Khóa theo thứ tự id; thiếu hoặc ngoài phạm vi chi nhánh thì không trả về. */
 export interface CashflowLinkVoucherPort {
   lockVouchers(
     manager: EntityManager,
@@ -77,7 +101,7 @@ export interface CashflowLinkVoucherPort {
   ): Promise<CashflowLinkVoucher[]>;
 }
 
-/** Cổng chứng từ đích (hóa đơn, ...). Khóa theo thứ tự id; thiếu thì ném 404. */
+/** Cổng chứng từ đích (hóa đơn, ...). Khóa theo thứ tự id; thiếu thì không trả về. */
 export interface CashflowLinkTargetPort {
   readonly documentType: string;
   lockTargets(
@@ -95,12 +119,12 @@ export interface CashflowLinkStorePort {
   insert(
     manager: EntityManager,
     pairs: CashflowLinkPair[],
-    meta: CashflowLinkMeta,
+    meta: CashflowLinkWriteMeta,
   ): Promise<void>;
   /** Xóa mềm link còn hiệu lực. Trả false nếu không có link nào để gỡ. */
   remove(
     manager: EntityManager,
     pair: CashflowLinkPair,
-    meta: CashflowLinkMeta,
+    meta: CashflowLinkWriteMeta,
   ): Promise<boolean>;
 }

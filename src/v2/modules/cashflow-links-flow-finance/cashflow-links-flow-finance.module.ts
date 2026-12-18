@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 
 import { CashflowInvoiceLinkStoreAdapter } from './adapters/cashflow-invoice-link-store.adapter';
@@ -21,6 +22,7 @@ import { InvoiceVoucherLinkQueryService } from './services/invoice-voucher-link-
   providers: [
     CashflowLinksFlowFinanceFacade,
     CashflowLinksFlowFinanceService,
+    FlowIdempotencyStore,
     CashflowLinkSuggestionService,
     InvoiceVoucherLinkQueryService,
     ManagementVoucherLinkAdapter,

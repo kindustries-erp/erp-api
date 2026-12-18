@@ -8,7 +8,7 @@ description: Orchestrator link dòng tiền V2 ↔ hóa đơn (api/v2/cashflow-l
 Lõi: `src/v2/core/flows/cashflow-links` (orchestrator sinh bằng plop). Plan: `.agents/plans/cashflow-vouchers-management-v2` (M4, KINDU-4043).
 
 ## 1. Lõi `cashflow-links-flow-core`
-- `AbstractCashflowLinksFlowService`: `linkPairs`, `unlinkPair` trong một transaction. Khóa dòng tiền rồi đích theo id tăng dần; gộp cặp trùng; cặp đã link bỏ qua (idempotent, trả trong `skipped`); hook `assertPair`; sự kiện `CASHFLOW_LINKED`/`CASHFLOW_UNLINKED` phát sau commit. Tối đa `MAX_CASHFLOW_LINK_PAIRS = 200` cặp mỗi lệnh.
+- `AbstractCashflowLinksFlowService` kế thừa `AbstractFlow` (`core/flows/base`): `linkPairs` (`cashflow-links.link`), `unlinkPair` (`cashflow-links.unlink`), mỗi lệnh một transaction. Khóa dòng tiền rồi đích theo id tăng dần; gộp cặp trùng; cặp đã link bỏ qua (idempotent, trả trong `skipped`); hook `checkPair` trả lý do để chặn; đích bị chặn gom hết vào `issues` (`BLOCKED_TARGET`, `PAIR_REJECTED`); sự kiện `CASHFLOW_LINKED`/`CASHFLOW_UNLINKED` phát sau commit. Tối đa `MAX_CASHFLOW_LINK_PAIRS = 200` cặp mỗi lệnh.
 - Port: `CashflowLinkVoucherPort.lockVouchers`, `CashflowLinkTargetPort{documentType, lockTargets}`, `CashflowLinkStorePort{findActive, insert, remove}`, `CashflowLinksFlowEventPort`.
 
 ## 2. Route (`api/v2/cashflow-links-flow-finance`)
@@ -17,7 +17,8 @@ Lõi: `src/v2/core/flows/cashflow-links` (orchestrator sinh bằng plop). Plan: 
 - `POST vouchers/:voucherId/invoice-links` `{invoiceIds, note?, linkSource?}`; `DELETE vouchers/:voucherId/invoice-links/:invoiceId`; `POST invoices/:invoiceId/voucher-links` `{voucherIds, note?, linkSource?}`.
 - Quyền: facade kiểm dòng tiền trong phạm vi chi nhánh (404), quyền theo nguồn BANK/CASH (`CashflowSourceAccessService`) và `INVOICES:READ` (403). `linkSource` ∈ MANUAL|SUGGESTION|SCRIPT, mặc định MANUAL. `@AuditLog` INVOICE_LINK / INVOICE_UNLINK.
 - `GET invoices/:invoiceId/voucher-links` (kèm `canUnlink`) và `GET invoices/:invoiceId/voucher-suggestions?search&limit` (chỉ nguồn được sửa): mục liên kết trong drawer hóa đơn V2, đọc qua `services/invoice-voucher-link-query.service.ts`.
-- Response: `{linked, skipped, linkedCount, skippedCount}`; gỡ: `{voucherId, targetId, unlinked: true}`. Gỡ là xóa mềm (`extra_data.removedBy/removedAt`).
+- Lệnh ghi (POST, DELETE) bắt buộc header `Idempotency-Key`, nhận thêm `dryRun`, trả `FlowResult`. `data` của link: `{linked, skipped}`, của gỡ: `{unlinked}`; mỗi cặp là `{source: {type: 'CASHFLOW', id, code}, target: {type: 'INVOICE', id, code}}`; `balances` luôn rỗng. Lỗi 400 `{message, issues}`.
+- Gỡ là xóa mềm (`extra_data.removedBy/removedAt/removeNote`); body của DELETE (`{dryRun?, note?}`) không bắt buộc.
 
 ## 3. Quy tắc
 - Chỉ ghi `cashflow_invoice_links`. Không ghi sổ cấn trừ, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).

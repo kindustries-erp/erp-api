@@ -33,7 +33,6 @@ describe('CashflowInvoiceLinkStoreAdapter', () => {
     const query = jest.fn().mockResolvedValue([]);
     await store.insert(mgr(query), pairs, {
       actorId: 'u1',
-      branchId: null,
       note: '  ',
       source: 'HACK',
     });
@@ -51,13 +50,14 @@ describe('CashflowInvoiceLinkStoreAdapter', () => {
   });
 
   it('remove: có dòng trả true, không có trả false', async () => {
-    const meta = { actorId: 'u1', branchId: null };
+    const meta = { actorId: 'u1', note: 'nhầm' };
     const hit = jest.fn().mockResolvedValue([[{ id: 'l1' }], 1]);
     await expect(store.remove(mgr(hit), pairs[0], meta)).resolves.toBe(true);
     expect(hit).toHaveBeenCalledWith(REMOVE_INVOICE_LINK_SQL, [
       'v1',
       'i1',
       'u1',
+      'nhầm',
     ]);
     const miss = jest.fn().mockResolvedValue([[], 0]);
     await expect(store.remove(mgr(miss), pairs[0], meta)).resolves.toBe(false);

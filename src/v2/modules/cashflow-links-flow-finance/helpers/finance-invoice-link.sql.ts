@@ -86,12 +86,13 @@ SELECT x.voucher_id, x.invoice_id, $3::varchar, $4::text, $5::varchar
   FROM unnest($1::uuid[], $2::uuid[]) AS x(voucher_id, invoice_id)
     ON CONFLICT (cashflow_voucher_id, invoice_id) WHERE is_deleted = false DO NOTHING`;
 
-/** Xóa mềm link còn hiệu lực, ghi người gỡ vào extra_data. $1 dòng tiền, $2 hóa đơn, $3 người gỡ. */
+/** Xóa mềm link còn hiệu lực, ghi người gỡ vào extra_data. $1 dòng tiền, $2 hóa đơn, $3 người gỡ, $4 ghi chú. */
 export const REMOVE_INVOICE_LINK_SQL = `
 UPDATE cashflow_invoice_links
    SET is_deleted = true, updated_at = now(),
        extra_data = coalesce(extra_data, '{}'::jsonb)
-                    || jsonb_build_object('removedBy', $3::text, 'removedAt', now())
+                    || jsonb_build_object('removedBy', $3::text, 'removedAt', now(),
+                                          'removeNote', $4::text)
  WHERE cashflow_voucher_id = $1::uuid AND invoice_id = $2::uuid AND is_deleted = false
 RETURNING id`;
 

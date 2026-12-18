@@ -3,6 +3,8 @@
 // Mục B (M3, chỉ chạy khi CASHFLOW_SMOKE_WRITE=1): GHI DB. Tạo tay -> mirror V1 -> sửa -> hạch toán/gỡ ->
 // import sổ quỹ -> khử trùng -> rollback lô -> import mới (file mẫu, kiểm tra trước, lịch sử) -> xuất Excel nền. Dòng tạo tay có ghi chú `[SMOKE]` để dọn sau.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
+import { randomUUID } from 'node:crypto';
+
 import ExcelJS from 'exceljs';
 
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -831,6 +833,9 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
 
   // --- C. Link dòng tiền ↔ hóa đơn (link-only, M4): không cấn trừ, gỡ được
   const LINKS = '/api/v2/cashflow-links-flow-finance';
+  // Lệnh link trả `FlowResult` (có trường `data` riêng) và bắt buộc khóa.
+  const sendLink = (method, path, body, key = randomUUID()) =>
+    send(method, `${LINKS}${path}`, body, { 'Idempotency-Key': key });
   const sug = await call(
     `${LINKS}/vouchers/${row?.id}/invoice-suggestions?${qs({ limit: 5 })}`,
   );
@@ -848,18 +853,34 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
   const netoffsOf = (d) =>
     (d?.linkedInvoices ?? []).filter((l) => l.kind === 'NET_OFF').length;
   const before = await call(`${V2}/${row?.id}`);
-  const linked = await send(
-    'POST',
-    `${LINKS}/vouchers/${row?.id}/invoice-links`,
-    {
-      invoiceIds: [invoice],
-      note: `[SMOKE] ${stamp}`,
-    },
+  const linkPathOf = `/vouchers/${row?.id}/invoice-links`;
+  const linkBody = { invoiceIds: [invoice], note: `[SMOKE] ${stamp}` };
+  const tried = await sendLink('POST', linkPathOf, {
+    ...linkBody,
+    dryRun: true,
+  });
+  const untouched = await call(`${V2}/${row?.id}`);
+  check(
+    'C2 chạy thử trả cặp sẽ link, không ghi',
+    tried.status === 201 &&
+      tried.d?.linked?.length === 1 &&
+      !(untouched.d?.linkedInvoices ?? []).some((l) => l.kind === 'LINK'),
+    `${tried.status} ${tried.message}`,
   );
+  const noKey = await send('POST', `${LINKS}${linkPathOf}`, linkBody);
+  check('C2 thiếu Idempotency-Key: 400', noKey.status === 400, noKey.message);
+  const linkKey = randomUUID();
+  const linked = await sendLink('POST', linkPathOf, linkBody, linkKey);
   check(
     'C2 link 1 hóa đơn',
-    linked.status === 201 && linked.d?.linkedCount === 1,
+    linked.status === 201 && linked.d?.linked?.length === 1,
     `${linked.status} ${linked.message}`,
+  );
+  const replayed = await sendLink('POST', linkPathOf, linkBody, linkKey);
+  check(
+    'C2 gửi lại cùng khóa trả kết quả cũ (không thành bỏ qua)',
+    replayed.status === 201 && replayed.d?.linked?.length === 1,
+    `${replayed.status} ${replayed.message}`,
   );
   const after = await call(`${V2}/${row?.id}`);
   check(
@@ -902,40 +923,26 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     `ready=${linkReady} invoiceNo=${linkedNo}`,
   );
 
-  const relinked = await send(
+  const relinked = await sendLink(
     'POST',
-    `${LINKS}/invoices/${invoice}/voucher-links`,
-    {
-      voucherIds: [row?.id],
-    },
+    `/invoices/${invoice}/voucher-links`,
+    { voucherIds: [row?.id] },
   );
   check(
     'C3 link lại (chiều HĐ → dòng tiền): bỏ qua, không trùng',
     relinked.status === 201 &&
-      relinked.d?.skippedCount === 1 &&
-      relinked.d?.linkedCount === 0,
+      relinked.d?.skipped?.length === 1 &&
+      relinked.d?.linked?.length === 0,
     `${relinked.status} ${relinked.message}`,
   );
-  const badBody = await send(
-    'POST',
-    `${LINKS}/vouchers/${row?.id}/invoice-links`,
-    {
-      invoiceIds: [],
-    },
-  );
+  const badBody = await sendLink('POST', linkPathOf, { invoiceIds: [] });
   check(
     'C4 danh sách rỗng: 400',
     badBody.status === 400,
     String(badBody.status),
   );
-  const unlinked = await send(
-    'DELETE',
-    `${LINKS}/vouchers/${row?.id}/invoice-links/${invoice}`,
-  );
-  const unlinkedAgain = await send(
-    'DELETE',
-    `${LINKS}/vouchers/${row?.id}/invoice-links/${invoice}`,
-  );
+  const unlinked = await sendLink('DELETE', `${linkPathOf}/${invoice}`);
+  const unlinkedAgain = await sendLink('DELETE', `${linkPathOf}/${invoice}`);
   const gone = await call(`${V2}/${row?.id}`);
   check(
     'C5 gỡ link 200, gỡ lần 2 404, chi tiết hết LINK',

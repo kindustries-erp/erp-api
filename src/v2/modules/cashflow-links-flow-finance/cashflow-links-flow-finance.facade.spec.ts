@@ -15,6 +15,12 @@ import type { CashflowLinksFlowFinanceService } from './services/cashflow-links-
 import type { InvoiceVoucherLinkQueryService } from './services/invoice-voucher-link-query.service';
 
 const caller = { userId: 'u1', branchId: 'b1' };
+const meta = {
+  actorId: 'u1',
+  idempotencyKey: 'k1',
+  dryRun: false,
+  note: 'n',
+};
 const row = (id: string, sourceType: 'BANK' | 'CASH') => ({ id, sourceType });
 
 function setup(
@@ -25,14 +31,9 @@ function setup(
   } = {},
 ) {
   const flow = {
-    linkInvoicesToVoucher: jest.fn().mockResolvedValue({
-      linked: [{ voucherId: 'v1', targetId: 'i1' }],
-      skipped: [],
-    }),
-    linkVouchersToInvoice: jest
-      .fn()
-      .mockResolvedValue({ linked: [], skipped: [] }),
-    unlink: jest.fn().mockResolvedValue({ voucherId: 'v1', targetId: 'i1' }),
+    linkInvoicesToVoucher: jest.fn().mockResolvedValue('linked'),
+    linkVouchersToInvoice: jest.fn().mockResolvedValue('linked'),
+    unlink: jest.fn().mockResolvedValue('unlinked'),
   };
   const suggestions = {
     voucherOrThrow: jest.fn().mockResolvedValue({ id: 'v1' }),
@@ -78,13 +79,10 @@ function setup(
 }
 
 describe('CashflowLinksFlowFinanceFacade', () => {
-  it('link: kiểm nguồn UPDATE + quyền xem HĐ, trả số lượng', async () => {
+  it('link: kiểm nguồn UPDATE + quyền xem HĐ, trả nguyên kết quả của lõi', async () => {
     const { facade, flow, access, rbac, vouchers } = setup();
-    const out = await facade.linkInvoicesToVoucher(caller, 'v1', {
-      invoiceIds: ['i1'],
-      note: 'n',
-      linkSource: 'SUGGESTION',
-    });
+    const dto = { invoiceIds: ['i1'], linkSource: 'SUGGESTION' as const };
+    const out = await facade.linkInvoicesToVoucher(caller, 'v1', dto, meta);
     expect(vouchers.readVouchers).toHaveBeenCalledWith({}, ['v1'], 'b1');
     expect(access.assertSource).toHaveBeenCalledWith(
       'u1',
@@ -94,39 +92,48 @@ describe('CashflowLinksFlowFinanceFacade', () => {
     expect(rbac.hasAllPermissions).toHaveBeenCalledWith('u1', [
       { resource: ErpResource.INVOICES, action: ErpAction.READ },
     ]);
-    expect(flow.linkInvoicesToVoucher).toHaveBeenCalledWith('v1', ['i1'], {
-      actorId: 'u1',
-      branchId: 'b1',
-      note: 'n',
-      source: 'SUGGESTION',
-    });
-    expect(out).toMatchObject({ linkedCount: 1, skippedCount: 0 });
+    expect(flow.linkInvoicesToVoucher).toHaveBeenCalledWith(
+      'v1',
+      ['i1'],
+      meta,
+      {
+        branchId: 'b1',
+        source: 'SUGGESTION',
+      },
+    );
+    expect(out).toBe('linked');
   });
 
   it('nhiều dòng tiền khác nguồn: kiểm mỗi nguồn một lần', async () => {
     const { facade, access } = setup({
       rows: [row('v1', 'BANK'), row('v2', 'CASH'), row('v3', 'BANK')],
     });
-    await facade.linkVouchersToInvoice(caller, 'i1', {
-      voucherIds: ['v1', 'v2', 'v3', 'v1'],
-    });
+    await facade.linkVouchersToInvoice(
+      caller,
+      'i1',
+      { voucherIds: ['v1', 'v2', 'v3', 'v1'] },
+      meta,
+    );
     expect(access.assertSource).toHaveBeenCalledTimes(2);
   });
 
   it('dòng tiền thiếu hoặc ngoài chi nhánh: 404 trước khi gọi flow', async () => {
     const { facade, flow } = setup({ rows: [] });
-    await expect(facade.unlink(caller, 'v9', 'i1')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
+    await expect(
+      facade.unlink(caller, 'v9', 'i1', meta),
+    ).rejects.toBeInstanceOf(NotFoundException);
     expect(flow.unlink).not.toHaveBeenCalled();
   });
 
   it('không có quyền nguồn hoặc quyền xem HĐ: 403', async () => {
     const noSource = setup({ denySource: true });
     await expect(
-      noSource.facade.linkInvoicesToVoucher(caller, 'v1', {
-        invoiceIds: ['i1'],
-      }),
+      noSource.facade.linkInvoicesToVoucher(
+        caller,
+        'v1',
+        { invoiceIds: ['i1'] },
+        meta,
+      ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     const noInvoice = setup({ canReadInvoices: false });
     await expect(noInvoice.facade.suggest(caller, 'v1')).rejects.toBeInstanceOf(
@@ -138,8 +145,8 @@ describe('CashflowLinksFlowFinanceFacade', () => {
     expect(noInvoice.suggestions.suggest).not.toHaveBeenCalled();
   });
 
-  it('gợi ý dùng quyền READ; gỡ link trả unlinked', async () => {
-    const { facade, access, suggestions } = setup();
+  it('gợi ý dùng quyền READ; gỡ link chuyển đúng chi nhánh', async () => {
+    const { facade, flow, access, suggestions } = setup();
     await facade.suggest(caller, 'v1', 5);
     expect(access.assertSource).toHaveBeenCalledWith(
       'u1',
@@ -151,10 +158,10 @@ describe('CashflowLinksFlowFinanceFacade', () => {
       5,
       undefined,
     );
-    await expect(facade.unlink(caller, 'v1', 'i1')).resolves.toEqual({
-      voucherId: 'v1',
-      targetId: 'i1',
-      unlinked: true,
+    await facade.unlink(caller, 'v1', 'i1', meta);
+    expect(flow.unlink).toHaveBeenCalledWith('v1', 'i1', meta, {
+      branchId: 'b1',
+      source: 'MANUAL',
     });
   });
 

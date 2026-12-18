@@ -132,8 +132,13 @@ function fakeDb() {
     },
   } as unknown as DataSource;
 
+  const idempotency = {
+    claim: () => Promise.resolve(null),
+    save: () => Promise.resolve(),
+  };
   const service = new CashflowLinksFlowFinanceService(
     dataSource,
+    idempotency as never,
     new ManagementVoucherLinkAdapter(),
     new FinanceInvoiceLinkAdapter(),
     new CashflowInvoiceLinkStoreAdapter(),
@@ -141,7 +146,13 @@ function fakeDb() {
   return { db, service };
 }
 
-const meta = { actorId: 'u1', branchId: null, note: 'đối chiếu' };
+const meta = {
+  actorId: 'u1',
+  idempotencyKey: 'k1',
+  dryRun: false,
+  note: 'đối chiếu',
+};
+const all = { branchId: null };
 
 describe('CashflowLinksFlowFinanceService (integration, link-only)', () => {
   it('link nhiều hóa đơn: chỉ ghi bảng link, 0 netoff, 0 bút toán', async () => {
@@ -150,8 +161,9 @@ describe('CashflowLinksFlowFinanceService (integration, link-only)', () => {
       'v-in',
       ['i-ok', 'i-buy'],
       meta,
+      all,
     );
-    expect(out.linked).toHaveLength(2);
+    expect(out.data.linked).toHaveLength(2);
     expect(db.links.filter((l) => !l.isDeleted)).toHaveLength(2);
     expect(db.links[0]).toMatchObject({ note: 'đối chiếu', createdBy: 'u1' });
     expect(db.netoffs).toBe(0);
@@ -170,11 +182,21 @@ describe('CashflowLinksFlowFinanceService (integration, link-only)', () => {
 
   it('link lại cùng cặp: idempotent, không thêm dòng', async () => {
     const { db, service } = fakeDb();
-    await service.linkInvoicesToVoucher('v-in', ['i-ok'], meta);
-    const again = await service.linkVouchersToInvoice('i-ok', ['v-in'], meta);
-    expect(again).toEqual({
+    await service.linkInvoicesToVoucher('v-in', ['i-ok'], meta, all);
+    const again = await service.linkVouchersToInvoice(
+      'i-ok',
+      ['v-in'],
+      meta,
+      all,
+    );
+    expect(again.data).toEqual({
       linked: [],
-      skipped: [{ voucherId: 'v-in', targetId: 'i-ok' }],
+      skipped: [
+        {
+          source: { type: 'CASHFLOW', id: 'v-in', code: 'v-in' },
+          target: { type: 'INVOICE', id: 'i-ok', code: 'i-ok' },
+        },
+      ],
     });
     expect(db.links).toHaveLength(1);
   });
@@ -182,7 +204,7 @@ describe('CashflowLinksFlowFinanceService (integration, link-only)', () => {
   it('một hóa đơn bị hủy trong lô: chặn cả lô, không để lại link', async () => {
     const { db, service } = fakeDb();
     await expect(
-      service.linkInvoicesToVoucher('v-in', ['i-ok', 'i-cancel'], meta),
+      service.linkInvoicesToVoucher('v-in', ['i-ok', 'i-cancel'], meta, all),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(db.links).toHaveLength(0);
   });
@@ -190,8 +212,7 @@ describe('CashflowLinksFlowFinanceService (integration, link-only)', () => {
   it('dòng tiền ngoài chi nhánh header: 404', async () => {
     const { db, service } = fakeDb();
     await expect(
-      service.linkInvoicesToVoucher('v-out', ['i-buy'], {
-        ...meta,
+      service.linkInvoicesToVoucher('v-out', ['i-buy'], meta, {
         branchId: 'b1',
       }),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -200,13 +221,13 @@ describe('CashflowLinksFlowFinanceService (integration, link-only)', () => {
 
   it('gỡ link: xóa mềm; gỡ lần hai 404; link lại tạo dòng mới', async () => {
     const { db, service } = fakeDb();
-    await service.linkInvoicesToVoucher('v-in', ['i-ok'], meta);
-    await service.unlink('v-in', 'i-ok', meta);
+    await service.linkInvoicesToVoucher('v-in', ['i-ok'], meta, all);
+    await service.unlink('v-in', 'i-ok', meta, all);
     expect(db.links[0].isDeleted).toBe(true);
-    await expect(service.unlink('v-in', 'i-ok', meta)).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await service.linkInvoicesToVoucher('v-in', ['i-ok'], meta);
+    await expect(
+      service.unlink('v-in', 'i-ok', meta, all),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await service.linkInvoicesToVoucher('v-in', ['i-ok'], meta, all);
     expect(db.links.filter((l) => !l.isDeleted)).toHaveLength(1);
     expect(db.links).toHaveLength(2);
   });

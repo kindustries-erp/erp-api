@@ -14,15 +14,10 @@ import {
   Min,
 } from 'class-validator';
 
+import { FlowCommandDto } from '@/v2/core/flows/base';
 import { MAX_CASHFLOW_LINK_PAIRS } from '@/v2/core/flows/cashflow-links';
 
-class LinkNoteDto {
-  @ApiPropertyOptional({ description: 'Ghi chú khi liên kết' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  note?: string;
-
+class LinkCommandDto extends FlowCommandDto {
   @ApiPropertyOptional({ enum: ['MANUAL', 'SUGGESTION'], default: 'MANUAL' })
   @IsOptional()
   @IsIn(['MANUAL', 'SUGGESTION'])
@@ -30,7 +25,7 @@ class LinkNoteDto {
 }
 
 /** Một dòng tiền ↔ nhiều hóa đơn. */
-export class LinkInvoicesToVoucherDto extends LinkNoteDto {
+export class LinkInvoicesToVoucherDto extends LinkCommandDto {
   @ApiProperty({ type: [String], format: 'uuid' })
   @IsArray()
   @ArrayMinSize(1)
@@ -40,7 +35,7 @@ export class LinkInvoicesToVoucherDto extends LinkNoteDto {
 }
 
 /** Một hóa đơn ↔ nhiều dòng tiền. */
-export class LinkVouchersToInvoiceDto extends LinkNoteDto {
+export class LinkVouchersToInvoiceDto extends LinkCommandDto {
   @ApiProperty({ type: [String], format: 'uuid' })
   @IsArray()
   @ArrayMinSize(1)

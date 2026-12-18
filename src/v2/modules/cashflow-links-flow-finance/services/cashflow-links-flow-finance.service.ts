@@ -1,14 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+import type { FlowCommandMeta } from '@/v2/core/flows/base';
 import {
   AbstractCashflowLinksFlowService,
-  type CashflowLinkMeta,
-  type CashflowLinkPair,
-  type CashflowLinkResult,
+  type CashflowLinkOptions,
   type CashflowLinksFlowEvent,
   type CashflowLinksFlowEventPort,
 } from '@/v2/core/flows/cashflow-links';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 
 import { CashflowInvoiceLinkStoreAdapter } from '../adapters/cashflow-invoice-link-store.adapter';
 import { FinanceInvoiceLinkAdapter } from '../adapters/finance-invoice-link.adapter';
@@ -18,12 +18,14 @@ import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-man
 export class CashflowLinkAuditEvents implements CashflowLinksFlowEventPort {
   private readonly logger = new Logger('CashflowLinkAudit');
 
-  publish(event: CashflowLinksFlowEvent): Promise<void> {
-    this.logger.log(
-      `${event.type} ${event.documentId} -> ${String(event.payload?.targetType)} ${String(
-        event.payload?.targetId,
-      )} bởi ${event.actorId ?? 'unknown'}`,
-    );
+  publish(events: CashflowLinksFlowEvent[]): Promise<void> {
+    for (const { type, documentId, payload, actorId } of events) {
+      this.logger.log(
+        `${type} ${documentId} -> ${String(payload?.targetType)} ${String(
+          payload?.targetId,
+        )} bởi ${actorId ?? 'unknown'}`,
+      );
+    }
     return Promise.resolve();
   }
 }
@@ -40,6 +42,7 @@ export class CashflowLinksFlowFinanceService extends AbstractCashflowLinksFlowSe
 
   constructor(
     protected readonly dataSource: DataSource,
+    protected readonly idempotency: FlowIdempotencyStore,
     protected readonly vouchers: ManagementVoucherLinkAdapter,
     protected readonly targets: FinanceInvoiceLinkAdapter,
     protected readonly store: CashflowInvoiceLinkStoreAdapter,
@@ -51,11 +54,13 @@ export class CashflowLinksFlowFinanceService extends AbstractCashflowLinksFlowSe
   linkInvoicesToVoucher(
     voucherId: string,
     invoiceIds: string[],
-    meta: CashflowLinkMeta,
-  ): Promise<CashflowLinkResult> {
+    meta: FlowCommandMeta,
+    options: CashflowLinkOptions,
+  ) {
     return this.linkPairs(
       invoiceIds.map((targetId) => ({ voucherId, targetId })),
       meta,
+      options,
     );
   }
 
@@ -63,19 +68,22 @@ export class CashflowLinksFlowFinanceService extends AbstractCashflowLinksFlowSe
   linkVouchersToInvoice(
     invoiceId: string,
     voucherIds: string[],
-    meta: CashflowLinkMeta,
-  ): Promise<CashflowLinkResult> {
+    meta: FlowCommandMeta,
+    options: CashflowLinkOptions,
+  ) {
     return this.linkPairs(
       voucherIds.map((voucherId) => ({ voucherId, targetId: invoiceId })),
       meta,
+      options,
     );
   }
 
   unlink(
     voucherId: string,
     invoiceId: string,
-    meta: CashflowLinkMeta,
-  ): Promise<CashflowLinkPair> {
-    return this.unlinkPair({ voucherId, targetId: invoiceId }, meta);
+    meta: FlowCommandMeta,
+    options: CashflowLinkOptions,
+  ) {
+    return this.unlinkPair({ voucherId, targetId: invoiceId }, meta, options);
   }
 }
