@@ -18,8 +18,8 @@ import {
 } from './services/finance-invoice-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
 import { R2Service } from '@/r2/r2.service';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
-import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 
 /** Facade của module: điều phối query/command và luôn trả response DTO, không lộ entity. */
@@ -33,7 +33,7 @@ export class FinanceInvoicesService {
     private readonly r2: R2Service,
     private readonly suggestion: InvoiceSuggestionService,
     private readonly journal: JournalEntryQueryService,
-    private readonly postingFlow: PostingFlowService,
+    private readonly bus: FlowEventBus,
   ) {}
 
   async findAll(dto: QueryInvoiceDto) {
@@ -118,7 +118,7 @@ export class FinanceInvoicesService {
       await this.assertCategory(dto.categoryId);
     }
     const saved = await this.command.update(entity, dto);
-    await this.postingFlow.refreshQuietly('INVOICE', [id]);
+    await this.publishChanged([id]);
     const [branches, posting, categories] = await Promise.all([
       this.query.findBranches([saved]),
       this.postingStates([id]),
@@ -166,13 +166,20 @@ export class FinanceInvoicesService {
   async bulkSetCategory(ids: string[], categoryId: string | null) {
     await this.assertCategory(categoryId);
     const result = await this.command.bulkSetCategory(ids, categoryId);
-    await this.postingFlow.refreshQuietly('INVOICE', result.ids);
+    await this.publishChanged(result.ids);
     return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
   }
 
   async bulkSetNotes(ids: string[], notes: string | null) {
     const result = await this.command.bulkSetNotes(ids, notes);
     return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
+  }
+
+  /** Gọi sau khi lưu: hạch toán dựng lại bút toán của các hóa đơn vừa đổi. */
+  private publishChanged(ids: string[]): Promise<void> {
+    return this.bus.publish([
+      { type: 'DOCUMENT_CHANGED', scope: 'INVOICE', ids, actorId: null },
+    ]);
   }
 
   /** Trạng thái ghi sổ theo nhật ký chung V2: `UNPOSTED`, `PENDING` hoặc `POSTED`. */

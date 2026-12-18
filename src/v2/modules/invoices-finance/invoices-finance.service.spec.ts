@@ -37,7 +37,7 @@ describe('InvoicesService', () => {
     bulkSetNotes: jest.Mock;
     bulkSetCategory: jest.Mock;
   };
-  let postingFlow: { refreshQuietly: jest.Mock };
+  let bus: { publish: jest.Mock };
   let r2: { deleteObject: jest.Mock };
   let service: InvoicesService;
 
@@ -61,7 +61,7 @@ describe('InvoicesService', () => {
       bulkSetNotes: jest.fn(),
       bulkSetCategory: jest.fn(),
     };
-    postingFlow = { refreshQuietly: jest.fn() };
+    bus = { publish: jest.fn() };
     r2 = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     service = new InvoicesService(
       query as unknown as InvoiceQueryService,
@@ -69,7 +69,7 @@ describe('InvoicesService', () => {
       r2 as unknown as R2Service,
       { suggestFor: jest.fn().mockResolvedValue(new Map()) } as never,
       { liveStatusBySources: jest.fn().mockResolvedValue(new Map()) } as never,
-      postingFlow as never,
+      bus as never,
     );
   });
 
@@ -227,7 +227,7 @@ describe('InvoicesService', () => {
   });
 
   describe('phân loại', () => {
-    it('gán hàng loạt rồi dựng lại bút toán chờ duyệt của hóa đơn đã đổi', async () => {
+    it('gán hàng loạt rồi báo các hóa đơn đã đổi', async () => {
       command.bulkSetCategory.mockResolvedValue({ updated: 1, ids: ['id-1'] });
 
       await service.bulkSetCategory(['id-1', 'gone'], 'cat-1');
@@ -236,8 +236,13 @@ describe('InvoicesService', () => {
         ['id-1', 'gone'],
         'cat-1',
       );
-      expect(postingFlow.refreshQuietly).toHaveBeenCalledWith('INVOICE', [
-        'id-1',
+      expect(bus.publish).toHaveBeenCalledWith([
+        {
+          type: 'DOCUMENT_CHANGED',
+          scope: 'INVOICE',
+          ids: ['id-1'],
+          actorId: null,
+        },
       ]);
     });
 

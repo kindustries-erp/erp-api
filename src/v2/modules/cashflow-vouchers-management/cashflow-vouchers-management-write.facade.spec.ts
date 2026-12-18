@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 
+import type { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { ErpAction } from '@/v2/core/platform/rbac';
-import type { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
 import type { CashflowManagementCommandService } from './services/cashflow-management-command.service';
@@ -40,15 +40,15 @@ function setup(allowed = true) {
       allowed ? Promise.resolve() : Promise.reject(new ForbiddenException()),
     ),
   };
-  const postingFlow = { refreshQuietly: jest.fn() };
+  const bus = { publish: jest.fn() };
   const facade = new CashflowVouchersManagementWriteFacade(
     commands as unknown as CashflowManagementCommandService,
     posting as unknown as CashflowPostingService,
     query as unknown as CashflowManagementQueryService,
     access as unknown as CashflowSourceAccessService,
-    postingFlow as unknown as PostingFlowService,
+    bus as unknown as FlowEventBus,
   );
-  return { facade, commands, posting, query, access, postingFlow };
+  return { facade, commands, posting, query, access, bus };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
@@ -115,13 +115,16 @@ describe('CashflowVouchersManagementWriteFacade', () => {
     expect(commands.createManual).not.toHaveBeenCalled();
   });
 
-  it('sửa dòng tiền thì dựng lại bút toán chờ duyệt', async () => {
-    const { facade, postingFlow } = setup();
+  it('sửa dòng tiền thì báo chứng từ đã đổi', async () => {
+    const { facade, bus } = setup();
     await facade.update(caller, 'r1', { cashflowPurpose: 'TAX' });
-    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
-      'CASHFLOW',
-      ['r1'],
-      'u1',
-    );
+    expect(bus.publish).toHaveBeenCalledWith([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'CASHFLOW',
+        ids: ['r1'],
+        actorId: 'u1',
+      },
+    ]);
   });
 });

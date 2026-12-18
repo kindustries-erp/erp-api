@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { dirname, join, relative, resolve, sep } from 'path';
 
 /**
- * Ranh giới tầng của V2 (chạy trên CI, không allowlist trừ mục hạch toán chờ task 2.3.2).
+ * Ranh giới tầng của V2 (chạy trên CI, không có allowlist).
  *
  * Core (`src/v2/core/<tầng>/<tên>`) chỉ chứa lõi trừu tượng, chia 4 tầng:
  * - platform: chỉ import platform
@@ -38,20 +38,6 @@ const TIER_IMPORTS: Record<Tier, Tier[]> = {
   data: ['platform', 'engines', 'data'],
   flows: ['platform', 'engines', 'data', 'flows'],
 };
-
-/**
- * TẠM THỜI: module còn gọi thẳng `PostingFlowService`. Task 2.3.2 thay bằng event
- * `DOCUMENT_CHANGED` và phải làm rỗng danh sách này.
- */
-const POSTING_DIRECT_CALLERS_PENDING = [
-  'modules/cashflow-vouchers-management/cashflow-vouchers-management-write.facade.ts',
-  'modules/invoices-finance/invoices-finance.service.ts',
-  'modules/netoff-flow-finance/services/netoff-after-commit.service.ts',
-  'modules/netoff-flow-finance/services/reconciliation-apply.service.ts',
-];
-
-/** TẠM THỜI: netoff gọi thẳng posting; task 2.3.2 thay bằng event và xóa mục này. */
-const FLOW_EDGES_PENDING = [['netoff-flow-finance', 'posting-flow-finance']];
 
 const IMPORT_RE =
   /(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)(['"])([^'"]+)\1/gm;
@@ -228,8 +214,7 @@ describe('ranh giới tầng V2', () => {
         from !== to &&
         MODULE_ROLE.flow(from) &&
         MODULE_ROLE.flow(to) &&
-        !isReadOnlySql(e.target) &&
-        !FLOW_EDGES_PENDING.some(([a, b]) => a === from && b === to)
+        !isReadOnlySql(e.target)
       );
     });
     expect(wrong.map(describeEdge)).toEqual([]);
@@ -268,13 +253,13 @@ describe('ranh giới tầng V2', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('chỉ posting-flow-finance dùng PostingFlowService (trừ danh sách chờ 2.3.2)', () => {
+  it('chỉ posting-flow-finance dùng PostingFlowService', () => {
     const users = moduleFiles
       .filter((f) => !f.endsWith('.spec.ts'))
       .filter((f) => moduleOf(f) !== 'posting-flow-finance')
       .filter((f) => /\bPostingFlowService\b/.test(readFileSync(f, 'utf8')))
       .map(fromV2)
       .sort();
-    expect(users).toEqual(POSTING_DIRECT_CALLERS_PENDING);
+    expect(users).toEqual([]);
   });
 });

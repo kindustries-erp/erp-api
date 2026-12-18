@@ -64,21 +64,21 @@ function setup(options: {
     executeWithin: jest.fn(),
   };
   const vouchers = { updateWithin: jest.fn() };
-  const postingFlow = { refreshQuietly: jest.fn() };
+  const bus = { publish: jest.fn() };
   const service = new ReconciliationApplyService(
     data as never,
     flow as never,
     vouchers as never,
-    postingFlow as never,
+    bus as never,
   );
-  return { service, manager, flow, vouchers, postingFlow };
+  return { service, manager, flow, vouchers, bus };
 }
 
 const caller = { userId: 'u1', branchId: undefined };
 
 describe('ReconciliationApplyService', () => {
   it('đảo phân bổ cũ, ghi số mới và sửa nhãn', async () => {
-    const { service, flow, vouchers, postingFlow } = setup({
+    const { service, flow, vouchers, bus } = setup({
       status: 'PREVIEWED',
       changes: [change({}), noteChange],
       amount: 400,
@@ -98,15 +98,18 @@ describe('ReconciliationApplyService', () => {
       { note: 'mới' },
       undefined,
     );
-    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
-      'CASHFLOW',
-      ['v1'],
-      'u1',
-    );
+    expect(bus.publish).toHaveBeenCalledWith([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'CASHFLOW',
+        ids: ['v1'],
+        actorId: 'u1',
+      },
+    ]);
   });
 
   it('số đã đổi sau khi xem trước thì 409, không ghi', async () => {
-    const { service, flow, vouchers } = setup({
+    const { service, flow, vouchers, bus } = setup({
       status: 'PREVIEWED',
       changes: [change({})],
       amount: 500,
@@ -115,6 +118,7 @@ describe('ReconciliationApplyService', () => {
     await expect(service.apply('b1', ['link:v1:i1'], caller)).rejects.toThrow(
       ConflictException,
     );
+    expect(bus.publish).not.toHaveBeenCalled();
     expect(flow.executeWithin).not.toHaveBeenCalled();
     expect(vouchers.updateWithin).not.toHaveBeenCalled();
   });

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { ErpAction } from '@/v2/core/platform/rbac';
-import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import type { CashflowManagementCaller } from './cashflow-vouchers-management.facade';
 import type {
@@ -30,7 +30,7 @@ export class CashflowVouchersManagementWriteFacade {
     private readonly posting: CashflowPostingService,
     private readonly query: CashflowManagementQueryService,
     private readonly access: CashflowSourceAccessService,
-    private readonly postingFlow: PostingFlowService,
+    private readonly bus: FlowEventBus,
   ) {}
 
   async createManual(
@@ -54,7 +54,14 @@ export class CashflowVouchersManagementWriteFacade {
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
     const saved = await this.commands.update(id, dto, caller.branchId);
-    await this.postingFlow.refreshQuietly('CASHFLOW', [id], caller.userId);
+    await this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'CASHFLOW',
+        ids: [id],
+        actorId: caller.userId,
+      },
+    ]);
     return toCashflowManagementRow(saved);
   }
 

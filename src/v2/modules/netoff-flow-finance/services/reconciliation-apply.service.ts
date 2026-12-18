@@ -10,8 +10,8 @@ import {
   MAX_NETOFF_BATCH_LINES,
   type NetoffEmit,
 } from '@/v2/core/flows/netoff';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
-import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { ReconciliationBatch } from '../entities/reconciliation-batch.entity';
 import {
@@ -51,7 +51,7 @@ export class ReconciliationApplyService {
     private readonly data: ReconciliationDataService,
     private readonly flow: NetoffFlowCommandService,
     private readonly vouchers: CashflowManagementCommandService,
-    private readonly postingFlow: PostingFlowService,
+    private readonly bus: FlowEventBus,
   ) {}
 
   async apply(batchId: string, changeIds: string[], caller: ReconWriteCaller) {
@@ -88,7 +88,7 @@ export class ReconciliationApplyService {
       touched.push(...entityIds(selected));
       return { batchId: batch.id, applied: selected.length };
     });
-    await this.postingFlow.refreshQuietly('CASHFLOW', touched, caller.userId);
+    await this.publishChanged(touched, caller);
     return result;
   }
 
@@ -146,8 +146,23 @@ export class ReconciliationApplyService {
       touched.push(...entityIds(revertable));
       return { batchId: reverted.id, revertable, skipped };
     });
-    await this.postingFlow.refreshQuietly('CASHFLOW', touched, caller.userId);
+    await this.publishChanged(touched, caller);
     return result;
+  }
+
+  /** Gọi sau commit: hạch toán dựng lại bút toán của các dòng tiền vừa đổi. */
+  private publishChanged(
+    ids: string[],
+    caller: ReconWriteCaller,
+  ): Promise<void> {
+    return this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'CASHFLOW',
+        ids,
+        actorId: caller.userId,
+      },
+    ]);
   }
 
   private async write(

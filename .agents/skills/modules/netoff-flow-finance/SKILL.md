@@ -43,7 +43,7 @@ Lõi: `src/v2/core/flows/netoff`, `src/v2/core/engines/reconciliation`. Plan: `.
 - Cột và nhãn: `helpers/reconciliation-columns.ts`, `reconciliation-labels.ts` (spec so khớp chữ với web).
 
 ## 5. Lưu ý
-- Làm mới bút toán sau cấn trừ sẽ xóa và sinh lại như V1, có thể đè bút toán hạch toán tay của cùng dòng.
+- Sau cấn trừ và sau khi áp hoặc hoàn tác file đối chiếu: phát `DOCUMENT_CHANGED` (`CASHFLOW`) trên `FlowEventBus`; `posting-flow-finance` nghe và dựng lại bút toán chờ duyệt. Bút toán sửa tay hoặc đã ghi sổ chỉ bị đánh dấu lệch nguồn. Không import `posting-flow-finance`.
 - Hóa đơn đã bị cấn vượt từ trước: V2 không tự sửa, chỉ chặn cấn thêm.
 
 ## 5b. Bảng hóa đơn V2 riêng (2026-12-16)
