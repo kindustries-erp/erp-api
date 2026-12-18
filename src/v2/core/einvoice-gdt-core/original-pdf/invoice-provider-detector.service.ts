@@ -1,6 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DOMParser } from '@xmldom/xmldom';
 
+import {
+  VINFAST_PORTAL_URL,
+  VINFAST_SEARCH_PATH,
+} from './adapters/vinfast-invoice.adapter';
+
 export interface InvoiceProviderLookupInfo {
   providerCode: string;
   providerName: string;
@@ -82,7 +87,11 @@ const KNOWN_MSTTCGP: Record<
   },
 };
 
-const VINGROUP_TAX_CODES = ['0100684378', '0108927926', '0108926276'];
+/** MST người bán phát hành HĐ qua cổng VinFast. 0100684378 là MST của VNPT (TCGP), không thuộc danh sách này. */
+const VINGROUP_TAX_CODES = ['0202357718', '0108926276', '0108927926'];
+const VINFAST_LOOKUP_URL = `${VINFAST_PORTAL_URL}${VINFAST_SEARCH_PATH}`;
+const isVingroupSeller = (mst?: string | null) =>
+  !!mst && VINGROUP_TAX_CODES.some((code) => mst.trim().startsWith(code));
 
 @Injectable()
 export class InvoiceProviderDetectorService {
@@ -137,28 +146,27 @@ export class InvoiceProviderDetectorService {
 
       const extraTtins = this.extractTTKhac(doc);
 
-      // 1. VinFast / Vingroup Detection
-      const isVinSeller = sellerTaxCode
-        ? VINGROUP_TAX_CODES.some((mst) => sellerTaxCode.startsWith(mst))
-        : false;
+      // 1. VinFast / Vingroup: tra theo Fkey (TTKhac `key`); MaTraCuu là mã in trên PDF.
+      const sellerEl = doc.getElementsByTagName?.('NBan')?.[0];
+      const xmlSellerMst = sellerEl ? this.extractTag(sellerEl, 'MST') : null;
       if (
-        isVinSeller ||
+        isVingroupSeller(sellerTaxCode || xmlSellerMst) ||
         salt ||
         (maTraCuu && xmlContent.includes('vingroup'))
       ) {
-        const lookupCode =
-          salt ||
-          extraTtins['salt'] ||
-          maTraCuu ||
-          extraTtins['matracuu'] ||
-          null;
+        const maTraCuuValue = extraTtins['matracuu'] || maTraCuu || '';
+        const saltValue = salt || extraTtins['salt'] || '';
         return {
           providerCode: 'VINFAST',
           providerName: 'Vingroup / VinFast E-Invoice',
           msttcgp: msttcgp || null,
-          lookupCode,
-          lookupUrl: 'https://e-invoice-tt78.vingroup.net/TraCuu/SearchBySalt',
-          extraInfo: { salt: salt || '', maTraCuu: maTraCuu || '' },
+          lookupCode: maTraCuuValue || saltValue || null,
+          lookupUrl: VINFAST_LOOKUP_URL,
+          extraInfo: {
+            salt: saltValue,
+            maTraCuu: maTraCuuValue,
+            fkey: extraTtins['key'] || '',
+          },
         };
       }
 
@@ -312,18 +320,14 @@ export class InvoiceProviderDetectorService {
     lookupCode?: string | null,
     lookupUrl?: string | null,
   ): InvoiceProviderLookupInfo {
-    if (
-      sellerTaxCode &&
-      VINGROUP_TAX_CODES.some((mst) => sellerTaxCode.startsWith(mst))
-    ) {
+    if (isVingroupSeller(sellerTaxCode)) {
       return {
         providerCode: 'VINFAST',
         providerName: 'Vingroup / VinFast E-Invoice',
         msttcgp: msttcgp || null,
         lookupCode: lookupCode || null,
-        lookupUrl:
-          lookupUrl ||
-          'https://e-invoice-tt78.vingroup.net/TraCuu/SearchBySalt',
+        // Cổng VinFast chỉ có một trang tra cứu; link lưu từ trước có thể là form salt đã bỏ.
+        lookupUrl: VINFAST_LOOKUP_URL,
       };
     }
 

@@ -16,7 +16,7 @@ const base = {
 
 describe('OriginalPdfFetcher', () => {
   const r2 = { downloadBuffer: jest.fn() };
-  const detector = { detectFromXml: jest.fn() };
+  const detector = { detectFromXml: jest.fn(), detectFromMetadata: jest.fn() };
   const adapter = { providerCode: 'MISA', downloadOriginalPdf: jest.fn() };
   const xmlLink = { providerCode: 'XML_LINK', downloadOriginalPdf: jest.fn() };
   const adapters = {
@@ -39,6 +39,11 @@ describe('OriginalPdfFetcher', () => {
       providerCode: 'MISA',
       lookupCode: 'ABC',
       lookupUrl: 'https://meinvoice.vn',
+    });
+    detector.detectFromMetadata.mockReturnValue({
+      providerCode: 'OTHER',
+      lookupCode: null,
+      lookupUrl: null,
     });
   });
 
@@ -99,6 +104,51 @@ describe('OriginalPdfFetcher', () => {
     const res = await fetcher.fetch({ ...base, direction: 'IN' } as any);
     expect(detector.detectFromXml).not.toHaveBeenCalled();
     expect(res.error).toContain('Chưa có adapter');
+  });
+
+  it('NCC đã lưu là OTHER: dò lại từ XML và dùng adapter NCC dò được', async () => {
+    adapter.downloadOriginalPdf.mockResolvedValue({
+      success: true,
+      pdfBuffer: PDF,
+    });
+    const res = await fetcher.fetch({
+      ...base,
+      direction: 'IN',
+      providerCode: 'OTHER',
+      lookupCode: 'OLD',
+    } as any);
+    expect(detector.detectFromXml).toHaveBeenCalled();
+    expect(res).toMatchObject({ pdf: PDF, via: 'MISA' });
+    expect(res.lookup).toEqual({
+      providerCode: 'MISA',
+      lookupCode: 'ABC',
+      lookupUrl: 'https://meinvoice.vn',
+    });
+  });
+
+  it('không có XML: dò NCC theo MST người bán', async () => {
+    detector.detectFromMetadata.mockReturnValue({
+      providerCode: 'MISA',
+      lookupCode: null,
+      lookupUrl: 'https://meinvoice.vn',
+    });
+    adapter.downloadOriginalPdf.mockResolvedValue({
+      success: true,
+      pdfBuffer: PDF,
+    });
+    const res = await fetcher.fetch({
+      ...base,
+      direction: 'IN',
+      xmlFileKey: null,
+    } as any);
+    expect(detector.detectFromXml).not.toHaveBeenCalled();
+    expect(detector.detectFromMetadata).toHaveBeenCalledWith(
+      null,
+      base.sellerTaxCode,
+      null,
+      null,
+    );
+    expect(res).toMatchObject({ pdf: PDF, via: 'MISA' });
   });
 
   it('adapter lỗi: trả failKind (adapter báo hoặc suy từ nội dung lỗi)', async () => {

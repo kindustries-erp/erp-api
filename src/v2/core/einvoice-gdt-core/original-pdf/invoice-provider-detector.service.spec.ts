@@ -26,6 +26,10 @@ describe('InvoiceProviderDetectorService', () => {
               <TTruong>MaTraCuu</TTruong>
               <DLieu>VUNMcUFm</DLieu>
             </TTin>
+            <TTin>
+              <TTruong>key</TTruong>
+              <DLieu>SAPFIPSF123</DLieu>
+            </TTin>
           </TTKhac>
         </DLHDon>
       </HDon>
@@ -33,8 +37,15 @@ describe('InvoiceProviderDetectorService', () => {
 
     const info = service.detectFromXml(xml, '0108926276');
     expect(info.providerCode).toBe('VINFAST');
-    expect(info.lookupCode).toBe('ptZNNF');
-    expect(info.lookupUrl).toContain('e-invoice-tt78.vingroup.net');
+    expect(info.lookupCode).toBe('VUNMcUFm');
+    expect(info.lookupUrl).toBe(
+      'https://e-invoice-tt78.vingroup.net/HomVinNoLogin/SearchByFkey/',
+    );
+    expect(info.extraInfo).toEqual({
+      salt: 'ptZNNF',
+      maTraCuu: 'VUNMcUFm',
+      fkey: 'SAPFIPSF123',
+    });
   });
 
   it('should detect EasyInvoice from msttcgp 0105987432 and Fkey/PortalLink', () => {
@@ -133,23 +144,39 @@ describe('InvoiceProviderDetectorService', () => {
     expect(info.lookupUrl).toBe('https://vinvoice.vnpt.vn');
   });
 
-  it('should detect VNPT from msttcgp 0100684378 (trước đây rơi vào OTHER)', () => {
+  it('should detect VNPT from msttcgp 0100684378 khi người bán không thuộc Vingroup', () => {
     const xml = `<HDon><DLHDon><TTChung><MSTTCGP>0100684378</MSTTCGP></TTChung>
       <TTKhac><TTin><TTruong>MaTraCuu</TTruong><DLieu>dGVETVJ</DLieu></TTin></TTKhac></DLHDon></HDon>`;
-    const info = service.detectFromXml(xml, '0202357718');
+    const info = service.detectFromXml(xml, '0312345678');
     expect(info.providerCode).toBe('VNPT');
     expect(info.lookupCode).toBe('dGVETVJ');
+  });
+
+  it('HĐ VinFast 0202357718 phát hành qua VNPT vẫn nhận là VINFAST (MST lấy từ NBan)', () => {
+    const xml = `<HDon><DLHDon><TTChung><MSTTCGP>0100684378</MSTTCGP></TTChung>
+      <NDHDon><NBan><MST>0202357718</MST></NBan></NDHDon>
+      <TTKhac><TTin><TTruong>MaTraCuu</TTruong><DLieu>S2hRU$Fv</DLieu></TTin>
+      <TTin><TTruong>key</TTruong><DLieu>SAPFIPSF90823792026K26TAM00073128</DLieu></TTin></TTKhac></DLHDon></HDon>`;
+    const info = service.detectFromXml(xml);
+    expect(info.providerCode).toBe('VINFAST');
+    expect(info.msttcgp).toBe('0100684378');
+    expect(info.lookupCode).toBe('S2hRU$Fv');
+    expect(info.extraInfo?.fkey).toBe('SAPFIPSF90823792026K26TAM00073128');
   });
 
   it('should detect from metadata without xml', () => {
     const vinInfo = service.detectFromMetadata(
       null,
-      '0100684378',
+      '0202357718',
       'ptZNNF',
       null,
     );
     expect(vinInfo.providerCode).toBe('VINFAST');
     expect(vinInfo.lookupCode).toBe('ptZNNF');
+    expect(vinInfo.lookupUrl).toContain('/HomVinNoLogin/SearchByFkey/');
+    expect(
+      service.detectFromMetadata(null, '0100684378', 'x').providerCode,
+    ).not.toBe('VINFAST');
 
     const misaInfo = service.detectFromMetadata('0101243150', null, 'TRX123');
     expect(misaInfo.providerCode).toBe('MISA');

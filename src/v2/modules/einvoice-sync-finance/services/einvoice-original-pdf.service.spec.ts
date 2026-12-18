@@ -238,4 +238,25 @@ describe('EinvoiceOriginalPdfService', () => {
     });
     expect(info.hints).toHaveLength(1);
   });
+
+  it('thông tin tra cứu bỏ link VinFast cũ (SearchBySalt) đã lưu', async () => {
+    findOne.mockResolvedValue(
+      makeInvoice({
+        providerCode: 'VINFAST',
+        lookupUrl: 'https://e-invoice-tt78.vingroup.net/TraCuu/SearchBySalt',
+      }),
+    );
+    fetcher.readXml.mockResolvedValue('');
+    detector.detectFromMetadata.mockReturnValue({
+      providerCode: 'VINFAST',
+      providerName: 'Vingroup / VinFast E-Invoice',
+      msttcgp: null,
+      lookupUrl:
+        'https://e-invoice-tt78.vingroup.net/HomVinNoLogin/SearchByFkey/',
+    });
+    const info = await service.getLookupInfo('inv-1');
+    expect(info.lookupUrl).toBe(
+      'https://e-invoice-tt78.vingroup.net/HomVinNoLogin/SearchByFkey/',
+    );
+  });
 });

@@ -50,3 +50,54 @@ export async function runPool<T>(
   );
   await Promise.all(lanes);
 }
+
+export interface LookupFields {
+  providerCode: string | null;
+  lookupCode: string | null;
+  lookupUrl: string | null;
+}
+
+/** Link tra cứu VinFast cũ (form salt), cổng đã bỏ; thấy thì dò lại. */
+const STALE_LOOKUP_URL = /\/TraCuu\/SearchBySalt/i;
+
+export const isStaleLookupUrl = (url?: string | null) =>
+  STALE_LOOKUP_URL.test(url ?? '');
+
+/** Có cần dò lại NCC từ XML không: thiếu mã NCC/mã tra cứu, NCC `OTHER`, hoặc link VinFast cũ. */
+export const needsLookupDetection = (stored: LookupFields) =>
+  !stored.providerCode ||
+  stored.providerCode === 'OTHER' ||
+  !stored.lookupCode ||
+  isStaleLookupUrl(stored.lookupUrl);
+
+/**
+ * Gộp thông tin tra cứu đã lưu với kết quả dò từ XML.
+ * NCC đã lưu là trống hoặc `OTHER` mà XML nhận ra NCC cụ thể thì lấy theo XML;
+ * còn lại giữ giá trị đã lưu, chỉ điền phần thiếu và thay link VinFast cũ.
+ */
+export function mergeDetectedLookup(
+  stored: LookupFields,
+  detected: LookupFields,
+): LookupFields {
+  const detectedKnown =
+    !!detected.providerCode && detected.providerCode !== 'OTHER';
+  if (
+    detectedKnown &&
+    (!stored.providerCode || stored.providerCode === 'OTHER')
+  ) {
+    return {
+      providerCode: detected.providerCode,
+      lookupCode: detected.lookupCode || stored.lookupCode,
+      lookupUrl: detected.lookupUrl || stored.lookupUrl,
+    };
+  }
+  const staleUrl = isStaleLookupUrl(stored.lookupUrl);
+  return {
+    providerCode: stored.providerCode || detected.providerCode,
+    lookupCode: stored.lookupCode || detected.lookupCode,
+    lookupUrl:
+      (staleUrl ? null : stored.lookupUrl) ||
+      detected.lookupUrl ||
+      stored.lookupUrl,
+  };
+}

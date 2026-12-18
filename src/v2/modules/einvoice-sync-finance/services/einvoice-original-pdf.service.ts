@@ -19,6 +19,7 @@ import { LegacyInvoiceMirror } from '@/v2/modules/invoices-finance/legacy-mirror
 import { OriginalPdfFetcher } from '../original-pdf/original-pdf-fetcher';
 import {
   isPdfBuffer,
+  isStaleLookupUrl,
   originalPdfKey,
 } from '../original-pdf/original-pdf.helper';
 
@@ -199,7 +200,10 @@ export class EinvoiceOriginalPdfService {
       providerName: provider.providerName,
       msttcgp: provider.msttcgp || null,
       lookupCode: invoice.lookupCode || fromXml?.lookupCode || null,
-      lookupUrl: invoice.lookupUrl || provider.lookupUrl || null,
+      lookupUrl:
+        (isStaleLookupUrl(invoice.lookupUrl) ? null : invoice.lookupUrl) ||
+        provider.lookupUrl ||
+        null,
       pdfSource: invoice.pdfSource || null,
       pdfFileKey: invoice.pdfFileKey || null,
       pdfError: invoice.pdfError || null,

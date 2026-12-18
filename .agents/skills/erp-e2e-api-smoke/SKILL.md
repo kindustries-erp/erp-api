@@ -111,3 +111,9 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf-diagnostics.smoke.mjs` (CÓ GHI DB và R2, gọi cổng NCC thật; script dừng nếu `current_database()` khác `erp_demo`). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL`; API build riêng, cron tắt.
 - Kiểm: P1 tải lại HĐ HILO lỗi → `provider_original`; P2 HĐ NCC có captcha (BKAV, Thái Sơn, VNPT) → `pdf_fail_kind = manual`, `pdf_attempts` không tăng khi tải tay; P3 `lookup-info` có `pdfFailKind`, `pdfAttempts`, `pdfAttemptedAt`; P4 gọi chồng `original-pdf/runs` → 409 kèm `runId`. In bảng trước/sau theo `provider_code` × `pdf_source` × `pdf_fail_kind`.
 - Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS; HILO lỗi 11 → 0. Job tải bù chạy một lần với `ORIGINAL_PDF_BACKFILL_LIMIT=10`: OUT 10/10, IN 1/10 (9 HĐ `manual`, chủ yếu do bucket demo thiếu XML), hai lượt `trigger = cron`, `status = done`.
+
+Smoke PDF gốc VinFast (KINDU-5260):
+
+- `EINVOICE_SMOKE_WRITE=1 VINFAST_SMOKE_LIMIT=5 node test/smoke/einvoice-original-pdf-vinfast.smoke.mjs` (CÓ GHI DB và kho file, gọi cổng VinFast thật; dừng nếu `current_database()` khác `erp_demo`). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL`; API build riêng chạy bằng `bun dist/main.js`, cron tắt. Giới hạn ≤ 10 HĐ mỗi lần để không dồn cổng.
+- Chọn HĐ VinFast mua vào có `xml_file_key`, chưa có PDF, ưu tiên HĐ từng `manual`, bỏ HĐ có lỗi "không đọc được tệp XML". Kiểm V2 `lookup-info` trả `VINFAST` + link SearchByFkey; V1 HĐ có XML tải được ≥ 60% và không còn `manual`. HĐ thiếu XML trên kho chỉ in INFO.
+- Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS; 4/4 HĐ có XML tải được PDF gốc (2,6–4,9 s mỗi HĐ). Bucket demo thiếu XML của phần lớn HĐ VinFast nên các HĐ đó vẫn `manual`.

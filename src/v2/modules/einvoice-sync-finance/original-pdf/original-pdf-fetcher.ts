@@ -10,9 +10,13 @@ import {
 import { R2Service } from '@/r2/r2.service';
 import type { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 
+import {
+  mergeDetectedLookup,
+  needsLookupDetection,
+} from './original-pdf.helper';
 import { SinvoiceOriginalPdfClient } from './sinvoice-original-pdf.client';
 
-/** Thông tin tra cứu dò được từ XML; chỉ ghi khi hóa đơn còn thiếu. */
+/** Thông tin tra cứu sau khi gộp giá trị đã lưu với kết quả dò từ XML (`mergeDetectedLookup`). */
 export interface FetchedLookup {
   providerCode: string | null;
   lookupCode: string | null;
@@ -85,16 +89,22 @@ export class OriginalPdfFetcher {
 
   async fetch(invoice: FetchInput): Promise<FetchOutcome> {
     const { xml, unreadable } = await this.loadXml(invoice);
-    const lookup: FetchedLookup = {
+    let lookup: FetchedLookup = {
       providerCode: invoice.providerCode,
       lookupCode: invoice.lookupCode,
       lookupUrl: invoice.lookupUrl,
     };
-    if (xml && (!lookup.providerCode || !lookup.lookupCode)) {
-      const detected = this.detector.detectFromXml(xml, invoice.sellerTaxCode);
-      lookup.providerCode = lookup.providerCode || detected.providerCode;
-      lookup.lookupCode = lookup.lookupCode || detected.lookupCode;
-      lookup.lookupUrl = lookup.lookupUrl || detected.lookupUrl;
+    if (needsLookupDetection(lookup)) {
+      // Không có XML thì dò theo MST người bán (ví dụ VinFast) để chọn đúng adapter.
+      const detected = xml
+        ? this.detector.detectFromXml(xml, invoice.sellerTaxCode)
+        : this.detector.detectFromMetadata(
+            null,
+            invoice.sellerTaxCode,
+            invoice.lookupCode,
+            invoice.lookupUrl,
+          );
+      lookup = mergeDetectedLookup(lookup, detected);
     }
 
     if (invoice.direction === 'OUT') {
