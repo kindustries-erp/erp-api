@@ -5,8 +5,8 @@ export interface GarageCustomerResponse {
   id: string;
   code: string;
   name: string;
-  /** Dạng `84` + 9 số. */
-  phone: string;
+  /** Dạng `84` + 9 số; `null` khi khách chưa có SĐT. */
+  phone: string | null;
   email: string | null;
   address: string | null;
   /** `YYYY-MM-DD`. */
@@ -31,7 +31,7 @@ export function toGarageCustomerResponse(
     id: row.id,
     code: row.code,
     name: row.name,
-    phone: row.phone,
+    phone: row.phone ?? null,
     email: row.email ?? null,
     address: row.address ?? null,
     birthDate: row.birthDate ?? null,

@@ -42,14 +42,15 @@ const UNIQUE_MESSAGES: Record<string, string> = {
   UQ_garage_customers_identity_number: 'CCCD đã thuộc khách khác',
 };
 
-/** Ghi khách garage từ màn hình quản lý. SĐT trùng khách khác (chưa xóa) thì 409. */
+/** Ghi khách garage từ màn hình quản lý. SĐT không bắt buộc; SĐT trùng khách khác (chưa xóa) thì 409. */
 @Injectable()
 export class GarageCustomerCommandService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   create(dto: CreateGarageCustomerDto, actorId?: string) {
     return this.dataSource.transaction(async (m) => {
-      await assertPhoneFree(m, dto.phone);
+      const phone = dto.phone ?? null;
+      if (phone) await assertPhoneFree(m, phone);
       const customerType = dto.customerType ?? GarageCustomerType.INDIVIDUAL;
       const optional = clearOtherTypeFields(pickOptional(dto), customerType);
       await assertDocumentsFree(m, optional);
@@ -62,7 +63,7 @@ export class GarageCustomerCommandService {
           code,
           name: dto.name,
           nameSearch: toNameSearch(dto.name),
-          phone: dto.phone,
+          phone,
           createdBy: actorId ?? null,
           updatedBy: actorId ?? null,
           isDeleted: false,
@@ -75,7 +76,7 @@ export class GarageCustomerCommandService {
     return this.dataSource.transaction(async (m) => {
       const current = await lockCustomer(m, id);
       if (dto.phone !== undefined && dto.phone !== current.phone) {
-        await assertPhoneFree(m, dto.phone, id);
+        if (dto.phone) await assertPhoneFree(m, dto.phone, id);
         current.phone = dto.phone;
       }
       if (dto.name !== undefined) {
