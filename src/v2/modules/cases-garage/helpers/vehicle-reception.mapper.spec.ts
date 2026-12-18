@@ -70,7 +70,7 @@ describe('toReceptionDetail', () => {
   it('nhóm checklist theo lần kiểm và khối, gắn ảnh vào hạng mục, kèm Số RO và tên file', () => {
     const detail = toReceptionDetail(
       header,
-      'VV-031226-007',
+      { caseCode: 'VV-031226-007', caseStatus: 'INTAKE' },
       [
         check('c2', ReceptionStage.RECEPTION, 'INTERIOR', 2, CheckResult.OK),
         check('c1', ReceptionStage.RECEPTION, 'INTERIOR', 1, CheckResult.NG),
@@ -85,6 +85,7 @@ describe('toReceptionDetail', () => {
     );
 
     expect(detail.caseCode).toBe('VV-031226-007');
+    expect(detail.caseStatus).toBe('INTAKE');
     expect(detail.receivedAt).toBe('2026-12-03T01:15:00.000Z');
     expect(detail.checks.RECEPTION.map((s) => s.sectionCode)).toEqual([
       'INTERIOR',

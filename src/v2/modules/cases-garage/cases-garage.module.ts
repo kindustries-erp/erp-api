@@ -34,6 +34,7 @@ import { CaseProgressLogCommandService } from './services/case-progress-log-comm
 import { CaseWorkshopQueryService } from './services/case-workshop-query.service';
 import { CaseWorkshopCandidatesService } from './services/case-workshop-candidates.service';
 import { CaseWorkshopTrackService } from './services/case-workshop-track.service';
+import { CaseIntakeService } from './services/case-intake.service';
 import { CaseWorkshopWorkersService } from './services/case-workshop-workers.service';
 import { CaseCommandService } from './services/case-command.service';
 import { CaseProgressCommandService } from './services/case-progress-command.service';
@@ -160,6 +161,7 @@ import { FilesModule } from '@/files/files.module';
     CaseWorkshopWorkersService,
     CaseWorkshopCandidatesService,
     CaseWorkshopTrackService,
+    CaseIntakeService,
     CaseProgressQueryService,
     CaseProjectorService,
     { provide: GARAGE_CASE_PROJECTOR, useExisting: CaseProjectorService },
