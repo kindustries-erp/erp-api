@@ -40,4 +40,23 @@ describe('withRunningRunId', () => {
       runId: null,
     });
   });
+
+  it('409 đã có runId từ khóa thì giữ nguyên, không tra bảng lượt (F2)', async () => {
+    lookup.findRunningId.mockClear();
+    const err = await withRunningRunId(
+      () =>
+        Promise.reject(
+          new ConflictException({
+            code: INVOICE_SYNC_RUNNING,
+            message: 'm',
+            runId: 'r-hook',
+          }),
+        ),
+      lookup,
+      ['original-pdf'],
+      'IN',
+    ).catch((e) => e);
+    expect(err.getResponse().runId).toBe('r-hook');
+    expect(lookup.findRunningId).not.toHaveBeenCalled();
+  });
 });

@@ -12,6 +12,8 @@ export * from './adapters/misa-invoice.adapter';
 export * from './adapters/viettel-invoice.adapter';
 export * from './adapters/vinfast-invoice.adapter';
 export * from './adapters/xml-download-link.adapter';
+export * from './fetch-with-retry.helper';
 export * from './invoice-captcha-solver.service';
 export * from './invoice-provider-detector.service';
 export * from './invoice-xml-reader.helper';
+export * from './pdf-failure.helper';

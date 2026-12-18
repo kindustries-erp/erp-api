@@ -115,7 +115,7 @@ export class EinvoiceGdtSyncService {
       },
     );
     const session = await this.sessions.ensureSession(input);
-    const release = releaseOnce(await this.lock.acquire(direction));
+    const release = releaseOnce(await this.lock.acquire(direction, run.runId));
     run.line({
       stage: 'session',
       level: 'success',
@@ -397,7 +397,6 @@ export class EinvoiceGdtSyncService {
       return { message, count: 0, runId };
     }
 
-    const release = releaseOnce(await this.lock.acquire(direction));
     const run = new EinvoiceSyncRunReporter(
       this.progress,
       'bulk',
@@ -405,6 +404,7 @@ export class EinvoiceGdtSyncService {
       runId,
       meta,
     );
+    const release = releaseOnce(await this.lock.acquire(direction, run.runId));
     run.line({
       stage: 'session',
       level: 'success',

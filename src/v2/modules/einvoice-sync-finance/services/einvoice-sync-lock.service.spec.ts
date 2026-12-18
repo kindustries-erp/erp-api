@@ -37,4 +37,27 @@ describe('EinvoiceSyncLock', () => {
     expect(err.getResponse().code).toBe('INVOICE_SYNC_RUNNING');
     expect(runner.release).toHaveBeenCalledTimes(1);
   });
+
+  it('409 kèm runId của lượt đang giữ khóa trong tiến trình này, nhả khóa thì quên runId (F2)', async () => {
+    const query = jest.fn();
+    const runner = { connect: jest.fn(), release: jest.fn(), query };
+    const lock = new EinvoiceSyncLock({
+      createQueryRunner: () => runner,
+    } as any);
+    query.mockResolvedValueOnce([{ ok: true }]);
+    const release = await lock.acquireKey('k', 'bận', 'run-hook');
+
+    query.mockResolvedValueOnce([{ ok: false }]);
+    const err = await lock.acquireKey('k', 'bận', 'run-2').catch((e) => e);
+    expect(err.getResponse()).toEqual({
+      code: 'INVOICE_SYNC_RUNNING',
+      message: 'bận',
+      runId: 'run-hook',
+    });
+
+    query.mockResolvedValue([{ ok: false }]);
+    await release();
+    const err2 = await lock.acquireKey('k', 'bận').catch((e) => e);
+    expect(err2.getResponse().runId).toBeUndefined();
+  });
 });

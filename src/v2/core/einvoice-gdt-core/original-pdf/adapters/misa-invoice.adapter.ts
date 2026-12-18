@@ -102,6 +102,7 @@ export class MisaInvoiceAdapter implements IProviderAdapter, OnModuleInit {
           success: false,
           source: 'failed',
           error: `MISA meInvoice từ chối tra cứu: ${errMsg}`,
+          failKind: 'not_found',
         };
       }
 

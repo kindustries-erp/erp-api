@@ -136,10 +136,14 @@ export class EinvoiceSyncRunRecorder
     return this.chain;
   }
 
+  /**
+   * Lượt `running` lâu không có dòng mới thì coi là treo. Bỏ qua lượt còn chạy trong tiến trình này:
+   * một bước chậm (vd. tải PDF) có thể im hơn {@link RUN_STALE_MINUTES} phút mà lượt vẫn sống.
+   */
   async sweepStale(): Promise<void> {
     await this.markInterrupted(
-      `"heartbeat_at" < now() - interval '${RUN_STALE_MINUTES} minutes'`,
-      [],
+      `"heartbeat_at" < now() - interval '${RUN_STALE_MINUTES} minutes' AND NOT ("id"::text = ANY($1::text[]))`,
+      [[...this.active.keys()]],
     );
   }
 
@@ -186,8 +190,13 @@ export class EinvoiceSyncRunRecorder
          "current_item" = COALESCE(EXCLUDED."current_item", r."current_item"),
          "last_seq" = GREATEST(r."last_seq", EXCLUDED."last_seq"),
          "heartbeat_at" = EXCLUDED."heartbeat_at",
-         "status" = CASE WHEN EXCLUDED."status" <> 'running' THEN EXCLUDED."status" ELSE r."status" END,
-         "finished_at" = COALESCE(EXCLUDED."finished_at", r."finished_at"),
+         "status" = CASE
+           WHEN EXCLUDED."status" <> 'running' THEN EXCLUDED."status"
+           WHEN r."status" = 'interrupted' THEN 'running'
+           ELSE r."status" END,
+         "finished_at" = CASE
+           WHEN EXCLUDED."status" = 'running' AND r."status" = 'interrupted' THEN NULL
+           ELSE COALESCE(EXCLUDED."finished_at", r."finished_at") END,
          "updated_at" = now()`,
       [
         runId,

@@ -115,6 +115,7 @@ export class EinvoiceSyncOriginalPdfController {
       pdfSource: r.pdfSource,
       pdfFileKey: r.pdfFileKey,
       pdfError: r.pdfError,
+      pdfFailKind: r.pdfFailKind,
     };
   }
 

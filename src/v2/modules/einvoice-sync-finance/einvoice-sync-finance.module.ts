@@ -17,6 +17,7 @@ import { EinvoiceSyncRunFinance } from './entities/einvoice-sync-run-finance.ent
 import { EinvoiceSyncRunLineFinance } from './entities/einvoice-sync-run-line-finance.entity';
 import { InvoiceSyncHookRegistry } from './invoice-sync-hook.registry';
 import { EinvoiceGdtSyncJob } from './jobs/einvoice-gdt-sync.job';
+import { EinvoiceOriginalPdfBackfillJob } from './jobs/einvoice-original-pdf-backfill.job';
 import { EinvoiceSyncOriginalPdfController } from './controllers/einvoice-sync-original-pdf.controller';
 import { EinvoiceSyncPortalController } from './controllers/einvoice-sync-portal.controller';
 import { EinvoiceSyncRunsController } from './controllers/einvoice-sync-runs.controller';
@@ -87,6 +88,7 @@ import { GdtSessionService } from './services/gdt-session.service';
     EinvoiceSyncNotifier,
     EinvoiceGdtSyncService,
     EinvoiceGdtSyncJob,
+    EinvoiceOriginalPdfBackfillJob,
     EinvoiceSyncRunsCleanupJob,
     SinvoiceOriginalPdfClient,
     OriginalPdfFetcher,

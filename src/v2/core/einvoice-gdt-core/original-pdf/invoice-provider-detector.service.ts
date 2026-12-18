@@ -40,6 +40,11 @@ const KNOWN_MSTTCGP: Record<
     name: 'VNPT Invoice',
     url: 'https://vinvoice.vnpt.vn',
   },
+  '0100684378': {
+    code: 'VNPT',
+    name: 'VNPT Invoice',
+    url: 'https://vinvoice.vnpt.vn',
+  },
   '0105987432': {
     code: 'EASYINVOICE',
     name: 'Softdreams EasyInvoice',

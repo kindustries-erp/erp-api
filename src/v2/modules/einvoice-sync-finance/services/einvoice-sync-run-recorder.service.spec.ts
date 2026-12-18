@@ -124,6 +124,32 @@ describe('EinvoiceSyncRunRecorder', () => {
     const { recorder, query } = setup();
     await recorder.sweepStale();
     expect(sqlOf(query, 0)).toContain(`interval '5 minutes'`);
+    expect(paramsOf(query, 0)[0]).toEqual([]);
+  });
+
+  it('quét định kỳ bỏ qua lượt còn chạy trong tiến trình này (F1)', async () => {
+    const { recorder, progress, query } = setup();
+    new EinvoiceSyncRunReporter(progress, 'original-pdf', 'IN', 'live').line({
+      stage: 'pdf',
+      message: 'đang tải chậm',
+    });
+    await recorder.sweepStale();
+    expect(sqlOf(query, 0)).toContain('NOT ("id"::text = ANY($1::text[]))');
+    expect(paramsOf(query, 0)[0]).toEqual(['live']);
+  });
+
+  it('lượt đã bị đánh dấu interrupted mà còn phát dòng thì quay về running', async () => {
+    const { recorder, progress, managerQuery } = setup();
+    new EinvoiceSyncRunReporter(progress, 'bulk', 'IN', 'r9').line({
+      stage: 'list',
+      message: 'a',
+    });
+    await recorder.flush();
+    const sql = sqlOf(managerQuery, 0);
+    expect(sql).toContain(`WHEN r."status" = 'interrupted' THEN 'running'`);
+    expect(sql).toContain(
+      `WHEN EXCLUDED."status" = 'running' AND r."status" = 'interrupted' THEN NULL`,
+    );
   });
 
   it('giữ lượt đang chạy trong bộ nhớ theo loại và chiều, bỏ khi lượt kết thúc', () => {

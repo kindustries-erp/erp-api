@@ -112,7 +112,7 @@ describe('EinvoiceGdtSyncService', () => {
       dateTo: '2026-12-10',
       waitForCompletion: true,
     });
-    expect(lock.acquire).toHaveBeenCalledWith('IN');
+    expect(lock.acquire).toHaveBeenCalledWith('IN', res.runId);
     expect(res).toMatchObject({
       totalItemsFetched: 3,
       imported: 1,

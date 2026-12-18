@@ -72,6 +72,7 @@ export class ViettelInvoiceAdapter implements IProviderAdapter, OnModuleInit {
       source: 'failed',
       error:
         'Cổng Viettel S-Invoice yêu cầu xác thực phiên tra cứu. Vui lòng sử dụng liên kết tra cứu 1-chạm để tải trực tiếp.',
+      failKind: 'manual',
     };
   }
 

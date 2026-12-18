@@ -100,4 +100,35 @@ describe('OriginalPdfFetcher', () => {
     expect(detector.detectFromXml).not.toHaveBeenCalled();
     expect(res.error).toContain('Chưa có adapter');
   });
+
+  it('adapter lỗi: trả failKind (adapter báo hoặc suy từ nội dung lỗi)', async () => {
+    adapter.downloadOriginalPdf.mockResolvedValueOnce({
+      success: false,
+      source: 'failed',
+      error: 'Cổng MISA yêu cầu Cloudflare Challenge',
+    });
+    const a = await fetcher.fetch({ ...base, direction: 'IN' } as any);
+    expect(a.failKind).toBe('manual');
+
+    adapter.downloadOriginalPdf.mockResolvedValueOnce({
+      success: false,
+      source: 'failed',
+      error: 'x',
+      failKind: 'not_found',
+    });
+    const b = await fetcher.fetch({ ...base, direction: 'IN' } as any);
+    expect(b.failKind).toBe('not_found');
+  });
+
+  it('không đọc được XML trên kho lưu trữ: nói rõ trong lỗi', async () => {
+    r2.downloadBuffer.mockRejectedValueOnce(new Error('NoSuchKey'));
+    xmlLink.downloadOriginalPdf.mockResolvedValueOnce({
+      success: false,
+      source: 'failed',
+      error: 'Không có XML hoặc XML không chứa link tải PDF (DownloadPdf)',
+    });
+    const res = await fetcher.fetch({ ...base, direction: 'IN' } as any);
+    expect(res.error).toContain('không đọc được tệp XML trên kho lưu trữ');
+    expect(res.failKind).toBe('manual');
+  });
 });

@@ -1,3 +1,4 @@
+import type { PdfFailKind } from '@/v2/core/einvoice-gdt-core/original-pdf';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class EinvoiceOriginalPdfDownloadResponseDto {
@@ -18,6 +19,13 @@ export class EinvoiceOriginalPdfDownloadResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   pdfError: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['retryable', 'manual', 'not_found'],
+    description: 'Loại lỗi lần tải PDF gốc gần nhất',
+  })
+  pdfFailKind: PdfFailKind | null;
 }
 
 export class EinvoiceOriginalPdfLookupHintDto {
@@ -58,6 +66,22 @@ export class EinvoiceOriginalPdfLookupInfoResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   pdfError: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['retryable', 'manual', 'not_found'],
+    description: 'Loại lỗi lần tải PDF gốc gần nhất',
+  })
+  pdfFailKind: PdfFailKind | null;
+
+  @ApiProperty({ description: 'Số lần tải PDF gốc tự động đã thử' })
+  pdfAttempts: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'ISO time lần thử gần nhất',
+  })
+  pdfAttemptedAt: string | null;
 
   @ApiProperty()
   hasXml: boolean;

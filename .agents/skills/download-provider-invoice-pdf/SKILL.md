@@ -208,3 +208,16 @@ Trước khi commit code hoặc kết thúc phiên làm việc:
    - Magic bytes bắt đầu bằng `%PDF-1.4`.
    - Dung lượng > 50 KB.
    - Thử trích xuất văn bản bằng `pdftotext file.pdf -` có chứa số hóa đơn và mã CQT tương ứng.
+
+---
+
+## 7. V2: core adapter, phân loại lỗi và tải bù (cập nhật 2026-12-18)
+
+- Adapter, registry, detector và captcha solver nằm ở core `src/v2/core/einvoice-gdt-core/original-pdf/` (`OriginalPdfProvidersModule`); `src/erp-invoices-core/services/adapters/` chỉ còn re-export. Luồng tải V2: `OriginalPdfFetcher` + `EinvoiceOriginalPdfService` (module `einvoice-sync-finance`), ghi bảng `finance_invoices` rồi mirror sang `erp_invoices`.
+- `DownloadPdfResult.failKind` (`retryable` | `manual` | `not_found`). Adapter nên trả rõ: WAF/Cloudflare/cần phiên/captcha → `manual`, cổng trả 200 mà không có HĐ → `not_found`, HTTP lỗi/timeout → `retryable`. Không trả thì `classifyPdfFailure` suy từ thông điệp lỗi.
+- `fetchWithRetry` (core): thử lại 2 lần khi lỗi mạng, 429 hoặc 5xx, nghỉ 1 s rồi 3 s, timeout 15 s mỗi lần.
+- HILO: bỏ `/` cuối base URL (`…vn//` trả 404 và trước đây bị báo nhầm "không tìm thấy"), gửi đủ cookie từ `Set-Cookie` cho cả bước tìm và `GetPdf`.
+- Detector: MST TCGP `0100684378` là VNPT.
+- Không có adapter cho BKAV (Google reCAPTCHA), Thái Sơn `*.einvoice.com.vn` (captcha ảnh), VNPT (captcha): HĐ của các NCC này thành `manual`, người dùng mở cổng tra cứu và tải tay. Không viết thêm cách vượt captcha/WAF.
+- Tải bù tự động: job `einvoice-original-pdf-backfill` (xem skill module `einvoice-sync-finance` mục 3b). Chỉ thử lại HĐ `retryable` tối đa 3 lần, cách nhau ít nhất 6 giờ.
+- Test: `bunx jest src/v2/core/einvoice-gdt-core/original-pdf src/v2/modules/einvoice-sync-finance`.

@@ -133,6 +133,14 @@ describe('InvoiceProviderDetectorService', () => {
     expect(info.lookupUrl).toBe('https://vinvoice.vnpt.vn');
   });
 
+  it('should detect VNPT from msttcgp 0100684378 (trước đây rơi vào OTHER)', () => {
+    const xml = `<HDon><DLHDon><TTChung><MSTTCGP>0100684378</MSTTCGP></TTChung>
+      <TTKhac><TTin><TTruong>MaTraCuu</TTruong><DLieu>dGVETVJ</DLieu></TTin></TTKhac></DLHDon></HDon>`;
+    const info = service.detectFromXml(xml, '0202357718');
+    expect(info.providerCode).toBe('VNPT');
+    expect(info.lookupCode).toBe('dGVETVJ');
+  });
+
   it('should detect from metadata without xml', () => {
     const vinInfo = service.detectFromMetadata(
       null,

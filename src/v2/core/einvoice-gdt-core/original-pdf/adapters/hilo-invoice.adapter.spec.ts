@@ -105,4 +105,82 @@ describe('HiloInvoiceAdapter', () => {
     expect(res.success).toBe(false);
     expect(res.error).toContain('Không tìm thấy hóa đơn trên cổng HILO');
   });
+
+  const home = (cookies: string[]) => ({
+    ok: true,
+    status: 200,
+    text: jest
+      .fn()
+      .mockResolvedValue(
+        'name="__RequestVerificationToken" type="hidden" value="t"',
+      ),
+    headers: { getSetCookie: () => cookies, get: () => null },
+  });
+
+  it('lookup_url có / cuối: không ghép thành // và gửi đủ cookie cổng cấp', async () => {
+    const pdf = Buffer.alloc(800);
+    Buffer.from('%PDF-1.7').copy(pdf);
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce(
+        home(['.AspNetCore.Antiforgery.x=a1; path=/', 'TempData=b2; path=/']),
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: jest.fn().mockResolvedValue("ShowInvTemplate('inv-1'"),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        arrayBuffer: jest.fn().mockResolvedValue(pdf),
+      });
+    global.fetch = fetchMock as any;
+
+    const res = await adapter.downloadOriginalPdf({
+      invoiceNo: '1',
+      lookupCode: 'K',
+      lookupUrl: 'https://gsm-einvoice.hilo.com.vn/',
+    });
+
+    expect(res.success).toBe(true);
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      'https://gsm-einvoice.hilo.com.vn/',
+    );
+    expect(fetchMock.mock.calls[1][1].headers.Cookie).toBe(
+      '.AspNetCore.Antiforgery.x=a1; TempData=b2',
+    );
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      'https://gsm-einvoice.hilo.com.vn/Inv/GetPdf?ID=inv-1',
+    );
+  });
+
+  it('cổng trả 4xx khi tra cứu: lỗi tạm, không báo "không tìm thấy"', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(home([]))
+      .mockResolvedValueOnce({ ok: false, status: 404 }) as any;
+    const res = await adapter.downloadOriginalPdf({
+      invoiceNo: '1',
+      lookupCode: 'K',
+    });
+    expect(res).toMatchObject({ success: false, failKind: 'retryable' });
+    expect(res.error).toContain('HTTP 404');
+  });
+
+  it('cổng trả 200 mà không có hóa đơn: not_found', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(home([]))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: jest.fn().mockResolvedValue('<table></table>'),
+      }) as any;
+    const res = await adapter.downloadOriginalPdf({
+      invoiceNo: '1',
+      lookupCode: 'K',
+    });
+    expect(res.failKind).toBe('not_found');
+  });
 });

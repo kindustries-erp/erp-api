@@ -105,3 +105,9 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - B1 gọi API đọc file của Viettel S-Invoice bằng cấu hình `sinvoice_configs` của DB. Chạy trên DB demo/dev có cấu hình thật thì chỉ dùng một vài HĐ.
 - Dọn: xóa mềm HĐ giả ở V2 và V1. Sau smoke chạy `bun scripts/verify-invoice-mirror.ts <env>`.
 - API smoke nên dùng bản build riêng (`tsc -p tsconfig.build.json --outDir <thư mục riêng>` + `tsc-alias`), không chạy `start:dev` thứ hai dùng chung `dist/` với API đang chạy của người dùng.
+
+## Smoke chẩn đoán PDF gốc (2026-12-18, module `invoices-original-pdf-in`)
+
+- `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf-diagnostics.smoke.mjs` (CÓ GHI DB và R2, gọi cổng NCC thật; script dừng nếu `current_database()` khác `erp_demo`). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL`; API build riêng, cron tắt.
+- Kiểm: P1 tải lại HĐ HILO lỗi → `provider_original`; P2 HĐ NCC có captcha (BKAV, Thái Sơn, VNPT) → `pdf_fail_kind = manual`, `pdf_attempts` không tăng khi tải tay; P3 `lookup-info` có `pdfFailKind`, `pdfAttempts`, `pdfAttemptedAt`; P4 gọi chồng `original-pdf/runs` → 409 kèm `runId`. In bảng trước/sau theo `provider_code` × `pdf_source` × `pdf_fail_kind`.
+- Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS; HILO lỗi 11 → 0. Job tải bù chạy một lần với `ORIGINAL_PDF_BACKFILL_LIMIT=10`: OUT 10/10, IN 1/10 (9 HĐ `manual`, chủ yếu do bucket demo thiếu XML), hai lượt `trigger = cron`, `status = done`.

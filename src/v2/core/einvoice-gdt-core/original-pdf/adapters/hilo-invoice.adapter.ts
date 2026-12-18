@@ -1,4 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+
+import { fetchWithRetry } from '../fetch-with-retry.helper';
 import {
   DownloadPdfParams,
   DownloadPdfResult,
@@ -35,7 +37,11 @@ export class HiloInvoiceAdapter implements IProviderAdapter, OnModuleInit {
       };
     }
 
-    const baseUrl = params.lookupUrl?.trim() || this.defaultBaseUrl;
+    // lookup_url lưu từ XML thường có `/` cuối; ghép thành `…vn//` thì cổng trả 404.
+    const baseUrl = (params.lookupUrl?.trim() || this.defaultBaseUrl).replace(
+      /\/+$/,
+      '',
+    );
 
     try {
       const browserHeaders = {
@@ -47,13 +53,11 @@ export class HiloInvoiceAdapter implements IProviderAdapter, OnModuleInit {
       };
 
       // 1. Lấy token & cookies
-      const homeRes = await fetch(baseUrl, {
+      const homeRes = await fetchWithRetry(baseUrl, {
         headers: browserHeaders,
-        signal: AbortSignal.timeout(10000),
       });
       const homeHtml = await homeRes.text();
-      const setCookie = homeRes.headers.get('set-cookie');
-      const cookieHeader = setCookie ? setCookie.split(';')[0] : '';
+      const cookieHeader = this.cookieHeader(homeRes);
 
       const tokenMatch = homeHtml.match(
         /name="__RequestVerificationToken"\s+type="hidden"\s+value="([^"]+)"/,
@@ -66,7 +70,7 @@ export class HiloInvoiceAdapter implements IProviderAdapter, OnModuleInit {
       });
       if (token) postBody.append('__RequestVerificationToken', token);
 
-      const searchRes = await fetch(`${baseUrl}/`, {
+      const searchRes = await fetchWithRetry(`${baseUrl}/`, {
         method: 'POST',
         headers: {
           ...browserHeaders,
@@ -75,8 +79,15 @@ export class HiloInvoiceAdapter implements IProviderAdapter, OnModuleInit {
           ...(cookieHeader ? { Cookie: cookieHeader } : {}),
         },
         body: postBody.toString(),
-        signal: AbortSignal.timeout(10000),
       });
+      if (!searchRes.ok) {
+        return {
+          success: false,
+          source: 'failed',
+          error: `Tra cứu trên cổng HILO thất bại (HTTP ${searchRes.status})`,
+          failKind: 'retryable',
+        };
+      }
 
       const searchHtml = await searchRes.text();
 
@@ -87,19 +98,20 @@ export class HiloInvoiceAdapter implements IProviderAdapter, OnModuleInit {
           success: false,
           source: 'failed',
           error: `Không tìm thấy hóa đơn trên cổng HILO với mã tra cứu: ${searchKey}`,
+          failKind: 'not_found',
         };
       }
       const hiloInvId = templateMatch[1];
 
       // 4. Tải file PDF gốc
       const pdfUrl = `${baseUrl}/Inv/GetPdf?ID=${encodeURIComponent(hiloInvId)}`;
-      const pdfRes = await fetch(pdfUrl, {
+      const pdfRes = await fetchWithRetry(pdfUrl, {
         headers: {
           ...browserHeaders,
           Accept: 'application/pdf,application/octet-stream,*/*',
           Referer: baseUrl,
+          ...(cookieHeader ? { Cookie: cookieHeader } : {}),
         },
-        signal: AbortSignal.timeout(15000),
       });
 
       if (!pdfRes.ok) {
@@ -138,6 +150,18 @@ export class HiloInvoiceAdapter implements IProviderAdapter, OnModuleInit {
         error: `Lỗi kết nối cổng HILO: ${err.message}`,
       };
     }
+  }
+
+  /** Gửi lại mọi cookie cổng cấp (antiforgery + temp data), không chỉ cookie đầu tiên. */
+  private cookieHeader(res: Response): string {
+    const list =
+      typeof res.headers.getSetCookie === 'function'
+        ? res.headers.getSetCookie()
+        : (res.headers.get('set-cookie') ?? '').split(/,(?=\s*[^;,=\s]+=)/);
+    return list
+      .map((c) => c.split(';')[0].trim())
+      .filter(Boolean)
+      .join('; ');
   }
 
   private isValidPdf(buffer: Buffer): boolean {

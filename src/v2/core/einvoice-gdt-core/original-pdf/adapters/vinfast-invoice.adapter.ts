@@ -55,6 +55,7 @@ export class VinfastInvoiceAdapter implements IProviderAdapter, OnModuleInit {
           source: 'failed',
           error:
             'Cổng Vingroup kích hoạt lá chắn bảo mật Cloudflare/WAF. Vui lòng mở cổng tra cứu bằng nút 1-chạm trên giao diện.',
+          failKind: 'manual',
         };
       }
 
@@ -115,6 +116,7 @@ export class VinfastInvoiceAdapter implements IProviderAdapter, OnModuleInit {
           source: 'failed',
           error:
             'Cổng Vingroup yêu cầu xác minh trực tiếp trên trình duyệt. Vui lòng sử dụng liên kết tra cứu 1-chạm.',
+          failKind: 'manual',
         };
       }
 
