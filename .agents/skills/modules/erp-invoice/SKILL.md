@@ -9,6 +9,9 @@ description: Module tri thức Quản lý Hóa đơn Điện tử & Hóa đơn T
 
 ## 1. Tổng quan Nghiệp vụ
 
+> **Cập nhật 2026-12-17 (plan `invoice-gdt-sync-v2`)**: đồng bộ Cổng Thuế GDT đã chuyển sang V2, xem skill `einvoice-sync-finance`. V2 ghi `finance_invoices` rồi mirror cùng id về `erp_invoices`. `ErpInvoicesCronService` không còn heartbeat (chỉ giữ `resumeAfterPasswordUpdate`/`isAuthPaused`); `InvoicePortalService` chỉ ủy quyền sang `GdtSessionService`/`EinvoiceGdtSyncService`, route và response giữ nguyên. `InvoicePortalDetailApplier` đã gỡ. Helper GDT nằm ở `src/v2/core/einvoice-gdt-core/`, file trong `erp-invoices-core/helpers/` chỉ re-export. Các mục mô tả cron heartbeat, `syncFromPortal` và `downloadXmlsInBackground` bên dưới là hành vi cũ; quy tắc nghiệp vụ (cửa sổ ngày, relogin, quan hệ 4/5, field Cổng quản) giữ nguyên ở V2.
+
+
 Phân hệ Quản lý Hóa đơn Điện tử (`erp-invoices-core`) là trung tâm xử lý, lưu trữ, đối soát và hạch toán toàn bộ hóa đơn điện tử đầu vào (hóa đơn mua hàng - `direction = 'IN'`) và hóa đơn đầu ra (hóa đơn bán hàng - `direction = 'OUT'`) của doanh nghiệp.
 
 Các nghiệp vụ trọng tâm:

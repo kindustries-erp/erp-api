@@ -1,5 +1,6 @@
 import {
   buildInvoiceIdentityWhere,
+  invoiceIdentityLockKey,
   pickOriginalInvoiceCandidate,
 } from './invoice-identity.helper';
 
@@ -116,5 +117,37 @@ describe('buildInvoiceIdentityWhere', () => {
     });
 
     expect(where.sellerTaxCode.type).toBe('isNull');
+  });
+
+  it('matches the normalized number instead of the raw number when given', () => {
+    const where: any = buildInvoiceIdentityWhere({
+      ...base,
+      invoiceNo: '00008100897',
+      invoiceNoNormalized: '8100897',
+    });
+
+    expect(where.invoiceNoNormalized).toBe('8100897');
+    expect(where).not.toHaveProperty('invoiceNo');
+  });
+
+  it('skips the year filter when the invoice date is unknown', () => {
+    const where: any = buildInvoiceIdentityWhere({
+      ...base,
+      invoiceDate: null,
+    });
+
+    expect(where).not.toHaveProperty('invoiceDate');
+  });
+
+  it('builds the same lock key for the raw portal number and the normalized XML number', () => {
+    const portal = invoiceIdentityLockKey({ ...base, invoiceNo: '0008100897' });
+    const xml = invoiceIdentityLockKey({
+      ...base,
+      invoiceNo: '8100897',
+      invoiceNoNormalized: '8100897',
+    });
+
+    expect(portal).toBe(xml);
+    expect(portal).toBe('invoice-identity:IN:8100897:K26TAN:0104093672:2026');
   });
 });
