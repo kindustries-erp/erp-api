@@ -1,4 +1,4 @@
-import type { PdfFailKind } from '@/v2/core/einvoice-gdt-core/original-pdf';
+import type { PdfFailKind } from '@/v2/core/engines/einvoice-gdt/original-pdf';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class EinvoiceOriginalPdfDownloadResponseDto {

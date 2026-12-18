@@ -71,7 +71,7 @@ Cấu trúc chuẩn (vd: `src/v2/modules/<module>/`):
 | Facade | `<module>.service.ts` | Điều phối, throw `NotFoundException`, luôn trả response DTO |
 | Controller | `controllers/*.controller.ts` | `@RequirePermissions({ resource: ErpResource.X, action: ErpAction.* })` |
 
-- Quyền dùng enum `ErpAction` và `ErpResource` (trong `src/v2/core/rbac-core/enums/`, xuất qua `@/v2/core/rbac-core`), không dùng chuỗi literal.
+- Quyền dùng enum `ErpAction` và `ErpResource` (trong `src/v2/core/platform/rbac/enums/`, xuất qua `@/v2/core/platform/rbac`), không dùng chuỗi literal.
 - Import trong module dùng alias `@/`. Generator tự sinh đúng vị trí `src/v2/modules/...`.
 - Core dùng chung nằm ở `src/v2/core/<core-name>/` (ví dụ `goods-receipts`, base voucher engine).
 - Field FK cần sửa cục bộ mà không đè bản ghi nguồn: dùng lõi `link-override-core` (port + engine), không tự viết lại `source_snapshot`/`overrides`. Xem `references/v2-module.md` mục 5d.
@@ -87,7 +87,7 @@ Chi tiết về kiểu trường (`fieldSpec`), hợp đồng HTTP, bẫy đã g
 
 ### Audit layer (v2)
 
-Ghi nhật ký thao tác nằm ở tầng riêng, không tự dựng trong module nghiệp vụ: lõi `src/v2/core/audit-core/` và module `src/v2/modules/audit-logs/` (route `/api/v2/audit-logs`, bảng `audit_logs`, interceptor + writer + retention `ScheduledJob`). `erp_audit_logs` là bảng v1: v1 ủy quyền sang v2 và giữ route cũ. Module mới dùng interceptor và writer có sẵn; chi tiết trạng thái migrate ở `references/v2-module.md`.
+Ghi nhật ký thao tác nằm ở tầng riêng, không tự dựng trong module nghiệp vụ: lõi `src/v2/core/platform/audit/` và module `src/v2/modules/audit-logs/` (route `/api/v2/audit-logs`, bảng `audit_logs`, interceptor + writer + retention `ScheduledJob`). `erp_audit_logs` là bảng v1: v1 ủy quyền sang v2 và giữ route cũ. Module mới dùng interceptor và writer có sẵn; chi tiết trạng thái migrate ở `references/v2-module.md`.
 
 ### Gate 0 (DB precheck)
 

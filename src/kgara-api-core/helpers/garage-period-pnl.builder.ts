@@ -1,12 +1,12 @@
 import * as ExcelJS from 'exceljs';
 
-import { columnLetter, writeDataTable } from '@/v2/core/xlsx-core';
+import { columnLetter, writeDataTable } from '@/v2/core/engines/xlsx';
 import {
   CHART_PALETTE,
   LABEL_MONEY_FMT,
   LABEL_PERCENT_FMT,
   type XlsxChartSpec,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import {
   bucketOpex,
   monthLabel,

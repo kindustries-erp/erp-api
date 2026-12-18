@@ -5,7 +5,7 @@ import { Brackets } from 'typeorm';
 import { applyListSummaries } from '@/common/utils/table-query';
 import { LoanQueryService } from './loan-query.service';
 import { LoanEntity } from '../entities';
-import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
+import { AmortizationMethod, LoanStatus } from '@/v2/core/data/loans';
 
 jest.mock('@/common/utils/table-query', () => {
   const actual = jest.requireActual('@/common/utils/table-query');

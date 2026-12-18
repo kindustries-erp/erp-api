@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/reconciliation",
+  "entity": "ReconciliationBatch",
+  "style": "engine",
+  "serviceKind": "engine",
+  "barrel": "src/v2/core/engines/reconciliation/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseReconciliationBatchEntity",
+    "service": "AbstractReconciliationBatchService"
+  },
+  "serviceFile": "services/abstract-reconciliation-batch.service.ts",
+  "permissionPattern": "reconciliation-core",
+  "requiredModuleFiles": ["entities", "services"]
+}

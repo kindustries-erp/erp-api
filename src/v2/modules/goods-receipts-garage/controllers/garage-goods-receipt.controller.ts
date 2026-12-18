@@ -17,7 +17,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { GarageGoodsReceiptsCoreService } from '../goods-receipts-garage-core.service';
 import { CreateGarageGoodsReceiptDto } from '../dto/create-garage-goods-receipt.dto';
 import { QueryGarageGoodsReceiptDto } from '../dto/query-garage-goods-receipt.dto';

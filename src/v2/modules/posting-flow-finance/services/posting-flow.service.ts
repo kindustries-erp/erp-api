@@ -5,7 +5,7 @@ import {
   AbstractPostingFlowService,
   type PostingScope,
   type PostingSourcePort,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
 import { CashflowPostingSourceAdapter } from '../adapters/cashflow-posting-source.adapter';

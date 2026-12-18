@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { DebtFlowEvent, DebtFlowEventPort } from '@/v2/core/debts-core';
+import type { DebtFlowEvent, DebtFlowEventPort } from '@/v2/core/flows/debts';
 
 export const GARAGE_DEBTS_FLOW_EVENTS = {
   voucherChanged: 'GARAGE_VOUCHER_CHANGED',

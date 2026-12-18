@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CaseConfigQueryService } from '../services/case-config-query.service';
 
 /** Cấu hình riêng của vụ việc garage. Khai báo TRƯỚC `CasesGarageController` để không bị `GET :id` nuốt. */

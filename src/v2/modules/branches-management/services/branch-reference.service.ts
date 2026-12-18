@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { BranchReference, BranchReferencePort } from '@/v2/core/branches-core';
+import {
+  BranchReference,
+  BranchReferencePort,
+} from '@/v2/core/platform/branches';
 
 /**
  * Bảng đang giữ khóa ngoại/cột `branch_id` trỏ tới `branches_management`. Thêm bảng mới ở đây.

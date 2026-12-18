@@ -1,5 +1,5 @@
 import { Column, Entity, Index, OneToMany, type Relation } from 'typeorm';
-import { BaseGoodsReceiptEntity } from '@/v2/core/goods-receipts-core/entities/base-goods-receipt.entity';
+import { BaseGoodsReceiptEntity } from '@/v2/core/data/goods-receipts/entities/base-goods-receipt.entity';
 import type { GarageGoodsReceiptLine } from './garage-goods-receipt-line.entity';
 
 @Entity('goods_receipts_garage')

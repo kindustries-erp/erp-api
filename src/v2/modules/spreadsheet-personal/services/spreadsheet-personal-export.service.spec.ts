@@ -1,6 +1,6 @@
 import * as ExcelJS from 'exceljs';
 
-import { SpreadsheetCellFormat } from '@/v2/core/spreadsheet-core';
+import { SpreadsheetCellFormat } from '@/v2/core/engines/spreadsheet';
 import { SpreadsheetPersonalExportService } from './spreadsheet-personal-export.service';
 
 describe('SpreadsheetPersonalExportService', () => {

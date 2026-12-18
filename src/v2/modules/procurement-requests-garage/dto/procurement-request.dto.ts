@@ -15,7 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import { TableQueryDto } from '@/common/dto/table-query.dto';
 
 export class GarageProcurementRequestLineDto {

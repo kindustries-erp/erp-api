@@ -1,4 +1,4 @@
-import { classifyInvoiceLine } from '@/v2/core/einvoice-gdt-core';
+import { classifyInvoiceLine } from '@/v2/core/engines/einvoice-gdt';
 import { extractStandardItemCode } from '@/v2/modules/invoices-finance/helpers/invoice-item-code.helper';
 import { normalizeUom } from '@/v2/modules/invoices-finance/helpers/uom.helper';
 

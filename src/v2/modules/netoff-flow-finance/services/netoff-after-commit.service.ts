@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm';
 import type {
   NetoffFlowEvent,
   NetoffFlowEventPort,
-} from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/netoff';
 import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { SOURCE_BRANCHES_SQL } from '../helpers/netoff-flow.sql';

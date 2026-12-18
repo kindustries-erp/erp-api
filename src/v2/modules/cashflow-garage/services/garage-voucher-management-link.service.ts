@@ -9,7 +9,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import {
   AbstractDebtFlowService,
   type DebtFlowEvent,
-} from '@/v2/core/debts-core';
+} from '@/v2/core/flows/debts';
 
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';

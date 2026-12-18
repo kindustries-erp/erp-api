@@ -1,5 +1,5 @@
 import { ConfigService } from '@nestjs/config';
-import { AiTierModels, parseTierModels } from '@/v2/core/ai-hub-core';
+import { AiTierModels, parseTierModels } from '@/v2/core/engines/ai-hub';
 
 const DEFAULT_BASE_URL = 'https://9router.liouni.com/v1';
 

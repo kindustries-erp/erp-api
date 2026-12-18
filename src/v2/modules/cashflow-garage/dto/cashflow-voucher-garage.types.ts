@@ -1,7 +1,7 @@
 import type {
   CreateCashflowVoucherInput,
   UpdateCashflowVoucherInput,
-} from '@/v2/core/cashflow-vouchers-core';
+} from '@/v2/core/data/cashflow-vouchers';
 
 /** Dữ liệu tạo phiếu thu chi garage: trường đa ngành của lõi + trường riêng garage. */
 export interface CreateGarageCashflowVoucherInput extends CreateCashflowVoucherInput {

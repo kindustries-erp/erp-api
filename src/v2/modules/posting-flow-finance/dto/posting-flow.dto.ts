@@ -11,7 +11,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { POSTING_SCOPES, type PostingScope } from '@/v2/core/posting-flow-core';
+import { POSTING_SCOPES, type PostingScope } from '@/v2/core/flows/posting';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

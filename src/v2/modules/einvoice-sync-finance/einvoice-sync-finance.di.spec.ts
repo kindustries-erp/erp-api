@@ -14,7 +14,7 @@ import { SinvoiceConfig } from '@/sinvoice/entities/sinvoice-config.entity';
 import {
   InvoiceProviderDetectorService,
   ProviderAdapterRegistry,
-} from '@/v2/core/einvoice-gdt-core/original-pdf';
+} from '@/v2/core/engines/einvoice-gdt/original-pdf';
 
 import { InvoiceSyncHookRegistry } from './invoice-sync-hook.registry';
 import { EinvoiceGdtSyncJob } from './jobs/einvoice-gdt-sync.job';

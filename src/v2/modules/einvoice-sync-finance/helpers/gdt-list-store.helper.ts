@@ -6,7 +6,7 @@ import {
   GDT_WINDOW_DEFAULT_DAYS,
   GdtPortalClient,
   GdtSession,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 
 import type { EinvoiceBranchResolver } from '../services/einvoice-branch-resolver.service';
 import type {

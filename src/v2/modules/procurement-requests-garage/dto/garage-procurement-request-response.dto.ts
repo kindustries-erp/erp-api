@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { PurchaseRequestResponseDto } from '@/v2/core/procurement-requests-core/dto/procurement-request-response.dto';
-import { LinkOverrideMetaDto } from '@/v2/core/link-override-core';
+import { PurchaseRequestResponseDto } from '@/v2/core/data/procurement-requests/dto/procurement-request-response.dto';
+import { LinkOverrideMetaDto } from '@/v2/core/engines/link-override';
 
 /** Response đề nghị mua garage: thêm chi nhánh liên kết và trạng thái override của field liên kết. */
 export class GarageProcurementRequestResponseDto

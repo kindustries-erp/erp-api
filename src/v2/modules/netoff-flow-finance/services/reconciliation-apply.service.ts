@@ -9,7 +9,7 @@ import type { EntityManager } from 'typeorm';
 import {
   MAX_NETOFF_BATCH_LINES,
   type NetoffEmit,
-} from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/netoff';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
 import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 

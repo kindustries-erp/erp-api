@@ -5,7 +5,7 @@ description: Cấn trừ dòng tiền V2 ↔ hóa đơn (api/v2/netoff-flow-fina
 
 # netoff-flow-finance (src/v2/modules/netoff-flow-finance)
 
-Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Plan: `.agents/plans/netoff-flow-v2`.
+Lõi: `src/v2/core/flows/netoff`, `src/v2/core/engines/reconciliation`. Plan: `.agents/plans/netoff-flow-v2`.
 
 ## 1. Lõi cấn trừ
 - `AbstractNetoffFlowService.execute({lines, reversalIds}, meta)`: một transaction, khóa dòng V2 → hóa đơn theo id; đảo; kiểm; ghi. Sự kiện phát sau commit. Không đọc hay ghi bảng V1.
@@ -30,7 +30,7 @@ Lõi: `src/v2/core/netoff-flow-core`, `src/v2/core/reconciliation-file-core`. Pl
 - "Để trên đối tượng" không có đường ghi riêng: chỉ cần dòng tiền đã gắn đối tượng và không cấn, số đó tự vào "chưa phân bổ" của trang công nợ. Nợ không có hóa đơn (số dư đầu kỳ) chưa hỗ trợ.
 - Đổi `partnerId` của dòng (sửa nhãn hoặc áp/hoàn tác file đối chiếu) không tạo hay sửa bút toán sổ cũ.
 - `POST reconciliation/export|preview` (preview nhận multipart `file`), `POST reconciliation/:id/apply|revert` (`dryRun`), `GET reconciliation/history|:id|:id/file`.
-- Tìm hóa đơn ứng viên (`search` của gợi ý): `v2/core/invoices-core/helpers/invoice-search.sql.ts`, dùng chung với mục liên kết: số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (kèm số còn phải cấn); số tiền chỉ so khi từ khóa là số từ 3 chữ số, bỏ `.` `,`.
+- Tìm hóa đơn ứng viên (`search` của gợi ý): `v2/core/data/invoices/helpers/invoice-search.sql.ts`, dùng chung với mục liên kết: số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (kèm số còn phải cấn); số tiền chỉ so khi từ khóa là số từ 3 chữ số, bỏ `.` `,`.
 - Dòng tiền bị chặn cấn: đã xóa, chưa phát sinh/đã hủy, hoặc là khoản vay vốn (`isBankLoanCounterparty`).
 - Quyền theo nguồn thật BANK/CASH (đọc: READ; ghi: UPDATE) cộng `INVOICES:READ`; ngoài chi nhánh đang chọn trả 404.
 

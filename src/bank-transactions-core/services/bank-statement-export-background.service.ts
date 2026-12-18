@@ -13,7 +13,7 @@ import { Observable, Subject } from 'rxjs';
 import {
   formatExportTimestampNoSeconds,
   isExportJobsV2Enabled,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 import { BankStatementsExportJobsService } from '@/v2/modules/export-jobs-bank-statements';
 import { ErpBankTransaction } from '../entities/erp_bank_transaction.entity';
 import { ErpBankAccount } from '../entities/erp_bank_account.entity';

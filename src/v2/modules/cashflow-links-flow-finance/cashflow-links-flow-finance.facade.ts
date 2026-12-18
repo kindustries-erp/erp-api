@@ -6,11 +6,15 @@ import {
 import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
-import type { CashflowLinkResult } from '@/v2/core/cashflow-links-flow-core';
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import type { CashflowLinkResult } from '@/v2/core/flows/cashflow-links';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
 import { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 
-import { ManagementVoucherLinkAdapter } from './adapters/management-voucher-link.adapter';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import type {
   LinkInvoicesToVoucherDto,
   LinkVouchersToInvoiceDto,

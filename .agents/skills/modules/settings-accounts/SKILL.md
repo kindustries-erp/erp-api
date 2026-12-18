@@ -7,7 +7,7 @@ description: Module tri thức Quản lý Hệ thống Tài khoản Kế toán (
 
 ## 0. Trạng thái V2 (2026-12-13)
 
-Nơi ghi danh mục tài khoản là module `src/v2/modules/chart-of-accounts-management/` (bảng `chart_of_accounts_management`, route `/api/v2/chart-of-accounts-management`, quyền `ACCOUNTING_CONFIGS`). Lõi base: `src/v2/core/chart-of-accounts-core/`.
+Nơi ghi danh mục tài khoản là module `src/v2/modules/chart-of-accounts-management/` (bảng `chart_of_accounts_management`, route `/api/v2/chart-of-accounts-management`, quyền `ACCOUNTING_CONFIGS`). Lõi base: `src/v2/core/data/chart-of-accounts/`.
 
 - Mỗi lệnh ghi soi một chiều sang `erp_chart_of_accounts` (cùng `id`) trong một transaction, qua `legacy/legacy-chart-of-account-mirror.service.ts`. 7 FK V1 vẫn trỏ bảng V1.
 - Ba hàm ghi COA trong `AccountingCoreService` ủy quyền sang V2; hợp đồng HTTP `/api/v1/accounting-core/chart-of-accounts` giữ nguyên (trùng mã vẫn 400). Không ghi thẳng bảng V1.

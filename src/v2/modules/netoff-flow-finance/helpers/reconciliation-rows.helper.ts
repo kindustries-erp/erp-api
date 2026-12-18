@@ -1,10 +1,10 @@
 import { isPurposeAllowed } from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
-import { parseImportNumber } from '@/v2/core/xlsx-core';
+import { parseImportNumber } from '@/v2/core/engines/xlsx';
 import type {
   ReconFields,
   ReconRowError,
   ReconUploadedRow,
-} from '@/v2/core/reconciliation-file-core';
+} from '@/v2/core/engines/reconciliation';
 
 import { RECON_COLUMNS } from './reconciliation-columns';
 import {

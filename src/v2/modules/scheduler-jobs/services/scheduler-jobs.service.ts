@@ -14,7 +14,7 @@ import {
   JobStatus,
   ScheduledJob,
   ScheduledJobDefinition,
-} from '@/v2/core/scheduler-core';
+} from '@/v2/core/platform/scheduler';
 
 interface JobEntry {
   def: ScheduledJobDefinition;

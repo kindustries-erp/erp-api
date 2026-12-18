@@ -1,4 +1,4 @@
-import { ParsedVietnamInvoice } from '@/v2/core/einvoice-gdt-core';
+import { ParsedVietnamInvoice } from '@/v2/core/engines/einvoice-gdt';
 
 import { mapXmlInvoice, mapXmlItems } from './xml-payload.mapper';
 

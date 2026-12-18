@@ -12,7 +12,7 @@ import {
   legacyPayerReceiptSumSql,
   legacySettledSumSql,
 } from '../legacy-source/legacy-case.sql';
-import { VN_TIME_ZONE } from '@/v2/core/base-core/helpers/vn-time.util';
+import { VN_TIME_ZONE } from '@/v2/core/platform/base/helpers/vn-time.util';
 import { CaseReadWarning } from '../rules/case-settlement.rules';
 import { casePayableCostSql } from './case-payable.sql';
 import {

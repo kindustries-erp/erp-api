@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 import type { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';

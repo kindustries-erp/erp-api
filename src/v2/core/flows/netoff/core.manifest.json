@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "flows",
+  "family": "flows/netoff",
+  "entity": "NetoffFlow",
+  "style": "flow",
+  "serviceKind": "orchestrator",
+  "barrel": "src/v2/core/flows/netoff/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "NetoffFlowEventPort",
+    "service": "AbstractNetoffFlowService"
+  },
+  "serviceFile": "abstract-netoff-flow.service.ts",
+  "permissionPattern": "netoff-flow-core",
+  "requiredModuleFiles": ["services"]
+}

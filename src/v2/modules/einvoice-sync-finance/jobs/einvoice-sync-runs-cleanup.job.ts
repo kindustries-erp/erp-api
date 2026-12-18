@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 
 export const EINVOICE_SYNC_RUNS_CLEANUP_JOB_NAME = 'einvoice-sync-runs-cleanup';
 /** 03:45 mỗi ngày, giờ Việt Nam (so le với các job dọn khác). */

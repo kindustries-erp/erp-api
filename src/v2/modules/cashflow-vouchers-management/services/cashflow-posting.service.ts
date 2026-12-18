@@ -7,8 +7,8 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 
-import { applyVoucherBranchScope } from '@/v2/core/cashflow-vouchers-core';
-import { fingerprintSource } from '@/v2/core/posting-flow-core';
+import { applyVoucherBranchScope } from '@/v2/core/data/cashflow-vouchers';
+import { fingerprintSource } from '@/v2/core/flows/posting';
 import { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
 import { CashflowPostingSourceAdapter } from '@/v2/modules/posting-flow-finance/adapters/cashflow-posting-source.adapter';

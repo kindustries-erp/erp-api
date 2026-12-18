@@ -1,4 +1,4 @@
-import { normalizeVietnamese } from '@/v2/core/base-core';
+import { normalizeVietnamese } from '@/v2/core/platform/base';
 import type { GarageItemRawData } from '../entities/garage-item.entity';
 import {
   type GarageItemType,

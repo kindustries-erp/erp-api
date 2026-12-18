@@ -15,20 +15,23 @@ Chạy từ thư mục `erp/erp-api`. Thứ tự chọn generator cho module V2:
 
 ### 🧬 Generator: `api-core` (Lõi họ V2: khung dùng chung)
 
-Sinh `src/v2/core/<họ>/`: contracts, Base entity (abstract, không `@Entity`), Base create DTO, service nền (abstract), barrel `index.ts`, spec và `core.manifest.json`. Lõi là base để kế thừa: **không sinh module Nest và không có provider**; module con tự đăng ký lớp cụ thể. Chỉ sinh khung, không có logic nghiệp vụ.
+Sinh `src/v2/core/<tầng>/<tên>/` (tầng `platform|engines|data|flows`, tên không có hậu tố `-core`): contracts, Base entity (abstract, không `@Entity`), Base create DTO, service nền (abstract), barrel `index.ts`, spec và `core.manifest.json`. Lõi là base để kế thừa: **không sinh module Nest và không có provider**; module con tự đăng ký lớp cụ thể. Chỉ sinh khung, không có logic nghiệp vụ.
 
-**Prompts (tương tác):** `familyInput` (kebab-case, ví dụ `customer-claims`), `entityInput` (PascalCase), `styleInput`:
-- `engine`: `Base<Họ>EngineService` (abstract, không `@Injectable`), dùng cho lõi kiểu voucher (ví dụ `goods-receipts`, `invoices`).
-- `orchestrator`: lõi điều phối nhiều module (không entity/controller): contract các cổng (port), `Abstract<Họ>FlowService` với `runInTransaction` (sự kiện phát sau commit), spec và barrel. Module con kế thừa, nối cổng vào service cụ thể. Ví dụ: `procurement-flow-core`.
-- `abstract-services`: khung workflow cho chứng từ có trạng thái: contract (`<E>Action`, bảng `<E>_TRANSITIONS` rỗng), entity có `status`/`createdBy`, và `Abstract<E>CommandService` với `transition()`, `createDraft()` cùng hook `// CUSTOM`. Lớp abstract không được đăng ký làm provider ở lõi.
+**Prompts (tương tác):** `familyInput` (kebab-case, không `-core`, ví dụ `customer-claims`), `entityInput` (PascalCase), `kindInput` (kiểu service, ghi vào `serviceKind` của manifest) và `tierInput` (tầng). Chạy không hỏi: `bunx plop api-core <tên> <Entity> <kiểu> <tầng>`, ví dụ `bunx plop api-core customer-claims CustomerClaim engine data`.
 
-- Từ chối nếu `src/v2/core/<họ>` đã tồn tại.
-- `core.manifest.json` là nguồn duy nhất để `api-thin-module` đọc tên class và kiểu lõi.
+Kiểu service và tầng được phép (sai thì dừng trước khi ghi file):
+- `engine` (tầng `engines` hoặc `data`): `Base<Họ>EngineService` (abstract, không `@Injectable`), dùng cho lõi kiểu voucher (ví dụ `data/goods-receipts`, `data/invoices`).
+- `orchestrator` (chỉ tầng `flows`): khung luồng (không entity/controller): contract các cổng (port), `Abstract<Họ>FlowService` với `runInTransaction` (sự kiện phát sau commit), spec và barrel. Module con kế thừa, nối cổng vào service cụ thể. Ví dụ: `flows/procurement`.
+- `abstract-services` (tầng `data` hoặc `flows`): khung workflow cho chứng từ có trạng thái: contract (`<E>Action`, bảng `<E>_TRANSITIONS` rỗng), entity có `status`/`createdBy`, và `Abstract<E>CommandService` với `transition()`, `createDraft()` cùng hook `// CUSTOM`. Lớp abstract không được đăng ký làm provider ở lõi.
+
+- Từ chối nếu thư mục lõi đã tồn tại.
+- `core.manifest.json` là nguồn duy nhất để `api-thin-module` đọc tên class và kiểu lõi: `tier`, `family` = `<tầng>/<tên>`, `style` theo tầng (`platform|engine|data|flow`), `serviceKind` (kiểu service ở trên), `permissionPattern` = tên lá.
+- `api-thin-module` và `api-workflow-module` chỉ liệt kê họ có `serviceKind` (lõi nền như `platform/base`, `engines/xlsx` không có). Ranh giới tầng do `src/v2/v2-layer-boundary.spec.ts` kiểm.
 
 ### 🧩 Generator: `api-thin-module` (Module V2 mỏng ghép lõi, đầy đủ CRUD)
 
 Sinh 16 file trong `src/v2/modules/<module>/` theo đúng pipeline `api-module-v2` (facade, query/command service, mapper, DTO response/query/update, controller có RBAC, spec co-located, module). Khác với `api-module-v2`:
-- Entity và create DTO **kế thừa Base của lõi** (`src/v2/core/<họ>`) và chỉ khai báo cột riêng.
+- Entity và create DTO **kế thừa Base của lõi** (`src/v2/core/<tầng>/<tên>`) và chỉ khai báo cột riêng.
 - Command service ghi cả cột lõi và cột riêng qua DTO.
 - Module import module lõi.
 
@@ -121,7 +124,7 @@ bun plop api-migration CreateCustomerClaims erp_customer_claims
 ## 4. Quy trình Đề xuất cho Agent
 
 Khi nhận yêu cầu tạo module API mới:
-1. **Kiểm tra họ**: họ đã có `src/v2/core/<họ>` chưa. Chưa có thì chạy `api-core`. Đã có thì dùng `api-thin-module`.
+1. **Kiểm tra họ**: họ đã có `src/v2/core/<tầng>/<tên>` chưa. Chưa có thì chạy `api-core`. Đã có thì dùng `api-thin-module`.
 2. **Chạy Plop generator tương ứng** để tạo boilerplate chuẩn.
 3. **Review và customize** các trường và nghiệp vụ riêng. Nếu không bật `wire`, import module vào `app.module.ts` và đăng ký data-source thủ công.
 4. **Kiểm tra**: `bun run type:check` và `bunx jest <đường dẫn module>` (chỉ chạy scope hẹp, không chạy full test ở local).

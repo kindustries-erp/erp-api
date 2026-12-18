@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import type { CashflowManagementCaller } from './cashflow-vouchers-management.facade';
 import type {

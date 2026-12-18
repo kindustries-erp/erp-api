@@ -1,9 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import type { NetoffCommand } from '@/v2/core/netoff-flow-core';
+import type { NetoffCommand } from '@/v2/core/flows/netoff';
 import { buildPagination } from '@/common/utils/paginated-result';
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import { CASHFLOW_SOURCE_TYPE } from './adapters/cashflow-netoff-source.adapter';
 import { NetoffLedgerAdapter } from './adapters/netoff-ledger.adapter';

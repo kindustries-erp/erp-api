@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { isInvoiceCronEnabled } from '@/common/utils/cron.util';
-import type { GdtDirection } from '@/v2/core/einvoice-gdt-core';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import type { GdtDirection } from '@/v2/core/engines/einvoice-gdt';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 
 import {
   EinvoiceOriginalPdfBatchService,

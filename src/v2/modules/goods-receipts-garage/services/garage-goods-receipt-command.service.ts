@@ -12,14 +12,14 @@ import {
   receiptFieldsFromOrder,
   stripOrderOwnedFields,
 } from '../helpers/garage-receipt-order.helper';
-import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
-import { BaseVoucherEngineService } from '@/v2/core/goods-receipts-core/services/base-voucher-engine.service';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
+import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
-import { GarageProcurementFlowService } from '@/v2/modules/procurement-flow-garage/services/garage-procurement-flow.service';
+import { GarageProcurementProcessService } from '@/v2/modules/procurement-process-garage/services/garage-procurement-process.service';
 
 @Injectable()
 export class GarageGoodsReceiptCommandService {
@@ -28,7 +28,7 @@ export class GarageGoodsReceiptCommandService {
     @InjectRepository(GarageGoodsReceipt)
     private readonly repo: Repository<GarageGoodsReceipt>,
     private readonly voucherEngine: BaseVoucherEngineService,
-    private readonly flow: GarageProcurementFlowService,
+    private readonly flow: GarageProcurementProcessService,
     private readonly itemResolver: GarageLineItemResolver,
   ) {}
 

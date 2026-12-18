@@ -7,7 +7,7 @@ import {
   writeKpiCards,
   type DashboardKpi,
   type XlsxChartSpec,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import type { CaseExportMeta, CaseExportRow } from './case-export.types';
 import {
   CASES_SHEET_NAME,

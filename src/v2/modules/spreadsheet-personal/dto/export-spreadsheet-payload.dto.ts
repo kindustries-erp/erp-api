@@ -14,7 +14,7 @@ import {
   SPREADSHEET_MAX_SHEETS,
   SpreadsheetSheetDto,
   type SpreadsheetSheetData,
-} from '@/v2/core/spreadsheet-core';
+} from '@/v2/core/engines/spreadsheet';
 
 export class ExportSpreadsheetPayloadDto {
   @ApiPropertyOptional({ example: 'Bang tinh ca nhan' })

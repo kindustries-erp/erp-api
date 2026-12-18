@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/table-preferences",
+  "entity": "BaseTablePreferenceEntity",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/table-preferences/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseTablePreferenceEntity",
+    "createDto": null,
+    "contract": null,
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": null,
+  "requiredModuleFiles": ["entities"]
+}

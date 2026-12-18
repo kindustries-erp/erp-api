@@ -8,11 +8,11 @@ import {
   type CashflowLinkResult,
   type CashflowLinksFlowEvent,
   type CashflowLinksFlowEventPort,
-} from '@/v2/core/cashflow-links-flow-core';
+} from '@/v2/core/flows/cashflow-links';
 
 import { CashflowInvoiceLinkStoreAdapter } from '../adapters/cashflow-invoice-link-store.adapter';
 import { FinanceInvoiceLinkAdapter } from '../adapters/finance-invoice-link.adapter';
-import { ManagementVoucherLinkAdapter } from '../adapters/management-voucher-link.adapter';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 
 /** Sự kiện link chỉ ghi nhật ký (audit): link-only không kéo theo công nợ hay bút toán. */
 export class CashflowLinkAuditEvents implements CashflowLinksFlowEventPort {

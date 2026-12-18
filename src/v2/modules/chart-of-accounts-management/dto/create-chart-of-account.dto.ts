@@ -8,8 +8,8 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core';
-import { ACCOUNT_TYPES } from '@/v2/core/chart-of-accounts-core';
+import { ExtraDataField } from '@/v2/core/platform/base';
+import { ACCOUNT_TYPES } from '@/v2/core/data/chart-of-accounts';
 
 export class CreateChartOfAccountDto {
   @ApiProperty()

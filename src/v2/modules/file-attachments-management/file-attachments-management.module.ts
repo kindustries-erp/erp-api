@@ -5,7 +5,7 @@ import {
   FILE_KEY_REFERENCE_SOURCES,
   FileOwnerRegistry,
   STORAGE_POLICY_PROVIDER,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 import { AuditLogsV2Module } from '@/v2/modules/audit-logs/audit-logs-v2.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 import { FileAttachmentsController } from './controllers/file-attachments.controller';

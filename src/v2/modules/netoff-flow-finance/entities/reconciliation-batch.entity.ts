@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core/entities/core-audited.entity';
+import { CoreAuditedEntity } from '@/v2/core/platform/base/entities/core-audited.entity';
 
 export type ReconciliationBatchKind = 'EXPORT' | 'UPLOAD' | 'REVERT';
 export type ReconciliationBatchStatus =

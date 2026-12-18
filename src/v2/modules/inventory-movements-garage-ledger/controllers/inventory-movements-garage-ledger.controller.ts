@@ -8,14 +8,14 @@ import {
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   QueryStockBalanceColumnOptionsDto,
   QueryStockBalanceDto,
   QueryStockTransactionDto,
   StockBalanceListResponseDto,
   StockTransactionListResponseDto,
-} from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
 import { InventoryMovementsGarageLedgerService } from '../inventory-movements-garage-ledger.service';
 
 @ApiTags('inventory-movements-garage-ledger')

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/notifications",
+  "entity": "BaseNotificationEntity",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/notifications/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseNotificationEntity",
+    "createDto": null,
+    "contract": null,
+    "service": "AbstractNotificationCommandService"
+  },
+  "serviceFile": "services/abstract-notification-command.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

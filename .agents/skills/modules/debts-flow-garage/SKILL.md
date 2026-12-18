@@ -5,7 +5,7 @@ description: Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân b�
 
 # debts-flow-garage (src/v2/modules/debts-flow-garage)
 
-Mẫu `procurement-flow-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/plans/garage-cashflow-debts-ledger-v2`.
+Mẫu `procurement-process-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/plans/garage-cashflow-debts-ledger-v2`.
 
 ## 1. Route ghi
 - `POST/PATCH api/v2/cashflow-vouchers-garage`, `PATCH :id/status`, `DELETE :id/cancel` (quyền DELETE).

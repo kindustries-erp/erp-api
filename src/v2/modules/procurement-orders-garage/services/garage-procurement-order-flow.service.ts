@@ -4,8 +4,8 @@ import {
   AbstractTransactionalFlow,
   NO_PROCUREMENT_FLOW_EVENTS,
   type SaveAndActPort,
-} from '@/v2/core/procurement-flow-core';
-import type { OrderActor } from '@/v2/core/procurement-orders-core/services/abstract-procurement-order-command.service';
+} from '@/v2/core/flows/procurement';
+import type { OrderActor } from '@/v2/core/data/procurement-orders/services/abstract-procurement-order-command.service';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
 import type {
   CreateProcurementOrderDto,

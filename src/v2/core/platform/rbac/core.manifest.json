@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/rbac",
+  "entity": "RbacAccess",
+  "style": "platform",
+  "serviceKind": "orchestrator",
+  "barrel": "src/v2/core/platform/rbac/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "RbacPermissionGrant",
+    "service": "RbacAccessService"
+  },
+  "serviceFile": "rbac-access.service.ts",
+  "permissionPattern": "rbac-core",
+  "notes": "Lõi base-only: enums, helper khớp quyền, hợp đồng RbacPermissionGrant, RbacAccessService abstract (DI token). Entity Rbac*, TypeOrmRbacAccessService và module @Global nằm ở module rbac-roles.",
+  "requiredModuleFiles": ["services"]
+}

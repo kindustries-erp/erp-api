@@ -4,8 +4,8 @@ import { DataSource } from 'typeorm';
 import {
   formatInvoiceProgressRef,
   type GdtDirection,
-} from '@/v2/core/einvoice-gdt-core';
-import type { PdfFailKind } from '@/v2/core/einvoice-gdt-core/original-pdf';
+} from '@/v2/core/engines/einvoice-gdt';
+import type { PdfFailKind } from '@/v2/core/engines/einvoice-gdt/original-pdf';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 
 import { runPool } from '../original-pdf/original-pdf.helper';

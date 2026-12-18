@@ -8,7 +8,7 @@ import type { CaseServiceLineDto } from '../dto/case-service-line.dto';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
-import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
+import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
 import { isLineDeleted } from '../helpers/case-override.helper';
 import type { NativeQuote } from '../helpers/case-native-quote.helper';
 import {

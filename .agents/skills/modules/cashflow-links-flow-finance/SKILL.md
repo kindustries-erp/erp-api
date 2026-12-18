@@ -5,7 +5,7 @@ description: Orchestrator link dòng tiền V2 ↔ hóa đơn (api/v2/cashflow-l
 
 # cashflow-links-flow-finance (src/v2/modules/cashflow-links-flow-finance)
 
-Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Plan: `.agents/plans/cashflow-vouchers-management-v2` (M4, KINDU-4043).
+Lõi: `src/v2/core/flows/cashflow-links` (orchestrator sinh bằng plop). Plan: `.agents/plans/cashflow-vouchers-management-v2` (M4, KINDU-4043).
 
 ## 1. Lõi `cashflow-links-flow-core`
 - `AbstractCashflowLinksFlowService`: `linkPairs`, `unlinkPair` trong một transaction. Khóa dòng tiền rồi đích theo id tăng dần; gộp cặp trùng; cặp đã link bỏ qua (idempotent, trả trong `skipped`); hook `assertPair`; sự kiện `CASHFLOW_LINKED`/`CASHFLOW_UNLINKED` phát sau commit. Tối đa `MAX_CASHFLOW_LINK_PAIRS = 200` cặp mỗi lệnh.
@@ -13,7 +13,7 @@ Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Pl
 
 ## 2. Route (`api/v2/cashflow-links-flow-finance`)
 - `GET vouchers/:voucherId/invoice-suggestions?limit=` (1..50, quyền đọc).
-- `search=` (tối đa 100 ký tự) ở route gợi ý: tìm theo số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (điều kiện chung `invoice-search.sql.ts` của `v2/core/invoices-core`); cả HĐ ra và vào, đúng chiều xếp trước, bỏ HĐ đã link/đã cấn và trạng thái 4/6, tối đa 20. Kết quả có thêm `partnerName`, `invoiceDirection`.
+- `search=` (tối đa 100 ký tự) ở route gợi ý: tìm theo số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (điều kiện chung `invoice-search.sql.ts` của `v2/core/data/invoices`); cả HĐ ra và vào, đúng chiều xếp trước, bỏ HĐ đã link/đã cấn và trạng thái 4/6, tối đa 20. Kết quả có thêm `partnerName`, `invoiceDirection`.
 - `POST vouchers/:voucherId/invoice-links` `{invoiceIds, note?, linkSource?}`; `DELETE vouchers/:voucherId/invoice-links/:invoiceId`; `POST invoices/:invoiceId/voucher-links` `{voucherIds, note?, linkSource?}`.
 - Quyền: facade kiểm dòng tiền trong phạm vi chi nhánh (404), quyền theo nguồn BANK/CASH (`CashflowSourceAccessService`) và `INVOICES:READ` (403). `linkSource` ∈ MANUAL|SUGGESTION|SCRIPT, mặc định MANUAL. `@AuditLog` INVOICE_LINK / INVOICE_UNLINK.
 - `GET invoices/:invoiceId/voucher-links` (kèm `canUnlink`) và `GET invoices/:invoiceId/voucher-suggestions?search&limit` (chỉ nguồn được sửa): mục liên kết trong drawer hóa đơn V2, đọc qua `services/invoice-voucher-link-query.service.ts`.
@@ -27,5 +27,5 @@ Lõi: `src/v2/core/cashflow-links-flow-core` (orchestrator sinh bằng plop). Pl
 - Truy vết chứng từ: cạnh `CASHFLOW_LINK` "Hóa đơn liên kết (không cấn trừ)" (`src/common/services/document-traceability-cashflow-link.reader.ts`), bỏ khi đã có cạnh NET_OFF cùng cặp. erp-web phải thêm `CASHFLOW_LINK` vào union `TraceabilityRelationType`.
 
 ## 4. Kiểm thử
-- `bunx jest src/v2/core/cashflow-links-flow-core src/v2/modules/cashflow-links-flow-finance`.
+- `bunx jest src/v2/core/flows/cashflow-links src/v2/modules/cashflow-links-flow-finance`.
 - Smoke phần C của `test/smoke/cashflow-vouchers-management.smoke.mjs` (link → link lại bỏ qua → gỡ; netoff và bút toán không đổi).

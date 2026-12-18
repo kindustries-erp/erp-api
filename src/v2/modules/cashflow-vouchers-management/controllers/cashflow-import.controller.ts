@@ -26,13 +26,13 @@ import type { Express, Response } from 'express';
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpBranchId } from '@/v2/core/platform/branches';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   XLSX_CONTENT_TYPE,
   xlsxImportUploadOptions,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import { CashflowImportFacade } from '../cashflow-import.facade';
 import type { CashflowManagementCaller } from '../cashflow-vouchers-management.facade';

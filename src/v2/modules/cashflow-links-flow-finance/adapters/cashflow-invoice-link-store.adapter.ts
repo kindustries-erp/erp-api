@@ -5,7 +5,7 @@ import type {
   CashflowLinkMeta,
   CashflowLinkPair,
   CashflowLinkStorePort,
-} from '@/v2/core/cashflow-links-flow-core';
+} from '@/v2/core/flows/cashflow-links';
 
 import {
   ACTIVE_INVOICE_LINKS_SQL,

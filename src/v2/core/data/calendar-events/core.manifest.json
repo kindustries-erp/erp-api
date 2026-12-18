@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/calendar-events",
+  "entity": "BaseCalendarEventEntity",
+  "style": "data",
+  "barrel": "src/v2/core/data/calendar-events/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseCalendarEventEntity",
+    "contract": "CalendarEventContract",
+    "queryService": "AbstractCalendarEventsQueryService",
+    "commandService": "AbstractCalendarEventsCommandService"
+  },
+  "permissionPattern": null,
+  "requiredModuleFiles": ["entities", "services", "controllers"]
+}

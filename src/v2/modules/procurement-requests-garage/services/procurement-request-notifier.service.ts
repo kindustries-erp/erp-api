@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { NotificationPayload } from '@/v2/core/notifications-core';
+import type { NotificationPayload } from '@/v2/core/platform/notifications';
 import { NotificationsPublisherService } from '@/v2/modules/notifications-inbox/services/notifications-publisher.service';
 
 /** Đích thông báo: web dùng để mở phiếu đề nghị garage khi người dùng bấm vào. */

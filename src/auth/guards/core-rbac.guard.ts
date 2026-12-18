@@ -6,7 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import {
   RequiredPermission,
   RBAC_PERMISSIONS_KEY,

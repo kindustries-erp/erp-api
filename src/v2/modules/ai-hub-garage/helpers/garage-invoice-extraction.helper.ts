@@ -1,4 +1,8 @@
-import { AiJsonParseError, toAiNumber, toAiText } from '@/v2/core/ai-hub-core';
+import {
+  AiJsonParseError,
+  toAiNumber,
+  toAiText,
+} from '@/v2/core/engines/ai-hub';
 import {
   GarageItemType,
   normalizeItemCode,

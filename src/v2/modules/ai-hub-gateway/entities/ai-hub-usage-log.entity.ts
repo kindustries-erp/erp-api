@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 
 /** Một dòng cho mỗi lần gọi model qua gateway. `extraData` giữ thông tin phụ (tên file, kích thước). */
 @Entity('ai_hub_usage_logs')

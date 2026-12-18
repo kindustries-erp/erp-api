@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/approval",
+  "entity": "BaseApprovalFields",
+  "style": "engine",
+  "barrel": "src/v2/core/engines/approval/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseApprovalFields",
+    "createDto": null,
+    "contract": "ApprovalEventRecorder",
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": null,
+  "requiredModuleFiles": ["entities"]
+}

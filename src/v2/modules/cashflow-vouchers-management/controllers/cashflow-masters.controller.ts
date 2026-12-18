@@ -15,8 +15,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpBranchId } from '@/v2/core/platform/branches';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { QueryCashflowMasterDto } from '../dto/cashflow-master-query.dto';
 import {

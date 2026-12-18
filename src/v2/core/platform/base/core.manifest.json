@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/base",
+  "entity": "CoreBase",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/base/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "CoreBaseEntity"
+  },
+  "permissionPattern": null,
+  "notes": "Lõi nền dùng chung của mọi core: entity base (audited, soft-delete, header), extraData, pipe chặn extraData không an toàn, helper thời gian VN và chuẩn hóa chuỗi. Không có service hay module.",
+  "requiredModuleFiles": []
+}

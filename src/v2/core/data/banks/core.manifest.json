@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/banks",
+  "entity": "BaseBankEntity",
+  "style": "data",
+  "barrel": "src/v2/core/data/banks/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseBankEntity",
+    "createDto": null,
+    "contract": "BankContract",
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": null,
+  "requiredModuleFiles": ["entities"]
+}

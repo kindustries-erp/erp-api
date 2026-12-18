@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
 import { RbacPermission } from '../entities/rbac-permission.entity';
 import { RbacUserRole } from '../entities/rbac-user-role.entity';
 

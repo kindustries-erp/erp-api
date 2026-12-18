@@ -1,15 +1,15 @@
-import { XmlParseError } from '@/v2/core/einvoice-gdt-core';
+import { XmlParseError } from '@/v2/core/engines/einvoice-gdt';
 
 import { EinvoiceSyncProgress } from './einvoice-sync-progress.service';
 import { EinvoiceXmlImportService } from './einvoice-xml-import.service';
 
-jest.mock('@/v2/core/einvoice-gdt-core', () => {
-  const actual = jest.requireActual('@/v2/core/einvoice-gdt-core');
+jest.mock('@/v2/core/engines/einvoice-gdt', () => {
+  const actual = jest.requireActual('@/v2/core/engines/einvoice-gdt');
   return { ...actual, parseVietnamInvoiceXml: jest.fn() };
 });
 
 const { parseVietnamInvoiceXml } = jest.requireMock(
-  '@/v2/core/einvoice-gdt-core',
+  '@/v2/core/engines/einvoice-gdt',
 );
 
 const parsed = (invoiceNo: string, extra: Record<string, unknown> = {}) => ({

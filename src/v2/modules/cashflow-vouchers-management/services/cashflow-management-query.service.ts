@@ -7,8 +7,8 @@ import {
   applyVoucherBranchScope,
   type CashflowVoucherListQuery,
   type CashflowVoucherListResult,
-} from '@/v2/core/cashflow-vouchers-core';
-import { toMoney } from '@/v2/core/debts-core';
+} from '@/v2/core/data/cashflow-vouchers';
+import { toMoney } from '@/v2/core/flows/debts';
 import type {
   CashflowManagementRow,
   CashflowRowInvoice,

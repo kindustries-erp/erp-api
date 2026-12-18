@@ -1,4 +1,4 @@
-import type { ImportSchema } from '@/v2/core/xlsx-core';
+import type { ImportSchema } from '@/v2/core/engines/xlsx';
 
 /** Một dòng của file mẫu chuẩn, dùng chung cho mọi ngân hàng và sổ quỹ. */
 export interface StatementTemplateRow {

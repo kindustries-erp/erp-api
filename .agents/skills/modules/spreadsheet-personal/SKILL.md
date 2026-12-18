@@ -5,7 +5,7 @@ description: Module backend V2 Bảng tính cá nhân (bảng spreadsheet_person
 
 # Spreadsheet Personal (`erp-api`)
 
-Lõi dùng chung: `src/v2/core/spreadsheet-core` (skill `../spreadsheet-core/SKILL.md`). Module chỉ giữ entity cụ thể, route, Facade, sub-service, mapper, ownership và DTO riêng.
+Lõi dùng chung: `src/v2/core/engines/spreadsheet` (skill `../spreadsheet-core/SKILL.md`). Module chỉ giữ entity cụ thể, route, Facade, sub-service, mapper, ownership và DTO riêng.
 
 ## 1. Phạm vi & Cách ly dữ liệu
 - Nhóm **CÁ NHÂN** (`PersonalScopeGuard` + `JwtAuthGuard`, không qua `CoreRbacGuard`, `@AuditLog({ skip: true })`).
@@ -36,7 +36,7 @@ Lõi dùng chung: `src/v2/core/spreadsheet-core` (skill `../spreadsheet-core/SKI
 ## 5. Kiểm tra
 ```bash
 cd erp/erp-api
-bunx jest src/v2/modules/spreadsheet-personal src/v2/core/spreadsheet-core --forceExit
+bunx jest src/v2/modules/spreadsheet-personal src/v2/core/engines/spreadsheet --forceExit
 bun run type:check
 bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict
 bun run test:smoke:spreadsheet-personal   # cần E2E_PASSWORD, E2E_API_URL

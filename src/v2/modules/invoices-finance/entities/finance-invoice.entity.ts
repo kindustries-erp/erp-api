@@ -1,6 +1,6 @@
 import { Column, Entity } from 'typeorm';
-import type { PdfFailKind } from '@/v2/core/einvoice-gdt-core/original-pdf/pdf-failure.helper';
-import { BaseInvoiceEntity } from '@/v2/core/invoices-core';
+import type { PdfFailKind } from '@/v2/core/engines/einvoice-gdt/original-pdf/pdf-failure.helper';
+import { BaseInvoiceEntity } from '@/v2/core/data/invoices';
 
 /**
  * Entity FinanceInvoice trỏ bảng `finance_invoices`.

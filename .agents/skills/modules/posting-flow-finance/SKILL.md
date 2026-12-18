@@ -1,11 +1,11 @@
 ---
 name: posting-flow-finance
-description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy. API /api/v2/posting-flow-finance trên v2/core/posting-flow-core.
+description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy. API /api/v2/posting-flow-finance trên v2/core/flows/posting.
 ---
 
 # Điều phối hạch toán (API)
 
-- Lõi `src/v2/core/posting-flow-core/`: hợp đồng, engine thuần, `AbstractPostingFlowService`. Không có bảng.
+- Lõi `src/v2/core/flows/posting/`: hợp đồng, engine thuần, `AbstractPostingFlowService`. Không có bảng.
 - Module `src/v2/modules/posting-flow-finance/`: adapter nguồn và controller.
 - `POST sync {sourceType: INVOICE|CASHFLOW, dateFrom, dateTo, ids?}`: idempotent, tối đa 500 chứng từ.
 - `POST approve {ids, acceptStale?}` trả kết quả từng dòng; `POST reject/:id`, `POST cancel/:id` (cancel dùng quyền approve).

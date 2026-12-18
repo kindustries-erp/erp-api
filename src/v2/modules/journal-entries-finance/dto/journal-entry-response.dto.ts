@@ -7,7 +7,7 @@ import {
   type JournalSourceType,
   type JournalStatus,
   type PostingWarningCode,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 
 export class JournalEntryLineResponseDto {
   @ApiProperty() id: string;

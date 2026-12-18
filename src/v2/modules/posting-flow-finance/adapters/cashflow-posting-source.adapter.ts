@@ -6,7 +6,7 @@ import type {
   PostingSource,
   PostingSourcePort,
   PostingSyncRange,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
 import {
   invoiceRefOf,

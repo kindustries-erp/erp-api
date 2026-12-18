@@ -15,7 +15,7 @@ import {
   type PostingLine,
   type PostingSource,
   type PostingWarningCode,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { UpdateJournalEntryDto } from '../dto/update-journal-entry.dto';
 import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';

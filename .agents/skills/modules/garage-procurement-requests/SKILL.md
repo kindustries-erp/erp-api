@@ -5,7 +5,7 @@ description: Module tri thức Đề nghị mua (Purchase Request) họ Garage t
 
 # Module Tri Thức: Đề nghị mua (Garage)
 
-Module `src/v2/modules/procurement-requests-garage`. Dùng chung lõi `src/v2/core/procurement-requests-core` với họ thường. Khác biệt chỉ nằm ở bảng, quyền, tiền tố số, chi nhánh và route.
+Module `src/v2/modules/procurement-requests-garage`. Dùng chung lõi `src/v2/core/data/procurement-requests` với họ thường. Khác biệt chỉ nằm ở bảng, quyền, tiền tố số, chi nhánh và route.
 
 ## 1. Database
 
@@ -81,7 +81,7 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 - Khóa **bật**: `POST /:id/submit` nhận body `{ approverId }` (bắt buộc). Người duyệt phải ACTIVE, có `APPROVE` và `REJECT` trên `garage_procurement_requests`, khác người gửi. Lưu `approver_id` (cột mới trên `proc_requests_garage`). Chỉ đúng người đó approve/reject được, người khác nhận 403. Recall về DRAFT xóa `approver_id`. Reject chuyển REJECTED (xem mục 9).
 - Khóa **tắt**: submit tự duyệt trong cùng transaction, ghi event `AUTO_APPROVED`, không cần người duyệt.
 - Danh sách người duyệt: `GET /api/v2/approval-config/garage-procurement-requests/approvers` (loại người đang gọi).
-- Logic thuần dùng chung ở `src/v2/core/approval-core` (`approval.engine.ts`, `approval-gate.helper.ts`); service cụ thể (`approval-settings.service.ts`, `approver-directory.service.ts`) và factory `createApprovalConfigController` ở `src/v2/modules/approval-management`; module chỉ khai báo `docType` và resource.
+- Logic thuần dùng chung ở `src/v2/core/engines/approval` (`approval.engine.ts`, `approval-gate.helper.ts`); service cụ thể (`approval-settings.service.ts`, `approver-directory.service.ts`) và factory `createApprovalConfigController` ở `src/v2/modules/approval-management`; module chỉ khai báo `docType` và resource.
 - Migration: `20261106110000-AddApprovalSettingsAndApprover.ts`.
 - Thông báo (2026-11-09): `services/procurement-request-notifier.service.ts` gọi sau transition thành công (facade `procurement-requests-garage.service.ts`). Gửi duyệt có người duyệt → báo `approverId` (`target.action = APPROVE`). Duyệt / từ chối → báo người tạo (`target.action = VIEW`, từ chối kèm lý do). Khóa tắt (AUTO), không có người duyệt, hoặc người thao tác trùng người nhận → không gửi. Đích: `PROCUREMENT_REQUEST_GARAGE`. Lỗi gửi chỉ log, không làm hỏng transition.
 

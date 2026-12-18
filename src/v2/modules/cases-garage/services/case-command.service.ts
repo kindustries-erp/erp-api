@@ -6,15 +6,18 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
-import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
+import {
+  assertErpBranchExists,
+  branchWhere,
+} from '@/v2/core/platform/branches';
 import {
   assertOjClassificationEdit,
   findOjCategoryId,
   isOjAccount,
 } from '../helpers/case-oj-classification.helper';
 import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
-import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
-import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
+import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import {

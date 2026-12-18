@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/ai-hub",
+  "entity": null,
+  "style": "engine",
+  "barrel": "src/v2/core/engines/ai-hub/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": null,
+    "createDto": null,
+    "contract": "AiGatewayPort",
+    "service": "AbstractAiDocumentAgentService"
+  },
+  "serviceFile": "services/abstract-ai-document-agent.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

@@ -58,7 +58,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 ## 4. Thành phần
 - Facade đọc `cashflow-vouchers-management.facade.ts`, facade ghi `-write.facade.ts`.
 - Facade import `cashflow-import.facade.ts`. Service: query, detail, analytics, command, import, import-reader, import-preview, import-batch, posting (`getPosting/post/unpost` chia theo `branchIds`, `pessimistic_write`, độc lập link HĐ), export, master, master-balance, source-access, `ManagementVoucherCodeService` (cùng quy tắc mã với backfill).
-- Export cho module khác: `ManagementVoucherLinkAdapter` (ở `cashflow-links-flow-finance`) đọc/khóa dòng bằng SQL riêng; `debts-flow-garage` khóa dòng bằng `helpers/garage-management-link.sql.ts`.
+- Export cho module khác: `ManagementVoucherLinkAdapter` (`adapters/management-voucher-link.adapter.ts`, SQL ở `helpers/management-voucher-link.sql.ts`) đọc/khóa dòng (`FOR UPDATE`), không ghi; `cashflow-links-flow-finance` và `netoff-flow-finance` tự khai báo làm provider. Đặt ở module dữ liệu này (từ 2026-12-18, KINDU-5236) để hai flow không import lẫn nhau; `debts-flow-garage` khóa dòng bằng `helpers/garage-management-link.sql.ts`.
 
 ## 5. Kiểm thử
 - Jest: `bunx jest src/v2/modules/cashflow-vouchers-management`.

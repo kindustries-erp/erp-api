@@ -1,11 +1,11 @@
 ---
 name: debts-core
-description: Lõi công nợ dùng chung v2 (src/v2/core/debts-core) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abstract, cổng DebtSettlementPort và DebtOriginPort cho orchestrator, service ghi abstract. Đọc trước khi dựng module công nợ mới hoặc sửa cách tính số dư.
+description: Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abstract, cổng DebtSettlementPort và DebtOriginPort cho orchestrator, service ghi abstract. Đọc trước khi dựng module công nợ mới hoặc sửa cách tính số dư.
 ---
 
 # debts-core (lõi: contract, entity base, engine, khung query; không controller)
 
-Vị trí: `src/v2/core/debts-core`. Không phụ thuộc garage; module công nợ (hiện là `debts-garage`) kế thừa.
+Vị trí: `src/v2/core/flows/debts`. Không phụ thuộc garage; module công nợ (hiện là `debts-garage`) kế thừa.
 
 ## 1. Thành phần
 - `contracts/`: `debt-account`, `debt-allocation`, `debt-summary`, `debt-settlement.port` (cổng cho orchestrator: apply, reverse, recalculate), `debt-list.contract` (`DebtListQuery`, `DebtListResult`).

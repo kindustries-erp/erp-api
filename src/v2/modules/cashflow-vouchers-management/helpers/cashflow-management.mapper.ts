@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 

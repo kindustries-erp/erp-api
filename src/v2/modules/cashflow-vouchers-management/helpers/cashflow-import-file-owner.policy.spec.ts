@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 
-import { FileCategory } from '@/v2/core/file-attachments-core';
+import { FileCategory } from '@/v2/core/platform/file-attachments';
 
 import { CashflowImportFileOwnerPolicy } from './cashflow-import-file-owner.policy';
 

@@ -1,4 +1,4 @@
-import { GdtTokenExpiredError } from '@/v2/core/einvoice-gdt-core';
+import { GdtTokenExpiredError } from '@/v2/core/engines/einvoice-gdt';
 
 import { InvoiceSyncHookRegistry } from '../invoice-sync-hook.registry';
 import { EinvoiceGdtSyncService } from './einvoice-gdt-sync.service';

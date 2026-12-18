@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/audit",
+  "entity": "BaseAuditLogEntity",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/audit/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseAuditLogEntity",
+    "createDto": null,
+    "contract": null,
+    "service": "AbstractAuditWriterService"
+  },
+  "serviceFile": "services/abstract-audit-writer.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

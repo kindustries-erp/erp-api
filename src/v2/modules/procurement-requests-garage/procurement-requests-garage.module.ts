@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApprovalManagementModule } from '@/v2/modules/approval-management/approval-management.module';
 import { createApprovalConfigController } from '@/v2/modules/approval-management/controllers/approval-config.controller';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
-import { ErpResource } from '@/v2/core/rbac-core';
+import { ErpResource } from '@/v2/core/platform/rbac';
 import { GarageProcurementRequest } from './entities/procurement-request.entity';
 import { GarageProcurementRequestLine } from './entities/procurement-request-line.entity';
 import { GarageProcurementRequestController } from './controllers/procurement-request.controller';

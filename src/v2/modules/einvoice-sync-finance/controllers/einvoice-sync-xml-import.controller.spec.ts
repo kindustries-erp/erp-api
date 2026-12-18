@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 
 import { RBAC_ANY_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import {
   EinvoiceSyncXmlImportController,

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
-import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
+import { applyBranchScope } from '@/v2/core/platform/branches';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';

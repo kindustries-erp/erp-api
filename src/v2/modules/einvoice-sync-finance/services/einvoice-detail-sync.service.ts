@@ -6,7 +6,7 @@ import {
   buildInvoiceR2Key,
   GdtInvoiceRef,
   GdtSession,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 

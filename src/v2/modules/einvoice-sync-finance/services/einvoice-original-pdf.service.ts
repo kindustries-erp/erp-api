@@ -11,7 +11,7 @@ import {
   classifyPdfFailure,
   InvoiceProviderDetectorService,
   type PdfFailKind,
-} from '@/v2/core/einvoice-gdt-core/original-pdf';
+} from '@/v2/core/engines/einvoice-gdt/original-pdf';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 import { LegacyInvoiceMirror } from '@/v2/modules/invoices-finance/legacy-mirror/legacy-invoice-mirror';

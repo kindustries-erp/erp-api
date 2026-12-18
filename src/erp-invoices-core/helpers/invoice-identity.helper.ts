@@ -3,7 +3,7 @@ import { FindOptionsWhere } from 'typeorm';
 import {
   buildInvoiceIdentityWhere as buildCoreIdentityWhere,
   InvoiceIdentityInput,
-} from '@/v2/core/einvoice-gdt-core/helpers/invoice-identity.helper';
+} from '@/v2/core/engines/einvoice-gdt/helpers/invoice-identity.helper';
 
 import { ErpInvoice } from '../entities/erp_invoice.entity';
 
@@ -11,7 +11,7 @@ import { ErpInvoice } from '../entities/erp_invoice.entity';
 export {
   pickOriginalInvoiceCandidate,
   type InvoiceIdentityInput,
-} from '@/v2/core/einvoice-gdt-core/helpers/invoice-identity.helper';
+} from '@/v2/core/engines/einvoice-gdt/helpers/invoice-identity.helper';
 
 export function buildInvoiceIdentityWhere(
   input: InvoiceIdentityInput,

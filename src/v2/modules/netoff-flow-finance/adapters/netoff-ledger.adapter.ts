@@ -5,7 +5,7 @@ import type {
   NetoffAllocationRecord,
   NetoffLedgerPort,
   NetoffNewAllocation,
-} from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/netoff';
 
 import { NetoffAllocation } from '../entities/netoff-allocation.entity';
 

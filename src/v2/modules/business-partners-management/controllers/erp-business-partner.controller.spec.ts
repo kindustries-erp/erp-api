@@ -3,7 +3,7 @@ import {
   CreateErpBusinessPartnerDto,
   QueryErpBusinessPartnerDto,
   UpdateErpBusinessPartnerDto,
-} from '@/v2/core/business-partners-core';
+} from '@/v2/core/data/business-partners';
 import { ErpBusinessPartnerController } from './erp-business-partner.controller';
 
 describe('ErpBusinessPartnerController', () => {

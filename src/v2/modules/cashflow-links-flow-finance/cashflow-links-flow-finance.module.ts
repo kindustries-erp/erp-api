@@ -4,7 +4,7 @@ import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers
 
 import { CashflowInvoiceLinkStoreAdapter } from './adapters/cashflow-invoice-link-store.adapter';
 import { FinanceInvoiceLinkAdapter } from './adapters/finance-invoice-link.adapter';
-import { ManagementVoucherLinkAdapter } from './adapters/management-voucher-link.adapter';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowLinksFlowFinanceFacade } from './cashflow-links-flow-finance.facade';
 import { CashflowLinksFlowFinanceController } from './controllers/cashflow-links-flow-finance.controller';
 import { CashflowLinkSuggestionService } from './services/cashflow-link-suggestion.service';

@@ -1,4 +1,4 @@
-import { toVnWall } from '@/v2/core/base-core/helpers/vn-time.util';
+import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 import type { CaseListItem } from '../dto/case-list.types';
 import { caseStatusName } from '../helpers/case-status-label.helper';
 

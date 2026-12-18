@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
-import { fingerprintSource } from '@/v2/core/posting-flow-core';
+import { fingerprintSource } from '@/v2/core/flows/posting';
 import type { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import type { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
 import type { CashflowPostingSourceAdapter } from '@/v2/modules/posting-flow-finance/adapters/cashflow-posting-source.adapter';

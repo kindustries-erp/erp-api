@@ -1,4 +1,4 @@
-import { buildImportTemplate } from '@/v2/core/xlsx-core';
+import { buildImportTemplate } from '@/v2/core/engines/xlsx';
 
 import {
   STATEMENT_TEMPLATE_SCHEMA,

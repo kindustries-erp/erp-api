@@ -7,7 +7,7 @@ import {
   voucherWiringPlan,
 } from './plop-helpers/apiVoucherData.mjs';
 import { enumEntryExists, insertAtMarker } from './plop-helpers/apiV2Wiring.mjs';
-import { API_CORE_STYLES, ORCHESTRATOR_STYLE, buildApiCoreData } from './plop-helpers/apiCoreData.mjs';
+import { API_CORE_KINDS, CORE_TIERS, ORCHESTRATOR_KIND, buildApiCoreData } from './plop-helpers/apiCoreData.mjs';
 import { coreFileMap } from './plop-helpers/apiCoreFiles.mjs';
 import { manifestJson } from './plop-helpers/apiCoreManifest.mjs';
 import {
@@ -18,7 +18,7 @@ import {
 } from './plop-helpers/apiThinData.mjs';
 import { thinFileMap } from './plop-helpers/apiThinFiles.mjs';
 import {
-  WORKFLOW_STYLE,
+  WORKFLOW_KIND,
   assertModuleAbsent,
   buildApiWorkflowData,
   workflowFileMap,
@@ -43,16 +43,19 @@ export default function (plop) {
     return Date.now().toString();
   });
 
-  // 0. GENERATOR: Lõi họ V2 (src/v2/core/<họ>) kèm core.manifest.json
+  // 0. GENERATOR: Lõi họ V2 (src/v2/core/<tầng>/<tên>) kèm core.manifest.json
   plop.setGenerator('api-core', {
     description:
-      'Tạo khung lõi họ V2 (src/v2/core/<họ>) kèm core.manifest.json, style engine | abstract-services | orchestrator (điều phối nhiều module, không entity)',
+      'Tạo khung lõi họ V2 (src/v2/core/<tầng>/<tên>) kèm core.manifest.json; kiểu service engine | abstract-services | orchestrator (khung luồng, không entity)',
     prompts: [
       {
         type: 'input',
         name: 'familyInput',
-        message: 'Tên họ (kebab-case, vd: customer-claims; hậu tố -core được tự thêm vào thư mục src/v2/core/<họ>-core):',
-        validate: (value) => (/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(value) ? true : 'Dùng kebab-case, vd: customer-claims'),
+        message: 'Tên họ (kebab-case, không hậu tố -core, vd: customer-claims):',
+        validate: (value) =>
+          /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(value) && !/-core$/.test(value)
+            ? true
+            : 'Dùng kebab-case, không hậu tố -core, vd: customer-claims',
       },
       {
         type: 'input',
@@ -62,10 +65,19 @@ export default function (plop) {
       },
       {
         type: 'list',
-        name: 'styleInput',
-        message: 'Kiểu service lõi:',
-        choices: API_CORE_STYLES,
+        name: 'kindInput',
+        message: 'Kiểu service lõi (serviceKind):',
+        choices: API_CORE_KINDS,
         default: 'engine',
+      },
+      {
+        type: 'list',
+        name: 'tierInput',
+        // Danh sách tĩnh để chạy được dạng bypass (`plop api-core <tên> <Entity> <kiểu> <tầng>`);
+        // tầng không hợp với kiểu service thì buildApiCoreData báo lỗi (KIND_TIERS).
+        message: 'Tầng của lõi (engine: engines|data; abstract-services: data|flows; orchestrator: flows):',
+        choices: CORE_TIERS,
+        default: 'data',
       },
     ],
     actions: (answers) => {
@@ -92,10 +104,10 @@ export default function (plop) {
       {
         type: 'list',
         name: 'coreInput',
-        message: 'Chọn họ lõi có sẵn (src/v2/core/<họ>; không gồm lõi orchestrator vì không có entity):',
+        message: 'Chọn họ lõi có sẵn (src/v2/core/<tầng>/<tên>; không gồm lõi orchestrator vì không có entity):',
         choices: () => {
           const base = plop.getDestBasePath();
-          return listCoreFamilies(base).filter((family) => readCoreManifest(base, family).style !== ORCHESTRATOR_STYLE);
+          return listCoreFamilies(base).filter((family) => readCoreManifest(base, family).serviceKind !== ORCHESTRATOR_KIND);
         },
       },
       {
@@ -172,11 +184,11 @@ export default function (plop) {
       {
         type: 'list',
         name: 'coreInput',
-        message: 'Chọn họ lõi kiểu abstract-services (src/v2/core/<họ>):',
+        message: 'Chọn họ lõi kiểu abstract-services (src/v2/core/<tầng>/<tên>):',
         choices: () => {
           const base = plop.getDestBasePath();
           return listCoreFamilies(base).filter(
-            (family) => readCoreManifest(base, family).style === WORKFLOW_STYLE,
+            (family) => readCoreManifest(base, family).serviceKind === WORKFLOW_KIND,
           );
         },
       },
@@ -450,9 +462,12 @@ export default function (plop) {
     actions: (answers) => {
       const data = buildApiVoucherData(answers);
       // Họ đã có lõi thì cảnh báo: sinh lại Header/Line từ đầu sẽ nhân bản logic của lõi.
-      if (existsSync(join(plop.getDestBasePath(), 'src/v2/core', `${data.moduleBase}-core`, 'core.manifest.json'))) {
+      const existingCore = listCoreFamilies(plop.getDestBasePath()).find((family) =>
+        family.endsWith(`/${data.moduleBase}`),
+      );
+      if (existingCore) {
         console.warn(
-          `[api-voucher-v2] Họ "${data.moduleBase}" đã có lõi tại src/v2/core/${data.moduleBase}-core. Nên dùng api-thin-module để ghép lõi.`,
+          `[api-voucher-v2] Họ "${data.moduleBase}" đã có lõi tại src/v2/core/${existingCore}. Nên dùng api-thin-module để ghép lõi.`,
         );
       }
       return [

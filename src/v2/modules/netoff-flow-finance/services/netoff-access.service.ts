@@ -5,8 +5,12 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
-import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-links-flow-finance/adapters/management-voucher-link.adapter';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 import type { CashflowManagementSourceType } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
 

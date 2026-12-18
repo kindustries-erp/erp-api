@@ -6,7 +6,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { FileCategory, FileOwnerType } from '@/v2/core/file-attachments-core';
+import {
+  FileCategory,
+  FileOwnerType,
+} from '@/v2/core/platform/file-attachments';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentCommandService } from '@/v2/modules/file-attachments-management/services/file-attachment-command.service';
 import { FileStorageGateway } from '@/v2/modules/file-attachments-management/services/file-storage.gateway';

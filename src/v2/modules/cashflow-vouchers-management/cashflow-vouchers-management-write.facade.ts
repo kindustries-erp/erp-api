@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 import { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
 
 import type { CashflowManagementCaller } from './cashflow-vouchers-management.facade';

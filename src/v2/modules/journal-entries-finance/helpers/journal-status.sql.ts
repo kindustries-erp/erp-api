@@ -1,4 +1,4 @@
-import type { JournalSourceType } from '@/v2/core/posting-flow-core';
+import type { JournalSourceType } from '@/v2/core/flows/posting';
 
 /**
  * Trạng thái ghi sổ của một chứng từ để lọc và sắp xếp ở bảng của module khác (chỉ đọc):

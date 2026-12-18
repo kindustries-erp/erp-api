@@ -5,7 +5,7 @@ import {
   normalizeHeaderText,
   parseImportRows,
   readImportWorkbook,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import type { ParsedStatementRow, StatementIssue } from './statement.types';
 import {

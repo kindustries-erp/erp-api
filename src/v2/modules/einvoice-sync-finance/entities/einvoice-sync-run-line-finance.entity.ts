@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm';
 
-import { CoreBaseEntity } from '@/v2/core/base-core/entities/core-base.entity';
+import { CoreBaseEntity } from '@/v2/core/platform/base/entities/core-base.entity';
 
 import type {
   EinvoiceSyncLevel,

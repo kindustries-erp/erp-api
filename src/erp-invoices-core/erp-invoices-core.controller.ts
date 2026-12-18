@@ -29,7 +29,7 @@ import {
   RequireAnyPermissions,
   RequirePermissions,
 } from '../auth/decorators/require-permissions.decorator';
-import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import { ErpResource, ErpAction } from '@/v2/core/platform/rbac';
 import { ErpInvoicesCoreService } from './erp-invoices-core.service';
 import type {
   ErpInvoiceQuery,

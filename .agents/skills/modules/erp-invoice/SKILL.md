@@ -9,7 +9,7 @@ description: Module tri thức Quản lý Hóa đơn Điện tử & Hóa đơn T
 
 ## 1. Tổng quan Nghiệp vụ
 
-> **Cập nhật 2026-12-17 (plan `invoice-gdt-sync-v2`)**: đồng bộ Cổng Thuế GDT đã chuyển sang V2, xem skill `einvoice-sync-finance`. V2 ghi `finance_invoices` rồi mirror cùng id về `erp_invoices`. `ErpInvoicesCronService` không còn heartbeat (chỉ giữ `resumeAfterPasswordUpdate`/`isAuthPaused`); `InvoicePortalService` chỉ ủy quyền sang `GdtSessionService`/`EinvoiceGdtSyncService`, route và response giữ nguyên. `InvoicePortalDetailApplier` đã gỡ. Helper GDT nằm ở `src/v2/core/einvoice-gdt-core/`, file trong `erp-invoices-core/helpers/` chỉ re-export. Các mục mô tả cron heartbeat, `syncFromPortal` và `downloadXmlsInBackground` bên dưới là hành vi cũ; quy tắc nghiệp vụ (cửa sổ ngày, relogin, quan hệ 4/5, field Cổng quản) giữ nguyên ở V2.
+> **Cập nhật 2026-12-17 (plan `invoice-gdt-sync-v2`)**: đồng bộ Cổng Thuế GDT đã chuyển sang V2, xem skill `einvoice-sync-finance`. V2 ghi `finance_invoices` rồi mirror cùng id về `erp_invoices`. `ErpInvoicesCronService` không còn heartbeat (chỉ giữ `resumeAfterPasswordUpdate`/`isAuthPaused`); `InvoicePortalService` chỉ ủy quyền sang `GdtSessionService`/`EinvoiceGdtSyncService`, route và response giữ nguyên. `InvoicePortalDetailApplier` đã gỡ. Helper GDT nằm ở `src/v2/core/engines/einvoice-gdt/`, file trong `erp-invoices-core/helpers/` chỉ re-export. Các mục mô tả cron heartbeat, `syncFromPortal` và `downloadXmlsInBackground` bên dưới là hành vi cũ; quy tắc nghiệp vụ (cửa sổ ngày, relogin, quan hệ 4/5, field Cổng quản) giữ nguyên ở V2.
 
 
 Phân hệ Quản lý Hóa đơn Điện tử (`erp-invoices-core`) là trung tâm xử lý, lưu trữ, đối soát và hạch toán toàn bộ hóa đơn điện tử đầu vào (hóa đơn mua hàng - `direction = 'IN'`) và hóa đơn đầu ra (hóa đơn bán hàng - `direction = 'OUT'`) của doanh nghiệp.
@@ -282,11 +282,11 @@ src/erp-invoices-core/
 
 ## 4. Danh sách API Endpoints & RBAC Contract
 
-### 4.0. API v2 lõi (`/api/v2/invoices`, Core `src/v2/core/invoices-core/`, Module `src/v2/modules/invoices-finance/`)
+### 4.0. API v2 lõi (`/api/v2/invoices`, Core `src/v2/core/data/invoices/`, Module `src/v2/modules/invoices-finance/`)
 
 Chạy song song với v1 trên cùng bảng `erp_invoices`, không đổi schema. URL v2 dùng `api/v2` nhờ `GLOBAL_PREFIX_EXCLUDE` (`src/common/config/global-prefix.config.ts`); các route khác vẫn `/api/v1`.
 Kiến trúc phân tách theo chuẩn:
-- **Core Foundation (`src/v2/core/invoices-core/`)**: Chứa Contracts (`invoice.contract.ts`), Abstract Base Entities (`BaseInvoiceEntity`, `BaseInvoiceItemEntity`), Base DTOs và `BaseInvoiceEngineService` (tính tổng, chuẩn hóa số HĐ, metadata, uom, state validator) được export qua `InvoicesCoreModule`.
+- **Core Foundation (`src/v2/core/data/invoices/`)**: Chứa Contracts (`invoice.contract.ts`), Abstract Base Entities (`BaseInvoiceEntity`, `BaseInvoiceItemEntity`), Base DTOs và `BaseInvoiceEngineService` (tính tổng, chuẩn hóa số HĐ, metadata, uom, state validator) được export qua `InvoicesCoreModule`.
 - **Business Module (`src/v2/modules/invoices-finance/`)**: Chứa Concrete Entities (`FinanceInvoice`, `FinanceInvoiceItem` gắn `@Entity`), REST Controller `@Controller('api/v2/invoices')`, Command/Query Services và Facade `FinanceInvoicesService` (export qua `FinanceInvoicesModule`).
 
 | Method | Endpoint | Resource | Action | Ghi chú |
@@ -303,7 +303,7 @@ Kiến trúc phân tách theo chuẩn:
 Quy tắc:
 - `RequirePermissions` trên mọi endpoint; `:id` dùng `ParseUUIDPipe`; route tĩnh khai báo trước `:id`.
 - Danh sách (`GET /`): `netOffAmount` = tổng cấn trừ (voucher + điều chỉnh, gộp trong subquery `netoff_agg`, 1 dòng/hóa đơn); `remainingAmount` theo công thức v1 (hóa đơn điều chỉnh khi `tax_invoice_status = 3` hoặc tổng < 0). Cả hai là cột lọc/sort/summary. Helper: `helpers/invoice-netoff.helper.ts`, cột và summary: `helpers/invoice-table-columns.ts`.
-- Chi nhánh trả về trong `BaseInvoiceResponseDto` / `FinanceInvoiceResponseDto`: `branches: { id, code, name }[]` nạp qua `findBranchSummaries` (`@/v2/core/branches-core`, bảng `branches_management`) khi map kết quả `findAll`, `findOne`, `create`, `update`.
+- Chi nhánh trả về trong `BaseInvoiceResponseDto` / `FinanceInvoiceResponseDto`: `branches: { id, code, name }[]` nạp qua `findBranchSummaries` (`@/v2/core/platform/branches`, bảng `branches_management`) khi map kết quả `findAll`, `findOne`, `create`, `update`.
 - Lọc chi nhánh (`column_filters.branchIds` / `column_filters.branchId`) qua `takeInvoiceBranchFilter` áp dụng nhất quán cho cả `findAll` và `findColumnOptions`, khớp `branch_ids` (overlap), `__BLANK__` khớp hóa đơn không có chi nhánh; giá trị không phải UUID bị bỏ qua để tránh lỗi cast.
 - Cột alias cho bảng V2: `posting` (= `postingStatus`), `note` (= `notes`).
 - Sort và lọc danh sách dùng `offset/limit` (không `skip/take`) vì có sắp xếp theo biểu thức cấn trừ.
@@ -311,7 +311,7 @@ Quy tắc:
 - Hóa đơn POSTED không đổi được chi nhánh trong v2 (`INVOICE_BRANCH_LOCKED_POSTED`) cho tới khi có accounting-core v2 (UC2 chưa port).
 - `invoice_no_normalized` do v2 tự tính khi ghi (`normalizeInvoiceNo`). v1 không ghi cột này nên một số dòng cũ đang NULL.
 - Metadata: `settlement_order`, `license_plate` được trích từ diễn giải/ghi chú/dòng hàng (ghi đè khi có khớp).
-- v2 không import bất cứ thứ gì từ `erp-invoices-core`. Helper được quản lý tại `src/v2/core/invoices-core/` và `src/v2/modules/invoices-finance/helpers/`.
+- v2 không import bất cứ thứ gì từ `erp-invoices-core`. Helper được quản lý tại `src/v2/core/data/invoices/` và `src/v2/modules/invoices-finance/helpers/`.
 
 `message` là mã (`src/v2/modules/invoices-finance/finance-invoice-messages.ts`): `INVOICE_FETCHED`, `INVOICE_CREATED`, `INVOICE_UPDATED`, `INVOICE_DELETED`, `INVOICE_NOT_FOUND`, `INVOICE_DELETE_NOT_DRAFT`, `INVOICE_BRANCH_NOT_FOUND`, `INVOICE_BRANCH_LOCKED_POSTED`, `INVOICE_BULK_UPDATED`. Web map mã sang translation key.
 

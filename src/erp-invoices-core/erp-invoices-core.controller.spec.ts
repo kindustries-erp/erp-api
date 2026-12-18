@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RBAC_ANY_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ErpInvoicesCoreController } from './erp-invoices-core.controller';
 
 describe('ErpInvoicesCoreController', () => {

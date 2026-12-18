@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BaseProcurementOrderEntity } from '@/v2/core/procurement-orders-core/entities/base-procurement-order.entity';
+import { BaseProcurementOrderEntity } from '@/v2/core/data/procurement-orders/entities/base-procurement-order.entity';
 
 @Entity('proc_orders_garage')
 export class GarageProcurementOrder extends BaseProcurementOrderEntity {

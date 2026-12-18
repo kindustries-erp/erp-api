@@ -1,4 +1,4 @@
-import type { NetoffDirection } from '@/v2/core/netoff-flow-core';
+import type { NetoffDirection } from '@/v2/core/flows/netoff';
 
 export interface NetoffSourceDto {
   id: string;

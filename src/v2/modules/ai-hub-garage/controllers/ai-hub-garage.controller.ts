@@ -18,7 +18,7 @@ import {
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { AiHubGarageService } from '../ai-hub-garage.service';
 import { CreatePrFromInvoiceDto } from '../dto/create-pr-from-invoice.dto';
 import {

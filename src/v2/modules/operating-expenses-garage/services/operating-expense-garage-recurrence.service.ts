@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 
-import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
-import { assertBranchIdsExist } from '@/v2/core/branches-core';
+import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { assertBranchIdsExist } from '@/v2/core/platform/branches';
 import {
   ApplyRecurringOperatingExpenseGarageDto,
   ApplyRecurringResultDto,

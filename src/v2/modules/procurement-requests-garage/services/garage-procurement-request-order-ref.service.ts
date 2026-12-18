@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
-import { RelatedOrderDto } from '@/v2/core/procurement-requests-core/dto/procurement-request-response.dto';
+import { RelatedOrderDto } from '@/v2/core/data/procurement-requests/dto/procurement-request-response.dto';
 
 /**
  * Đọc-chỉ: tra các PO đã sinh từ từng đề nghị, theo lô (một query cho cả trang).

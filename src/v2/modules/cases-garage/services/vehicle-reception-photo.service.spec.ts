@@ -4,7 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { FileCategory, FileOwnerType } from '@/v2/core/file-attachments-core';
+import {
+  FileCategory,
+  FileOwnerType,
+} from '@/v2/core/platform/file-attachments';
 import type { FileAttachmentsService } from '@/v2/modules/file-attachments-management';
 import { VehicleReceptionPhotoGarage } from '../entities/vehicle-reception-photo.entity';
 import {

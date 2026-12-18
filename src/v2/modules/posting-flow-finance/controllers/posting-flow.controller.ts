@@ -11,8 +11,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   ApprovePostingDto,
   PostingReasonDto,

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, Repository, ArrayContains } from 'typeorm';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpUom } from '../inventory-core/entities/erp_uom.entity';
 import { ErpItemType } from '../inventory-core/entities/erp_item_type.entity';

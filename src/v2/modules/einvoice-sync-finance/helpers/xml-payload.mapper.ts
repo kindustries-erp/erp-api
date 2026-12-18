@@ -2,8 +2,8 @@ import {
   extractStandardItemCode,
   GdtDirection,
   ParsedVietnamInvoice,
-} from '@/v2/core/einvoice-gdt-core';
-import { resolveImportedTaxInvoiceStatus } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
+} from '@/v2/core/engines/einvoice-gdt';
+import { resolveImportedTaxInvoiceStatus } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import { normalizeInvoiceNo } from '@/v2/modules/invoices-finance/helpers/invoice-no.helper';
 
 import { PortalDetailItem } from './portal-detail-payload.mapper';

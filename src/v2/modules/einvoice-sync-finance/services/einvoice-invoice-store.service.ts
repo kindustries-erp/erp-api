@@ -17,7 +17,7 @@ import {
   GdtRelativeInvoice,
   matchPortalItems,
   pickOriginalInvoiceCandidate,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 import { FinanceInvoiceItem } from '@/v2/modules/invoices-finance/entities/finance-invoice-item.entity';
 import { normalizeInvoiceNo } from '@/v2/modules/invoices-finance/helpers/invoice-no.helper';

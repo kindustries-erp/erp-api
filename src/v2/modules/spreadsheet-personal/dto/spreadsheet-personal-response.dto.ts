@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginationMetaDto } from '@/common/dto/pagination-meta.dto';
 
-import type { SpreadsheetSheetData } from '@/v2/core/spreadsheet-core';
+import type { SpreadsheetSheetData } from '@/v2/core/engines/spreadsheet';
 
 export class SpreadsheetPersonalSummaryDto {
   @ApiProperty()

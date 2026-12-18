@@ -23,7 +23,7 @@ import {
   canViewTestAccounts,
   HIDDEN_TEST_EMAILS,
   parseStrictJsonParam,
-} from '@/v2/core/users-core';
+} from '@/v2/core/platform/users';
 import { ColumnOptionsQueryDto } from '../dto/column-options-query.dto';
 import { QueryUserDto } from '../dto/query-user.dto';
 import { UsersManagement } from '../entities/users-management.entity';

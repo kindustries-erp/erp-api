@@ -6,12 +6,12 @@ import {
 import { DataSource } from 'typeorm';
 
 import { CASE_LINKED_PAYMENT_CONTENTS } from '../rules/cashflow-payment.rules';
-import { branchWhere } from '@/v2/core/branches-core';
+import { branchWhere } from '@/v2/core/platform/branches';
 import {
   AbstractDebtFlowService,
   toMoney,
   type DebtSettlementResult,
-} from '@/v2/core/debts-core';
+} from '@/v2/core/flows/debts';
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../entities/debt-garage.entity';

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { INVOICE_SYNC_RUNNING } from '../services/einvoice-sync-lock.service';
 import { EinvoiceSyncPortalController } from './einvoice-sync-portal.controller';

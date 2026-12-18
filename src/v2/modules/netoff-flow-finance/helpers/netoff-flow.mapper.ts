@@ -3,8 +3,8 @@ import {
   scoreInvoiceSuggestion,
   type SuggestionCandidate,
   type SuggestionVoucher,
-} from '@/v2/core/cashflow-links-flow-core';
-import type { NetoffOutcome } from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/cashflow-links';
+import type { NetoffOutcome } from '@/v2/core/flows/netoff';
 
 import type {
   NetoffAllocationDto,

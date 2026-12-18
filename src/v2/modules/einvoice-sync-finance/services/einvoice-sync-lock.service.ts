@@ -1,7 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import type { GdtDirection } from '@/v2/core/einvoice-gdt-core';
+import type { GdtDirection } from '@/v2/core/engines/einvoice-gdt';
 
 export const INVOICE_SYNC_RUNNING = 'INVOICE_SYNC_RUNNING';
 

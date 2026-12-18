@@ -4,8 +4,11 @@ import type { DataSource } from 'typeorm';
 import { Repository } from 'typeorm';
 
 import { type PagedList, toPagedList } from '@/common/utils/paginated-result';
-import { FileCategory, FileOwnerType } from '@/v2/core/file-attachments-core';
-import { XLSX_CONTENT_TYPE } from '@/v2/core/xlsx-core';
+import {
+  FileCategory,
+  FileOwnerType,
+} from '@/v2/core/platform/file-attachments';
+import { XLSX_CONTENT_TYPE } from '@/v2/core/engines/xlsx';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentCommandService } from '@/v2/modules/file-attachments-management/services/file-attachment-command.service';
 import { FileStorageGateway } from '@/v2/modules/file-attachments-management/services/file-storage.gateway';

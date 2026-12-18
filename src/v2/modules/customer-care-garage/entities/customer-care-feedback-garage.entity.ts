@@ -1,6 +1,6 @@
 import { Column, Entity, Unique } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core';
+import { CoreAuditedEntity } from '@/v2/core/platform/base';
 
 import type { CareFeedbackHandlingStatus } from './customer-care.enums';
 

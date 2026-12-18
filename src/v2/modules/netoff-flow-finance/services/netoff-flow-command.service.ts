@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { AbstractNetoffFlowService } from '@/v2/core/netoff-flow-core';
+import { AbstractNetoffFlowService } from '@/v2/core/flows/netoff';
 
 import { CashflowNetoffSourceAdapter } from '../adapters/cashflow-netoff-source.adapter';
 import { InvoiceNetoffTargetAdapter } from '../adapters/invoice-netoff-target.adapter';

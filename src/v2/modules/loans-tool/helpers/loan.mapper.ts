@@ -3,7 +3,7 @@ import {
   LoanPaymentResponseDto,
   LoanResponseDto,
 } from '../dto/loan-response.dto';
-import { LoanAmortizationEngine } from '@/v2/core/loans-core';
+import { LoanAmortizationEngine } from '@/v2/core/data/loans';
 
 export class LoanMapper {
   public static toPaymentDto(

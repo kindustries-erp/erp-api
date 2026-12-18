@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, Not } from 'typeorm';
-import type { PostingRuleLine } from '@/v2/core/posting-flow-core';
+import type { PostingRuleLine } from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import {
   CreatePostingRuleDto,

@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { CalendarEventsService } from './calendar-events.service';
 import { CalendarEvent } from './entities/calendar-event.entity';
-import { CalendarEventColor } from '@/v2/core/calendar-events-core';
+import { CalendarEventColor } from '@/v2/core/data/calendar-events';
 import { CalendarEventsCommandService } from './services/calendar-events-command.service';
 import { CalendarEventsQueryService } from './services/calendar-events-query.service';
 

@@ -16,7 +16,7 @@ import {
 } from 'class-validator';
 
 import { TableQueryDto } from '@/common/dto/table-query.dto';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import {
   GARAGE_PHONE_MESSAGE,
   toGaragePhone,

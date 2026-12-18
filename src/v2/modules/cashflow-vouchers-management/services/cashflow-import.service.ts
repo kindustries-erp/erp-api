@@ -9,7 +9,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 
-import { normalizeBranchColumns } from '@/v2/core/cashflow-vouchers-core';
+import { normalizeBranchColumns } from '@/v2/core/data/cashflow-vouchers';
 
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import { FinanceImportBatch } from '../entities/finance-import-batch.entity';

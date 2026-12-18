@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import { CashflowImportFacade } from './cashflow-import.facade';
 import { ImportCashflowStatementDto } from './dto/cashflow-import.dto';

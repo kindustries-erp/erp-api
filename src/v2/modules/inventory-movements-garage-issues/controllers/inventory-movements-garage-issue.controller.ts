@@ -20,11 +20,11 @@ import {
 import {
   QueryStockVoucherDto,
   StockVoucherListResponseDto,
-} from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CreateInventoryMovementsGarageIssueDto } from '../dto/create-inventory-movements-garage-issue.dto';
 import { UpdateInventoryMovementsGarageIssueDto } from '../dto/update-inventory-movements-garage-issue.dto';
 import { InventoryMovementsGarageIssuesService } from '../inventory-movements-garage-issues.service';

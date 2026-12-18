@@ -5,7 +5,7 @@ import type {
   PostingRule,
   PostingRulePort,
   PostingScope,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { PostingRuleEntity } from '../entities/posting-rule.entity';
 

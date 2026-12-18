@@ -6,7 +6,7 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 import type { LoanEntity } from './loan.entity';
 
 @Entity({ name: 'loan_payments_finance' })

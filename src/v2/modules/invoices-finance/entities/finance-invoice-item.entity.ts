@@ -1,5 +1,5 @@
 import { Entity } from 'typeorm';
-import { BaseInvoiceItemEntity } from '@/v2/core/invoices-core';
+import { BaseInvoiceItemEntity } from '@/v2/core/data/invoices';
 
 /**
  * Entity FinanceInvoiceItem trỏ bảng `finance_invoice_items`.

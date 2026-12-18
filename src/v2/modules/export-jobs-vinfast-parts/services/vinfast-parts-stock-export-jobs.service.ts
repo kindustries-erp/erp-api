@@ -4,7 +4,7 @@ import {
   AbstractExportJobService,
   type ExportJobStartInput,
   type ExportStartResult,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 
 /** `processId` của luồng SSE xuất tồn kho phụ tùng VinFast (Web lọc theo giá trị này). */
 export const VINFAST_PARTS_STOCK_EXPORT_PROCESS_ID =

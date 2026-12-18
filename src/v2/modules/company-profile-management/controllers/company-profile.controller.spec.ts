@@ -5,7 +5,7 @@ import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.deco
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import type { FilesService } from '@/files/files.service';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import type { CompanyProfileManagementService } from '../company-profile-management.service';
 import { CompanyProfileController } from './company-profile.controller';
 

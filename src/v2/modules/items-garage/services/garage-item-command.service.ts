@@ -12,7 +12,7 @@ import { toGarageItemEntityFields } from '../helpers/garage-item.mapper';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
 
 /** Ghi dữ liệu: tạo, cập nhật, xóa mềm. Việc kiểm tra tồn tại do Facade đảm nhiệm. */
 @Injectable()

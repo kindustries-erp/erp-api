@@ -2,7 +2,7 @@ import type {
   PostingDirection,
   PostingSettlement,
   PostingSource,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 
 export interface InvoiceSourceRow {
   id: string;

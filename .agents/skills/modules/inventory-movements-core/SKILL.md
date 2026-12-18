@@ -7,7 +7,7 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 
 ## 1. Ranh giới
 
-- **Lõi** `src/v2/core/inventory-movements-core/`: không có controller, không biết nghiệp vụ hay tên bảng cụ thể.
+- **Lõi** `src/v2/core/flows/inventory-movements/`: không có controller, không biết nghiệp vụ hay tên bảng cụ thể.
   - `entities/ledger/`: `BaseStockBalanceEntity`, `BaseStockTransactionEntity`, `BaseStockCostLayerEntity` (cột nền, không gắn bảng). Bảng cụ thể do module khai báo và truyền qua `StockLedgerConfig.tables`. Đặt trong thư mục con để generator `api-workflow-module` không đọc nhầm thành trường nền của header.
   - `entities/base-stock-voucher.entity.ts`: nền header chứng từ (id, status, createdBy, timestamps, isDeleted).
   - `entities/lines/base-stock-voucher-line.entity.ts`: nền dòng chứng từ (itemCode, qty, unitCost, amount, direction). Đặt trong `lines/` vì cùng lý do trên.
@@ -38,7 +38,7 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 - Mọi cộng/trừ tồn chạy trong transaction của chứng từ, sau khi đã khóa header.
 - Phương pháp giá vốn khai báo ở cấu hình ledger (`INVENTORY_MOVEMENTS_GARAGE_LEDGER`: `WEIGHTED_AVG`), không đổi theo request. Đổi phương pháp khi đã có số dư là sai số tồn cũ.
 - Đảo phiếu (`cancel`) không xóa bút toán gốc; chỉ ghi thêm `*_CANCEL`.
-- Bảng mới không có tiền tố `erp_`. Bảng nhập garage (module `goods-receipts-garage`) đã đổi tên sang `goods_receipts_garage`, `goods_receipt_lines_garage`, `inventory_balances_garage` (migration `20261108100000`), đã hợp nhất từ 2026-11-11: phiếu nhập garage ghi thẳng sổ `garage_stock_*` (`documentType GOODS_RECEIPT_GARAGE`) qua `procurement-flow-garage`; `inventory_balances_garage` không còn được ghi.
+- Bảng mới không có tiền tố `erp_`. Bảng nhập garage (module `goods-receipts-garage`) đã đổi tên sang `goods_receipts_garage`, `goods_receipt_lines_garage`, `inventory_balances_garage` (migration `20261108100000`), đã hợp nhất từ 2026-11-11: phiếu nhập garage ghi thẳng sổ `garage_stock_*` (`documentType GOODS_RECEIPT_GARAGE`) qua `procurement-process-garage`; `inventory_balances_garage` không còn được ghi.
 - Tên bảng, `docType` (`GARAGE_STOCK_*`) và giá trị resource RBAC (`garage_stock_*`) đã lưu dữ liệu, không đổi theo tên module.
 
 ## 3. Thứ tự đọc khi sửa

@@ -1,11 +1,14 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import type { CashflowVoucherStatus } from '@/v2/core/cashflow-vouchers-core';
+import type { CashflowVoucherStatus } from '@/v2/core/data/cashflow-vouchers';
 import {
   AbstractDebtFlowService,
   type DebtFlowEvent,
-} from '@/v2/core/debts-core';
-import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
+} from '@/v2/core/flows/debts';
+import {
+  assertErpBranchExists,
+  branchWhere,
+} from '@/v2/core/platform/branches';
 import {
   assertGarageVoucherRules,
   type GarageVoucherRuleState,

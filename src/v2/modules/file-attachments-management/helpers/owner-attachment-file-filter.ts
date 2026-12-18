@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { extensionOf } from '@/v2/core/file-attachments-core';
+import { extensionOf } from '@/v2/core/platform/file-attachments';
 
 import { DEFAULT_STORAGE_POLICY } from '../services/code-storage-policy.provider';
 

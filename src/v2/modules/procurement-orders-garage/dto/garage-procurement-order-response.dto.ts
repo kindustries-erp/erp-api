@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ProcurementOrderResponseDto } from '@/v2/core/procurement-orders-core/dto/procurement-order-response.dto';
+import { ProcurementOrderResponseDto } from '@/v2/core/data/procurement-orders/dto/procurement-order-response.dto';
 
 export class GarageProcurementOrderAcceptanceDto {
   @ApiProperty() id: string;

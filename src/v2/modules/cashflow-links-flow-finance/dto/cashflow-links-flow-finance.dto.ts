@@ -14,7 +14,7 @@ import {
   Min,
 } from 'class-validator';
 
-import { MAX_CASHFLOW_LINK_PAIRS } from '@/v2/core/cashflow-links-flow-core';
+import { MAX_CASHFLOW_LINK_PAIRS } from '@/v2/core/flows/cashflow-links';
 
 class LinkNoteDto {
   @ApiPropertyOptional({ description: 'Ghi chú khi liên kết' })

@@ -6,7 +6,7 @@ import {
   suggestAccounting,
   type ClassificationDirection,
   type SuggestedAccounting,
-} from '@/v2/core/chart-of-accounts-core';
+} from '@/v2/core/data/chart-of-accounts';
 import { PostingSuggestionBookService } from '@/v2/modules/posting-rules-finance/services/posting-suggestion-book.service';
 
 export interface InvoiceSuggestionRow {

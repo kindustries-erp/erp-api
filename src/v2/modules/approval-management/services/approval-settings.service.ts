@@ -5,7 +5,7 @@ import { ApprovalSetting } from '../entities/approval-setting.entity';
 import {
   ApprovalMode,
   resolveApprovalMode,
-} from '@/v2/core/approval-core/approval-gate.helper';
+} from '@/v2/core/engines/approval/approval-gate.helper';
 
 /** Đọc và ghi khóa bật/tắt duyệt theo họ chứng từ. */
 @Injectable()

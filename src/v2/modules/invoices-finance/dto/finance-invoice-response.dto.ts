@@ -1,10 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import type { SuggestedAccounting } from '@/v2/core/chart-of-accounts-core';
+import type { SuggestedAccounting } from '@/v2/core/data/chart-of-accounts';
 import {
   BaseInvoiceLineResponseDto,
   BaseInvoiceResponseDto,
   InvoiceBranchDto,
-} from '@/v2/core/invoices-core';
+} from '@/v2/core/data/invoices';
 
 export class FinanceInvoiceLineResponseDto extends BaseInvoiceLineResponseDto {}
 export class FinanceInvoiceResponseDto extends BaseInvoiceResponseDto {

@@ -4,8 +4,8 @@ import {
   AbstractTransactionalFlow,
   NO_PROCUREMENT_FLOW_EVENTS,
   type SaveAndActPort,
-} from '@/v2/core/procurement-flow-core';
-import type { RequestActor } from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
+} from '@/v2/core/flows/procurement';
+import type { RequestActor } from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
 import { GarageProcurementRequest } from '../entities/procurement-request.entity';
 import { GarageProcurementRequestCommandService } from './procurement-request-command.service';
 import type {

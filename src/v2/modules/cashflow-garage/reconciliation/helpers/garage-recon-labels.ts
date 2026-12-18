@@ -1,4 +1,4 @@
-import type { CashflowVoucherStatus } from '@/v2/core/cashflow-vouchers-core';
+import type { CashflowVoucherStatus } from '@/v2/core/data/cashflow-vouchers';
 
 /** Nhãn trong file ↔ mã lưu DB. Giữ khớp nhãn web (`garageCaseVouchers.locale.ts`). */
 export const GARAGE_RECON_TYPE_LABELS = {

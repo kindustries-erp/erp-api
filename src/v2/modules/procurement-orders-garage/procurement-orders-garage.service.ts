@@ -1,6 +1,6 @@
-import { toApprovalEventResponse } from '@/v2/core/approval-core/helpers/approval-event.mapper';
+import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
-import { ApprovalEventResponseDto } from '@/v2/core/approval-core/dto/approval-event-response.dto';
+import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
 import {
   BadRequestException,
   Injectable,
@@ -8,10 +8,10 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { GarageProcurementRequest } from '../procurement-requests-garage/entities/procurement-request.entity';
-import { ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import { ErpResource, RbacAccessService } from '@/v2/core/platform/rbac';
 import { ApproverDirectoryService } from '@/v2/modules/approval-management/services/approver-directory.service';
-import { resolveApprovalEmails } from '@/v2/core/approval-core/helpers/approval-people';
-import { ProcurementOrderAction } from '@/v2/core/procurement-orders-core/contracts/procurement-orders.contract';
+import { resolveApprovalEmails } from '@/v2/core/engines/approval/helpers/approval-people';
+import { ProcurementOrderAction } from '@/v2/core/data/procurement-orders/contracts/procurement-orders.contract';
 import {
   AcceptServicesDto,
   CreateAndConfirmProcurementOrderDto,

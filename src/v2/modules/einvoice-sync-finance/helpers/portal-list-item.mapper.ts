@@ -2,11 +2,11 @@ import type {
   GdtDirection,
   GdtRawListItem,
   InvoiceIdentityInput,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import {
   parsePortalIsoDate,
   resolvePortalVatRate,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 
 const toNumberOrNull = (value: unknown): number | null =>
   value !== undefined && value !== null ? Number(value) : null;

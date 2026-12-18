@@ -1,6 +1,6 @@
 ---
 name: spreadsheet-core
-description: Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/spreadsheet-core - enum style ô (định dạng, căn lề, viền), type sheet/cell, BaseSpreadsheetEntity (abstract, không @Entity), DTO sheet dùng chung (@IsEnum, strike, freezeCol), validator MaxJsonPayloadBytes và engine xuất .xlsx thuần (ExcelJS). Module cụ thể: spreadsheet-personal.
+description: Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/engines/spreadsheet - enum style ô (định dạng, căn lề, viền), type sheet/cell, BaseSpreadsheetEntity (abstract, không @Entity), DTO sheet dùng chung (@IsEnum, strike, freezeCol), validator MaxJsonPayloadBytes và engine xuất .xlsx thuần (ExcelJS). Module cụ thể: spreadsheet-personal.
 ---
 
 # Spreadsheet Core (`erp-api`)
@@ -18,7 +18,7 @@ Lõi base để kế thừa, theo `erp-api-structure` (`references/v2-module.md`
 | `validators/` | `MaxJsonPayloadBytes(maxBytes)`, `MaxCellNoteLength`. |
 | `engines/` | `buildSpreadsheetWorkbookBuffer`, `sanitizeSpreadsheetSheetName`, `resolveSpreadsheetCellValue`, `applySpreadsheetCellStyle` (hàm thuần, không DI). Xuất giữ dòng/cột ẩn, `mergeCells`, `cell.note`. |
 
-Import qua barrel `@/v2/core/spreadsheet-core`.
+Import qua barrel `@/v2/core/engines/spreadsheet`.
 
 ## 2. Đánh giá use case (field → lõi hay module)
 
@@ -36,6 +36,6 @@ Import qua barrel `@/v2/core/spreadsheet-core`.
 ## 4. Kiểm tra
 
 ```bash
-bunx jest src/v2/core/spreadsheet-core --forceExit
+bunx jest src/v2/core/engines/spreadsheet --forceExit
 bun test plop-helpers/apiCoreLayout.test.mjs
 ```

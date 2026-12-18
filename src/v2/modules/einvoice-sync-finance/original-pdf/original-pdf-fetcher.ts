@@ -6,7 +6,7 @@ import {
   type PdfFailKind,
   ProviderAdapterRegistry,
   readXmlFromBuffer,
-} from '@/v2/core/einvoice-gdt-core/original-pdf';
+} from '@/v2/core/engines/einvoice-gdt/original-pdf';
 import { R2Service } from '@/r2/r2.service';
 import type { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 

@@ -3,12 +3,12 @@ import type { DataSource, EntityManager } from 'typeorm';
 
 import { CashflowInvoiceLinkStoreAdapter } from '../adapters/cashflow-invoice-link-store.adapter';
 import { FinanceInvoiceLinkAdapter } from '../adapters/finance-invoice-link.adapter';
-import { ManagementVoucherLinkAdapter } from '../adapters/management-voucher-link.adapter';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
+import { LOCK_MANAGEMENT_VOUCHERS_SQL } from '@/v2/modules/cashflow-vouchers-management/helpers/management-voucher-link.sql';
 import {
   ACTIVE_INVOICE_LINKS_SQL,
   INSERT_INVOICE_LINKS_SQL,
   LOCK_FINANCE_INVOICES_SQL,
-  LOCK_MANAGEMENT_VOUCHERS_SQL,
   REMOVE_INVOICE_LINK_SQL,
 } from '../helpers/finance-invoice-link.sql';
 import { CashflowLinksFlowFinanceService } from './cashflow-links-flow-finance.service';

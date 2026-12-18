@@ -7,8 +7,8 @@ import {
   writeGroupTitle,
   writeKpiCards,
   type CardGroupTheme,
-} from '@/v2/core/xlsx-core';
-import type { XlsxChartSpec } from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
+import type { XlsxChartSpec } from '@/v2/core/engines/xlsx';
 import { formatPeriod } from './garage-debts-export.helper';
 import type { GaragePeriodReportData } from './garage-period-report.types';
 import {

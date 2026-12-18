@@ -369,7 +369,7 @@ Generator: `api-module-v2` (xem [`plop-generate`](../skills/plop-generate/SKILL.
 | :--- | :--- | :--- |
 | Họ nghiệp vụ mới, CRUD (không có trạng thái) | `api-core` (chọn `engine`) | `src/v2/core/<họ>/` kèm `core.manifest.json` |
 | Họ chứng từ có vòng đời trạng thái mới | `api-core` (chọn `abstract-services`) | `src/v2/core/<họ>/`: contract với `<Entity>Action` và bảng `<ENTITY>_TRANSITIONS` (rỗng), entity có `status`/`createdBy`, command abstract có `transition()`/`createDraft()` và hook `// CUSTOM` |
-| Lõi điều phối chuỗi nhiều module (đơn → nhận hàng → tồn, sự kiện sau commit) | `api-core` (chọn `orchestrator`) | `src/v2/core/<họ>-flow-core/`: contract các cổng, `Abstract<Họ>FlowService` (`runInTransaction`, sự kiện sau commit), spec, barrel; không entity/controller. Module con kế thừa, nối cổng vào service cụ thể (ví dụ `procurement-flow-garage`) |
+| Lõi điều phối chuỗi nhiều module (đơn → nhận hàng → tồn, sự kiện sau commit) | `api-core` (chọn `orchestrator`) | `src/v2/core/<họ>-flow-core/`: contract các cổng, `Abstract<Họ>FlowService` (`runInTransaction`, sự kiện sau commit), spec, barrel; không entity/controller. Module con kế thừa, nối cổng vào service cụ thể (ví dụ `procurement-process-garage`) |
 | Module CRUD thuộc họ đã có lõi `engine` | `api-thin-module` (chọn lõi, nhập module, entity, trường riêng, bật wire) | `src/v2/modules/<module>/`: entity và create DTO kế thừa Base của lõi; facade, query/command, mapper, controller, RBAC, spec (cùng pipeline `api-module-v2`); khi wire tự nối `app.module.ts` và `data-source.ts`. Trường riêng trùng cột của lõi bị từ chối. Sinh thử: `bunx plop api-thin-module` |
 | Module chứng từ thuộc họ `abstract-services` | `api-workflow-module` (chỉ nhận họ `abstract-services`) | `src/v2/modules/<module>/`: entity con, DTO tạo, command con (điền `headerEntity`, `docType`), controller `POST /` và `POST /:id/transition/:action`, module, spec tối thiểu, RBAC; khi wire tự nối `app.module.ts` và `data-source.ts`. Nghiệp vụ điền ở hook `// CUSTOM` và bảng transition của lõi. Chưa có endpoint đọc: dev tự thêm. Sinh thử: `bunx plop api-workflow-module` |
 | Entity đơn lẻ, không thuộc họ chứng từ | `api-module-v2` | `src/v2/modules/<module>/` đầy đủ Facade + sub-services |
@@ -412,14 +412,14 @@ Quy tắc (áp cho mọi họ v2 trong erp-api):
 #### Mẫu link FK + sửa cục bộ không đè nguồn (`link-override-core`)
 
 Áp dụng khi phiếu giữ FK tới bản ghi **nội bộ** (chi nhánh, nhà cung cấp, khách...) nhưng cần sửa giá trị hiển thị trên phiếu mà không ghi ngược bản ghi gốc. Dùng bộ chung, không tự viết lại `source_snapshot`/`overrides` (mẫu trên chỉ dành cho sync hệ ngoài có projector).
-- Lõi `src/v2/core/link-override-core/` (base-only): helper thuần, `LinkSourcePort`, `BaseLinkOverrideEngine` (`capture`, `applyEdit`, `revert`, `refresh`), DTO `overriddenFields`.
+- Lõi `src/v2/core/engines/link-override/` (base-only): helper thuần, `LinkSourcePort`, `BaseLinkOverrideEngine` (`capture`, `applyEdit`, `revert`, `refresh`), DTO `overriddenFields`.
 - Module: thêm 2 cột jsonb `source_snapshot` và `overrides` (default `'{}'`) bằng migration có `down()`; class `*LinkSource implements LinkSourcePort` chỉ **đọc** bảng nguồn; engine con; command service ghi qua engine; endpoint `POST :id/links/:field/revert|refresh`; response có `overriddenFields` và `sourceSnapshot`.
 - Server lập snapshot (client chỉ gửi FK id và giá trị đã sửa); FK id không tồn tại trả 404; sửa về đúng snapshot tự bỏ cờ; không bao giờ ghi vào bảng FK gốc.
 - Backfill: không ghi `null` vào snapshot cho dòng cũ; lập snapshot lười ở lần sửa đầu.
 - **Chỉ** cho field liên kết FK nghiệp vụ. Không áp cho khóa cha-con (`*_line.*_id`) và FK hệ thống (user, actor, role, audit).
 - Chi tiết, pilot và danh sách module rollout: `.agents/skills/erp-api-structure/references/v2-module.md` mục 5d.
 
-**Cron và job định kỳ**: job là class trong module, kế thừa `ScheduledJob` (lớp nền trừu tượng ở `src/v2/core/scheduler-core/`), khai báo `jobName`, `cron`, `timeZone` và `run()`. Module `src/v2/modules/scheduler-jobs/` (`SchedulerJobsModule`, import một lần trong `AppModule`) tự tìm mọi job qua `DiscoveryService` và đăng ký. Không thêm `@Cron(...)` hay `setInterval` mới để chạy nền. Chi tiết: `.agents/skills/modules/scheduler-jobs/SKILL.md`.
+**Cron và job định kỳ**: job là class trong module, kế thừa `ScheduledJob` (lớp nền trừu tượng ở `src/v2/core/platform/scheduler/`), khai báo `jobName`, `cron`, `timeZone` và `run()`. Module `src/v2/modules/scheduler-jobs/` (`SchedulerJobsModule`, import một lần trong `AppModule`) tự tìm mọi job qua `DiscoveryService` và đăng ký. Không thêm `@Cron(...)` hay `setInterval` mới để chạy nền. Chi tiết: `.agents/skills/modules/scheduler-jobs/SKILL.md`.
 
 ### 🏷️ Quy tắc đặt tên bảng (v2)
 
@@ -464,7 +464,7 @@ Bốn quy tắc cứng:
 #### Giai đoạn 1: Discovery (chỉ đọc)
 1. Xác định module đích và bảng: đọc `.agents/skills/modules/<module>/SKILL.md` nếu module đã có.
 2. Kiểm tra DB đúng với `.env` theo quy tắc workspace: chạy `SELECT current_database();` trước khi đọc schema, báo tên DB cho người dùng.
-3. Kiểm tra trùng: `routePath` (không trùng controller khác), `ErpResource` (không trùng key/value trong `src/v2/core/rbac-core/enums/erp-resource.enum.ts`), tên entity.
+3. Kiểm tra trùng: `routePath` (không trùng controller khác), `ErpResource` (không trùng key/value trong `src/v2/core/platform/rbac/enums/erp-resource.enum.ts`), tên entity.
 4. Chốt danh sách trường (`fieldSpec`) với người dùng. Mọi quyết định nghiệp vụ (mã duy nhất, trạng thái, số tiền) phải được chốt trước khi sinh.
 
 #### Giai đoạn 2: Scaffold bằng plop

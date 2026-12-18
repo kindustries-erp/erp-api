@@ -1,6 +1,6 @@
 import * as ExcelJS from 'exceljs';
 
-import { createDashboardSheet, injectCharts } from '@/v2/core/xlsx-core';
+import { createDashboardSheet, injectCharts } from '@/v2/core/engines/xlsx';
 import { formatDebtExportDate } from './period-report/debt-format.helper';
 import { applyColumnGroupStyles } from './excel/excel-column-styles.helper';
 import {

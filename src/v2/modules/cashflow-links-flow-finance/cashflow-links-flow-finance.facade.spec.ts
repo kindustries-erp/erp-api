@@ -5,10 +5,10 @@ import {
   ErpAction,
   ErpResource,
   type RbacAccessService,
-} from '@/v2/core/rbac-core';
+} from '@/v2/core/platform/rbac';
 import type { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 
-import type { ManagementVoucherLinkAdapter } from './adapters/management-voucher-link.adapter';
+import type { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowLinksFlowFinanceFacade } from './cashflow-links-flow-finance.facade';
 import type { CashflowLinkSuggestionService } from './services/cashflow-link-suggestion.service';
 import type { CashflowLinksFlowFinanceService } from './services/cashflow-links-flow-finance.service';

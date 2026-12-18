@@ -6,7 +6,7 @@ import { FinanceInvoiceController } from './controllers/finance-invoice.controll
 import { FinanceInvoicesService } from './invoices-finance.service';
 import { FinanceInvoiceCommandService } from './services/finance-invoice-command.service';
 import { FinanceInvoiceQueryService } from './services/finance-invoice-query.service';
-import { InvoicesCoreModule } from '@/v2/core/invoices-core/invoices-core.module';
+import { InvoicesCoreModule } from '@/v2/core/data/invoices/invoices-core.module';
 import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';

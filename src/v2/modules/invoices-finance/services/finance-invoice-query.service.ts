@@ -6,7 +6,10 @@ import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
 import { QueryInvoiceDto } from '../dto/query-invoice.dto';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
-import { BranchSummaryRow, findBranchSummaries } from '@/v2/core/branches-core';
+import {
+  BranchSummaryRow,
+  findBranchSummaries,
+} from '@/v2/core/platform/branches';
 import {
   applyDateBounds,
   applyTableFilters,

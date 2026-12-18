@@ -11,12 +11,12 @@ import {
   writeDataTable,
   writeKpiCards,
   type DashboardKpi,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import {
   CHART_PALETTE,
   CHART_TINT,
   type XlsxChartSpec,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import {
   buildCashSeries,
   buildTimeSeries,

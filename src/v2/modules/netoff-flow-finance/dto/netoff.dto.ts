@@ -15,7 +15,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { MAX_NETOFF_LINES } from '@/v2/core/netoff-flow-core';
+import { MAX_NETOFF_LINES } from '@/v2/core/flows/netoff';
 
 export class NetoffLineDto {
   @ApiProperty({ format: 'uuid', description: 'Id dòng tiền' })

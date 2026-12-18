@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { AUDIT_LOG_META_KEY } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CashflowVoucherCommandsController } from './cashflow-voucher-commands.controller';
 import { DebtAllocationsController } from './debt-allocations.controller';
 import { requireIdempotencyKey } from './flow-controller.helper';

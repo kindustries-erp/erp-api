@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { MAX_NETOFF_BATCH_LINES } from '@/v2/core/netoff-flow-core';
+import { MAX_NETOFF_BATCH_LINES } from '@/v2/core/flows/netoff';
 
 import {
   diffReconciliation,
   type ReconRowError,
-} from '@/v2/core/reconciliation-file-core';
+} from '@/v2/core/engines/reconciliation';
 
 import { ReconciliationBatch } from '../entities/reconciliation-batch.entity';
 import {

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
-import { stripVietnamese } from '@/v2/core/xlsx-core';
+import { stripVietnamese } from '@/v2/core/engines/xlsx';
 
 /** Số tài khoản: bỏ khoảng trắng, dấu chấm, gạch ngang người dùng hay gõ kèm */
 export const normalizeBankAccountNumber = (value: string): string =>

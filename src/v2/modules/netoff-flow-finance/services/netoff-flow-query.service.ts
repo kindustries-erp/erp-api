@@ -2,8 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
-import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
-import { invoiceSearchTerms } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+import type { SuggestionVoucher } from '@/v2/core/flows/cashflow-links';
+import { invoiceSearchTerms } from '@/v2/core/data/invoices/helpers/invoice-search.sql';
 
 import {
   CASHFLOW_SOURCE_TYPE,

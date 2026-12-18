@@ -5,7 +5,7 @@ import {
   ImportRowError,
   parseImportDate,
   stripVietnamese,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import { EmployeeManagement } from '../entities/employee-management.entity';
 import { assertEmployeeDates } from '../helpers/employee-dates.rules';

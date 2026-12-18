@@ -1,6 +1,6 @@
 import { ApiOkResponse } from '@nestjs/swagger';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
-import { ErpBusinessPartnerListResponseDto } from '@/v2/core/business-partners-core/dto/erp-business-partner-list-response.dto';
+import { ErpBusinessPartnerListResponseDto } from '@/v2/core/data/business-partners/dto/erp-business-partner-list-response.dto';
 import {
   Body,
   Controller,
@@ -20,14 +20,14 @@ import {
   RequireAnyPermissions,
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   CreateErpBusinessPartnerDto,
   QueryErpBusinessPartnerDto,
   QueryErpBusinessPartnerOptionsDto,
   SyncErpBusinessPartnersFromInvoicesDto,
   UpdateErpBusinessPartnerDto,
-} from '@/v2/core/business-partners-core';
+} from '@/v2/core/data/business-partners';
 import { BusinessPartnersManagementService } from '../business-partners-management.service';
 
 @ApiTags('business-partners')

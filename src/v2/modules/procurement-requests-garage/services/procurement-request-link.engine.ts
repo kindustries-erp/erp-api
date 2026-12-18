@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { BaseLinkOverrideEngine } from '@/v2/core/link-override-core';
+import { BaseLinkOverrideEngine } from '@/v2/core/engines/link-override';
 import { ProcurementRequestBranchLinkSource } from '../link-sources/branch.link-source';
 
 /**

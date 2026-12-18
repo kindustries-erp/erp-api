@@ -5,7 +5,7 @@ import {
   QueryErpBusinessPartnerDto,
   QueryErpBusinessPartnerOptionsDto,
   UpdateErpBusinessPartnerDto,
-} from '@/v2/core/business-partners-core';
+} from '@/v2/core/data/business-partners';
 
 /**
  * Facade Service của module Business Partners Management.

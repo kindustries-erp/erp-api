@@ -1,7 +1,7 @@
 import { firstValueFrom, take, toArray } from 'rxjs';
 
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { EinvoiceSyncProgress } from '../services/einvoice-sync-progress.service';
 import type { EinvoiceSyncRunsQuery } from '../services/einvoice-sync-runs.query';

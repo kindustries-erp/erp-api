@@ -8,7 +8,7 @@ import {
   GdtDirection,
   parseVietnamInvoiceXml,
   XmlParseError,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 
 import {

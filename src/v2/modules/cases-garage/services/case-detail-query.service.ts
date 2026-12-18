@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, IsNull, Repository } from 'typeorm';
-import { branchWhere } from '@/v2/core/branches-core';
+import { branchWhere } from '@/v2/core/platform/branches';
 import type { CaseCustomAttributes } from '../dto/case-config.types';
 import type { CaseListItem } from '../dto/case-list.types';
 import { CaseGarage } from '../entities/case-garage.entity';

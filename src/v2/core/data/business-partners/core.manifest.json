@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/business-partners",
+  "entity": "BusinessPartner",
+  "style": "data",
+  "serviceKind": "engine",
+  "barrel": "src/v2/core/data/business-partners/index.ts",
+  "module": "BusinessPartnersCoreModule",
+  "moduleFile": "business-partners-core.module.ts",
+  "baseClasses": {
+    "entity": "ErpBusinessPartner",
+    "createDto": "CreateErpBusinessPartnerDto",
+    "contract": "IBusinessPartner",
+    "service": "BusinessPartnersCoreService"
+  },
+  "serviceFile": "services/business-partners-core.service.ts",
+  "permissionPattern": "business-partners",
+  "requiredModuleFiles": [
+    "contracts",
+    "controllers",
+    "dto",
+    "entities",
+    "services"
+  ]
+}

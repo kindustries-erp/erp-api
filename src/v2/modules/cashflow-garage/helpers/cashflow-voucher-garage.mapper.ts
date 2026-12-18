@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import type { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 

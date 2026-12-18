@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { vnDayBound } from '@/v2/core/base-core/helpers/vn-time.util';
+import { vnDayBound } from '@/v2/core/platform/base/helpers/vn-time.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import { buildPagination } from '@/common/utils/paginated-result';
 import {
   applyListSummaries,

@@ -231,7 +231,7 @@ await call(
   {},
   [200, 201],
 );
-// 7b. Nhận hàng garage (PO đang ISSUED): GR gắn PO → post → cancel (orchestrator procurement-flow-garage).
+// 7b. Nhận hàng garage (PO đang ISSUED): GR gắn PO → post → cancel (orchestrator procurement-process-garage).
 // Kiểm sổ tồn garage_stock_* thực tế bằng SQL ở bước riêng (script không đọc DB).
 const poIssued = (
   await call(tao, 'GET', `/procurement-orders-garage/${poId}`, undefined, [200])
