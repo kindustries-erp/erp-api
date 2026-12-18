@@ -11,7 +11,10 @@ import {
 
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 
-/** Owner `GARAGE_CASE_RECONCILIATION`: mỗi lô đối chiếu PDV giữ một file, không có đường xóa. */
+/**
+ * Owner `GARAGE_CASE_RECONCILIATION`: mỗi lô đối chiếu PDV giữ file gốc và (lô upload đã áp) file kết quả;
+ * không có đường xóa.
+ */
 @Injectable()
 export class GarageReconFileOwnerPolicy
   implements FileOwnerPolicyPort, OnModuleInit
@@ -33,7 +36,7 @@ export class GarageReconFileOwnerPolicy
   }
 
   maxFilesPerOwner(): number {
-    return 1;
+    return 2;
   }
 
   async assertExists(ownerId: string): Promise<void> {

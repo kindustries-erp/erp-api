@@ -127,6 +127,8 @@ describe('checkGarageReconManagementLinks', () => {
       expect(out.errors[0]).toEqual({
         rowNumber: 3,
         message: expect.stringMatching(pattern),
+        hint: expect.stringContaining('Sổ dòng tiền'),
+        sheet: 'RECON',
       });
     }
   });
@@ -150,7 +152,12 @@ describe('checkGarageReconManagementLinks', () => {
       'mismatch:c1:v1:managementCode',
     ]);
     expect(out.errors).toEqual([
-      { rowNumber: 8, message: expect.stringContaining('NH-001') },
+      {
+        rowNumber: 8,
+        message: expect.stringContaining('NH-001'),
+        hint: expect.stringContaining('một Mã dòng tiền'),
+        sheet: 'RECON',
+      },
     ]);
   });
 

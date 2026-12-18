@@ -1,0 +1,103 @@
+import { OriginalPdfFetcher } from './original-pdf-fetcher';
+
+const PDF = Buffer.from('%PDF-1.7 x');
+const base = {
+  id: 'inv-1',
+  invoiceNo: '1853',
+  serialNo: 'C26TGA',
+  invoiceDate: '2026-12-01',
+  sellerTaxCode: '0318334886-003',
+  buyerTaxCode: '0100000000',
+  xmlFileKey: 'invoices/xml/inv-1.xml',
+  providerCode: null,
+  lookupCode: null,
+  lookupUrl: null,
+};
+
+describe('OriginalPdfFetcher', () => {
+  const r2 = { downloadBuffer: jest.fn() };
+  const detector = { detectFromXml: jest.fn() };
+  const adapter = { providerCode: 'MISA', downloadOriginalPdf: jest.fn() };
+  const xmlLink = { providerCode: 'XML_LINK', downloadOriginalPdf: jest.fn() };
+  const adapters = {
+    getAdapter: jest.fn((c: string) =>
+      c === 'MISA' ? adapter : c === 'XML_LINK' ? xmlLink : undefined,
+    ),
+  };
+  const sinvoice = { fetchPdf: jest.fn() };
+  const fetcher = new OriginalPdfFetcher(
+    r2 as any,
+    detector as any,
+    adapters as any,
+    sinvoice as any,
+  );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    r2.downloadBuffer.mockResolvedValue(Buffer.from('<HDon></HDon>'));
+    detector.detectFromXml.mockReturnValue({
+      providerCode: 'MISA',
+      lookupCode: 'ABC',
+      lookupUrl: 'https://meinvoice.vn',
+    });
+  });
+
+  it('bán ra của công ty: lấy PDF qua S-Invoice, không gọi adapter', async () => {
+    sinvoice.fetchPdf.mockResolvedValue({ handled: true, pdf: PDF });
+    const res = await fetcher.fetch({ ...base, direction: 'OUT' } as any);
+    expect(res).toMatchObject({ pdf: PDF, via: 'S-Invoice' });
+    expect(adapter.downloadOriginalPdf).not.toHaveBeenCalled();
+  });
+
+  it('S-Invoice báo lỗi thì trả lỗi đó, không thử adapter', async () => {
+    sinvoice.fetchPdf.mockResolvedValue({ handled: true, error: 'không có' });
+    const res = await fetcher.fetch({ ...base, direction: 'OUT' } as any);
+    expect(res).toMatchObject({ error: 'không có', via: 'S-Invoice' });
+    expect(adapter.downloadOriginalPdf).not.toHaveBeenCalled();
+  });
+
+  it('mua vào: dò NCC từ XML rồi gọi adapter, không gọi S-Invoice', async () => {
+    adapter.downloadOriginalPdf.mockResolvedValue({
+      success: true,
+      pdfBuffer: PDF,
+    });
+    const res = await fetcher.fetch({ ...base, direction: 'IN' } as any);
+    expect(sinvoice.fetchPdf).not.toHaveBeenCalled();
+    expect(res).toMatchObject({
+      pdf: PDF,
+      via: 'MISA',
+      lookup: { providerCode: 'MISA', lookupCode: 'ABC' },
+    });
+    expect(adapter.downloadOriginalPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lookupCode: 'ABC',
+        xmlContent: '<HDon></HDon>',
+      }),
+    );
+  });
+
+  it('bán ra qua NCC khác và NCC không có adapter: dùng link trong XML', async () => {
+    sinvoice.fetchPdf.mockResolvedValue({ handled: false });
+    detector.detectFromXml.mockReturnValue({
+      providerCode: 'BKAV',
+      lookupCode: null,
+      lookupUrl: null,
+    });
+    xmlLink.downloadOriginalPdf.mockResolvedValue({
+      success: false,
+      error: 'XML không có link',
+    });
+    const res = await fetcher.fetch({ ...base, direction: 'OUT' } as any);
+    expect(res).toMatchObject({ error: 'XML không có link', via: 'XML_LINK' });
+  });
+
+  it('XML đọc lỗi vẫn chạy tiếp với chuỗi rỗng', async () => {
+    r2.downloadBuffer.mockRejectedValue(new Error('NoSuchKey'));
+    adapters.getAdapter
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(undefined);
+    const res = await fetcher.fetch({ ...base, direction: 'IN' } as any);
+    expect(detector.detectFromXml).not.toHaveBeenCalled();
+    expect(res.error).toContain('Chưa có adapter');
+  });
+});

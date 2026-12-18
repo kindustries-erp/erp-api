@@ -1,3 +1,7 @@
+import {
+  getExcelColumnLetter,
+  type ExcelReportColumnDef,
+} from '@/v2/modules/cases-garage/export/excel/excel-layout.helper';
 import { CASE_PNL_COLUMNS } from '@/v2/modules/cases-garage/export/period-report-workbook.columns';
 
 export const GARAGE_RECON_SHEET = 'Đối chiếu';
@@ -5,7 +9,7 @@ export const GARAGE_RECON_META_SHEET = '_ma_lo';
 export const GARAGE_RECON_LIST_SHEET = 'DanhMuc';
 
 /** Dòng trống cài sẵn dưới mỗi PDV để điền khoản mới. */
-export const GARAGE_RECON_BLANK_PER_CASE = 2;
+export const GARAGE_RECON_BLANK_PER_CASE = 1;
 /** Dòng trống cuối file (điền Mã PDV tay). */
 export const GARAGE_RECON_SPARE_ROWS = 300;
 export const GARAGE_RECON_MAX_CASES = 2000;
@@ -37,14 +41,13 @@ export const GARAGE_RECON_COLUMNS = [
 
 export type GarageReconColumnKey = (typeof GARAGE_RECON_COLUMNS)[number]['key'];
 
-/** Một cột của sheet Đối chiếu. `view`: cột "Chi tiết trong kỳ" chỉ điền ở dòng PDV, không đọc lại. */
-export interface GarageReconSheetColumn {
-  key: string;
-  header: string;
-  width: number;
+/**
+ * Một cột của sheet Đối chiếu. `zone`: `fill` là vùng kế toán điền (đầu sheet), `view` là thông tin PDV
+ * chỉ để xem (cột "Chi tiết trong kỳ" và hóa đơn đã gắn), hệ thống không đọc lại.
+ */
+export interface GarageReconSheetColumn extends ExcelReportColumnDef {
   locked: boolean;
-  view: boolean;
-  numFmt?: string;
+  zone: 'fill' | 'view';
 }
 
 /** Dòng sheet: cột nhập theo `GarageReconColumnKey`, cột xem theo key của `CASE_PNL_COLUMNS`. */
@@ -52,43 +55,60 @@ export type GarageReconSheetRow = Partial<
   Record<string, string | number | null>
 >;
 
-const inputColumn = (key: GarageReconColumnKey): GarageReconSheetColumn => {
+const fillColumn = (key: GarageReconColumnKey): GarageReconSheetColumn => {
   const c = GARAGE_RECON_COLUMNS.find((x) => x.key === key)!;
   return {
-    ...c,
-    view: false,
-    numFmt: key === 'amount' ? '#,##0.##' : undefined,
+    key: c.key,
+    header: c.header,
+    width: c.width,
+    locked: c.locked,
+    zone: 'fill',
+    align: key === 'amount' ? 'right' : 'left',
+    style: key === 'amount' ? { numFmt: '#,##0.##' } : undefined,
   };
 };
 
+const pnlColumn = (c: ExcelReportColumnDef): GarageReconSheetColumn => ({
+  ...c,
+  locked: true,
+  zone: 'view',
+});
+
 /**
- * Bố cục sheet: cột y như sheet "Chi tiết trong kỳ" của báo cáo garage (cột Số phiếu là Mã PDV),
- * cột hóa đơn đã gắn, rồi các ô điền phiếu thu chi, Mã phiếu và Khóa dòng (ẩn).
+ * Bố cục sheet: STT, Mã PDV, các ô điền phiếu thu chi, Mã phiếu, Khóa dòng (ẩn) là vùng điền;
+ * tiếp theo là vùng chỉ xem: hóa đơn đã gắn rồi các cột của sheet "Chi tiết trong kỳ" (Biển số → Chi nhánh).
  */
 export const GARAGE_RECON_SHEET_COLUMNS: GarageReconSheetColumn[] = [
-  ...CASE_PNL_COLUMNS.map((c) =>
-    c.key === 'caseCode'
-      ? inputColumn('caseCode')
-      : {
-          key: c.key,
-          header: c.header,
-          width: c.width,
-          locked: true,
-          view: true,
-          numFmt: c.style?.numFmt,
-        },
-  ),
+  { ...pnlColumn(CASE_PNL_COLUMNS[0]), zone: 'fill' },
+  ...GARAGE_RECON_COLUMNS.map((c) => fillColumn(c.key)),
   {
     key: 'linkedInvoices',
     header: 'Hóa đơn đã gắn',
     width: 26,
     locked: true,
-    view: true,
+    zone: 'view',
   },
-  ...GARAGE_RECON_COLUMNS.filter((c) => c.key !== 'caseCode').map((c) =>
-    inputColumn(c.key),
-  ),
+  ...CASE_PNL_COLUMNS.filter(
+    (c) => c.key !== 'stt' && c.key !== 'caseCode',
+  ).map(pnlColumn),
 ];
+
+/** Cột "Chi tiết trong kỳ" của dòng PDV (giá trị lấy từ PnL của PDV). */
+export const GARAGE_RECON_PNL_KEYS: ReadonlySet<string> = new Set(
+  CASE_PNL_COLUMNS.filter((c) => c.key !== 'stt' && c.key !== 'caseCode').map(
+    (c) => c.key,
+  ),
+);
+
+/** Màu phân vùng: tiêu đề và dải nhãn vùng điền (hổ phách), dải nhãn vùng xem (xám). */
+export const GARAGE_RECON_ZONE_COLORS = {
+  fillHeader: 'FFB45309',
+  fillBand: 'FFD97706',
+  fillSummary: 'FFFEF3C7',
+  viewBand: 'FF64748B',
+  viewText: 'FF475569',
+  divider: 'FF0F172A',
+} as const;
 
 /** Cột kế toán điền (so sánh với phiếu có sẵn, đọc thành phiếu mới). */
 export const GARAGE_RECON_EDITABLE_KEYS = GARAGE_RECON_COLUMNS.filter(
@@ -103,15 +123,9 @@ export const GARAGE_RECON_CASE_LOCKED_KEYS = [
 
 /** Chữ cột trên sheet Đối chiếu (A, B, ..., AA). */
 export function garageReconColumnLetter(key: string): string {
-  let n = GARAGE_RECON_SHEET_COLUMNS.findIndex((c) => c.key === key) + 1;
+  const n = GARAGE_RECON_SHEET_COLUMNS.findIndex((c) => c.key === key) + 1;
   if (n < 1) throw new Error(`Cột đối chiếu không tồn tại: ${key}`);
-  let s = '';
-  while (n > 0) {
-    const m = (n - 1) % 26;
-    s = String.fromCharCode(65 + m) + s;
-    n = Math.floor((n - 1) / 26);
-  }
-  return s;
+  return getExcelColumnLetter(n);
 }
 
 /** Dòng PDV (khóa dòng `CASE:`), không phải dòng phiếu. */

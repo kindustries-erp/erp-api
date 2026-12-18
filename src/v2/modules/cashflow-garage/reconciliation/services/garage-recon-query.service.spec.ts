@@ -74,6 +74,23 @@ describe('GarageReconQueryService', () => {
     });
   });
 
+  it('lịch sử: đếm số thay đổi đã áp; chỉ lô upload đã áp/hoàn tác có file kết quả', async () => {
+    const { service } = setup([
+      batch({
+        status: 'APPLIED',
+        changes: [{ applied: true }, { applied: false }, {}] as never,
+      }),
+      batch({ id: 'b2' }),
+      batch({ id: 'b3', kind: 'REVERT', status: 'APPLIED' }),
+    ]);
+    const out = await service.history({ page: 1, limit: 20, caseId: null });
+    expect(out.items.map((i) => [i.appliedCount, i.hasResultFile])).toEqual([
+      [1, true],
+      [0, false],
+      [0, false],
+    ]);
+  });
+
   it('không chọn PDV thì không lọc', async () => {
     const { service, qb } = setup();
     await service.history({ page: 1, limit: 20, caseId: null });

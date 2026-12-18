@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 import {
@@ -24,6 +24,8 @@ import {
   readGarageReconRows,
   type GarageReconRowError,
 } from '../helpers/garage-recon-rows.helper';
+import { buildGarageReconReview } from '../helpers/garage-recon-review.helper';
+import type { GarageReconReview } from '../helpers/garage-recon-review.types';
 import type { GarageReconExportSnapshot } from '../helpers/garage-recon.types';
 import { GarageReconDataService } from './garage-recon-data.service';
 import { GarageReconFileService } from './garage-recon-file.service';
@@ -39,6 +41,8 @@ export interface GarageReconPreviewResult {
   batchId: string;
   changes: GarageReconChange[];
   errors: GarageReconRowError[];
+  /** Toàn bộ dòng file nhóm theo PDV cho drawer xem trước; không lưu vào lô. */
+  review: GarageReconReview;
 }
 
 /** Đọc file upload, so ba chiều, kiểm quy tắc và lưu lô chờ áp dụng. Không ghi phiếu. */
@@ -117,7 +121,26 @@ export class GarageReconPreviewService {
       file.buffer,
       userId,
     );
-    return { batchId: batch.id, changes, errors };
+    // Lô chờ cũ của cùng file xuất không còn dùng: chỉ lô mới nhất được áp.
+    await this.batches.update(
+      {
+        kind: 'UPLOAD',
+        status: 'PREVIEWED',
+        parentId: exported.id,
+        id: Not(batch.id),
+      },
+      { status: 'DISCARDED' },
+    );
+    const review = buildGarageReconReview({
+      snapshot,
+      parsedRows: parsed.rows,
+      invoiceRows: parsed.invoiceRows,
+      uploaded: read.rows,
+      current,
+      changes,
+      errors,
+    });
+    return { batchId: batch.id, changes, errors, review };
   }
 
   /** Sheet Hóa đơn: dòng mới tra hóa đơn rồi thành LINK_ADD(INVOICE); dòng đã gắn bị xóa hay sửa chỉ để xem. */

@@ -6,7 +6,7 @@ import { reconCase, reconVoucher } from '../testing/garage-recon.fixtures';
 import { garageReconInvoiceLabels } from './garage-recon-case-row.helper';
 
 describe('buildGarageReconSnapshot', () => {
-  it('mỗi PDV: phiếu có sẵn rồi 2 dòng trống, khóa dòng liên tục', () => {
+  it('mỗi PDV: phiếu có sẵn rồi 1 dòng trống, khóa dòng liên tục', () => {
     const { snapshot, sheet } = buildGarageReconSnapshot({
       cases: [reconCase(), reconCase({ id: 'c2', code: 'GR-PDV-002' })],
       vouchers: [reconVoucher()],
@@ -14,27 +14,17 @@ describe('buildGarageReconSnapshot', () => {
     expect(snapshot.rows.map((r) => [r.key, r.caseId, r.voucherId])).toEqual([
       [1, 'c1', 'v1'],
       [2, 'c1', null],
-      [3, 'c1', null],
-      [4, 'c2', null],
-      [5, 'c2', null],
+      [3, 'c2', null],
     ]);
-    // Mỗi PDV: dòng PDV (không vào ảnh chụp), phiếu, 2 dòng trống.
-    expect(sheet.map((r) => r.rowKey)).toEqual([
-      'CASE:c1',
-      1,
-      2,
-      3,
-      'CASE:c2',
-      4,
-      5,
-    ]);
+    // Mỗi PDV: dòng PDV (không vào ảnh chụp), phiếu, 1 dòng trống.
+    expect(sheet.map((r) => r.rowKey)).toEqual(['CASE:c1', 1, 2, 'CASE:c2', 3]);
     expect(sheet[0]).toMatchObject({
       stt: 1,
       caseCode: 'GR-PDV-001',
       licensePlate: '30A-1',
       customerName: 'Anh A',
     });
-    expect(sheet[4]).toMatchObject({ stt: 2, caseCode: 'GR-PDV-002' });
+    expect(sheet[3]).toMatchObject({ stt: 2, caseCode: 'GR-PDV-002' });
     expect(sheet[1]).toMatchObject({
       caseCode: 'GR-PDV-001',
       voucherCode: 'PT-001',
@@ -65,7 +55,7 @@ describe('buildGarageReconSnapshot', () => {
 });
 
 describe('dòng PDV theo Chi tiết trong kỳ', () => {
-  it('lấy cột PnL, ngày hoàn thành dd/mm/yyyy, hóa đơn đã gắn', () => {
+  it('lấy số liệu PnL thô (ngày ISO, workbook tự định dạng), hóa đơn đã gắn', () => {
     const { sheet } = buildGarageReconSnapshot({
       cases: [reconCase()],
       vouchers: [],
@@ -118,8 +108,7 @@ describe('dòng PDV theo Chi tiết trong kỳ', () => {
     expect(sheet[0]).toMatchObject({
       licensePlate: '30A-99',
       customerName: 'Anh B',
-      customerGroup: '—',
-      completedDate: '10/12/2026',
+      completedDate: '2026-12-10',
       revenue: 300,
       marginRate: 0.6,
       receivableBalance: 50,
@@ -127,5 +116,6 @@ describe('dòng PDV theo Chi tiết trong kỳ', () => {
       linkedInvoices: '1C26TAA-12, K26-7',
       rowKey: 'CASE:c1',
     });
+    expect(sheet[0].customerGroup).toBeUndefined();
   });
 });

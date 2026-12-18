@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { In, type EntityManager } from 'typeorm';
+import { In, Not, type EntityManager } from 'typeorm';
 
 import type { CreateCashflowVoucherGarageDto } from '../../dto/create-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../../entities/cashflow-voucher-garage.entity';
@@ -36,6 +36,23 @@ export type GarageReconAppliedChange = GarageReconChange & {
 
 const batches = (manager: EntityManager) =>
   manager.getRepository(ReconciliationBatchGarage);
+
+/** Áp một lô thì các lô chờ khác của cùng file xuất thành Đã bỏ (dữ liệu đã đổi, dễ tạo trùng). */
+function discardSiblings(
+  manager: EntityManager,
+  batch: ReconciliationBatchGarage,
+) {
+  if (!batch.parentId) return Promise.resolve();
+  return batches(manager).update(
+    {
+      kind: 'UPLOAD',
+      status: 'PREVIEWED',
+      parentId: batch.parentId,
+      id: Not(batch.id),
+    },
+    { status: 'DISCARDED' },
+  );
+}
 
 /** Nguồn ghi trên phiếu tạo từ file đối chiếu. */
 export const RECONCILIATION_SOURCE = 'RECONCILIATION';
@@ -146,6 +163,7 @@ export class GarageReconApplyService {
           })) as never,
         },
       );
+      await discardSiblings(manager, batch);
       return {
         batchId: batch.id,
         applied: selected.length,
@@ -156,6 +174,15 @@ export class GarageReconApplyService {
     });
     await this.linker.afterCommit(refresh);
     return result;
+  }
+
+  /** Bỏ lô upload chưa áp: không ghi gì, chỉ đổi trạng thái. */
+  async discard(batchId: string) {
+    return this.flow.runFlowTransaction(async (manager) => {
+      const batch = await this.lockBatch(manager, batchId, 'PREVIEWED');
+      await batches(manager).update({ id: batch.id }, { status: 'DISCARDED' });
+      return { batchId: batch.id, status: 'DISCARDED' as const };
+    });
   }
 
   /** Hủy các phiếu lô đã tạo nếu chưa bị sửa; phiếu đã sửa thì liệt kê để người dùng xử lý tay. */
@@ -311,7 +338,7 @@ export class GarageReconApplyService {
     if (batch.status !== status) {
       throw new ConflictException(
         status === 'PREVIEWED'
-          ? 'Lô này đã được áp dụng hoặc hoàn tác'
+          ? 'Lô này đã được áp dụng, hoàn tác hoặc bỏ'
           : 'Chỉ hoàn tác được lô đã áp dụng',
       );
     }

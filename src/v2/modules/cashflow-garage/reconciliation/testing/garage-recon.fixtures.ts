@@ -1,3 +1,5 @@
+import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
+
 import type {
   GarageReconCaseInfo,
   GarageReconVoucherRow,
@@ -40,3 +42,28 @@ export const reconVoucher = (
   source: 'MANUAL',
   ...over,
 });
+
+/** Dòng "Chi tiết trong kỳ" của PDV c1. */
+export const reconPnl = (
+  over: Partial<PeriodCasePnlRow> = {},
+): PeriodCasePnlRow =>
+  ({
+    caseId: 'c1',
+    caseCode: 'GR-PDV-001',
+    licensePlate: '30A-1',
+    customerName: 'Anh A',
+    customerGroup: '',
+    classification: 'Khác',
+    completedDate: '2026-12-10',
+    serviceRevenue: 100,
+    partsRevenue: 50,
+    revenue: 150,
+    partsCost: 40,
+    otherCost: 0,
+    commissionAmount: 0,
+    cost: 40,
+    grossProfit: 110,
+    marginRate: 0.7333,
+    branchName: 'CN1',
+    ...over,
+  }) as PeriodCasePnlRow;

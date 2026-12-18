@@ -38,6 +38,8 @@ yarn-error.log*
 !/scripts/check-cases-garage-source.ts
 !/scripts/create-legacy-kgara-opening-receipts.ts
 !/scripts/restore-cases-garage-backfill.ts
+!/scripts/migrate-v1-invoices-to-finance.ts
+!/scripts/verify-invoice-mirror.ts
 backups/
 scratch/
 

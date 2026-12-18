@@ -3,6 +3,7 @@ import {
   IsOptional,
   IsIn,
   IsNotEmpty,
+  IsUUID,
   Matches,
 } from 'class-validator';
 
@@ -23,4 +24,7 @@ export class PortalFetchDto {
   @IsString() @IsOptional() @IsIn(['purchase', 'sold']) type?:
     | 'purchase'
     | 'sold';
+
+  /** Id lượt do client tạo (uuid) để lọc SSE `portal/progress` ngay từ dòng đầu. */
+  @IsOptional() @IsUUID() runId?: string;
 }

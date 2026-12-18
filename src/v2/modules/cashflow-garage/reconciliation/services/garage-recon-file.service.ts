@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -8,6 +12,18 @@ import { FileAttachmentCommandService } from '@/v2/modules/file-attachments-mana
 import { FileStorageGateway } from '@/v2/modules/file-attachments-management/services/file-storage.gateway';
 
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
+import { parseGarageReconFile } from '../helpers/garage-recon-parse.helper';
+import {
+  buildGarageReconResultWorkbook,
+  garageReconResultFileName,
+  type GarageReconResultChange,
+} from '../helpers/garage-recon-result.helper';
+import { buildGarageReconReview } from '../helpers/garage-recon-review.helper';
+import type {
+  GarageReconRowError,
+  GarageReconUploadedRow,
+} from '../helpers/garage-recon-rows.helper';
+import type { GarageReconExportSnapshot } from '../helpers/garage-recon.types';
 
 export const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -26,13 +42,13 @@ export class GarageReconFileService {
     private readonly storage: FileStorageGateway,
   ) {}
 
-  async store(
+  private upload(
     batch: ReconciliationBatchGarage,
     fileName: string,
     buffer: Buffer,
     userId: string | null,
-  ): Promise<void> {
-    const [attachment] = await this.uploader.upload({
+  ) {
+    return this.uploader.upload({
       ownerType: OWNER,
       ownerId: batch.id,
       category: FileCategory.KHAC,
@@ -46,6 +62,15 @@ export class GarageReconFileService {
         },
       ],
     });
+  }
+
+  async store(
+    batch: ReconciliationBatchGarage,
+    fileName: string,
+    buffer: Buffer,
+    userId: string | null,
+  ): Promise<void> {
+    const [attachment] = await this.upload(batch, fileName, buffer, userId);
     batch.fileName = attachment.fileName;
     batch.fileAttachmentId = attachment.id;
     await this.batches.update(batch.id, {
@@ -72,13 +97,89 @@ export class GarageReconFileService {
     }
   }
 
+  /**
+   * File kết quả của lô upload đã áp: file upload + cột "Kết quả" từng dòng (dựng lại từ lô và lô xuất),
+   * lưu thành attachment thứ hai và ghi `snapshot.resultFile`.
+   */
+  async storeResult(
+    batch: ReconciliationBatchGarage,
+    userId: string | null,
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    const exported = batch.parentId
+      ? await this.batches.findOne({ where: { id: batch.parentId } })
+      : null;
+    if (!exported) throw new NotFoundException('Không tìm thấy lô tải file');
+    const original = await this.read(batch);
+    const parsed = await parseGarageReconFile(original.buffer);
+    const saved = batch.snapshot as {
+      rows?: GarageReconUploadedRow[];
+      errors?: GarageReconRowError[];
+    };
+    const changes = batch.changes as GarageReconResultChange[];
+    const review = buildGarageReconReview({
+      snapshot: exported.snapshot as unknown as GarageReconExportSnapshot,
+      parsedRows: parsed.rows,
+      invoiceRows: parsed.invoiceRows,
+      uploaded: saved.rows ?? [],
+      current: { vouchers: new Map(), groups: new Map() },
+      changes,
+      errors: saved.errors ?? [],
+    });
+    const buffer = await buildGarageReconResultWorkbook(
+      original.buffer,
+      review,
+      changes,
+    );
+    const fileName = garageReconResultFileName(batch.fileName);
+    // Đã upload mà chưa kịp ghi vào lô (lần trước lỗi giữa chừng): dùng lại, không vượt giới hạn tệp.
+    const existing = await this.attachments.findOne({
+      where: {
+        ownerType: OWNER,
+        ownerId: batch.id,
+        fileName,
+        isDeleted: false,
+      },
+    });
+    const attachment =
+      existing ?? (await this.upload(batch, fileName, buffer, userId))[0];
+    const resultFile = { attachmentId: attachment.id, fileName };
+    batch.snapshot = { ...batch.snapshot, resultFile };
+    await this.batches.update(batch.id, { snapshot: batch.snapshot as never });
+    return { fileName, buffer };
+  }
+
+  /** File kết quả: đã lưu thì đọc, chưa có (lưu lỗi lúc áp) thì dựng và lưu. */
+  async readResult(
+    batch: ReconciliationBatchGarage,
+    userId: string | null,
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    if (
+      batch.kind !== 'UPLOAD' ||
+      (batch.status !== 'APPLIED' && batch.status !== 'REVERTED')
+    ) {
+      throw new BadRequestException('Lô chưa áp dụng, chưa có file kết quả');
+    }
+    const saved = (
+      batch.snapshot as { resultFile?: { attachmentId: string } } | null
+    )?.resultFile;
+    if (!saved) return this.storeResult(batch, userId);
+    return this.readAttachment(batch, saved.attachmentId);
+  }
+
   async read(
     batch: ReconciliationBatchGarage,
   ): Promise<{ fileName: string; buffer: Buffer }> {
-    const attachment = batch.fileAttachmentId
+    return this.readAttachment(batch, batch.fileAttachmentId);
+  }
+
+  private async readAttachment(
+    batch: ReconciliationBatchGarage,
+    attachmentId: string | null,
+  ): Promise<{ fileName: string; buffer: Buffer }> {
+    const attachment = attachmentId
       ? await this.attachments.findOne({
           where: {
-            id: batch.fileAttachmentId,
+            id: attachmentId,
             ownerType: OWNER,
             ownerId: batch.id,
           },
