@@ -236,4 +236,4 @@ flowchart LR
 - 5.2.1: đã cập nhật skill `einvoice-sync-finance`, `erp-e2e-api-smoke`, web `erp-invoice`, `erp-e2e-playwright`; chạy `/sync-agents`; ghi AFFiNE `[ERP] erp-ops-runbook`.
 
 ## ⏸️ Session Checkpoint
-- Phase 1–5 xong. Chưa commit. Thứ tự commit khi anh yêu cầu: einvoice-sync-v2 (erp-api), invoices-v2-actions, rồi đợt này.
+- Phase 1–5 xong. Đã commit 2026-12-18: erp-api b72db635 (einvoice-sync-v2), f6cbb679 (invoices-v2-actions API), a9678f11 (đợt này); erp-web debe068f (invoices-v2-actions), ead31e56 (đợt này). Push lên github-industries erp-master sau rebase.
