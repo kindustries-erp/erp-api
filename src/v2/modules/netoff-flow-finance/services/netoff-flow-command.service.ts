@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { AbstractNetoffFlowService } from '@/v2/core/flows/netoff';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 
 import { CashflowNetoffSourceAdapter } from '../adapters/cashflow-netoff-source.adapter';
 import { InvoiceNetoffTargetAdapter } from '../adapters/invoice-netoff-target.adapter';
@@ -19,6 +20,7 @@ export class NetoffFlowCommandService extends AbstractNetoffFlowService {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: NetoffAfterCommitService,
+    protected readonly idempotency: FlowIdempotencyStore,
     protected readonly source: CashflowNetoffSourceAdapter,
     invoices: InvoiceNetoffTargetAdapter,
     protected readonly ledger: NetoffLedgerAdapter,

@@ -1,3 +1,4 @@
+import type { DocumentRef } from '@/v2/core/flows/base';
 import type { NetoffDirection } from '@/v2/core/flows/netoff';
 
 export interface NetoffSourceDto {
@@ -76,9 +77,8 @@ export interface NetoffHistoryDto {
 /** Một phân bổ còn hiệu lực của hóa đơn, nhìn từ phía chứng từ đích. */
 export interface NetoffTargetAllocationDto {
   id: string;
-  sourceId: string;
-  sourceType: 'BANK' | 'CASH';
-  code: string;
+  /** Dòng tiền; `type` là nguồn thật `BANK` hoặc `CASH`. */
+  source: DocumentRef;
   transDate: string | null;
   description: string;
   amount: number;

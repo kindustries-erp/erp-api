@@ -36,6 +36,7 @@ function input(
   patch: Partial<NetoffValidationInput> = {},
 ): NetoffValidationInput {
   return {
+    sourceType: 'CASHFLOW',
     lines,
     sources: new Map([['s1', source()]]),
     targets: new Map([
@@ -59,14 +60,23 @@ function input(
 }
 
 const codes = (value: NetoffValidationInput) =>
-  evaluateNetoff(value).errors.map((e) => e.code);
+  evaluateNetoff(value).issues.map((e) => e.code);
 
 describe('evaluateNetoff', () => {
   it('cấn một phần nhiều đích trong hạn mức của nguồn', () => {
     const out = evaluateNetoff(input([line('a', 60), line('b', 40)]));
-    expect(out.errors).toEqual([]);
-    expect(out.sources[0]).toMatchObject({ adding: 100, remaining: 0 });
-    expect(out.targets.map((t) => t.remaining)).toEqual([20, 40]);
+    expect(out.issues).toEqual([]);
+    expect(out.balances[0]).toEqual({
+      ref: { type: 'CASHFLOW', id: 's1', code: 'SK1' },
+      total: 100,
+      used: 0,
+      adding: 100,
+      remaining: 0,
+    });
+    expect(out.balances.slice(1).map((b) => [b.ref.id, b.remaining])).toEqual([
+      ['a', 20],
+      ['b', 40],
+    ]);
   });
 
   it('chặn vượt số còn lại của nguồn, có tính phần đã cấn', () => {
@@ -131,5 +141,32 @@ describe('evaluateNetoff', () => {
     expect(codes(input([line('a', 0.1), line('b', 0.2)], { sources }))).toEqual(
       [],
     );
+  });
+
+  it('lỗi trỏ đúng chứng từ và số dòng trong lệnh', () => {
+    const { issues } = evaluateNetoff(input([line('a', 60), line('b', 81)]));
+    expect(issues).toMatchObject([
+      {
+        code: 'OVER_SOURCE',
+        ref: { type: 'CASHFLOW', id: 's1' },
+        rowNumber: 1,
+      },
+      { code: 'OVER_TARGET', ref: { type: 'INVOICE', id: 'b' }, rowNumber: 2 },
+    ]);
+    expect(issues.every((i) => i.severity === 'error')).toBe(true);
+  });
+
+  it('chỉ đảo thì trả số dư, không báo lỗi dù chứng từ đã cấn vượt từ trước', () => {
+    const out = evaluateNetoff(
+      input([], {
+        reversed: [{ sourceId: 's1', targetType: 'INVOICE', targetId: 'a' }],
+        usedByTarget: new Map([['INVOICE|a', 90]]),
+      }),
+    );
+    expect(out.issues).toEqual([]);
+    expect(out.balances.map((b) => [b.ref.id, b.adding, b.remaining])).toEqual([
+      ['s1', 0, 100],
+      ['a', 0, -10],
+    ]);
   });
 });

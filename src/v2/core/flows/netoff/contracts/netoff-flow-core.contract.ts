@@ -5,6 +5,13 @@
  */
 import type { EntityManager } from 'typeorm';
 
+import type {
+  Balance,
+  DocumentRef,
+  FlowEventPort,
+  FlowIssue,
+} from '@/v2/core/flows/base';
+
 export type NetoffDirection = 'IN' | 'OUT';
 
 export interface NetoffSource {
@@ -104,7 +111,7 @@ export interface NetoffLedgerPort {
   reverse(
     manager: EntityManager,
     ids: string[],
-    meta: { actorId: string | null; reason: string | null },
+    meta: { actorId: string | null; note: string | null },
   ): Promise<void>;
 }
 
@@ -114,19 +121,19 @@ export interface NetoffCommand {
   reversalIds: string[];
 }
 
-export interface NetoffMeta {
-  actorId: string | null;
-  /** Bắt buộc khi có `lines`: gửi lại cùng khóa thì không ghi lần hai. */
-  idempotencyKey?: string;
-  note?: string | null;
-  reason?: string | null;
+/** Tham số của lệnh chạy nội bộ (vd. áp file đối chiếu); route HTTP không truyền. */
+export interface NetoffOptions {
   /** Lô file đối chiếu chứa lệnh này. */
   batchId?: string | null;
   /** Trần số dòng (gồm dòng đảo) của lệnh; bỏ trống là `MAX_NETOFF_LINES`. */
   maxLines?: number;
 }
 
-export type NetoffErrorCode =
+export type NetoffIssueCode =
+  | 'NO_LINES'
+  | 'TOO_MANY_LINES'
+  | 'MISSING_KEY'
+  | 'UNSUPPORTED_TARGET'
   | 'INVALID_AMOUNT'
   | 'DUPLICATE_LINE'
   | 'BLOCKED_SOURCE'
@@ -136,45 +143,26 @@ export type NetoffErrorCode =
   | 'OVER_SOURCE'
   | 'PARTIAL_NOT_ALLOWED';
 
-export interface NetoffError {
-  code: NetoffErrorCode;
-  message: string;
-  sourceId: string;
-  targetId: string;
-}
-
-export interface NetoffSourceBalance {
-  sourceId: string;
-  code: string;
-  pool: string;
-  amount: number;
-  /** Đã cấn trước lệnh này (sau khi trừ các dòng đảo trong lệnh). */
-  used: number;
-  adding: number;
-  remaining: number;
-}
-
-export interface NetoffTargetBalance {
-  targetType: string;
-  targetId: string;
-  code: string;
-  payable: number;
-  used: number;
-  adding: number;
-  remaining: number;
-}
-
 export interface NetoffEvaluation {
-  errors: NetoffError[];
-  sources: NetoffSourceBalance[];
-  targets: NetoffTargetBalance[];
+  /** `rowNumber` là thứ tự dòng trong `lines`, đếm từ 1. */
+  issues: FlowIssue[];
+  /** Nguồn trước, đích sau. Nguồn cấn vào nhiều pool thì mỗi pool một số dư. */
+  balances: Balance[];
 }
 
-export interface NetoffOutcome extends NetoffEvaluation {
-  created: NetoffAllocationRecord[];
+export interface NetoffCreated {
+  /** Id phân bổ, dùng để đảo. */
+  id: string;
+  source: DocumentRef;
+  target: DocumentRef;
+  amount: number;
+}
+
+/** `data` của `FlowResult` cho lệnh cấn và lệnh đảo. */
+export interface NetoffResultData {
+  /** Rỗng khi chạy thử: chưa có phân bổ nào để trỏ tới. */
+  created: NetoffCreated[];
   reversedIds: string[];
-  /** true: khóa idempotent đã ghi trước đó, lần này không ghi gì. */
-  replayed: boolean;
 }
 
 /** Một sự kiện nghiệp vụ phát SAU khi transaction đã commit. */
@@ -186,10 +174,5 @@ export interface NetoffFlowEvent {
   payload: { targetType: string; targetId: string; amount: number };
 }
 
-/**
- * Việc sau commit, nhận cả lô sự kiện của một transaction (để gộp theo nguồn).
- * Lỗi chỉ được ghi log, không làm hỏng transaction đã commit.
- */
-export interface NetoffFlowEventPort {
-  publish(events: NetoffFlowEvent[]): Promise<void>;
-}
+/** Việc sau commit, nhận cả lô sự kiện của một lệnh (để gộp theo nguồn). */
+export type NetoffFlowEventPort = FlowEventPort<NetoffFlowEvent>;

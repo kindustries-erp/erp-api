@@ -108,15 +108,18 @@ export class ReconciliationUploadService {
       (c) => Number(c.after),
     );
     if (!command.lines.length && !command.reversalIds.length) return [];
-    const outcome = await this.flow.preview(command, {
-      maxLines: MAX_NETOFF_BATCH_LINES,
+    const { issues } = await this.flow.apply(
+      command,
+      { actorId: null, idempotencyKey: null, dryRun: true, note: null },
+      { maxLines: MAX_NETOFF_BATCH_LINES },
+    );
+    return issues.map(({ rowNumber, message }) => {
+      // `rowNumber` của lõi là thứ tự dòng trong lệnh, đổi về dòng trong file Excel.
+      const line = rowNumber ? command.lines[rowNumber - 1] : undefined;
+      const change = changes.find(
+        (c) => c.entityId === line?.sourceId && c.linkId === line.targetId,
+      );
+      return { rowNumber: change?.rowNumber ?? 0, message };
     });
-    return outcome.errors.map((error) => ({
-      rowNumber:
-        changes.find(
-          (c) => c.entityId === error.sourceId && c.linkId === error.targetId,
-        )?.rowNumber ?? 0,
-      message: error.message,
-    }));
   }
 }

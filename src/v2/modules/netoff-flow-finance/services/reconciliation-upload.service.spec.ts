@@ -56,8 +56,8 @@ function setup() {
     })),
   };
   const flow = {
-    preview: jest.fn(async () => ({
-      errors: [{ sourceId: 'v1', targetId: 'i1', message: 'Vượt dư' }],
+    apply: jest.fn(async () => ({
+      issues: [{ code: 'OVER_TARGET', rowNumber: 1, message: 'Vượt dư' }],
     })),
   };
   const files = { store: jest.fn() };
@@ -81,9 +81,11 @@ describe('ReconciliationUploadService', () => {
   it('lưu lô chờ xác nhận, báo dòng ngoài phạm vi và lỗi cấn trừ', async () => {
     const { service, input, batches, flow, files } = setup();
     const result = await service.preview(input as never);
-    expect(flow.preview).toHaveBeenCalledWith(expect.anything(), {
-      maxLines: 10_000,
-    });
+    expect(flow.apply).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ dryRun: true, idempotencyKey: null }),
+      { maxLines: 10_000 },
+    );
     expect(result.changes).toMatchObject([
       { entityId: 'v1', linkId: 'i1', after: '700.00' },
     ]);

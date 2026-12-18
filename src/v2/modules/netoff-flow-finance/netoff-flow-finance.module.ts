@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
@@ -58,6 +59,7 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     ReconciliationQueryService,
     ReconciliationFileService,
     ReconciliationFileOwnerPolicy,
+    FlowIdempotencyStore,
     NetoffFlowCommandService,
     NetoffFlowQueryService,
     NetoffPartnerService,

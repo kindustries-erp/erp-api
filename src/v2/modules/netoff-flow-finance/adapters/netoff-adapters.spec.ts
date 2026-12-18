@@ -85,7 +85,7 @@ describe('sổ cấn trừ', () => {
     const ledger = new NetoffLedgerAdapter();
 
     await ledger.apply(manager, [{ amount: 1 } as never]);
-    await ledger.reverse(manager, ['a1'], { actorId: null, reason: null });
+    await ledger.reverse(manager, ['a1'], { actorId: null, note: null });
 
     expect(save.mock.calls.map((call: unknown[]) => call[2])).toEqual([
       { chunk: 500 },
