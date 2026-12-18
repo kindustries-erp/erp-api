@@ -1,10 +1,8 @@
-import { BadRequestException } from '@nestjs/common';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
 import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CashflowVoucherCommandsController } from './cashflow-voucher-commands.controller';
 import { DebtAllocationsController } from './debt-allocations.controller';
-import { requireIdempotencyKey } from './flow-controller.helper';
 
 const req = { user: { sub: 'u1' } };
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -107,40 +105,36 @@ describe('DebtAllocationsController', () => {
     }
   });
 
-  it('bắt buộc Idempotency-Key; chi nhánh không bắt buộc', async () => {
+  const metaOf = (over: object = {}) => ({
+    actorId: 'u1',
+    idempotencyKey: 'k',
+    dryRun: false,
+    note: null,
+    ...over,
+  });
+
+  it('phân bổ: tách dryRun, note khỏi nội dung; chi nhánh không bắt buộc', async () => {
     const { c, flow } = makeAlloc();
-    expect(() => c.allocate({} as never, undefined, 'B1', req)).toThrow(
-      BadRequestException,
+    await c.allocate(
+      { debtId: ID, amount: 5, dryRun: true, note: ' bù ' },
+      'k',
+      undefined,
+      req,
     );
-    expect(() => c.reverse(ID, '  ', 'B1', req)).toThrow(BadRequestException);
-    expect(flow.allocate).not.toHaveBeenCalled();
-    expect(flow.reverseAllocation).not.toHaveBeenCalled();
-    await c.allocate({ debtId: ID, amount: 5 } as never, 'k', undefined, req);
     expect(flow.allocate).toHaveBeenCalledWith(
       undefined,
       { debtId: ID, amount: 5 },
-      'k',
-      'u1',
+      metaOf({ dryRun: true, note: 'bù' }),
     );
   });
 
-  it('chuyển khóa, chi nhánh, người thao tác xuống flow', async () => {
+  it('đảo: chuyển khóa, chi nhánh, người thao tác, lý do xuống flow', async () => {
     const { c, flow } = makeAlloc();
-    await c.allocate({ debtId: ID, amount: 5 } as never, ' key1 ', 'B1', req);
-    expect(flow.allocate).toHaveBeenCalledWith(
+    await c.reverse(ID, { note: 'nhầm' }, 'k', 'B1', req);
+    expect(flow.reverseAllocation).toHaveBeenCalledWith(
       'B1',
-      { debtId: ID, amount: 5 },
-      'key1',
-      'u1',
-    );
-    await c.reverse(ID, 'r1', 'B1', req);
-    expect(flow.reverseAllocation).toHaveBeenCalledWith('B1', ID, 'r1', 'u1');
-  });
-
-  it('requireIdempotencyKey: tối đa 128 ký tự', () => {
-    expect(requireIdempotencyKey('a'.repeat(128))).toHaveLength(128);
-    expect(() => requireIdempotencyKey('a'.repeat(129))).toThrow(
-      BadRequestException,
+      ID,
+      metaOf({ note: 'nhầm' }),
     );
   });
 });

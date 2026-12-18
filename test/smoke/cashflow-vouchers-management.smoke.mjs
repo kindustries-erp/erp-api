@@ -981,7 +981,9 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     `garage=${garage?.id} target=${target?.id}`,
   );
   const linkPath = `${GARAGE}/${garage?.id}/management-link`;
-  const gLinked = await send('POST', linkPath, {
+  const sendGarageLink = (method, body, key = randomUUID()) =>
+    send(method, linkPath, body, { 'Idempotency-Key': key });
+  const gLinked = await sendGarageLink('POST', {
     managementVoucherId: target?.id,
   });
   check(
@@ -995,10 +997,10 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     (tDetail.d?.linkedGarageVouchers ?? []).some((g) => g.id === garage?.id),
     JSON.stringify(tDetail.d?.linkedGarageVouchers ?? []).slice(0, 200),
   );
-  const gAgain = await send('POST', linkPath, {
+  const gAgain = await sendGarageLink('POST', {
     managementVoucherId: target?.id,
   });
-  const gWrong = await send('POST', linkPath, {
+  const gWrong = await sendGarageLink('POST', {
     managementVoucherId: outflow?.id,
   });
   check(
@@ -1006,8 +1008,8 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     gAgain.status === 201 && [400, 409].includes(gWrong.status),
     `${gAgain.status}/${gWrong.status} ${gWrong.message}`,
   );
-  const gUnlinked = await send('DELETE', linkPath);
-  const gUnlinkedAgain = await send('DELETE', linkPath);
+  const gUnlinked = await sendGarageLink('DELETE');
+  const gUnlinkedAgain = await sendGarageLink('DELETE');
   check(
     'D4 gỡ liên kết, gỡ lần 2 404',
     gUnlinked.ok &&
@@ -1015,7 +1017,7 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
       gUnlinkedAgain.status === 404,
     `${gUnlinked.status}/${gUnlinkedAgain.status}`,
   );
-  const gWrongDir = await send('POST', linkPath, {
+  const gWrongDir = await sendGarageLink('POST', {
     managementVoucherId: outflow?.id,
   });
   check(

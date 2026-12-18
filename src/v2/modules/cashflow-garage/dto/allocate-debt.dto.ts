@@ -15,7 +15,7 @@ import {
 import { FlowCommandDto } from '@/v2/core/flows/base';
 
 /** Phân bổ thủ công vào một khoản nợ (ngoài luồng phiếu thu chi). Header `Idempotency-Key` bắt buộc. */
-export class AllocateDebtDto {
+export class AllocateDebtDto extends FlowCommandDto {
   @ApiProperty()
   @IsUUID()
   debtId: string;
@@ -58,7 +58,7 @@ export class AllocateDebtDto {
   transDate?: string;
 
   @ApiPropertyOptional({
-    description: 'Cho phép thu dư vượt số dư (mặc định từ chối 409)',
+    description: 'Cho phép thu dư vượt số dư (mặc định từ chối 400)',
   })
   @IsOptional()
   @IsBoolean()

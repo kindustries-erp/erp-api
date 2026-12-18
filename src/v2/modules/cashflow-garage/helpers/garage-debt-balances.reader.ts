@@ -42,26 +42,62 @@ export async function readVoucherDebtBalances(
     where: { caseId: In(ids), isDeleted: false },
     order: { id: 'ASC' },
   });
-  const cases = await manager
-    .getRepository(CaseGarage)
-    .find({ where: { id: In(ids) } });
-  const codes = new Map(cases.map((c) => [c.id, c.caseCode]));
+  const codes = await caseCodesOf(manager, ids);
   const after = await voucherAllocatedByDebt(manager, voucherId);
   return debts
     .filter((d) => d.status !== 'VOID')
     .sort((a, b) => ids.indexOf(a.caseId!) - ids.indexOf(b.caseId!))
     .map((d) => {
       const adding = toMoney((after.get(d.id) ?? 0) - (before.get(d.id) ?? 0));
-      const code = [codes.get(d.caseId!), d.partyName || d.partyCode]
-        .filter(Boolean)
-        .join(' - ');
-      return toBalance(
-        { type: GARAGE_DEBT_REF_TYPE, id: d.id, code: code || null },
-        {
-          total: d.originalAmount,
-          used: toMoney(toMoney(d.settledAmount) - adding),
-          adding,
-        },
-      );
+      return debtBalance(d, codes, adding, true);
     });
+}
+
+/**
+ * Số dư một khoản nợ của lệnh phân bổ tay. `applied` false là lệnh bị chặn: `adding` chưa nằm trong
+ * số đã trừ, nên `remaining` âm cho biết vượt bao nhiêu.
+ */
+export async function readDebtBalance(
+  manager: EntityManager,
+  debtId: string,
+  adding: number,
+  applied: boolean,
+): Promise<Balance[]> {
+  const debt = await manager
+    .getRepository(DebtGarage)
+    .findOne({ where: { id: debtId } });
+  if (!debt) return [];
+  const codes = await caseCodesOf(manager, debt.caseId ? [debt.caseId] : []);
+  return [debtBalance(debt, codes, adding, applied)];
+}
+
+async function caseCodesOf(
+  manager: EntityManager,
+  ids: string[],
+): Promise<Map<string, string | null | undefined>> {
+  if (!ids.length) return new Map();
+  const cases = await manager
+    .getRepository(CaseGarage)
+    .find({ where: { id: In(ids) } });
+  return new Map(cases.map((c) => [c.id, c.caseCode]));
+}
+
+function debtBalance(
+  debt: DebtGarage,
+  codes: Map<string, string | null | undefined>,
+  adding: number,
+  applied: boolean,
+): Balance {
+  const code = [codes.get(debt.caseId ?? ''), debt.partyName || debt.partyCode]
+    .filter(Boolean)
+    .join(' - ');
+  const settled = toMoney(debt.settledAmount);
+  return toBalance(
+    { type: GARAGE_DEBT_REF_TYPE, id: debt.id, code: code || null },
+    {
+      total: debt.originalAmount,
+      used: applied ? toMoney(settled - adding) : settled,
+      adding,
+    },
+  );
 }
