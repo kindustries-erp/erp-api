@@ -39,6 +39,7 @@ import { AuditCoreModule } from './audit-core/audit-core.module';
 import { UsersAdminModule } from './users-admin/users-admin.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AuditLogsV2Module } from './v2/modules/audit-logs/audit-logs-v2.module';
+import { FlowEventsModule } from './v2/core/platform/flow-events';
 import { GlobalAuditInterceptor as GlobalAuditInterceptorV1 } from './audit-core/interceptors/global-audit.interceptor';
 import { GlobalAuditInterceptor as GlobalAuditInterceptorV2 } from './v2/modules/audit-logs/interceptors/global-audit.interceptor';
 import { RbacRolesModule } from './v2/modules/rbac-roles/rbac-roles.module';
@@ -202,6 +203,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     ErpMfgCoreModule,
     AuditCoreModule,
     AuditLogsV2Module,
+    FlowEventsModule,
     UsersAdminModule,
     RbacRolesModule,
     BasicMastersCoreModule,

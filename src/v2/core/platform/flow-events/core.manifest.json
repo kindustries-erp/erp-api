@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/flow-events",
+  "entity": "FlowEvents",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/flow-events/index.ts",
+  "module": "FlowEventsModule",
+  "moduleFile": "flow-events.module.ts",
+  "baseClasses": {
+    "contract": "FlowBusEvent"
+  },
+  "permissionPattern": null,
+  "notes": "Bus sự kiện nội bộ trong tiến trình: FlowEventBus.publish sau commit, subscribe trong onModuleInit. Sự kiện DOCUMENT_CHANGED {scope, ids, actorId}. Module global, chỉ import ở AppModule.",
+  "requiredModuleFiles": []
+}
