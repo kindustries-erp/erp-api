@@ -1,6 +1,10 @@
 import { randomUUID } from 'crypto';
 
 import type {
+  EinvoiceSyncRunKind,
+  EinvoiceSyncRunTrigger,
+} from '../entities/einvoice-sync-run.types';
+import type {
   EinvoiceSyncLevel,
   EinvoiceSyncProgress,
   EinvoiceSyncStage,
@@ -15,6 +19,13 @@ export interface RunLine {
   invoiceId?: string;
   current?: number;
   total?: number;
+}
+
+/** Thông tin lượt, lưu vào `einvoice_sync_runs_finance` ở dòng đầu tiên. */
+export interface RunMeta {
+  kind?: EinvoiceSyncRunKind;
+  trigger?: EinvoiceSyncRunTrigger;
+  startedBy?: string | null;
 }
 
 /** Hàm báo một bước con, truyền xuống các service con (tải chi tiết, nhập XML). */
@@ -34,6 +45,7 @@ export class EinvoiceSyncRunReporter {
     private readonly type: string,
     private readonly direction?: string,
     runId?: string,
+    private readonly meta: RunMeta = {},
   ) {
     this.runId = runId ?? randomUUID();
   }
@@ -53,6 +65,9 @@ export class EinvoiceSyncRunReporter {
       level: line.level ?? 'info',
       invoiceId: line.invoiceId,
       direction: this.direction,
+      kind: this.meta.kind,
+      trigger: this.meta.trigger,
+      startedBy: this.meta.startedBy ?? null,
     });
   }
 

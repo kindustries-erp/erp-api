@@ -90,6 +90,13 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - API chạy cron tắt (`ENABLE_CRON=false`, `ENABLE_INVOICE_CRON=false`) và không dùng chung `dist/` với API của người dùng.
 - Sau smoke chạy `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc).
 
+## Smoke lượt đồng bộ và route V2 (2026-12-18, module `einvoice-sync-runs`)
+
+- `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-sync-runs.smoke.mjs` (CÓ GHI DB, gọi Cổng Thuế thật, chỉ DB demo/dev, API cron tắt). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL` (script in `current_database()`); tùy chọn `EINVOICE_SMOKE_DAYS` (mặc định 7), `EINVOICE_SMOKE_DIRECTION` (mặc định OUT), `E2E_LIMITED_EMAIL` (mặc định `ai-test-tao`).
+- Kiểm: không token → 401; tài khoản thiếu quyền → 403 qua `PUT portal/config` body rỗng (không side effect; tài khoản có quyền thì SKIP); SSE `runs/stream`; `POST portal/sync` có `runId`, gọi lần hai ngay → 409 kèm `runId`; `runs?status=running`; `runs/:id` đúng meta; dòng log trong DB liền 1..n khớp `last_seq`; seq từ SSE = DB; `lines?afterSeq`; id lạ 404; `POST original-pdf/runs` (không có HĐ thiếu PDF thì SKIP).
+- Kiểm tay thêm: dừng API giữa lượt rồi chạy lại → lượt thành `interrupted`.
+- Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS, SKIP 403 (`ai-test-tao` có quyền sửa) và PDF (không có HĐ thiếu PDF trong khoảng).
+
 ## Smoke PDF gốc NCC và hardening nhập XML (2026-12-18, module `invoices-v2-hardening`)
 
 - `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf.smoke.mjs` (CÓ GHI DB và R2, chỉ DB demo/dev; thiếu `EINVOICE_SMOKE_WRITE=1` thì dừng). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL` (script in `current_database()`).

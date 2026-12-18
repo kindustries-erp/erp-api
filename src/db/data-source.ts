@@ -122,6 +122,8 @@ import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/e
 import { NetoffAllocation } from '@/v2/modules/netoff-flow-finance/entities/netoff-allocation.entity';
 import { ReconciliationBatch } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch.entity';
 import { ReconciliationBatchGarage } from '@/v2/modules/cashflow-garage/reconciliation/entities/reconciliation-batch-garage.entity';
+import { EinvoiceSyncRunFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-finance.entity';
+import { EinvoiceSyncRunLineFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-line-finance.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
 import { VehicleReceptionGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception.entity';
@@ -333,6 +335,8 @@ const entities = [
   PostingRuleLineEntity,
   JournalEntryEntity,
   JournalEntryLineEntity,
+  EinvoiceSyncRunFinance,
+  EinvoiceSyncRunLineFinance,
   // plop:api-v2-entities
 ];
 

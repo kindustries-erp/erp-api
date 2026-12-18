@@ -98,6 +98,7 @@ export class EinvoiceXmlImportService {
       'xml-import',
       direction,
       options.runId,
+      { kind: 'xml-import', trigger: 'manual', startedBy: options.userId },
     );
     const result: XmlImportResult = {
       importId: randomUUID(),

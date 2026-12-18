@@ -82,6 +82,7 @@ export class OriginalPdfHookRegistrar implements OnModuleInit {
       limit,
       runId: ctx.runId,
       finish: false,
+      trigger: 'hook',
     });
     if (counts === null) {
       const message =
@@ -92,6 +93,7 @@ export class OriginalPdfHookRegistrar implements OnModuleInit {
         ORIGINAL_PDF_RUN_TYPE,
         ctx.direction,
         ctx.runId,
+        { kind: 'original-pdf', trigger: 'hook' },
       ).line({ stage: 'pdf', message, level: 'warn' });
     }
   }

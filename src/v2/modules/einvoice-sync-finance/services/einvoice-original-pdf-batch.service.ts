@@ -38,6 +38,10 @@ export interface OriginalPdfBatchParams {
   limit?: number;
   /** Dùng chung `runId` của lượt đồng bộ để terminal hiện cùng một luồng. */
   runId?: string;
+  /** Nguồn khởi chạy; hook sau đồng bộ truyền `hook`. Mặc định `manual`. */
+  trigger?: 'manual' | 'hook';
+  /** Người bấm tải (lượt tay). */
+  userId?: string | null;
   /** false: không phát dòng `done` (lượt cha tự kết thúc). */
   finish?: boolean;
   onProgress?: (counts: OriginalPdfBatchCounts) => unknown;
@@ -102,6 +106,11 @@ export class EinvoiceOriginalPdfBatchService {
       ORIGINAL_PDF_RUN_TYPE,
       params.direction,
       params.runId,
+      {
+        kind: 'original-pdf',
+        trigger: params.trigger ?? 'manual',
+        startedBy: params.userId ?? null,
+      },
     );
     let invoices: FinanceInvoice[];
     try {

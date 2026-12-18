@@ -1,16 +1,16 @@
 ---
 name: einvoice-sync-finance
-description: Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction, cron einvoice-gdt-sync, nhập XML/ZIP/PDF (V1 bulk-import-xml ủy quyền), SSE tiến độ theo runId, hook sau đồng bộ và tải PDF gốc NCC cho cả HĐ đầu vào và đầu ra (S-Invoice cho HĐ công ty tự phát hành). Lõi HTTP và helper GDT ở src/v2/core/einvoice-gdt-core.
+description: Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction, cron einvoice-gdt-sync, nhập XML/ZIP/PDF, controller V2 api/v2/einvoice-sync-finance (portal, xml-import, original-pdf, runs + SSE), lưu lượt và log vào einvoice_sync_runs_finance / einvoice_sync_run_lines_finance để web theo dõi lượt đang chạy, hook sau đồng bộ và tải PDF gốc NCC cho cả HĐ đầu vào và đầu ra (S-Invoice cho HĐ công ty tự phát hành). Lõi HTTP và helper GDT ở src/v2/core/einvoice-gdt-core.
 ---
 
 # Module Backend: Đồng bộ Cổng HĐĐT trên V2 (`einvoice-sync-finance`)
 
-Plan: `.agents/plans/invoice-gdt-sync-v2/implementation_plan.md`, PDF gốc + hardening: `.agents/plans/invoice-original-pdf-v2/implementation_plan.md` (Plane module `invoices-v2-hardening`). Plan gốc (Plane module `einvoice-sync-v2`, KINDU-5037..5057). Nhập XML + terminal tiến độ: plan `erp-web/.agents/plans/invoices-v2-header-actions/implementation_plan.md` (Plane module `invoices-v2-actions`).
+Plan: `.agents/plans/invoice-gdt-sync-v2/implementation_plan.md`, PDF gốc + hardening: `.agents/plans/invoice-original-pdf-v2/implementation_plan.md` (Plane module `invoices-v2-hardening`). Plan gốc (Plane module `einvoice-sync-v2`, KINDU-5037..5057). Nhập XML + terminal tiến độ: plan `erp-web/.agents/plans/invoices-v2-header-actions/implementation_plan.md` (Plane module `invoices-v2-actions`). Theo dõi lượt đang chạy + route V2: `.agents/plans/einvoice-sync-runs-v2/implementation_plan.md` (Plane module `einvoice-sync-runs`).
 
 ## 1. Vai trò
 - V2 là nơi duy nhất kéo hóa đơn từ GDT. Ghi `finance_invoices`/`finance_invoice_items` trước, rồi `LegacyInvoiceMirror` chép về `erp_invoices`/`erp_invoice_items` (cùng id) trong cùng transaction, để VinFast ledger, garage và màn hình V1 vẫn đọc được.
-- V1 không còn luồng ghi GDT: `ErpInvoicesCronService` chỉ giữ `resumeAfterPasswordUpdate`/`isAuthPaused`; `InvoicePortalService` (V1) ủy quyền sang module này, route/DTO/response giữ nguyên nên erp-web không đổi.
-- Không có route V2 riêng. Route dùng vẫn là `/api/v1/erp-invoices/portal/*`, `:id/sync-detail` và `bulk-import-xml/buyer|seller`.
+- V1 không còn luồng ghi GDT: `ErpInvoicesCronService` chỉ giữ `resumeAfterPasswordUpdate`/`isAuthPaused`; `InvoicePortalService` (V1) ủy quyền sang module này, route/DTO/response V1 giữ nguyên cho trang V1.
+- Web V2 (`invoices-finance`) chỉ gọi route V2 `api/v2/einvoice-sync-finance/*` (mục 2b). Route V1 `/api/v1/erp-invoices/portal/*`, `:id/sync-detail`, `bulk-import-xml/*`, `original-pdf/*` vẫn chạy cho trang V1. Xuất ZIP (`bulk-download-*`) còn ở V1, chờ task riêng.
 
 ## 2. Thành phần
 | Thành phần | Việc |
@@ -32,8 +32,30 @@ Plan: `.agents/plans/invoice-gdt-sync-v2/implementation_plan.md`, PDF gốc + ha
 | `services/einvoice-original-pdf-batch.service.ts` | Lượt theo chiều: khóa `einvoice-original-pdf:<IN|OUT>` (`EinvoiceSyncLock.acquireKey`, bận thì 409 `INVOICE_SYNC_RUNNING`), chọn HĐ chưa có PDF từ `finance_invoices` (bỏ `failed` trừ khi `includeFailed`), lọc ids/kỳ, song song 3, mỗi HĐ một dòng SSE `stage: 'pdf'` rồi dòng tổng kết. `runIfIdle` trả null khi khóa bận. |
 | `src/v2/modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts` | Chỗ duy nhất của V2 ghi bảng V1 (ngoại lệ trong `v2-legacy-tables-boundary.spec.ts`). |
 
+## 2b. Route V2 (`api/v2/einvoice-sync-finance`)
+Guard `JwtAuthGuard` + `CoreRbacGuard`, resource `invoices`. Không import `src/erp-invoices-core`. 4 controller trong `controllers/`, route khai báo ở `einvoice-sync.route.ts`.
+
+| Route | Quyền | Ghi chú |
+| :--- | :--- | :--- |
+| `GET runs?status&kind&direction&page&limit`, `GET runs/:id`, `GET runs/:id/lines?afterSeq&limit` | read | `EinvoiceSyncRunsQuery`, list `{ items, pagination }`, id lạ 404 |
+| `SSE runs/stream` | read | `progress$` kèm `seq`, `kind`, `trigger`, `startedBy`, `at` (`helpers/sync-sse-stream.helper.ts`) |
+| `GET/PUT portal/config`, `GET portal/captcha`, `POST portal/login` | read / update | captcha chỉ trả `{ content, key }`, không trả chữ đã giải |
+| `POST portal/sync` `{ direction, dateFrom, dateTo, runId }`, `POST portal/xml-refetch` `{ direction, runId }` | update | chạy nền, thông báo khi lượt tay lỗi (`manualSyncFailed`) |
+| `POST xml-import/:direction` | create hoặc update | multipart 200 tệp, 5MB/tệp, xml/pdf/zip |
+| `POST original-pdf/runs` `{ direction, dateFrom, dateTo, includeFailed, runId }` → `{ runId, total }` | update | không ghi bảng phiên V1 |
+| `POST original-pdf/invoices/:id/download`, `.../manual-upload` (≤ 10MB), `GET .../lookup-info` | update / read | |
+
+409 `INVOICE_SYNC_RUNNING` kèm `runId` của lượt giữ khóa (`helpers/sync-conflict.helper.ts`, `withRunningRunId`). `findRunningId` đọc bộ nhớ của recorder trước (lượt vừa bắt đầu chưa kịp ghi DB), rồi mới tới bảng.
+
+## 2c. Bảng lượt và log
+- `einvoice_sync_runs_finance` (`EinvoiceSyncRunFinance`, `id` = `runId`): `kind` (`gdt-range|gdt-detail|xml-refetch|xml-import|original-pdf`), `direction`, `trigger` (`manual|cron|hook`), `status` (`running|done|error|interrupted`), `current/total`, `last_message`, `current_item`, `last_seq`, `started_by`, `started_at/finished_at/heartbeat_at`.
+- `einvoice_sync_run_lines_finance`: một dòng mỗi sự kiện, `UNIQUE(run_id, seq)`, FK `ON DELETE CASCADE`. Migration `20261218150000-create-einvoice-sync-runs-finance`.
+- `EinvoiceSyncRunRecorder` subscribe `progress$`: upsert run ở sự kiện đầu, ghi gộp mỗi 1 giây hoặc 200 dòng, `completed` thì chốt và flush ngay; lỗi DB chỉ log. Giữ map lượt đang chạy trong bộ nhớ (tối đa 200) cho `activeRunId`.
+- Khởi động API: lượt `running` thành `interrupted`; sweep định kỳ đánh dấu lượt có `heartbeat_at` cũ hơn 5 phút. Job `einvoice-sync-runs-cleanup` xóa lượt cũ hơn 30 ngày.
+- `seq` đếm theo `runId` trong `EinvoiceSyncProgress`, hook dùng chung `runId` nên `seq` nối tiếp; xóa bộ đếm khi lượt `completed`.
+
 ## 3. Tiến độ theo `runId`
-- Client tạo `runId` (uuid v4) TRƯỚC khi gọi route và lọc SSE theo nó; `PortalFetchDto`, `BulkDownloadXmlDto` và `bulk-import-xml/*` (`?runId=`, `ParseUUIDPipe` tùy chọn) nhận `runId`. Không truyền thì server tự sinh.
+- Client tạo `runId` (uuid v4) TRƯỚC khi gọi route; route V1 và V2 đều nhận `runId`, không truyền thì server tự sinh. Web V2 theo dõi mọi lượt qua `runs/stream` và nạp lại log cũ bằng `runs/:id/lines?afterSeq`, bỏ trùng theo `seq`.
 - `portal/sync` từ web chạy nền: trả ngay số 0 kèm `note`. Số liệu thật ở dòng `store` tổng kết ("Đã lưu n hóa đơn: thêm…, có sẵn…, lỗi…") và dòng `done`.
 
 ## 3b. PDF gốc NCC
@@ -56,5 +78,7 @@ Plan: `.agents/plans/invoice-gdt-sync-v2/implementation_plan.md`, PDF gốc + ha
 `bunx jest src/v2/modules/einvoice-sync-finance src/v2/core/einvoice-gdt-core src/v2/modules/invoices-finance/legacy-mirror src/erp-invoices-core/services/original-pdf src/erp-invoices-core/services/invoice-portal.service src/erp-invoices-core/services/invoice-sync-hooks src/erp-invoices-core/erp-invoices-cron v2-legacy-tables-boundary verify-invoice-mirror migrate-v1-invoices invoice-import`
 
 Smoke nhập XML (API đang chạy, DB demo/dev): `node test/smoke/einvoice-xml-import.smoke.mjs` (đọc `E2E_API_URL`, `E2E_PASSWORD`, `SMOKE_DATABASE_URL` tường minh; in `current_database()`).
+
+Smoke lượt đồng bộ + route V2: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-sync-runs.smoke.mjs` (thêm `SMOKE_DATABASE_URL`, tùy chọn `EINVOICE_SMOKE_DAYS`, `EINVOICE_SMOKE_DIRECTION`, `E2E_LIMITED_EMAIL`; kiểm 401/403, SSE, 409 kèm `runId`, lines liền 1..n khớp `last_seq`, SSE = DB, `afterSeq`, 404, `original-pdf/runs`). Restart API giữa lượt thì lượt thành `interrupted`.
 
 Smoke PDF gốc + hardening: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf.smoke.mjs` (cùng biến như trên; kiểm khóa định danh XML, nhập song song, hook `pdf`, ZIP vượt giới hạn, PDF gốc IN/OUT, khóa 409, tải lên tay; dọn bằng soft-delete). Chạy xong thì `bun scripts/verify-invoice-mirror.ts <env>`.

@@ -13,8 +13,15 @@ import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
 import { SinvoiceConfig } from '@/sinvoice/entities/sinvoice-config.entity';
 
+import { EinvoiceSyncRunFinance } from './entities/einvoice-sync-run-finance.entity';
+import { EinvoiceSyncRunLineFinance } from './entities/einvoice-sync-run-line-finance.entity';
 import { InvoiceSyncHookRegistry } from './invoice-sync-hook.registry';
 import { EinvoiceGdtSyncJob } from './jobs/einvoice-gdt-sync.job';
+import { EinvoiceSyncOriginalPdfController } from './controllers/einvoice-sync-original-pdf.controller';
+import { EinvoiceSyncPortalController } from './controllers/einvoice-sync-portal.controller';
+import { EinvoiceSyncRunsController } from './controllers/einvoice-sync-runs.controller';
+import { EinvoiceSyncXmlImportController } from './controllers/einvoice-sync-xml-import.controller';
+import { EinvoiceSyncRunsCleanupJob } from './jobs/einvoice-sync-runs-cleanup.job';
 import { OriginalPdfFetcher } from './original-pdf/original-pdf-fetcher';
 import { OriginalPdfHookRegistrar } from './original-pdf/original-pdf-hook.registrar';
 import { OriginalPdfProvidersModule } from './original-pdf/original-pdf-providers.module';
@@ -30,11 +37,15 @@ import { EinvoiceXmlInvoiceStore } from './services/einvoice-xml-invoice-store.s
 import { EinvoiceSyncLock } from './services/einvoice-sync-lock.service';
 import { EinvoiceSyncNotifier } from './services/einvoice-sync-notifier.service';
 import { EinvoiceSyncProgress } from './services/einvoice-sync-progress.service';
+import { EinvoiceSyncRunRecorder } from './services/einvoice-sync-run-recorder.service';
+import { EinvoiceSyncRunsQuery } from './services/einvoice-sync-runs.query';
 import { GdtSessionService } from './services/gdt-session.service';
 
 /**
  * Đồng bộ hóa đơn từ Cổng HĐĐT trên V2: ghi `finance_invoices`, mirror về bảng V1 cùng transaction,
- * cron `einvoice-gdt-sync` và hook sau đồng bộ. Không có route riêng: route portal của V1 ủy quyền sang đây.
+ * cron `einvoice-gdt-sync` và hook sau đồng bộ. Route V2 `api/v2/einvoice-sync-finance/*`: runs (lượt, log, SSE),
+ * portal, xml-import, original-pdf. Mỗi lượt được `EinvoiceSyncRunRecorder` ghi vào `einvoice_sync_runs_finance`.
+ * Route V1 `erp-invoices/portal/*` vẫn ủy quyền sang các service ở đây cho trang V1.
  */
 @Module({
   imports: [
@@ -46,11 +57,19 @@ import { GdtSessionService } from './services/gdt-session.service';
       RbacPermission,
       RbacUserRole,
       SinvoiceConfig,
+      EinvoiceSyncRunFinance,
+      EinvoiceSyncRunLineFinance,
     ]),
     R2Module,
     OriginalPdfProvidersModule,
     FileAttachmentsModule,
     NotificationsInboxModule,
+  ],
+  controllers: [
+    EinvoiceSyncRunsController,
+    EinvoiceSyncPortalController,
+    EinvoiceSyncXmlImportController,
+    EinvoiceSyncOriginalPdfController,
   ],
   providers: [
     GdtSessionService,
@@ -62,10 +81,13 @@ import { GdtSessionService } from './services/gdt-session.service';
     EinvoiceDetailSyncService,
     EinvoiceSyncLock,
     EinvoiceSyncProgress,
+    EinvoiceSyncRunRecorder,
+    EinvoiceSyncRunsQuery,
     InvoiceSyncHookRegistry,
     EinvoiceSyncNotifier,
     EinvoiceGdtSyncService,
     EinvoiceGdtSyncJob,
+    EinvoiceSyncRunsCleanupJob,
     SinvoiceOriginalPdfClient,
     OriginalPdfFetcher,
     EinvoiceOriginalPdfService,

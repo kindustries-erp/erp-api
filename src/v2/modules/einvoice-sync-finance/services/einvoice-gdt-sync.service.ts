@@ -108,6 +108,11 @@ export class EinvoiceGdtSyncService {
       'bulk',
       direction,
       input.runId,
+      {
+        kind: 'gdt-range',
+        trigger: input.actorId ? 'manual' : 'cron',
+        startedBy: input.actorId ?? null,
+      },
     );
     const session = await this.sessions.ensureSession(input);
     const release = releaseOnce(await this.lock.acquire(direction));
@@ -362,7 +367,13 @@ export class EinvoiceGdtSyncService {
     cookies: string | undefined,
     direction: GdtDirection,
     runId?: string,
+    actorId?: string,
   ): Promise<{ message: string; count: number; runId?: string }> {
+    const meta = {
+      kind: 'xml-refetch' as const,
+      trigger: 'manual' as const,
+      startedBy: actorId ?? null,
+    };
     let session: GdtSession;
     try {
       session = await this.sessions.ensureSession({ token, cookies });
@@ -380,6 +391,7 @@ export class EinvoiceGdtSyncService {
           'bulk',
           direction,
           runId,
+          meta,
         ).finish(message, 'info');
       }
       return { message, count: 0, runId };
@@ -391,6 +403,7 @@ export class EinvoiceGdtSyncService {
       'bulk',
       direction,
       runId,
+      meta,
     );
     run.line({
       stage: 'session',
