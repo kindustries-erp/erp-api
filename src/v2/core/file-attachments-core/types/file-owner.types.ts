@@ -7,6 +7,8 @@ export const FileOwnerType = {
   GARAGE_PROCUREMENT_REQUEST: 'GARAGE_PROCUREMENT_REQUEST',
   NETOFF_RECONCILIATION: 'NETOFF_RECONCILIATION',
   GARAGE_CASE_RECONCILIATION: 'GARAGE_CASE_RECONCILIATION',
+  /** File sao kê gốc của một lần import (dòng tiền v2). */
+  CASHFLOW_IMPORT_BATCH: 'CASHFLOW_IMPORT_BATCH',
 } as const;
 export type FileOwnerType = (typeof FileOwnerType)[keyof typeof FileOwnerType];
 

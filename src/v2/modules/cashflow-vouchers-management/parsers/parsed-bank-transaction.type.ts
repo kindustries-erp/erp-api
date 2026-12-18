@@ -5,6 +5,8 @@ import type {
 
 /** Một dòng sao kê parser đọc ra từ file (ngày dạng chuỗi), độc lập với DTO của V1. */
 export interface ParsedBankTransaction {
+  /** Số dòng trên sheet (đánh số từ 1), để báo lỗi và đối soát. */
+  rowNumber?: number;
   sourceType: 'BANK' | 'CASH';
   bankAccountId?: string;
   cashBookId?: string;

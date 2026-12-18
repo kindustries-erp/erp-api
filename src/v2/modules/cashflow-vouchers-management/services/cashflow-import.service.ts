@@ -7,49 +7,53 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { Brackets, type DataSource, type EntityManager } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 
 import { normalizeBranchColumns } from '@/v2/core/cashflow-vouchers-core';
 
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
+import { FinanceImportBatch } from '../entities/finance-import-batch.entity';
+import { MASTER_TABLES } from '../helpers/cashflow-master.sql';
 import {
   amountsOf,
   applyStatementChanges,
-  dedupeKeyOf,
-  statementKey,
-  statementWindow,
   vnDateOf,
 } from '../helpers/statement-import.helper';
+import type { StatementFile } from '../helpers/statement-parsers';
+import type { ParsedStatementFile } from '../import/statement.types';
 import {
-  parseStatementFiles,
-  type ParsedStatementRow,
-  type StatementFile,
-} from '../helpers/statement-parsers';
+  planImport,
+  type PlannedRow,
+} from '../import/statement-import.planner';
+import {
+  CashflowImportReaderService,
+  type CashflowImportTarget,
+  type ImportAccount,
+} from './cashflow-import-reader.service';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
-
-export const MAX_IMPORT_FILES = 5;
-
-export interface CashflowImportTarget {
-  bankAccountId?: string;
-  cashBookId?: string;
-  /** Chi nhánh gán cho mọi dòng mới; bỏ trống = chưa gán. */
-  branchId?: string;
-}
 
 export interface CashflowImportResult {
   success: true;
   count: number;
   updatedCount: number;
   skippedCount: number;
+  /** Số dòng nghi trùng vẫn được ghi (người dùng đã chọn, hoặc client không gửi `skipKeys`). */
+  suspectCount: number;
   importBatchId: string;
 }
 
-const ACCOUNT_SQL = {
-  BANK: `SELECT bank_code AS "bankCode", account_number AS "accountNumber"
-           FROM finance_bank_accounts WHERE id = $1 AND is_deleted = false`,
-  CASH: `SELECT NULL AS "bankCode", NULL AS "accountNumber"
-           FROM finance_cash_books WHERE id = $1 AND is_deleted = false`,
-} as const;
+/** File mẫu có dòng sai thì dừng cả lần import, không ghi một phần. */
+function assertNoErrors(files: ParsedStatementFile[]): void {
+  const errors = files.flatMap((f) =>
+    f.issues
+      .filter((i) => i.severity === 'error')
+      .map((i) => `${f.fileName}, dòng ${i.row}: ${i.message}`),
+  );
+  if (errors.length) {
+    const more = errors.length > 5 ? ` (và ${errors.length - 5} lỗi khác)` : '';
+    throw new BadRequestException(errors.slice(0, 5).join('; ') + more);
+  }
+}
 
 /** Dòng trong lô còn được dùng ở chỗ khác: không cho rollback để khỏi để lại liên kết treo. */
 const BATCH_IN_USE_SQL = `
@@ -67,130 +71,84 @@ const BATCH_IN_USE_SQL = `
 `;
 
 /**
- * Import sao kê NH / sổ quỹ vào dòng tiền v2 (tối đa 5 file một lần). Khử trùng theo số tham chiếu hoặc
- * thời điểm + số tiền + diễn giải trong cùng tài khoản; dòng đã có thì cập nhật dữ liệu ngân hàng.
- * Chỉ ghi bảng V2. Khóa tài khoản để hai lần import không chạy chồng.
+ * Import sao kê NH / sổ quỹ vào dòng tiền v2 (tối đa 5 file một lần). Việc ghi dòng nào do `planImport` quyết định,
+ * tính lại trong transaction sau khi khóa tài khoản nên hai lần import không chạy chồng và không tin dữ liệu client.
  */
 @Injectable()
 export class CashflowImportService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly codes: ManagementVoucherCodeService,
+    private readonly reader: CashflowImportReaderService,
   ) {}
 
   async import(
     files: StatementFile[],
     target: CashflowImportTarget,
     userId?: string | null,
+    skipKeys: string[] = [],
   ): Promise<CashflowImportResult> {
-    if (!files?.length) throw new BadRequestException('Chưa chọn file sao kê');
-    if (files.length > MAX_IMPORT_FILES) {
-      throw new BadRequestException(`Tối đa ${MAX_IMPORT_FILES} file mỗi lần`);
-    }
-    const { bankAccountId, cashBookId, branchId } = target;
-    if (!bankAccountId === !cashBookId) {
-      throw new BadRequestException(
-        'Chọn đúng một trong bankAccountId hoặc cashBookId',
-      );
-    }
-    const sourceType = bankAccountId ? 'BANK' : 'CASH';
-    const accountId = (bankAccountId ?? cashBookId) as string;
-    const [account] = (await this.dataSource.query(ACCOUNT_SQL[sourceType], [
-      accountId,
-    ])) as { bankCode: string | null; accountNumber: string | null }[];
-    if (!account) {
-      throw new BadRequestException('Tài khoản hoặc sổ quỹ không tồn tại');
-    }
-
-    const parsed = await parseStatementFiles(files, {
-      bankAccountId,
-      cashBookId,
-      bankCode: account.bankCode?.toUpperCase() || undefined,
-      expectedAccountNumber: account.accountNumber ?? undefined,
-    });
-    const rows = parsed.filter((r) => r.debitAmount > 0 || r.creditAmount > 0);
+    const read = await this.reader.read(files, target);
+    assertNoErrors(read.files);
+    const rows = read.rows.flat();
     if (!rows.length) {
       throw new BadRequestException('Không có giao dịch hợp lệ trong file');
     }
 
     return this.dataSource.transaction(async (manager) => {
-      await this.lockAccount(manager, sourceType, accountId);
-      if (branchId) await this.assertBranch(manager, branchId);
-      const existing = await this.findExisting(
-        manager,
-        sourceType,
-        accountId,
-        rows,
+      await this.lockAccount(manager, read.account);
+      if (target.branchId) await this.assertBranch(manager, target.branchId);
+      const plan = planImport(
+        read.rows,
+        await this.reader.findExisting(manager, read.account, rows),
       );
+      const kept = this.applySkips(plan, skipKeys);
       const importBatchId = randomUUID();
-      const reserved = new Set<string>();
-      const created: CashflowVoucherManagement[] = [];
-      const updated: CashflowVoucherManagement[] = [];
-      const occurrences = new Map<string, number>();
-      let skippedCount = parsed.length - rows.length;
-
-      for (const r of rows) {
-        const base = statementKey(r);
-        const n = occurrences.get(base) ?? 0;
-        occurrences.set(base, n + 1);
-        const key = dedupeKeyOf(base, n);
-        const hit = existing.get(key);
-        if (hit) {
-          if (applyStatementChanges(hit, r, vnDateOf)) updated.push(hit);
-          else skippedCount += 1;
-          continue;
-        }
-        const transDate = vnDateOf(r.transactedAt);
-        created.push(
-          manager.getRepository(CashflowVoucherManagement).create({
-            ...r,
-            ...amountsOf(r),
-            ...normalizeBranchColumns({ branchId: branchId ?? null }),
-            debitAmount: r.debitAmount.toFixed(2),
-            creditAmount: r.creditAmount.toFixed(2),
-            balance: r.balance == null ? null : String(r.balance),
-            transDate,
-            voucherCode: await this.codes.next(
-              manager,
-              sourceType,
-              transDate,
-              reserved,
-            ),
-            status: 'PAID',
-            source: 'IMPORT',
-            createdBy: userId ?? null,
-            paymentMethod: sourceType === 'BANK' ? 'Chuyển khoản' : 'Tiền mặt',
-            partnerName: r.correspondentName,
-            sourceType,
-            bankAccountId: bankAccountId ?? null,
-            cashBookId: cashBookId ?? null,
-            importBatchId,
-            dedupeKey: key,
-          }),
-        );
-      }
-      if (!created.length && !updated.length) {
+      const updated = kept.flatMap((p) => {
+        if (p.status !== 'UPDATE' || !p.existing) return [];
+        applyStatementChanges(p.existing, p.row, vnDateOf);
+        return [p.existing];
+      });
+      const toCreate = kept.filter(
+        (p) => p.status === 'NEW' || p.status === 'SUSPECT',
+      );
+      if (!toCreate.length && !updated.length) {
         throw new BadRequestException(
-          'Mọi giao dịch trong file đã có trong hệ thống và không có thay đổi',
+          skipKeys.length
+            ? 'Không còn giao dịch nào để ghi sau khi bỏ qua các dòng đã chọn'
+            : 'Mọi giao dịch trong file đã có trong hệ thống và không có thay đổi',
         );
       }
-      const repo = manager.getRepository(CashflowVoucherManagement);
-      try {
-        await repo.save([...created, ...updated], { chunk: 100 });
-      } catch (error) {
-        // Lớp chặn cuối ở DB: import chạy song song trùng khóa sao kê.
-        if ((error as { code?: string }).code === '23505') {
-          throw new ConflictException(
-            'Sao kê đang được nhập ở nơi khác, vui lòng thử lại',
-          );
-        }
-        throw error;
-      }
+      const created = await this.build(manager, toCreate, {
+        account: read.account,
+        branchId: target.branchId,
+        userId,
+        importBatchId,
+      });
+      await this.save(manager, [...created, ...updated]);
+
+      const dates = rows.map((r) => vnDateOf(r.transactedAt)).sort();
+      const skippedCount =
+        read.emptyCount + plan.length - created.length - updated.length;
+      await manager.getRepository(FinanceImportBatch).insert({
+        id: importBatchId,
+        sourceType: read.account.sourceType,
+        bankAccountId: target.bankAccountId ?? null,
+        cashBookId: target.cashBookId ?? null,
+        branchId: target.branchId ?? null,
+        createdCount: created.length,
+        updatedCount: updated.length,
+        skippedCount,
+        dateFrom: dates[0],
+        dateTo: dates[dates.length - 1],
+        createdBy: userId ?? null,
+      });
       return {
         success: true,
         count: created.length,
         updatedCount: updated.length,
         skippedCount,
+        suspectCount: toCreate.filter((p) => p.status === 'SUSPECT').length,
         importBatchId,
       };
     });
@@ -200,6 +158,7 @@ export class CashflowImportService {
   rollbackBatch(
     importBatchId: string,
     branchId?: string,
+    userId?: string | null,
   ): Promise<{ success: true; rolledBackCount: number }> {
     return this.dataSource.transaction(async (manager) => {
       const rows = (await manager.query(
@@ -209,6 +168,7 @@ export class CashflowImportService {
           FOR UPDATE`,
         [importBatchId, branchId ?? null],
       )) as { id: string; inScope: boolean }[];
+      if (!rows.length) await this.assertHasCreatedRows(manager, importBatchId);
       if (!rows.length || rows.some((r) => !r.inScope)) {
         throw new NotFoundException('Không có lô import hoặc lô đã rollback');
       }
@@ -231,19 +191,119 @@ export class CashflowImportService {
         `UPDATE cashflow_vouchers_management SET is_deleted = true, updated_at = now() WHERE id = ANY($1::uuid[])`,
         [ids],
       );
+      await manager.query(
+        `UPDATE finance_import_batches SET rolled_back_at = now(), rolled_back_by = $2
+          WHERE id = $1 AND rolled_back_at IS NULL`,
+        [importBatchId, userId ?? null],
+      );
       return { success: true, rolledBackCount: ids.length };
     });
   }
 
+  /** Lần import chỉ cập nhật dòng cũ thì không có dòng nào để xóa: nói rõ, không báo là đã rollback. */
+  private async assertHasCreatedRows(
+    manager: EntityManager,
+    importBatchId: string,
+  ): Promise<void> {
+    const [batch] = (await manager.query(
+      `SELECT (rolled_back_at IS NULL AND created_count = 0) AS "onlyUpdated"
+         FROM finance_import_batches WHERE id = $1`,
+      [importBatchId],
+    )) as { onlyUpdated: boolean }[];
+    if (batch?.onlyUpdated) {
+      throw new BadRequestException(
+        'Lần import này chỉ cập nhật dòng đã có, không có dòng mới để hoàn tác',
+      );
+    }
+  }
+
+  /** Bỏ các dòng người dùng không chọn. Khóa không còn trong kế hoạch nghĩa là dữ liệu đã đổi từ lúc kiểm tra. */
+  private applySkips(plan: PlannedRow[], skipKeys: string[]): PlannedRow[] {
+    if (!skipKeys.length) return plan;
+    const skip = new Set(skipKeys);
+    const known = new Set(plan.map((p) => p.key));
+    if (skipKeys.some((key) => !known.has(key))) {
+      throw new ConflictException(
+        'Dữ liệu đã thay đổi từ lúc kiểm tra, vui lòng kiểm tra lại file',
+      );
+    }
+    return plan.filter((p) => !skip.has(p.key));
+  }
+
+  private async build(
+    manager: EntityManager,
+    rows: PlannedRow[],
+    ctx: {
+      account: ImportAccount;
+      branchId?: string;
+      userId?: string | null;
+      importBatchId: string;
+    },
+  ): Promise<CashflowVoucherManagement[]> {
+    const { sourceType, id: accountId } = ctx.account;
+    const repo = manager.getRepository(CashflowVoucherManagement);
+    const reserved = new Set<string>();
+    const out: CashflowVoucherManagement[] = [];
+    for (const { row, key } of rows) {
+      const { rowNumber: _rowNumber, ...data } = row;
+      const transDate = vnDateOf(row.transactedAt);
+      out.push(
+        repo.create({
+          ...data,
+          ...amountsOf(row),
+          ...normalizeBranchColumns({ branchId: ctx.branchId ?? null }),
+          debitAmount: row.debitAmount.toFixed(2),
+          creditAmount: row.creditAmount.toFixed(2),
+          balance: row.balance == null ? null : String(row.balance),
+          transDate,
+          voucherCode: await this.codes.next(
+            manager,
+            sourceType,
+            transDate,
+            reserved,
+          ),
+          status: 'PAID',
+          source: 'IMPORT',
+          createdBy: ctx.userId ?? null,
+          paymentMethod: sourceType === 'BANK' ? 'Chuyển khoản' : 'Tiền mặt',
+          partnerName: row.correspondentName,
+          sourceType,
+          bankAccountId: sourceType === 'BANK' ? accountId : null,
+          cashBookId: sourceType === 'CASH' ? accountId : null,
+          importBatchId: ctx.importBatchId,
+          dedupeKey: key,
+        }),
+      );
+    }
+    return out;
+  }
+
+  private async save(
+    manager: EntityManager,
+    rows: CashflowVoucherManagement[],
+  ): Promise<void> {
+    try {
+      await manager
+        .getRepository(CashflowVoucherManagement)
+        .save(rows, { chunk: 100 });
+    } catch (error) {
+      // Lớp chặn cuối ở DB: import chạy song song trùng khóa sao kê.
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException(
+          'Sao kê đang được nhập ở nơi khác, vui lòng thử lại',
+        );
+      }
+      throw error;
+    }
+  }
+
   private async lockAccount(
     manager: EntityManager,
-    sourceType: 'BANK' | 'CASH',
-    accountId: string,
+    { sourceType, id }: ImportAccount,
   ): Promise<void> {
-    const table =
-      sourceType === 'BANK' ? 'finance_bank_accounts' : 'finance_cash_books';
+    const { table } = MASTER_TABLES[sourceType];
     await manager.query(`SELECT id FROM ${table} WHERE id = $1 FOR UPDATE`, [
-      accountId,
+      id,
     ]);
   }
 
@@ -253,40 +313,5 @@ export class CashflowImportService {
       [branchId],
     )) as unknown[];
     if (!found.length) throw new BadRequestException('Chi nhánh không tồn tại');
-  }
-
-  /** Dòng đã có cùng tài khoản trong khoảng ±2 ngày hoặc trùng số tham chiếu, đánh khóa khử trùng. */
-  private async findExisting(
-    manager: EntityManager,
-    sourceType: 'BANK' | 'CASH',
-    accountId: string,
-    rows: ParsedStatementRow[],
-  ): Promise<Map<string, CashflowVoucherManagement>> {
-    const { from, to } = statementWindow(rows);
-    const refs = [
-      ...new Set(rows.map((r) => r.referenceNumber).filter(Boolean)),
-    ];
-    const qb = manager
-      .getRepository(CashflowVoucherManagement)
-      .createQueryBuilder('v')
-      .where('v.isDeleted = false')
-      .andWhere(
-        sourceType === 'BANK'
-          ? 'v.bankAccountId = :accountId'
-          : 'v.cashBookId = :accountId',
-        { accountId },
-      )
-      .andWhere(
-        new Brackets((b) => {
-          b.where('v.transactedAt BETWEEN :from AND :to', { from, to });
-          if (refs.length)
-            b.orWhere('v.referenceNumber IN (:...refs)', { refs });
-        }),
-      );
-    const map = new Map<string, CashflowVoucherManagement>();
-    for (const row of await qb.getMany()) {
-      map.set(row.dedupeKey ?? statementKey(row), row);
-    }
-    return map;
   }
 }

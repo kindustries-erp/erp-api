@@ -24,6 +24,7 @@ export const MASTER_TABLES: Record<
  * Danh mục kèm số dư theo kỳ, tính từ `cashflow_vouchers_management` theo ngày giao dịch VN.
  * `$1` chi nhánh, `$2` từ ngày, `$3` đến ngày (date, có thể null).
  * Mốc số dư: có `$2` thì lấy kỳ gần nhất <= `$2`, không có thì kỳ sớm nhất (như V1).
+ * Lần import gần nhất lấy từ lô chưa hoàn tác; `lastStatementDate` không tính dòng nhập tay.
  * Đầu kỳ = số dư mốc + phát sinh từ ngày mốc tới trước `$2`; trong kỳ = từ `$2` (hoặc ngày mốc) tới `$3`.
  */
 export function masterBalancesSql(kind: CashflowManagementSourceType): string {
@@ -46,8 +47,7 @@ export function masterBalancesSql(kind: CashflowManagementSourceType): string {
           AND (base.period_date IS NULL OR m.trans_date >= base.period_date)), 0) AS before,
       COALESCE(SUM(m.credit_amount) FILTER (WHERE during), 0) AS credit,
       COALESCE(SUM(m.debit_amount) FILTER (WHERE during), 0) AS debit,
-      MAX(m.created_at) AS "lastUploadDate",
-      MAX(m.transacted_at) AS "lastStatementDate"
+      MAX(m.transacted_at) FILTER (WHERE m.source <> 'MANUAL') AS "lastStatementDate"
     FROM acc
     LEFT JOIN base ON base.id = acc.id
     LEFT JOIN LATERAL (
@@ -65,7 +65,9 @@ export function masterBalancesSql(kind: CashflowManagementSourceType): string {
          (COALESCE(base.amount, 0) + f.before)::float8 AS "openingBalance",
          f.credit::float8 AS "totalCredit",
          f.debit::float8 AS "totalDebit",
-         f."lastUploadDate", f."lastStatementDate"
+         (SELECT MAX(i.created_at) FROM finance_import_batches i
+           WHERE i.${fk} = a.id AND i.rolled_back_at IS NULL) AS "lastUploadDate",
+         f."lastStatementDate"
     FROM acc a
     JOIN flow f ON f.id = a.id
     LEFT JOIN base ON base.id = a.id

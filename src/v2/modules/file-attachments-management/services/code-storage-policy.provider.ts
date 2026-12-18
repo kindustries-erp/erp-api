@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import {
+  FileOwnerType,
   STORAGE_HARD_LIMITS,
   type FileCategory,
-  type FileOwnerType,
   type StoragePolicy,
   type StoragePolicyProvider,
 } from '@/v2/core/file-attachments-core';
@@ -43,10 +43,15 @@ export const DEFAULT_STORAGE_POLICY: StoragePolicy = {
 @Injectable()
 export class CodeStoragePolicyProvider implements StoragePolicyProvider {
   async resolve(
-    _ownerType: FileOwnerType,
+    ownerType: FileOwnerType,
     _category: FileCategory,
   ): Promise<StoragePolicy> {
     const policy = { ...DEFAULT_STORAGE_POLICY };
+    // Sao kê TCB tải về dạng CSV; các chứng từ khác không cần loại này.
+    if (ownerType === FileOwnerType.CASHFLOW_IMPORT_BATCH) {
+      policy.allowedExtensions = [...policy.allowedExtensions, 'csv'];
+      policy.allowedMimeTypes = [...policy.allowedMimeTypes, 'text/csv'];
+    }
     // Không bao giờ vượt trần cứng của interceptor.
     policy.maxFileBytes = Math.min(
       policy.maxFileBytes,

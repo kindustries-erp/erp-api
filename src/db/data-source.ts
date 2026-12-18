@@ -61,6 +61,7 @@ import {
   FinanceBankAccountBalance,
   FinanceCashBook,
   FinanceCashBookBalance,
+  FinanceImportBatch,
   FinanceStatementFile,
 } from '../v2/modules/cashflow-vouchers-management/entities/finance-masters';
 import { ErpBankAccount } from '../bank-transactions-core/entities/erp_bank_account.entity';
@@ -280,6 +281,7 @@ const entities = [
   FinanceCashBook,
   FinanceBankAccountBalance,
   FinanceCashBookBalance,
+  FinanceImportBatch,
   FinanceStatementFile,
   GarageGoodsReceipt, // api-v2-module:goods-receipts-garage:entities
   GarageGoodsReceiptLine,

@@ -1,5 +1,6 @@
 import * as ExcelJS from 'exceljs';
 import type { ParsedBankTransaction } from './parsed-bank-transaction.type';
+import type { ReportIssue } from '../import/statement.types';
 import { parseVNLocalDate } from './date-parser';
 
 export async function parseBidvXlsx(
@@ -8,6 +9,7 @@ export async function parseBidvXlsx(
   bankAccountId?: string,
   cashBookId?: string,
   expectedAccountNumber?: string,
+  report?: ReportIssue,
 ): Promise<ParsedBankTransaction[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -124,12 +126,31 @@ export async function parseBidvXlsx(
     };
 
     const stt = parseNumber('stt');
-    if (!stt) return; // End of data or empty row
-
     const transDate = parseDate('transDate');
-    if (!transDate) return;
+    const amountKeys = ['credit', 'debit'];
+    const badAmount = amountKeys.some((key) => {
+      const val = getVal(key);
+      // Dấu "-" là cách file ghi ô không có tiền.
+      return (
+        typeof val === 'string' &&
+        !['', '-'].includes(val.trim()) &&
+        isNaN(Number(val.replace(/[, ]/g, '')))
+      );
+    });
+    if (!stt || !transDate || badAmount) {
+      // Dòng trống và dòng tổng cộng không có cả ngày lẫn STT: bỏ qua bình thường.
+      const hasAmount = amountKeys.some((key) => parseNumber(key) > 0);
+      if ((stt || transDate) && (hasAmount || badAmount)) {
+        let message = 'Ngày giao dịch không đọc được';
+        if (badAmount) message = 'Số tiền không đọc được';
+        else if (transDate) message = 'Thiếu STT';
+        report?.({ row: rowNumber, message, severity: 'warning' });
+      }
+      return;
+    }
 
     transactions.push({
+      rowNumber,
       sourceType: bankAccountId ? 'BANK' : 'CASH',
       branchId,
       bankAccountId,
