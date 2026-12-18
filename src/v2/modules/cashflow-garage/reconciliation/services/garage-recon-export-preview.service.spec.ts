@@ -34,6 +34,7 @@ function setup() {
       saved.push(row);
       return Promise.resolve(row);
     }),
+    update: jest.fn().mockResolvedValue({ affected: 0 }),
   };
   const data = {
     cases: jest
@@ -125,7 +126,7 @@ function setup() {
     data as unknown as GarageReconDataService,
     files as unknown as GarageReconFileService,
   );
-  return { saved, data, files, pnl, exporter, previewer };
+  return { saved, data, files, pnl, exporter, previewer, batches };
 }
 
 const scope = {
@@ -211,7 +212,7 @@ describe('GarageReconExportService', () => {
 
 describe('GarageReconPreviewService', () => {
   it('file điền 1 thu cho c1 và 1 thu cho c2 (đã hủy): CREATE cho c1, lỗi c2, lưu lô PREVIEWED', async () => {
-    const { saved, files, exporter, previewer } = setup();
+    const { saved, files, exporter, previewer, batches } = setup();
     const out = await exporter.export(scope, 'u1');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
@@ -266,6 +267,16 @@ describe('GarageReconPreviewService', () => {
       'up.xlsx',
       buffer,
       'u1',
+    );
+    // Lô chờ cũ của cùng file xuất thành Đã bỏ, trừ lô vừa tạo.
+    expect(batches.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'UPLOAD',
+        status: 'PREVIEWED',
+        parentId: 'batch-1',
+        id: expect.objectContaining({ _type: 'not', _value: 'batch-2' }),
+      }),
+      { status: 'DISCARDED' },
     );
   });
 

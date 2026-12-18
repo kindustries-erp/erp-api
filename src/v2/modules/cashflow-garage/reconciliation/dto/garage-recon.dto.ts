@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -81,4 +82,15 @@ export class QueryGarageReconDto {
   @Min(1)
   @Max(100)
   limit?: number;
+}
+
+export class FileGarageReconDto {
+  @ApiPropertyOptional({
+    enum: ['original', 'result'],
+    description:
+      'original = file đã tải/upload; result = file kết quả sau khi áp dụng',
+  })
+  @IsOptional()
+  @IsIn(['original', 'result'])
+  variant?: 'original' | 'result';
 }

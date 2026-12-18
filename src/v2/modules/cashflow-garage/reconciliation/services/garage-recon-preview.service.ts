@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 import {
@@ -120,6 +120,16 @@ export class GarageReconPreviewService {
       file.originalname,
       file.buffer,
       userId,
+    );
+    // Lô chờ cũ của cùng file xuất không còn dùng: chỉ lô mới nhất được áp.
+    await this.batches.update(
+      {
+        kind: 'UPLOAD',
+        status: 'PREVIEWED',
+        parentId: exported.id,
+        id: Not(batch.id),
+      },
+      { status: 'DISCARDED' },
     );
     const review = buildGarageReconReview({
       snapshot,

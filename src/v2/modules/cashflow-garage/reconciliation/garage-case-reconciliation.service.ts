@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 
 import type {
   ExportGarageReconDto,
@@ -28,6 +28,8 @@ export interface GarageReconUploadedFile {
  */
 @Injectable()
 export class GarageCaseReconciliationService {
+  private readonly logger = new Logger(GarageCaseReconciliationService.name);
+
   constructor(
     private readonly exporter: GarageReconExportService,
     private readonly previewer: GarageReconPreviewService,
@@ -87,7 +89,24 @@ export class GarageCaseReconciliationService {
     changeIds: string[],
   ) {
     await this.batch(caller, batchId);
-    return this.applier.apply(batchId, changeIds, caller);
+    const result = await this.applier.apply(batchId, changeIds, caller);
+    // File kết quả lưu sau commit; lỗi (vd. kho lưu trữ) không làm hỏng lần áp, tải lần đầu sẽ dựng lại.
+    try {
+      await this.files.storeResult(
+        await this.batch(caller, batchId),
+        caller.userId,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không lưu được file kết quả lô ${batchId}: ${String(error)}`,
+      );
+    }
+    return result;
+  }
+
+  async discard(caller: GarageReconCallerInput, batchId: string) {
+    await this.batch(caller, batchId);
+    return this.applier.discard(batchId);
   }
 
   async revert(
@@ -111,8 +130,15 @@ export class GarageCaseReconciliationService {
     return this.query.detail(await this.batch(caller, batchId));
   }
 
-  async file(caller: GarageReconCallerInput, batchId: string) {
-    return this.files.read(await this.batch(caller, batchId));
+  async file(
+    caller: GarageReconCallerInput,
+    batchId: string,
+    variant: 'original' | 'result' = 'original',
+  ) {
+    const batch = await this.batch(caller, batchId);
+    return variant === 'result'
+      ? this.files.readResult(batch, caller.userId)
+      : this.files.read(batch);
   }
 
   private batch(

@@ -314,6 +314,49 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     expect(db.vouchers()).toHaveLength(1);
   });
 
+  it('áp một lô thì lô chờ khác cùng file xuất thành DISCARDED; lô khác file xuất giữ nguyên', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}]);
+    const rows = db.rows(ReconciliationBatchGarage);
+    rows[0].parentId = 'exp-1';
+    rows.push(
+      {
+        id: 'up-old',
+        kind: 'UPLOAD',
+        status: 'PREVIEWED',
+        parentId: 'exp-1',
+        changes: [],
+      },
+      {
+        id: 'up-other',
+        kind: 'UPLOAD',
+        status: 'PREVIEWED',
+        parentId: 'exp-2',
+        changes: [],
+      },
+    );
+    await service.apply(id, ['create:3'], caller);
+    const status = (bid: string) => rows.find((r) => r.id === bid)?.status;
+    expect(status(id)).toBe('APPLIED');
+    expect(status('up-old')).toBe('DISCARDED');
+    expect(status('up-other')).toBe('PREVIEWED');
+  });
+
+  it('bỏ lô chờ: DISCARDED, không ghi phiếu; bỏ lại hoặc áp lô đã bỏ thì 409', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}]);
+    await expect(service.discard(id)).resolves.toEqual({
+      batchId: id,
+      status: 'DISCARDED',
+    });
+    expect(db.rows(ReconciliationBatchGarage)[0].status).toBe('DISCARDED');
+    expect(db.vouchers()).toHaveLength(0);
+    await expect(service.discard(id)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.apply(id, ['create:3'], caller)).rejects.toThrow(
+      'Lô này đã được áp dụng, hoàn tác hoặc bỏ',
+    );
+  });
+
   it('PDV có phiếu mới sau lúc xem trước: 409, không ghi gì', async () => {
     const { db, service } = setup();
     const id = seedBatch(db, [{}]);

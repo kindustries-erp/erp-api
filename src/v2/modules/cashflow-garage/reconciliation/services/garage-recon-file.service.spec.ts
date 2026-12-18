@@ -49,3 +49,66 @@ describe('GarageReconFileService.storeOrDiscard', () => {
     expect(batches.update).not.toHaveBeenCalled();
   });
 });
+
+describe('GarageReconFileService.readResult', () => {
+  const make = (findOne: jest.Mock) =>
+    new GarageReconFileService(
+      { findOne, update: jest.fn() } as never,
+      {
+        findOne: jest
+          .fn()
+          .mockResolvedValue({ fileName: 'a-ket-qua.xlsx', fileKey: 'k' }),
+      } as never,
+      { upload: jest.fn() } as never,
+      {
+        downloadBuffer: jest.fn().mockResolvedValue(Buffer.from('r')),
+      } as never,
+    );
+
+  it('lô chưa áp: 400', async () => {
+    const service = make(jest.fn());
+    await expect(
+      service.readResult(
+        {
+          id: 'b1',
+          kind: 'UPLOAD',
+          status: 'PREVIEWED',
+        } as ReconciliationBatchGarage,
+        'u1',
+      ),
+    ).rejects.toThrow('Lô chưa áp dụng, chưa có file kết quả');
+  });
+
+  it('đã lưu file kết quả: đọc attachment đó', async () => {
+    const service = make(jest.fn());
+    const out = await service.readResult(
+      {
+        id: 'b1',
+        kind: 'UPLOAD',
+        status: 'APPLIED',
+        snapshot: { resultFile: { attachmentId: 'att-r' } },
+      } as unknown as ReconciliationBatchGarage,
+      'u1',
+    );
+    expect(out).toEqual({
+      fileName: 'a-ket-qua.xlsx',
+      buffer: Buffer.from('r'),
+    });
+  });
+
+  it('chưa lưu và không còn lô tải file: 404', async () => {
+    const service = make(jest.fn().mockResolvedValue(null));
+    await expect(
+      service.readResult(
+        {
+          id: 'b1',
+          kind: 'UPLOAD',
+          status: 'APPLIED',
+          parentId: 'e1',
+          snapshot: {},
+        } as unknown as ReconciliationBatchGarage,
+        'u1',
+      ),
+    ).rejects.toThrow('Không tìm thấy lô tải file');
+  });
+});

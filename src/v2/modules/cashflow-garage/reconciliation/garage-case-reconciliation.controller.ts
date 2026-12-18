@@ -35,6 +35,7 @@ import {
 import {
   ApplyGarageReconDto,
   ExportGarageReconDto,
+  FileGarageReconDto,
   QueryGarageReconDto,
   RevertGarageReconDto,
 } from './dto/garage-recon.dto';
@@ -123,14 +124,21 @@ export class GarageCaseReconciliationController {
   }
 
   @RequirePermissions(perm(ErpAction.READ))
-  @ApiOperation({ summary: 'Tải lại file của lô' })
+  @ApiOperation({
+    summary: 'Tải lại file của lô (variant=result: file kết quả sau khi áp)',
+  })
   @Get(':batchId/file')
   async file(
     @Param('batchId', ParseUUIDPipe) batchId: string,
+    @Query() query: FileGarageReconDto,
     @Req() req: RequestWithUser,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const file = await this.facade.file(caller(req), batchId);
+    const file = await this.facade.file(
+      caller(req),
+      batchId,
+      query.variant ?? 'original',
+    );
     return asDownload(res, file.fileName, file.buffer);
   }
 
@@ -144,6 +152,17 @@ export class GarageCaseReconciliationController {
     @Req() req: RequestWithUser,
   ) {
     return this.facade.apply(caller(req), batchId, dto.changeIds);
+  }
+
+  @RequirePermissions(perm(ErpAction.CREATE))
+  @audit('RECONCILIATION_DISCARD')
+  @ApiOperation({ summary: 'Bỏ lô upload chưa áp dụng (không ghi gì)' })
+  @Post(':batchId/discard')
+  discard(
+    @Param('batchId', ParseUUIDPipe) batchId: string,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.facade.discard(caller(req), batchId);
   }
 
   @RequirePermissions(perm(ErpAction.CREATE), perm(ErpAction.DELETE))

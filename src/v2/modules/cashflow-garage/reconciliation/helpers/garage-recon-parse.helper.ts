@@ -72,7 +72,7 @@ function headerColumns(row: ExcelJS.Row): Map<number, GarageReconColumnKey> {
 }
 
 /** Dòng tiêu đề là dòng đầu tiên khớp nhiều cột nhập nhất trong vài dòng đầu. */
-function findHeader(sheet: ExcelJS.Worksheet): {
+export function findGarageReconHeader(sheet: ExcelJS.Worksheet): {
   headerRow: number;
   columns: Map<number, GarageReconColumnKey>;
 } {
@@ -109,7 +109,7 @@ export async function parseGarageReconFile(
       'Đây không phải file đối chiếu PDV tải từ hệ thống',
     );
   }
-  const { headerRow, columns } = findHeader(sheet);
+  const { headerRow, columns } = findGarageReconHeader(sheet);
   const found = new Set(columns.values());
   const missing = GARAGE_RECON_COLUMNS.filter((c) => !found.has(c.key));
   if (missing.length) {

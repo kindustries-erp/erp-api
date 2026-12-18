@@ -1,6 +1,7 @@
 // Smoke đối chiếu thu chi phiếu dịch vụ bằng file Excel: tải file một PDV (tiêu đề (*), ghi chú, hàng VD,
 // dòng PDV theo cột "Chi tiết trong kỳ", sheet Hóa đơn) → điền 1 phiếu thu 1.000 + 1 hóa đơn smoke → xem trước → áp dụng (tạo phiếu, trừ công nợ,
 // gắn hóa đơn) → lịch sử, tải lại file → lô 2: gắn sao kê cho phiếu vừa tạo → hoàn tác lô 2 rồi lô 1.
+// G: Mã dòng tiền sai thành cảnh báo. H: lô chờ tự bỏ khi upload lại, bỏ tay, file kết quả sau khi áp một phần.
 // Hóa đơn smoke tạo qua API (nháp, chiều Ra) và xóa mềm ở cuối.
 // GHI DB và R2: chỉ chạy khi GARAGE_RECON_SMOKE_WRITE=1, trên DB dev/demo, không chạy production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
@@ -111,6 +112,8 @@ let linkBatchId = null;
 let invoiceId = null;
 let warnBatchId = null;
 let warnVoucherId = null;
+let resultBatchId = null;
+let resultVoucherId = null;
 
 /** Sheet Đối chiếu: dòng 1–2 tổng, dòng 3 dải vùng, dòng 4 tiêu đề, dòng 5 ví dụ, dữ liệu từ dòng 6. */
 const RECON_HEADER_ROW = 4;
@@ -550,7 +553,152 @@ try {
       warnVoucherId = null;
     }
   }
+  // ---------- H. Lô chờ tự bỏ, bỏ tay, file kết quả sau khi áp một phần ----------
+  const fourth = await exportCase();
+  const s4 = fourth.wb.getWorksheet('Đối chiếu');
+  const h4 = headerOf(s4, RECON_HEADER_ROW);
+  const c4 = (h) => h4.indexOf(h);
+  const isFilled = (r) =>
+    ['Mã phiếu', 'Loại', 'Số tiền'].some((h) => r.getCell(c4(h)).value);
+  let blank4 = 0;
+  let spare4 = 0;
+  s4.eachRow({ includeEmpty: true }, (r, n) => {
+    if (n < RECON_FIRST_DATA_ROW) return;
+    const key = String(r.getCell(c4('Khóa dòng')).value ?? '');
+    if (key.startsWith('CASE:') || isFilled(r)) return;
+    if (!blank4 && r.getCell(c4('Mã PDV')).value) blank4 = n;
+    else if (blank4 && !spare4 && !r.getCell(c4('Mã PDV')).value && !key)
+      spare4 = n;
+  });
+  const caseCode4 = blank4
+    ? s4.getRow(blank4).getCell(c4('Mã PDV')).value
+    : null;
+  const fill = (n, amount, note) => {
+    const r = s4.getRow(n);
+    r.getCell(c4('Mã PDV')).value = caseCode4;
+    r.getCell(c4('Loại')).value = 'Thu';
+    r.getCell(c4('Ngày')).value = new Date(`${today}T05:00:00Z`);
+    r.getCell(c4('Bên trả')).value = 'KH';
+    r.getCell(c4('Số tiền')).value = amount;
+    r.getCell(c4('Phương thức')).value = 'Tiền mặt';
+    r.getCell(c4('Nội dung')).value = '1. KH thanh toán';
+    r.getCell(c4('Ghi chú')).value = note;
+  };
+  if (blank4 && spare4) {
+    fill(blank4, AMOUNT, '[SMOKE] H áp');
+    fill(spare4, 500, '[SMOKE] H bỏ qua');
+  }
+  const buf4 = Buffer.from(await fourth.wb.xlsx.writeBuffer());
+  const historyOf = async (id) => {
+    const h = await call(`${RECON}/history?page=1&limit=50&caseId=${caseId}`);
+    return (h.d?.items ?? []).find((x) => x.id === id);
+  };
+  const pA = await upload(buf4, 'doi-chieu-pdv-smoke-4a.xlsx');
+  const pB = await upload(buf4, 'doi-chieu-pdv-smoke-4b.xlsx');
+  const histA = await historyOf(pA.d?.batchId);
+  check(
+    'H1 upload lại cùng file xuất: lô chờ trước thành DISCARDED',
+    blank4 > 0 &&
+      spare4 > 0 &&
+      pA.ok &&
+      pB.ok &&
+      (pA.d?.changes ?? []).filter((c) => c.kind === 'CREATE').length === 2 &&
+      histA?.status === 'DISCARDED',
+    `blank=${blank4} spare=${spare4} ${pA.status} ${pB.status} ${JSON.stringify(histA ?? {})} ${JSON.stringify(pA.d?.errors ?? [])}`,
+  );
+  const dB = await call(`${RECON}/${pB.d?.batchId}/discard`, {
+    method: 'POST',
+  });
+  const dB2 = await call(`${RECON}/${pB.d?.batchId}/discard`, {
+    method: 'POST',
+  });
+  const aB = await call(`${RECON}/${pB.d?.batchId}/apply`, {
+    method: 'POST',
+    body: { changeIds: [(pB.d?.changes ?? [])[0]?.id ?? 'x'] },
+  });
+  check(
+    'H2 bỏ lô chờ: DISCARDED; bỏ lại hoặc áp lô đã bỏ thì 409',
+    dB.ok &&
+      dB.d?.status === 'DISCARDED' &&
+      dB2.status === 409 &&
+      aB.status === 409,
+    `${dB.status} ${dB2.status} ${aB.status} ${aB.message}`,
+  );
+  const pC = await upload(buf4, 'doi-chieu-pdv-smoke-4c.xlsx');
+  const pick = (pC.d?.changes ?? []).find(
+    (c) => c.kind === 'CREATE' && c.rowNumber === blank4,
+  );
+  if (pick) {
+    const aC = await call(`${RECON}/${pC.d.batchId}/apply`, {
+      method: 'POST',
+      body: { changeIds: [pick.id] },
+    });
+    if (aC.ok) {
+      resultBatchId = pC.d.batchId;
+      resultVoucherId = aC.d?.voucherIds?.[0] ?? null;
+    }
+  }
+  const histC = await historyOf(pC.d?.batchId);
+  check(
+    'H3 áp 1/2 dòng: lịch sử appliedCount 1/2, có file kết quả',
+    !!resultBatchId &&
+      histC?.status === 'APPLIED' &&
+      histC.appliedCount === 1 &&
+      histC.changeCount === 2 &&
+      histC.hasResultFile === true,
+    JSON.stringify(histC ?? {}),
+  );
+  const resultCell = async () => {
+    const f = await call(`${RECON}/${pC.d?.batchId}/file?variant=result`);
+    const wb5 = new ExcelJS.Workbook();
+    if (f.ok && Buffer.isBuffer(f.d)) await wb5.xlsx.load(f.d);
+    const ws5 = wb5.getWorksheet('Đối chiếu');
+    const hdr5 = ws5 ? ws5.getRow(RECON_HEADER_ROW).values : [];
+    const col5 = (hdr5 ?? []).indexOf('Kết quả');
+    const at = (n) =>
+      ws5 && col5 > 0 ? ws5.getRow(n).getCell(col5).value : null;
+    return { f, col5, applied: at(blank4), skipped: at(spare4) };
+  };
+  const res1 = await resultCell();
+  check(
+    'H4 file kết quả: cột Kết quả, dòng áp "Đã áp dụng", dòng không chọn "Bỏ qua"',
+    res1.f.ok &&
+      /ket-qua/.test(res1.f.disposition) &&
+      res1.col5 > 0 &&
+      res1.applied === 'Đã áp dụng' &&
+      res1.skipped === 'Bỏ qua',
+    `${res1.f.status} ${res1.f.message} col=${res1.col5} ${res1.applied} | ${res1.skipped}`,
+  );
+  if (resultBatchId) {
+    const rv = await call(`${RECON}/${resultBatchId}/revert`, {
+      method: 'POST',
+      body: { dryRun: false },
+    });
+    const res2 = rv.ok ? await resultCell() : null;
+    check(
+      'H5 hoàn tác lô; file kết quả vẫn tải được',
+      rv.ok && res2?.f.ok && res2.applied === 'Đã áp dụng',
+      `${rv.status} ${rv.message} ${res2?.f.status}`,
+    );
+    if (rv.ok) {
+      resultBatchId = null;
+      resultVoucherId = null;
+    }
+  }
 } finally {
+  if (resultBatchId && resultVoucherId) {
+    const r = await call(`${RECON}/${resultBatchId}/revert`, {
+      method: 'POST',
+      body: { dryRun: false },
+    });
+    console.log(`CLEANUP hoàn tác lô file kết quả -> ${r.status}`);
+    if (!r.ok) {
+      const c = await call(`${VOUCHERS}/${resultVoucherId}/cancel`, {
+        method: 'POST',
+      });
+      console.log(`CLEANUP hủy phiếu ${resultVoucherId} -> ${c.status}`);
+    }
+  }
   if (warnBatchId && warnVoucherId) {
     const r = await call(`${RECON}/${warnBatchId}/revert`, {
       method: 'POST',

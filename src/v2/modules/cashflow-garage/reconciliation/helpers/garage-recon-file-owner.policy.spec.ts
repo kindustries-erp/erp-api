@@ -12,11 +12,11 @@ describe('GarageReconFileOwnerPolicy', () => {
     return { policy, repo, registry };
   };
 
-  it('tự đăng ký GARAGE_CASE_RECONCILIATION, một tệp, nhóm KHAC', () => {
+  it('tự đăng ký GARAGE_CASE_RECONCILIATION, hai tệp (gốc + kết quả), nhóm KHAC', () => {
     const { policy, registry } = setup(true);
     policy.onModuleInit();
     expect(registry.get('GARAGE_CASE_RECONCILIATION')).toBe(policy);
-    expect(policy.maxFilesPerOwner()).toBe(1);
+    expect(policy.maxFilesPerOwner()).toBe(2);
     expect(policy.allowedCategories()).toEqual(['KHAC']);
   });
 
