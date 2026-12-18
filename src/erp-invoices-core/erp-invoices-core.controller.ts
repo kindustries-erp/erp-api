@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -24,7 +25,10 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CoreRbacGuard } from '../auth/guards/core-rbac.guard';
-import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import {
+  RequireAnyPermissions,
+  RequirePermissions,
+} from '../auth/decorators/require-permissions.decorator';
 import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
 import { ErpInvoicesCoreService } from './erp-invoices-core.service';
 import type {
@@ -557,6 +561,7 @@ export class ErpInvoicesCoreController {
       body.token,
       body.cookies,
       body.direction,
+      body.runId,
     );
   }
 
@@ -632,6 +637,10 @@ export class ErpInvoicesCoreController {
    * POST /api/v1/erp-invoices/bulk-import-xml/buyer
    * Import hàng loạt XML hóa đơn đầu vào (direction = IN)
    */
+  @RequireAnyPermissions(
+    { resource: ErpResource.INVOICES, action: ErpAction.UPDATE },
+    { resource: ErpResource.INVOICES, action: ErpAction.CREATE },
+  )
   @Post('bulk-import-xml/buyer')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -662,7 +671,11 @@ export class ErpInvoicesCoreController {
       },
     }),
   )
-  async bulkImportBuyer(@UploadedFiles() files: Express.Multer.File[]) {
+  async bulkImportBuyer(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Request() req: any,
+    @Body('runId', new ParseUUIDPipe({ optional: true })) runId?: string,
+  ) {
     if (!files || files.length === 0) {
       throw new BadRequestException('Chưa chọn file nào');
     }
@@ -673,6 +686,7 @@ export class ErpInvoicesCoreController {
         mimetype: f.mimetype,
       })),
       'IN',
+      { runId, userId: req.user?.sub ?? null },
     );
   }
 
@@ -680,6 +694,10 @@ export class ErpInvoicesCoreController {
    * POST /api/v1/erp-invoices/bulk-import-xml/seller
    * Import hàng loạt XML hóa đơn đầu ra (direction = OUT)
    */
+  @RequireAnyPermissions(
+    { resource: ErpResource.INVOICES, action: ErpAction.UPDATE },
+    { resource: ErpResource.INVOICES, action: ErpAction.CREATE },
+  )
   @Post('bulk-import-xml/seller')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -710,7 +728,11 @@ export class ErpInvoicesCoreController {
       },
     }),
   )
-  async bulkImportSeller(@UploadedFiles() files: Express.Multer.File[]) {
+  async bulkImportSeller(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Request() req: any,
+    @Body('runId', new ParseUUIDPipe({ optional: true })) runId?: string,
+  ) {
     if (!files || files.length === 0) {
       throw new BadRequestException('Chưa chọn file nào');
     }
@@ -721,6 +743,7 @@ export class ErpInvoicesCoreController {
         mimetype: f.mimetype,
       })),
       'OUT',
+      { runId, userId: req.user?.sub ?? null },
     );
   }
 
