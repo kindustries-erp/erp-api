@@ -38,3 +38,8 @@ export type FlowWork<TEvent, T> = (
 export interface FlowEventPort<TEvent> {
   publish(events: TEvent[]): Promise<void>;
 }
+
+/** Cho flow chưa phát sự kiện nào. */
+export const NO_FLOW_EVENTS: FlowEventPort<never> = {
+  publish: () => Promise.resolve(),
+};

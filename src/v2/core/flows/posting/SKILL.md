@@ -13,5 +13,5 @@ Lõi base-only cho hạch toán tự động chờ duyệt. Không có `@Entity`
 ## Thành phần
 
 - `buildPosting`, `fingerprintSource`, `isBalanced`: hàm thuần.
-- `AbstractPostingFlowService`: `sync`, `approve`, `reject`, `cancel` trên ba cổng `PostingSourcePort`, `PostingRulePort`, `PostingJournalPort`.
+- `AbstractPostingFlowService` (kế thừa `AbstractFlow`, trả `FlowResult`): `sync`, `approve`, `reject`, `cancel` trên ba cổng `PostingSourcePort`, `PostingRulePort`, `PostingJournalPort`.
 - `sync` chạy lại được: trigger mới (sự kiện sau commit, `ScheduledJob`) chỉ cần gọi nó.

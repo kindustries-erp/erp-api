@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
@@ -6,26 +6,41 @@ import {
   type PostingScope,
   type PostingSourcePort,
 } from '@/v2/core/flows/posting';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
 import { CashflowPostingSourceAdapter } from '../adapters/cashflow-posting-source.adapter';
 import { InvoicePostingSourceAdapter } from '../adapters/invoice-posting-source.adapter';
 
-/** Ghép nguồn hóa đơn và dòng tiền vào lõi điều phối hạch toán. Kho nối thêm một adapter ở đây. */
+/**
+ * Ghép nguồn hóa đơn và dòng tiền vào lõi điều phối hạch toán. Kho nối thêm một adapter ở đây.
+ * Nghe `DOCUMENT_CHANGED` để dựng lại bút toán của chứng từ vừa đổi.
+ */
 @Injectable()
-export class PostingFlowService extends AbstractPostingFlowService {
+export class PostingFlowService
+  extends AbstractPostingFlowService
+  implements OnModuleInit
+{
   protected readonly sources: PostingSourcePort[];
-  private readonly logger = new Logger(PostingFlowService.name);
 
   constructor(
     @InjectDataSource() dataSource: DataSource,
+    idempotency: FlowIdempotencyStore,
     rules: PostingRuleReaderService,
     journal: JournalEntryCommandService,
     invoices: InvoicePostingSourceAdapter,
     cashflow: CashflowPostingSourceAdapter,
+    private readonly bus: FlowEventBus,
   ) {
-    super(dataSource, rules, journal);
+    super(dataSource, idempotency, rules, journal);
     this.sources = [invoices, cashflow];
+  }
+
+  onModuleInit(): void {
+    this.bus.subscribe('DOCUMENT_CHANGED', 'posting-flow-finance', (event) =>
+      this.refreshQuietly(event.scope, event.ids, event.actorId),
+    );
   }
 
   /**
@@ -39,10 +54,10 @@ export class PostingFlowService extends AbstractPostingFlowService {
   ): Promise<void> {
     if (!ids.length) return;
     try {
-      const errors = await this.refresh(scope, ids, actorId);
-      if (errors.length) {
+      const { issues } = await this.refresh(scope, ids, actorId);
+      if (issues.length) {
         this.logger.warn(
-          `Không dựng lại được ${errors.length} bút toán ${scope}: ${errors[0].message}`,
+          `Không dựng lại được ${issues.length} bút toán ${scope}: ${issues[0].message}`,
         );
       }
     } catch (error) {

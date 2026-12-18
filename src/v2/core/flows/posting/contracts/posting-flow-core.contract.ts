@@ -199,12 +199,29 @@ export interface PostingSyncResult {
   skippedRejected: number;
   /** Số bút toán tạo/cập nhật trong lượt này đang thiếu quy tắc. */
   missingRules: number;
-  errors: { sourceId: string; message: string }[];
 }
 
 export interface PostingApproveResult {
   id: string;
   ok: boolean;
-  entryNo?: string;
-  message?: string;
+  /** Số chứng từ được cấp; null khi không duyệt được (lý do nằm trong `issues`). */
+  entryNo: string | null;
 }
+
+export interface PostingStatusResult {
+  id: string;
+  status: JournalStatus;
+}
+
+/** Mã trong `FlowResult.issues` của hạch toán. */
+export type PostingIssueCode =
+  | 'INVALID_RANGE'
+  | 'TOO_MANY_SOURCES'
+  | 'UNSUPPORTED_SCOPE'
+  | 'NOT_PENDING'
+  | 'NOT_POSTED'
+  | 'UNBALANCED'
+  | 'TEMP_ACCOUNT'
+  | 'SOURCE_INACTIVE'
+  | 'SOURCE_CHANGED'
+  | 'ITEM_FAILED';

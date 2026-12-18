@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 import { CashflowPostingSourceAdapter } from './adapters/cashflow-posting-source.adapter';
@@ -11,6 +12,7 @@ import { PostingFlowService } from './services/posting-flow.service';
   imports: [JournalEntriesFinanceModule, PostingRulesFinanceModule],
   controllers: [PostingFlowController],
   providers: [
+    FlowIdempotencyStore,
     PostingFlowService,
     InvoicePostingSourceAdapter,
     CashflowPostingSourceAdapter,

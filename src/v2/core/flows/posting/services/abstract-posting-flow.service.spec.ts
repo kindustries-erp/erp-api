@@ -1,4 +1,7 @@
+import { BadRequestException, Logger } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
+
+import type { FlowCommandMeta } from '@/v2/core/flows/base';
 import type {
   PostingDefaults,
   PostingEntryRecord,
@@ -28,6 +31,14 @@ const source: PostingSource = {
   branchIds: [],
 };
 
+const meta = (over: Partial<FlowCommandMeta> = {}): FlowCommandMeta => ({
+  actorId: 'u1',
+  idempotencyKey: 'k1',
+  dryRun: false,
+  note: null,
+  ...over,
+});
+
 const defaults: PostingDefaults = {
   tempPurchaseId: 'T3',
   tempSaleId: 'T2',
@@ -54,7 +65,10 @@ const entry = (
   ...patch,
 });
 
-function setup(current: PostingEntryRecord | null) {
+function setup(
+  current: PostingEntryRecord | null,
+  found: PostingSource[] = [source],
+) {
   const journal = {
     findLatest: jest.fn().mockResolvedValue(current),
     lockById: jest.fn().mockResolvedValue(current),
@@ -67,39 +81,57 @@ function setup(current: PostingEntryRecord | null) {
   };
   const port: PostingSourcePort = {
     scope: 'INVOICE',
-    find: jest.fn().mockResolvedValue([source]),
+    find: jest.fn().mockResolvedValue(found),
     load: jest.fn().mockResolvedValue(source),
   };
+  // Manager giả: `transaction` lồng nhau là savepoint, ghi lại bước nào bị rollback.
+  const rollbacks: string[] = [];
+  const transaction =
+    (name: string) =>
+    async <T>(run: (m: unknown) => Promise<T>): Promise<T> => {
+      try {
+        return await run(manager);
+      } catch (error) {
+        rollbacks.push(name);
+        throw error;
+      }
+    };
+  const manager = { transaction: transaction('savepoint') };
   const dataSource = {
-    manager: {},
-    transaction: <T>(run: (m: unknown) => Promise<T>) => run({}),
+    transaction: transaction('transaction'),
   } as unknown as DataSource;
+  const idempotency = {
+    claim: jest.fn().mockResolvedValue(null),
+    save: jest.fn().mockResolvedValue(undefined),
+  };
   class Flow extends AbstractPostingFlowService {
     protected readonly sources = [port];
   }
   const flow = new Flow(
     dataSource,
+    idempotency,
     {
       rules: jest.fn().mockResolvedValue([]),
       defaults: jest.fn().mockResolvedValue(defaults),
     },
     journal as unknown as PostingJournalPort,
   );
-  const sync = () =>
+  const sync = (over: Partial<FlowCommandMeta> = {}) =>
     flow.sync(
       'INVOICE',
       { dateFrom: '2026-12-01', dateTo: '2026-12-31' },
-      'u1',
+      meta(over),
     );
-  return { flow, journal, port, sync };
+  return { flow, journal, port, sync, manager, rollbacks, idempotency };
 }
 
 describe('AbstractPostingFlowService.sync', () => {
   it('nguồn chưa có bút toán thì tạo chờ duyệt và đếm thiếu quy tắc', async () => {
     const { sync, journal } = setup(null);
     await expect(sync()).resolves.toMatchObject({
-      created: 1,
-      missingRules: 1,
+      operation: 'posting.sync',
+      data: { created: 1, missingRules: 1 },
+      issues: [],
     });
     expect(journal.createPending).toHaveBeenCalledTimes(1);
   });
@@ -108,34 +140,133 @@ describe('AbstractPostingFlowService.sync', () => {
     ['POSTED', { status: 'POSTED' as const }],
     ['sửa tay', { manuallyEdited: true }],
   ])('bút toán %s không bị ghi đè, chỉ đánh dấu lệch', async (_, patch) => {
-    const { sync, journal } = setup(entry({ ...patch, fingerprint: 'old' }));
-    await expect(sync()).resolves.toMatchObject({ stale: 1, created: 0 });
-    expect(journal.setStale).toHaveBeenCalledWith({}, 'e1', true);
+    const { sync, journal, manager } = setup(
+      entry({ ...patch, fingerprint: 'old' }),
+    );
+    await expect(sync()).resolves.toMatchObject({
+      data: { stale: 1, created: 0 },
+    });
+    expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
     expect(journal.replacePending).not.toHaveBeenCalled();
     expect(journal.createPending).not.toHaveBeenCalled();
   });
 
   it('bút toán bị từ chối chỉ dựng lại khi nguồn đổi', async () => {
     const same = setup(entry({ status: 'REJECTED' }));
-    await expect(same.sync()).resolves.toMatchObject({ skippedRejected: 1 });
+    await expect(same.sync()).resolves.toMatchObject({
+      data: { skippedRejected: 1 },
+    });
     expect(same.journal.createPending).not.toHaveBeenCalled();
     const changed = setup(entry({ status: 'REJECTED', fingerprint: 'old' }));
-    await expect(changed.sync()).resolves.toMatchObject({ created: 1 });
+    await expect(changed.sync()).resolves.toMatchObject({
+      data: { created: 1 },
+    });
   });
 
   it('bút toán chờ duyệt thì dựng lại tại chỗ', async () => {
     const { sync, journal } = setup(entry());
-    await expect(sync()).resolves.toMatchObject({ updated: 1 });
+    await expect(sync()).resolves.toMatchObject({ data: { updated: 1 } });
     expect(journal.createPending).not.toHaveBeenCalled();
+  });
+});
+
+describe('AbstractPostingFlowService.sync: hợp đồng flow', () => {
+  it('chứng từ lỗi chỉ thành cảnh báo, không lộ lỗi hệ thống', async () => {
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const { sync, journal, rollbacks } = setup(null, [
+      { ...source, reference: 'HD-1' },
+      { ...source, sourceId: 's2' },
+    ]);
+    journal.createPending.mockRejectedValueOnce(new Error('relation "x"'));
+    const result = await sync();
+    expect(result.data.created).toBe(1);
+    expect(result.issues).toEqual([
+      {
+        code: 'ITEM_FAILED',
+        severity: 'warning',
+        message: 'Lỗi hệ thống, vui lòng thử lại.',
+        ref: { type: 'INVOICE', id: 's1', code: 'HD-1' },
+        rowNumber: null,
+      },
+    ]);
+    expect(rollbacks).toEqual(['savepoint']);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it('dryRun rollback cả transaction và không giữ khóa', async () => {
+    const { sync, rollbacks, idempotency } = setup(null);
+    await expect(sync({ dryRun: true })).resolves.toMatchObject({
+      dryRun: true,
+      data: { created: 1 },
+    });
+    expect(rollbacks).toEqual(['transaction']);
+    expect(idempotency.claim).not.toHaveBeenCalled();
+  });
+
+  it('gửi lại cùng khóa thì trả kết quả cũ, không quét chứng từ', async () => {
+    const { sync, port, idempotency } = setup(null);
+    idempotency.claim.mockResolvedValueOnce({ data: { created: 9 } });
+    await expect(sync()).resolves.toMatchObject({
+      replayed: true,
+      data: { created: 9 },
+    });
+    expect(port.find).not.toHaveBeenCalled();
+  });
+
+  it('khoảng ngày sai hoặc quá nhiều chứng từ thì 400 kèm issues', async () => {
+    const { flow } = setup(null);
+    await expect(
+      flow.sync(
+        'INVOICE',
+        { dateFrom: '2026-12-31', dateTo: '2026-12-01' },
+        meta(),
+      ),
+    ).rejects.toMatchObject({ issues: [{ code: 'INVALID_RANGE' }] });
+    const many = setup(
+      null,
+      Array.from({ length: 501 }, () => source),
+    );
+    await expect(many.sync()).rejects.toMatchObject({
+      issues: [{ code: 'TOO_MANY_SOURCES' }],
+    });
+  });
+});
+
+describe('AbstractPostingFlowService.reject và cancel', () => {
+  it('đổi trạng thái, lấy lý do từ ghi chú', async () => {
+    const { flow, journal, manager } = setup(entry());
+    await expect(
+      flow.reject('e1', meta({ note: 'sai' })),
+    ).resolves.toMatchObject({
+      operation: 'posting.reject',
+      data: { id: 'e1', status: 'REJECTED' },
+    });
+    expect(journal.reject).toHaveBeenCalledWith(manager, 'e1', 'u1', 'sai');
+    const posted = setup(entry({ status: 'POSTED' }));
+    await expect(posted.flow.cancel('e1', meta())).resolves.toMatchObject({
+      data: { status: 'CANCELLED' },
+    });
+  });
+
+  it('sai trạng thái thì 400 kèm issues, không ghi', async () => {
+    const { flow, journal, rollbacks } = setup(entry());
+    await expect(flow.cancel('e1', meta())).rejects.toMatchObject({
+      status: 400,
+      issues: [{ code: 'NOT_POSTED', severity: 'error', ref: { id: 'e1' } }],
+    });
+    expect(journal.cancel).not.toHaveBeenCalled();
+    expect(rollbacks).toEqual(['transaction']);
   });
 });
 
 describe('AbstractPostingFlowService.approve', () => {
   it('duyệt cấp số chứng từ', async () => {
     const { flow } = setup(entry());
-    await expect(flow.approve(['e1'], {}, 'u1')).resolves.toEqual([
-      { id: 'e1', ok: true, entryNo: 'NKC-20261201-0001' },
-    ]);
+    await expect(flow.approve(['e1'], {}, meta())).resolves.toMatchObject({
+      data: [{ id: 'e1', ok: true, entryNo: 'NKC-20261201-0001' }],
+      issues: [],
+    });
   });
 
   it('từ chối khi còn tài khoản tạm', async () => {
@@ -147,25 +278,50 @@ describe('AbstractPostingFlowService.approve', () => {
         ],
       }),
     );
-    const [result] = await flow.approve(['e1'], {}, 'u1');
-    expect(result.ok).toBe(false);
+    const result = await flow.approve(['e1'], {}, meta());
+    expect(result.data).toEqual([{ id: 'e1', ok: false, entryNo: null }]);
+    expect(result.issues).toMatchObject([
+      { code: 'TEMP_ACCOUNT', severity: 'warning', ref: { id: 'e1' } },
+    ]);
     expect(journal.approve).not.toHaveBeenCalled();
   });
 
   it('nguồn đã đổi: đánh dấu lệch, chỉ duyệt khi xác nhận', async () => {
-    const { flow, journal } = setup(entry({ fingerprint: 'old' }));
-    const [refused] = await flow.approve(['e1'], {}, 'u1');
-    expect(refused.ok).toBe(false);
-    expect(journal.setStale).toHaveBeenCalledWith({}, 'e1', true);
-    const [accepted] = await flow.approve(['e1'], { acceptStale: true }, 'u1');
-    expect(accepted.ok).toBe(true);
+    const { flow, journal, manager, rollbacks } = setup(
+      entry({ fingerprint: 'old' }),
+    );
+    const refused = await flow.approve(['e1'], {}, meta());
+    expect(refused.data[0].ok).toBe(false);
+    expect(refused.issues[0].code).toBe('SOURCE_CHANGED');
+    expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
+    expect(rollbacks).toEqual([]);
+    const accepted = await flow.approve(['e1'], { acceptStale: true }, meta());
+    expect(accepted.data[0].ok).toBe(true);
+  });
+
+  it('một bút toán lỗi không hủy cả lô', async () => {
+    const { flow, journal, rollbacks } = setup(entry());
+    journal.approve.mockRejectedValueOnce(
+      new BadRequestException('Có tài khoản đã ngừng dùng.'),
+    );
+    const result = await flow.approve(['e1', 'e2', 'e2'], {}, meta());
+    expect(result.data.map((d) => [d.id, d.ok])).toEqual([
+      ['e1', false],
+      ['e2', true],
+    ]);
+    expect(result.issues).toMatchObject([
+      { code: 'ITEM_FAILED', message: 'Có tài khoản đã ngừng dùng.' },
+    ]);
+    expect(rollbacks).toEqual(['savepoint']);
   });
 });
 
 describe('AbstractPostingFlowService.refresh', () => {
   it('dựng lại bút toán chờ duyệt của chứng từ vừa đổi', async () => {
     const { flow, journal } = setup(entry());
-    await expect(flow.refresh('INVOICE', ['s1'], 'u1')).resolves.toEqual([]);
+    await expect(flow.refresh('INVOICE', ['s1'], 'u1')).resolves.toMatchObject({
+      issues: [],
+    });
     expect(journal.replacePending).toHaveBeenCalledTimes(1);
   });
 
@@ -181,11 +337,11 @@ describe('AbstractPostingFlowService.refresh', () => {
   });
 
   it('bút toán đã ghi sổ chỉ bị đánh dấu lệch nguồn', async () => {
-    const { flow, journal } = setup(
+    const { flow, journal, manager } = setup(
       entry({ status: 'POSTED', fingerprint: 'old' }),
     );
     await flow.refresh('INVOICE', ['s1'], 'u1');
-    expect(journal.setStale).toHaveBeenCalledWith({}, 'e1', true);
+    expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
     expect(journal.replacePending).not.toHaveBeenCalled();
   });
 });
