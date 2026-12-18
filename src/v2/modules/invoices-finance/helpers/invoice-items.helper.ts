@@ -10,6 +10,7 @@ export interface InvoiceItemContext {
 
 /** Dòng hàng đã sẵn sàng ghi xuống DB (chưa có `invoiceId`). */
 export type InvoiceItemRow = {
+  lineNo: number;
   extraData: Record<string, unknown>;
   invoiceSubcategory: string;
   description: string | null;
@@ -39,7 +40,7 @@ export function buildInvoiceItems(
     if (key && item.itemCode) existingCodeByDescription.set(key, item.itemCode);
   }
 
-  return dtoItems.map((i) => {
+  return dtoItems.map((i, index) => {
     const description = i.description ?? null;
     const existingCode = description
       ? existingCodeByDescription.get(description.trim())
@@ -57,6 +58,7 @@ export function buildInvoiceItems(
     });
 
     return {
+      lineNo: index + 1,
       extraData: i.extraData ?? {},
       invoiceSubcategory: i.invoiceSubcategory ?? 'NORMAL',
       description,

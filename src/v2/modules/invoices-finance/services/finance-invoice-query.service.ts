@@ -169,10 +169,15 @@ export class FinanceInvoiceQueryService {
   }
 
   /** Các dòng hàng của một hóa đơn, theo thứ tự nhập. */
+  /** Dòng hàng theo thứ tự trên hóa đơn; dòng chưa có số thứ tự xếp cuối. */
   findItems(invoiceId: string): Promise<InvoiceItem[]> {
     return this.itemRepo.find({
       where: { invoiceId },
-      order: { createdAt: 'ASC' },
+      order: {
+        lineNo: { direction: 'ASC', nulls: 'LAST' },
+        createdAt: 'ASC',
+        id: 'ASC',
+      },
     });
   }
 

@@ -204,6 +204,7 @@ export class EinvoiceInvoiceStore {
       if (!invoice) throw new Error(`Hóa đơn ${invoiceId} không tìm thấy`);
       const items = await manager.find(FinanceInvoiceItem, {
         where: { invoiceId },
+        order: { lineNo: { direction: 'ASC', nulls: 'LAST' }, id: 'ASC' },
       });
 
       const headerPatch = buildPortalHeaderPatch(invoice, payload.header);

@@ -1,5 +1,10 @@
 import { Invoice } from '../entities/invoice.entity';
-import { toInvoiceEntityFields, toInvoiceResponse } from './invoice.mapper';
+import { InvoiceItem } from '../entities/invoice-item.entity';
+import {
+  toInvoiceEntityFields,
+  toInvoiceItemResponse,
+  toInvoiceResponse,
+} from './invoice.mapper';
 
 describe('Invoice mapper', () => {
   const createdAt = new Date('2026-01-01T00:00:00.000Z');
@@ -134,5 +139,15 @@ describe('Invoice mapper', () => {
 
   it('keeps only the keys that were provided', () => {
     expect(toInvoiceEntityFields({})).toEqual({});
+  });
+});
+
+describe('toInvoiceItemResponse', () => {
+  const item = (lineNo: number | null) =>
+    ({ id: 'i1', lineNo, preVatAmount: '10.00' }) as unknown as InvoiceItem;
+
+  it('trả số thứ tự dòng, dòng cũ chưa có thì bỏ trống', () => {
+    expect(toInvoiceItemResponse(item(3)).lineNo).toBe(3);
+    expect(toInvoiceItemResponse(item(null)).lineNo).toBeUndefined();
   });
 });

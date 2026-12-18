@@ -59,6 +59,17 @@ describe('portal-detail-payload.mapper', () => {
     });
   });
 
+  it('đánh số thứ tự dòng từ 1 theo thứ tự Cổng trả', () => {
+    const { items } = mapPortalDetail(
+      { hdhhdvu: [{ ten: 'B' }, { ten: 'A' }] },
+      ctx,
+    );
+    expect(items.map((i) => [i.lineNo, i.description])).toEqual([
+      [1, 'B'],
+      [2, 'A'],
+    ]);
+  });
+
   it('không có dòng hàng thì danh sách rỗng, không diễn giải', () => {
     const payload = mapPortalDetail({}, ctx);
     expect(payload.items).toEqual([]);

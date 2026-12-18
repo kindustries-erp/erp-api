@@ -69,6 +69,7 @@ describe('mapXmlInvoice', () => {
     });
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
+      lineNo: 1,
       itemCode: 'PT-DN01',
       quantity: 2,
       preVatAmount: 1000,

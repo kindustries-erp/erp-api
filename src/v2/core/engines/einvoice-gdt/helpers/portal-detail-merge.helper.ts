@@ -22,6 +22,7 @@ export const PORTAL_OWNED_HEADER_FIELDS = [
 ] as const;
 
 export const PORTAL_OWNED_ITEM_FIELDS = [
+  'lineNo',
   'description',
   'unit',
   'quantity',

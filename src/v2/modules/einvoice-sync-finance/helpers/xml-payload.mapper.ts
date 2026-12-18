@@ -43,7 +43,7 @@ export function mapXmlItems(
   direction: GdtDirection,
   knownCodes?: Map<string, string>,
 ): PortalDetailItem[] {
-  return (parsed.items ?? []).map((item) => {
+  return (parsed.items ?? []).map((item, index) => {
     const knownCode = item.description
       ? knownCodes?.get(item.description.trim())
       : undefined;
@@ -58,6 +58,7 @@ export function mapXmlItems(
       direction,
     });
     return {
+      lineNo: index + 1,
       itemCode: resolved.itemCode || knownCode || item.itemCode || null,
       description: item.description,
       unit: item.unit,

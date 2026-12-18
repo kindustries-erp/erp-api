@@ -310,6 +310,7 @@ Quy tắc:
 - Chi nhánh (`branchIds`/`branchId`) phải tồn tại và `is_active = true` trong `erp_branches` (cột `is_active`, không có `is_deleted`). `branch_id` = phần tử đầu của `branch_ids`.
 - Hóa đơn POSTED không đổi được chi nhánh trong v2 (`INVOICE_BRANCH_LOCKED_POSTED`) cho tới khi có accounting-core v2 (UC2 chưa port).
 - `invoice_no_normalized` do v2 tự tính khi ghi (`normalizeInvoiceNo`). v1 không ghi cột này nên một số dòng cũ đang NULL.
+- Thứ tự dòng hàng: `finance_invoice_items.line_no` (`lineNo`, từ 1, cho phép rỗng; migration `20261219100000-add-finance-invoice-item-line-no`). Tạo tay, XML và Cổng đều gán theo vị trí dòng; `findItems` sắp `lineNo` (rỗng xuống cuối), `createdAt`, `id`. V1 không có cột này. Dữ liệu cũ điền theo vị trí lưu vật lý nên có thể sai: đối chiếu 84 HĐ có XML trên `erp_demo` ngày 2026-12-19 thì 80 khớp, 4 lệch. Đồng bộ lại chi tiết HĐ sẽ ghi đúng thứ tự.
 - Metadata: `settlement_order`, `license_plate` được trích từ diễn giải/ghi chú/dòng hàng (ghi đè khi có khớp).
 - v2 không import bất cứ thứ gì từ `erp-invoices-core`. Helper được quản lý tại `src/v2/core/data/invoices/` và `src/v2/modules/invoices-finance/helpers/`.
 

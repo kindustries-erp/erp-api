@@ -87,6 +87,28 @@ describe('portal-detail-merge.helper', () => {
       expect(result.deletes).toEqual([]);
     });
 
+    it('sửa số thứ tự dòng cũ theo Cổng, giữ nguyên id', () => {
+      const existing = [
+        { id: 'row-1', description: 'A', lineNo: 2 },
+        { id: 'row-2', description: 'B', lineNo: null },
+        { id: 'row-3', description: 'C', lineNo: 3 },
+      ];
+      const portal = [
+        { description: 'A', lineNo: 1 },
+        { description: 'B', lineNo: 2 },
+        { description: 'C', lineNo: 3 },
+      ];
+
+      expect(matchPortalItems(existing, portal)).toEqual({
+        updates: [
+          { id: 'row-1', patch: { lineNo: 1 } },
+          { id: 'row-2', patch: { lineNo: 2 } },
+        ],
+        inserts: [],
+        deletes: [],
+      });
+    });
+
     it('returns new GDT rows as inserts and rows missing from GDT as deletes', () => {
       const existing = [
         { id: 'row-1', description: 'Cũ không còn' },

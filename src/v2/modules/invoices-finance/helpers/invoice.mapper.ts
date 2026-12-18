@@ -92,6 +92,7 @@ export function toInvoiceItemResponse(
 ): InvoiceItemResponseDto {
   return {
     id: item.id,
+    lineNo: item.lineNo ?? undefined,
     extraData: item.extraData ?? {},
     invoiceSubcategory: item.invoiceSubcategory,
     description: item.description ?? undefined,

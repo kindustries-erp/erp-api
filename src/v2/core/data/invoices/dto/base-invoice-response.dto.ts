@@ -20,6 +20,10 @@ export class BaseInvoiceLineResponseDto {
   @ApiProperty()
   id!: string;
 
+  /** Thứ tự dòng trên hóa đơn gốc, từ 1. */
+  @ApiPropertyOptional()
+  lineNo?: number;
+
   @ApiProperty()
   invoiceSubcategory!: string;
 

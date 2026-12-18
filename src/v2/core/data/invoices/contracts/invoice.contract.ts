@@ -5,7 +5,8 @@ export type InvoicePostingStatus = 'UNPOSTED' | 'POSTED';
 export interface IInvoiceLine {
   id?: string;
   invoiceId?: string;
-  lineNumber?: number | null;
+  /** Thứ tự dòng trên hóa đơn gốc, từ 1. */
+  lineNo?: number | null;
   itemCode?: string | null;
   description?: string | null;
   unit?: string | null;

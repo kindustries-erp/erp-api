@@ -4,6 +4,8 @@ import { normalizeUom } from '@/v2/modules/invoices-finance/helpers/uom.helper';
 
 /** Dòng hàng chuẩn hóa từ JSON chi tiết của Cổng. */
 export interface PortalDetailItem {
+  /** Thứ tự dòng trên hóa đơn gốc, từ 1. */
+  lineNo?: number | null;
   description?: string | null;
   itemCode?: string | null;
   unit?: string | null;
@@ -87,8 +89,9 @@ export function mapPortalDetail(
   const lines = ((json?.hdhhdvu as any[]) || []).map((line) =>
     mapLine(line, json, ctx),
   );
-  const items = lines.map((item) => ({
+  const items = lines.map((item, index) => ({
     ...item,
+    lineNo: index + 1,
     ...classifyInvoiceLine(item, {
       buyerTaxCode: ctx.buyerTaxCode,
       direction: ctx.direction,

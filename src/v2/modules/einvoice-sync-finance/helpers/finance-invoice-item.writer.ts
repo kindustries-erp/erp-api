@@ -17,6 +17,7 @@ export async function insertFinanceInvoiceItems(
     items.map((item) =>
       manager.create(FinanceInvoiceItem, {
         invoiceId,
+        lineNo: item.lineNo ?? null,
         itemCode: capInvoiceItemCode(item.itemCode),
         description: item.description ?? null,
         unit: item.unit ?? null,

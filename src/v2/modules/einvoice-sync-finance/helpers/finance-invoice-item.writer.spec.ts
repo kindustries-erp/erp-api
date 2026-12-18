@@ -13,6 +13,22 @@ describe('capInvoiceItemCode', () => {
 });
 
 describe('insertFinanceInvoiceItems', () => {
+  it('ghi số thứ tự dòng, thiếu thì để rỗng', async () => {
+    const manager = {
+      create: jest.fn((_entity: unknown, value: object) => value),
+      save: jest.fn(async () => undefined),
+    };
+    await insertFinanceInvoiceItems(manager as any, 'inv-1', [
+      { description: 'A', lineNo: 3 },
+      { description: 'B' },
+    ]);
+    const [, saved] = manager.save.mock.calls[0] as unknown as [
+      unknown,
+      { lineNo: number | null }[],
+    ];
+    expect(saved.map((i) => i.lineNo)).toEqual([3, null]);
+  });
+
   it('mã quá dài được cắt, các dòng khác giữ nguyên', async () => {
     const manager = {
       create: jest.fn((_entity: unknown, value: object) => value),
