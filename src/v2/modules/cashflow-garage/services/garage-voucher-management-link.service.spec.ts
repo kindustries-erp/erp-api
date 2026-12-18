@@ -128,6 +128,7 @@ function setup(current = voucher(), rows: ManagementRowForGarage[] = [mgmt()]) {
   const service = new GarageVoucherManagementLinkService(
     dataSource,
     events as unknown as GarageDebtsFlowEventsService,
+    {} as never,
     vouchers as unknown as CashflowVoucherGarageCommandService,
     caseSplits as unknown as GarageVoucherCaseSplitService,
   );
@@ -146,12 +147,12 @@ describe('GarageVoucherManagementLinkService', () => {
     expect(save.mock.calls[0][0]).toMatchObject({
       cashflowManagementId: 'm1',
     });
-    expect(events.publish).toHaveBeenCalledWith(
+    expect(events.publish).toHaveBeenCalledWith([
       expect.objectContaining({
         documentId: 'g1',
         payload: { caseIds: ['c1'] },
       }),
-    );
+    ]);
     expect(row.id).toBe('g1');
   });
 

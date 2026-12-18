@@ -8,13 +8,23 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
+import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ErpBranchId } from '@/v2/core/platform/branches';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKey,
+} from '@/v2/core/platform/flow-idempotency';
 import {
   CreateCashflowVoucherGarageDto,
   UpdateCashflowVoucherGarageDto,
@@ -34,7 +44,11 @@ const audit = (actionType: string) =>
     entityType: 'CASHFLOW_VOUCHER_GARAGE',
   });
 
-/** Lệnh ghi phiếu thu chi garage v2. Mỗi lệnh ghi phiếu và phân bổ công nợ trong một transaction. */
+/**
+ * Lệnh ghi phiếu thu chi garage v2. Mỗi lệnh ghi phiếu và phân bổ công nợ trong một transaction.
+ * Trả `FlowResult`, bắt buộc header `Idempotency-Key`; lỗi luật nhập phiếu là 400 `{ message, issues }`.
+ * `note` khi tạo và sửa là ghi chú của phiếu; khi đổi trạng thái và hủy là lý do.
+ */
 @ApiTags('cashflow-garage')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -44,36 +58,46 @@ export class CashflowVoucherCommandsController {
 
   @RequirePermissions(perm(ErpAction.CREATE))
   @audit('CREATE')
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Tạo phiếu thu chi' })
   @Post()
   create(
     @Body() dto: CreateCashflowVoucherGarageDto,
+    @IdempotencyKey() key: string,
     @ErpBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
-    return this.flow.recordVoucher(branchId, dto, actorOf(req));
+    const { dryRun, ...input } = dto;
+    const meta = toFlowMeta({ dryRun }, key, actorOf(req));
+    return this.flow.recordVoucher(branchId, input, meta);
   }
 
   @RequirePermissions(perm(ErpAction.UPDATE))
   @audit('UPDATE')
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Sửa phiếu (đảo và áp lại phân bổ nếu đã thu chi)' })
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCashflowVoucherGarageDto,
+    @IdempotencyKey() key: string,
     @ErpBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
-    return this.flow.updateVoucher(branchId, id, dto, actorOf(req));
+    const { dryRun, ...input } = dto;
+    const meta = toFlowMeta({ dryRun }, key, actorOf(req));
+    return this.flow.updateVoucher(branchId, id, input, meta);
   }
 
   @RequirePermissions(perm(ErpAction.UPDATE))
   @audit('STATUS_CHANGE')
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Duyệt hoặc xác nhận đã thu chi' })
   @Post(':id/status')
   changeStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangeVoucherStatusDto,
+    @IdempotencyKey() key: string,
     @ErpBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
@@ -81,16 +105,19 @@ export class CashflowVoucherCommandsController {
       branchId,
       id,
       dto.status,
-      actorOf(req),
+      toFlowMeta(dto, key, actorOf(req)),
     );
   }
 
   @RequirePermissions(perm(ErpAction.DELETE))
   @audit('CANCEL')
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Hủy phiếu (đảo phân bổ, không xóa cứng)' })
   @Post(':id/cancel')
   cancel(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FlowCommandDto,
+    @IdempotencyKey() key: string,
     @ErpBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
@@ -98,7 +125,7 @@ export class CashflowVoucherCommandsController {
       branchId,
       id,
       'CANCELLED',
-      actorOf(req),
+      toFlowMeta(dto, key, actorOf(req)),
     );
   }
 }

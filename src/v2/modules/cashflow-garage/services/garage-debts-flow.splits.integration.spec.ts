@@ -4,6 +4,10 @@ import { CashflowVoucherGarageCommandService } from '../services/cashflow-vouche
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
+import {
+  memoryIdempotency,
+  voucherCommands,
+} from '../testing/voucher-flow.testing';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 import { GarageDebtsFlowService } from './garage-debts-flow.service';
 import { GarageVoucherAllocationService } from './garage-voucher-allocation.service';
@@ -25,15 +29,17 @@ function setup() {
   const vouchers = new CashflowVoucherGarageCommandService({
     next: async () => `PT-${Date.now()}-${Math.random()}`,
   } as never);
-  const flow = new GarageDebtsFlowService(
+  const service = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     alloc,
     new GarageAllocationSyncService(projector as never, settlement, alloc),
     { upsertFromVoucher: jest.fn().mockResolvedValue(undefined) } as never,
     splits,
   );
+  const flow = voucherCommands(service);
   for (const id of ['case-1', 'case-2', 'case-3']) db.seedCase({ id });
   return { db, events, flow };
 }
@@ -70,11 +76,11 @@ describe('phiếu thu chi cấn trừ nhiều phiếu DV (integration, DB giả)
     expect(balanceOf(db, 'case-1')).toBe(800);
     expect(balanceOf(db, 'case-2')).toBe(700);
     expect(db.rows(CashflowVoucherCaseSplitGarage)).toHaveLength(2);
-    expect(events.publish).toHaveBeenCalledWith(
+    expect(events.publish).toHaveBeenCalledWith([
       expect.objectContaining({
         payload: { caseIds: ['case-1', 'case-2'] },
       }),
-    );
+    ]);
   });
 
   it('phần chưa chia không trừ vào phiếu DV nào', async () => {
@@ -133,11 +139,11 @@ describe('phiếu thu chi cấn trừ nhiều phiếu DV (integration, DB giả)
     expect(balanceOf(db, 'case-2')).toBe(600);
     expect(balanceOf(db, 'case-3')).toBe(900);
     expect(db.vouchers()[0].caseId).toBe('case-3');
-    expect(events.publish).toHaveBeenLastCalledWith(
+    expect(events.publish).toHaveBeenLastCalledWith([
       expect.objectContaining({
         payload: { caseIds: ['case-1', 'case-2', 'case-3'] },
       }),
-    );
+    ]);
     await flow.changeVoucherStatus('B1', v.id, 'CANCELLED', null);
     for (const caseId of ['case-1', 'case-2', 'case-3'])
       expect(balanceOf(db, caseId)).toBe(1000);

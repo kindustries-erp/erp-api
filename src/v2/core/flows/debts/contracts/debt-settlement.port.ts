@@ -40,7 +40,7 @@ export interface DebtSettlementResult {
 /**
  * Cổng ghi thanh toán vào công nợ: điểm duy nhất được phép đổi số dư (orchestrator dùng cổng này).
  *
- * Mọi hàm nhận `manager` của transaction đang chạy (xem `AbstractDebtFlowService.runInTransaction`),
+ * Mọi hàm nhận `manager` của transaction đang chạy (xem `AbstractFlow.run`),
  * cổng không tự mở transaction. Bản cài đặt PHẢI:
  * 1. Khóa dòng công nợ bằng `setLock('pessimistic_write')` trước khi đọc số dư.
  * 2. Idempotent theo `idempotencyKey`.

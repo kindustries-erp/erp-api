@@ -5,6 +5,10 @@ import { CashflowVoucherGarageCommandService } from '../services/cashflow-vouche
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
+  memoryIdempotency,
+  voucherCommands,
+} from '../testing/voucher-flow.testing';
+import {
   createInMemoryLedger,
   type Row,
 } from '../testing/in-memory-ledger.testing';
@@ -39,9 +43,10 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
-  const flow = new GarageDebtsFlowService(
+  const service = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     alloc,
     sync,
@@ -49,9 +54,11 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     partners as never,
     new GarageVoucherCaseSplitService(),
   );
+  const flow = voucherCommands(service);
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     settlement,
   );

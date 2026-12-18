@@ -2,6 +2,7 @@
 // Chỉ chạy trên staging/dev, KHÔNG production. Env: E2E_API_URL (mặc định suy từ PORT),
 // E2E_TAO_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc).
 // Phiếu thử không gắn phiếu dịch vụ nên không đụng công nợ thật; cuối script xóa phiếu đã tạo.
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -34,6 +35,7 @@ async function call(prefix, method, path, body) {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'Idempotency-Key': randomUUID(),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

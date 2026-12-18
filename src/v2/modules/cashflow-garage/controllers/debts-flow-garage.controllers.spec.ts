@@ -47,42 +47,48 @@ describe('CashflowVoucherCommandsController', () => {
     }
   });
 
-  it('không gửi chi nhánh → flow nhận undefined', async () => {
+  const metaOf = (over: object = {}) => ({
+    actorId: 'u1',
+    idempotencyKey: 'k',
+    dryRun: false,
+    note: null,
+    ...over,
+  });
+
+  it('tạo, sửa: tách dryRun khỏi nội dung phiếu, ghi chú của phiếu không thành ghi chú lệnh', async () => {
     const { c, flow } = makeVoucher();
-    await c.create({ amount: 1 } as never, undefined, req);
+    const dto = { amount: 1, note: 'ghi chú phiếu', dryRun: true } as never;
+    const input = { amount: 1, note: 'ghi chú phiếu' };
+    await c.create(dto, 'k', undefined, req);
     expect(flow.recordVoucher).toHaveBeenCalledWith(
       undefined,
-      { amount: 1 },
-      'u1',
+      input,
+      metaOf({ dryRun: true }),
     );
-    await c.cancel(ID, undefined, req);
-    expect(flow.changeVoucherStatus).toHaveBeenCalledWith(
-      undefined,
+    await c.update(ID, dto, 'k', 'B1', req);
+    expect(flow.updateVoucher).toHaveBeenCalledWith(
+      'B1',
       ID,
-      'CANCELLED',
-      'u1',
+      input,
+      metaOf({ dryRun: true }),
     );
   });
 
-  it('chuyển chi nhánh và người thao tác; hủy dùng trạng thái CANCELLED', async () => {
+  it('đổi trạng thái, hủy: note là lý do; hủy dùng trạng thái CANCELLED', async () => {
     const { c, flow } = makeVoucher();
-    await c.create({ amount: 1 } as never, 'B1', req);
-    expect(flow.recordVoucher).toHaveBeenCalledWith('B1', { amount: 1 }, 'u1');
-    await c.cancel(ID, 'B1', req);
+    await c.cancel(ID, { note: ' nhập trùng ' }, 'k', 'B1', req);
     expect(flow.changeVoucherStatus).toHaveBeenCalledWith(
       'B1',
       ID,
       'CANCELLED',
-      'u1',
+      metaOf({ note: 'nhập trùng' }),
     );
-    await c.changeStatus(ID, { status: 'PAID' }, 'B1', {
-      user: undefined,
-    } as never);
+    await c.changeStatus(ID, { status: 'PAID' }, 'k', undefined, {});
     expect(flow.changeVoucherStatus).toHaveBeenLastCalledWith(
-      'B1',
+      undefined,
       ID,
       'PAID',
-      null,
+      metaOf({ actorId: null }),
     );
   });
 });

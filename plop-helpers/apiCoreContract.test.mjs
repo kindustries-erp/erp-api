@@ -46,7 +46,7 @@ describe('hợp đồng lõi API v2 (src/v2/core/<tầng>/<tên>)', () => {
           expect(declared.test(source)).toBe(true);
         }
         if (manifest.serviceKind === 'orchestrator') {
-          expect(new RegExp(`export interface ${manifest.baseClasses.contract}\\b`).test(source)).toBe(true);
+          expect(new RegExp(`export (interface|type) ${manifest.baseClasses.contract}\\b`).test(source)).toBe(true);
         }
         // Module Nest của lõi chỉ tồn tại ở họ cũ; họ base mới không khai báo module
         if (manifest.module) {

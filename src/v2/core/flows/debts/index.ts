@@ -8,7 +8,6 @@ export * from './contracts/debt-origin.port';
 export * from './entities';
 export * from './engines/debt-balance.engine';
 export * from './engines/debt-aging.engine';
-export * from './services/abstract-debt-flow.service';
 export * from './services/abstract-debt-query.service';
 export * from './services/abstract-debt-settlement.service';
 export * from './services/abstract-debt-origin.service';

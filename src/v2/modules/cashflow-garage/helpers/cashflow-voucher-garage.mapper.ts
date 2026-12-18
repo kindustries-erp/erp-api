@@ -11,6 +11,7 @@ export function toCashflowVoucherRow(
     branchExternalId: v.branchExternalId,
     voucherCode: v.voucherCode,
     voucherType: v.voucherType,
+    direction: v.voucherType === 'RECEIPT' ? 'IN' : 'OUT',
     status: v.status,
     transDate: v.transDate,
     amount: toMoney(v.amount),

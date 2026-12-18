@@ -5,6 +5,7 @@
 // Hóa đơn smoke tạo qua API (nháp, chiều Ra) và xóa mềm ở cuối.
 // GHI DB và R2: chỉ chạy khi GARAGE_RECON_SMOKE_WRITE=1, trên DB dev/demo, không chạy production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
+import { randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -40,6 +41,7 @@ async function call(path, { method = 'GET', body, form } = {}) {
     method,
     headers: {
       Authorization: `Bearer ${TOKEN}`,
+      'Idempotency-Key': randomUUID(),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: form ?? (body ? JSON.stringify(body) : undefined),

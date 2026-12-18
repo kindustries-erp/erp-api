@@ -6,10 +6,9 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
-import {
-  AbstractDebtFlowService,
-  type DebtFlowEvent,
-} from '@/v2/core/flows/debts';
+import { AbstractFlow, internalFlowMeta } from '@/v2/core/flows/base';
+import type { DebtFlowEvent } from '@/v2/core/flows/debts';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
@@ -83,10 +82,11 @@ export function assertGarageManagementLink(
  * không cấn trừ hóa đơn.
  */
 @Injectable()
-export class GarageVoucherManagementLinkService extends AbstractDebtFlowService {
+export class GarageVoucherManagementLinkService extends AbstractFlow<DebtFlowEvent> {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: GarageDebtsFlowEventsService,
+    protected readonly idempotency: FlowIdempotencyStore,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly caseSplits: GarageVoucherCaseSplitService,
   ) {
@@ -98,7 +98,7 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     voucherId: string,
     managementVoucherId: string,
   ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction((manager, emit) =>
+    return this.inTransaction('garage-voucher.link', (manager, emit) =>
       this.linkWithin(manager, emit, branchId, voucherId, managementVoucherId),
     );
   }
@@ -134,7 +134,7 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     branchId: string | undefined,
     voucherId: string,
   ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction((manager, emit) =>
+    return this.inTransaction('garage-voucher.unlink', (manager, emit) =>
       this.unlinkWithin(manager, emit, branchId, voucherId),
     );
   }
@@ -156,6 +156,20 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     }
     voucher.cashflowManagementId = null;
     return this.saveAndNotify(manager, emit, voucher);
+  }
+
+  private async inTransaction<T>(
+    operation: string,
+    work: (
+      manager: EntityManager,
+      emit: (event: DebtFlowEvent) => void,
+    ) => Promise<T>,
+  ): Promise<T> {
+    const result = await this.run(
+      { operation, meta: internalFlowMeta(null), payload: null },
+      async ({ manager, emit }) => ({ data: await work(manager, emit) }),
+    );
+    return result.data;
   }
 
   private async saveAndNotify(

@@ -21,6 +21,7 @@ const row = (
   branchExternalId: null,
   voucherCode: 'PT-GARA-261120-001',
   voucherType: 'RECEIPT',
+  direction: 'IN',
   status: 'PAID',
   transDate: '2026-11-20',
   amount: 1500000,

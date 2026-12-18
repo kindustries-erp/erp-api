@@ -19,6 +19,11 @@ export class FlowCommandDto {
   note?: string;
 }
 
+/** `FlowCommandMeta` của lệnh chạy nội bộ (script, bước của luồng khác): không có khóa idempotency. */
+export function internalFlowMeta(actorId: string | null): FlowCommandMeta {
+  return { actorId, idempotencyKey: null, dryRun: false, note: null };
+}
+
 /** Dựng `FlowCommandMeta` từ body, header `Idempotency-Key` và người gọi. */
 export function toFlowMeta(
   dto: FlowCommandDto,

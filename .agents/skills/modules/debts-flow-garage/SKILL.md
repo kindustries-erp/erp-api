@@ -8,13 +8,18 @@ description: Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân b�
 Mẫu `procurement-process-garage`. Đăng ký ở `app.module.ts`. Plan: `.agents/plans/garage-cashflow-debts-ledger-v2`.
 
 ## 1. Route ghi
-- `POST/PATCH api/v2/cashflow-vouchers-garage`, `PATCH :id/status`, `DELETE :id/cancel` (quyền DELETE).
+- `POST api/v2/cashflow-garage/vouchers`, `PATCH :id`, `POST :id/status`, `POST :id/cancel` (quyền DELETE). Bắt buộc header `Idempotency-Key` (≤ 100 ký tự), nhận `dryRun`, trả `FlowResult`:
+  - `data` là dòng phiếu, có `direction` `IN`/`OUT` (`voucherType` chỉ còn là nhãn); null khi chạy thử mà phiếu vi phạm luật.
+  - `balances` là các dòng `debts_garage` còn hiệu lực của mọi phiếu DV bị ảnh hưởng, đọc sau khi ghi (`helpers/garage-debt-balances.reader.ts`); `ref.type` = `DEBT_GARAGE`, `ref.code` = `<mã PDV> - <đối tượng>`; `adding` là phần phiếu này trừ thêm, âm khi trả lại.
+  - Lỗi luật nhập phiếu là 400 `{ message, issues }`, mã `VOUCHER_RULE`; 404 và 409 ném thẳng, cả khi chạy thử.
+  - `note` ở POST/PATCH phiếu là ghi chú của phiếu; ở `status`/`cancel` là lý do, lưu `extra_data.statusNote`.
 - `POST api/v2/debts-garage/allocations`, `POST allocations/:id/reverse`. Bắt buộc header `Idempotency-Key`.
 - `POST/DELETE api/v2/cashflow-vouchers-garage/:id/management-link` (controller `garage-management-link.controller.ts`, quyền `GARAGE_CASHFLOW:UPDATE`, AuditLog MANAGEMENT_LINK/UNLINK): gắn/gỡ phiếu garage với một dòng sao kê/sổ quỹ V2.
 
 ## 2. Luồng
-- `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`) và `GarageDebtAllocationFlowService` (`allocate`, `reverseAllocation`): mỗi lệnh một transaction (`runInTransaction`): ghi phiếu, phân bổ, opex (`syncOpexFromGarageVoucher`), dựng lại phải trả (`resyncPayable`) và đã thu, còn thu của vụ việc đồng bộ KGara (`cases-garage/helpers/case-collection.sync.ts`, khóa dòng vụ việc, giữ cột sửa đè; phiếu NATIVE lấy đã thu từ sổ nợ V2 qua `native-case-debt-sync`). Cổng sự kiện sau commit (`GarageDebtsFlowEventsService`) hiện không có nơi nghe, không gọi V1.
+- `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`) và `GarageDebtAllocationFlowService` (`allocate`, `reverseAllocation`): mỗi lệnh một transaction (`AbstractFlow.run`, `core/flows/base`): ghi phiếu, phân bổ, opex (`syncOpexFromGarageVoucher`), dựng lại phải trả (`resyncPayable`) và đã thu, còn thu của vụ việc đồng bộ KGara (`cases-garage/helpers/case-collection.sync.ts`, khóa dòng vụ việc, giữ cột sửa đè; phiếu NATIVE lấy đã thu từ sổ nợ V2 qua `native-case-debt-sync`). Cổng sự kiện sau commit (`GarageDebtsFlowEventsService`) hiện không có nơi nghe, không gọi V1.
 - `GarageVoucherAllocationService.syncForVoucher`: quy tắc V1 `voucherSettlesDebt` (thu trừ nợ trừ EXPECTED/CANCELLED; chi chỉ PAID và không opex/hoa hồng). Phiếu thu không chỉ định bên trả: BH nếu còn nợ INSURER, không thì KH. Phân bổ theo phiếu cho phép thu dư; phân bổ thủ công 409 khi vượt.
+- Ghi nhiều phiếu một transaction (đối chiếu file): `runFlowTransaction` + `recordVoucherWithin`/`changeVoucherStatusWithin`; trả dòng phiếu, ném lỗi nghiệp vụ như cũ, không qua `issues`.
 - Đổi số tiền/vụ việc = đảo phân bổ cũ rồi áp lại.
 - Nhiều phiếu DV (KINDU-3125): `applyForVoucher` lặp `GarageVoucherCaseSplitService.sharesOf` và lập kế hoạch riêng từng phiếu DV (`planForCase` → `planVoucherAllocation` với số tiền của dòng chia, bên trả theo `payerType` của phiếu), gộp rồi áp theo `debtId` tăng dần; khóa idempotent không đổi. `recordVoucher`/`updateVoucher` kiểm chi nhánh mọi phiếu DV (`findOtherCases`), ghi dòng chia (`replace`), `resyncPayable` và `notify` cho mọi phiếu DV cũ và mới; `changeVoucherStatus` dùng `caseIdsOf`. Integration spec: `garage-debts-flow.splits.integration.spec.ts`.
 
@@ -78,7 +83,7 @@ Mẫu `procurement-process-garage`. Đăng ký ở `app.module.ts`. Plan: `.agen
 - Tồn đọng chưa xử lý: `C25TVN-148` (mua vào) cấn trừ 88.714.200 trên tổng 85.714.200, chờ kế toán đối chiếu.
 
 ## Gắn phiếu garage ↔ dòng tiền V2 (2026-12-10, KINDU-4043)
-- `GarageVoucherManagementLinkService` (`runInTransaction`): khóa phiếu (lõi `lock`) rồi dòng `cashflow_vouchers_management` `FOR UPDATE` (`helpers/garage-management-link.sql.ts`). Kiểm: phiếu chưa hủy, cùng chiều (RECEIPT ↔ dòng thu, PAYMENT ↔ dòng chi), cùng phạm vi chi nhánh; phiếu đã gắn dòng khác → 409; tổng phiếu garage còn hiệu lực trên một dòng ≤ số tiền dòng (sai số 0,5đ). Gắn lại đúng dòng cũ trả sớm (trước kiểm số tiền, vì có 4 dòng cũ đang vượt tổng 16.360.380đ).
+- `GarageVoucherManagementLinkService` (`AbstractFlow.run`): khóa phiếu (lõi `lock`) rồi dòng `cashflow_vouchers_management` `FOR UPDATE` (`helpers/garage-management-link.sql.ts`). Kiểm: phiếu chưa hủy, cùng chiều (RECEIPT ↔ dòng thu, PAYMENT ↔ dòng chi), cùng phạm vi chi nhánh; phiếu đã gắn dòng khác → 409; tổng phiếu garage còn hiệu lực trên một dòng ≤ số tiền dòng (sai số 0,5đ). Gắn lại đúng dòng cũ trả sớm (trước kiểm số tiền, vì có 4 dòng cũ đang vượt tổng 16.360.380đ).
 - Ghi `cashflow_management_id` (không còn mirror sang V1). Gỡ: đưa về NULL, phiếu chưa gắn → 404. Phát `GARAGE_DEBTS_FLOW_EVENTS.voucherChanged` sau commit.
 - Thay cho cách gắn sao kê bằng SQL ở các script mục "Dọn phiếu thu" (KINDU-3516/3522). Không ghi cấn trừ HĐ.
 - Truy vết: `BANK_GARAGE_CASE_SQL` (`document-traceability-garage-case.helper.ts`) nhận cả phiếu gắn qua `cashflow_management_id`.

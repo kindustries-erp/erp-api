@@ -10,10 +10,10 @@
   "module": null,
   "moduleFile": null,
   "baseClasses": {
-    "contract": "DebtFlowEventPort",
-    "service": "AbstractDebtFlowService"
+    "contract": "DebtSettlementPort",
+    "service": "AbstractDebtSettlementService"
   },
-  "serviceFile": "abstract-debt-flow.service.ts",
+  "serviceFile": "abstract-debt-settlement.service.ts",
   "permissionPattern": "debts-core",
   "requiredModuleFiles": ["services"]
 }

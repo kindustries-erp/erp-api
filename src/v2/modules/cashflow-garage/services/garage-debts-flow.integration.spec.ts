@@ -10,6 +10,10 @@ import { GarageDebtSettlementService } from '../services/garage-debt-settlement.
 import { OperatingExpenseGarage } from '../../operating-expenses-garage/entities/operating-expense-garage.entity';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
+  memoryIdempotency,
+  voucherCommands,
+} from '../testing/voucher-flow.testing';
+import {
   createInMemoryLedger,
   MISSING_BRANCH_ID,
 } from '../testing/in-memory-ledger.testing';
@@ -36,9 +40,10 @@ function setup() {
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
-  const flow = new GarageDebtsFlowService(
+  const service = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     alloc,
     new GarageAllocationSyncService(projector as never, settlement, alloc),
@@ -46,14 +51,16 @@ function setup() {
     partners as never,
     new GarageVoucherCaseSplitService(),
   );
+  const flow = voucherCommands(service);
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     settlement,
   );
   db.seedCase();
-  return { db, events, flow, manual, settlement, projector, partners };
+  return { db, events, service, flow, manual, settlement, projector, partners };
 }
 
 const receipt = (over: object = {}) => ({
@@ -106,9 +113,9 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
       id: debt.id,
     });
     expect(db.allocations()).toHaveLength(1);
-    expect(events.publish).toHaveBeenCalledWith(
+    expect(events.publish).toHaveBeenCalledWith([
       expect.objectContaining({ payload: { caseIds: ['case-1'] } }),
-    );
+    ]);
   });
 
   it('recordVoucherWithin: nhiều phiếu một transaction, ghi nguồn và extraData, sự kiện phát sau commit', async () => {
@@ -134,7 +141,8 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
     ]);
     expect(db.vouchers()[0].extraData).toEqual({ reconBatchId: 'rb1' });
     expect(db.debts()[0]).toMatchObject({ settledAmount: '400.00' });
-    expect(events.publish).toHaveBeenCalledTimes(2);
+    expect(events.publish).toHaveBeenCalledTimes(1);
+    expect(events.publish.mock.calls[0][0]).toHaveLength(2);
   });
 
   it('recordVoucherWithin: phiếu sau lỗi thì rollback cả phiếu trước, không phát sự kiện', async () => {

@@ -40,7 +40,10 @@ export interface CashflowVoucherGarageRow {
   id: string;
   branchExternalId: string | null;
   voucherCode: string;
+  /** Nhãn loại phiếu; chiều tiền đọc ở `direction`. */
   voucherType: 'RECEIPT' | 'PAYMENT';
+  /** Chiều tiền: thu vào hoặc chi ra. */
+  direction: 'IN' | 'OUT';
   status: string;
   transDate: string;
   amount: number;
