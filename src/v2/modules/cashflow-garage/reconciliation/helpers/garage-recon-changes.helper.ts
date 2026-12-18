@@ -8,6 +8,11 @@ import {
 
 import { assertGarageVoucherRules } from '../../rules/cashflow-voucher.rules';
 import type { ManagementRowForGarage } from '../../services/garage-voucher-management-link.service';
+import {
+  GARAGE_RECON_CONFLICT_WARNING,
+  GARAGE_RECON_HINTS,
+  garageReconUnlinkedWarning,
+} from './garage-recon-hints';
 import type {
   GarageReconDraft,
   GarageReconRowError,
@@ -47,6 +52,16 @@ export interface GarageReconChange extends Omit<ReconEntityChange, 'kind'> {
   groupSignature: string;
   /** CREATE sau khi áp dụng: id phiếu đã tạo. LINK_ADD(MANAGEMENT): id phiếu có sẵn được gắn. */
   voucherId?: string | null;
+  /**
+   * Áp được nhưng kế toán phải tự chọn (mặc định không chọn, `conflict = true`).
+   * Vd. phiếu mới có Mã dòng tiền không dùng được: tạo phiếu, không gắn sao kê.
+   */
+  warning?: GarageReconWarning | null;
+}
+
+export interface GarageReconWarning {
+  message: string;
+  hint: string;
 }
 
 /** Khóa thực thể: một phiếu chia nhiều PDV là nhiều thực thể (mỗi PDV một phần tiền). */
@@ -137,6 +152,17 @@ export function buildGarageReconChanges(input: {
   }));
 }
 
+const joinWarnings = (
+  first: GarageReconWarning,
+  second: GarageReconWarning | null,
+): GarageReconWarning =>
+  second
+    ? {
+        message: `${first.message}. ${second.message}`,
+        hint: `${first.hint}; ${second.hint}`,
+      }
+    : first;
+
 /** Trạng thái hiện tại của PDV để chặn tạo phiếu. */
 export interface GarageReconCaseState {
   status: string;
@@ -223,27 +249,56 @@ export function checkGarageReconCreates(
     const state = ctx.caseStates.get(change.groupId);
     const caseCode = ctx.cases[change.groupId]?.code ?? '';
     let message: string | null = null;
+    let hint: string = GARAGE_RECON_HINTS.caseCancelled;
     if (!state || state.isDeleted) message = `PDV ${caseCode} không còn`;
     else if (state.status === 'CANCELLED') {
       message = `PDV ${caseCode} đã hủy, không ghi thu chi`;
+    } else {
+      hint = GARAGE_RECON_HINTS.rule;
+      message = ruleError(draft, change.groupId);
+      message ??= ctx.extraErrors?.get(rowNumber) ?? null;
     }
-    message ??= ruleError(draft, change.groupId);
-    message ??= ctx.extraErrors?.get(rowNumber) ?? null;
+    if (message) {
+      errors.push({ rowNumber, message, hint, sheet: 'RECON' });
+      continue;
+    }
     let managementId: string | null = null;
-    if (!message && draft.managementCode) {
+    let warning: GarageReconWarning | null = null;
+    if (draft.managementCode) {
       const row = ctx.managements.get(draft.managementCode);
       const used = usedByCode.get(draft.managementCode) ?? 0;
-      message = managementError(draft, row, state?.branchId ?? null, used);
-      if (!message && row) {
+      const linkError = managementError(
+        draft,
+        row,
+        state?.branchId ?? null,
+        used,
+      );
+      if (linkError) {
+        // Mã dòng tiền không dùng được: vẫn tạo phiếu nếu kế toán chọn, chỉ bỏ phần gắn sao kê.
+        warning = {
+          message: garageReconUnlinkedWarning(linkError),
+          hint: GARAGE_RECON_HINTS.management,
+        };
+      } else if (row) {
         managementId = row.id;
         usedByCode.set(draft.managementCode, used + draft.amount);
       }
     }
-    if (message) {
-      errors.push({ rowNumber, message });
-      continue;
+    // PDV đổi thu chi sau khi tải file: kế toán tự quyết, gộp với cảnh báo Mã dòng tiền nếu có.
+    if (change.conflict) {
+      warning = joinWarnings(
+        {
+          message: GARAGE_RECON_CONFLICT_WARNING,
+          hint: GARAGE_RECON_HINTS.conflict,
+        },
+        warning,
+      );
     }
-    kept.push({ ...change, managementId });
+    kept.push(
+      warning
+        ? { ...change, managementId, warning, conflict: true }
+        : { ...change, managementId },
+    );
   }
   return { changes: kept, errors, usedByCode };
 }

@@ -114,8 +114,16 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
       caseId: 'c2',
     });
     expect(errors).toEqual([
-      { rowNumber: 21, message: expect.stringContaining('GR-PDV-999') },
-      { rowNumber: 22, message: 'Thiếu Mã PDV' },
+      expect.objectContaining({
+        rowNumber: 21,
+        message: expect.stringContaining('GR-PDV-999'),
+      }),
+      {
+        rowNumber: 22,
+        message: 'Thiếu Mã PDV',
+        hint: expect.stringContaining('Mã PDV'),
+        sheet: 'RECON',
+      },
     ]);
   });
 
@@ -149,7 +157,12 @@ describe('parse + đọc dòng file đối chiếu PDV', () => {
     });
     expect(rows.map((r) => r.rowNumber)).toEqual([7]);
     expect(errors).toEqual([
-      { rowNumber: 9, message: expect.stringContaining('Dòng PDV') },
+      {
+        rowNumber: 9,
+        message: expect.stringContaining('Dòng PDV'),
+        hint: expect.stringContaining('dòng PDV chỉ để xem'),
+        sheet: 'RECON',
+      },
     ]);
   });
 

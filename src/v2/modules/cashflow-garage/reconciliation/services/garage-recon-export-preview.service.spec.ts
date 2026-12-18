@@ -243,8 +243,17 @@ describe('GarageReconPreviewService', () => {
         draft: expect.objectContaining({ amount: 200, status: 'PAID' }),
       }),
     ]);
+    expect(result.review.groups.map((g) => g.caseCode)).toEqual(
+      expect.arrayContaining(['GR-PDV-001', 'GR-PDV-002']),
+    );
+    expect(
+      result.review.groups.flatMap((g) => g.rows).map((r) => r.status),
+    ).toEqual(expect.arrayContaining(['CREATE', 'ERROR']));
     expect(result.errors).toEqual([
-      { rowNumber: 10, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
+      expect.objectContaining({
+        rowNumber: 10,
+        message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi',
+      }),
     ]);
     expect(saved[1]).toMatchObject({
       kind: 'UPLOAD',
@@ -357,6 +366,9 @@ describe('GarageReconPreviewService', () => {
       [7, 'Hóa đơn: Hóa đơn vào phải có MST người bán'],
       [8, 'Hóa đơn: Mã PDV GR-PDV-404 không có trong file'],
     ]);
+    expect(result.errors.every((e) => e.sheet === 'INVOICE')).toBe(true);
+    expect(result.errors[0].hint).toContain('Hóa đơn V2');
+    expect(result.errors[1].hint).toContain('MST người bán');
   });
 
   it('file cũ không có sheet Hóa đơn: bỏ qua phần hóa đơn', async () => {

@@ -177,9 +177,16 @@ describe('checkGarageReconCreates', () => {
       {
         rowNumber: 3,
         message: expect.stringContaining('không dùng cho phiếu thu'),
+        hint: expect.stringContaining('danh sách chọn'),
+        sheet: 'RECON',
       },
-      { rowNumber: 5, message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi' },
-      { rowNumber: 6, message: 'không có hoa hồng' },
+      {
+        rowNumber: 5,
+        message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi',
+        hint: expect.stringContaining('bỏ dòng này'),
+        sheet: 'RECON',
+      },
+      expect.objectContaining({ rowNumber: 6, message: 'không có hoa hồng' }),
     ]);
     // Không lọc chi nhánh: PDV ở chi nhánh nào cũng tạo được phiếu.
     const other = checkGarageReconCreates(
@@ -208,13 +215,66 @@ describe('checkGarageReconCreates', () => {
         ]),
       }),
     );
-    expect(out.changes.map((c) => [c.rowNumber, c.managementId])).toEqual([
-      [3, 'm1'],
+    // Mã dòng tiền không dùng được: vẫn tạo phiếu (không gắn), cảnh báo, mặc định không chọn.
+    expect(
+      out.changes.map((c) => [
+        c.rowNumber,
+        c.managementId,
+        c.conflict,
+        c.warning?.message ?? null,
+      ]),
+    ).toEqual([
+      [3, 'm1', false, null],
+      [4, null, true, expect.stringContaining('vượt số tiền')],
+      [7, null, true, expect.stringContaining('"BNK-404" không tồn tại')],
+      [8, null, true, expect.stringContaining('chỉ gắn được dòng tiền thu')],
     ]);
-    expect(out.errors.map((e) => [e.rowNumber, e.message])).toEqual([
-      [4, expect.stringContaining('vượt số tiền')],
-      [7, 'Mã dòng tiền "BNK-404" không tồn tại'],
-      [8, 'Phiếu thu chỉ gắn được dòng tiền thu'],
+    expect(out.changes[1].warning?.message).toContain('không gắn sao kê');
+    expect(out.changes[1].warning?.hint).toContain('Sổ dòng tiền');
+    expect(out.errors).toEqual([]);
+    // Dòng bị cảnh báo không tính vào tiền đã dùng của dòng tiền.
+    expect(out.usedByCode.get('BNK-1')).toBe(out.changes[0].draft!.amount);
+  });
+
+  it('dòng tiền thuộc chi nhánh khác: cảnh báo; lỗi khác vẫn là lỗi dù có mã dòng tiền', () => {
+    const out = checkGarageReconCreates(
+      changesFor(
+        createRow(3, 'c1', draft({ managementCode: 'BNK-1' })),
+        createRow(5, 'c2', draft({ managementCode: 'BNK-404' })),
+      ),
+      ctx({
+        managements: new Map([
+          ['BNK-1', mgmt({ branch_id: 'b9', branch_ids: ['b9'] })],
+        ]),
+      }),
+    );
+    expect(out.changes.map((c) => [c.rowNumber, c.warning?.message])).toEqual([
+      [3, expect.stringContaining('chi nhánh khác')],
     ]);
+    expect(out.errors).toEqual([
+      expect.objectContaining({
+        rowNumber: 5,
+        message: 'PDV GR-PDV-002 đã hủy, không ghi thu chi',
+      }),
+    ]);
+  });
+
+  it('PDV đổi thu chi sau khi tải file: phiếu mới thành cảnh báo kèm gợi ý; gộp với cảnh báo Mã dòng tiền', () => {
+    const changes = changesFor(
+      createRow(3, 'c1'),
+      createRow(4, 'c1', draft({ managementCode: 'BNK-404' })),
+    ).map((c) => (c.kind === 'CREATE' ? { ...c, conflict: true } : c));
+    const out = checkGarageReconCreates(changes, ctx());
+    const [plain, both] = out.changes.filter((c) => c.kind === 'CREATE');
+    expect(plain).toMatchObject({
+      conflict: true,
+      warning: {
+        message: 'PDV đã có thay đổi thu chi sau khi tải file',
+        hint: expect.stringContaining('tải file mới'),
+      },
+    });
+    expect(both.warning?.message).toContain('sau khi tải file. Mã dòng tiền');
+    expect(both.warning?.hint).toContain('Sổ dòng tiền');
+    expect(out.errors).toEqual([]);
   });
 });

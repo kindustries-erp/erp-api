@@ -109,6 +109,8 @@ let createdVoucherId = null;
 let batchId = null;
 let linkBatchId = null;
 let invoiceId = null;
+let warnBatchId = null;
+let warnVoucherId = null;
 
 /** Sheet Đối chiếu: dòng 1–2 tổng, dòng 3 dải vùng, dòng 4 tiêu đề, dòng 5 ví dụ, dữ liệu từ dòng 6. */
 const RECON_HEADER_ROW = 4;
@@ -222,9 +224,14 @@ try {
   check(
     'A2b hàng 6 là dòng PDV: đủ cột Chi tiết trong kỳ, in đậm, khóa dòng CASE:',
     isCaseRow(caseRow) &&
-      ['STT', 'Biển số xe', 'Tổng Doanh thu', 'Còn phải thu', 'Lợi nhuận gộp', 'Hóa đơn đã gắn'].every(
-        (h) => col(h) > 0,
-      ) &&
+      [
+        'STT',
+        'Biển số xe',
+        'Tổng Doanh thu',
+        'Còn phải thu',
+        'Lợi nhuận gộp',
+        'Hóa đơn đã gắn',
+      ].every((h) => col(h) > 0) &&
       caseRow.getCell(col('Mã PDV')).font?.bold === true &&
       (typeof revenue === 'number' || typeof revenue?.formula === 'string'),
     JSON.stringify(caseRow.values).slice(0, 300),
@@ -289,6 +296,19 @@ try {
       invoiceAdds[0].invoiceId === invoiceId &&
       !preview.d?.errors?.length,
     `${preview.status} ${preview.message} ${JSON.stringify(preview.d?.errors)} ${JSON.stringify(changes).slice(0, 300)}`,
+  );
+  const review = preview.d?.review;
+  const reviewRows = (review?.groups ?? []).flatMap((g) => g.rows);
+  const caseGroup = (review?.groups ?? []).find((g) => g.caseId === caseId);
+  check(
+    'B2 xem trước có review: nhóm PDV, dòng tạo mới và dòng gắn hóa đơn, không lỗi',
+    !!caseGroup &&
+      review.counts.create === 1 &&
+      review.counts.error === 0 &&
+      reviewRows.some((r) => r.sheet === 'RECON' && r.status === 'CREATE') &&
+      reviewRows.some((r) => r.sheet === 'INVOICE' && r.status === 'LINK') &&
+      reviewRows.every((r) => Array.isArray(r.messages)),
+    JSON.stringify(review?.counts ?? null),
   );
   batchId = preview.d?.batchId;
   const selected = [...creates, ...invoiceAdds].map((c) => c.id);
@@ -458,7 +478,92 @@ try {
     'E4 hóa đơn smoke đã gỡ khỏi PDV',
     !(await linkedInvoiceIds()).includes(invoiceId),
   );
+
+  // ---------- G. Phiếu mới có Mã dòng tiền không tồn tại: cảnh báo, tạo phiếu không gắn ----------
+  const third = await exportCase();
+  const s3 = third.wb.getWorksheet('Đối chiếu');
+  const h3 = headerOf(s3, RECON_HEADER_ROW);
+  const c3 = (h) => h3.indexOf(h);
+  let blank3 = 0;
+  s3.eachRow((r, n) => {
+    if (n < RECON_FIRST_DATA_ROW || blank3) return;
+    if (String(r.getCell(c3('Khóa dòng')).value ?? '').startsWith('CASE:'))
+      return;
+    const filled = ['Mã phiếu', 'Loại', 'Số tiền'].some(
+      (h) => r.getCell(c3(h)).value,
+    );
+    if (r.getCell(c3('Mã PDV')).value && !filled) blank3 = n;
+  });
+  const missingCode = `SMOKE-KHONG-CO-${Date.now() % 100000}`;
+  const r3 = s3.getRow(blank3);
+  r3.getCell(c3('Loại')).value = 'Thu';
+  r3.getCell(c3('Ngày')).value = new Date(`${today}T05:00:00Z`);
+  r3.getCell(c3('Bên trả')).value = 'KH';
+  r3.getCell(c3('Số tiền')).value = AMOUNT;
+  r3.getCell(c3('Phương thức')).value = 'Tiền mặt';
+  r3.getCell(c3('Mã dòng tiền')).value = missingCode;
+  r3.getCell(c3('Nội dung')).value = '1. KH thanh toán';
+  r3.getCell(c3('Ghi chú')).value = '[SMOKE] Mã dòng tiền sai';
+  const p3 = await upload(
+    Buffer.from(await third.wb.xlsx.writeBuffer()),
+    'doi-chieu-pdv-smoke-3.xlsx',
+  );
+  const warned = (p3.d?.changes ?? []).filter((c) => c.kind === 'CREATE');
+  const warnRow = (p3.d?.review?.groups ?? [])
+    .flatMap((g) => g.rows)
+    .find((r) => r.rowNumber === blank3 && r.sheet === 'RECON');
+  check(
+    'G1 Mã dòng tiền không tồn tại: cảnh báo kèm gợi ý, không phải lỗi',
+    p3.ok &&
+      blank3 > 0 &&
+      warned.length === 1 &&
+      warned[0].conflict === true &&
+      warned[0].warning?.message?.includes('không tồn tại') &&
+      warned[0].warning?.hint?.includes('Sổ dòng tiền') &&
+      !p3.d?.errors?.length &&
+      warnRow?.status === 'WARNING' &&
+      warnRow.messages.some((m) => m.level === 'WARNING' && m.hint),
+    `${p3.status} ${JSON.stringify(p3.d?.errors)} ${JSON.stringify(warned).slice(0, 300)}`,
+  );
+  warnBatchId = p3.d?.batchId ?? null;
+  if (warned.length === 1) {
+    const a3 = await call(`${RECON}/${warnBatchId}/apply`, {
+      method: 'POST',
+      body: { changeIds: [warned[0].id] },
+    });
+    warnVoucherId = a3.d?.voucherIds?.[0] ?? null;
+    const v3 = warnVoucherId
+      ? await call(`${VOUCHERS}/${warnVoucherId}`)
+      : { ok: false };
+    check(
+      'G2 kế toán chọn dòng cảnh báo: tạo phiếu, không gắn dòng tiền',
+      a3.ok && v3.ok && v3.d?.status === 'PAID' && !v3.d?.cashflowManagementId,
+      `${a3.status} ${a3.message} ${JSON.stringify(v3.d ?? {}).slice(0, 200)}`,
+    );
+    const r3v = await call(`${RECON}/${warnBatchId}/revert`, {
+      method: 'POST',
+      body: { dryRun: false },
+    });
+    check('G3 hoàn tác lô cảnh báo', r3v.ok, `${r3v.status} ${r3v.message}`);
+    if (r3v.ok) {
+      warnBatchId = null;
+      warnVoucherId = null;
+    }
+  }
 } finally {
+  if (warnBatchId && warnVoucherId) {
+    const r = await call(`${RECON}/${warnBatchId}/revert`, {
+      method: 'POST',
+      body: { dryRun: false },
+    });
+    console.log(`CLEANUP hoàn tác lô cảnh báo -> ${r.status}`);
+    if (!r.ok) {
+      const c = await call(`${VOUCHERS}/${warnVoucherId}/cancel`, {
+        method: 'POST',
+      });
+      console.log(`CLEANUP hủy phiếu ${warnVoucherId} -> ${c.status}`);
+    }
+  }
   if (linkBatchId) {
     const r = await call(`${RECON}/${linkBatchId}/revert`, {
       method: 'POST',

@@ -1,4 +1,5 @@
 import type { ManagementRowForGarage } from '../../services/garage-voucher-management-link.service';
+import { GARAGE_RECON_HINTS } from './garage-recon-hints';
 import {
   managementError,
   type GarageReconCaseState,
@@ -87,13 +88,20 @@ export function checkGarageReconManagementLinks(
         errors.push({
           rowNumber,
           message: `Phiếu ${change.voucherCode ?? ''} đã được gắn mã ${earlier} ở dòng khác của file`,
+          hint: GARAGE_RECON_HINTS.managementDuplicate,
+          sheet: 'RECON',
         });
       }
       continue;
     }
     const message = linkError(change, code, ctx);
     if (message) {
-      errors.push({ rowNumber, message });
+      errors.push({
+        rowNumber,
+        message,
+        hint: GARAGE_RECON_HINTS.management,
+        sheet: 'RECON',
+      });
       continue;
     }
     const row = ctx.managements.get(code)!;

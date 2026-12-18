@@ -285,6 +285,25 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     expect(events.publish).toHaveBeenCalled();
   });
 
+  it('dòng cảnh báo Mã dòng tiền (kế toán đã chọn): tạo phiếu, trừ công nợ, không gắn dòng tiền', async () => {
+    const { db, service, links } = setup();
+    const id = seedBatch(db, [
+      {
+        draft: draft({ managementCode: 'BNK-404' }),
+        managementId: null,
+        conflict: true,
+        warning: { message: 'Mã dòng tiền không tồn tại', hint: 'x' },
+      },
+    ]);
+    const out = await service.apply(id, ['create:3'], caller);
+    expect(out.applied).toBe(1);
+    const [voucher] = db.vouchers();
+    expect(voucher).toMatchObject({ source: 'RECONCILIATION' });
+    expect(voucher.cashflowManagementId ?? null).toBeNull();
+    expect(db.debts()[0]).toMatchObject({ settledAmount: '300.00' });
+    expect(links.linkWithin).not.toHaveBeenCalled();
+  });
+
   it('áp lại lô đã áp: 409, không tạo trùng', async () => {
     const { db, service } = setup();
     const id = seedBatch(db, [{}]);
