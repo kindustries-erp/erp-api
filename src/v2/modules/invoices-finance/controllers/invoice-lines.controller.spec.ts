@@ -12,11 +12,20 @@ describe('InvoiceLinesController', () => {
     findAll: jest.fn(async () => ({ items: [] })),
     findColumnOptions: jest.fn(async () => ({ items: [] })),
   };
-  const ctrl = new InvoiceLinesController(lines as any);
+  const items = {
+    findAll: jest.fn(async () => ({ items: [] })),
+    findColumnOptions: jest.fn(async () => ({ items: [] })),
+  };
+  const ctrl = new InvoiceLinesController(lines as any, items as any);
 
   it('cần quyền đọc hóa đơn', () => {
     const read = { resource: ErpResource.INVOICES, action: ErpAction.READ };
-    for (const handler of [ctrl.findAll, ctrl.columnOptions]) {
+    for (const handler of [
+      ctrl.findAll,
+      ctrl.columnOptions,
+      ctrl.findItems,
+      ctrl.itemColumnOptions,
+    ]) {
       expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, handler)).toEqual([
         read,
       ]);
@@ -29,6 +38,17 @@ describe('InvoiceLinesController', () => {
     await ctrl.columnOptions({ ...query, column: 'unit' });
     expect(lines.findAll).toHaveBeenCalledWith(query);
     expect(lines.findColumnOptions).toHaveBeenCalledWith({
+      ...query,
+      column: 'unit',
+    });
+  });
+
+  it('bảng theo mặt hàng dùng service riêng', async () => {
+    const query = { direction: 'IN', partner_tax_code: '0300000001' };
+    await ctrl.findItems(query);
+    await ctrl.itemColumnOptions({ ...query, column: 'unit' });
+    expect(items.findAll).toHaveBeenCalledWith(query);
+    expect(items.findColumnOptions).toHaveBeenCalledWith({
       ...query,
       column: 'unit',
     });

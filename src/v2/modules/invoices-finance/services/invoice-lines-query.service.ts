@@ -46,41 +46,10 @@ export class InvoiceLinesQueryService {
   async findAll(query: QueryInvoiceLinesDto) {
     const page = toPage(query.page);
     const pageSize = toPageSize(query.pageSize);
-    const qb = this.baseQuery(query);
-
-    const keyword = query.search?.trim();
-    if (keyword) {
-      applyMultiKeywordMultiFieldFilter(
-        qb,
-        INVOICE_LINE_SEARCH_COLUMNS,
-        keyword,
-        'line_search',
-      );
-    }
-    applyTableFilters(
-      qb,
-      parseListFilterPayload(query),
-      INVOICE_LINE_COLUMNS,
-      'line',
-    );
-    applyDateBounds(
-      qb,
-      'l.invoice_date',
-      query.date_from,
-      query.date_to,
-      'line_date',
-    );
+    const qb = this.filteredQuery(query);
     const meta = this.countLines(qb);
 
-    applyTableSort(
-      qb,
-      query.sort,
-      INVOICE_LINE_COLUMNS,
-      { sql: 'l.invoice_date', direction: 'DESC' },
-      'l.invoice_id',
-      { nullsLast: true },
-    );
-    qb.addOrderBy('l.line_no', 'ASC', 'NULLS LAST').addOrderBy('l.id', 'ASC');
+    this.applySort(qb, query.sort);
 
     const [rows, summaries, counts] = await Promise.all([
       qb
@@ -128,7 +97,51 @@ export class InvoiceLinesQueryService {
     return findTableColumnOptions(qb, column, query.search, page, pageSize);
   }
 
-  private baseQuery(query: {
+  /** Dòng hàng sau tìm kiếm và bộ lọc, chưa sắp xếp; dùng chung cho danh sách và file Excel. */
+  filteredQuery(
+    query: QueryInvoiceLinesDto,
+  ): SelectQueryBuilder<ObjectLiteral> {
+    const qb = this.baseQuery(query);
+    const keyword = query.search?.trim();
+    if (keyword) {
+      applyMultiKeywordMultiFieldFilter(
+        qb,
+        INVOICE_LINE_SEARCH_COLUMNS,
+        keyword,
+        'line_search',
+      );
+    }
+    applyTableFilters(
+      qb,
+      parseListFilterPayload(query),
+      INVOICE_LINE_COLUMNS,
+      'line',
+    );
+    applyDateBounds(
+      qb,
+      'l.invoice_date',
+      query.date_from,
+      query.date_to,
+      'line_date',
+    );
+    return qb;
+  }
+
+  /** Sắp xếp ổn định: mặc định hóa đơn mới trước, trong hóa đơn theo thứ tự dòng. */
+  applySort(qb: SelectQueryBuilder<ObjectLiteral>, sort?: string): void {
+    applyTableSort(
+      qb,
+      sort,
+      INVOICE_LINE_COLUMNS,
+      { sql: 'l.invoice_date', direction: 'DESC' },
+      'l.invoice_id',
+      { nullsLast: true },
+    );
+    qb.addOrderBy('l.line_no', 'ASC', 'NULLS LAST').addOrderBy('l.id', 'ASC');
+  }
+
+  /** Nguồn dòng hàng theo chiều và MST đối tác. */
+  baseQuery(query: {
     direction?: string;
     partner_tax_code?: string;
   }): SelectQueryBuilder<ObjectLiteral> {

@@ -11,8 +11,15 @@ import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';
 import { InvoiceLinesController } from './controllers/invoice-lines.controller';
+import { InvoiceLinesExportController } from './controllers/invoice-lines-export.controller';
+import { InvoicePartnerDebtController } from './controllers/invoice-partner-debt.controller';
+import { InvoiceFilesZipController } from './controllers/invoice-files-zip.controller';
 import { InvoiceDocumentsController } from './controllers/invoice-documents.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
+import { InvoiceLinesExportJobsService } from './services/invoice-lines-export-jobs.service';
+import { InvoicePartnerDebtService } from './services/invoice-partner-debt.service';
+import { InvoiceFilesZipService } from './services/invoice-files-zip.service';
+import { InvoiceLineItemsQueryService } from './services/invoice-line-items-query.service';
 import { InvoiceLinesQueryService } from './services/invoice-lines-query.service';
 import { InvoiceDocumentsQueryService } from './services/invoice-documents-query.service';
 import { InvoiceRelationQueryService } from './services/invoice-relation-query.service';
@@ -34,6 +41,9 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
   controllers: [
     // Đứng trước FinanceInvoiceController: route `lines` phải khớp trước `:id`
     InvoiceLinesController,
+    InvoiceLinesExportController,
+    InvoicePartnerDebtController,
+    InvoiceFilesZipController,
     FinanceInvoiceController,
     InvoiceAttachmentsController,
     InvoiceDocumentsController,
@@ -46,6 +56,10 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoiceSuggestionService,
     InvoiceDocumentsQueryService,
     InvoiceLinesQueryService,
+    InvoiceLineItemsQueryService,
+    InvoiceLinesExportJobsService,
+    InvoicePartnerDebtService,
+    InvoiceFilesZipService,
     InvoiceRelationQueryService,
   ],
   exports: [FinanceInvoicesService],
