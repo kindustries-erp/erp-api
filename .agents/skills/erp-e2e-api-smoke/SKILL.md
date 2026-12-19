@@ -67,7 +67,13 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Thêm script `test:smoke:<key>` vào `package.json`.
 - Kỳ vọng phải khớp quy tắc nghiệp vụ hiện tại. Ví dụ: PO garage duyệt tắt thì `submit` đi thẳng sang APPROVED; PO submit cần `supplierId` (UUID); PATCH phiếu không phải DRAFT trả 409; từ chối chuyển REJECTED, không về DRAFT.
 
-- Bước nhận hàng GR (mục 7b của `procurement.smoke.mjs`): route GR (`/api/v2/garage-goods-receipts`, phản hồi bọc `{ message, data }`), GR phải cùng NCC và chi nhánh với PO, PO phải ISSUED. Sổ tồn kiểm bằng SQL trên `garage_stock_transactions` (document_type `GOODS_RECEIPT_GARAGE`: dòng `RECEIPT` khi post, `RECEIPT_CANCEL` khi cancel) và `garage_stock_balances`; smoke là HTTP nên không đọc DB.
+- Bước nhận hàng GR (mục 7b của `procurement.smoke.mjs`): route GR (`/api/v2/garage-goods-receipts`, CRUD bọc `{ message, data }`; `save-and-post`, `post`, `cancel` trả `FlowResult` và đòi `Idempotency-Key`), GR phải cùng NCC và chi nhánh với PO, PO phải ISSUED. Sổ tồn kiểm bằng SQL trên `garage_stock_transactions` (document_type `GOODS_RECEIPT_GARAGE`: dòng `RECEIPT` khi post, `RECEIPT_CANCEL` khi cancel) và `garage_stock_balances`; smoke là HTTP nên không đọc DB.
+
+## Smoke hợp đồng flow và bút toán (2026-12-19, module `v2-layers`)
+
+- `NETOFF_SMOKE_WRITE=1 node test/smoke/netoff-flow-finance.smoke.mjs` (CÓ GHI DB): thêm J2 (ba lệnh cùng khóa gửi đồng thời chỉ ghi một lần) và K (bút toán chờ duyệt được dựng lại sau khi cấn và sau khi đảo).
+- `POSTING_SMOKE_WRITE=1 bun run test:smoke:posting-refresh` (CÓ GHI DB): sửa dòng sổ quỹ và sửa hóa đơn thì bút toán chờ duyệt đổi theo. Sự kiện chỉ dựng lại bút toán đã có, không tạo mới, nên smoke gọi `sync` trước.
+- `garage-debts-legacy-split` kiểm phiếu thu V1 trừ sổ nợ V2, không còn đúng từ khi V2 tách khỏi V1 (KINDU-4905): không chạy.
 
 ## Smoke danh mục tài khoản V2
 

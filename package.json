@@ -70,6 +70,7 @@
     "test:smoke:garage-debts-legacy-split": "node test/smoke/garage-debts-legacy-split.smoke.mjs",
     "test:smoke:garage-kgara-commission": "node test/smoke/garage-kgara-commission.smoke.mjs",
     "test:smoke:garage-v2-standalone": "node test/smoke/garage-v2-standalone.smoke.mjs",
+    "test:smoke:posting-refresh": "node test/smoke/posting-refresh.smoke.mjs",
     "test:smoke:spreadsheet-personal": "node test/smoke/spreadsheet-personal.smoke.mjs"
   },
   "dependencies": {

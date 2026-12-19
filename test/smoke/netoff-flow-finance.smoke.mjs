@@ -210,6 +210,78 @@ check(
   JSON.stringify(after.d.source),
 );
 
+// J2. Ba lệnh cùng khóa gửi đồng thời: chỉ một lệnh ghi, hai lệnh kia trả kết quả cũ.
+const sameKey = randomUUID();
+const parallel = await Promise.all(
+  [1, 2, 3].map(() => allocate({ lines: [line(a, 300)] }, sameKey)),
+);
+const rowIds = new Set(parallel.map((r) => r.d?.data?.created?.[0]?.id));
+check(
+  'J2 ba lệnh cùng khóa đồng thời chỉ ghi một lần',
+  parallel.every((r) => r.ok) &&
+    parallel.filter((r) => r.d.replayed === false).length === 1 &&
+    rowIds.size === 1 &&
+    (await used()) === base + 300,
+  parallel.map((r) => `${r.status} ${r.d?.replayed} ${r.message}`).join(' | '),
+);
+for (const id of rowIds) if (id) await reverse(id);
+check('J2 dọn xong, đã cấn về như ban đầu', (await used()) === base);
+
+// K. Bút toán đang chờ duyệt được dựng lại sau khi cấn và sau khi đảo (qua sự kiện DOCUMENT_CHANGED).
+const JOURNAL = '/api/v2/journal-entries-finance';
+const voucher = await call(`/api/v2/cashflow-vouchers-management/${sourceId}`);
+const day = String(voucher.d?.transDate).slice(0, 10);
+const entryOf = async () => {
+  const list = await call(
+    `${JOURNAL}?date_from=${day}&date_to=${day}&pageSize=200`,
+  );
+  const row = (list.d?.items ?? []).find(
+    (e) => e.sourceId === sourceId && e.status === 'PENDING',
+  );
+  return row ? (await call(`${JOURNAL}/${row.id}`)).d : null;
+};
+const settled = (entry) =>
+  (entry?.lines ?? []).some(
+    (l) =>
+      /Cấn trừ hóa đơn/.test(l.description ?? '') &&
+      [l.debit, l.credit].map(Number).includes(700),
+  );
+const hadEntry = await entryOf();
+if (hadEntry) {
+  console.log('SKIP K: dòng thử đã có bút toán chờ duyệt, không đụng vào');
+} else {
+  const synced = await call('/api/v2/posting-flow-finance/sync', {
+    method: 'POST',
+    body: { scope: 'CASHFLOW', dateFrom: day, dateTo: day, ids: [sourceId] },
+    headers: { 'Idempotency-Key': randomUUID() },
+  });
+  const entry = await entryOf();
+  check(
+    'K tạo bút toán chờ duyệt cho dòng thu',
+    synced.ok && !!entry && !settled(entry),
+    `${synced.status} ${synced.message} ${JSON.stringify(synced.d?.data)}`,
+  );
+  const netted = await allocate({ lines: [line(a, 700)] });
+  check(
+    'K sau khi cấn, bút toán có dòng cấn trừ 700',
+    netted.ok && settled(await entryOf()),
+    `${netted.status} ${netted.message}`,
+  );
+  const undone = await reverse(netted.d?.data?.created?.[0]?.id);
+  const restored = await entryOf();
+  check(
+    'K sau khi đảo, bút toán bỏ dòng cấn trừ',
+    undone.ok && !!restored && !settled(restored),
+    `${undone.status} ${undone.message}`,
+  );
+  if (restored) {
+    const dropped = await call(`${JOURNAL}/${restored.id}`, {
+      method: 'DELETE',
+    });
+    check('K dọn bút toán thử', dropped.ok, `${dropped.status}`);
+  }
+}
+
 console.log(failed ? `${failed} FAIL` : 'ALL PASS');
 console.log(`SOURCE=${sourceId} INVOICES=${a.invoiceId},${b.invoiceId}`);
 process.exit(failed ? 1 : 0);
