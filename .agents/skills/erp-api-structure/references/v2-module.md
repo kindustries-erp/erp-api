@@ -6,7 +6,7 @@ Workflow đầy đủ: [`../../../workflows/erp-api-structure.md`](../../../work
 ## 0. Vị trí
 
 Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-web/src/v2/`):
-- **Lõi (base để kế thừa)**: Nằm trong `src/v2/core/<họ>-core/`. Chỉ chứa entity trừu tượng, service trừu tượng, type, helper thuần, manifest và barrel. Không có `@Entity`, `@Controller`, job `@Cron` hay bảng DB. Ví dụ `src/v2/core/platform/notifications/` (base `BaseNotificationEntity`, `AbstractNotificationQueryService`, `AbstractNotificationCommandService`).
+- **Lõi (base để kế thừa)**: Nằm trong `src/v2/core/<tầng>/<họ>/` (mục 0c). Chỉ chứa entity trừu tượng, service trừu tượng, type, helper thuần, manifest và barrel. Không có `@Entity`, `@Controller`, job `@Cron` hay bảng DB. Ví dụ `src/v2/core/platform/notifications/` (base `BaseNotificationEntity`, `AbstractNotificationQueryService`, `AbstractNotificationCommandService`).
 - **Module (mọi thứ cụ thể)**: Nằm trong `src/v2/modules/<module-name>/`. Chứa entity `@Entity`, service kế thừa base, job, controller, DTO, mapper, facade và module Nest. Ví dụ `src/v2/modules/notifications-inbox/` (bảng `notifications_inbox`).
 - Lõi cũ còn vi phạm (`[LEGACY-CORE]`) được liệt kê ở `LEGACY_CORE_ALLOWLIST` trong `plop-helpers/apiCoreLayout.test.mjs`. Chuyển từng họ khi có lệnh riêng.
 - Generator `api-core` sinh lõi base-only: entity và engine abstract, không module Nest, không provider. Module mỏng (`api-thin-module`, `api-workflow-module`) không import module lõi cho họ mới.
@@ -14,7 +14,7 @@ Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-w
 
 ## 0a. Quy ước đặt tên thư mục v2
 
-- **Lõi** `src/v2/core/<họ>-core/`: tên luôn kết thúc `-core`. Generator `api-core` nhận tên có hoặc không có `-core` và tự thêm hậu tố. Tên class (`Base<Entity>...`; `<Họ>CoreModule` chỉ còn ở họ cũ) và tên file service giữ theo phần gốc, không nhân đôi `-core`.
+- **Lõi** `src/v2/core/<tầng>/<họ>/`: tên không có hậu tố `-core` hay `-flow` (tầng đã nói vai trò). Generator `api-core` hỏi tầng và từ chối tên có hậu tố `-core`. Tên class (`Base<Entity>...`, `Abstract<Họ>FlowService`) và tên file service giữ theo phần gốc.
 - **Module** `src/v2/modules/<gốc>-<biến thể>/`: biến thể đặt ở hậu tố, ví dụ `procurement-orders-garage`, `procurement-orders-erp`, `invoices-finance`. Không dùng tiền tố `erp-`, `garage-`, `finance-`. `rbac` là tên miền (quản trị quyền), không phải tiền tố biến thể, nên module quản trị role là `rbac-roles`. Module không có biến thể (`business-partners-management`, `purchase-orders`) giữ nguyên.
 - **Route = `api/v2/<tên thư mục module>`**: `@Controller('api/v2/<tên-module>')` là một chuỗi duy nhất, không alias `api/v1`, không đoạn thừa trùng tên module (ví dụ `rbac-roles` dùng `/api/v2/rbac-roles/:id`, không phải `/api/v2/rbac-roles/roles/:id`). Đổi tên thư mục thì đổi route cùng đợt, web (V1 và V2), smoke và E2E sửa theo. Route tĩnh (`column-options`, `collections`, `next-code`) khai báo trước `:id`.
 - **Hợp đồng không đổi khi đổi tên thư mục**: `permissionPattern` và `ErpResource`, tên bảng (`@Entity`), tên class và symbol trong barrel. Khi triển khai module đã có, truyền tường minh `tableNameInput`, `routePathInput`, `permissionResourceInput` cho generator; không để generator suy ra từ tên thư mục.
@@ -32,6 +32,40 @@ Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-w
 - **Tên không lấy từ lõi**: lõi chỉ là base để kế thừa. Không dùng `base_`, `core_` hay tên lõi trong tên bảng, module, entity cụ thể; quan hệ kế thừa thể hiện bằng `extends` và ghi trong `SKILL.md` module.
 - **Quy ước tên**: code và response API camelCase; cột DB snake_case qua `@Column({ name })`.
 - **Đánh giá use case đa ngành** trước khi tạo lõi/module: liệt kê ≥3 use case (không bó trong ERP), mỗi field hỏi "mọi use case cần không" (cần → lõi, một ngành → module, phát sinh sau → `extra_data`), ghi bảng `use case → field` vào `SKILL.md` của lõi. Chỉ có một use case thì dừng và hỏi người dùng.
+
+## 0c. Bốn tầng core và vai module (2026-12-19)
+
+Import có dạng `@/v2/core/<tầng>/<tên>`. Bảng đầy đủ nằm ở `tier` trong `core.manifest.json` của từng lõi.
+
+| Tầng | `style` | Chứa gì | Được import |
+| :--- | :--- | :--- | :--- |
+| `platform` | `platform` | hạ tầng: base, auth, rbac, audit, branches, users, file-attachments, notifications, scheduler, table-preferences, flow-events, flow-idempotency | `platform` |
+| `engines` | `engine` | công cụ không gắn một họ dữ liệu: reconciliation, approval, link-override, xlsx, spreadsheet, einvoice-gdt, ai-hub, export-jobs | `platform`, `engines` |
+| `data` | `data` | khung dữ liệu gốc của một họ: invoices, cashflow-vouchers, cases, goods-receipts, ... | `platform`, `engines`, `data` |
+| `flows` | `flow` | khung luồng nghiệp vụ: base, netoff, debts, cashflow-links, posting, procurement, inventory-movements | `platform`, `engines`, `data`, `flows/base` |
+
+- Core chỉ import `@/v2/core/**`, `@/common/**` và thư viện ngoài; không import module hay V1, không chứa tên module.
+- Manifest: `tier` là tầng, `style` theo bảng trên, `serviceKind` (`engine`, `abstract-services`, `orchestrator`) là kiểu service để plop chọn template. `layer` vẫn là `api` hoặc `web`.
+
+Vai module đọc từ tên:
+- `*-process-*`: điều phối tổng, ghép nhiều module (ví dụ `procurement-process-garage`). Chỉ module giữ route HTTP được import. Process không import ngược module đó, trừ entity và type (`entities/`, `contracts/`, `*.types.ts`).
+- `*-flow-*`: một nghiệp vụ, có sổ riêng (`netoff-flow-finance`, `posting-flow-finance`, `cashflow-links-flow-finance`). Không import module `-flow-` khác, trừ mảnh SQL chỉ đọc `helpers/*.sql.ts`. Muốn ghép thì đi qua process, muốn phản ứng thì nghe event.
+- Còn lại là module dữ liệu; được cài flow core cho sổ của chính nó (ví dụ `cashflow-garage` cài `flows/debts`).
+
+`src/v2/v2-layer-boundary.spec.ts` kiểm các luật trên, không có allowlist. Dời hoặc đổi tên lõi hàng loạt: sửa bảng trong `scripts/move-v2-cores.lib.ts` rồi chạy `bun .agents/skills/erp-api-structure/scripts/move-v2-cores.ts --dry-run`, xem báo cáo, sau đó `--apply`.
+
+## 0d. Hợp đồng lệnh ghi của flow (`FlowResult`, 2026-12-19)
+
+Áp cho mọi lệnh ghi đi qua `core/flows`: cấn trừ, liên kết, hạch toán, phiếu thu chi và phân bổ garage, nhập hàng.
+
+- **Request**: bắt buộc header `Idempotency-Key` (tối đa 100 ký tự, thiếu thì 400), đọc bằng `@IdempotencyKey()`. DTO kế thừa `FlowCommandDto` (`dryRun?`, `note?`), đổi sang `FlowCommandMeta` bằng `toFlowMeta`; lệnh nội bộ không qua HTTP dùng `internalFlowMeta`. Không làm route `/preview`: gửi `dryRun: true`.
+- **Response**: `FlowResult { operation, dryRun, replayed, data, balances, issues }`. `balances` là số dư chứng từ bị ảnh hưởng `{ ref, total, used, adding, remaining }`; chứng từ tham chiếu bằng `DocumentRef { type, id, code }`.
+- **Lỗi nghiệp vụ**: `issues.push(issue(code, message))` trong `work`; có `error` thì rollback và trả 400 `{ message, issues }`. Cảnh báo dùng `severity: 'warning'`, vẫn ghi. Chạy thử trả 200 kèm `issues` để màn hình hiện được cả số dư lẫn lỗi.
+- **Chống ghi trùng**: cùng khóa, cùng nội dung thì trả kết quả đã lưu với `replayed: true`. Cùng khóa nhưng khác nội dung, ghi chú hoặc người gửi thì 409. Khóa lưu ở `idempotency_keys_flow`, cùng transaction với lệnh.
+- **Service**: kế thừa `AbstractFlow` (`flows/base`), gọi `run({ operation, meta, payload }, work)`; bước nằm trong transaction của lệnh khác gọi `runWithin(context, work)`. Không tự viết transaction kèm phát event.
+- **Động từ**: `apply` ghi, `reverse` đảo dòng sổ (chỉ thêm dòng), `cancel` hủy chứng từ, `discard` bỏ nháp hoặc bỏ lô.
+- **Hạch toán qua event**: module ghi xong thì phát `DOCUMENT_CHANGED { scope, ids, actorId }` qua `FlowEventBus` (`platform/flow-events`); `posting-flow-finance` nghe và dựng lại bút toán **đã có**, không tạo mới. Không gọi thẳng `PostingFlowService`.
+- **Web**: gọi qua `flowRequest`, hiện bằng `V2FlowIssues` và `V2FlowBalances` (skill web `erp-ui-structure`, `references/v2-migration.md` mục 3).
 
 ## 1. Quy ước v2
 
@@ -61,12 +95,12 @@ Lõi `src/v2/core/platform/base` (barrel `@/v2/core/platform/base`) là chuỗi 
 
 - TypeORM 0.3: khi cột trùng tên, **cột của lớp cha thắng**. Entity legacy có cột `timestamp` (hóa đơn, dòng hóa đơn, chi nhánh, đối tác) chỉ kế thừa `CoreBaseEntity` và giữ khai báo riêng, không override.
 - `extraData` là dữ liệu tùy biến để bổ sung field sau này mà không đổi cột cũ. Quy tắc:
-  - DTO create/update khai báo bằng `@ExtraDataField()` (`base-core/dto/extra-data.decorator.ts`); client cũ không gửi field vẫn hợp lệ.
+  - DTO create/update khai báo bằng `@ExtraDataField()` (`platform/base/dto/extra-data.decorator.ts`); client cũ không gửi field vẫn hợp lệ.
   - Tạo: không gửi thì lưu `{}`.
-  - Sửa header/danh mục: **merge cấp 1** qua `mergeExtraData` (`base-core/helpers/extra-data.util.ts`); giá trị `null` xóa key; không gửi field thì giữ nguyên.
+  - Sửa header/danh mục: **merge cấp 1** qua `mergeExtraData` (`platform/base/helpers/extra-data.util.ts`); giá trị `null` xóa key; không gửi field thì giữ nguyên.
   - Dòng chứng từ được thay theo bộ nên ghi theo payload, không merge.
   - Giới hạn (`assertValidExtraData`, 400 khi vi phạm): object, tối đa 16 KB, sâu 5 cấp, key tối đa 64 ký tự, cấm `__proto__`, `constructor`, `prototype`.
-  - Chặn ở hai lớp: `RejectUnsafeExtraDataPipe` (`base-core/pipes`, đăng ký trong `main.ts` TRƯỚC ValidationPipe) kiểm body thô, vì ValidationPipe của Nest tự xóa key `__proto__` mà không báo lỗi; và service kiểm lại cho mọi caller không đi qua HTTP.
+  - Chặn ở hai lớp: `RejectUnsafeExtraDataPipe` (`platform/base/pipes`, đăng ký trong `main.ts` TRƯỚC ValidationPipe) kiểm body thô, vì ValidationPipe của Nest tự xóa key `__proto__` mà không báo lỗi; và service kiểm lại cho mọi caller không đi qua HTTP.
   - Logic kiểm và merge nằm ở lớp command/service, không ở controller. Response luôn trả `extraData` là object (không null).
 - **Mẫu override cho module sync từ hệ ngoài** (chi tiết: workflow `erp-api-structure.md`, mục "Mẫu override"): cột hiện có là giá trị hiệu lực; thêm `source_snapshot` và `overrides` (jsonb). Projector luôn ghi snapshot, chỉ ghi cột hiệu lực khi field không nằm trong `overrides`; sửa ở v2 không ghi ngược nguồn; có endpoint về giá trị nguồn; `_deleted` cho xóa mềm dòng; nối dòng bằng `(account_key, external_id)`.
 - Migration thêm cột: `ADD COLUMN IF NOT EXISTS "extra_data" jsonb NOT NULL DEFAULT '{}'::jsonb` kèm `CHECK (jsonb_typeof("extra_data") = 'object')`. Không đổi kiểu cột cũ.
@@ -221,7 +255,7 @@ Knowledge-Sync: mỗi lần migrate xong, thêm/đổi dòng ở bảng này và
 - Job phải an toàn khi lặp (chưa có khóa phân tán). Lỗi được cô lập trong `runSafeCronJob`.
 - Mẫu tham chiếu: `src/v2/modules/notifications-inbox/jobs/notification-purge.job.ts`. Chi tiết: `.agents/skills/modules/scheduler-jobs/SKILL.md`.
 
-## 5d. Link FK + sửa cục bộ không đè nguồn (`link-override-core`, 2026-11-23)
+## 5d. Link FK + sửa cục bộ không đè nguồn (`engines/link-override`, 2026-11-23)
 
 Dùng khi phiếu giữ FK tới bản ghi khác nhưng cần sửa giá trị hiển thị trên phiếu mà KHÔNG ghi ngược bản ghi gốc (cùng ý tưởng sync V1→V2 của `cases-garage`).
 
@@ -245,7 +279,7 @@ Dùng khi phiếu giữ FK tới bản ghi khác nhưng cần sửa giá trị h
 
 Dùng cho chứng từ có vòng đời trạng thái (ví dụ đơn mua, phiếu nhập). Họ CRUD dùng `api-core` kiểu `engine` và `api-thin-module`.
 
-1. **`api-core`** với style `abstract-services` sinh khung lõi trong `src/v2/core/<họ>/`:
+1. **`api-core`** với kiểu `abstract-services` sinh khung lõi trong `src/v2/core/<tầng>/<họ>/`:
    - `contracts/<họ>.contract.ts`: kiểu `<Entity>Action` và bảng `<ENTITY>_TRANSITIONS` (mặc định rỗng).
    - `entities/base-*.entity.ts`: cột `id`, `isDeleted`, `status` (mặc định `DRAFT`), `createdBy`, timestamp.
    - `services/abstract-*-command.service.ts`: `transition()` và `createDraft()` chạy trong transaction, khóa `pessimistic_write`, ghi nhật ký `ApprovalEvent`. Hook rỗng đánh dấu `// CUSTOM`: `initialStatus`, `beforeTransition`, `applyFields`.

@@ -21,7 +21,7 @@ Sinh `src/v2/core/<tầng>/<tên>/` (tầng `platform|engines|data|flows`, tên 
 
 Kiểu service và tầng được phép (sai thì dừng trước khi ghi file):
 - `engine` (tầng `engines` hoặc `data`): `Base<Họ>EngineService` (abstract, không `@Injectable`), dùng cho lõi kiểu voucher (ví dụ `data/goods-receipts`, `data/invoices`).
-- `orchestrator` (chỉ tầng `flows`): khung luồng (không entity/controller): contract các cổng (port), `Abstract<Họ>FlowService` với `runInTransaction` (sự kiện phát sau commit), spec và barrel. Module con kế thừa, nối cổng vào service cụ thể. Ví dụ: `flows/procurement`.
+- `orchestrator` (chỉ tầng `flows`): khung luồng (không entity/controller): contract sự kiện và các cổng (port), `Abstract<Họ>FlowService` kế thừa `AbstractFlow` ở `flows/base` (transaction, `Idempotency-Key`, `dryRun`, `issues`, sự kiện sau commit), spec và barrel. Module con kế thừa, nối cổng vào service cụ thể. Ví dụ: `flows/procurement`.
 - `abstract-services` (tầng `data` hoặc `flows`): khung workflow cho chứng từ có trạng thái: contract (`<E>Action`, bảng `<E>_TRANSITIONS` rỗng), entity có `status`/`createdBy`, và `Abstract<E>CommandService` với `transition()`, `createDraft()` cùng hook `// CUSTOM`. Lớp abstract không được đăng ký làm provider ở lõi.
 
 - Từ chối nếu thư mục lõi đã tồn tại.
@@ -48,7 +48,7 @@ Sinh 16 file trong `src/v2/modules/<module>/` theo đúng pipeline `api-module-v
 
 ### 🔁 Generator: `api-workflow-module` (module chứng từ có trạng thái, ghép lõi `abstract-services`)
 
-Chỉ nhận họ có `style: abstract-services` trong manifest; họ CRUD dùng `api-thin-module`. Sinh 6 file trong `src/v2/modules/<module>/`: entity con, DTO tạo, command con kế thừa lõi (điền `headerEntity`, `docType`), controller `POST /` (tạo nháp) và `POST /:id/transition/:action`, module, spec tối thiểu. Thêm `ErpResource` vào `erp-resource.enum.ts`; `wireInput` nối `app.module.ts` và `data-source.ts`.
+Chỉ nhận họ có `serviceKind: abstract-services` trong manifest; họ CRUD dùng `api-thin-module`. Sinh 6 file trong `src/v2/modules/<module>/`: entity con, DTO tạo, command con kế thừa lõi (điền `headerEntity`, `docType`), controller `POST /` (tạo nháp) và `POST /:id/transition/:action`, module, spec tối thiểu. Thêm `ErpResource` vào `erp-resource.enum.ts`; `wireInput` nối `app.module.ts` và `data-source.ts`.
 
 **Prompts (tương tác):** giống `api-thin-module`. Gợi ý `fieldSpecInput` mặc định không chứa `status`, vì lõi đã có.
 

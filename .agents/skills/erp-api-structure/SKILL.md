@@ -73,8 +73,9 @@ Cấu trúc chuẩn (vd: `src/v2/modules/<module>/`):
 
 - Quyền dùng enum `ErpAction` và `ErpResource` (trong `src/v2/core/platform/rbac/enums/`, xuất qua `@/v2/core/platform/rbac`), không dùng chuỗi literal.
 - Import trong module dùng alias `@/`. Generator tự sinh đúng vị trí `src/v2/modules/...`.
-- Core dùng chung nằm ở `src/v2/core/<core-name>/` (ví dụ `goods-receipts`, base voucher engine).
-- Field FK cần sửa cục bộ mà không đè bản ghi nguồn: dùng lõi `link-override-core` (port + engine), không tự viết lại `source_snapshot`/`overrides`. Xem `references/v2-module.md` mục 5d.
+- Core dùng chung nằm ở `src/v2/core/<tầng>/<tên>/`, 4 tầng `platform`, `engines`, `data`, `flows`. Bảng tầng, ma trận import và vai module (`-process-`, `-flow-`): `references/v2-module.md` mục 0c; spec `src/v2/v2-layer-boundary.spec.ts` kiểm trên CI.
+- Lệnh ghi của flow dùng hợp đồng chung `FlowResult` (`Idempotency-Key`, `dryRun`, `issues`, `balances`) và kế thừa `AbstractFlow`: `references/v2-module.md` mục 0d.
+- Field FK cần sửa cục bộ mà không đè bản ghi nguồn: dùng lõi `engines/link-override` (port + engine), không tự viết lại `source_snapshot`/`overrides`. Xem `references/v2-module.md` mục 5d.
 - Module v1 nằm riêng (`src/<module>-core/`), không trộn vào v2.
 
 Sinh module:
@@ -107,4 +108,5 @@ Trước khi viết hoặc đổi DTO, entity, persistence, chạy skill `erp-ga
 - `references/service-controller-refactor.md`: Pattern A-E, ngưỡng, bất biến, checklist v1.
 - `references/v2-module.md`: quy ước v2, fieldSpec, hợp đồng HTTP, generator, trạng thái migrate.
 - `scripts/scan-oversized-files.ts`: scanner kích thước file và vi phạm Clean DI.
+- `scripts/move-v2-cores.ts`: codemod dời lõi V2 giữa các tầng và viết lại import (`--dry-run`, `--apply`).
 - Workflow đầy đủ: `.agents/workflows/erp-api-structure.md` (repo `erp-api`); bản điểm trỏ cấp workspace: `.agents/workflows/erp-api-structure.md` ở workspace root.

@@ -367,9 +367,9 @@ Generator: `api-module-v2` (xem [`plop-generate`](../skills/plop-generate/SKILL.
 
 | Tình huống | Generator | Kết quả |
 | :--- | :--- | :--- |
-| Họ nghiệp vụ mới, CRUD (không có trạng thái) | `api-core` (chọn `engine`) | `src/v2/core/<họ>/` kèm `core.manifest.json` |
-| Họ chứng từ có vòng đời trạng thái mới | `api-core` (chọn `abstract-services`) | `src/v2/core/<họ>/`: contract với `<Entity>Action` và bảng `<ENTITY>_TRANSITIONS` (rỗng), entity có `status`/`createdBy`, command abstract có `transition()`/`createDraft()` và hook `// CUSTOM` |
-| Lõi điều phối chuỗi nhiều module (đơn → nhận hàng → tồn, sự kiện sau commit) | `api-core` (chọn `orchestrator`) | `src/v2/core/<họ>-flow-core/`: contract các cổng, `Abstract<Họ>FlowService` (`runInTransaction`, sự kiện sau commit), spec, barrel; không entity/controller. Module con kế thừa, nối cổng vào service cụ thể (ví dụ `procurement-process-garage`) |
+| Họ nghiệp vụ mới, CRUD (không có trạng thái) | `api-core` (chọn `engine`, tầng `data` hoặc `engines`) | `src/v2/core/<tầng>/<họ>/` kèm `core.manifest.json` |
+| Họ chứng từ có vòng đời trạng thái mới | `api-core` (chọn `abstract-services`, tầng `data` hoặc `flows`) | `src/v2/core/<tầng>/<họ>/`: contract với `<Entity>Action` và bảng `<ENTITY>_TRANSITIONS` (rỗng), entity có `status`/`createdBy`, command abstract có `transition()`/`createDraft()` và hook `// CUSTOM` |
+| Lõi luồng nghiệp vụ (cấn trừ, hạch toán, đơn → nhận hàng → tồn) | `api-core` (chọn `orchestrator`, tầng `flows`) | `src/v2/core/flows/<họ>/`: contract các cổng, `Abstract<Họ>FlowService` kế thừa `AbstractFlow`, spec, barrel; không entity/controller. Module con kế thừa, nối cổng vào service cụ thể (ví dụ `procurement-process-garage`) |
 | Module CRUD thuộc họ đã có lõi `engine` | `api-thin-module` (chọn lõi, nhập module, entity, trường riêng, bật wire) | `src/v2/modules/<module>/`: entity và create DTO kế thừa Base của lõi; facade, query/command, mapper, controller, RBAC, spec (cùng pipeline `api-module-v2`); khi wire tự nối `app.module.ts` và `data-source.ts`. Trường riêng trùng cột của lõi bị từ chối. Sinh thử: `bunx plop api-thin-module` |
 | Module chứng từ thuộc họ `abstract-services` | `api-workflow-module` (chỉ nhận họ `abstract-services`) | `src/v2/modules/<module>/`: entity con, DTO tạo, command con (điền `headerEntity`, `docType`), controller `POST /` và `POST /:id/transition/:action`, module, spec tối thiểu, RBAC; khi wire tự nối `app.module.ts` và `data-source.ts`. Nghiệp vụ điền ở hook `// CUSTOM` và bảng transition của lõi. Chưa có endpoint đọc: dev tự thêm. Sinh thử: `bunx plop api-workflow-module` |
 | Entity đơn lẻ, không thuộc họ chứng từ | `api-module-v2` | `src/v2/modules/<module>/` đầy đủ Facade + sub-services |
@@ -377,8 +377,9 @@ Generator: `api-module-v2` (xem [`plop-generate`](../skills/plop-generate/SKILL.
 | Module V1 cũ | `api-module` | `[LEGACY-V1]`, chỉ giữ để tham khảo |
 
 Quy tắc (áp cho mọi họ v2 trong erp-api):
-- **Lõi** (`src/v2/core/<họ>-core/`) chỉ là **base để kế thừa**: entity trừu tượng (`abstract`, không `@Entity`), service trừu tượng, type, helper thuần, `core.manifest.json`, barrel. Không chứa `@Entity`, `@Controller`, job `@Cron`, service cụ thể tiêm trực tiếp hay bảng DB.
+- **Lõi** (`src/v2/core/<tầng>/<họ>/`, tầng `platform`, `engines`, `data` hoặc `flows`; bảng tầng và ma trận import ở `references/v2-module.md` mục 0c) chỉ là **base để kế thừa**: entity trừu tượng (`abstract`, không `@Entity`), service trừu tượng, type, helper thuần, `core.manifest.json`, barrel. Không chứa `@Entity`, `@Controller`, job `@Cron`, service cụ thể tiêm trực tiếp hay bảng DB.
 - **Module** (`src/v2/modules/<gốc>-<biến thể>/`) chứa mọi thứ cụ thể: entity có `@Entity`, service kế thừa base, job, controller, DTO, mapper, facade và module Nest.
+- Ranh giới tầng và vai module (`-process-`, `-flow-`) do `src/v2/v2-layer-boundary.spec.ts` kiểm trên CI, không có allowlist. Lệnh ghi của flow theo hợp đồng `FlowResult` (mục 0d).
 - Test `plop-helpers/apiCoreLayout.test.mjs` chặn vi phạm. Các họ cũ còn vi phạm nằm trong `LEGACY_CORE_ALLOWLIST` và được đánh dấu `[LEGACY-CORE]`; chuyển xong một họ thì gỡ khỏi danh sách. Chuyển từng họ khi có lệnh riêng.
 - Không sinh lại Base entity hay engine của một họ đã có lõi.
 
@@ -409,7 +410,7 @@ Quy tắc (áp cho mọi họ v2 trong erp-api):
 - Không cho override: định danh/nguồn (`origin`, `externalId`, `accountKey`) và field suy ra từ sổ khác (công nợ).
 - Nối dòng với nguồn bằng `(account_key, external_id)`, không thêm cột `legacy_*` trùng id.
 
-#### Mẫu link FK + sửa cục bộ không đè nguồn (`link-override-core`)
+#### Mẫu link FK + sửa cục bộ không đè nguồn (`engines/link-override`)
 
 Áp dụng khi phiếu giữ FK tới bản ghi **nội bộ** (chi nhánh, nhà cung cấp, khách...) nhưng cần sửa giá trị hiển thị trên phiếu mà không ghi ngược bản ghi gốc. Dùng bộ chung, không tự viết lại `source_snapshot`/`overrides` (mẫu trên chỉ dành cho sync hệ ngoài có projector).
 - Lõi `src/v2/core/engines/link-override/` (base-only): helper thuần, `LinkSourcePort`, `BaseLinkOverrideEngine` (`capture`, `applyEdit`, `revert`, `refresh`), DTO `overriddenFields`.

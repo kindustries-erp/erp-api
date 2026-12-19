@@ -8,9 +8,9 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `admin-dashboard-core` | Module backend cung cấp API tổng quan điều hành và quản trị hệ thống (/api/v2/admin/dashboard/summary) cho Cổng Quản trị V2 Admin Portal |
 | `after-sales` | Module tri thức Quản lý Sau bán hàng, Vòng đời Serial Xe/Linh kiện, Bàn giao Xe & Bảo hành Điện tử (After-Sales & Warranty Lifecycles) trong… |
 | `ai-hub-core` | Module tri thức AI Hub Core & 9router Gateway Integration trong erp-api (ai-hub-core) |
-| `ai-hub-v2` | Tri thức AI Hub v2 trong erp-api (lõi v2/core/engines/ai-hub, module ai-hub-gateway gọi 9router theo tier, items-core + items-garage là danh mụ… |
+| `ai-hub-v2` | Tri thức AI Hub v2 trong erp-api (lõi v2/core/engines/ai-hub, module ai-hub-gateway gọi 9router theo tier, items-core + items-garage là danh… |
 | `app-config` | Module tri thức Quản lý Cấu hình Ứng dụng & Tùy chọn Người dùng (App Config & User Preferences) trong erp-api (app-config & users) |
-| `approval-management` | Module tri thức Duyệt chứng từ V2 trong erp-api gồm lõi base-only src/v2/core/engines/approval (engine chuyển trạng thái, gate helper, BaseAppr… |
+| `approval-management` | Module tri thức Duyệt chứng từ V2 trong erp-api gồm lõi base-only src/v2/core/engines/approval (engine chuyển trạng thái, gate helper, BaseA… |
 | `audit-core` | Module tri thức Nhật ký Kiểm toán Hệ thống (Audit Logs & Zero-Trust Tracking) trong erp-api (audit-core) |
 | `auth-core` | Lõi base (v2) cho phiên đăng nhập tại src/v2/core/platform/auth |
 | `auth-sessions` | Module backend Auth V2 tại /api/v2/auth-sessions (login, refresh, logout, impersonate, change-password, profile) |
@@ -29,7 +29,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `cashflow-vouchers-management` | Module dòng tiền V2 (api/v2/cashflow-vouchers-management) - sao kê ngân hàng và sổ quỹ trên bảng cashflow_vouchers_management, kế thừa cashf… |
 | `company-profile-management` | Hồ sơ công ty V2 (API): singleton `company_profile_management`, core `company-profile-core`, route `/api/v2/company-profile-management`, mir… |
 | `customer-care-garage` | Chăm sóc khách garage qua Zalo OA (ZBS template gửi theo SĐT) |
-| `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abstr… |
+| `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abst… |
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
 | `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), ana… |
 | `einvoice-sync-finance` | Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction… |
@@ -83,7 +83,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `sales-report-dashboard` | Module tri thức Dashboard & Báo cáo Bán hàng trong erp-api (reports-core) |
 | `scheduler-jobs` | Module v2 điều phối job định kỳ (cron) với một cổng ENABLE_CRON duy nhất, chống chạy chồng, cô lập lỗi và đo trạng thái |
 | `settings-accounts` | Module tri thức Quản lý Hệ thống Tài khoản Kế toán (Settings Accounts / Chart of Accounts) trong erp-api (accounting-core) |
-| `spreadsheet-core` | Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/engines/spreadsheet - enum style ô (định dạng, căn lề, viền), type sheet/cell, BaseSpr… |
+| `spreadsheet-core` | Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/engines/spreadsheet - enum style ô (định dạng, căn lề, viền), type sheet/cell, Base… |
 | `spreadsheet-personal` | Module backend V2 Bảng tính cá nhân (bảng spreadsheet_personal, /api/v2/spreadsheet-personal) kế thừa lõi spreadsheet-core; cách ly tuyệt đố… |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |
 | `user-preferences` | Module V2 quản lý cấu hình giao diện người dùng (GET/PATCH /api/v2/user-preferences) lưu trong core_user_preferences.ui_configs (fontSize sm… |
@@ -91,4 +91,4 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `vehicle-receptions-garage` | Module v2 phiếu tiếp nhận và bàn giao xe garage (bảng vehicle_receptions_garage, route api/v2/vehicle-receptions-garage, resource garage_veh… |
 | `vinfast-parts-dashboard` | Module tri thức Báo cáo & Dashboard Phân tích Phụ tùng VinFast trong erp-api (reports-core) |
 | `vinfast-parts-stock` | Module tri thức Quản lý Tồn kho Phụ tùng VinFast (Stock, FIFO Ledger, Sync, Background Export) trong erp-api |
-| `xlsx-core` | Lõi base-only src/v2/core/engines/xlsx cho Excel - helper chart/dashboard khi export và bộ import dùng chung (schema cột, dò header, ép kiểu VN… |
+| `xlsx-core` | Lõi base-only src/v2/core/engines/xlsx cho Excel - helper chart/dashboard khi export và bộ import dùng chung (schema cột, dò header, ép kiểu… |
