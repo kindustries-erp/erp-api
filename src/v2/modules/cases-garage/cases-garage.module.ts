@@ -28,6 +28,10 @@ import { CaseConfigCommandService } from './services/case-config-command.service
 import { CaseLinkedInvoiceCommandService } from './services/case-linked-invoice-command.service';
 import { CaseConfigQueryService } from './services/case-config-query.service';
 import { CaseDocumentsQueryService } from './services/case-documents-query.service';
+import { CaseGraphReader } from './services/case-graph.reader';
+import { CaseGraphFinanceReader } from './services/case-graph-finance.reader';
+import { DocumentGraphService } from '@/v2/core/engines/document-graph';
+import { InvoiceRelationQueryService } from '@/v2/modules/invoices-finance/services/invoice-relation-query.service';
 import { CaseFinancialsQueryService } from './services/case-financials-query.service';
 import { CasesGarageWorkshopController } from './controllers/cases-garage-workshop.controller';
 import { CaseProgressLogCommandService } from './services/case-progress-log-command.service';
@@ -88,7 +92,7 @@ import { FilesModule } from '@/files/files.module';
 /**
  * Vụ việc garage v2: CRUD trên `cases_garage` + `case_lines_garage` (xe nhập tay `NATIVE`) và bản chiếu
  * xe KGARA_SYNC từ V1 qua `CaseProjectorService` (sửa đè ở v2 bằng `overrides`, không ghi ngược KGara). Route `api/v2/cases-garage`, quyền `GARAGE`
- * (READ/CREATE/UPDATE/DELETE). Số liệu cấn trừ/hóa đơn liên kết/lãi gộp vẫn đọc từ `kgara_*` (cùng UUID).
+ * (READ/CREATE/UPDATE/DELETE). Lãi gộp vẫn đọc từ `kgara_*` (cùng UUID); sơ đồ chứng từ liên kết chỉ đọc bảng V2 qua `core/engines/document-graph`.
  */
 @Module({
   imports: [
@@ -148,6 +152,10 @@ import { FilesModule } from '@/files/files.module';
     CaseCustomerQueryService,
     CaseFinancialsQueryService,
     CaseDocumentsQueryService,
+    DocumentGraphService,
+    CaseGraphReader,
+    CaseGraphFinanceReader,
+    InvoiceRelationQueryService,
     GrossProfitReportService,
     CaseServicesQueryService,
     CasesGarageService,
