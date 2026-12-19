@@ -18,6 +18,7 @@ import {
   computeTableSummaries,
   findTableColumnOptions,
   parseFilterRecord,
+  parseOptionsFilterPayload,
   parseSummaryKeys,
   resolveTableColumn,
   SummaryMetric,
@@ -176,7 +177,7 @@ export class FinanceInvoiceQueryService {
 
     const qb = this.baseQuery();
     const { payload, branchValues } = takeInvoiceBranchFilter(
-      this.toPayload(filters),
+      parseOptionsFilterPayload(filters),
     );
     if (branchValues.length) {
       applyBranchIdsFilter(qb, branchValues, 'colOptBranchIds', 'e.branchIds');
@@ -345,23 +346,6 @@ export class FinanceInvoiceQueryService {
         query.date_ranges,
       ),
     };
-  }
-
-  /** Nhận cả payload đầy đủ lẫn dạng rút gọn `{ cột: [giá trị] }` từ bảng V2. */
-  private toPayload(raw: unknown): TableFilterPayload {
-    const parsed = parseFilterRecord<
-      TableFilterPayload & Record<string, unknown>
-    >(raw);
-    if (!parsed) return {};
-    const hasEnvelope = [
-      'columnFilters',
-      'columnSearch',
-      'columnOperators',
-      'dateRanges',
-    ].some((key) => key in parsed);
-    return hasEnvelope
-      ? parsed
-      : { columnFilters: parsed as Record<string, string[]> };
   }
 }
 

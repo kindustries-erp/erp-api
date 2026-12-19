@@ -10,8 +10,10 @@ import { InvoicesCoreModule } from '@/v2/core/data/invoices/invoices-core.module
 import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';
+import { InvoiceLinesController } from './controllers/invoice-lines.controller';
 import { InvoiceDocumentsController } from './controllers/invoice-documents.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
+import { InvoiceLinesQueryService } from './services/invoice-lines-query.service';
 import { InvoiceDocumentsQueryService } from './services/invoice-documents-query.service';
 import { InvoiceRelationQueryService } from './services/invoice-relation-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
@@ -28,6 +30,8 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     PostingRulesFinanceModule,
   ],
   controllers: [
+    // Đứng trước FinanceInvoiceController: route `lines` phải khớp trước `:id`
+    InvoiceLinesController,
     FinanceInvoiceController,
     InvoiceAttachmentsController,
     InvoiceDocumentsController,
@@ -39,6 +43,7 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoiceFileOwnerPolicy,
     InvoiceSuggestionService,
     InvoiceDocumentsQueryService,
+    InvoiceLinesQueryService,
     InvoiceRelationQueryService,
   ],
   exports: [FinanceInvoicesService],

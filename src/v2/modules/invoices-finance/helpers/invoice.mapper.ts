@@ -7,6 +7,7 @@ import { isCountedTaxStatus } from '@/v2/core/data/invoices/helpers/invoice-tax-
 
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
+import { inferDiscountLineIds } from './discount-line.helper';
 import type { InvoiceListRow } from '../services/finance-invoice-query.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import {
@@ -79,7 +80,7 @@ export function toInvoiceResponse(
     lookupUrl: entity.lookupUrl ?? undefined,
     lookupCode: entity.lookupCode ?? undefined,
     effectiveData: entity.effectiveData ?? undefined,
-    items: items?.map(toInvoiceItemResponse),
+    items: items && toInvoiceItemResponses(items, entity.preVatAmount),
     createdAt: entity.createdAt,
     updatedAt: entity.updatedAt,
   };
@@ -96,6 +97,26 @@ export function toInvoiceListItem(
     remainingAmount: row.remainingAmount,
     attachmentCount: row.attachmentCount,
   };
+}
+
+/** Các dòng của một hóa đơn; dòng chiết khấu cũ chưa có loại dòng thì nhận ra theo tổng hóa đơn. */
+function toInvoiceItemResponses(
+  items: InvoiceItem[],
+  invoicePreVatAmount: string | null,
+): InvoiceItemResponseDto[] {
+  const rows = items.map(toInvoiceItemResponse);
+  const discounts = inferDiscountLineIds(
+    rows.map(({ id, description, preVatAmount, lineKind }) => ({
+      id,
+      description: description ?? null,
+      preVatAmount,
+      lineKind,
+    })),
+    toNumber(invoicePreVatAmount) ?? 0,
+  );
+  return rows.map((row) =>
+    discounts.has(row.id) ? { ...row, lineKind: 'DISCOUNT' } : row,
+  );
 }
 
 /**

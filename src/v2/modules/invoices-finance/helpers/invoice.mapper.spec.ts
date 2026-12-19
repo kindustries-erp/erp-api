@@ -187,3 +187,36 @@ describe('toInvoiceItemResponse', () => {
     });
   });
 });
+
+describe('toInvoiceResponse: dòng chiết khấu cũ chưa có loại dòng', () => {
+  const line = (id: string, description: string, preVatAmount: string) =>
+    ({
+      id,
+      description,
+      preVatAmount,
+      extraData: {},
+    }) as unknown as InvoiceItem;
+  const lines = [
+    line('goods', 'Lốp xe', '1000'),
+    line('discount', 'Chiết khấu thương mại', '100'),
+  ];
+  const kindsOf = (preVatAmount: string) =>
+    toInvoiceResponse(
+      { id: 'inv', preVatAmount } as unknown as Invoice,
+      lines,
+    ).items?.map(({ lineKind, preVatAmount: amount }) => [lineKind, amount]);
+
+  it('trừ dòng chiết khấu mới khớp đầu hóa đơn: đánh dấu, giữ số dương đang lưu', () => {
+    expect(kindsOf('900')).toEqual([
+      [undefined, 1000],
+      ['DISCOUNT', 100],
+    ]);
+  });
+
+  it('tổng dòng đã khớp đầu hóa đơn: không đánh dấu', () => {
+    expect(kindsOf('1100')).toEqual([
+      [undefined, 1000],
+      [undefined, 100],
+    ]);
+  });
+});
