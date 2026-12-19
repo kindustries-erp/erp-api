@@ -139,4 +139,51 @@ describe('vietnam-invoice-xml.parser', () => {
     expect(parsed?.buyerAddress).toBe('Buôn Kŏ Hneh , Cư Mgar, Daklak');
     expect(parsed?.totalAmount).toBe(3138400);
   });
+
+  describe('số liệu dòng hàng', () => {
+    const parseLines = (lines: string) =>
+      parseVietnamInvoiceXml(
+        `<HDon><DLHDon><TTChung><SHDon>1</SHDon><KHHDon>C26TAA</KHHDon><NLap>2026-09-28</NLap></TTChung><NDHDon><NBan><Ten>A</Ten><MST>0101</MST></NBan><NMua><Ten>B</Ten></NMua><DSHHDVu>${lines}</DSHHDVu></NDHDon></DLHDon></HDon>`,
+      ).items;
+
+    it('đọc tiền thuế và thành tiền trong TTKhac', () => {
+      const [line] = parseLines(
+        `<HHDVu><TChat>1</TChat><THHDVu>Lốp</THHDVu><SLuong>1</SLuong><DGia>1000</DGia><ThTien>1000</ThTien><TSuat>8%</TSuat><TTKhac><TTin><TTruong>VATAmount</TTruong><DLieu>81</DLieu></TTin><TTin><TTruong>Amount</TTruong><DLieu>1081</DLieu></TTin></TTKhac></HHDVu>`,
+      );
+      expect(line).toMatchObject({
+        vatRate: 0.08,
+        vatAmount: 81,
+        totalAmount: 1081,
+        computedFields: [],
+        lineKind: 'GOODS',
+      });
+    });
+
+    it('đọc thẻ ThTCThue, giữ nhãn KCT và loại dòng chiết khấu', () => {
+      const [free, discount] = parseLines(
+        `<HHDVu><STT>1</STT><THHDVu>Phí</THHDVu><ThTien>500</ThTien><TSuat>KCT</TSuat><ThTCThue>500</ThTCThue></HHDVu><HHDVu><STT>2</STT><TChat>3</TChat><THHDVu>CK</THHDVu><ThTien>50</ThTien><TSuat>8%</TSuat></HHDVu>`,
+      );
+      expect(free).toMatchObject({
+        vatRateLabel: 'KCT',
+        totalAmount: 500,
+        computedFields: [],
+      });
+      expect(discount).toMatchObject({
+        lineKind: 'DISCOUNT',
+        vatAmount: 4,
+        totalAmount: 54,
+        computedFields: ['vatAmount', 'totalAmount'],
+      });
+    });
+  });
+
+  it('lấy số HĐ gốc từ dòng hàng bất kỳ khi XML không có thẻ liên quan', () => {
+    const parsed = parseVietnamInvoiceXml(
+      `<HDon><DLHDon><TTChung><SHDon>1745</SHDon><KHHDon>C26TGA</KHHDon><NLap>2026-09-28</NLap></TTChung><NDHDon><DSHHDVu><HHDVu><STT>1</STT><THHDVu>THAY THẾ CÒI XE</THHDVu></HHDVu><HHDVu><STT>2</STT><TChat>4</TChat><THHDVu>Hóa đơn thay thế cho hóa đơn điện tử mẫu 1 ký hiệu C26TGA số 1739 lập ngày 25/09/2026</THHDVu></HHDVu></DSHHDVu></NDHDon></DLHDon></HDon>`,
+    );
+    expect(parsed).toMatchObject({
+      relatedInvoiceNo: '1739',
+      relatedSerialNo: 'C26TGA',
+    });
+  });
 });

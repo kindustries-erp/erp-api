@@ -6,24 +6,19 @@
  * Không dùng thư viện ngoài — sử dụng Node.js built-in DOMParser.
  */
 
+import { findRelatedInvoiceInTexts } from '../helpers/related-invoice-text.helper';
 import {
   extractVinfastItemCode,
   extractStandardItemCode,
 } from '../helpers/invoice-item-code.helper';
-import { normalizeUom } from '../helpers/uom.helper';
+import { getText, getTextIn, toNum } from './xml-dom.helper';
+import {
+  parseGenericLines,
+  ParsedVietnamInvoiceItem,
+  parseTT78Lines,
+} from './vietnam-invoice-lines.parser';
 
-export interface ParsedVietnamInvoiceItem {
-  itemCode?: string | null;
-  description: string;
-  unit: string | null;
-  quantity: number | null;
-  unitPrice: number | null;
-  preVatAmount: number;
-  vatRate: number | null;
-  vatAmount: number;
-  discountAmount: number;
-  totalAmount: number;
-}
+export type { ParsedVietnamInvoiceItem } from './vietnam-invoice-lines.parser';
 
 export interface ParsedVietnamInvoice {
   invoiceNo: string;
@@ -64,35 +59,6 @@ export class XmlParseError extends Error {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function getText(doc: Document, ...tags: string[]): string | null {
-  for (const tag of tags) {
-    // Thử theo tên tag thuần (không namespace)
-    const els = doc.getElementsByTagName(tag);
-    if (els.length > 0 && els[0].textContent?.trim()) {
-      return els[0].textContent.trim();
-    }
-  }
-  return null;
-}
-
-function getTextIn(parent: Element | null, ...tags: string[]): string | null {
-  if (!parent) return null;
-  for (const tag of tags) {
-    const els = parent.getElementsByTagName(tag);
-    if (els.length > 0 && els[0].textContent?.trim()) {
-      return els[0].textContent.trim();
-    }
-  }
-  return null;
-}
-
-function toNum(val: string | null | undefined): number {
-  if (!val) return 0;
-  const cleaned = val.replace(/[,\s%]/g, '');
-  const n = Number(cleaned);
-  return isNaN(n) ? 0 : n;
-}
 
 /**
  * Chuẩn hóa ngày về YYYY-MM-DD
@@ -177,7 +143,7 @@ function extractLookupInfo(
 
 function extractRelatedInvoiceInfo(
   doc: Document,
-  description?: string | null,
+  descriptions: (string | null | undefined)[] = [],
 ): {
   relatedInvoiceNo: string | null;
   relatedSerialNo: string | null;
@@ -283,23 +249,11 @@ function extractRelatedInvoiceInfo(
     }
   }
 
-  // Fallback regex scan
-  const textToScan = [relatedNote, description].filter(Boolean).join(' ');
-  if (!relatedInvoiceNo && textToScan) {
-    const m1 = textToScan.match(
-      /(?:điều chỉnh|thay thế).*?ký hiệu\s*([A-Z0-9]+).*?số\s*([0-9]+)/i,
-    );
-    if (m1) {
-      relatedSerialNo = relatedSerialNo || m1[1].trim();
-      relatedInvoiceNo = m1[2].trim();
-    } else {
-      const m2 = textToScan.match(
-        /(?:điều chỉnh|thay thế).*?số\s*([0-9]+).*?ký hiệu\s*([A-Z0-9]+)/i,
-      );
-      if (m2) {
-        relatedInvoiceNo = m2[1].trim();
-        relatedSerialNo = relatedSerialNo || m2[2].trim();
-      }
+  if (!relatedInvoiceNo) {
+    const found = findRelatedInvoiceInTexts([relatedNote, ...descriptions]);
+    if (found) {
+      relatedInvoiceNo = found.invoiceNo;
+      relatedSerialNo = relatedSerialNo || found.serialNo;
     }
   }
 
@@ -395,69 +349,7 @@ function parseTT78(doc: Document): ParsedVietnamInvoice | null {
   const hhdvus =
     ndhdon?.getElementsByTagName('HHDVu') ?? doc.getElementsByTagName('HHDVu');
 
-  const parsedItems: (ParsedVietnamInvoiceItem & { _stt: number })[] = [];
-  for (let i = 0; i < hhdvus.length; i++) {
-    const el = hhdvus[i];
-    const stt = toNum(getTextIn(el, 'STT', 'stt')) || i + 1;
-    const rawItemCode =
-      getTextIn(
-        el,
-        'MHHDVu',
-        'mhhdvu',
-        'MaHHDVu',
-        'mahhdvu',
-        'MHang',
-        'mhang',
-        'Ma',
-        'ma',
-        'MaHang',
-        'ma_vt',
-      ) ?? null;
-    const desc = getTextIn(el, 'THHDVu', 'thhhdvu', 'Ten', 'ten') ?? '';
-    const itemCode =
-      rawItemCode ||
-      extractStandardItemCode({ description: desc, itemCode: rawItemCode })
-        .itemCode ||
-      null;
-    const unit = normalizeUom(getTextIn(el, 'DVTinh', 'dvtinh'));
-    const quantity = getTextIn(el, 'SLuong', 'sluong')
-      ? toNum(getTextIn(el, 'SLuong', 'sluong'))
-      : null;
-    const unitPrice = getTextIn(el, 'DGia', 'dgia')
-      ? toNum(getTextIn(el, 'DGia', 'dgia'))
-      : null;
-    const preVat = toNum(getTextIn(el, 'ThTien', 'thtien'));
-    const vatRateRawEl = getTextIn(el, 'TSuat', 'tsuat');
-    let itemVatRate: number | null = null;
-    if (vatRateRawEl) {
-      const n = toNum(vatRateRawEl);
-      itemVatRate = n > 1 ? n / 100 : n;
-    }
-    let vatAmt = toNum(getTextIn(el, 'TThue', 'tthue'));
-    if (!vatAmt && itemVatRate) {
-      vatAmt = Math.round(preVat * itemVatRate);
-    }
-    const discount = toNum(getTextIn(el, 'STCKhau', 'stckhau'));
-    const total = preVat + vatAmt - discount;
-    parsedItems.push({
-      _stt: stt,
-      itemCode,
-      description: desc,
-      unit,
-      quantity,
-      unitPrice,
-      preVatAmount: preVat,
-      vatRate: itemVatRate,
-      vatAmount: vatAmt,
-      discountAmount: discount,
-      totalAmount: total,
-    });
-  }
-
-  parsedItems.sort((a, b) => a._stt - b._stt);
-  const items: ParsedVietnamInvoiceItem[] = parsedItems.map(
-    ({ _stt, ...rest }) => rest,
-  );
+  const items = parseTT78Lines(hhdvus);
   const description = items[0]?.description ?? null;
 
   // vatRate: chuẩn TT78 lưu dạng % (8, 10, ...) hoặc decimal (0.1)
@@ -468,7 +360,10 @@ function parseTT78(doc: Document): ParsedVietnamInvoice | null {
   }
 
   const { lookupCode, providerLink } = extractLookupInfo(doc, sellerTaxCode);
-  const relatedInfo = extractRelatedInvoiceInfo(doc, description);
+  const relatedInfo = extractRelatedInvoiceInfo(doc, [
+    description,
+    ...items.map((item) => item.description),
+  ]);
 
   return {
     invoiceNo,
@@ -618,64 +513,7 @@ function parseVinfast(doc: Document): ParsedVietnamInvoice | null {
   const description =
     getTextIn(root, 'Description', 'ItemDescription', 'GoodName') ?? null;
 
-  const items: ParsedVietnamInvoiceItem[] = [];
-  const lines =
-    root.getElementsByTagName('InvoiceLine').length > 0
-      ? root.getElementsByTagName('InvoiceLine')
-      : root.getElementsByTagName('Row').length > 0
-        ? root.getElementsByTagName('Row')
-        : root.getElementsByTagName('Item');
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const rawItemCode =
-      getTextIn(
-        line,
-        'ItemCode',
-        'itemCode',
-        'SKU',
-        'sku',
-        'PartCode',
-        'PartNumber',
-        'ProductCode',
-      ) ?? null;
-    const desc = getTextIn(line, 'ItemName', 'Description') ?? '';
-    const itemCode =
-      rawItemCode ||
-      extractStandardItemCode({ description: desc, itemCode: rawItemCode })
-        .itemCode ||
-      null;
-    const unit = normalizeUom(getTextIn(line, 'UnitName', 'Unit'));
-    const quantity = getTextIn(line, 'Quantity')
-      ? toNum(getTextIn(line, 'Quantity'))
-      : null;
-    const unitPrice = getTextIn(line, 'UnitPrice')
-      ? toNum(getTextIn(line, 'UnitPrice'))
-      : null;
-    const preVat = toNum(getTextIn(line, 'AmountBeforeTax', 'TotalBeforeTax'));
-    const vRateRaw = getTextIn(line, 'VATRate', 'TaxRate');
-    let vRate: number | null = null;
-    if (vRateRaw) {
-      const n = toNum(vRateRaw);
-      vRate = n > 1 ? n / 100 : n;
-    }
-    let vAmt = toNum(getTextIn(line, 'VATAmount', 'TaxAmount'));
-    if (!vAmt && vRate) {
-      vAmt = Math.round(preVat * vRate);
-    }
-    const disc = toNum(getTextIn(line, 'DiscountAmount'));
-    items.push({
-      itemCode,
-      description: desc,
-      unit,
-      quantity,
-      unitPrice,
-      preVatAmount: preVat,
-      vatRate: vRate,
-      vatAmount: vAmt,
-      discountAmount: disc,
-      totalAmount: preVat + vAmt - disc,
-    });
-  }
+  const items = parseGenericLines(root);
 
   let vatRate: number | null = null;
   if (vatRateRaw) {
@@ -684,7 +522,10 @@ function parseVinfast(doc: Document): ParsedVietnamInvoice | null {
   }
 
   const { lookupCode, providerLink } = extractLookupInfo(doc, sellerTaxCode);
-  const relatedInfo = extractRelatedInvoiceInfo(doc, description);
+  const relatedInfo = extractRelatedInvoiceInfo(doc, [
+    description,
+    ...items.map((item) => item.description),
+  ]);
 
   return {
     invoiceNo,
@@ -763,7 +604,7 @@ function parseGeneric(doc: Document): ParsedVietnamInvoice | null {
   if (!invoiceNo) return null;
 
   const desc = getText(doc, 'description', 'Description', 'DienGiai') ?? null;
-  const relatedInfo = extractRelatedInvoiceInfo(doc, desc);
+  const relatedInfo = extractRelatedInvoiceInfo(doc, [desc]);
 
   return {
     invoiceNo,

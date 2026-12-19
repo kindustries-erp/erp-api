@@ -15,6 +15,7 @@ import {
   applyTableFilters,
   applyListSummaries,
   applyTableSort,
+  computeTableSummaries,
   findTableColumnOptions,
   parseFilterRecord,
   parseSummaryKeys,
@@ -27,11 +28,13 @@ import {
   TableOptionsPage,
 } from '@/common/utils/table-query';
 import {
+  INVOICE_EXCLUDED_COLUMNS,
   INVOICE_SEARCH_COLUMNS,
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
   takeInvoiceBranchFilter,
 } from '../helpers/invoice-table-columns';
+import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import {
   applyNetOffJoin,
   NET_OFF_SUM_SQL,
@@ -54,12 +57,19 @@ export interface InvoiceCategoryRef {
   name: string;
 }
 
+export interface ExcludedInvoices {
+  count: number;
+  totalAmount: number;
+}
+
 export interface InvoicePageResult {
   items: FinanceInvoiceListRow[];
   total: number;
   page: number;
   pageSize: number;
   summaries: Record<string, SummaryMetric | null>;
+  /** HĐ bị thay thế/hủy trong bộ lọc, không nằm trong `summaries`. */
+  excluded?: ExcludedInvoices;
 }
 
 /** Đọc dữ liệu: lọc, sắp xếp, phân trang, gợi ý giá trị cột và tổng. Chỉ đọc các dòng chưa xóa mềm. */
@@ -118,6 +128,7 @@ export class FinanceInvoiceQueryService {
       pageSize,
       tieBreaker: 'e.id',
     });
+    const excluded = await computeTableSummaries(qb, INVOICE_EXCLUDED_COLUMNS);
     const total = await qb.clone().getCount();
 
     // offset/limit thay cho skip/take: tránh subquery DISTINCT khi sắp xếp theo biểu thức cấn trừ
@@ -139,7 +150,17 @@ export class FinanceInvoiceQueryService {
         attachmentCount: Number(extra?.attachmentCount ?? 0),
       });
     });
-    return { items, total, page, pageSize, summaries };
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      summaries,
+      excluded: {
+        count: excluded.count ?? 0,
+        totalAmount: excluded.totalAmount ?? 0,
+      },
+    };
   }
 
   /** Gợi ý giá trị của một cột, áp dụng bộ lọc của các cột khác. */
@@ -168,7 +189,6 @@ export class FinanceInvoiceQueryService {
     return this.repo.findOne({ where: { id, isDeleted: false } });
   }
 
-  /** Các dòng hàng của một hóa đơn, theo thứ tự nhập. */
   /** Dòng hàng theo thứ tự trên hóa đơn; dòng chưa có số thứ tự xếp cuối. */
   findItems(invoiceId: string): Promise<InvoiceItem[]> {
     return this.itemRepo.find({
@@ -250,9 +270,7 @@ export class FinanceInvoiceQueryService {
       .addSelect('COALESCE(SUM(inv.total_amount), 0)', 'totalAmount')
       .addSelect('COALESCE(SUM(inv.pre_vat_amount), 0)', 'preVatAmount')
       .where('inv.is_deleted = false')
-      .andWhere(
-        '(inv.tax_invoice_status IS NULL OR inv.tax_invoice_status != 4)',
-      )
+      .andWhere(countedTaxStatusSql('inv.tax_invoice_status'))
       .andWhere("TO_CHAR(inv.invoice_date, 'YYYY-MM-DD') >= :monthStart", {
         monthStart,
       })

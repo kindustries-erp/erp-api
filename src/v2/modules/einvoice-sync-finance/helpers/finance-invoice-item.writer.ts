@@ -28,6 +28,7 @@ export async function insertFinanceInvoiceItems(
         vatAmount: String(item.vatAmount ?? 0),
         discountAmount: String(item.discountAmount ?? 0),
         totalAmount: String(item.totalAmount ?? 0),
+        extraData: item.extraData ?? {},
       }),
     ),
   );

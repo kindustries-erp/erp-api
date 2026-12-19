@@ -1,4 +1,8 @@
-import { classifyInvoiceLine } from '@/v2/core/engines/einvoice-gdt';
+import {
+  classifyInvoiceLine,
+  resolveInvoiceLineAmounts,
+  toLineOriginExtra,
+} from '@/v2/core/engines/einvoice-gdt';
 import { extractStandardItemCode } from '@/v2/modules/invoices-finance/helpers/invoice-item-code.helper';
 import { normalizeUom } from '@/v2/modules/invoices-finance/helpers/uom.helper';
 
@@ -16,6 +20,8 @@ export interface PortalDetailItem {
   vatAmount?: number | null;
   discountAmount?: number | null;
   totalAmount?: number | null;
+  /** Nguồn số liệu của dòng (trường tự tính, loại dòng, nhãn thuế suất). */
+  extraData?: Record<string, unknown>;
   [key: string]: unknown;
 }
 
@@ -42,27 +48,49 @@ function parseRate(value: unknown): number | undefined {
   return isNaN(n) ? undefined : n;
 }
 
+const textOf = (value: unknown): string | undefined =>
+  typeof value === 'string' || typeof value === 'number'
+    ? String(value)
+    : undefined;
+
+/** Phần mở rộng của dòng: mảng `{ ttruong, dlieu }`. */
+function readExtras(raw: unknown): Record<string, string> {
+  if (!Array.isArray(raw)) return {};
+  const extras: Record<string, string> = {};
+  for (const entry of raw as { ttruong?: unknown; dlieu?: unknown }[]) {
+    const label = textOf(entry?.ttruong);
+    const value = textOf(entry?.dlieu);
+    if (label && value) extras[label] = value;
+  }
+  return extras;
+}
+
 function mapLine(
   line: any,
   json: any,
   ctx: PortalDetailContext,
 ): PortalDetailItem {
-  const preVat = line.thtien != null ? Number(line.thtien) : 0;
+  const quantity = num(line.sluong);
   const vatRate = parseRate(line.tsuat);
-  const decimalRate =
-    vatRate != null ? (Math.abs(vatRate) > 1 ? vatRate / 100 : vatRate) : 0;
-  let vatAmount = line.tthue != null ? Number(line.tthue) : 0;
-  if (!vatAmount && decimalRate && preVat) {
-    vatAmount = Math.round(preVat * decimalRate);
-  }
-  const discount = line.stckhau != null ? Number(line.stckhau) : 0;
+  const amounts = resolveInvoiceLineAmounts({
+    quantity,
+    unitPrice: num(line.dgia),
+    preVatAmount: num(line.thtien),
+    vatRate,
+    vatRateText: textOf(line.ltsuat) ?? textOf(line.tsuat),
+    vatAmount: num(line.tthue),
+    totalAmount: num(line.thtcthue),
+    discountAmount: num(line.stckhau),
+    kindCode: line.tchat,
+    extras: readExtras(line.ttkhac),
+  });
   const rawCode = line.mhhdvu || line.mhang || line.ma || undefined;
   const resolved = extractStandardItemCode({
     description: line.ten,
     itemCode: rawCode,
     unit: line.dvtinh,
-    preVatAmount: preVat,
-    discountAmount: discount,
+    preVatAmount: amounts.preVatAmount,
+    discountAmount: amounts.discountAmount,
     sellerName: json.nbten,
     sellerTaxCode: ctx.sellerTaxCode,
     direction: ctx.direction as 'IN' | 'OUT',
@@ -71,13 +99,14 @@ function mapLine(
     itemCode: resolved.itemCode || rawCode || undefined,
     description: line.ten,
     unit: normalizeUom(line.dvtinh) ?? undefined,
-    quantity: num(line.sluong),
-    unitPrice: num(line.dgia),
-    preVatAmount: preVat,
+    quantity,
+    unitPrice: amounts.unitPrice ?? undefined,
+    preVatAmount: amounts.preVatAmount,
     vatRate,
-    vatAmount,
-    discountAmount: discount,
-    totalAmount: preVat + vatAmount - discount,
+    vatAmount: amounts.vatAmount,
+    discountAmount: amounts.discountAmount,
+    totalAmount: amounts.totalAmount,
+    extraData: toLineOriginExtra(amounts),
   };
 }
 

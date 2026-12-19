@@ -1,4 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { extractInvoiceMetadata } from './invoice-metadata.helper';
+import { mergeLineOriginExtra } from './resolve-invoice-line-amounts.helper';
 
 /**
  * Quy tắc sở hữu field khi đồng bộ chi tiết từ Cổng Thuế GDT.
@@ -36,7 +39,9 @@ export const PORTAL_OWNED_ITEM_FIELDS = [
 
 export type PortalOwnedHeaderField =
   (typeof PORTAL_OWNED_HEADER_FIELDS)[number];
-export type PortalOwnedItemField = (typeof PORTAL_OWNED_ITEM_FIELDS)[number];
+export type PortalOwnedItemField =
+  | (typeof PORTAL_OWNED_ITEM_FIELDS)[number]
+  | 'extraData';
 
 export type PortalOwnedPatch<TField extends string> = Partial<
   Record<TField, unknown>
@@ -94,11 +99,26 @@ export function buildPortalHeaderPatch(
   return buildOwnedPatch(current, portalHeader, PORTAL_OWNED_HEADER_FIELDS);
 }
 
+interface ItemWithExtra {
+  extraData?: Record<string, unknown> | null;
+}
+
 export function buildPortalItemPatch(
   current: object,
   portalItem: object,
 ): PortalOwnedPatch<PortalOwnedItemField> {
-  return buildOwnedPatch(current, portalItem, PORTAL_OWNED_ITEM_FIELDS);
+  const patch: PortalOwnedPatch<PortalOwnedItemField> = buildOwnedPatch(
+    current,
+    portalItem,
+    PORTAL_OWNED_ITEM_FIELDS,
+  );
+  const next = (portalItem as ItemWithExtra).extraData;
+  if (next) {
+    const stored = (current as ItemWithExtra).extraData ?? {};
+    const merged = mergeLineOriginExtra(stored, next);
+    if (!isDeepStrictEqual(stored, merged)) patch.extraData = merged;
+  }
+  return patch;
 }
 
 /** Khóa ghép dòng hàng: mô tả đã chuẩn hóa khoảng trắng và chữ hoa/thường. */

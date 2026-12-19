@@ -12,6 +12,8 @@ export * from './helpers/invoice-metadata.helper';
 export * from './helpers/invoice-progress-ref.helper';
 export * from './helpers/out-invoice-display.helper';
 export * from './helpers/portal-detail-merge.helper';
+export * from './helpers/related-invoice-text.helper';
+export * from './helpers/resolve-invoice-line-amounts.helper';
 export * from './client/gdt-portal.client';
 export * from './client/gdt-portal.types';
 export * from './helpers/invoice-item-code.helper';

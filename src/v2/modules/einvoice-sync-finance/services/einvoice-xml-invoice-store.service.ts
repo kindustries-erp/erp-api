@@ -22,6 +22,7 @@ import {
   parseOrphanPdfName,
   pickOrphanCandidate,
 } from '../helpers/xml-import-files.helper';
+import { planXmlItemBackfill } from '../helpers/xml-item-backfill.helper';
 import { XmlInvoicePayload } from '../helpers/xml-payload.mapper';
 import { EinvoiceBranchResolver } from './einvoice-branch-resolver.service';
 
@@ -36,6 +37,10 @@ export interface XmlUpsertResult {
   created: boolean;
   /** Hóa đơn đã có được bổ sung XML, PDF, chi nhánh, dòng hàng hoặc số HĐ gốc. */
   changed: boolean;
+  /** Số dòng hàng được bù số từ XML. */
+  filledItems?: number;
+  /** Dòng hàng đang lưu không khớp XML nên giữ nguyên. */
+  itemsMismatched?: boolean;
   invoice: FinanceInvoice;
 }
 
@@ -80,7 +85,7 @@ export class EinvoiceXmlInvoiceStore {
 
   /**
    * Nhập một hóa đơn XML. Chưa có thì tạo (header, chi nhánh, dòng hàng, file).
-   * Đã có thì chỉ bổ sung phần còn thiếu: XML, PDF, chi nhánh, dòng hàng, số HĐ gốc.
+   * Đã có thì chỉ bổ sung phần còn thiếu: XML, PDF, chi nhánh, dòng hàng (hoặc số của dòng), số HĐ gốc.
    * Mirror về V1 trong cùng transaction.
    */
   upsertFromXml(
@@ -151,12 +156,20 @@ export class EinvoiceXmlInvoiceStore {
       if (branchId)
         Object.assign(patch, normalizeBranchColumns({ branchIds: [branchId] }));
     }
-    const itemCount = await manager.count(FinanceInvoiceItem, {
+    const items = await manager.find(FinanceInvoiceItem, {
       where: { invoiceId: existing.id },
+      order: { lineNo: { direction: 'ASC', nulls: 'LAST' }, id: 'ASC' },
     });
-    const addItems = itemCount === 0 ? payload.items : [];
+    const addItems = items.length === 0 ? payload.items : [];
+    const backfill =
+      items.length > 0 && payload.items.length > 0
+        ? planXmlItemBackfill(items, payload.items)
+        : { updates: [], mismatched: false };
 
-    const changed = Object.keys(patch).length > 0 || addItems.length > 0;
+    const changed =
+      Object.keys(patch).length > 0 ||
+      addItems.length > 0 ||
+      backfill.updates.length > 0;
     if (changed) {
       if (Object.keys(patch).length > 0) {
         await manager.update(
@@ -166,10 +179,24 @@ export class EinvoiceXmlInvoiceStore {
         );
         Object.assign(existing, patch);
       }
+      for (const update of backfill.updates) {
+        await manager.update(
+          FinanceInvoiceItem,
+          { id: update.id },
+          update.patch as QueryDeepPartialEntity<FinanceInvoiceItem>,
+        );
+      }
       await insertFinanceInvoiceItems(manager, existing.id, addItems);
       await this.mirror.mirror(manager, [existing.id]);
     }
-    return { id: existing.id, created: false, changed, invoice: existing };
+    return {
+      id: existing.id,
+      created: false,
+      changed,
+      filledItems: backfill.updates.length,
+      itemsMismatched: backfill.mismatched,
+      invoice: existing,
+    };
   }
 
   /**

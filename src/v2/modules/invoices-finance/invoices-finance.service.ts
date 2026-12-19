@@ -16,6 +16,7 @@ import {
   InvoiceQueryService,
   type InvoiceCategoryRef,
 } from './services/finance-invoice-query.service';
+import { InvoiceRelationQueryService } from './services/invoice-relation-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
 import { R2Service } from '@/r2/r2.service';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
@@ -34,20 +35,24 @@ export class FinanceInvoicesService {
     private readonly suggestion: InvoiceSuggestionService,
     private readonly journal: JournalEntryQueryService,
     private readonly bus: FlowEventBus,
+    private readonly relations: InvoiceRelationQueryService,
   ) {}
 
   async findAll(dto: QueryInvoiceDto) {
     const page = await this.query.findAll(dto);
-    const [branches, suggestions, posting, categories] = await Promise.all([
-      this.query.findBranches(page.items),
-      this.suggestion.suggestFor(page.items),
-      this.postingStates(page.items.map((item) => item.id)),
-      this.query.findCategories(page.items),
-    ]);
+    const [branches, suggestions, posting, categories, relations] =
+      await Promise.all([
+        this.query.findBranches(page.items),
+        this.suggestion.suggestFor(page.items),
+        this.postingStates(page.items.map((item) => item.id)),
+        this.query.findCategories(page.items),
+        this.relations.findFor(page.items),
+      ]);
     return toPaginatedResult(
       page.items.map((item) => ({
         ...toInvoiceListItem(item, branches),
         ...categoryFields(item, categories),
+        ...relations.get(item.id),
         suggestedAccounting: suggestions.get(item.id) ?? null,
         postingStatus: posting(item.id),
       })),
@@ -55,6 +60,7 @@ export class FinanceInvoicesService {
       page.pageSize,
       page.total,
       page.summaries,
+      { excludedInvoices: page.excluded },
     );
   }
 
@@ -80,19 +86,21 @@ export class FinanceInvoicesService {
 
   async findOne(id: string) {
     const entity = await this.requireById(id);
-    const [items, branches, suggestions, posting, categories] =
+    const [items, branches, suggestions, posting, categories, relations] =
       await Promise.all([
         this.query.findItems(id),
         this.query.findBranches([entity]),
         this.suggestion.suggestFor([entity]),
         this.postingStates([id]),
         this.query.findCategories([entity]),
+        this.relations.findFor([entity]),
       ]);
     return {
       message: INVOICE_MESSAGES.FETCHED,
       data: {
         ...toInvoiceResponse(entity, items, branches),
         ...categoryFields(entity, categories),
+        ...relations.get(entity.id),
         suggestedAccounting: suggestions.get(entity.id) ?? null,
         postingStatus: posting(entity.id),
       },

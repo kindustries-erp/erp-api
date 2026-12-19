@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  countedTaxStatusSql,
+  isCountedTaxStatus,
   assertNetoffChangeAllowed,
   resolveImportedTaxInvoiceStatus,
 } from './invoice-tax-status.helper';
@@ -33,5 +35,13 @@ describe('assertNetoffChangeAllowed', () => {
     expect(() => assertNetoffChangeAllowed(4, 100, 100)).not.toThrow();
     for (const s of [1, 2, 3, 5, null, undefined])
       expect(() => assertNetoffChangeAllowed(s, 0, 100)).not.toThrow();
+  });
+});
+
+describe('isCountedTaxStatus', () => {
+  it('chỉ loại HĐ bị thay thế (4) và bị hủy (6); SQL cùng quy tắc', () => {
+    expect([null, undefined, 1, 2, 3, 5].every(isCountedTaxStatus)).toBe(true);
+    expect([4, 6].some(isCountedTaxStatus)).toBe(false);
+    expect(countedTaxStatusSql('e.x')).toBe('COALESCE(e.x, 0) NOT IN (4, 6)');
   });
 });

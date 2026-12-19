@@ -87,6 +87,35 @@ describe('portal-detail-merge.helper', () => {
       expect(result.deletes).toEqual([]);
     });
 
+    it('thay nguồn số liệu cùng lúc, giữ key khác của extraData', () => {
+      const stored = {
+        id: 'a',
+        description: 'Dầu',
+        extraData: {
+          note: 'x',
+          computedFields: ['vatAmount'],
+          lineKind: 'NOTE',
+        },
+      };
+      const { updates } = matchPortalItems(
+        [stored],
+        [{ description: 'Dầu', extraData: { computedFields: [] } }],
+      );
+      expect(updates).toEqual([
+        { id: 'a', patch: { extraData: { note: 'x', computedFields: [] } } },
+      ]);
+      const same = matchPortalItems(
+        [stored],
+        [
+          {
+            description: 'Dầu',
+            extraData: { lineKind: 'NOTE', computedFields: ['vatAmount'] },
+          },
+        ],
+      );
+      expect(same.updates).toEqual([]);
+    });
+
     it('sửa số thứ tự dòng cũ theo Cổng, giữ nguyên id', () => {
       const existing = [
         { id: 'row-1', description: 'A', lineNo: 2 },

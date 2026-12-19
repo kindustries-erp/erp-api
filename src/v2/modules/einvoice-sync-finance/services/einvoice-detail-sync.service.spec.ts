@@ -1,8 +1,9 @@
 import { EinvoiceDetailSyncService } from './einvoice-detail-sync.service';
 import type { RunLine } from './einvoice-sync-run-reporter';
 
+let mockItemText: string | undefined;
 jest.mock('../helpers/portal-detail-payload.mapper', () => ({
-  mapPortalDetail: () => ({ items: [{}, {}] }),
+  mapPortalDetail: () => ({ items: [{}, { description: mockItemText }] }),
 }));
 
 const invoice = (over: Record<string, unknown> = {}) =>
@@ -104,6 +105,25 @@ describe('EinvoiceDetailSyncService.syncOne', () => {
     expect(related).toMatchObject({ level: 'success' });
     expect(related?.message).toContain('thay thế');
     expect(related?.message).toContain('trạng thái 4');
+  });
+
+  it('Cổng không trả HĐ gốc: lấy từ câu trong dòng hàng', async () => {
+    mockItemText =
+      'Hóa đơn thay thế cho hóa đơn điện tử mẫu 1 ký hiệu C26TGA số 1739';
+    const current = invoice({ taxInvoiceStatus: 2 });
+    const { service, client, store } = setup(current);
+    client.fetchRelative.mockResolvedValueOnce(null as any);
+    await service.syncOne(
+      current,
+      { token: 't' },
+      { xml: 'always', pauseMs: 0 },
+    );
+    mockItemText = undefined;
+    expect(store.linkOriginal).toHaveBeenCalledWith('inv1', {
+      shdgoc: '1739',
+      khhdgoc: 'C26TGA',
+      nbmst: '0101',
+    });
   });
 
   it('HĐ điều chỉnh không tìm thấy gốc: báo cảnh báo', async () => {

@@ -16,6 +16,20 @@ export const NETOFF_BLOCKED_TAX_STATUSES: readonly number[] = [
   TAX_INVOICE_STATUS.CANCELLED,
 ];
 
+/** Bị thay thế hoặc bị hủy: vẫn hiển thị nhưng không cộng vào tổng. */
+export const UNCOUNTED_TAX_STATUSES: readonly number[] = [
+  TAX_INVOICE_STATUS.REPLACED,
+  TAX_INVOICE_STATUS.CANCELLED,
+];
+
+export function isCountedTaxStatus(status: number | null | undefined): boolean {
+  return status == null || !UNCOUNTED_TAX_STATUSES.includes(Number(status));
+}
+
+/** Điều kiện SQL tương ứng `isCountedTaxStatus`. `column` là tên cột trong code, không lấy từ input. */
+export const countedTaxStatusSql = (column: string): string =>
+  `COALESCE(${column}, 0) NOT IN (${UNCOUNTED_TAX_STATUSES.join(', ')})`;
+
 /** Trạng thái của hóa đơn nhập từ XML: nhắc "thay thế" → 2, "điều chỉnh" → 3, còn lại 1. */
 export function resolveImportedTaxInvoiceStatus(
   rawSource: string | null | undefined,

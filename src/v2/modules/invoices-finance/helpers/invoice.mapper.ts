@@ -1,3 +1,10 @@
+import {
+  readLineOrigin,
+  resolveInvoiceLineAmounts,
+} from '@/v2/core/engines/einvoice-gdt';
+
+import { isCountedTaxStatus } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
+
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
 import type { InvoiceListRow } from '../services/finance-invoice-query.service';
@@ -43,6 +50,10 @@ export function toInvoiceResponse(
     vatAmount: toNumber(entity.vatAmount),
     discountAmount: toNumber(entity.discountAmount),
     totalAmount: toNumber(entity.totalAmount),
+    grossAmount:
+      (toNumber(entity.preVatAmount) ?? 0) +
+      (toNumber(entity.discountAmount) ?? 0),
+    isCounted: isCountedTaxStatus(entity.taxInvoiceStatus),
     purchaseOrderId: entity.purchaseOrderId ?? undefined,
     salesOrderId: entity.salesOrderId ?? undefined,
     paymentDocumentNos: entity.paymentDocumentNos ?? undefined,
@@ -87,9 +98,26 @@ export function toInvoiceListItem(
   };
 }
 
+/**
+ * Dòng lưu trước khi có thông tin nguồn số liệu (`computedFields` chưa có trong `extraData`)
+ * thì số còn thiếu được tính khi đọc và đánh dấu; không ghi xuống DB.
+ */
 export function toInvoiceItemResponse(
   item: InvoiceItem,
 ): InvoiceItemResponseDto {
+  const origin = readLineOrigin(item.extraData);
+  const stored = {
+    quantity: toNumber(item.quantity),
+    unitPrice: toNumber(item.unitPrice),
+    preVatAmount: Number(item.preVatAmount),
+    vatRate: toNumber(item.vatRate),
+    vatAmount: Number(item.vatAmount),
+    discountAmount: Number(item.discountAmount),
+    totalAmount: Number(item.totalAmount),
+  };
+  const amounts = origin
+    ? { ...stored, ...origin }
+    : resolveInvoiceLineAmounts(stored);
   return {
     id: item.id,
     lineNo: item.lineNo ?? undefined,
@@ -98,13 +126,16 @@ export function toInvoiceItemResponse(
     description: item.description ?? undefined,
     unit: item.unit ?? undefined,
     itemCode: item.itemCode ?? undefined,
-    quantity: toNumber(item.quantity),
-    unitPrice: toNumber(item.unitPrice),
-    preVatAmount: Number(item.preVatAmount),
-    vatRate: toNumber(item.vatRate),
-    vatAmount: Number(item.vatAmount),
-    discountAmount: Number(item.discountAmount),
-    totalAmount: Number(item.totalAmount),
+    quantity: stored.quantity,
+    unitPrice: amounts.unitPrice ?? undefined,
+    preVatAmount: stored.preVatAmount,
+    vatRate: stored.vatRate,
+    vatAmount: amounts.vatAmount,
+    discountAmount: stored.discountAmount,
+    totalAmount: amounts.totalAmount,
+    computedFields: amounts.computedFields,
+    lineKind: amounts.lineKind,
+    vatRateLabel: amounts.vatRateLabel,
   };
 }
 

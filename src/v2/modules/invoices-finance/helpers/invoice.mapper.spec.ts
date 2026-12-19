@@ -73,6 +73,8 @@ describe('Invoice mapper', () => {
       vatRate: 12.5,
       vatAmount: 12.5,
       discountAmount: 12.5,
+      grossAmount: 25,
+      isCounted: true,
       totalAmount: 12.5,
       notes: 'sample',
       branchIds: ['branch-1'],
@@ -149,5 +151,39 @@ describe('toInvoiceItemResponse', () => {
   it('trả số thứ tự dòng, dòng cũ chưa có thì bỏ trống', () => {
     expect(toInvoiceItemResponse(item(3)).lineNo).toBe(3);
     expect(toInvoiceItemResponse(item(null)).lineNo).toBeUndefined();
+  });
+
+  const legacy = (extra: object) =>
+    ({
+      id: 'i1',
+      quantity: '2',
+      unitPrice: '500',
+      preVatAmount: '1000',
+      vatRate: '0.08',
+      vatAmount: '0',
+      discountAmount: '0',
+      totalAmount: '0',
+      ...extra,
+    }) as unknown as InvoiceItem;
+
+  it('dòng cũ thiếu tiền thuế: tính khi đọc và đánh dấu', () => {
+    expect(toInvoiceItemResponse(legacy({ extraData: {} }))).toMatchObject({
+      vatAmount: 80,
+      totalAmount: 1080,
+      computedFields: ['vatAmount', 'totalAmount'],
+    });
+  });
+
+  it('dòng đã biết nguồn: trả nguyên số đang lưu, không tính lại', () => {
+    const extraData = {
+      computedFields: ['totalAmount'],
+      lineKind: 'DISCOUNT',
+      vatRateLabel: 'KCT',
+    };
+    expect(toInvoiceItemResponse(legacy({ extraData }))).toMatchObject({
+      vatAmount: 0,
+      totalAmount: 0,
+      ...extraData,
+    });
   });
 });

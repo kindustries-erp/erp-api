@@ -5,6 +5,7 @@ import {
   BaseInvoiceResponseDto,
   InvoiceBranchDto,
 } from '@/v2/core/data/invoices';
+import { InvoiceRelationDto } from './invoice-relation.dto';
 
 export class FinanceInvoiceLineResponseDto extends BaseInvoiceLineResponseDto {}
 export class FinanceInvoiceResponseDto extends BaseInvoiceResponseDto {
@@ -14,6 +15,14 @@ export class FinanceInvoiceResponseDto extends BaseInvoiceResponseDto {
 
   @ApiPropertyOptional()
   categoryName?: string;
+
+  /** Hóa đơn điều chỉnh, thay thế liên quan; chỉ có ở list và detail. */
+  @ApiPropertyOptional({ type: [InvoiceRelationDto] })
+  relations?: InvoiceRelationDto[];
+
+  /** Tổng sau các lần điều chỉnh; chỉ có khi hóa đơn đã bị điều chỉnh. */
+  @ApiPropertyOptional()
+  adjustedTotalAmount?: number;
 
   /** Chỉ có ở list và detail; `null` = chưa có quy tắc phù hợp. */
   @ApiPropertyOptional({

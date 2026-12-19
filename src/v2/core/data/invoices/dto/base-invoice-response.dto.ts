@@ -56,6 +56,21 @@ export class BaseInvoiceLineResponseDto {
 
   @ApiProperty()
   totalAmount!: number;
+
+  /** Trường không có trong hóa đơn gốc, do hệ thống tính: màn hình cần cảnh báo. */
+  @ApiProperty({
+    type: [String],
+    enum: ['unitPrice', 'vatAmount', 'totalAmount'],
+  })
+  computedFields!: string[];
+
+  /** Tính chất dòng: GOODS, PROMOTION, DISCOUNT, NOTE, TRANSPORT. Không rõ thì bỏ trống. */
+  @ApiPropertyOptional()
+  lineKind?: string;
+
+  /** Thuế suất dạng chữ của hóa đơn gốc, ví dụ KCT, KKKNT. */
+  @ApiPropertyOptional()
+  vatRateLabel?: string;
 }
 
 /** Hình dạng dữ liệu trả ra API. Không trả entity trực tiếp. */
@@ -140,6 +155,14 @@ export class BaseInvoiceResponseDto {
 
   @ApiPropertyOptional()
   totalAmount?: number;
+
+  /** Tiền hàng trước chiết khấu = trước thuế + chiết khấu. */
+  @ApiPropertyOptional()
+  grossAmount?: number;
+
+  /** `false` khi hóa đơn bị thay thế hoặc bị hủy: không cộng vào tổng. */
+  @ApiPropertyOptional()
+  isCounted?: boolean;
 
   /** Chỉ có trong danh sách (`GET /`), tổng số đã cấn trừ của hóa đơn. */
   @ApiPropertyOptional()

@@ -311,6 +311,9 @@ Quy tắc:
 - Hóa đơn POSTED không đổi được chi nhánh trong v2 (`INVOICE_BRANCH_LOCKED_POSTED`) cho tới khi có accounting-core v2 (UC2 chưa port).
 - `invoice_no_normalized` do v2 tự tính khi ghi (`normalizeInvoiceNo`). v1 không ghi cột này nên một số dòng cũ đang NULL.
 - Thứ tự dòng hàng: `finance_invoice_items.line_no` (`lineNo`, từ 1, cho phép rỗng; migration `20261219100000-add-finance-invoice-item-line-no`). Tạo tay, XML và Cổng đều gán theo vị trí dòng; `findItems` sắp `lineNo` (rỗng xuống cuối), `createdAt`, `id`. V1 không có cột này. Dữ liệu cũ điền theo vị trí lưu vật lý nên có thể sai: đối chiếu 84 HĐ có XML trên `erp_demo` ngày 2026-12-19 thì 80 khớp, 4 lệch. Đồng bộ lại chi tiết HĐ sẽ ghi đúng thứ tự.
+- Quan hệ điều chỉnh/thay thế (V2, tính khi đọc, không có cột DB): `InvoiceRelationQueryService` nạp một lượt cho cả trang, trả `relations[]` hai chiều (`REPLACES`, `ADJUSTS`, `REPLACED_BY`, `ADJUSTED_BY`) và `adjustedTotalAmount`.
+- Tổng V2 chỉ cộng hóa đơn `isCounted` (trạng thái thuế khác 4 và 6), phần loại ở `extraData.excludedInvoices`. `grossAmount` = trước thuế + chiết khấu. Dòng tổng V1 vẫn cộng cả hóa đơn bị thay thế nên hai màn lệch nhau.
+- Route đọc V2 của drawer: `GET /api/v2/invoices/:id/journal-entry` (thêm quyền đọc bút toán), `GET /api/v2/invoices/:id/traceability`, danh sách lọc `partner_tax_code`. Các route ghi có `@AuditLog` entity `INVOICE`.
 - Metadata: `settlement_order`, `license_plate` được trích từ diễn giải/ghi chú/dòng hàng (ghi đè khi có khớp).
 - v2 không import bất cứ thứ gì từ `erp-invoices-core`. Helper được quản lý tại `src/v2/core/data/invoices/` và `src/v2/modules/invoices-finance/helpers/`.
 

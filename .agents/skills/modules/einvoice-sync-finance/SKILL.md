@@ -74,6 +74,14 @@ Guard `JwtAuthGuard` + `CoreRbacGuard`, resource `invoices`. Không import `src/
 - `item_code` dài tối đa 128 ký tự ở cả `finance_invoice_items` và `erp_invoice_items` (migration `20261218190000-widen-invoice-item-code`); đổi độ dài phải đổi cả hai bảng và `INVOICE_ITEM_CODE_MAX_LENGTH`. `insertFinanceInvoiceItems` cắt mã dài hơn bằng `capInvoiceItemCode`. `vinfast_parts_ledger.part_sku` vẫn là 32 ký tự và tự cắt.
 - Chặn trùng: V2 có id mới nhưng V1 đã có hóa đơn cùng khóa (số, ký hiệu, đối tác, năm, tiền) thì ném `LEGACY_IDENTITY_MISMATCH` và rollback. Nghĩa là phải chạy script migrate V1 → V2 trước khi bật đồng bộ V2 trên DB đó.
 
+## 4b. Số tiền dòng hàng (KINDU-5288)
+
+- Một hàm thuần cho Cổng, XML và mapper đọc: `resolveInvoiceLineAmounts` (`v2/core/engines/einvoice-gdt/helpers/`). Thứ tự: thẻ chuẩn → phần mở rộng `TTKhac`/`ttkhac` (chỉ nhận khi khớp trước thuế + thuế) → tính. Số 0 trên dòng có thuế suất được coi là thiếu.
+- Kết quả lưu vào `finance_invoice_items.extra_data`: `computedFields`, `lineKind` (từ `TChat`), `vatRateLabel`; giữ các key khác. `extra_data` không mirror sang V1 (V1 không đọc).
+- `ThTien` có thể đã trừ chiết khấu: so số lượng × đơn giá để không trừ hai lần. Dòng `DISCOUNT` lưu số dương, khi cộng phải trừ.
+- `POST /api/v2/invoices/:id/sync-detail` (INVOICES UPDATE): đồng bộ một hóa đơn; lỗi 400 `EINVOICE_PORTAL_SESSION_REQUIRED`, `EINVOICE_DETAIL_SYNC_FAILED`, 404 `INVOICE_NOT_FOUND`.
+- Upload XML cho hóa đơn đã có dòng: chỉ bù số thiếu hoặc tự tính (`xml-item-backfill.helper.ts`) khi dòng khớp; không có gì để bù thì báo `DUPLICATE`.
+
 ## 5. Vận hành
 - Trước khi deploy lên một DB: `bun scripts/migrate-v1-invoices-to-finance.ts <env>` (dry-run), rồi `--apply` (production thêm `--confirm=<db>`). Sau đó `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc, thoát mã 1 nếu lệch).
 - Rollback code: revert commit, cron V1 cũ chạy lại. V1 không mất dòng nào vì mirror chỉ upsert và chỉ xóa dòng hàng mà Cổng đã bỏ.

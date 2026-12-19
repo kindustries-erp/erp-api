@@ -25,6 +25,7 @@ import {
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
+import { AuditLog } from '@/v2/core/platform/audit';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   FileCategory,
@@ -88,6 +89,7 @@ export class InvoiceAttachmentsController {
   })
   @ApiOperation({ summary: 'Tải tài liệu lên hóa đơn (nhiều file)' })
   @ApiConsumes('multipart/form-data')
+  @AuditLog({ actionType: 'INVOICE_UPLOAD_FILE', entityType: 'INVOICE' })
   @Post()
   @UseInterceptors(
     FilesInterceptor('files', STORAGE_HARD_LIMITS.maxFilesPerRequest, {
@@ -180,6 +182,7 @@ export class InvoiceAttachmentsController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Xóa mềm tài liệu của hóa đơn' })
+  @AuditLog({ actionType: 'INVOICE_DELETE_FILE', entityType: 'INVOICE' })
   @Delete(':attachmentId')
   remove(
     @Param('id', ParseUUIDPipe) id: string,

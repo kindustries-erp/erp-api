@@ -18,6 +18,7 @@ import { EinvoiceSyncRunLineFinance } from './entities/einvoice-sync-run-line-fi
 import { InvoiceSyncHookRegistry } from './invoice-sync-hook.registry';
 import { EinvoiceGdtSyncJob } from './jobs/einvoice-gdt-sync.job';
 import { EinvoiceOriginalPdfBackfillJob } from './jobs/einvoice-original-pdf-backfill.job';
+import { EinvoiceDetailSyncController } from './controllers/einvoice-detail-sync.controller';
 import { EinvoiceSyncOriginalPdfController } from './controllers/einvoice-sync-original-pdf.controller';
 import { EinvoiceSyncPortalController } from './controllers/einvoice-sync-portal.controller';
 import { EinvoiceSyncRunsController } from './controllers/einvoice-sync-runs.controller';
@@ -33,6 +34,7 @@ import { EinvoiceGdtSyncService } from './services/einvoice-gdt-sync.service';
 import { EinvoiceInvoiceStore } from './services/einvoice-invoice-store.service';
 import { EinvoiceOriginalPdfBatchService } from './services/einvoice-original-pdf-batch.service';
 import { EinvoiceOriginalPdfService } from './services/einvoice-original-pdf.service';
+import { EinvoiceSingleDetailSyncService } from './services/einvoice-single-detail-sync.service';
 import { EinvoiceXmlImportService } from './services/einvoice-xml-import.service';
 import { EinvoiceXmlInvoiceStore } from './services/einvoice-xml-invoice-store.service';
 import { EinvoiceSyncLock } from './services/einvoice-sync-lock.service';
@@ -71,8 +73,10 @@ import { GdtSessionService } from './services/gdt-session.service';
     EinvoiceSyncPortalController,
     EinvoiceSyncXmlImportController,
     EinvoiceSyncOriginalPdfController,
+    EinvoiceDetailSyncController,
   ],
   providers: [
+    EinvoiceSingleDetailSyncService,
     GdtSessionService,
     EinvoiceBranchResolver,
     LegacyInvoiceMirror,
