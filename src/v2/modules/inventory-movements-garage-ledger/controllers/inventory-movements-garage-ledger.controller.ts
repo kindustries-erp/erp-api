@@ -14,6 +14,7 @@ import {
   QueryStockBalanceDto,
   QueryStockTransactionDto,
   StockBalanceListResponseDto,
+  StockBalanceStatsResponseDto,
   StockTransactionListResponseDto,
 } from '@/v2/core/flows/inventory-movements';
 import { InventoryMovementsGarageLedgerService } from '../inventory-movements-garage-ledger.service';
@@ -36,6 +37,17 @@ export class InventoryMovementsGarageLedgerController {
   @Get('balances')
   balances(@Query() query: QueryStockBalanceDto) {
     return this.service.listBalances(query);
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_STOCK_LEDGER,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({ summary: 'Số liệu tổng quan tồn kho Garage (chip tabs)' })
+  @ApiOkResponse({ type: StockBalanceStatsResponseDto })
+  @Get('stats')
+  stats() {
+    return this.service.stats();
   }
 
   @RequirePermissions({

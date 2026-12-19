@@ -61,6 +61,25 @@ export class StockBalanceListResponseDto {
   extraData: StockBalanceExtraDataDto;
 }
 
+export class StockBalanceStatsResponseDto {
+  @ApiProperty({ description: 'Số mã hàng toàn bộ bảng tồn' }) total: number;
+  @ApiProperty({
+    description: 'Số mã theo tình trạng tồn (`stockState`), khóa theo tab',
+    type: 'object',
+    additionalProperties: {
+      type: 'object',
+      additionalProperties: { type: 'number' },
+    },
+  })
+  groups: { stockState: Record<string, number> };
+  @ApiProperty({
+    description: 'Tổng tồn (`qtyOnHand`) và trị giá tồn (`inventoryValue`)',
+    type: 'object',
+    additionalProperties: { type: 'number' },
+  })
+  metrics: { qtyOnHand: number; inventoryValue: number };
+}
+
 export class StockTransactionItemDto {
   @ApiProperty() id: string;
   @ApiProperty() transactionDate: Date;

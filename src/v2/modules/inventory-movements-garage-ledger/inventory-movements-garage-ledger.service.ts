@@ -25,6 +25,10 @@ export class InventoryMovementsGarageLedgerService {
     return this.query.listBalances(query);
   }
 
+  stats() {
+    return this.query.getBalanceStats();
+  }
+
   columnOptions(query: QueryStockBalanceColumnOptionsDto) {
     return this.query.findBalanceColumnOptions(query);
   }

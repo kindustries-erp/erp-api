@@ -160,4 +160,45 @@ describe('StockCatalogBalanceQuery', () => {
       NEGATIVE: 0,
     });
   });
+
+  it('getBalanceStats: một truy vấn trên cùng nguồn dòng, không lọc, đổi chuỗi sang số', async () => {
+    const qb = fakeQb({
+      raw: {
+        ALL: '6',
+        IN_STOCK: '3',
+        OUT_OF_STOCK: '2',
+        NEGATIVE: '1',
+        qtyOnHand: '95.500',
+        inventoryValue: '500.00',
+      },
+    });
+    const { dataSource, config } = setup([qb]);
+    const svc = new StockLedgerQueryService(dataSource as never, config);
+
+    expect(await svc.getBalanceStats()).toEqual({
+      total: 6,
+      groups: {
+        stockState: { ALL: 6, IN_STOCK: 3, OUT_OF_STOCK: 2, NEGATIVE: 1 },
+      },
+      metrics: { qtyOnHand: 95.5, inventoryValue: 500 },
+    });
+    expect(qb.where).toHaveBeenCalledWith('i.isDeleted = false');
+    expect(qb.andWhere.mock.calls).toEqual([['i.isActive = true']]);
+    expect(qb.addSelect).toHaveBeenCalledWith(
+      'COUNT(*) FILTER (WHERE COALESCE(s.qty_on_hand, 0) < 0)',
+      'NEGATIVE',
+    );
+  });
+
+  it('getBalanceStats: bảng tồn rỗng trả 0', async () => {
+    const { dataSource, config } = setup([fakeQb({})]);
+    const svc = new StockLedgerQueryService(dataSource as never, config);
+    expect(await svc.getBalanceStats()).toEqual({
+      total: 0,
+      groups: {
+        stockState: { ALL: 0, IN_STOCK: 0, OUT_OF_STOCK: 0, NEGATIVE: 0 },
+      },
+      metrics: { qtyOnHand: 0, inventoryValue: 0 },
+    });
+  });
 });

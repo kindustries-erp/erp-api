@@ -20,6 +20,7 @@ import type {
   StockTransactionItemDto,
 } from '../dto/stock-ledger-response.dto';
 import { toNumber } from '../helpers/decimal.helper';
+import { loadStockBalanceStats } from '../helpers/stock-balance-stats.helper';
 import {
   loadMovementSumsByItem,
   loadMovementTotals,
@@ -212,6 +213,16 @@ export class StockLedgerQueryService {
       },
       extraData: { tabCounts },
     };
+  }
+
+  /** Số liệu chip tab của toàn bộ bảng tồn, không theo bộ lọc đang chọn. */
+  getBalanceStats() {
+    const { qtyOnHand, inventoryValue } = this.balanceColumns;
+    return loadStockBalanceStats(
+      this.balanceBase(),
+      qtyOnHand.sql,
+      inventoryValue.sql,
+    );
   }
 
   async listTransactions(query: QueryStockTransactionDto) {

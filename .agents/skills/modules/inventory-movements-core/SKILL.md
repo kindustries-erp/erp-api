@@ -76,6 +76,9 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 - Lõi: `AbstractStockLineVoucherQueryService.findAll` trả `PagedList<H>` qua `toPagedList`.
 - Chưa có `column-options`, `summaries`, `extraData` cho list (thêm khi có màn hình web).
 
+## Số liệu chip tab tồn kho (2026-12-19)
+- `GET /api/v2/inventory-movements-garage-ledger/stats` (RBAC `garage_stock_ledger:read`, không nhận bộ lọc) trả `{ total, groups: { stockState: { ALL, IN_STOCK, OUT_OF_STOCK, NEGATIVE } }, metrics: { qtyOnHand, inventoryValue } }`. Lõi: `StockLedgerQueryService.getBalanceStats()` + `helpers/stock-balance-stats.helper.ts`, một truy vấn trên cùng nguồn dòng với `balances`.
+
 ## Bảng tồn lấy dòng từ danh mục mã hàng (`itemCatalog`, 2026-12-05)
 - `StockLedgerConfig.itemCatalog?: { entity, groupField? }` (entity extends `BaseItemEntity`). Khai báo thì `StockLedgerQueryService` chuyển list, column-options, tab sang `StockCatalogBalanceQuery` (`services/stock-catalog-balance-query.ts`): dòng = mã trong danh mục chưa xóa mềm và `isActive`, số dư nối theo mã (mã chưa có phiếu tồn 0); thêm cột `itemType`, `itemGroup` (từ `groupField`). Không khai báo thì giữ bảng số dư như cũ.
 - Đang dùng: `inventory-movements-garage-ledger` (`itemCatalog: { entity: GarageItem, groupField: 'itemGroup' }`). Web: cột Loại hàng, Nhóm sản phẩm, chi nhánh trên `StockBalanceTable`.
