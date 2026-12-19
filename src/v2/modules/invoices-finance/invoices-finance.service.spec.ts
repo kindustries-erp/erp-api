@@ -37,8 +37,9 @@ describe('InvoicesService', () => {
     bulkSetNotes: jest.Mock;
     bulkSetCategory: jest.Mock;
   };
-  let postingFlow: { refreshQuietly: jest.Mock };
+  let bus: { publish: jest.Mock };
   let r2: { deleteObject: jest.Mock };
+  const relations = { findFor: jest.fn() };
   let service: InvoicesService;
 
   beforeEach(() => {
@@ -61,7 +62,8 @@ describe('InvoicesService', () => {
       bulkSetNotes: jest.fn(),
       bulkSetCategory: jest.fn(),
     };
-    postingFlow = { refreshQuietly: jest.fn() };
+    bus = { publish: jest.fn() };
+    relations.findFor.mockResolvedValue(new Map());
     r2 = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     service = new InvoicesService(
       query as unknown as InvoiceQueryService,
@@ -69,7 +71,8 @@ describe('InvoicesService', () => {
       r2 as unknown as R2Service,
       { suggestFor: jest.fn().mockResolvedValue(new Map()) } as never,
       { liveStatusBySources: jest.fn().mockResolvedValue(new Map()) } as never,
-      postingFlow as never,
+      bus as never,
+      relations as never,
     );
   });
 
@@ -122,6 +125,39 @@ describe('InvoicesService', () => {
     const result = await service.findAll({} as QueryInvoiceDto);
 
     expect(result.summaries).toEqual({ amount: 9 });
+  });
+
+  it('gắn quan hệ hóa đơn và số HĐ đã loại khỏi tổng vào danh sách', async () => {
+    const found = {
+      relations: [{ role: 'ADJUSTED_BY' }],
+      adjustedTotalAmount: 9,
+    };
+    relations.findFor.mockResolvedValue(new Map([['id-1', found]]));
+    query.findAll.mockResolvedValue({
+      items: [
+        {
+          ...row,
+          taxInvoiceStatus: 4,
+          preVatAmount: '90',
+          discountAmount: '10',
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+      excluded: { count: 1, totalAmount: 99 },
+    });
+
+    const result = await service.findAll({} as QueryInvoiceDto);
+
+    expect(result.items[0]).toMatchObject({
+      ...found,
+      grossAmount: 100,
+      isCounted: false,
+    });
+    expect(result.extraData).toEqual({
+      excludedInvoices: { count: 1, totalAmount: 99 },
+    });
   });
 
   it('delegates column options to the query service', async () => {
@@ -227,7 +263,7 @@ describe('InvoicesService', () => {
   });
 
   describe('phân loại', () => {
-    it('gán hàng loạt rồi dựng lại bút toán chờ duyệt của hóa đơn đã đổi', async () => {
+    it('gán hàng loạt rồi báo các hóa đơn đã đổi', async () => {
       command.bulkSetCategory.mockResolvedValue({ updated: 1, ids: ['id-1'] });
 
       await service.bulkSetCategory(['id-1', 'gone'], 'cat-1');
@@ -236,8 +272,13 @@ describe('InvoicesService', () => {
         ['id-1', 'gone'],
         'cat-1',
       );
-      expect(postingFlow.refreshQuietly).toHaveBeenCalledWith('INVOICE', [
-        'id-1',
+      expect(bus.publish).toHaveBeenCalledWith([
+        {
+          type: 'DOCUMENT_CHANGED',
+          scope: 'INVOICE',
+          ids: ['id-1'],
+          actorId: null,
+        },
       ]);
     });
 

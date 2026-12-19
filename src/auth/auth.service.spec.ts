@@ -8,7 +8,7 @@ import { UsersAuthService } from '@/v2/modules/users-management/services/users-a
 import { UsersManagementService } from '@/v2/modules/users-management/users-management.service';
 import { CoreRefreshToken } from './entities/core-refresh-token.entity';
 import { AuditCoreService } from '../audit-core/audit-core.service';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { AppConfigService } from '../app-config/app-config.service';
 
 describe('AuthService', () => {

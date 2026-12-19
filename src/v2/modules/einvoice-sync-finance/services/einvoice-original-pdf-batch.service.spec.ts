@@ -58,6 +58,7 @@ describe('EinvoiceOriginalPdfBatchService', () => {
     expect(lock.acquireKey).toHaveBeenCalledWith(
       originalPdfLockKey('IN'),
       expect.stringContaining('mua vào'),
+      started.runId,
     );
     expect(started.total).toBe(3);
     const counts = await started.completion;
@@ -124,5 +125,54 @@ describe('EinvoiceOriginalPdfBatchService', () => {
     qb.getMany.mockRejectedValue(new Error('db down'));
     await expect(service.start({ direction: 'IN' })).rejects.toThrow('db down');
     expect(release).toHaveBeenCalled();
+  });
+
+  it('chế độ backfill: chưa thử lần nào hoặc lỗi tạm còn lượt thử; mua vào phải có XML', async () => {
+    qb.getMany.mockResolvedValue([]);
+    await service.findCandidates({ direction: 'IN', backfill: true });
+    const [sql, params] = qb.andWhere.mock.calls.find((c) =>
+      String(c[0]).includes('pdfFailKind'),
+    )!;
+    expect(sql).toContain("inv.pdfFailKind = 'retryable'");
+    expect(sql).toContain('inv.pdfAttempts < :maxAttempts');
+    expect(params).toEqual({ maxAttempts: 3, retryHours: 6 });
+    expect(qb.andWhere).toHaveBeenCalledWith('inv.xmlFileKey IS NOT NULL');
+
+    qb.andWhere.mockClear();
+    await service.findCandidates({ direction: 'OUT', backfill: true });
+    expect(qb.andWhere).not.toHaveBeenCalledWith('inv.xmlFileKey IS NOT NULL');
+  });
+
+  it('skipEmpty: không có HĐ thì nhả khóa, không mở lượt', async () => {
+    qb.getMany.mockResolvedValue([]);
+    const started = await service.start({
+      direction: 'IN',
+      backfill: true,
+      skipEmpty: true,
+      trigger: 'cron',
+    });
+    expect(await started.completion).toEqual({
+      total: 0,
+      success: 0,
+      failed: 0,
+      skipped: 0,
+    });
+    expect(release).toHaveBeenCalled();
+    expect(events).toHaveLength(0);
+  });
+
+  it('dòng lỗi trên terminal kèm nhãn loại lỗi; lượt theo lô tăng số lần thử', async () => {
+    qb.getMany.mockResolvedValue([inv('1')]);
+    pdf.downloadOne.mockResolvedValue({
+      success: false,
+      pdfError: 'reCAPTCHA',
+      pdfFailKind: 'manual',
+    });
+    const started = await service.start({ direction: 'IN' });
+    await started.completion;
+    expect(pdf.downloadOne).toHaveBeenCalledWith(expect.anything(), {
+      countAttempt: true,
+    });
+    expect(events.some((e) => e.message.includes('[cần tải tay]'))).toBe(true);
   });
 });

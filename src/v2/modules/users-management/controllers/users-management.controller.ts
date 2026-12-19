@@ -14,7 +14,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ColumnOptionsQueryDto } from '../dto/column-options-query.dto';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { LinkEmployeeDto } from '../dto/link-employee.dto';

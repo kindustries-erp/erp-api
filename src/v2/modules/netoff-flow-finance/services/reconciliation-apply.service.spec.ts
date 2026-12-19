@@ -58,38 +58,41 @@ function setup(options: {
       },
     })),
   };
-  const flow = {
-    runInTransaction: (work: (m: unknown, emit: () => void) => unknown) =>
-      Promise.resolve(work(manager, () => undefined)),
-    executeWithin: jest.fn(),
+  const flow = { applyWithin: jest.fn() };
+  const dataSource = {
+    transaction: (work: (m: unknown) => unknown) =>
+      Promise.resolve(work(manager)),
   };
   const vouchers = { updateWithin: jest.fn() };
-  const postingFlow = { refreshQuietly: jest.fn() };
+  const bus = { publish: jest.fn() };
   const service = new ReconciliationApplyService(
+    dataSource as never,
+    { publish: jest.fn() } as never,
+    {} as never,
     data as never,
     flow as never,
     vouchers as never,
-    postingFlow as never,
+    bus as never,
   );
-  return { service, manager, flow, vouchers, postingFlow };
+  return { service, manager, flow, vouchers, bus };
 }
 
 const caller = { userId: 'u1', branchId: undefined };
 
 describe('ReconciliationApplyService', () => {
   it('đảo phân bổ cũ, ghi số mới và sửa nhãn', async () => {
-    const { service, flow, vouchers, postingFlow } = setup({
+    const { service, flow, vouchers, bus } = setup({
       status: 'PREVIEWED',
       changes: [change({}), noteChange],
       amount: 400,
       note: null,
     });
     await service.apply('b1', ['link:v1:i1', 'field:v1:note'], caller);
-    expect(flow.executeWithin.mock.calls[0][2]).toMatchObject({
+    expect(flow.applyWithin.mock.calls[0][1]).toMatchObject({
       reversalIds: ['a1'],
       lines: [{ sourceId: 'v1', targetId: 'i1', amount: 700 }],
     });
-    expect(flow.executeWithin.mock.calls[0][3]).toMatchObject({
+    expect(flow.applyWithin.mock.calls[0][3]).toMatchObject({
       maxLines: 10_000,
     });
     expect(vouchers.updateWithin).toHaveBeenCalledWith(
@@ -98,15 +101,18 @@ describe('ReconciliationApplyService', () => {
       { note: 'mới' },
       undefined,
     );
-    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
-      'CASHFLOW',
-      ['v1'],
-      'u1',
-    );
+    expect(bus.publish).toHaveBeenCalledWith([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'CASHFLOW',
+        ids: ['v1'],
+        actorId: 'u1',
+      },
+    ]);
   });
 
   it('số đã đổi sau khi xem trước thì 409, không ghi', async () => {
-    const { service, flow, vouchers } = setup({
+    const { service, flow, vouchers, bus } = setup({
       status: 'PREVIEWED',
       changes: [change({})],
       amount: 500,
@@ -115,7 +121,8 @@ describe('ReconciliationApplyService', () => {
     await expect(service.apply('b1', ['link:v1:i1'], caller)).rejects.toThrow(
       ConflictException,
     );
-    expect(flow.executeWithin).not.toHaveBeenCalled();
+    expect(bus.publish).not.toHaveBeenCalled();
+    expect(flow.applyWithin).not.toHaveBeenCalled();
     expect(vouchers.updateWithin).not.toHaveBeenCalled();
   });
 
@@ -131,9 +138,25 @@ describe('ReconciliationApplyService', () => {
     });
     const result = await service.revert('b1', false, caller);
     expect(result.skipped.map((c) => c.id)).toEqual(['field:v1:note']);
-    expect(flow.executeWithin.mock.calls[0][2]).toMatchObject({
+    expect(flow.applyWithin.mock.calls[0][1]).toMatchObject({
       lines: [{ amount: 400 }],
     });
     expect(vouchers.updateWithin).not.toHaveBeenCalled();
+  });
+
+  it('xem trước hoàn tác chỉ trả danh sách, không ghi và không báo hạch toán', async () => {
+    const { service, manager, flow, bus } = setup({
+      status: 'APPLIED',
+      changes: [{ ...change({}), applied: true }],
+      amount: 700,
+      note: null,
+    });
+    const result = await service.revert('b1', true, caller);
+    expect(result.revertable.map((c) => c.id)).toEqual(['link:v1:i1']);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(flow.applyWithin).not.toHaveBeenCalled();
+    expect(bus.publish).toHaveBeenCalledWith([
+      expect.objectContaining({ ids: [] }),
+    ]);
   });
 });

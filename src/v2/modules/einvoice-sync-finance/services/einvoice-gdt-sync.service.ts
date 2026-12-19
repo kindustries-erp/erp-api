@@ -6,7 +6,7 @@ import {
   GdtDirection,
   GdtSession,
   GdtTokenExpiredError,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import { NotificationsPublisherService } from '@/v2/modules/notifications-inbox';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 
@@ -108,9 +108,14 @@ export class EinvoiceGdtSyncService {
       'bulk',
       direction,
       input.runId,
+      {
+        kind: 'gdt-range',
+        trigger: input.actorId ? 'manual' : 'cron',
+        startedBy: input.actorId ?? null,
+      },
     );
     const session = await this.sessions.ensureSession(input);
-    const release = releaseOnce(await this.lock.acquire(direction));
+    const release = releaseOnce(await this.lock.acquire(direction, run.runId));
     run.line({
       stage: 'session',
       level: 'success',
@@ -130,7 +135,14 @@ export class EinvoiceGdtSyncService {
           .then(async (done) => {
             // Nhả khóa đồng bộ trước hook: hook chậm (PDF gốc) không chặn lượt đồng bộ kế tiếp.
             await release();
-            await this.runHooks(run, 'range', direction, done, input);
+            await this.runHooks(
+              run,
+              'range',
+              direction,
+              done,
+              pendingIds.length,
+              input,
+            );
           })
           .catch((err) => {
             this.logger.error(
@@ -176,12 +188,16 @@ export class EinvoiceGdtSyncService {
     };
   }
 
-  /** Chạy hook sau commit rồi đóng lượt; lỗi hook chỉ ghi log (registry đã nuốt). */
+  /**
+   * Chạy hook sau commit rồi đóng lượt; lỗi hook chỉ ghi log (registry đã nuốt).
+   * `detailTotal` là số hóa đơn cần tải chi tiết, lớn hơn `invoiceIds` khi có hóa đơn lỗi.
+   */
   private async runHooks(
     run: EinvoiceSyncRunReporter,
     trigger: 'range' | 'bulk',
     direction: GdtDirection,
     invoiceIds: string[],
+    detailTotal: number,
     range?: { dateFrom: string; dateTo: string },
   ): Promise<void> {
     run.line({
@@ -197,6 +213,14 @@ export class EinvoiceGdtSyncService {
       progress$: this.progress.progress$,
       runId: run.runId,
     });
+    const failed = detailTotal - invoiceIds.length;
+    if (failed > 0) {
+      run.finish(
+        `Hoàn tất lượt đồng bộ ${direction}, ${failed}/${detailTotal} hóa đơn lỗi chi tiết.`,
+        'warn',
+      );
+      return;
+    }
     run.finish(`Hoàn tất lượt đồng bộ ${direction}.`);
   }
 
@@ -362,7 +386,13 @@ export class EinvoiceGdtSyncService {
     cookies: string | undefined,
     direction: GdtDirection,
     runId?: string,
+    actorId?: string,
   ): Promise<{ message: string; count: number; runId?: string }> {
+    const meta = {
+      kind: 'xml-refetch' as const,
+      trigger: 'manual' as const,
+      startedBy: actorId ?? null,
+    };
     let session: GdtSession;
     try {
       session = await this.sessions.ensureSession({ token, cookies });
@@ -380,18 +410,20 @@ export class EinvoiceGdtSyncService {
           'bulk',
           direction,
           runId,
+          meta,
         ).finish(message, 'info');
       }
       return { message, count: 0, runId };
     }
 
-    const release = releaseOnce(await this.lock.acquire(direction));
     const run = new EinvoiceSyncRunReporter(
       this.progress,
       'bulk',
       direction,
       runId,
+      meta,
     );
+    const release = releaseOnce(await this.lock.acquire(direction, run.runId));
     run.line({
       stage: 'session',
       level: 'success',
@@ -406,7 +438,7 @@ export class EinvoiceGdtSyncService {
     )
       .then(async (done) => {
         await release();
-        await this.runHooks(run, 'bulk', direction, done);
+        await this.runHooks(run, 'bulk', direction, done, invoices.length);
       })
       .catch((err) => {
         this.logger.error(`Tải hàng loạt lỗi: ${(err as Error).message}`);

@@ -1,6 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { ErpResource, type RbacAccessService } from '@/v2/core/rbac-core';
+import { ErpResource, type RbacAccessService } from '@/v2/core/platform/rbac';
 import { CashflowSourceAccessService } from './cashflow-source-access.service';
 
 function setup(granted: ErpResource[]) {

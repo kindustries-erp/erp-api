@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
 import { applyGlobalPrefix } from '@/common/config/global-prefix.config';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { EmployeesManagementService } from '../employees-management.service';
 import { EmployeeManagementController } from './employee-management.controller';
 

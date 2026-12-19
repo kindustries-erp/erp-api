@@ -1,14 +1,14 @@
-import { toApprovalEventResponse } from '@/v2/core/approval-core/helpers/approval-event.mapper';
+import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
-import { ApprovalEventResponseDto } from '@/v2/core/approval-core/dto/approval-event-response.dto';
+import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { RbacAccessService } from '@/v2/core/rbac-core';
-import { toProcurementOrderResponse } from '@/v2/core/procurement-orders-core/helpers/procurement-order.mapper';
-import { resolveApprovalEmails } from '@/v2/core/approval-core/helpers/approval-people';
-import { ProcurementOrderAction } from '@/v2/core/procurement-orders-core/contracts/procurement-orders.contract';
-import { ProcurementOrderResponseDto } from '@/v2/core/procurement-orders-core/dto/procurement-order-response.dto';
-import { ProcurementOrderListResponseDto } from '@/v2/core/procurement-orders-core/dto/procurement-order-list-response.dto';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
+import { toProcurementOrderResponse } from '@/v2/core/data/procurement-orders/helpers/procurement-order.mapper';
+import { resolveApprovalEmails } from '@/v2/core/engines/approval/helpers/approval-people';
+import { ProcurementOrderAction } from '@/v2/core/data/procurement-orders/contracts/procurement-orders.contract';
+import { ProcurementOrderResponseDto } from '@/v2/core/data/procurement-orders/dto/procurement-order-response.dto';
+import { ProcurementOrderListResponseDto } from '@/v2/core/data/procurement-orders/dto/procurement-order-list-response.dto';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 import {
   AcceptServicesDto,

@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-links-flow-finance/adapters/management-voucher-link.adapter';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
-import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
 import { CashflowNetoffSourceAdapter } from './adapters/cashflow-netoff-source.adapter';
@@ -46,7 +46,6 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     ]),
     FileAttachmentsModule,
     CashflowVouchersManagementModule,
-    PostingFlowFinanceModule,
   ],
   controllers: [NetoffController, ReconciliationController],
   providers: [
@@ -60,6 +59,7 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
     ReconciliationQueryService,
     ReconciliationFileService,
     ReconciliationFileOwnerPolicy,
+    FlowIdempotencyStore,
     NetoffFlowCommandService,
     NetoffFlowQueryService,
     NetoffPartnerService,

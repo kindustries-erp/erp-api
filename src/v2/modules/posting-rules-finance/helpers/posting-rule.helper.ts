@@ -4,7 +4,7 @@ import type {
   PostingRuleLine,
   PostingScope,
   RuleSide,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 
 /** Phần tiền (trước thuế, thuế) mà mỗi gốc số tiền phủ. */
 const COVERAGE: Record<AmountBase, [number, number]> = {

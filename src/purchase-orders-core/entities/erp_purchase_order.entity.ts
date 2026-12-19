@@ -10,7 +10,7 @@ import {
   OneToMany,
 } from 'typeorm';
 
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpPurchaseOrderLine } from './erp_purchase_order_line.entity';
 
 @Entity({ name: 'erp_purchase_orders' })

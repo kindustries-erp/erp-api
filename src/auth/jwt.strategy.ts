@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { USER_STATUS_ACTIVE, userStatusCache } from '@/v2/core/users-core';
+import { USER_STATUS_ACTIVE, userStatusCache } from '@/v2/core/platform/users';
 import { UsersAuthService } from '@/v2/modules/users-management/services/users-auth.service';
 
 export interface JwtPayload {

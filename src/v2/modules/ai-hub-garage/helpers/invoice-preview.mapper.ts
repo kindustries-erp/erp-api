@@ -1,4 +1,4 @@
-import { AiExtractionResult } from '@/v2/core/ai-hub-core';
+import { AiExtractionResult } from '@/v2/core/engines/ai-hub';
 import { GarageItemMatch } from '@/v2/modules/items-garage/helpers/garage-item-match.helper';
 import { InvoicePreviewResponseDto } from '../dto/invoice-preview-response.dto';
 import {

@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BaseCashflowVoucherEntity } from '@/v2/core/cashflow-vouchers-core/entities/base-cashflow-voucher.entity';
+import { BaseCashflowVoucherEntity } from '@/v2/core/data/cashflow-vouchers/entities/base-cashflow-voucher.entity';
 
 /** Phiếu thu chi garage (v2). Phân bổ vào công nợ đi qua orchestrator `debts-flow-garage`. */
 @Entity('cashflow_vouchers_garage')

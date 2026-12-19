@@ -4,7 +4,7 @@ import {
   AbstractAiDocumentAgentService,
   AiTier,
   resolveTier,
-} from '@/v2/core/ai-hub-core';
+} from '@/v2/core/engines/ai-hub';
 import { AiGatewayClient } from '@/v2/modules/ai-hub-gateway/services/ai-gateway.client';
 import {
   GarageInvoiceExtraction,

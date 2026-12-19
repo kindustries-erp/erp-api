@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/export-jobs",
+  "entity": null,
+  "style": "engine",
+  "barrel": "src/v2/core/engines/export-jobs/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": null,
+    "createDto": null,
+    "contract": null,
+    "service": "AbstractExportJobService"
+  },
+  "serviceFile": "services/abstract-export-job.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

@@ -1,6 +1,6 @@
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { countBy, sumActive } from '@/common/utils/count-by';
-import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileOwnerType } from '@/v2/core/platform/file-attachments';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';

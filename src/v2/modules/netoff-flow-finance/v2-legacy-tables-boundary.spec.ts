@@ -29,7 +29,17 @@ const EXCEPTIONS = [
 ];
 
 /** Module V1 mà code V2 không được import. */
-const FORBIDDEN_IMPORTS = ['@/erp-invoices-core', '@/bank-transactions-core'];
+const FORBIDDEN_IMPORTS = [
+  '@/erp-invoices-core',
+  '@/bank-transactions-core',
+  // Service sơ đồ chứng từ dùng chung đọc bảng V1; V2 dùng `core/engines/document-graph`.
+  'document-traceability.service',
+];
+
+const IMPORT_EXCEPTIONS = [
+  // Sơ đồ chứng từ của hóa đơn V2 chưa chuyển sang `document-graph`.
+  'modules/invoices-finance/services/invoice-documents-query.service.ts: document-traceability.service',
+];
 
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -51,7 +61,7 @@ describe('ranh giới V2 ↔ bảng V1', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('code V2 không import module hóa đơn/sao kê của V1', () => {
+  it('code V2 không import module hóa đơn/sao kê và service sơ đồ của V1', () => {
     const offenders = sources(V2).flatMap((file) => {
       const text = readFileSync(file, 'utf8');
       return text
@@ -61,7 +71,8 @@ describe('ranh giới V2 ↔ bảng V1', () => {
           FORBIDDEN_IMPORTS.filter((m) => l.includes(m)).map(
             (m) => `${relative(V2, file)}: ${m}`,
           ),
-        );
+        )
+        .filter((hit) => !IMPORT_EXCEPTIONS.includes(hit));
     });
     expect(offenders).toEqual([]);
   });

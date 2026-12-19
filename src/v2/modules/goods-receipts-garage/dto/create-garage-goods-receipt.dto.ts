@@ -7,7 +7,7 @@ import {
   IsUUID,
   ValidateNested,
 } from 'class-validator';
-import { BaseCreateGoodsReceiptDto } from '@/v2/core/goods-receipts-core/dto/base-create-goods-receipt.dto';
+import { BaseCreateGoodsReceiptDto } from '@/v2/core/data/goods-receipts/dto/base-create-goods-receipt.dto';
 import { CreateGarageGoodsReceiptLineDto } from './create-garage-goods-receipt-line.dto';
 
 export class CreateGarageGoodsReceiptDto extends BaseCreateGoodsReceiptDto {

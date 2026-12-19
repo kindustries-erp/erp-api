@@ -1,6 +1,10 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
 import type { CashflowManagementSourceType } from '../entities/cashflow-voucher-management.entity';
 
 /** Quyền theo nguồn: sao kê NH dùng `BANK_STATEMENTS`, sổ quỹ dùng `CASH_STATEMENTS`. */

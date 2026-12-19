@@ -2,7 +2,7 @@ import {
   parseImportDate,
   parseImportNumber,
   type ImportPrimitive,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import {
   GARAGE_PAYMENT_METHODS,

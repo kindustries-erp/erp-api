@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { BaseVoucherEngineService } from '@/v2/core/goods-receipts-core/services/base-voucher-engine.service';
-import { AbstractStockLineVoucherQueryService } from '@/v2/core/inventory-movements-core';
+import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
+import { AbstractStockLineVoucherQueryService } from '@/v2/core/flows/inventory-movements';
 import { InventoryMovementsGarageReceipt } from '../entities/inventory-movements-garage-receipt.entity';
 import { InventoryMovementsGarageReceiptLine } from '../entities/inventory-movements-garage-receipt-line.entity';
 

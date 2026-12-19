@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { buildPagination } from '@/common/utils/paginated-result';
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import type {
   TimeHorizonCaseItem,
   TimeHorizonCasesResponse,

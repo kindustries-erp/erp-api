@@ -20,6 +20,7 @@ import {
 import type { CaseStatus } from './entities/case-garage.enums';
 import { toCaseResponse } from './helpers/case-response.mapper';
 import { CaseCommandService } from './services/case-command.service';
+import { CaseIntakeService } from './services/case-intake.service';
 import { CaseLineCommandService } from './services/case-line-command.service';
 import { CaseProgressCommandService } from './services/case-progress-command.service';
 import { CaseRevertService } from './services/case-revert.service';
@@ -43,6 +44,7 @@ export class CasesGarageService {
     private readonly reverts: CaseRevertService,
     private readonly progress: CaseProgressCommandService,
     private readonly config: CaseConfigCommandService,
+    private readonly intake: CaseIntakeService,
   ) {}
 
   /** Xem trước mã kế tiếp (chưa giữ số): GR-PDVYYMM-XXXX, xe ngoài OJ là OJ-PDVYYMM-XXXX. */
@@ -60,10 +62,16 @@ export class CasesGarageService {
     dto: CreateCaseDto,
     actorId: string,
   ) {
-    return wrap(
-      'Đã tạo vụ việc',
-      await this.commands.create(branch, dto, actorId),
-    );
+    const out = await this.intake.createOrPromote(branch, dto, actorId);
+    if (!out.promoted) return wrap('Đã tạo vụ việc', out.case);
+    // Xe đang ở Tiếp nhận trên bảng xưởng: dùng lại phiếu đó (giữ mã), không tạo phiếu thứ hai.
+    return {
+      ...wrap(
+        `Đã chuyển phiếu ${out.case.caseCode} từ Tiếp nhận sang Báo giá`,
+        out.case,
+      ),
+      promoted: true,
+    };
   }
 
   /** Field ERP và field header ghi trong cùng một transaction; sổ nợ gọi sau commit. */

@@ -1,11 +1,25 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource, EntityManager } from 'typeorm';
-import type { CashflowVoucherStatus } from '@/v2/core/cashflow-vouchers-core';
 import {
-  AbstractDebtFlowService,
-  type DebtFlowEvent,
-} from '@/v2/core/debts-core';
-import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
+import type { CashflowVoucherStatus } from '@/v2/core/data/cashflow-vouchers';
+import {
+  AbstractFlow,
+  type FlowCommandMeta,
+  type FlowContext,
+  FlowRejectedException,
+  type FlowResult,
+  internalFlowMeta,
+  issue,
+} from '@/v2/core/flows/base';
+import type { DebtFlowEvent } from '@/v2/core/flows/debts';
+import {
+  assertErpBranchExists,
+  branchWhere,
+} from '@/v2/core/platform/branches';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import {
   assertGarageVoucherRules,
   type GarageVoucherRuleState,
@@ -19,8 +33,12 @@ import type {
   CreateCashflowVoucherGarageDto,
   UpdateCashflowVoucherGarageDto,
 } from '../dto/create-cashflow-voucher-garage.dto';
-import type { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
+import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper';
+import {
+  readVoucherDebtBalances,
+  voucherAllocatedByDebt,
+} from '../helpers/garage-debt-balances.reader';
 import { CashflowPartnerGarageService } from '../services/cashflow-partner-garage.service';
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
@@ -35,6 +53,19 @@ import { GarageVoucherAllocationService } from './garage-voucher-allocation.serv
 
 /** Hàm gom sự kiện của transaction luồng công nợ (phát sau commit). */
 export type DebtFlowEmit = (event: DebtFlowEvent) => void;
+
+/**
+ * Kết quả lệnh ghi phiếu. `data` chỉ null khi chạy thử mà phiếu vi phạm luật (xem `issues`);
+ * `balances` là số dư nợ của các phiếu dịch vụ phiếu đang (hoặc vừa thôi) cấn vào.
+ */
+export type GarageVoucherFlowResult =
+  FlowResult<CashflowVoucherGarageRow | null>;
+
+/** Thân lệnh trả dòng phiếu và các phiếu dịch vụ bị ảnh hưởng. */
+interface VoucherWritten {
+  voucher: CashflowVoucherGarage;
+  caseIds: string[];
+}
 
 /** Tùy chọn khi phiếu được tạo bởi luồng khác thay vì nhập tay. */
 export interface RecordVoucherOptions {
@@ -68,12 +99,15 @@ const partnerSignature = (v: CashflowVoucherGarage): string =>
 /**
  * Orchestrator thu chi garage: mỗi lệnh là MỘT transaction gồm ghi phiếu + áp/đảo phân bổ công nợ.
  * Lỗi ở bước nào thì rollback cả hai. Thứ tự khóa cố định: phiếu rồi tới các khoản nợ (theo id).
+ * Lệnh từ route trả `FlowResult`; các hàm `*Within` dành cho luồng ghi nhiều phiếu, ném lỗi nghiệp vụ
+ * như cũ (400/404/409).
  */
 @Injectable()
-export class GarageDebtsFlowService extends AbstractDebtFlowService {
+export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: GarageDebtsFlowEventsService,
+    protected readonly idempotency: FlowIdempotencyStore,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly allocations: GarageVoucherAllocationService,
     private readonly sync: GarageAllocationSyncService,
@@ -86,10 +120,15 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
   recordVoucher(
     branchId: string | undefined,
     dto: CreateCashflowVoucherGarageDto,
-    actorId: string | null,
-  ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction((manager, emit) =>
-      this.recordVoucherWithin(manager, emit, branchId, dto, actorId),
+    meta: FlowCommandMeta,
+  ): Promise<GarageVoucherFlowResult> {
+    return this.runVoucher(
+      'garage-voucher.create',
+      meta,
+      { branchId, dto },
+      null,
+      ({ manager, emit }) =>
+        this.record(manager, emit, branchId, dto, meta.actorId),
     );
   }
 
@@ -97,10 +136,18 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
    * Chạy `work` trong MỘT transaction của luồng công nợ garage; sự kiện gom qua `emit`
    * và chỉ phát sau commit. Dùng cho luồng ghi nhiều phiếu một lần (đối chiếu file).
    */
-  runFlowTransaction<T>(
+  async runFlowTransaction<T>(
     work: (manager: EntityManager, emit: DebtFlowEmit) => Promise<T>,
   ): Promise<T> {
-    return this.runInTransaction(work);
+    const result = await this.run(
+      {
+        operation: 'garage-voucher.batch',
+        meta: internalFlowMeta(null),
+        payload: null,
+      },
+      async ({ manager, emit }) => ({ data: await work(manager, emit) }),
+    );
+    return result.data;
   }
 
   /**
@@ -115,6 +162,25 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     actorId: string | null,
     options: RecordVoucherOptions = {},
   ): Promise<CashflowVoucherGarageRow> {
+    const { voucher } = await this.record(
+      manager,
+      emit,
+      branchId,
+      dto,
+      actorId,
+      options,
+    );
+    return toCashflowVoucherRow(voucher);
+  }
+
+  private async record(
+    manager: EntityManager,
+    emit: DebtFlowEmit,
+    branchId: string | undefined,
+    dto: CreateCashflowVoucherGarageDto,
+    actorId: string | null,
+    options: RecordVoucherOptions = {},
+  ): Promise<VoucherWritten> {
     // Nhiều phiếu DV: phiếu DV đầu là `caseId` của phiếu, tổng chia ≤ số tiền (kiểm trước khi ghi).
     const { caseSplits: _splits, ...input } = dto;
     const split = this.caseSplits.planCreate(dto);
@@ -163,16 +229,20 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     await syncCaseCollection(manager, caseIds);
     await this.partners.upsertFromVoucher(manager, voucher);
     this.notify(emit, voucher.id, caseIds);
-    return toCashflowVoucherRow(voucher);
+    return { voucher, caseIds };
   }
 
   updateVoucher(
     branchId: string | undefined,
     id: string,
     dto: UpdateCashflowVoucherGarageDto,
-    actorId: string | null,
-  ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction(async (manager, emit) => {
+    meta: FlowCommandMeta,
+  ): Promise<GarageVoucherFlowResult> {
+    const { actorId } = meta;
+    const payload = { branchId, id, dto };
+    const operation = 'garage-voucher.update';
+    return this.runVoucher(operation, meta, payload, id, async (context) => {
+      const { manager, emit } = context;
       const before = (await this.vouchers.lock(
         manager,
         id,
@@ -213,16 +283,18 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       await this.allocations.syncForVoucher(manager, updated, actorId);
       await syncOpexFromGarageVoucher(manager, updated, actorId);
       const caseIds = [
-        ...oldCaseIds,
-        ...(await this.caseSplits.caseIdsOf(manager, updated)),
+        ...new Set([
+          ...oldCaseIds,
+          ...(await this.caseSplits.caseIdsOf(manager, updated)),
+        ]),
       ];
       await this.resyncPayable(manager, updated, caseIds);
       await syncCaseCollection(manager, caseIds);
       // Danh bạ chỉ ghi khi đổi đối tượng hoặc tài khoản nhận (sửa số tiền không tính là một lần dùng).
       if (partnerSignature(updated) !== partnerBefore)
         await this.partners.upsertFromVoucher(manager, updated);
-      this.notify(emit, id, [...new Set(caseIds)]);
-      return toCashflowVoucherRow(updated);
+      this.notify(emit, id, caseIds);
+      return { voucher: updated, caseIds };
     });
   }
 
@@ -231,16 +303,19 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     branchId: string | undefined,
     id: string,
     next: CashflowVoucherStatus,
-    actorId: string | null,
-  ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction((manager, emit) =>
-      this.changeVoucherStatusWithin(
-        manager,
-        emit,
+    meta: FlowCommandMeta,
+  ): Promise<GarageVoucherFlowResult> {
+    const operation =
+      next === 'CANCELLED' ? 'garage-voucher.cancel' : 'garage-voucher.status';
+    const payload = { branchId, id, next };
+    return this.runVoucher(operation, meta, payload, id, (context) =>
+      this.changeStatus(
+        context.manager,
+        context.emit,
         branchId,
         id,
         next,
-        actorId,
+        meta,
       ),
     );
   }
@@ -254,6 +329,25 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
     next: CashflowVoucherStatus,
     actorId: string | null,
   ): Promise<CashflowVoucherGarageRow> {
+    const { voucher } = await this.changeStatus(
+      manager,
+      emit,
+      branchId,
+      id,
+      next,
+      internalFlowMeta(actorId),
+    );
+    return toCashflowVoucherRow(voucher);
+  }
+
+  private async changeStatus(
+    manager: EntityManager,
+    emit: DebtFlowEmit,
+    branchId: string | undefined,
+    id: string,
+    next: CashflowVoucherStatus,
+    { actorId, note }: FlowCommandMeta,
+  ): Promise<VoucherWritten> {
     const before = (await this.vouchers.lock(
       manager,
       id,
@@ -269,13 +363,64 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
       next,
       branchId,
     )) as CashflowVoucherGarage;
+    if (note) {
+      updated.extraData = { ...updated.extraData, statusNote: note };
+      await manager
+        .getRepository(CashflowVoucherGarage)
+        .update({ id }, { extraData: updated.extraData } as never);
+    }
     await this.allocations.syncForVoucher(manager, updated, actorId);
     await syncOpexFromGarageVoucher(manager, updated, actorId);
     const caseIds = await this.caseSplits.caseIdsOf(manager, updated);
     await this.resyncPayable(manager, updated, caseIds);
     await syncCaseCollection(manager, caseIds);
     this.notify(emit, id, caseIds);
-    return toCashflowVoucherRow(updated);
+    return { voucher: updated, caseIds };
+  }
+
+  /**
+   * Vỏ chung của lệnh ghi một phiếu: lỗi luật nhập phiếu (400) thành `issues`, ghi xong thì đọc số dư
+   * nợ các phiếu dịch vụ liên quan. 404 và 409 vẫn ném thẳng.
+   * `voucherId` là phiếu có sẵn (khóa trước để phần phiếu đang trừ không đổi), null khi tạo mới.
+   */
+  private runVoucher(
+    operation: string,
+    meta: FlowCommandMeta,
+    payload: unknown,
+    voucherId: string | null,
+    work: (context: FlowContext<DebtFlowEvent>) => Promise<VoucherWritten>,
+  ): Promise<GarageVoucherFlowResult> {
+    return this.run<CashflowVoucherGarageRow | null>(
+      { operation, meta, payload },
+      async (context) => {
+        const { manager, issues } = context;
+        try {
+          if (voucherId) await this.vouchers.lock(manager, voucherId);
+          const before = voucherId
+            ? await voucherAllocatedByDebt(manager, voucherId)
+            : new Map<string, number>();
+          const { voucher, caseIds } = await work(context);
+          return {
+            data: toCashflowVoucherRow(voucher),
+            balances: await readVoucherDebtBalances(
+              manager,
+              voucher.id,
+              caseIds,
+              before,
+            ),
+          };
+        } catch (error) {
+          if (
+            !(error instanceof BadRequestException) ||
+            error instanceof FlowRejectedException
+          ) {
+            throw error;
+          }
+          issues.push(issue('VOUCHER_RULE', error.message));
+          return { data: null };
+        }
+      },
+    );
   }
 
   /**
@@ -318,12 +463,7 @@ export class GarageDebtsFlowService extends AbstractDebtFlowService {
   }
 
   private notify(
-    emit: (event: {
-      type: string;
-      documentType: string;
-      documentId: string;
-      payload?: Record<string, unknown>;
-    }) => void,
+    emit: DebtFlowEmit,
     voucherId: string,
     caseIds: Array<string | null | undefined>,
   ): void {

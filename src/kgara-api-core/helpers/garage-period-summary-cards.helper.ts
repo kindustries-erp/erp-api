@@ -1,4 +1,4 @@
-import type { DashboardKpi } from '@/v2/core/xlsx-core';
+import type { DashboardKpi } from '@/v2/core/engines/xlsx';
 import type { PeriodSummary } from './garage-period-summary.builder';
 
 const fmtPct = (value: number) =>

@@ -7,7 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { AUDIT_LOG_META_KEY, AuditLogOptions } from '@/v2/core/audit-core';
+import { AUDIT_LOG_META_KEY, AuditLogOptions } from '@/v2/core/platform/audit';
 import { AuditWriterService } from '../services/audit-writer.service';
 
 @Injectable()

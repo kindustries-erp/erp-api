@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import { SupplierDebtRow } from '../dto/supplier-debt-row.dto';
 
 export function toSupplierDebtRow(r: Record<string, unknown>): SupplierDebtRow {

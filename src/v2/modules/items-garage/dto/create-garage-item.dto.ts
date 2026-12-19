@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import { GARAGE_ITEM_TYPES } from '../helpers/garage-item-code.helper';
 
 /** Trần của cột `unit_price` numeric(18,2), làm tròn xuống để còn chính xác với kiểu number. */

@@ -10,7 +10,7 @@ import {
   normalizeJsonString,
   stableStringify,
   type ExportStartResult,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 import type { ExportCasesDto } from '../dto/case-export.dto';
 import { buildCaseExportFileName } from '../export/case-export.file-name';
 import { CaseExportService } from './case-export.service';

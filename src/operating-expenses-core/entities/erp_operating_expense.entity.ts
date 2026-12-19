@@ -10,7 +10,7 @@ import {
 } from 'typeorm';
 
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
 
 @Entity({ name: 'erp_operating_expenses' })
 export class ErpOperatingExpense {

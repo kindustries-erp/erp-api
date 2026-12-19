@@ -1,6 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 
-import { BaseCashflowVoucherEntity } from '@/v2/core/cashflow-vouchers-core/entities/base-cashflow-voucher.entity';
+import { BaseCashflowVoucherEntity } from '@/v2/core/data/cashflow-vouchers/entities/base-cashflow-voucher.entity';
 
 /** Nguồn dòng tiền: sao kê ngân hàng hoặc sổ quỹ tiền mặt. */
 export type CashflowManagementSourceType = 'BANK' | 'CASH';

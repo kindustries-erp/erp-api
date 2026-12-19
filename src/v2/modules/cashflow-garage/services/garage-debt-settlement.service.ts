@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AbstractDebtSettlementService } from '@/v2/core/debts-core';
+import { AbstractDebtSettlementService } from '@/v2/core/flows/debts';
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../entities/debt-garage.entity';
 

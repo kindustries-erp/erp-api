@@ -1,4 +1,4 @@
-import type { StockLedgerConfig } from '@/v2/core/inventory-movements-core';
+import type { StockLedgerConfig } from '@/v2/core/flows/inventory-movements';
 import { GarageItem } from '@/v2/modules/items-garage/entities/garage-item.entity';
 import { InventoryMovementsGarageBalance } from '../entities/inventory-movements-garage-balance.entity';
 import { InventoryMovementsGarageCostLayer } from '../entities/inventory-movements-garage-cost-layer.entity';

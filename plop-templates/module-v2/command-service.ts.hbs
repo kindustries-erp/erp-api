@@ -5,7 +5,7 @@ import { {{entityName}} } from '../entities/{{entityKebab}}.entity';
 import { Create{{entityName}}Dto } from '../dto/create-{{entityKebab}}.dto';
 import { Update{{entityName}}Dto } from '../dto/update-{{entityKebab}}.dto';
 import { to{{entityName}}EntityFields } from '../helpers/{{entityKebab}}.mapper';
-import { assertValidExtraData, mergeExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
+import { assertValidExtraData, mergeExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
 
 /** Ghi dữ liệu: tạo, cập nhật, xóa mềm. Việc kiểm tra tồn tại do Facade đảm nhiệm. */
 @Injectable()

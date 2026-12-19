@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AbstractLineItemResolver } from '@/v2/core/items-core';
+import { AbstractLineItemResolver } from '@/v2/core/data/items';
 import type { GarageItem } from '../entities/garage-item.entity';
 import type { GarageItemType } from '../helpers/garage-item-code.helper';
 import { GarageItemMatchService } from './garage-item-match.service';

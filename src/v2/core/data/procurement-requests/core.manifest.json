@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/procurement-requests",
+  "entity": "PurchaseRequest",
+  "style": "data",
+  "serviceKind": "abstract-services",
+  "barrel": "src/v2/core/data/procurement-requests/index.ts",
+  "module": "ProcurementRequestsCoreModule",
+  "moduleFile": "procurement-requests-core.module.ts",
+  "baseClasses": {
+    "entity": "BasePurchaseRequestEntity",
+    "createDto": "BaseCreatePurchaseRequestDto",
+    "contract": "BasePurchaseRequestContract",
+    "service": "AbstractPurchaseRequestCommandService"
+  },
+  "serviceFile": "abstract-purchase-request-command.service.ts",
+  "permissionPattern": "procurement-requests",
+  "requiredModuleFiles": [
+    "contracts",
+    "controllers",
+    "dto",
+    "entities",
+    "services"
+  ]
+}

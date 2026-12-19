@@ -25,6 +25,9 @@ if (!PASSWORD || BRANCHES.length < 2) {
 }
 const [BR_A, BR_B] = BRANCHES;
 const tag = Date.now();
+// SĐT bắt buộc khi tạo phiếu; khách smoke tạo ra được xóa mềm ở cuối.
+const PHONE = `+849${String(tag).slice(-8)}`;
+const customerIds = new Set();
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push(ok);
@@ -140,10 +143,12 @@ const created = await call('POST', '/cases-garage', {
     licensePlate: `BRS-${tag % 100000}`,
     vehicleBrandName: 'VinFast',
     customerName: 'Smoke branch scope',
+    customerPhone: PHONE,
   },
 });
 const id = created.d?.id;
 if (id) createdIds.push(id);
+if (created.d?.customerId) customerIds.add(created.d.customerId);
 check(
   'tạo xe NATIVE không chọn chi nhánh',
   ok(created) && !!id,
@@ -187,10 +192,12 @@ const withBranch = await call('POST', '/cases-garage', {
   body: {
     licensePlate: `BRA-${tag % 100000}`,
     customerName: 'Smoke branch scope A',
+    customerPhone: PHONE,
   },
 });
 const idA = withBranch.d?.id;
 if (idA) createdIds.push(idA);
+if (withBranch.d?.customerId) customerIds.add(withBranch.d.customerId);
 check(
   'tạo xe NATIVE có chi nhánh A → branchId = A',
   ok(withBranch) && withBranch.d?.branchId === BR_A,
@@ -227,6 +234,10 @@ for (const path of [
 for (const cid of createdIds) {
   const del = await call('DELETE', `/cases-garage/${cid}`);
   check(`xóa mềm xe smoke ${cid.slice(0, 8)}`, ok(del), short(del));
+}
+for (const cid of customerIds) {
+  const del = await call('DELETE', `/customers-garage/${cid}`);
+  check(`xóa mềm khách smoke ${cid.slice(0, 8)}`, ok(del), short(del));
 }
 
 const failed = results.filter((x) => !x).length;

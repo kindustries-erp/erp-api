@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
+import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import type {
   JournalSourceType,
   PostingSource,
   PostingSourcePort,
   PostingSyncRange,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import {
   toInvoiceSource,
   type InvoiceSourceRow,

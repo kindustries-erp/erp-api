@@ -1,6 +1,7 @@
 // Smoke trang thu chi garage V2 (`/api/v2/cashflow-garage/vouchers`). CÓ GHI DB: tạo phiếu thử rồi hủy
 // (hủy là soft, phiếu ở lại trạng thái CANCELLED, phần trừ nợ được đảo). Chỉ chạy trên DB test, không chạy production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -27,12 +28,14 @@ if (!login.ok) {
 }
 const TOKEN = (await login.json()).data?.accessToken;
 
-async function call(path, method = 'GET', body) {
+/** Lệnh ghi phiếu trả `FlowResult`: `d` là dòng phiếu (`data`), phần còn lại đọc ở `raw`. */
+async function call(path, method = 'GET', body, key = randomUUID()) {
   const r = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       Authorization: `Bearer ${TOKEN}`,
       'Content-Type': 'application/json',
+      'Idempotency-Key': key,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -41,6 +44,7 @@ async function call(path, method = 'GET', body) {
     status: r.status,
     ok: r.ok,
     d: data?.data ?? data,
+    raw: data,
     message: JSON.stringify(data?.message ?? '').slice(0, 200),
   };
 }
@@ -123,7 +127,7 @@ try {
       `${dup.status} ${dup.message}`,
     );
 
-    const receipt = await call(V2, 'POST', {
+    const receiptBody = {
       voucherType: 'RECEIPT',
       amount: 1000,
       transDate: today,
@@ -132,7 +136,20 @@ try {
       payerType: 'KH',
       paymentContent: '1. KH thanh toán',
       note: 'smoke garage-cashflow-v2',
-    });
+    };
+    const receiptKey = randomUUID();
+    const dry = await call(V2, 'POST', { ...receiptBody, dryRun: true });
+    const dryRow = await call(`${V2}/${dry.d?.id}`);
+    check(
+      'B2a chạy thử: có số dư dự kiến, không ghi phiếu',
+      dry.ok &&
+        dry.raw?.dryRun === true &&
+        dry.raw.balances.reduce((s, b) => s + b.adding, 0) === 1000 &&
+        dryRow.status === 404 &&
+        (await debtBalance(debt.id, debt.caseId)) === before,
+      `${dry.status} ${dry.message} đọc lại=${dryRow.status}`,
+    );
+    const receipt = await call(V2, 'POST', receiptBody, receiptKey);
     check(
       'B2 tạo phiếu thu gắn phiếu DV (mặc định PAID)',
       receipt.ok && receipt.d?.status === 'PAID' && receipt.d?.voucherCode,
@@ -141,6 +158,18 @@ try {
     if (receipt.ok) {
       created.push(receipt.d.id);
       const id = receipt.d.id;
+      const again = await call(V2, 'POST', receiptBody, receiptKey);
+      check(
+        'B2b gửi lại cùng khóa: trả phiếu cũ, không tạo phiếu mới',
+        again.ok && again.raw?.replayed === true && again.d?.id === id,
+        `${again.status} ${again.message}`,
+      );
+      check(
+        'B2c FlowResult: direction IN, balances cộng 1.000',
+        receipt.d.direction === 'IN' &&
+          receipt.raw.balances.reduce((s, b) => s + b.adding, 0) === 1000,
+        JSON.stringify(receipt.raw.balances),
+      );
       const alloc1 = await call(`${V2}/${id}/allocations`);
       check(
         'B3 phiếu trừ đúng 1.000 vào công nợ',
@@ -195,8 +224,12 @@ try {
       console.log(
         `INFO V1 sau khi hủy: ${mirrored ? `còn phiếu, payment_status=${mirrored.paymentStatus}, amount=${mirrored.amount}` : 'không còn phiếu'}`,
       );
-      const again = await call(`${V2}/${id}/cancel`, 'POST');
-      check('B8 hủy lần 2 bị chặn', !again.ok, `${again.status}`);
+      const cancelAgain = await call(`${V2}/${id}/cancel`, 'POST');
+      check(
+        'B8 hủy lần 2 bị chặn (400 kèm issues)',
+        cancelAgain.status === 400 && cancelAgain.raw?.issues?.length === 1,
+        `${cancelAgain.status}`,
+      );
       created.pop();
     }
   }

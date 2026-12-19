@@ -1,4 +1,4 @@
-import { toMoney, type UpsertDebtOriginCommand } from '@/v2/core/debts-core';
+import { toMoney, type UpsertDebtOriginCommand } from '@/v2/core/flows/debts';
 import type { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
 import {
   CaseOrigin,

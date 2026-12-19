@@ -1,7 +1,7 @@
 import type {
   CreateCashflowVoucherInput,
   UpdateCashflowVoucherInput,
-} from '@/v2/core/cashflow-vouchers-core';
+} from '@/v2/core/data/cashflow-vouchers';
 
 /** Dữ liệu tạo phiếu thu chi garage: trường đa ngành của lõi + trường riêng garage. */
 export interface CreateGarageCashflowVoucherInput extends CreateCashflowVoucherInput {
@@ -40,7 +40,10 @@ export interface CashflowVoucherGarageRow {
   id: string;
   branchExternalId: string | null;
   voucherCode: string;
+  /** Nhãn loại phiếu; chiều tiền đọc ở `direction`. */
   voucherType: 'RECEIPT' | 'PAYMENT';
+  /** Chiều tiền: thu vào hoặc chi ra. */
+  direction: 'IN' | 'OUT';
   status: string;
   transDate: string;
   amount: number;

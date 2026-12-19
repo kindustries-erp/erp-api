@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import { DataSource, QueryFailedError } from 'typeorm';
 
-import { ImportPreview } from '@/v2/core/xlsx-core';
+import { ImportPreview } from '@/v2/core/engines/xlsx';
 
 import { EmployeeImportRow } from './employee-import.schema';
 import { EmployeeImportService } from './employee-import.service';

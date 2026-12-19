@@ -1,4 +1,4 @@
-import { toVnWall } from '@/v2/core/base-core/helpers/vn-time.util';
+import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 import type { CaseDetail } from '../../services/case-detail-query.service';
 
 type CaseLine = NonNullable<CaseDetail['services']>[number];

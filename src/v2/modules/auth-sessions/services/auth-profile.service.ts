@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { AppConfigService } from '@/app-config/app-config.service';
 import { AuditWriterService } from '@/v2/modules/audit-logs/services/audit-writer.service';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { UsersAuthService } from '../../users-management/services/users-auth.service';
 import { resolveEffectiveUserProfile } from '../../users-management/helpers/user-profile-override.helper';
 import type { UpdateProfileDto } from '../dto/update-profile.dto';

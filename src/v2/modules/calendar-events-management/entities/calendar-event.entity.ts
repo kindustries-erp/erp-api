@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseCalendarEventEntity } from '@/v2/core/calendar-events-core';
+import { BaseCalendarEventEntity } from '@/v2/core/data/calendar-events';
 
 /**
  * Sự kiện lịch dùng chung toàn công ty (bảng `calendar_events_management`).

@@ -6,7 +6,7 @@ import {
   NotificationPurgeJob,
   resolveRetentionDays,
 } from './notification-purge.job';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 
 describe('resolveRetentionDays', () => {
   it('dùng mặc định 90 khi thiếu hoặc không hợp lệ', () => {

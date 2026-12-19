@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 
-import type { NotificationPayload } from '@/v2/core/notifications-core';
-import { isAdminEmail } from '@/v2/core/users-core/helpers/admin-email.helper';
+import type { NotificationPayload } from '@/v2/core/platform/notifications';
+import { isAdminEmail } from '@/v2/core/platform/users/helpers/admin-email.helper';
 import { NotificationsPublisherService } from '@/v2/modules/notifications-inbox/services/notifications-publisher.service';
 import type { ZaloAlertKind } from '@/v2/modules/zalo-oa';
 

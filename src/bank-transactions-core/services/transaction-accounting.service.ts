@@ -10,7 +10,7 @@ import { AccountingCoreService } from '../../accounting-core/services/accounting
 import { UpdateBankTransactionDto } from '../dto/update-bank-transaction.dto';
 import { CreateBankTransactionDto } from '../dto/create-bank-transaction.dto';
 import { normalizeBranchColumns } from '../../common/utils/branch-ids.util';
-import { BusinessPartnersCoreService } from '@/v2/core/business-partners-core';
+import { BusinessPartnersCoreService } from '@/v2/core/data/business-partners';
 import type {
   CashflowClassification,
   CashflowPurpose,

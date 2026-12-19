@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/spreadsheet",
+  "entity": "BaseSpreadsheetEntity",
+  "style": "engine",
+  "barrel": "src/v2/core/engines/spreadsheet/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseSpreadsheetEntity",
+    "createDto": null,
+    "contract": null,
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

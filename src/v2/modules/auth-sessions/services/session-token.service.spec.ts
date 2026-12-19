@@ -1,4 +1,4 @@
-import { AbstractAuthSessionService } from '@/v2/core/auth-core';
+import { AbstractAuthSessionService } from '@/v2/core/platform/auth';
 import { SessionTokenService } from './session-token.service';
 import type { Repository } from 'typeorm';
 import type { AuthSession } from '../entities/auth-session.entity';

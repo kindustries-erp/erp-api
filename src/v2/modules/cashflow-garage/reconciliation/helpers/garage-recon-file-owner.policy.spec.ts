@@ -1,6 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 
-import { FileOwnerRegistry } from '@/v2/core/file-attachments-core';
+import { FileOwnerRegistry } from '@/v2/core/platform/file-attachments';
 
 import { GarageReconFileOwnerPolicy } from './garage-recon-file-owner.policy';
 

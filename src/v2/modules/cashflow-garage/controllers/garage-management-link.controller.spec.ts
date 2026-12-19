@@ -10,12 +10,30 @@ describe('GarageManagementLinkController', () => {
     links as unknown as GarageVoucherManagementLinkService,
   );
 
-  it('chuyển chi nhánh header, id phiếu, dòng tiền xuống service', async () => {
+  it('chuyển chi nhánh header, id phiếu, dòng tiền và thông tin lệnh xuống service', async () => {
+    const req = { user: { sub: 'u1' } };
+    const meta = {
+      actorId: 'u1',
+      idempotencyKey: 'k',
+      dryRun: false,
+      note: null,
+    };
     await expect(
-      controller.link('g1', { managementVoucherId: 'm1' }, 'b1'),
+      controller.link(
+        'g1',
+        { managementVoucherId: 'm1', dryRun: true },
+        'k',
+        'b1',
+        req,
+      ),
     ).resolves.toBe('linked');
-    expect(links.link).toHaveBeenCalledWith('b1', 'g1', 'm1');
-    await expect(controller.unlink('g1', undefined)).resolves.toBe('unlinked');
-    expect(links.unlink).toHaveBeenCalledWith(undefined, 'g1');
+    expect(links.link).toHaveBeenCalledWith('b1', 'g1', 'm1', {
+      ...meta,
+      dryRun: true,
+    });
+    await expect(
+      controller.unlink('g1', {}, 'k', undefined, req),
+    ).resolves.toBe('unlinked');
+    expect(links.unlink).toHaveBeenCalledWith(undefined, 'g1', meta);
   });
 });

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import { buildPagination } from '@/common/utils/paginated-result';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import type {

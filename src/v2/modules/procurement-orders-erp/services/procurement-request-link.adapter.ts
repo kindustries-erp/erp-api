@@ -4,7 +4,7 @@ import { ProcurementRequestOrderingService } from '@/v2/modules/procurement-requ
 import {
   RequestLinkPort,
   RequestLineItem,
-} from '@/v2/core/procurement-orders-core/services/request-link.port';
+} from '@/v2/core/data/procurement-orders/services/request-link.port';
 
 export const PROCUREMENT_REQUEST_LINK = Symbol('PROCUREMENT_REQUEST_LINK');
 

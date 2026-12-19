@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AbstractBranchQueryService } from '@/v2/core/branches-core';
+import { AbstractBranchQueryService } from '@/v2/core/platform/branches';
 import { BranchManagement } from '../entities/branch-management.entity';
 
 @Injectable()

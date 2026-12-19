@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import type { AccountRef } from '@/v2/core/chart-of-accounts-core';
+import type { AccountRef } from '@/v2/core/data/chart-of-accounts';
 
 /** Hình dạng dữ liệu trả ra API. Không trả entity trực tiếp. */
 export class ChartOfAccountResponseDto {

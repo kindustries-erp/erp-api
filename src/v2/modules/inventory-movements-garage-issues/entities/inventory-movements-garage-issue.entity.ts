@@ -1,5 +1,5 @@
 import { Column, Entity, Index, OneToMany, type Relation } from 'typeorm';
-import { BaseStockVoucherEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockVoucherEntity } from '@/v2/core/flows/inventory-movements';
 import type { InventoryMovementsGarageIssueLine } from './inventory-movements-garage-issue-line.entity';
 
 /** Phiếu xuất kho Garage. Số dư bị trừ khỏi sổ tồn GARAGE khi ghi sổ. */

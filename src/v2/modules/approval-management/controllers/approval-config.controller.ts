@@ -3,8 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core/enums';
-import { UpdateApprovalSettingDto } from '@/v2/core/approval-core/dto/approval-action.dto';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac/enums';
+import { UpdateApprovalSettingDto } from '@/v2/core/engines/approval/dto/approval-action.dto';
 import { ApprovalSettingsService } from '../services/approval-settings.service';
 import { ApproverDirectoryService } from '../services/approver-directory.service';
 

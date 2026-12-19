@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { LoansService } from './loans.service';
 import { LoanQueryService } from './services/loan-query.service';
 import { LoanCommandService } from './services/loan-command.service';
-import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
+import { AmortizationMethod, LoanStatus } from '@/v2/core/data/loans';
 
 describe('LoansService (Facade)', () => {
   let service: LoansService;

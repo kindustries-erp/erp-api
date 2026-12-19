@@ -6,7 +6,7 @@ Workflow đầy đủ: [`../../../workflows/erp-api-structure.md`](../../../work
 ## 0. Vị trí
 
 Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-web/src/v2/`):
-- **Lõi (base để kế thừa)**: Nằm trong `src/v2/core/<họ>-core/`. Chỉ chứa entity trừu tượng, service trừu tượng, type, helper thuần, manifest và barrel. Không có `@Entity`, `@Controller`, job `@Cron` hay bảng DB. Ví dụ `src/v2/core/notifications-core/` (base `BaseNotificationEntity`, `AbstractNotificationQueryService`, `AbstractNotificationCommandService`).
+- **Lõi (base để kế thừa)**: Nằm trong `src/v2/core/<tầng>/<họ>/` (mục 0c). Chỉ chứa entity trừu tượng, service trừu tượng, type, helper thuần, manifest và barrel. Không có `@Entity`, `@Controller`, job `@Cron` hay bảng DB. Ví dụ `src/v2/core/platform/notifications/` (base `BaseNotificationEntity`, `AbstractNotificationQueryService`, `AbstractNotificationCommandService`).
 - **Module (mọi thứ cụ thể)**: Nằm trong `src/v2/modules/<module-name>/`. Chứa entity `@Entity`, service kế thừa base, job, controller, DTO, mapper, facade và module Nest. Ví dụ `src/v2/modules/notifications-inbox/` (bảng `notifications_inbox`).
 - Lõi cũ còn vi phạm (`[LEGACY-CORE]`) được liệt kê ở `LEGACY_CORE_ALLOWLIST` trong `plop-helpers/apiCoreLayout.test.mjs`. Chuyển từng họ khi có lệnh riêng.
 - Generator `api-core` sinh lõi base-only: entity và engine abstract, không module Nest, không provider. Module mỏng (`api-thin-module`, `api-workflow-module`) không import module lõi cho họ mới.
@@ -14,7 +14,7 @@ Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-w
 
 ## 0a. Quy ước đặt tên thư mục v2
 
-- **Lõi** `src/v2/core/<họ>-core/`: tên luôn kết thúc `-core`. Generator `api-core` nhận tên có hoặc không có `-core` và tự thêm hậu tố. Tên class (`Base<Entity>...`; `<Họ>CoreModule` chỉ còn ở họ cũ) và tên file service giữ theo phần gốc, không nhân đôi `-core`.
+- **Lõi** `src/v2/core/<tầng>/<họ>/`: tên không có hậu tố `-core` hay `-flow` (tầng đã nói vai trò). Generator `api-core` hỏi tầng và từ chối tên có hậu tố `-core`. Tên class (`Base<Entity>...`, `Abstract<Họ>FlowService`) và tên file service giữ theo phần gốc.
 - **Module** `src/v2/modules/<gốc>-<biến thể>/`: biến thể đặt ở hậu tố, ví dụ `procurement-orders-garage`, `procurement-orders-erp`, `invoices-finance`. Không dùng tiền tố `erp-`, `garage-`, `finance-`. `rbac` là tên miền (quản trị quyền), không phải tiền tố biến thể, nên module quản trị role là `rbac-roles`. Module không có biến thể (`business-partners-management`, `purchase-orders`) giữ nguyên.
 - **Route = `api/v2/<tên thư mục module>`**: `@Controller('api/v2/<tên-module>')` là một chuỗi duy nhất, không alias `api/v1`, không đoạn thừa trùng tên module (ví dụ `rbac-roles` dùng `/api/v2/rbac-roles/:id`, không phải `/api/v2/rbac-roles/roles/:id`). Đổi tên thư mục thì đổi route cùng đợt, web (V1 và V2), smoke và E2E sửa theo. Route tĩnh (`column-options`, `collections`, `next-code`) khai báo trước `:id`.
 - **Hợp đồng không đổi khi đổi tên thư mục**: `permissionPattern` và `ErpResource`, tên bảng (`@Entity`), tên class và symbol trong barrel. Khi triển khai module đã có, truyền tường minh `tableNameInput`, `routePathInput`, `permissionResourceInput` cho generator; không để generator suy ra từ tên thư mục.
@@ -33,11 +33,45 @@ Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-w
 - **Quy ước tên**: code và response API camelCase; cột DB snake_case qua `@Column({ name })`.
 - **Đánh giá use case đa ngành** trước khi tạo lõi/module: liệt kê ≥3 use case (không bó trong ERP), mỗi field hỏi "mọi use case cần không" (cần → lõi, một ngành → module, phát sinh sau → `extra_data`), ghi bảng `use case → field` vào `SKILL.md` của lõi. Chỉ có một use case thì dừng và hỏi người dùng.
 
+## 0c. Bốn tầng core và vai module (2026-12-19)
+
+Import có dạng `@/v2/core/<tầng>/<tên>`. Bảng đầy đủ nằm ở `tier` trong `core.manifest.json` của từng lõi.
+
+| Tầng | `style` | Chứa gì | Được import |
+| :--- | :--- | :--- | :--- |
+| `platform` | `platform` | hạ tầng: base, auth, rbac, audit, branches, users, file-attachments, notifications, scheduler, table-preferences, flow-events, flow-idempotency | `platform` |
+| `engines` | `engine` | công cụ không gắn một họ dữ liệu: reconciliation, approval, link-override, document-graph, xlsx, spreadsheet, einvoice-gdt, ai-hub, export-jobs | `platform`, `engines` |
+| `data` | `data` | khung dữ liệu gốc của một họ: invoices, cashflow-vouchers, cases, goods-receipts, ... | `platform`, `engines`, `data` |
+| `flows` | `flow` | khung luồng nghiệp vụ: base, netoff, debts, cashflow-links, posting, procurement, inventory-movements | `platform`, `engines`, `data`, `flows/base` |
+
+- Core chỉ import `@/v2/core/**`, `@/common/**` và thư viện ngoài; không import module hay V1, không chứa tên module.
+- Manifest: `tier` là tầng, `style` theo bảng trên, `serviceKind` (`engine`, `abstract-services`, `orchestrator`) là kiểu service để plop chọn template. `layer` vẫn là `api` hoặc `web`.
+
+Vai module đọc từ tên:
+- `*-process-*`: điều phối tổng, ghép nhiều module (ví dụ `procurement-process-garage`). Chỉ module giữ route HTTP được import. Process không import ngược module đó, trừ entity và type (`entities/`, `contracts/`, `*.types.ts`).
+- `*-flow-*`: một nghiệp vụ, có sổ riêng (`netoff-flow-finance`, `posting-flow-finance`, `cashflow-links-flow-finance`). Không import module `-flow-` khác, trừ mảnh SQL chỉ đọc `helpers/*.sql.ts`. Muốn ghép thì đi qua process, muốn phản ứng thì nghe event.
+- Còn lại là module dữ liệu; được cài flow core cho sổ của chính nó (ví dụ `cashflow-garage` cài `flows/debts`).
+
+`src/v2/v2-layer-boundary.spec.ts` kiểm các luật trên, không có allowlist. Dời hoặc đổi tên lõi hàng loạt: sửa bảng trong `scripts/move-v2-cores.lib.ts` rồi chạy `bun .agents/skills/erp-api-structure/scripts/move-v2-cores.ts --dry-run`, xem báo cáo, sau đó `--apply`.
+
+## 0d. Hợp đồng lệnh ghi của flow (`FlowResult`, 2026-12-19)
+
+Áp cho mọi lệnh ghi đi qua `core/flows`: cấn trừ, liên kết, hạch toán, phiếu thu chi và phân bổ garage, nhập hàng.
+
+- **Request**: bắt buộc header `Idempotency-Key` (tối đa 100 ký tự, thiếu thì 400), đọc bằng `@IdempotencyKey()`. DTO kế thừa `FlowCommandDto` (`dryRun?`, `note?`), đổi sang `FlowCommandMeta` bằng `toFlowMeta`; lệnh nội bộ không qua HTTP dùng `internalFlowMeta`. Không làm route `/preview`: gửi `dryRun: true`.
+- **Response**: `FlowResult { operation, dryRun, replayed, data, balances, issues }`. `balances` là số dư chứng từ bị ảnh hưởng `{ ref, total, used, adding, remaining }`; chứng từ tham chiếu bằng `DocumentRef { type, id, code }`.
+- **Lỗi nghiệp vụ**: `issues.push(issue(code, message))` trong `work`; có `error` thì rollback và trả 400 `{ message, issues }`. Cảnh báo dùng `severity: 'warning'`, vẫn ghi. Chạy thử trả 200 kèm `issues` để màn hình hiện được cả số dư lẫn lỗi.
+- **Chống ghi trùng**: cùng khóa, cùng nội dung thì trả kết quả đã lưu với `replayed: true`. Cùng khóa nhưng khác nội dung, ghi chú hoặc người gửi thì 409. Khóa lưu ở `idempotency_keys_flow`, cùng transaction với lệnh.
+- **Service**: kế thừa `AbstractFlow` (`flows/base`), gọi `run({ operation, meta, payload }, work)`; bước nằm trong transaction của lệnh khác gọi `runWithin(context, work)`. Không tự viết transaction kèm phát event.
+- **Động từ**: `apply` ghi, `reverse` đảo dòng sổ (chỉ thêm dòng), `cancel` hủy chứng từ, `discard` bỏ nháp hoặc bỏ lô.
+- **Hạch toán qua event**: module ghi xong thì phát `DOCUMENT_CHANGED { scope, ids, actorId }` qua `FlowEventBus` (`platform/flow-events`); `posting-flow-finance` nghe và dựng lại bút toán **đã có**, không tạo mới. Không gọi thẳng `PostingFlowService`.
+- **Web**: gọi qua `flowRequest`, hiện bằng `V2FlowIssues` và `V2FlowBalances` (skill web `erp-ui-structure`, `references/v2-migration.md` mục 3).
+
 ## 1. Quy ước v2
 
 | Lớp | File | Quy tắc |
 | :--- | :--- | :--- |
-| Entity | `entities/*.entity.ts` | Kế thừa chuỗi base trong `src/v2/core/base-core` (xem mục 1b). Cột snake_case qua `name:`; cờ `isDeleted` (không dùng `DeleteDateColumn`) |
+| Entity | `entities/*.entity.ts` | Kế thừa chuỗi base trong `src/v2/core/platform/base` (xem mục 1b). Cột snake_case qua `name:`; cờ `isDeleted` (không dùng `DeleteDateColumn`) |
 | DTO vào | `dto/create-*.dto.ts`, `update-*` (PartialType), `query-*` (PaginationDto) | class-validator + Swagger |
 | DTO ra | `dto/*-response.dto.ts` | Không trả entity ra ngoài module |
 | Mapper | `helpers/*.mapper.ts` | Hàm thuần. Hai chiều: entity→response, DTO→entity (bỏ `undefined`) |
@@ -46,11 +80,11 @@ Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-w
 | Facade | `<module>.service.ts` | Điều phối, `NotFoundException`, luôn trả response DTO |
 | Controller | `controllers/*.controller.ts` | `@RequirePermissions({ resource: ErpResource.X, action: ErpAction.READ\|CREATE\|UPDATE\|DELETE\|PURGE })`; xóa cứng dùng `PURGE` và route `:id/permanent` |
 
-Enum quyền: `src/v2/core/rbac-core/enums/erp-action.enum.ts` (`ErpAction`), `src/v2/core/rbac-core/enums/erp-resource.enum.ts` (`ErpResource`), xuất qua `@/v2/core/rbac-core`. Không dùng chuỗi literal cho quyền.
+Enum quyền: `src/v2/core/platform/rbac/enums/erp-action.enum.ts` (`ErpAction`), `src/v2/core/platform/rbac/enums/erp-resource.enum.ts` (`ErpResource`), xuất qua `@/v2/core/platform/rbac`. Không dùng chuỗi literal cho quyền.
 
 ## 1b. Chuỗi base chung và `extraData`
 
-Lõi `src/v2/core/base-core` (barrel `@/v2/core/base-core`) là chuỗi entity nền dùng chung. Mỗi lớp thêm đúng một nhóm cột:
+Lõi `src/v2/core/platform/base` (barrel `@/v2/core/platform/base`) là chuỗi entity nền dùng chung. Mỗi lớp thêm đúng một nhóm cột:
 
 | Lớp | Cột thêm | Dùng cho |
 | :--- | :--- | :--- |
@@ -61,12 +95,12 @@ Lõi `src/v2/core/base-core` (barrel `@/v2/core/base-core`) là chuỗi entity n
 
 - TypeORM 0.3: khi cột trùng tên, **cột của lớp cha thắng**. Entity legacy có cột `timestamp` (hóa đơn, dòng hóa đơn, chi nhánh, đối tác) chỉ kế thừa `CoreBaseEntity` và giữ khai báo riêng, không override.
 - `extraData` là dữ liệu tùy biến để bổ sung field sau này mà không đổi cột cũ. Quy tắc:
-  - DTO create/update khai báo bằng `@ExtraDataField()` (`base-core/dto/extra-data.decorator.ts`); client cũ không gửi field vẫn hợp lệ.
+  - DTO create/update khai báo bằng `@ExtraDataField()` (`platform/base/dto/extra-data.decorator.ts`); client cũ không gửi field vẫn hợp lệ.
   - Tạo: không gửi thì lưu `{}`.
-  - Sửa header/danh mục: **merge cấp 1** qua `mergeExtraData` (`base-core/helpers/extra-data.util.ts`); giá trị `null` xóa key; không gửi field thì giữ nguyên.
+  - Sửa header/danh mục: **merge cấp 1** qua `mergeExtraData` (`platform/base/helpers/extra-data.util.ts`); giá trị `null` xóa key; không gửi field thì giữ nguyên.
   - Dòng chứng từ được thay theo bộ nên ghi theo payload, không merge.
   - Giới hạn (`assertValidExtraData`, 400 khi vi phạm): object, tối đa 16 KB, sâu 5 cấp, key tối đa 64 ký tự, cấm `__proto__`, `constructor`, `prototype`.
-  - Chặn ở hai lớp: `RejectUnsafeExtraDataPipe` (`base-core/pipes`, đăng ký trong `main.ts` TRƯỚC ValidationPipe) kiểm body thô, vì ValidationPipe của Nest tự xóa key `__proto__` mà không báo lỗi; và service kiểm lại cho mọi caller không đi qua HTTP.
+  - Chặn ở hai lớp: `RejectUnsafeExtraDataPipe` (`platform/base/pipes`, đăng ký trong `main.ts` TRƯỚC ValidationPipe) kiểm body thô, vì ValidationPipe của Nest tự xóa key `__proto__` mà không báo lỗi; và service kiểm lại cho mọi caller không đi qua HTTP.
   - Logic kiểm và merge nằm ở lớp command/service, không ở controller. Response luôn trả `extraData` là object (không null).
 - **Mẫu override cho module sync từ hệ ngoài** (chi tiết: workflow `erp-api-structure.md`, mục "Mẫu override"): cột hiện có là giá trị hiệu lực; thêm `source_snapshot` và `overrides` (jsonb). Projector luôn ghi snapshot, chỉ ghi cột hiệu lực khi field không nằm trong `overrides`; sửa ở v2 không ghi ngược nguồn; có endpoint về giá trị nguồn; `_deleted` cho xóa mềm dòng; nối dòng bằng `(account_key, external_id)`.
 - Migration thêm cột: `ADD COLUMN IF NOT EXISTS "extra_data" jsonb NOT NULL DEFAULT '{}'::jsonb` kèm `CHECK (jsonb_typeof("extra_data") = 'object')`. Không đổi kiểu cột cũ.
@@ -163,10 +197,10 @@ bunx plop api-voucher-v2
 9. `wireInput`: Nối tự động vào AppModule và DataSource (`true`/`false`).
 
 ### Cấu trúc sinh ra (tại `src/v2/modules/<module-name>/`):
-- **Entities**: Header và Line kế thừa `BaseGoodsReceiptEntity` và `BaseGoodsReceiptLineEntity` từ `@/v2/core/goods-receipts-core/entities/`, tự động có sẵn các trường chuẩn chứng từ (`receiptNo`, `status`, `totalAmount`, timestamps, timestamps line, FK cascade).
-- **DTOs**: Create, Update, Query, Response DTOs kế thừa trực tiếp từ `@/v2/core/goods-receipts-core/dto/`, loại bỏ mã lặp class-validator & Swagger annotations.
+- **Entities**: Header và Line kế thừa `BaseGoodsReceiptEntity` và `BaseGoodsReceiptLineEntity` từ `@/v2/core/data/goods-receipts/entities/`, tự động có sẵn các trường chuẩn chứng từ (`receiptNo`, `status`, `totalAmount`, timestamps, timestamps line, FK cascade).
+- **DTOs**: Create, Update, Query, Response DTOs kế thừa trực tiếp từ `@/v2/core/data/goods-receipts/dto/`, loại bỏ mã lặp class-validator & Swagger annotations.
 - **Helpers**: Mapper hai chiều Header + nested Lines (tự tính tổng dòng hàng).
-- **Core Engine Integration**: Tự động kết nối `BaseVoucherEngineService` (`@/v2/core/goods-receipts-core`):
+- **Core Engine Integration**: Tự động kết nối `BaseVoucherEngineService` (`@/v2/core/data/goods-receipts`):
   - Sinh mã theo ngày: `generateDailyVoucherNo` (`PREFIX-YYYYMMDD-001`).
   - Kiểm tra trạng thái: `validateVoucherTransition` (`DRAFT` -> `POSTED` -> `CANCELLED`).
   - Xóa mềm: Chỉ cho phép xóa khi ở trạng thái `DRAFT`.
@@ -192,18 +226,19 @@ Các file trong `plop-helpers/` là hàm thuần: `apiV2Fields`, `apiV2Data`, `a
 
 | Module V1 | Module V2 (`src/v2/`) | Trạng thái |
 | :--- | :--- | :--- |
-| `notifications-core` (v2, mới) | Lõi base `src/v2/core/notifications-core/` (`BaseNotificationEntity`, abstract query/command service, types) & module `src/v2/modules/notifications-inbox/` (entity `NotificationInbox` bảng `notifications_inbox`, controller `/api/v2/notifications-inbox`, publisher, job `notifications-purge`). Bảng đổi từ `notifications_core` bằng migration `20261109150000`. | Đã v2 theo quy tắc base-trong-core, cụ thể-trong-module. |
-| `business-partners-core` `[LEGACY-CORE]` | Lõi `src/v2/core/business-partners-core/` (entity `ErpBusinessPartner`, services, contracts, `core.manifest.json`) & module `src/v2/modules/business-partners-management/` (route `/api/v2/business-partners`, alias v1 `business-partners`) | Đã v2 chuẩn hóa 2 tầng Core & Module. Controller và route giữ nguyên 100%, UI không đổi. |
-| `branches-core` | Lõi `src/v2/core/branches-core/` (chỉ base: `BaseBranchEntity`, `BaseBranchExternalLinkEntity`, abstract query/command, `BranchReferencePort`) & module `src/v2/modules/branches-management/` (entity `branches_management`, service, controller, mapper, seed; route `/api/v2/branches`). | Đã đưa ra khỏi `[LEGACY-CORE]` (2026-11-18): bảng đổi tên từ `erp_branches`, có `is_deleted`, timestamptz, `DELETE` xóa mềm và 409 khi còn tham chiếu. Manifest `v2-core`, `module: null`. Còn ngoại lệ JWT-only, body không siết validator; xem module skill `branches-core`. |
-| `link-override-core` (mới, 2026-11-23) | Lõi `src/v2/core/link-override-core/` (base-only: helper, kiểu cột, DTO, `LinkSourcePort`, `BaseLinkOverrideEngine`, manifest `orchestrator`); pilot `procurement-requests-garage` (`branchName`). | Chưa có bảng/route riêng. Xem mục 5d. Chưa rollout sang module khác. |
-| `erp-invoices-core` (lõi: list/get/create/update/bulk/soft-delete) | `src/v2/core/invoices-core/` (Core Foundation) & `src/v2/modules/invoices-finance/` (route `/api/v2/invoices`, chạy song song) | Đang migrate. Tách Core (Abstract entities, Engine tính toán dùng chung, DTOs) và Business Module `finance-invoices` (kế thừa Core, Controller V2, Query/Command). Entity `FinanceInvoice`, `FinanceInvoiceItem` trỏ cùng bảng `erp_invoices` / `erp_invoice_items`, không migration. |
+| `notifications-core` (v2, mới) | Lõi base `src/v2/core/platform/notifications/` (`BaseNotificationEntity`, abstract query/command service, types) & module `src/v2/modules/notifications-inbox/` (entity `NotificationInbox` bảng `notifications_inbox`, controller `/api/v2/notifications-inbox`, publisher, job `notifications-purge`). Bảng đổi từ `notifications_core` bằng migration `20261109150000`. | Đã v2 theo quy tắc base-trong-core, cụ thể-trong-module. |
+| `business-partners-core` `[LEGACY-CORE]` | Lõi `src/v2/core/data/business-partners/` (entity `ErpBusinessPartner`, services, contracts, `core.manifest.json`) & module `src/v2/modules/business-partners-management/` (route `/api/v2/business-partners`, alias v1 `business-partners`) | Đã v2 chuẩn hóa 2 tầng Core & Module. Controller và route giữ nguyên 100%, UI không đổi. |
+| `branches-core` | Lõi `src/v2/core/platform/branches/` (chỉ base: `BaseBranchEntity`, `BaseBranchExternalLinkEntity`, abstract query/command, `BranchReferencePort`) & module `src/v2/modules/branches-management/` (entity `branches_management`, service, controller, mapper, seed; route `/api/v2/branches`). | Đã đưa ra khỏi `[LEGACY-CORE]` (2026-11-18): bảng đổi tên từ `erp_branches`, có `is_deleted`, timestamptz, `DELETE` xóa mềm và 409 khi còn tham chiếu. Manifest `v2-core`, `module: null`. Còn ngoại lệ JWT-only, body không siết validator; xem module skill `branches-core`. |
+| `link-override-core` (mới, 2026-11-23) | Lõi `src/v2/core/engines/link-override/` (base-only: helper, kiểu cột, DTO, `LinkSourcePort`, `BaseLinkOverrideEngine`, manifest `orchestrator`); pilot `procurement-requests-garage` (`branchName`). | Chưa có bảng/route riêng. Xem mục 5d. Chưa rollout sang module khác. |
+| `document-graph` (2026-12-19) | Lõi `src/v2/core/engines/document-graph/`: module viết `DocumentGraphReader` (`root`, `expand`), gọi `DocumentGraphService.build(reader, rootId, userId)` để duyệt 3 chặng, che theo quyền và tổng hợp. | Module gọi phải kiểm quyền xem chứng từ gốc trước. Code V2 mới không gọi `document-traceability.service` (đọc bảng V1; `v2-legacy-tables-boundary.spec.ts` chặn). Đang dùng: `cases-garage`. |
+| `erp-invoices-core` (lõi: list/get/create/update/bulk/soft-delete) | `src/v2/core/data/invoices/` (Core Foundation) & `src/v2/modules/invoices-finance/` (route `/api/v2/invoices`, chạy song song) | Đang migrate. Tách Core (Abstract entities, Engine tính toán dùng chung, DTOs) và Business Module `finance-invoices` (kế thừa Core, Controller V2, Query/Command). Entity `FinanceInvoice`, `FinanceInvoiceItem` trỏ cùng bảng `erp_invoices` / `erp_invoice_items`, không migration. |
 | `purchase-orders-core` (v2, đã gỡ) | Không còn module/lõi v2 `purchase-orders`. Đã kiểm tra: không có caller nào (erp-web, erp-api, test, scripts) gọi `/api/v2/purchase-orders`. Khôi phục từ commit `5b1ec29` nếu cần. PO dùng v1: `src/purchase-orders-core/`, route `/api/v1/purchase-orders`. | Đã gỡ cùng đợt đổi tên. |
-| `rbac-core` (kiểm quyền dùng chung + quản trị role) | Lõi `src/v2/core/rbac-core/` (chỉ base, style `orchestrator`: `enums/` xuất qua `@/v2/core/rbac-core`, helper `checkPermissionMatch`, hợp đồng `RbacPermissionGrant`, `RbacAccessService` abstract làm DI token); module `src/v2/modules/rbac-roles/` (entity `RbacRole`/`RbacPermission`/`RbacUserRole` ở bảng `rbac_roles`/`rbac_permissions`/`rbac_user_roles`, `TypeOrmRbacAccessService`, `@Global`; route vẫn `/api/v2/rbac-roles`, chung UI). Chuẩn hóa 2026-11-23 (đổi tên bảng bằng migration `20261123110000`). | Hợp đồng HTTP giữ nguyên v1. Khác biệt có chủ đích: `GET roles/:roleId/users` chỉ trả `{id, email}`; id/roleId sai UUID trả 400 (trước đây 500). Xóa role vẫn là xóa cứng (bảng `rbac_roles` không có `isDeleted`). Nơi khác inject `RbacAccessService`, không còn `RbacCoreService`/`RbacCoreModule`. |
-| `users-admin` + `users` (v1, `core_users`) | Lõi `src/v2/core/users-core/` (base only, manifest `v2-core`) & module `src/v2/modules/users-management/` (route `/api/v2/users-management`, bảng mới `users_management`, backfill từ `core_users`). | Đang chạy song song, V1 giữ nguyên tới khi có lệnh xóa. `users_management` là nguồn chính; mọi ghi user mirror một chiều sang `core_users` cùng transaction (`legacy-core-user.sync.ts`); V1 admin ủy quyền ghi sang V2. Cutover FK là đợt riêng. Xem module skill `erp-users` mục 0. |
-| `auth` (v1, `src/auth`, `/api/v1/auth`, `core_refresh_tokens`) | Lõi `src/v2/core/auth-core/` (base only, manifest `v2-core`) & module `src/v2/modules/auth-sessions/` (route `/api/v2/auth-sessions`, bảng `auth_sessions`, người dùng từ `users_management`, job `auth-sessions-cleanup`). | Chạy song song, V1 giữ nguyên hợp đồng nhưng dùng `UsersAuthService`. JWT dùng chung. Adapter tạm `LegacyRefreshTokenExchange` đổi refresh token v1 sang v2 một lần. Web đăng nhập, refresh, logout, hồ sơ, đổi mật khẩu qua v2. Xem module skill `auth-sessions` và `auth-core`. |
-| `audit-core` (v1, `erp_audit_logs`, `/api/v1/audit-logs-core`) | Lõi `src/v2/core/audit-core/` (base only) & module `src/v2/modules/audit-logs/` (route `/api/v2/audit-logs`, bảng `audit_logs`, backfill từ `erp_audit_logs`, interceptor + writer + retention `ScheduledJob`). | Đã chuyển ghi và đọc. V1 ủy quyền sang v2 (giữ route/hình dạng cũ), web gọi v2. `erp_audit_logs` giữ làm bản lưu. JWT-only theo hành vi cũ; retention chỉ chạy khi `ENABLE_CRON=true`. |
-| `accounting-core`, phần danh mục tài khoản (2026-12-13) | Lõi `src/v2/core/chart-of-accounts-core/` (base only) & module `src/v2/modules/chart-of-accounts-management/` (route `/api/v2/chart-of-accounts-management`, bảng `chart_of_accounts_management`, `account_classification_rules`). | V2 là nơi ghi, soi một chiều sang `erp_chart_of_accounts`; V1 ủy quyền ghi. Chưa cutover 7 FK. Bút toán vẫn ở V1. Xem module skill `settings-accounts` mục 0. |
-| `erp-attachments-core` + file hóa đơn (v1, `erp_attachments`, `erp_invoice_attachments`, `pdf_file_key`/`xml_file_key`) | Lõi `src/v2/core/file-attachments-core/` (base only: policy, owner registry, key/sanitize helper) & module `src/v2/modules/file-attachments-management/` (route `/api/v2/file-attachments-management`, bảng `file_attachments`, `file_attachment_settings`, backfill từ dữ liệu hóa đơn cũ, purge job) + owner hóa đơn trong `invoices-finance` (`/api/v2/invoices/:id/attachments`). | Đang chạy song song: API và web V2 xong, backfill staging 5982 dòng. Chưa cutover V1 (Phase 5): route V1 vẫn ghi file. Xem module skill `file-attachments`. |
+| `rbac-core` (kiểm quyền dùng chung + quản trị role) | Lõi `src/v2/core/platform/rbac/` (chỉ base, style `orchestrator`: `enums/` xuất qua `@/v2/core/platform/rbac`, helper `checkPermissionMatch`, hợp đồng `RbacPermissionGrant`, `RbacAccessService` abstract làm DI token); module `src/v2/modules/rbac-roles/` (entity `RbacRole`/`RbacPermission`/`RbacUserRole` ở bảng `rbac_roles`/`rbac_permissions`/`rbac_user_roles`, `TypeOrmRbacAccessService`, `@Global`; route vẫn `/api/v2/rbac-roles`, chung UI). Chuẩn hóa 2026-11-23 (đổi tên bảng bằng migration `20261123110000`). | Hợp đồng HTTP giữ nguyên v1. Khác biệt có chủ đích: `GET roles/:roleId/users` chỉ trả `{id, email}`; id/roleId sai UUID trả 400 (trước đây 500). Xóa role vẫn là xóa cứng (bảng `rbac_roles` không có `isDeleted`). Nơi khác inject `RbacAccessService`, không còn `RbacCoreService`/`RbacCoreModule`. |
+| `users-admin` + `users` (v1, `core_users`) | Lõi `src/v2/core/platform/users/` (base only, manifest `v2-core`) & module `src/v2/modules/users-management/` (route `/api/v2/users-management`, bảng mới `users_management`, backfill từ `core_users`). | Đang chạy song song, V1 giữ nguyên tới khi có lệnh xóa. `users_management` là nguồn chính; mọi ghi user mirror một chiều sang `core_users` cùng transaction (`legacy-core-user.sync.ts`); V1 admin ủy quyền ghi sang V2. Cutover FK là đợt riêng. Xem module skill `erp-users` mục 0. |
+| `auth` (v1, `src/auth`, `/api/v1/auth`, `core_refresh_tokens`) | Lõi `src/v2/core/platform/auth/` (base only, manifest `v2-core`) & module `src/v2/modules/auth-sessions/` (route `/api/v2/auth-sessions`, bảng `auth_sessions`, người dùng từ `users_management`, job `auth-sessions-cleanup`). | Chạy song song, V1 giữ nguyên hợp đồng nhưng dùng `UsersAuthService`. JWT dùng chung. Adapter tạm `LegacyRefreshTokenExchange` đổi refresh token v1 sang v2 một lần. Web đăng nhập, refresh, logout, hồ sơ, đổi mật khẩu qua v2. Xem module skill `auth-sessions` và `auth-core`. |
+| `audit-core` (v1, `erp_audit_logs`, `/api/v1/audit-logs-core`) | Lõi `src/v2/core/platform/audit/` (base only) & module `src/v2/modules/audit-logs/` (route `/api/v2/audit-logs`, bảng `audit_logs`, backfill từ `erp_audit_logs`, interceptor + writer + retention `ScheduledJob`). | Đã chuyển ghi và đọc. V1 ủy quyền sang v2 (giữ route/hình dạng cũ), web gọi v2. `erp_audit_logs` giữ làm bản lưu. JWT-only theo hành vi cũ; retention chỉ chạy khi `ENABLE_CRON=true`. |
+| `accounting-core`, phần danh mục tài khoản (2026-12-13) | Lõi `src/v2/core/data/chart-of-accounts/` (base only) & module `src/v2/modules/chart-of-accounts-management/` (route `/api/v2/chart-of-accounts-management`, bảng `chart_of_accounts_management`, `account_classification_rules`). | V2 là nơi ghi, soi một chiều sang `erp_chart_of_accounts`; V1 ủy quyền ghi. Chưa cutover 7 FK. Bút toán vẫn ở V1. Xem module skill `settings-accounts` mục 0. |
+| `erp-attachments-core` + file hóa đơn (v1, `erp_attachments`, `erp_invoice_attachments`, `pdf_file_key`/`xml_file_key`) | Lõi `src/v2/core/platform/file-attachments/` (base only: policy, owner registry, key/sanitize helper) & module `src/v2/modules/file-attachments-management/` (route `/api/v2/file-attachments-management`, bảng `file_attachments`, `file_attachment_settings`, backfill từ dữ liệu hóa đơn cũ, purge job) + owner hóa đơn trong `invoices-finance` (`/api/v2/invoices/:id/attachments`). | Đang chạy song song: API và web V2 xong, backfill staging 5982 dòng. Chưa cutover V1 (Phase 5): route V1 vẫn ghi file. Xem module skill `file-attachments`. |
 
 Họ còn đánh dấu `[LEGACY-CORE]` (đang trong `LEGACY_CORE_ALLOWLIST`): `business-partners-core`. `rbac-core` đã base-only từ 2026-11-23 (entity `Rbac*`, `TypeOrmRbacAccessService` và module `@Global` ở module `rbac-roles`; core chỉ còn enums, helper, hợp đồng và `RbacAccessService` abstract). `table-preferences-core` (base-only: `BaseTablePreferenceEntity`, types, helper; entity/service ở module `table-preferences`), `admin-dashboard-core` (lõi đã xóa; controller/service ở module `admin-dashboard`) và `approval-core` đã base-only từ 2026-11-22 (entity, service, controller factory ở module `approval-management`; core chỉ còn engine, gate helper, `BaseApprovalFields`, `BaseApprovalEventEntity`, cổng `ApprovalEventRecorder`). Chuyển từng họ khi có lệnh; mỗi lần chuyển xong thì gỡ khỏi `LEGACY_CORE_ALLOWLIST` và cập nhật bảng này.
 
@@ -215,17 +250,17 @@ Knowledge-Sync: mỗi lần migrate xong, thêm/đổi dòng ở bảng này và
 
 ## 5c. Cron và job định kỳ (v2)
 
-- Job là class trong module, kế thừa `ScheduledJob` (`@/v2/core/scheduler-core`). Khai báo `jobName`, `cron`, `timeZone` và `run()`. Không tiêm scheduler vào job.
+- Job là class trong module, kế thừa `ScheduledJob` (`@/v2/core/platform/scheduler`). Khai báo `jobName`, `cron`, `timeZone` và `run()`. Không tiêm scheduler vào job.
 - `SchedulerJobsModule` (`src/v2/modules/scheduler-jobs/`) import một lần trong `AppModule`. Module này tự tìm mọi provider kế thừa `ScheduledJob` qua `DiscoveryService` và đăng ký.
 - Cổng bật/tắt là `ENABLE_CRON` (qua `isCronEnabled()`). Không thêm `@Cron(...)` hay `setInterval` mới để chạy nền trong `src/v2/**`.
 - Job phải an toàn khi lặp (chưa có khóa phân tán). Lỗi được cô lập trong `runSafeCronJob`.
 - Mẫu tham chiếu: `src/v2/modules/notifications-inbox/jobs/notification-purge.job.ts`. Chi tiết: `.agents/skills/modules/scheduler-jobs/SKILL.md`.
 
-## 5d. Link FK + sửa cục bộ không đè nguồn (`link-override-core`, 2026-11-23)
+## 5d. Link FK + sửa cục bộ không đè nguồn (`engines/link-override`, 2026-11-23)
 
 Dùng khi phiếu giữ FK tới bản ghi khác nhưng cần sửa giá trị hiển thị trên phiếu mà KHÔNG ghi ngược bản ghi gốc (cùng ý tưởng sync V1→V2 của `cases-garage`).
 
-- **Lõi** `src/v2/core/link-override-core/` (base-only, manifest `orchestrator`): `helpers/link-override.helper.ts` (hàm thuần `markOverrides`, `applyProjection`, `sourceValues` (giá trị snapshot của field đang override, dùng khi response không trả nguyên `sourceSnapshot`), ...), `entities/base-link-override.columns.ts` (hằng/kiểu cột `source_snapshot`, `overrides`, không `@Entity`), `dto/link-override-meta.dto.ts` (`overriddenFields`, `sourceSnapshot`), `contracts/link-source.port.ts` (interface `LinkSourcePort.findValues(fkId)`), `services/base-link-override.engine.ts` (`BaseLinkOverrideEngine`: `capture`, `applyEdit`, `revert`, `refresh`).
+- **Lõi** `src/v2/core/engines/link-override/` (base-only, manifest `orchestrator`): `helpers/link-override.helper.ts` (hàm thuần `markOverrides`, `applyProjection`, `sourceValues` (giá trị snapshot của field đang override, dùng khi response không trả nguyên `sourceSnapshot`), ...), `entities/base-link-override.columns.ts` (hằng/kiểu cột `source_snapshot`, `overrides`, không `@Entity`), `dto/link-override-meta.dto.ts` (`overriddenFields`, `sourceSnapshot`), `contracts/link-source.port.ts` (interface `LinkSourcePort.findValues(fkId)`), `services/base-link-override.engine.ts` (`BaseLinkOverrideEngine`: `capture`, `applyEdit`, `revert`, `refresh`).
 - **Module** tự có: 2 cột jsonb default `'{}'` (`source_snapshot` khóa camelCase, `overrides` `{field:true}`) + migration; class `*LinkSource implements LinkSourcePort` (chỉ ĐỌC bảng nguồn, không ghi); engine con `extends BaseLinkOverrideEngine`; command service ghi qua engine; 2 endpoint `POST :id/links/:field/revert` và `POST :id/links/:field/refresh`; response có `overriddenFields`, `sourceSnapshot`.
 - **Quy tắc**: server là nơi lập snapshot (client gửi FK id + giá trị đã sửa); cột hiện có là giá trị hiệu lực; sửa về đúng snapshot tự bỏ cờ; `revert` dùng snapshot đã lưu, không gọi nguồn; `refresh` đọc lại nguồn và ép field. FK id không tồn tại: 404. Giá trị điền vào field song song phải là giá trị NGUỒN (tên thuần), không phải nhãn hiển thị "mã — tên", nếu không sẽ bị đánh dấu đã chỉnh nhầm (lỗi đã gặp ở E2E pilot).
 - **Backfill migration**: không ghi `null` vào snapshot cho dòng cũ (sẽ bị coi là đã chỉnh); chỉ backfill dòng có giá trị, còn lại lập snapshot lười ở lần sửa đầu.
@@ -245,7 +280,7 @@ Dùng khi phiếu giữ FK tới bản ghi khác nhưng cần sửa giá trị h
 
 Dùng cho chứng từ có vòng đời trạng thái (ví dụ đơn mua, phiếu nhập). Họ CRUD dùng `api-core` kiểu `engine` và `api-thin-module`.
 
-1. **`api-core`** với style `abstract-services` sinh khung lõi trong `src/v2/core/<họ>/`:
+1. **`api-core`** với kiểu `abstract-services` sinh khung lõi trong `src/v2/core/<tầng>/<họ>/`:
    - `contracts/<họ>.contract.ts`: kiểu `<Entity>Action` và bảng `<ENTITY>_TRANSITIONS` (mặc định rỗng).
    - `entities/base-*.entity.ts`: cột `id`, `isDeleted`, `status` (mặc định `DRAFT`), `createdBy`, timestamp.
    - `services/abstract-*-command.service.ts`: `transition()` và `createDraft()` chạy trong transaction, khóa `pessimistic_write`, ghi nhật ký `ApprovalEvent`. Hook rỗng đánh dấu `// CUSTOM`: `initialStatus`, `beforeTransition`, `applyFields`.

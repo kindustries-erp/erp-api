@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { AbstractProcurementOrderFulfilmentService } from '@/v2/core/procurement-orders-core/services/abstract-procurement-order-fulfilment.service';
+import { AbstractProcurementOrderFulfilmentService } from '@/v2/core/data/procurement-orders/services/abstract-procurement-order-fulfilment.service';
 import { ProcurementOrder } from '../entities/procurement-order.entity';
 import { ProcurementOrderLine } from '../entities/procurement-order-line.entity';
 import { ProcurementOrderAcceptance } from '../entities/procurement-order-acceptance.entity';

@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import type {
-  CashflowLinkMeta,
+  CashflowLinkWriteMeta,
   CashflowLinkPair,
   CashflowLinkStorePort,
-} from '@/v2/core/cashflow-links-flow-core';
+} from '@/v2/core/flows/cashflow-links';
 
 import {
   ACTIVE_INVOICE_LINKS_SQL,
@@ -39,7 +39,7 @@ export class CashflowInvoiceLinkStoreAdapter implements CashflowLinkStorePort {
   async insert(
     manager: EntityManager,
     pairs: CashflowLinkPair[],
-    meta: CashflowLinkMeta,
+    meta: CashflowLinkWriteMeta,
   ): Promise<void> {
     if (!pairs.length) return;
     const source = LINK_SOURCES.includes(meta.source ?? '')
@@ -57,12 +57,13 @@ export class CashflowInvoiceLinkStoreAdapter implements CashflowLinkStorePort {
   async remove(
     manager: EntityManager,
     pair: CashflowLinkPair,
-    meta: CashflowLinkMeta,
+    meta: CashflowLinkWriteMeta,
   ): Promise<boolean> {
     const result = (await manager.query(REMOVE_INVOICE_LINK_SQL, [
       pair.voucherId,
       pair.targetId,
       meta.actorId,
+      meta.note,
     ])) as unknown;
     // pg trả [rows, rowCount] cho UPDATE ... RETURNING
     const rows =

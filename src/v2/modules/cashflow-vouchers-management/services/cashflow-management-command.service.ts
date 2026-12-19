@@ -7,7 +7,7 @@ import {
   type CashflowVoucherCodePort,
   type CreateCashflowVoucherInput,
   normalizeBranchColumns,
-} from '@/v2/core/cashflow-vouchers-core';
+} from '@/v2/core/data/cashflow-vouchers';
 
 import type {
   CreateManualCashflowDto,

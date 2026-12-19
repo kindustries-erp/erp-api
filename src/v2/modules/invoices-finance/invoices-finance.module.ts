@@ -6,14 +6,18 @@ import { FinanceInvoiceController } from './controllers/finance-invoice.controll
 import { FinanceInvoicesService } from './invoices-finance.service';
 import { FinanceInvoiceCommandService } from './services/finance-invoice-command.service';
 import { FinanceInvoiceQueryService } from './services/finance-invoice-query.service';
-import { InvoicesCoreModule } from '@/v2/core/invoices-core/invoices-core.module';
+import { InvoicesCoreModule } from '@/v2/core/data/invoices/invoices-core.module';
 import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';
+import { InvoiceLinesController } from './controllers/invoice-lines.controller';
+import { InvoiceDocumentsController } from './controllers/invoice-documents.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
+import { InvoiceLinesQueryService } from './services/invoice-lines-query.service';
+import { InvoiceDocumentsQueryService } from './services/invoice-documents-query.service';
+import { InvoiceRelationQueryService } from './services/invoice-relation-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
 import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
-import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
 @Module({
@@ -24,15 +28,23 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     FileAttachmentsModule,
     JournalEntriesFinanceModule,
     PostingRulesFinanceModule,
-    PostingFlowFinanceModule,
   ],
-  controllers: [FinanceInvoiceController, InvoiceAttachmentsController],
+  controllers: [
+    // Đứng trước FinanceInvoiceController: route `lines` phải khớp trước `:id`
+    InvoiceLinesController,
+    FinanceInvoiceController,
+    InvoiceAttachmentsController,
+    InvoiceDocumentsController,
+  ],
   providers: [
     FinanceInvoicesService,
     FinanceInvoiceQueryService,
     FinanceInvoiceCommandService,
     InvoiceFileOwnerPolicy,
     InvoiceSuggestionService,
+    InvoiceDocumentsQueryService,
+    InvoiceLinesQueryService,
+    InvoiceRelationQueryService,
   ],
   exports: [FinanceInvoicesService],
 })

@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsOptional, ValidateNested } from 'class-validator';
-import { BaseCreateInvoiceDto } from '@/v2/core/invoices-core';
+import { BaseCreateInvoiceDto } from '@/v2/core/data/invoices';
 import { FinanceInvoiceItemDto } from './finance-invoice-item.dto';
 
 export class CreateFinanceInvoiceDto extends BaseCreateInvoiceDto {

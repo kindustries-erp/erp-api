@@ -16,8 +16,12 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
+import { ErpBranchId } from '@/v2/core/platform/branches';
 import {
   CreateCaseProgressLogDto,
   QueryWorkshopBoardDto,

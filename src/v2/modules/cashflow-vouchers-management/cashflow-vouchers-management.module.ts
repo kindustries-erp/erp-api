@@ -3,13 +3,17 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ExportJobsBankStatementsModule } from '@/v2/modules/export-jobs-bank-statements';
 import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
+import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
+import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
 
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
+import { CashflowImportFacade } from './cashflow-import.facade';
 import { CashflowMastersLookupModule } from './cashflow-masters-lookup.module';
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
+import { CashflowImportController } from './controllers/cashflow-import.controller';
 import { CashflowManagementCommandController } from './controllers/cashflow-management-command.controller';
 import { CashflowManagementExportController } from './controllers/cashflow-management-export.controller';
 import { CashflowManagementReadController } from './controllers/cashflow-management-read.controller';
@@ -18,7 +22,12 @@ import { CashflowMastersController } from './controllers/cashflow-masters.contro
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
+import { CashflowImportFileOwnerPolicy } from './helpers/cashflow-import-file-owner.policy';
+import { CashflowImportBatchService } from './services/cashflow-import-batch.service';
+import { CashflowImportPreviewService } from './services/cashflow-import-preview.service';
+import { CashflowImportReaderService } from './services/cashflow-import-reader.service';
 import { CashflowImportService } from './services/cashflow-import.service';
+import { CashflowStatementGapService } from './services/cashflow-statement-gap.service';
 import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowMasterService } from './services/cashflow-master.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
@@ -32,6 +41,7 @@ import {
   FinanceBankAccountBalance,
   FinanceCashBook,
   FinanceCashBookBalance,
+  FinanceImportBatch,
   FinanceStatementFile,
 } from './entities/finance-masters';
 import { CashflowSuggestionService } from './services/cashflow-suggestion.service';
@@ -51,7 +61,10 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
       FinanceBankAccountBalance,
       FinanceCashBookBalance,
       FinanceStatementFile,
+      FinanceImportBatch,
+      FileAttachment,
     ]),
+    FileAttachmentsModule,
     JournalEntriesFinanceModule,
     PostingFlowFinanceModule,
     PostingRulesFinanceModule,
@@ -63,6 +76,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowMastersController,
     CashflowMasterBalancesController,
     CashflowManagementExportController,
+    CashflowImportController,
     CashflowManagementCommandController,
     CashflowManagementReadController,
   ],
@@ -75,7 +89,13 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowVouchersManagementWriteFacade,
     ManagementVoucherCodeService,
     CashflowManagementCommandService,
+    CashflowImportFacade,
+    CashflowImportReaderService,
+    CashflowImportPreviewService,
     CashflowImportService,
+    CashflowImportBatchService,
+    CashflowStatementGapService,
+    CashflowImportFileOwnerPolicy,
     CashflowMasterService,
     CashflowMasterBalanceService,
     CashflowPostingService,

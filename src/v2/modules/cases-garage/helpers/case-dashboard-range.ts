@@ -3,7 +3,7 @@ import {
   fromVnWall,
   toVnWall,
   vnDayStart,
-} from '@/v2/core/base-core/helpers/vn-time.util';
+} from '@/v2/core/platform/base/helpers/vn-time.util';
 import type {
   CaseDashboardDateRange,
   CaseDashboardPeriodRanges,

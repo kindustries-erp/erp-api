@@ -139,4 +139,50 @@ describe('GarageCustomerResolverService', () => {
       }),
     ).rejects.toThrow('không khớp');
   });
+
+  describe('khách đã chọn chưa có SĐT', () => {
+    const claimManager = (updatedRows: unknown[]) => {
+      const claimed = customer({ id: 'g7', phone: '84912345678' });
+      const findOne = jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(claimed);
+      const query = jest.fn((_sql: string, _params?: unknown[]) =>
+        Promise.resolve(updatedRows),
+      );
+      return {
+        m: { findOne, query } as unknown as EntityManager,
+        query,
+        claimed,
+      };
+    };
+
+    it('SĐT chưa thuộc ai thì gán SĐT cho khách đã chọn, không tạo khách mới', async () => {
+      const { m, query, claimed } = claimManager([{ id: 'g7' }]);
+      await expect(
+        service.resolve(m, {
+          phone: '0912 345 678',
+          name: 'An',
+          expectedId: 'g7',
+          actorId: 'u1',
+        }),
+      ).resolves.toBe(claimed);
+
+      expect(query).toHaveBeenCalledTimes(1);
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toContain('"phone" IS NULL');
+      expect(params).toEqual(['g7', '84912345678', 'u1']);
+    });
+
+    it('khách đã chọn đã có SĐT khác thì vẫn 400', async () => {
+      const { m } = claimManager([]);
+      await expect(
+        service.resolve(m, {
+          phone: '0912345678',
+          name: 'An',
+          expectedId: 'g7',
+        }),
+      ).rejects.toThrow('không khớp');
+    });
+  });
 });

@@ -10,7 +10,7 @@ import {
   ExportJobRunner,
   stableStringify,
   type ExportStartResult,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 import type { ExportPeriodReportDto } from '../dto/period-report-export.dto';
 import { buildPeriodReportFileName } from '../helpers/period-report.file-name';
 import {

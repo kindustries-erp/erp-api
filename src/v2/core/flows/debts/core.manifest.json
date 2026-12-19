@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "flows",
+  "family": "flows/debts",
+  "entity": "DebtFlow",
+  "style": "flow",
+  "serviceKind": "orchestrator",
+  "barrel": "src/v2/core/flows/debts/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "DebtSettlementPort",
+    "service": "AbstractDebtSettlementService"
+  },
+  "serviceFile": "abstract-debt-settlement.service.ts",
+  "permissionPattern": "debts-core",
+  "requiredModuleFiles": ["services"]
+}

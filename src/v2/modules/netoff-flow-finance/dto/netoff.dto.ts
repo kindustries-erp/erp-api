@@ -15,7 +15,8 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { MAX_NETOFF_LINES } from '@/v2/core/netoff-flow-core';
+import { FlowCommandDto } from '@/v2/core/flows/base';
+import { MAX_NETOFF_LINES } from '@/v2/core/flows/netoff';
 
 export class NetoffLineDto {
   @ApiProperty({ format: 'uuid', description: 'Id dòng tiền' })
@@ -35,7 +36,7 @@ export class NetoffLineDto {
   amount: number;
 }
 
-export class NetoffCommandDto {
+export class NetoffCommandDto extends FlowCommandDto {
   @ApiPropertyOptional({ type: [NetoffLineDto] })
   @IsOptional()
   @IsArray()
@@ -53,20 +54,6 @@ export class NetoffCommandDto {
   @ArrayMaxSize(MAX_NETOFF_LINES)
   @IsUUID('all', { each: true })
   reversalIds?: string[];
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  note?: string;
-}
-
-export class ReverseNetoffDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  reason?: string;
 }
 
 export class QueryNetoffSuggestionsDto {

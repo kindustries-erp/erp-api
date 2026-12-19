@@ -24,7 +24,7 @@ import {
   type PostingDirection,
   type PostingScope,
   type RuleSide,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 
 export class PostingRuleLineDto {
   @ApiProperty({ enum: RULE_SIDES })

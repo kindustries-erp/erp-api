@@ -1,6 +1,6 @@
 import { splitBalancedLinesByBranch } from '@/common/utils/money-split.util';
-import { isBalanced } from '@/v2/core/posting-flow-core';
-import type { PostingLine } from '@/v2/core/posting-flow-core';
+import { isBalanced } from '@/v2/core/flows/posting';
+import type { PostingLine } from '@/v2/core/flows/posting';
 
 /** Gán chi nhánh cho dòng; nhiều chi nhánh thì chia bình quân, mỗi chi nhánh vẫn cân. */
 export function splitLinesByBranch(

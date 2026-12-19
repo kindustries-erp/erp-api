@@ -17,7 +17,7 @@ import {
   RequireAnyPermissions,
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ChartOfAccountsManagementService } from '../chart-of-accounts-management.service';
 import { CreateChartOfAccountDto } from '../dto/create-chart-of-account.dto';
 import { QueryChartOfAccountDto } from '../dto/query-chart-of-account.dto';

@@ -7,7 +7,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { AmortizationMethod } from '@/v2/core/loans-core';
+import { AmortizationMethod } from '@/v2/core/data/loans';
 
 export class SimulateLoanDto {
   @Type(() => Number)

@@ -1,6 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 
-import { CoreHeaderEntity } from '@/v2/core/base-core';
+import { CoreHeaderEntity } from '@/v2/core/platform/base';
 import { VehicleBodyType } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.enums';
 import { ReceptionStatus } from './vehicle-reception.enums';
 

@@ -1,4 +1,4 @@
-import { ruleKey } from '@/v2/core/chart-of-accounts-core';
+import { ruleKey } from '@/v2/core/data/chart-of-accounts';
 import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
 import { CashflowSuggestionService } from './cashflow-suggestion.service';
 

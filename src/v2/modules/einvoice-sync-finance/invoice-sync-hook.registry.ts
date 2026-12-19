@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Subject } from 'rxjs';
 
-import type { GdtDirection } from '@/v2/core/einvoice-gdt-core';
+import type { GdtDirection } from '@/v2/core/engines/einvoice-gdt';
 
 import type { EinvoiceSyncProgressEvent } from './services/einvoice-sync-progress.service';
 

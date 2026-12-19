@@ -17,12 +17,12 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   exportProgressStream,
   sendReadyExportFile,
-} from '@/v2/core/export-jobs-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
+} from '@/v2/core/engines/export-jobs';
+import { ErpBranchId } from '@/v2/core/platform/branches';
 import { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
 import {
   DEBTS_EXPORT_KINDS,

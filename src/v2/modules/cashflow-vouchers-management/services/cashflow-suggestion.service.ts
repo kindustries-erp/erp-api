@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import {
   suggestAccounting,
   type SuggestedAccounting,
-} from '@/v2/core/chart-of-accounts-core';
+} from '@/v2/core/data/chart-of-accounts';
 import { PostingSuggestionBookService } from '@/v2/modules/posting-rules-finance/services/posting-suggestion-book.service';
 import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
 import { CashflowMasterLookupService } from './cashflow-master-lookup.service';

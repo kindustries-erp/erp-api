@@ -4,7 +4,7 @@ import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
 import { CreateGarageGoodsReceiptDto } from '../dto/create-garage-goods-receipt.dto';
 import { GarageGoodsReceiptCommandService } from './garage-goods-receipt-command.service';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
-import { BaseVoucherEngineService } from '@/v2/core/goods-receipts-core/services/base-voucher-engine.service';
+import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
 
 describe('GarageGoodsReceiptCommandService', () => {
   let repo: {
@@ -216,16 +216,11 @@ describe('GarageGoodsReceiptCommandService', () => {
   });
 
   it('post và cancel giao cho orchestrator luồng mua garage', async () => {
-    const entity = { id: 'id-1', status: 'DRAFT' } as GarageGoodsReceipt;
-
-    await expect(service.post(entity)).resolves.toMatchObject({
-      status: 'POSTED',
-    });
-    await expect(service.cancel(entity)).resolves.toMatchObject({
-      status: 'CANCELLED',
-    });
-    expect(flow.postReceipt).toHaveBeenCalledWith('id-1');
-    expect(flow.cancelReceipt).toHaveBeenCalledWith('id-1');
+    const command = { meta: {}, present: jest.fn() } as never;
+    await service.post('id-1', command);
+    await service.cancel('id-1', command);
+    expect(flow.postReceipt).toHaveBeenCalledWith('id-1', command);
+    expect(flow.cancelReceipt).toHaveBeenCalledWith('id-1', command);
   });
 
   it('soft-deletes by flagging isDeleted when status is DRAFT', async () => {
@@ -321,11 +316,17 @@ describe('GarageGoodsReceiptCommandService', () => {
   });
 
   describe('saveAndPost', () => {
+    const command = { meta: {}, present: jest.fn() } as never;
+
     it('id null: tạo phiếu bằng manager của orchestrator rồi ghi sổ', async () => {
       const createSpy = jest
         .spyOn(service, 'create')
         .mockResolvedValue({ id: 'new-1' } as GarageGoodsReceipt);
-      const out = await service.saveAndPost(null, { lines: [] } as never);
+      const out = await service.saveAndPost(
+        null,
+        { lines: [] } as never,
+        command,
+      );
       expect(createSpy).toHaveBeenCalledWith({ lines: [] }, { tx: true });
       expect(out).toMatchObject({ id: 'new-1', status: 'POSTED' });
     });
@@ -334,11 +335,16 @@ describe('GarageGoodsReceiptCommandService', () => {
       const updateSpy = jest
         .spyOn(service, 'update')
         .mockResolvedValue({ id: 'r9' } as GarageGoodsReceipt);
-      await service.saveAndPost('r9', { remarks: 'x' } as never);
+      await service.saveAndPost('r9', { remarks: 'x' } as never, command);
       expect(updateSpy).toHaveBeenCalledWith(
         { id: 'r9' },
         { remarks: 'x' },
         { tx: true },
+      );
+      expect(flow.saveAndPost).toHaveBeenCalledWith(
+        expect.any(Function),
+        { id: 'r9', dto: { remarks: 'x' } },
+        command,
       );
     });
   });

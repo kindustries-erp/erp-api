@@ -31,7 +31,7 @@ describe('portal-detail-payload.mapper', () => {
     expect(header.discountAmount).toBeUndefined();
   });
 
-  it('dòng hàng: tự tính thuế khi Cổng để trống, thành tiền = trước thuế + thuế - chiết khấu', () => {
+  it('dòng hàng: Cổng để trống thì tính trên tiền đã trừ chiết khấu và đánh dấu tự tính', () => {
     const { items } = mapPortalDetail(
       {
         hdhhdvu: [
@@ -53,10 +53,49 @@ describe('portal-detail-payload.mapper', () => {
       unitPrice: 500,
       preVatAmount: 1000,
       vatRate: 10,
-      vatAmount: 100,
+      vatAmount: 95,
       discountAmount: 50,
-      totalAmount: 1050,
+      totalAmount: 1045,
+      extraData: { computedFields: ['vatAmount', 'totalAmount'] },
     });
+  });
+
+  it('lấy tiền thuế từ ttkhac, giữ loại dòng và nhãn thuế suất chữ', () => {
+    const { items } = mapPortalDetail(
+      {
+        hdhhdvu: [
+          {
+            ten: 'Lốp',
+            thtien: 1000,
+            tsuat: 0.08,
+            tchat: 1,
+            ttkhac: [{ ttruong: 'VATAmount', dlieu: '81' }],
+          },
+          { ten: 'Phí', thtien: 500, ltsuat: 'KCT', tchat: 3 },
+        ],
+      },
+      ctx,
+    );
+    expect(items[0]).toMatchObject({ vatAmount: 81, totalAmount: 1081 });
+    expect(items[0].extraData).toEqual({
+      computedFields: ['totalAmount'],
+      lineKind: 'GOODS',
+    });
+    expect(items[1].extraData).toMatchObject({
+      lineKind: 'DISCOUNT',
+      vatRateLabel: 'KCT',
+    });
+  });
+
+  it('đánh số thứ tự dòng từ 1 theo thứ tự Cổng trả', () => {
+    const { items } = mapPortalDetail(
+      { hdhhdvu: [{ ten: 'B' }, { ten: 'A' }] },
+      ctx,
+    );
+    expect(items.map((i) => [i.lineNo, i.description])).toEqual([
+      [1, 'B'],
+      [2, 'A'],
+    ]);
   });
 
   it('không có dòng hàng thì danh sách rỗng, không diễn giải', () => {

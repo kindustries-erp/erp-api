@@ -1,4 +1,4 @@
-import { invoiceSearchCondition } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+import { invoiceSearchCondition } from '@/v2/core/data/invoices/helpers/invoice-search.sql';
 
 import { invoiceNettedSql, pairNettedSql } from './netoff-ledger.sql';
 

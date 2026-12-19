@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/items",
+  "entity": "BaseItemEntity",
+  "style": "data",
+  "barrel": "src/v2/core/data/items/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseItemEntity",
+    "createDto": null,
+    "contract": "ItemCatalogPort",
+    "service": "AbstractItemMatchService"
+  },
+  "serviceFile": "services/abstract-item-match.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

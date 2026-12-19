@@ -6,7 +6,7 @@ import {
   DASHBOARD_DATA_START_COL,
   writeDataTable,
   type XlsxChartSpec,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import type { BucketUnit, NamedAmount, SeriesPoint } from './dashboard-data';
 
 const MONEY = '#,##0';

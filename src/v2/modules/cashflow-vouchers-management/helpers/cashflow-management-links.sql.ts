@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import { sourceNettedSql } from '@/v2/modules/netoff-flow-finance/helpers/netoff-ledger.sql';
 import type {
   LinkedGarageVoucherRow,

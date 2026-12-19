@@ -14,9 +14,9 @@ import {
   RequireAnyPermissions,
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { toV2OverviewResponse } from '@/v2/core/base-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { ErpBranchId } from '@/v2/core/platform/branches';
+import { toV2OverviewResponse } from '@/v2/core/platform/base';
 import {
   CheckCashflowDuplicateGarageDto,
   QueryCashflowVoucherGarageDto,

@@ -1,4 +1,4 @@
-import { normalizeVietnamese } from '@/v2/core/base-core/helpers/text-normalize.util';
+import { normalizeVietnamese } from '@/v2/core/platform/base/helpers/text-normalize.util';
 
 /** Khóa so khớp tên đối tượng: bỏ dấu, chữ thường, gộp khoảng trắng ("Nguyễn  Văn A" -> "nguyen van a"). */
 export function partnerNameKey(name: string | null | undefined): string {

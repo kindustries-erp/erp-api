@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AuthClientMeta } from '@/v2/core/auth-core';
+import type { AuthClientMeta } from '@/v2/core/platform/auth';
 import type { ChangePasswordDto } from './dto/change-password.dto';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
 import { AuthLoginService } from './services/auth-login.service';

@@ -1,6 +1,6 @@
 import { Column, Entity } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core';
+import { CoreAuditedEntity } from '@/v2/core/platform/base';
 
 import type { CareOptOutSource } from './customer-care.enums';
 

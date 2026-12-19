@@ -4,9 +4,11 @@ import { sleep } from '@/common/utils/delay.util';
 import { R2Service } from '@/r2/r2.service';
 import {
   buildInvoiceR2Key,
+  findRelatedInvoiceInTexts,
   GdtInvoiceRef,
+  GdtRelativeInvoice,
   GdtSession,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 
@@ -23,6 +25,20 @@ export const toGdtRef = (invoice: FinanceInvoice): GdtInvoiceRef => ({
   taxInvoiceType: invoice.taxInvoiceType,
   taxInvoiceStatus: invoice.taxInvoiceStatus,
 });
+
+/** Cổng không trả số HĐ gốc thì lấy từ câu "Hóa đơn thay thế/điều chỉnh cho ..." trong dòng hàng. */
+function relativeFromTexts(
+  texts: (string | null | undefined)[],
+  invoice: FinanceInvoice,
+): GdtRelativeInvoice | null {
+  const found = findRelatedInvoiceInTexts(texts);
+  if (!found) return null;
+  return {
+    shdgoc: found.invoiceNo,
+    khhdgoc: found.serialNo,
+    nbmst: invoice.direction === 'IN' ? invoice.sellerTaxCode : null,
+  };
+}
 
 export interface DetailSyncOptions {
   /** `always`: luôn tải XML; `when-needed`: chỉ khi trạng thái đổi hoặc chưa có XML. */
@@ -58,6 +74,7 @@ export class EinvoiceDetailSyncService {
     const oldStatus = invoice.taxInvoiceStatus;
     const report = options.report ?? (() => undefined);
 
+    let itemTexts: (string | null | undefined)[] = [];
     const json = await client.fetchDetail(toGdtRef(invoice), session);
     if (json) {
       const detail = mapPortalDetail(json, {
@@ -66,6 +83,7 @@ export class EinvoiceDetailSyncService {
         buyerTaxCode: invoice.buyerTaxCode,
         taxInvoiceStatus: invoice.taxInvoiceStatus,
       });
+      itemTexts = (detail.items ?? []).map((item) => item.description);
       await this.store.applyDetail(invoice.id, detail);
       report({
         stage: 'detail',
@@ -104,8 +122,11 @@ export class EinvoiceDetailSyncService {
 
     if (isReplacementOrAdjustment(latest.taxInvoiceStatus)) {
       const kind = latest.taxInvoiceStatus === 2 ? 'thay thế' : 'điều chỉnh';
-      const relative = await client.fetchRelative(toGdtRef(latest), session);
-      if (!relative?.shdgoc) {
+      const fromPortal = await client.fetchRelative(toGdtRef(latest), session);
+      const relative = fromPortal?.shdgoc
+        ? fromPortal
+        : relativeFromTexts([latest.description, ...itemTexts], latest);
+      if (!relative) {
         report({
           stage: 'related',
           level: 'warn',

@@ -69,9 +69,9 @@ erDiagram
 ## 3. Cấu trúc Source Code
 
 ### 3.1. Backend (kiến trúc v2)
-Lõi kiểm quyền và module quản trị tách riêng. Enums nằm tại `src/v2/core/rbac-core/enums/` và được export trực tiếp qua `@/v2/core/rbac-core`. Thư mục cũ `src/rbac-core` đã được xóa bỏ hoàn toàn. Nơi cần kiểm quyền inject `RbacAccessService` (từ `@/v2/core/rbac-core`); `RbacCoreService`/`RbacCoreModule` đã bị xóa.
+Lõi kiểm quyền và module quản trị tách riêng. Enums nằm tại `src/v2/core/platform/rbac/enums/` và được export trực tiếp qua `@/v2/core/platform/rbac`. Thư mục cũ `src/rbac-core` đã được xóa bỏ hoàn toàn. Nơi cần kiểm quyền inject `RbacAccessService` (từ `@/v2/core/platform/rbac`); `RbacCoreService`/`RbacCoreModule` đã bị xóa.
 ```text
-erp-api/src/v2/core/rbac-core/                       # Lõi họ rbac (base-only, style orchestrator, không @Entity/@Module/provider)
+erp-api/src/v2/core/platform/rbac/                       # Lõi họ rbac (base-only, style orchestrator, không @Entity/@Module/provider)
 ├── enums/
 │   ├── erp-action.enum.ts            # ErpAction (READ, CREATE, UPDATE, DELETE, PURGE...)
 │   ├── erp-resource.enum.ts          # ErpResource (tất cả resources hệ thống)
@@ -105,13 +105,13 @@ erp-api/src/v2/modules/rbac-roles/              # Module quản trị role (API 
 └── rbac-roles.module.ts                        # @Global: cung cấp và export RbacAccessService cho toàn app (không cần import RbacCoreModule)
 ```
 
-Enums: `erp-api/src/v2/core/rbac-core/enums/` (`erp-resource.enum.ts`, `erp-action.enum.ts`, `index.ts`), import qua `@/v2/core/rbac-core`.
+Enums: `erp-api/src/v2/core/platform/rbac/enums/` (`erp-resource.enum.ts`, `erp-action.enum.ts`, `index.ts`), import qua `@/v2/core/platform/rbac`.
 
 ### 3.2. Guards & Decorators Tích hợp (`erp-api/src/auth/`)
 ```text
 erp-api/src/auth/
 ├── guards/
-│   └── core-rbac.guard.ts            # CoreRbacGuard kiểm tra @RequirePermissions qua RbacAccessService (@/v2/core/rbac-core)
+│   └── core-rbac.guard.ts            # CoreRbacGuard kiểm tra @RequirePermissions qua RbacAccessService (@/v2/core/platform/rbac)
 └── decorators/
     └── require-permissions.decorator.ts # Decorator khai báo { resource, action } trên endpoint
 ```
@@ -222,7 +222,7 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - **Unit Test Backend**:
   ```bash
   cd erp/erp-api
-  bunx jest src/v2/core/rbac-core src/v2/modules/rbac-roles
+  bunx jest src/v2/core/platform/rbac src/v2/modules/rbac-roles
   ```
   Gồm: spec logic thuần của lõi (`RbacAccessService`), spec `TypeOrmRbacAccessService`, spec hợp đồng route/RBAC/response, spec HTTP kiểm tra UUID (400), spec mapper và facade.
 - **CI / Type Check Frontend**:

@@ -70,6 +70,9 @@ describe('EinvoiceOriginalPdfService', () => {
       pdfSource: 'provider_original',
       pdfFileKey: 'invoices/pdf/inv-1.pdf',
       pdfError: null,
+      pdfFailKind: null,
+      pdfAttempts: 0,
+      pdfAttemptedAt: expect.any(Date),
     });
     expect(mirror.mirror).toHaveBeenCalledWith(manager, ['inv-1']);
     expect(registrar.registerInvoiceFile).toHaveBeenCalledWith(
@@ -94,8 +97,31 @@ describe('EinvoiceOriginalPdfService', () => {
     expect(update).toHaveBeenCalledWith('inv-1', {
       pdfSource: 'failed',
       pdfError: 'Captcha sai',
+      pdfFailKind: 'manual',
+      pdfAttempts: 0,
+      pdfAttemptedAt: expect.any(Date),
     });
-    expect(res).toMatchObject({ success: false, pdfError: 'Captcha sai' });
+    expect(res).toMatchObject({
+      success: false,
+      pdfError: 'Captcha sai',
+      pdfFailKind: 'manual',
+    });
+  });
+
+  it('lượt theo lô tăng pdf_attempts và giữ loại lỗi fetcher báo', async () => {
+    fetcher.fetch.mockResolvedValue({
+      error: 'Lỗi kết nối cổng HILO: fetch failed',
+      failKind: 'retryable',
+      via: 'HILO',
+      lookup: {},
+    });
+    await service.downloadOne(makeInvoice({ pdfAttempts: 2 }) as any, {
+      countAttempt: true,
+    });
+    expect(update).toHaveBeenCalledWith(
+      'inv-1',
+      expect.objectContaining({ pdfAttempts: 3, pdfFailKind: 'retryable' }),
+    );
   });
 
   it('NCC trả tệp không phải PDF thì coi là lỗi', async () => {
@@ -134,6 +160,9 @@ describe('EinvoiceOriginalPdfService', () => {
     expect(update).toHaveBeenLastCalledWith('inv-1', {
       pdfSource: 'failed',
       pdfError: 'deadlock',
+      pdfFailKind: 'retryable',
+      pdfAttempts: 0,
+      pdfAttemptedAt: expect.any(Date),
     });
   });
 
@@ -178,6 +207,7 @@ describe('EinvoiceOriginalPdfService', () => {
       pdfSource: 'manual_upload',
       pdfFileKey: 'invoices/pdf/inv-1.pdf',
       pdfError: null,
+      pdfFailKind: null,
     });
   });
 
@@ -207,5 +237,26 @@ describe('EinvoiceOriginalPdfService', () => {
       hasXml: true,
     });
     expect(info.hints).toHaveLength(1);
+  });
+
+  it('thông tin tra cứu bỏ link VinFast cũ (SearchBySalt) đã lưu', async () => {
+    findOne.mockResolvedValue(
+      makeInvoice({
+        providerCode: 'VINFAST',
+        lookupUrl: 'https://e-invoice-tt78.vingroup.net/TraCuu/SearchBySalt',
+      }),
+    );
+    fetcher.readXml.mockResolvedValue('');
+    detector.detectFromMetadata.mockReturnValue({
+      providerCode: 'VINFAST',
+      providerName: 'Vingroup / VinFast E-Invoice',
+      msttcgp: null,
+      lookupUrl:
+        'https://e-invoice-tt78.vingroup.net/HomVinNoLogin/SearchByFkey/',
+    });
+    const info = await service.getLookupInfo('inv-1');
+    expect(info.lookupUrl).toBe(
+      'https://e-invoice-tt78.vingroup.net/HomVinNoLogin/SearchByFkey/',
+    );
   });
 });

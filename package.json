@@ -70,6 +70,7 @@
     "test:smoke:garage-debts-legacy-split": "node test/smoke/garage-debts-legacy-split.smoke.mjs",
     "test:smoke:garage-kgara-commission": "node test/smoke/garage-kgara-commission.smoke.mjs",
     "test:smoke:garage-v2-standalone": "node test/smoke/garage-v2-standalone.smoke.mjs",
+    "test:smoke:posting-refresh": "node test/smoke/posting-refresh.smoke.mjs",
     "test:smoke:spreadsheet-personal": "node test/smoke/spreadsheet-personal.smoke.mjs"
   },
   "dependencies": {
@@ -100,9 +101,11 @@
     "mailparser": "^3.9.14",
     "multer": "^2.2.0",
     "node-fetch": "^2.7.0",
+    "onnxruntime-node": "^1.31.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.21.0",
+    "pngjs": "^7.0.0",
     "qs": "^6.15.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
@@ -126,6 +129,7 @@
     "@types/multer": "^2.1.0",
     "@types/node": "^24.0.0",
     "@types/passport-jwt": "^4.0.1",
+    "@types/pngjs": "^6.0.5",
     "@types/qs": "^6.15.0",
     "@types/supertest": "^7.0.0",
     "@types/uuid": "^11.0.0",

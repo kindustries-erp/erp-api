@@ -1,11 +1,17 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
-import {
-  parseStatementFiles,
-  type ParsedStatementRow,
-} from '../helpers/statement-parsers';
+import { parseStatementFiles } from '../helpers/statement-parsers';
+import type {
+  ParsedStatementRow,
+  StatementIssue,
+} from '../import/statement.types';
 import { CashflowImportService } from './cashflow-import.service';
+import { CashflowImportReaderService } from './cashflow-import-reader.service';
 import type { ManagementVoucherCodeService } from './management-voucher-code.service';
 
 jest.mock('../helpers/statement-parsers', () => ({
@@ -35,15 +41,26 @@ const row = (o: Partial<ParsedStatementRow> = {}): ParsedStatementRow => ({
   ...o,
 });
 
+/** Kết quả đọc file: mỗi tham số là các dòng của một file. */
+const files = (...all: ParsedStatementRow[][]) =>
+  all.map((rows, i) => ({
+    fileName: `f${i + 1}.xlsx`,
+    format: 'BIDV' as const,
+    rows,
+    issues: [] as StatementIssue[],
+  }));
+
 function setup(
   opts: {
     account?: boolean;
     existing?: Record<string, unknown>[];
     batch?: { id: string; inScope: boolean }[];
     usage?: Record<string, number>;
+    onlyUpdated?: boolean;
   } = {},
 ) {
   const saved: Record<string, unknown>[] = [];
+  const batches: Record<string, unknown>[] = [];
   const repo = {
     create: jest.fn((x: Record<string, unknown>) => ({
       id: `new-${saved.length + Math.random()}`,
@@ -53,10 +70,16 @@ function setup(
       saved.push(...xs);
       return Promise.resolve(xs);
     }),
+    insert: jest.fn((x: Record<string, unknown>) => {
+      batches.push(x);
+      return Promise.resolve();
+    }),
     createQueryBuilder: jest.fn(() => {
       const qb = {
         where: () => qb,
         andWhere: () => qb,
+        orderBy: () => qb,
+        addOrderBy: () => qb,
         getMany: () => Promise.resolve(opts.existing ?? []),
       };
       return qb;
@@ -67,6 +90,8 @@ function setup(
     query: jest.fn((sql: string) => {
       if (sql.includes('import_batch_id = $1'))
         return Promise.resolve(opts.batch ?? []);
+      if (sql.includes('"onlyUpdated"'))
+        return Promise.resolve([{ onlyUpdated: !!opts.onlyUpdated }]);
       if (sql.includes('"invoiceLinks"'))
         return Promise.resolve([
           { invoiceLinks: 0, netOffs: 0, garageVouchers: 0, ...opts.usage },
@@ -97,8 +122,9 @@ function setup(
   const svc = new CashflowImportService(
     dataSource as unknown as DataSource,
     codes as unknown as ManagementVoucherCodeService,
+    new CashflowImportReaderService(dataSource as unknown as DataSource),
   );
-  return { svc, saved, manager, codes, dataSource };
+  return { svc, saved, batches, manager, codes, dataSource };
 }
 
 describe('CashflowImportService.import', () => {
@@ -113,9 +139,9 @@ describe('CashflowImportService.import', () => {
       [file],
       { bankAccountId: ACC, cashBookId: ACC },
     ],
-  ])('chặn %s', async (_n, files, target) => {
+  ])('chặn %s', async (_n, input, target) => {
     const { svc } = setup();
-    await expect(svc.import(files, target)).rejects.toBeInstanceOf(
+    await expect(svc.import(input, target)).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
@@ -128,13 +154,15 @@ describe('CashflowImportService.import', () => {
   });
 
   it('dòng mới: cấp mã, gắn lô + chi nhánh; dòng giống hệt trong file vẫn giữ, đánh khóa #n', async () => {
-    parse.mockResolvedValue([
-      row(),
-      row(),
-      row({ referenceNumber: 'FT9', creditAmount: 0, debitAmount: 50 }),
-      row({ creditAmount: 0 }),
-    ]);
-    const { svc, saved, manager, dataSource } = setup();
+    parse.mockResolvedValue(
+      files([
+        row({ rowNumber: 2 }),
+        row({ rowNumber: 3 }),
+        row({ referenceNumber: 'FT9', creditAmount: 0, debitAmount: 50 }),
+        row({ creditAmount: 0 }),
+      ]),
+    );
+    const { svc, saved, batches, manager, dataSource } = setup();
     const res = await svc.import(
       [file],
       { bankAccountId: ACC, branchId: BRANCH },
@@ -183,6 +211,22 @@ describe('CashflowImportService.import', () => {
       [ACC],
     );
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(saved[0]).not.toHaveProperty('rowNumber');
+    expect(batches).toEqual([
+      {
+        id: res.importBatchId,
+        sourceType: 'BANK',
+        bankAccountId: ACC,
+        cashBookId: null,
+        branchId: BRANCH,
+        createdCount: 3,
+        updatedCount: 0,
+        skippedCount: 1,
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-01',
+        createdBy: 'u1',
+      },
+    ]);
   });
 
   it('dòng đã có: đổi thì cập nhật, không đổi thì bỏ qua; hết thay đổi thì 400', async () => {
@@ -197,18 +241,86 @@ describe('CashflowImportService.import', () => {
       description: 'A',
       correspondentName: 'CTY A',
     };
-    parse.mockResolvedValue([row({ referenceNumber: 'FT1', balance: 999 })]);
+    parse.mockResolvedValue(
+      files([row({ referenceNumber: 'FT1', balance: 999 })]),
+    );
     const a = setup({ existing: [{ ...existing }] });
     await expect(
       a.svc.import([file], { bankAccountId: ACC }),
     ).resolves.toMatchObject({ count: 0, updatedCount: 1 });
     expect(a.saved[0]).toMatchObject({ id: 'old', balance: '999' });
 
-    parse.mockResolvedValue([row({ referenceNumber: 'FT1' })]);
+    parse.mockResolvedValue(files([row({ referenceNumber: 'FT1' })]));
     const b = setup({ existing: [{ ...existing }] });
     await expect(b.svc.import([file], { bankAccountId: ACC })).rejects.toThrow(
       'đã có trong hệ thống',
     );
+  });
+
+  it('hai file chồng ngày trong một lần import chỉ ghi dòng chung một lần', async () => {
+    const shared = row({ referenceNumber: 'FT1' });
+    parse.mockResolvedValue(
+      files([shared], [{ ...shared }, row({ referenceNumber: 'FT2' })]),
+    );
+    const { svc, saved } = setup();
+    await expect(
+      svc.import([file, file], { bankAccountId: ACC }),
+    ).resolves.toMatchObject({ count: 2, skippedCount: 1 });
+    expect(saved.map((s) => s.dedupeKey)).toEqual(['REF_FT1', 'REF_FT2']);
+  });
+
+  it('dòng sai trong file mẫu chặn cả lần import, không mở transaction', async () => {
+    const [bad] = files([row()]);
+    bad.issues.push({ row: 4, message: 'Sai ngày', severity: 'error' });
+    parse.mockResolvedValue([bad]);
+    const { svc, dataSource } = setup();
+    await expect(svc.import([file], { bankAccountId: ACC })).rejects.toThrow(
+      'f1.xlsx, dòng 4: Sai ngày',
+    );
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  describe('skipKeys', () => {
+    const manual = {
+      id: 'tay',
+      source: 'MANUAL',
+      referenceNumber: null,
+      transactedAt: new Date('2026-12-01T08:00:00Z'),
+      transDate: '2026-12-01',
+      debitAmount: '0',
+      creditAmount: '100',
+    };
+    const input = () =>
+      files([
+        row({ referenceNumber: 'FT1' }),
+        row({ referenceNumber: 'FT2', creditAmount: 7 }),
+      ]);
+
+    it('bỏ dòng nghi trùng người dùng không chọn', async () => {
+      parse.mockResolvedValue(input());
+      const { svc, saved } = setup({ existing: [manual] });
+      await expect(
+        svc.import([file], { bankAccountId: ACC }, 'u1', ['REF_FT1']),
+      ).resolves.toMatchObject({ count: 1, skippedCount: 1, suspectCount: 0 });
+      expect(saved.map((s) => s.dedupeKey)).toEqual(['REF_FT2']);
+    });
+
+    it('không gửi skipKeys (client cũ): vẫn ghi và báo số dòng nghi trùng', async () => {
+      parse.mockResolvedValue(input());
+      const { svc } = setup({ existing: [manual] });
+      await expect(
+        svc.import([file], { bankAccountId: ACC }),
+      ).resolves.toMatchObject({ count: 2, suspectCount: 1 });
+    });
+
+    it('khóa không còn trong file thì 409, không ghi', async () => {
+      parse.mockResolvedValue(input());
+      const { svc, saved } = setup();
+      await expect(
+        svc.import([file], { bankAccountId: ACC }, 'u1', ['REF_LA']),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(saved).toHaveLength(0);
+    });
   });
 });
 
@@ -220,13 +332,17 @@ describe('CashflowImportService.rollbackBatch', () => {
         { id: 'b', inScope: true },
       ],
     });
-    await expect(svc.rollbackBatch('batch-1', BRANCH)).resolves.toEqual({
+    await expect(svc.rollbackBatch('batch-1', BRANCH, 'u1')).resolves.toEqual({
       success: true,
       rolledBackCount: 2,
     });
     expect(manager.query).toHaveBeenCalledWith(
       expect.stringContaining('SET is_deleted = true'),
       [['a', 'b']],
+    );
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining('rolled_back_at = now()'),
+      ['batch-1', 'u1'],
     );
   });
 
@@ -240,6 +356,12 @@ describe('CashflowImportService.rollbackBatch', () => {
         BRANCH,
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('lô chỉ cập nhật dòng cũ: nói rõ không có dòng mới để hoàn tác', async () => {
+    await expect(
+      setup({ onlyUpdated: true }).svc.rollbackBatch('x'),
+    ).rejects.toThrow('chỉ cập nhật dòng đã có');
   });
 
   it('chặn khi lô còn link hóa đơn / cấn trừ / phiếu garage', async () => {

@@ -11,7 +11,7 @@ V1 (`src/users`, `src/users-admin`, mục 1-7 bên dưới) giữ nguyên cho t�
 
 | Thành phần | Vị trí | Ghi chú |
 | :--- | :--- | :--- |
-| Lõi | `src/v2/core/users-core/` | `BaseUserEntity` (kế thừa `CoreSoftDeletableEntity`), `USER_STATUSES`, `normalizeEmail`, `hashPassword`/`verifyPassword` (bcrypt async, salt 10, tương thích hash V1), `parseStrictJsonParam` (JSON sai trả 400). Không có `@Entity`/`@Controller`. |
+| Lõi | `src/v2/core/platform/users/` | `BaseUserEntity` (kế thừa `CoreSoftDeletableEntity`), `USER_STATUSES`, `normalizeEmail`, `hashPassword`/`verifyPassword` (bcrypt async, salt 10, tương thích hash V1), `parseStrictJsonParam` (JSON sai trả 400). Không có `@Entity`/`@Controller`. |
 | Module | `src/v2/modules/users-management/` | Route `/api/v2/users-management`, quyền `admin_users:manage` (`ErpResource.ADMIN_USERS`, `ErpAction.MANAGE`). |
 | Bảng | `users_management` | Migration `20261115100000-create-users-management` (tạo bảng) và `20261115100100-backfill-users-management` (copy từ `core_users`, giữ `id`). Mọi cột thời gian `timestamptz`; unique `email`; unique `employee_id` khi khác null; FK `employee_id` → `employees_management(id)` `ON DELETE SET NULL` (đổi từ `erp_employees` bởi migration `20261115130000`; xem skill `employees-core`); CHECK `extra_data` là object; có `is_deleted`, `extra_data`. |
 
@@ -34,7 +34,7 @@ Web: trang `/erp-users` đã trỏ về V2 (page key `users-management`); trang 
 
 Múi giờ: DB lưu `timestamptz` (múi giờ DB là UTC), API trả ISO, client hiển thị theo múi giờ của browser hoặc thiết bị.
 
-Kiểm thử: `bunx jest src/v2/modules/users-management src/v2/core/users-core`; smoke trên API đang chạy (không chạy trên production): `bun run test:smoke:users` (cần `E2E_PASSWORD` và `E2E_TAO_EMAIL` mặc định `ai-test-tao`, tài khoản cần quyền `admin_users:manage`; tạo dữ liệu test tiền tố `smoke-users-` và mã nhân viên `SMK`, dọn bằng SQL sau khi chạy).
+Kiểm thử: `bunx jest src/v2/modules/users-management src/v2/core/platform/users`; smoke trên API đang chạy (không chạy trên production): `bun run test:smoke:users` (cần `E2E_PASSWORD` và `E2E_TAO_EMAIL` mặc định `ai-test-tao`, tài khoản cần quyền `admin_users:manage`; tạo dữ liệu test tiền tố `smoke-users-` và mã nhân viên `SMK`, dọn bằng SQL sau khi chạy).
 
 ---
 
@@ -276,7 +276,7 @@ bun run test:find -- src/users src/users-admin
 
 ## Tài khoản và role test (ẩn với người khác admin)
 
-- Nguồn duy nhất: `src/v2/core/users-core/helpers/test-account-visibility.helper.ts`.
+- Nguồn duy nhất: `src/v2/core/platform/users/helpers/test-account-visibility.helper.ts`.
 - Email ẩn: `ai-test-tao@example.com`, `ai-test-admin@example.com`. Role ẩn theo tên: `Test Admin`, `Test Tạo`, `E2E Loans Test`.
 - Chỉ `admin@liouni.com` thấy. Với người khác: danh sách, filter, tổng số, column-options bỏ qua; gọi theo `id` trả 404.
 - `rbac-roles` `PATCH :roleId/users` với người không có quyền giữ nguyên gán role của tài khoản test (không gỡ, không gán thêm). Test: `services/role-users.service.spec.ts`.

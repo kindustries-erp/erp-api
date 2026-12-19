@@ -4,7 +4,7 @@ import {
   diffEntityRows,
   type ReconEntityChange,
   type ReconFields,
-} from '@/v2/core/reconciliation-file-core';
+} from '@/v2/core/engines/reconciliation';
 
 import { assertGarageVoucherRules } from '../../rules/cashflow-voucher.rules';
 import type { ManagementRowForGarage } from '../../services/garage-voucher-management-link.service';

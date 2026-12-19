@@ -1,6 +1,6 @@
 import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core/entities/core-audited.entity';
+import { CoreAuditedEntity } from '@/v2/core/platform/base/entities/core-audited.entity';
 
 const ACTIVE = '"reversed_at" IS NULL AND "reversal_of_id" IS NULL';
 

@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import type { CreateCaseDto } from '../dto/case-write.dto';
 import type {
   CaseWorkshopTrackResult,

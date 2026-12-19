@@ -1,16 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import {
+  classifyPdfFailure,
   InvoiceProviderDetectorService,
+  type PdfFailKind,
   ProviderAdapterRegistry,
   readXmlFromBuffer,
-} from '@/v2/core/einvoice-gdt-core/original-pdf';
+} from '@/v2/core/engines/einvoice-gdt/original-pdf';
 import { R2Service } from '@/r2/r2.service';
 import type { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 
+import {
+  mergeDetectedLookup,
+  needsLookupDetection,
+} from './original-pdf.helper';
 import { SinvoiceOriginalPdfClient } from './sinvoice-original-pdf.client';
 
-/** Thông tin tra cứu dò được từ XML; chỉ ghi khi hóa đơn còn thiếu. */
+/** Thông tin tra cứu sau khi gộp giá trị đã lưu với kết quả dò từ XML (`mergeDetectedLookup`). */
 export interface FetchedLookup {
   providerCode: string | null;
   lookupCode: string | null;
@@ -20,6 +26,8 @@ export interface FetchedLookup {
 export interface FetchOutcome {
   pdf?: Buffer;
   error?: string;
+  /** Loại lỗi khi `error` có giá trị. */
+  failKind?: PdfFailKind;
   /** Đường lấy PDF, để hiện trên terminal: `S-Invoice`, mã adapter. */
   via: string;
   lookup: FetchedLookup;
@@ -57,30 +65,46 @@ export class OriginalPdfFetcher {
   ) {}
 
   async readXml(invoice: Pick<FinanceInvoice, 'id' | 'xmlFileKey'>) {
-    if (!invoice.xmlFileKey) return '';
+    return (await this.loadXml(invoice)).xml;
+  }
+
+  /** `unreadable`: hóa đơn có `xml_file_key` nhưng không đọc được tệp trên kho lưu trữ. */
+  private async loadXml(
+    invoice: Pick<FinanceInvoice, 'id' | 'xmlFileKey'>,
+  ): Promise<{ xml: string; unreadable: boolean }> {
+    if (!invoice.xmlFileKey) return { xml: '', unreadable: false };
     try {
       const buf = await this.r2.downloadBuffer(invoice.xmlFileKey);
-      return readXmlFromBuffer(buf, invoice.xmlFileKey) || '';
+      return {
+        xml: readXmlFromBuffer(buf, invoice.xmlFileKey) || '',
+        unreadable: false,
+      };
     } catch (err) {
       this.logger.warn(
         `Không đọc được XML của hóa đơn ${invoice.id}: ${(err as Error).message}`,
       );
-      return '';
+      return { xml: '', unreadable: true };
     }
   }
 
   async fetch(invoice: FetchInput): Promise<FetchOutcome> {
-    const xml = await this.readXml(invoice);
-    const lookup: FetchedLookup = {
+    const { xml, unreadable } = await this.loadXml(invoice);
+    let lookup: FetchedLookup = {
       providerCode: invoice.providerCode,
       lookupCode: invoice.lookupCode,
       lookupUrl: invoice.lookupUrl,
     };
-    if (xml && (!lookup.providerCode || !lookup.lookupCode)) {
-      const detected = this.detector.detectFromXml(xml, invoice.sellerTaxCode);
-      lookup.providerCode = lookup.providerCode || detected.providerCode;
-      lookup.lookupCode = lookup.lookupCode || detected.lookupCode;
-      lookup.lookupUrl = lookup.lookupUrl || detected.lookupUrl;
+    if (needsLookupDetection(lookup)) {
+      // Không có XML thì dò theo MST người bán (ví dụ VinFast) để chọn đúng adapter.
+      const detected = xml
+        ? this.detector.detectFromXml(xml, invoice.sellerTaxCode)
+        : this.detector.detectFromMetadata(
+            null,
+            invoice.sellerTaxCode,
+            invoice.lookupCode,
+            invoice.lookupUrl,
+          );
+      lookup = mergeDetectedLookup(lookup, detected);
     }
 
     if (invoice.direction === 'OUT') {
@@ -93,7 +117,12 @@ export class OriginalPdfFetcher {
       if (own.handled) {
         return 'pdf' in own
           ? { pdf: own.pdf, via: 'S-Invoice', lookup }
-          : { error: own.error, via: 'S-Invoice', lookup };
+          : {
+              error: own.error,
+              failKind: classifyPdfFailure({ error: own.error }),
+              via: 'S-Invoice',
+              lookup,
+            };
       }
     }
 
@@ -104,6 +133,7 @@ export class OriginalPdfFetcher {
     if (!adapter) {
       return {
         error: `Chưa có adapter tự động cho nhà cung cấp ${providerCode}. Mở cổng tra cứu để tải tay.`,
+        failKind: 'manual',
         via: providerCode,
         lookup,
       };
@@ -122,8 +152,12 @@ export class OriginalPdfFetcher {
     if (result.success && result.pdfBuffer) {
       return { pdf: result.pdfBuffer, via: adapter.providerCode, lookup };
     }
+    const error = result.error || 'Tải PDF gốc từ nhà cung cấp thất bại';
     return {
-      error: result.error || 'Tải PDF gốc từ nhà cung cấp thất bại',
+      error: unreadable
+        ? `${error} (không đọc được tệp XML trên kho lưu trữ)`
+        : error,
+      failKind: classifyPdfFailure(result),
       via: adapter.providerCode,
       lookup,
     };

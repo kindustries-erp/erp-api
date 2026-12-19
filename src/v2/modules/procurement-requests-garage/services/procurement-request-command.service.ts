@@ -5,21 +5,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileOwnerType } from '@/v2/core/platform/file-attachments';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { ApprovalEventService } from '@/v2/modules/approval-management/services/approval-event.service';
 import {
   AbstractPurchaseRequestCommandService,
   DraftHeaderPatch,
   DraftLineFields,
-} from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
-import type { DraftLineInput } from '@/v2/core/procurement-requests-core/services/procurement-request-engine.service';
+} from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
+import type { DraftLineInput } from '@/v2/core/data/procurement-requests/services/procurement-request-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
 import type {
   DraftHeaderInput,
   RequestActor,
-} from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
+} from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
 import { GarageProcurementRequest } from '../entities/procurement-request.entity';
 import { ProcurementRequestLinkEngine } from './procurement-request-link.engine';
 import { GarageProcurementRequestLine } from '../entities/procurement-request-line.entity';

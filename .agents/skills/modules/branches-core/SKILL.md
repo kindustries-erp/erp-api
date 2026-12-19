@@ -7,7 +7,7 @@ description: Contract hiện hành của chi nhánh ERP trong kiến trúc API v
 
 ## Vị trí và phụ thuộc
 
-- Lõi `src/v2/core/branches-core/` **chỉ là base** (style `v2-core`, `module: null`): `BaseBranchEntity`, `BaseBranchExternalLinkEntity` (không `@Entity`), `AbstractBranchQueryService`, `AbstractBranchCommandService`, contract `BranchRef`/`BranchInput`/`BranchReferencePort`. Không có Nest module, controller hay bảng.
+- Lõi `src/v2/core/platform/branches/` **chỉ là base** (style `v2-core`, `module: null`): `BaseBranchEntity`, `BaseBranchExternalLinkEntity` (không `@Entity`), `AbstractBranchQueryService`, `AbstractBranchCommandService`, contract `BranchRef`/`BranchInput`/`BranchReferencePort`. Không có Nest module, controller hay bảng.
 - Module `src/v2/modules/branches-management/` là điểm bắt đầu của DB và API: `BranchManagement` (`@Entity('branches_management')`), `BranchManagementExternalLink` (`@Entity('branches_management_external_links')`), `BranchManagementQueryService`/`CommandService` (kế thừa lõi), `BranchReferenceService` (cài `BranchReferencePort`, biết các bảng tham chiếu; thêm bảng mới ở đây), `BranchExternalLinkService`, `BranchesManagementService` (facade), controller `ErpBranchController`, script `scripts/seed-kgara-branches.ts`.
 - `src/app.module.ts` chỉ đăng ký `BranchesManagementModule`. Entity consumers (ngân hàng, cash book, accounting, operating expenses, invoice, `src/db/data-source.ts`) import `BranchManagement` từ `@/v2/modules/branches-management/entities/branch-management.entity`. Lõi `employees-core` không import module: dùng quan hệ chuỗi `@ManyToOne('BranchManagement')` và kiểu `BranchRef` của lõi.
 

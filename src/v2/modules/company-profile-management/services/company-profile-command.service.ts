@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, Repository } from 'typeorm';
-import { AbstractCompanyProfileCommandService } from '@/v2/core/company-profile-core';
+import { AbstractCompanyProfileCommandService } from '@/v2/core/data/company-profile';
 import { CompanyProfile } from '@/company-profile/entities/company-profile.entity';
 import { CompanyProfileManagement } from '../entities/company-profile-management.entity';
 import { CompanyProfileQueryService } from './company-profile-query.service';

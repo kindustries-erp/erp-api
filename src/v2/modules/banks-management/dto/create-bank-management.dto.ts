@@ -7,7 +7,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 
 export class CreateBankManagementDto {
   @ApiProperty({

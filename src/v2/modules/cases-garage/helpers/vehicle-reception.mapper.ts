@@ -17,15 +17,22 @@ export interface FileMeta {
 const iso = (value: Date | string | null | undefined): string | null =>
   value ? new Date(value).toISOString() : null;
 
+/** Phiếu dịch vụ đang gắn: số phiếu và trạng thái (web ẩn/hiện "Tạo phiếu dịch vụ" theo đó). */
+export interface LinkedCaseRef {
+  caseCode: string;
+  caseStatus: string;
+}
+
 export function toReceptionListItem(
   row: VehicleReceptionGarage,
-  caseCode: string | null,
+  linked: LinkedCaseRef | null,
 ): VehicleReceptionListItemDto {
   return {
     id: row.id,
     receptionNo: row.receptionNo,
     caseId: row.caseId,
-    caseCode,
+    caseCode: linked?.caseCode ?? null,
+    caseStatus: linked?.caseStatus ?? null,
     status: row.status,
     bodyType: row.bodyType,
     customerId: row.customerId,
@@ -115,7 +122,7 @@ export function groupChecks(
 
 export function toReceptionDetail(
   row: VehicleReceptionGarage,
-  caseCode: string | null,
+  linked: LinkedCaseRef | null,
   checks: VehicleReceptionCheckGarage[],
   photos: VehicleReceptionPhotoGarage[],
   files: Map<string, FileMeta>,
@@ -131,7 +138,7 @@ export function toReceptionDetail(
       .map((p) => toReceptionPhoto(p, files.get(p.fileId)));
 
   return {
-    ...toReceptionListItem(row, caseCode),
+    ...toReceptionListItem(row, linked),
     customerRequest: row.customerRequest,
     advisorNotes: row.advisorNotes,
     sectionNotes,

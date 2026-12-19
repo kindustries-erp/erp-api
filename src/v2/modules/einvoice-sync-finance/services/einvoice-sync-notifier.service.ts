@@ -32,6 +32,13 @@ export function collectSyncProblems(
   return problems;
 }
 
+const MANUAL_SYNC_PROFILE_ERRORS = new Set([
+  'GDT_TAXPAYER_MISMATCH',
+  'GDT_COMPANY_TAX_CODE_NOT_CONFIGURED',
+  'GDT_PROFILE_FETCH_FAILED',
+  'GDT_PROFILE_MISSING_TAX_CODE',
+]);
+
 /** Thông báo của cron đồng bộ hóa đơn, gửi người có quyền xem hóa đơn (resource `invoices` hoặc `*`). */
 @Injectable()
 export class EinvoiceSyncNotifier {
@@ -83,6 +90,42 @@ export class EinvoiceSyncNotifier {
       'Tạm dừng đồng bộ Cổng Thuế GDT (Sai mật khẩu)',
       `Hệ thống phát hiện thông tin đăng nhập Cổng Thuế GDT không chính xác (${details || 'Sai mật khẩu/tài khoản'}). Tiến trình tự động đồng bộ đã tạm dừng ngay lập tức để bảo vệ tài khoản tránh bị khóa. Vui lòng vào Cài đặt để cập nhật lại mật khẩu đúng.`,
     );
+  }
+
+  /**
+   * Lượt đồng bộ tay lỗi xác thực Cổng: báo riêng người bấm (như route V1). Trả `true` khi lỗi thuộc
+   * nhóm đã báo, để controller trả 400 với mã lỗi gốc.
+   */
+  async manualSyncFailed(
+    actorId: string | undefined,
+    code: string,
+  ): Promise<boolean> {
+    const title =
+      code === 'GDT_TOKEN_EXPIRED'
+        ? 'Token GDT hết hạn'
+        : MANUAL_SYNC_PROFILE_ERRORS.has(code)
+          ? 'Không thể đồng bộ hóa đơn từ GDT'
+          : null;
+    if (!title) return false;
+    if (!actorId) return true;
+    const message =
+      code === 'GDT_TOKEN_EXPIRED'
+        ? 'Vui lòng đăng nhập lại tại hoadondientu.gdt.gov.vn và cập nhật token trong hệ thống.'
+        : code === 'GDT_TAXPAYER_MISMATCH'
+          ? 'Token GDT không khớp mã số thuế công ty đang cấu hình trong hệ thống.'
+          : 'Xác thực hồ sơ người nộp thuế thất bại. Vui lòng kiểm tra cấu hình token/cookie và MST công ty.';
+    try {
+      await this.notifications.createForUser(actorId, {
+        type: 'ERROR',
+        title,
+        message,
+      });
+    } catch (err) {
+      this.logger.error(
+        `Không gửi được thông báo "${title}": ${(err as Error).message}`,
+      );
+    }
+    return true;
   }
 
   tokenExpired() {

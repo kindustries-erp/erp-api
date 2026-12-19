@@ -1,4 +1,4 @@
-import { normalizeVietnamese } from '@/v2/core/base-core';
+import { normalizeVietnamese } from '@/v2/core/platform/base';
 import { GarageItem } from '../entities/garage-item.entity';
 import { CreateGarageItemDto } from '../dto/create-garage-item.dto';
 import { GarageItemResponseDto } from '../dto/garage-item-response.dto';

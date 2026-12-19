@@ -8,7 +8,7 @@ import { UpdateInvoiceDto } from '../dto/update-invoice.dto';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
 import { toInvoiceEntityFields } from '../helpers/invoice.mapper';
 import {
   primaryBranchId,

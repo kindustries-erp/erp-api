@@ -1,7 +1,7 @@
 import type { CaseSettlementLine } from './case-settlement-lines.reader';
 import type { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import type { DebtGarage } from '../entities/debt-garage.entity';
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import { planLegacyReceipts } from './receipt.planner';
 import {
   byPaidOrder,

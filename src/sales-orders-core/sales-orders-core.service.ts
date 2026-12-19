@@ -27,7 +27,7 @@ import { ErpSerialLifecycle } from '../inventory-core/entities/erp_serial_lifecy
 import { ErpGoodsIssue } from '../goods-issues-core/entities/erp_goods_issue.entity';
 import { DocumentDependenciesCoreService } from '../document-dependencies-core/document-dependencies-core.service';
 import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import * as ExcelJS from 'exceljs';
 import { format } from 'date-fns';

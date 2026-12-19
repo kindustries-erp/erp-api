@@ -6,12 +6,12 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, QueryFailedError } from 'typeorm';
 
-import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
+import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
 import {
   AbstractXlsxImportService,
   ImportParsedRow,
   ImportRowError,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import { EmployeeManagement } from '../entities/employee-management.entity';
 import {

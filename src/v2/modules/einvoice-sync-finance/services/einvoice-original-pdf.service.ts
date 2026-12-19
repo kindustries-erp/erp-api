@@ -7,7 +7,11 @@ import {
 import { DataSource } from 'typeorm';
 
 import { R2Service } from '@/r2/r2.service';
-import { InvoiceProviderDetectorService } from '@/v2/core/einvoice-gdt-core/original-pdf';
+import {
+  classifyPdfFailure,
+  InvoiceProviderDetectorService,
+  type PdfFailKind,
+} from '@/v2/core/engines/einvoice-gdt/original-pdf';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 import { FinanceInvoice } from '@/v2/modules/invoices-finance/entities/finance-invoice.entity';
 import { LegacyInvoiceMirror } from '@/v2/modules/invoices-finance/legacy-mirror/legacy-invoice-mirror';
@@ -15,6 +19,7 @@ import { LegacyInvoiceMirror } from '@/v2/modules/invoices-finance/legacy-mirror
 import { OriginalPdfFetcher } from '../original-pdf/original-pdf-fetcher';
 import {
   isPdfBuffer,
+  isStaleLookupUrl,
   originalPdfKey,
 } from '../original-pdf/original-pdf.helper';
 
@@ -30,6 +35,7 @@ export interface OriginalPdfOutcome {
   pdfSource: string | null;
   pdfFileKey: string | null;
   pdfError: string | null;
+  pdfFailKind: PdfFailKind | null;
 }
 
 export interface OriginalPdfLookupInfo {
@@ -43,6 +49,9 @@ export interface OriginalPdfLookupInfo {
   pdfSource: string | null;
   pdfFileKey: string | null;
   pdfError: string | null;
+  pdfFailKind: PdfFailKind | null;
+  pdfAttempts: number;
+  pdfAttemptedAt: string | null;
   hasXml: boolean;
   hints: { label: string; value: string }[];
 }
@@ -52,6 +61,9 @@ type PdfColumns = Pick<
   | 'pdfFileKey'
   | 'pdfSource'
   | 'pdfError'
+  | 'pdfFailKind'
+  | 'pdfAttempts'
+  | 'pdfAttemptedAt'
   | 'providerCode'
   | 'lookupCode'
   | 'lookupUrl'
@@ -83,10 +95,13 @@ export class EinvoiceOriginalPdfService {
     return invoice;
   }
 
-  /** Tải PDF gốc cho một hóa đơn. Không ghi đè PDF tải tay trừ khi `force`. Không ném lỗi tải: trả về `success=false`. */
+  /**
+   * Tải PDF gốc cho một hóa đơn. Không ghi đè PDF tải tay trừ khi `force`. Không ném lỗi tải: trả về `success=false`.
+   * `countAttempt`: lượt theo lô (tay, hook, tải bù) tăng `pdf_attempts`; bấm tải lại một hóa đơn thì không.
+   */
   async downloadOne(
     idOrInvoice: string | FinanceInvoice,
-    opts: { force?: boolean } = {},
+    opts: { force?: boolean; countAttempt?: boolean } = {},
   ): Promise<OriginalPdfOutcome> {
     const invoice =
       typeof idOrInvoice === 'string'
@@ -96,6 +111,10 @@ export class EinvoiceOriginalPdfService {
       return this.outcome(invoice, true, { skipped: true });
     }
 
+    const attempt = {
+      pdfAttempts: (invoice.pdfAttempts ?? 0) + (opts.countAttempt ? 1 : 0),
+      pdfAttemptedAt: new Date(),
+    };
     let via: string | undefined;
     try {
       const fetched = await this.fetcher.fetch(invoice);
@@ -111,13 +130,18 @@ export class EinvoiceOriginalPdfService {
           : fetched.error || 'Tải PDF gốc thất bại';
         await this.persist(invoice, {
           ...lookup,
+          ...attempt,
           pdfSource: 'failed',
           pdfError: error,
+          pdfFailKind: fetched.pdf
+            ? 'manual'
+            : (fetched.failKind ?? classifyPdfFailure({ error })),
         });
         return this.outcome(invoice, false, { via });
       }
       await this.storePdf(invoice, fetched.pdf, {
         ...lookup,
+        ...attempt,
         pdfSource: 'provider_original',
       });
       return this.outcome(invoice, true, { via });
@@ -125,7 +149,12 @@ export class EinvoiceOriginalPdfService {
       const message = (err as Error).message;
       this.logger.error(`Lỗi tải PDF gốc hóa đơn ${invoice.id}: ${message}`);
       try {
-        await this.persist(invoice, { pdfSource: 'failed', pdfError: message });
+        await this.persist(invoice, {
+          ...attempt,
+          pdfSource: 'failed',
+          pdfError: message,
+          pdfFailKind: classifyPdfFailure({ error: message }),
+        });
       } catch (persistErr) {
         this.logger.error(
           `Không ghi được lỗi PDF của ${invoice.id}: ${(persistErr as Error).message}`,
@@ -171,10 +200,18 @@ export class EinvoiceOriginalPdfService {
       providerName: provider.providerName,
       msttcgp: provider.msttcgp || null,
       lookupCode: invoice.lookupCode || fromXml?.lookupCode || null,
-      lookupUrl: invoice.lookupUrl || provider.lookupUrl || null,
+      lookupUrl:
+        (isStaleLookupUrl(invoice.lookupUrl) ? null : invoice.lookupUrl) ||
+        provider.lookupUrl ||
+        null,
       pdfSource: invoice.pdfSource || null,
       pdfFileKey: invoice.pdfFileKey || null,
       pdfError: invoice.pdfError || null,
+      pdfFailKind: invoice.pdfFailKind ?? null,
+      pdfAttempts: invoice.pdfAttempts ?? 0,
+      pdfAttemptedAt: invoice.pdfAttemptedAt
+        ? new Date(invoice.pdfAttemptedAt).toISOString()
+        : null,
       hasXml: !!invoice.xmlFileKey,
       hints: fromXml?.hints ?? [],
     };
@@ -194,6 +231,7 @@ export class EinvoiceOriginalPdfService {
         ...columns,
         pdfFileKey: key,
         pdfError: null,
+        pdfFailKind: null,
       });
     } catch (err) {
       if (!hadPdf) {
@@ -255,6 +293,7 @@ export class EinvoiceOriginalPdfService {
       pdfSource: invoice.pdfSource ?? null,
       pdfFileKey: invoice.pdfFileKey ?? null,
       pdfError: extra.error ?? invoice.pdfError ?? null,
+      pdfFailKind: success ? null : (invoice.pdfFailKind ?? null),
     };
   }
 }

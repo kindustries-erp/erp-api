@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AbstractNotificationQueryService } from '@/v2/core/notifications-core';
+import { AbstractNotificationQueryService } from '@/v2/core/platform/notifications';
 import { NotificationInbox } from '../entities/notification-inbox.entity';
 
 @Injectable()

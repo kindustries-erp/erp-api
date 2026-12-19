@@ -45,6 +45,11 @@ describe('invoice-table-columns', () => {
     );
   });
 
+  it('mọi cột tổng đều loại HĐ bị thay thế và bị hủy', () => {
+    for (const { sql } of INVOICE_SUMMARY_COLUMNS)
+      expect(sql).toContain('COALESCE(e.taxInvoiceStatus, 0) NOT IN (4, 6)');
+  });
+
   it('sums netoff and remaining in the summary row', () => {
     const keys = INVOICE_SUMMARY_COLUMNS.map((column) => column.key);
 

@@ -24,7 +24,7 @@ import {
 } from '@/v2/modules/users-management/helpers/audit-context';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
 import {
   CreateEmployeeManagementDto,

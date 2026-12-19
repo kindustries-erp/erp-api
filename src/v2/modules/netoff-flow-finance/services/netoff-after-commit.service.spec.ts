@@ -1,3 +1,5 @@
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
+
 import { NetoffAfterCommitService } from './netoff-after-commit.service';
 
 const event = (documentId: string, targetId: string) => ({
@@ -15,18 +17,21 @@ function setup() {
     ]),
   };
   const invoiceBranch = { assign: jest.fn() };
-  const postingFlow = { refreshQuietly: jest.fn() };
+  // Bus thật để kiểm cả việc gộp: mỗi dòng tiền chỉ báo một lần.
+  const bus = new FlowEventBus();
+  const changed = jest.fn(() => Promise.resolve());
+  bus.subscribe('DOCUMENT_CHANGED', 'spec', changed);
   const service = new NetoffAfterCommitService(
     dataSource as never,
     invoiceBranch as never,
-    postingFlow as never,
+    bus,
   );
-  return { service, dataSource, invoiceBranch, postingFlow };
+  return { service, dataSource, invoiceBranch, changed };
 }
 
 describe('NetoffAfterCommitService', () => {
-  it('gán chi nhánh khi dòng tiền có đúng một chi nhánh, dựng lại mỗi bút toán một lần', async () => {
-    const { service, invoiceBranch, postingFlow } = setup();
+  it('gán chi nhánh khi dòng tiền có đúng một chi nhánh, báo mỗi dòng tiền đã đổi một lần', async () => {
+    const { service, invoiceBranch, changed } = setup();
     await service.publish([
       event('v1', 'i1'),
       event('v1', 'i2'),
@@ -36,17 +41,24 @@ describe('NetoffAfterCommitService', () => {
     expect(invoiceBranch.assign).toHaveBeenCalledWith(['i1', 'i2'], ['b1'], {
       onlyIfUnassigned: true,
     });
-    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith('CASHFLOW', [
-      'v1',
-      'v2',
+    expect(changed.mock.calls).toEqual([
+      [
+        {
+          type: 'DOCUMENT_CHANGED',
+          scope: 'CASHFLOW',
+          ids: ['v1', 'v2'],
+          actorId: 'u1',
+        },
+      ],
     ]);
   });
 
   it('lỗi sau commit không ném ra ngoài', async () => {
-    const { service, dataSource } = setup();
+    const { service, dataSource, changed } = setup();
     dataSource.query.mockRejectedValueOnce(new Error('db'));
     await expect(
       service.publish([event('v1', 'i1')] as never),
     ).resolves.toBeUndefined();
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 });

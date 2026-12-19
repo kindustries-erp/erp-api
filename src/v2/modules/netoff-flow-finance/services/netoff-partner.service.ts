@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
-import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
-import { allocateOldestFirst } from '@/v2/core/netoff-flow-core';
+import type { SuggestionVoucher } from '@/v2/core/flows/cashflow-links';
+import { allocateOldestFirst } from '@/v2/core/flows/netoff';
 
 import { buildUnallocatedByTaxSql } from '../helpers/netoff-unallocated.sql';
 import type {

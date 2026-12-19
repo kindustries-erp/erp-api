@@ -1,5 +1,5 @@
 import { CronJob } from 'cron';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 import { SchedulerJobsService } from './scheduler-jobs.service';
 
 jest.mock('cron', () => ({

@@ -5,10 +5,10 @@ import { ApprovalEventService } from '@/v2/modules/approval-management/services/
 import {
   AbstractProcurementOrderCommandService,
   OrderDraftLineFields,
-} from '@/v2/core/procurement-orders-core/services/abstract-procurement-order-command.service';
-import type { OrderDraftLineInput } from '@/v2/core/procurement-orders-core/services/procurement-order-engine.service';
+} from '@/v2/core/data/procurement-orders/services/abstract-procurement-order-command.service';
+import type { OrderDraftLineInput } from '@/v2/core/data/procurement-orders/services/procurement-order-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
-import type { RequestLinkPort } from '@/v2/core/procurement-orders-core/services/request-link.port';
+import type { RequestLinkPort } from '@/v2/core/data/procurement-orders/services/request-link.port';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
 import { GarageProcurementOrderLine } from '../entities/procurement-order-line.entity';
 import { GARAGE_PROCUREMENT_REQUEST_LINK } from './garage-procurement-request-link.adapter';

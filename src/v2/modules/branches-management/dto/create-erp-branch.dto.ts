@@ -6,7 +6,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 
 // Body của POST /api/v2/branches. Không dùng trực tiếp làm @Body() vì
 // ValidationPipe toàn cục có forbidNonWhitelisted; xem ParseBranchBodyPipe.

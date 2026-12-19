@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
-import { FileOwnerRegistry } from '@/v2/core/file-attachments-core';
+import { FileOwnerRegistry } from '@/v2/core/platform/file-attachments';
 import { FileAttachmentsService } from '@/v2/modules/file-attachments-management';
 import { CalendarEventsService } from './calendar-events.service';
 import { CalendarEventAttachmentsController } from './controllers/calendar-event-attachments.controller';

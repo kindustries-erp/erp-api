@@ -7,7 +7,7 @@ import type {
   TablePreferenceFilterQueryPatch,
   TablePreferencePatch,
   TablePreferenceViewsPatch,
-} from '@/v2/core/table-preferences-core';
+} from '@/v2/core/platform/table-preferences';
 
 @Injectable()
 export class TablePreferenceCommandService {

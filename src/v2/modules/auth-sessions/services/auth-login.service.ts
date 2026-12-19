@@ -7,8 +7,8 @@ import {
   parseExpiresInSeconds,
   TOKEN_TYPE_BEARER,
   type AuthClientMeta,
-} from '@/v2/core/auth-core';
-import { isAdminEmail, USER_STATUS_ACTIVE } from '@/v2/core/users-core';
+} from '@/v2/core/platform/auth';
+import { isAdminEmail, USER_STATUS_ACTIVE } from '@/v2/core/platform/users';
 import { UsersAuthService } from '../../users-management/services/users-auth.service';
 import type { UsersManagement } from '../../users-management/entities/users-management.entity';
 import type {

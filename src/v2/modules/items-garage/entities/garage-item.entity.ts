@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BaseItemEntity } from '@/v2/core/items-core';
+import { BaseItemEntity } from '@/v2/core/data/items';
 
 /** Dữ liệu gốc lưu kèm khi nạp danh mục từ file (chỉ chứa trường có giá trị). */
 export interface GarageItemRawData {

@@ -22,7 +22,8 @@ import { InvoiceListResponseDto } from '../dto/invoice-list-response.dto';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AuditLog } from '@/v2/core/platform/audit';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { FinanceInvoicesService } from '../invoices-finance.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import {
@@ -107,6 +108,7 @@ export class FinanceInvoiceController {
     action: ErpAction.CREATE,
   })
   @ApiOperation({ summary: 'Create an invoice' })
+  @AuditLog({ actionType: 'INVOICE_CREATE', entityType: 'INVOICE' })
   @Post()
   create(@Body() dto: CreateInvoiceDto, @Req() req: RequestWithUser) {
     return this.service.create(dto, req.user?.sub);
@@ -120,6 +122,7 @@ export class FinanceInvoiceController {
   @ApiOperation({
     summary: 'Set the branches of many invoices (POSTED ones are skipped)',
   })
+  @AuditLog({ actionType: 'INVOICE_BULK_SET_BRANCH', entityType: 'INVOICE' })
   @Patch('bulk-set-branch')
   bulkSetBranch(@Body() dto: BulkSetBranchDto) {
     return this.service.bulkSetBranch(dto.ids, dto.branchIds);
@@ -130,6 +133,7 @@ export class FinanceInvoiceController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Set the category of many invoices' })
+  @AuditLog({ actionType: 'INVOICE_BULK_SET_CATEGORY', entityType: 'INVOICE' })
   @Patch('bulk-set-category')
   bulkSetCategory(@Body() dto: BulkSetCategoryDto) {
     return this.service.bulkSetCategory(dto.ids, dto.categoryId);
@@ -140,6 +144,7 @@ export class FinanceInvoiceController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Set the notes of many invoices' })
+  @AuditLog({ actionType: 'INVOICE_BULK_SET_NOTES', entityType: 'INVOICE' })
   @Patch('bulk-set-notes')
   bulkSetNotes(@Body() dto: BulkSetNotesDto) {
     return this.service.bulkSetNotes(dto.ids, dto.notes ?? null);
@@ -150,6 +155,7 @@ export class FinanceInvoiceController {
     action: ErpAction.UPDATE,
   })
   @ApiOperation({ summary: 'Update an invoice' })
+  @AuditLog({ actionType: 'INVOICE_UPDATE', entityType: 'INVOICE' })
   @Patch(':id')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -163,6 +169,7 @@ export class FinanceInvoiceController {
     action: ErpAction.DELETE,
   })
   @ApiOperation({ summary: 'Soft-delete a draft invoice' })
+  @AuditLog({ actionType: 'INVOICE_DELETE', entityType: 'INVOICE' })
   @Delete(':id')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.remove(id);

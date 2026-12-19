@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
 import { CoreRefreshToken } from '@/auth/entities/core-refresh-token.entity';
-import { hashToken } from '@/v2/core/auth-core';
+import { hashToken } from '@/v2/core/platform/auth';
 
 export interface ExchangedLegacySession {
   userId: string;

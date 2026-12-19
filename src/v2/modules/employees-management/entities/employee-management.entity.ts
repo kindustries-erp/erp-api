@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseEmployeeEntity } from '@/v2/core/employees-core';
+import { BaseEmployeeEntity } from '@/v2/core/data/employees';
 
 /**
  * Nhân viên (v2). Bảng mới `employees_management`, tách khỏi `erp_employees` (v1).

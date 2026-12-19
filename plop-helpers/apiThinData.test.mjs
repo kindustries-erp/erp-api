@@ -2,16 +2,31 @@ import { describe, expect, it } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildApiThinData, coreFieldNames, listCoreFamilies, readCoreManifest } from './apiThinData.mjs';
+import {
+  buildApiThinData,
+  coreFieldNames,
+  listCoreFamilies,
+  readCoreManifest,
+} from './apiThinData.mjs';
 import { thinFileMap } from './apiThinFiles.mjs';
 import { buildApiCoreData } from './apiCoreData.mjs';
 import { buildCoreManifest } from './apiCoreManifest.mjs';
 
 const engineManifest = buildCoreManifest(
-  buildApiCoreData({ familyInput: 'goods-receipts', entityInput: 'GoodsReceipt', styleInput: 'engine' }),
+  buildApiCoreData({
+    familyInput: 'goods-receipts',
+    entityInput: 'GoodsReceipt',
+    kindInput: 'engine',
+    tierInput: 'data',
+  }),
 );
 const abstractManifest = buildCoreManifest(
-  buildApiCoreData({ familyInput: 'procurement-orders', entityInput: 'PurchaseOrder', styleInput: 'abstract-services' }),
+  buildApiCoreData({
+    familyInput: 'procurement-orders',
+    entityInput: 'PurchaseOrder',
+    kindInput: 'abstract-services',
+    tierInput: 'data',
+  }),
 );
 
 const thinAnswers = {
@@ -25,12 +40,15 @@ const thinAnswers = {
   wireInput: false,
 };
 
-/** Tạo một thư mục gốc giả có src/v2/core/<họ>/core.manifest.json để test đọc họ. */
+/** Tạo một thư mục gốc giả có src/v2/core/<tầng>/<tên>/core.manifest.json để test đọc họ. */
 function fakeRepo(manifests) {
   const root = mkdtempSync(join(tmpdir(), 'thin-test-'));
   for (const [family, manifest] of Object.entries(manifests)) {
     mkdirSync(join(root, 'src/v2/core', family), { recursive: true });
-    writeFileSync(join(root, 'src/v2/core', family, 'core.manifest.json'), JSON.stringify(manifest));
+    writeFileSync(
+      join(root, 'src/v2/core', family, 'core.manifest.json'),
+      JSON.stringify(manifest),
+    );
   }
   return root;
 }
@@ -40,7 +58,7 @@ describe('buildApiThinData', () => {
     const data = buildApiThinData(thinAnswers, engineManifest);
     expect(data.modulePath).toBe('src/v2/modules/goods-receipts-garage');
     expect(data.moduleClass).toBe('GoodsReceiptsGarage');
-    expect(data.coreBarrel).toBe('@/v2/core/goods-receipts-core');
+    expect(data.coreBarrel).toBe('@/v2/core/data/goods-receipts');
     // Họ sinh mới không có module lõi: module mỏng không import gì từ lõi
     expect(data.coreModule).toBe('');
   });
@@ -57,21 +75,26 @@ describe('buildApiThinData', () => {
     expect(data.wire).toBe(false);
   });
 
-  it('ghi nhận style abstract-services của lõi', () => {
+  it('ghi nhận serviceKind abstract-services của lõi', () => {
     const data = buildApiThinData(
       { ...thinAnswers, moduleInput: 'garage-po', entityInput: 'GaragePo' },
       abstractManifest,
     );
-    expect(data.style).toBe('abstract-services');
+    expect(data.kind).toBe('abstract-services');
     expect(data.baseService).toBe('AbstractPurchaseOrderCommandService');
   });
 
   it('bật wire khi wireInput = true', () => {
-    expect(buildApiThinData({ ...thinAnswers, wireInput: true }, engineManifest).wire).toBe(true);
+    expect(
+      buildApiThinData({ ...thinAnswers, wireInput: true }, engineManifest)
+        .wire,
+    ).toBe(true);
   });
 
   it('từ chối trường khai trùng với lõi', () => {
-    expect(() => buildApiThinData(thinAnswers, engineManifest, ['status'])).toThrow(/đã có trong lõi.*status/);
+    expect(() =>
+      buildApiThinData(thinAnswers, engineManifest, ['status']),
+    ).toThrow(/đã có trong lõi.*status/);
   });
 
   it('chỉ import decorator TypeORM đang dùng', () => {
@@ -81,13 +104,18 @@ describe('buildApiThinData', () => {
   });
 
   it('từ chối tên module rỗng', () => {
-    expect(() => buildApiThinData({ ...thinAnswers, moduleInput: '' }, engineManifest)).toThrow(/Tên module/);
+    expect(() =>
+      buildApiThinData({ ...thinAnswers, moduleInput: '' }, engineManifest),
+    ).toThrow(/Tên module/);
   });
 });
 
 describe('coreFieldNames', () => {
-  it('đọc tên trường đã khai báo trong entity và DTO của lõi thật goods-receipts-core', () => {
-    const names = coreFieldNames(join(import.meta.dir, '..'), 'goods-receipts-core');
+  it('đọc tên trường đã khai báo trong entity và DTO của lõi thật data/goods-receipts', () => {
+    const names = coreFieldNames(
+      join(import.meta.dir, '..'),
+      'data/goods-receipts',
+    );
     expect(names).toContain('receiptNo');
     expect(names).toContain('status');
   });
@@ -98,7 +126,10 @@ describe('thinFileMap', () => {
     const data = buildApiThinData(thinAnswers, engineManifest);
     const files = thinFileMap(data);
     expect(files).toHaveLength(16);
-    for (const { path } of files) expect(path.startsWith('src/v2/modules/goods-receipts-garage/')).toBe(true);
+    for (const { path } of files)
+      expect(path.startsWith('src/v2/modules/goods-receipts-garage/')).toBe(
+        true,
+      );
     const templates = files.map((f) => f.template);
     expect(templates).toContain('thin-common/entity.ts.hbs');
     expect(templates).toContain('thin-common/create-dto.ts.hbs');
@@ -111,20 +142,44 @@ describe('thinFileMap', () => {
 
 describe('đọc manifest họ', () => {
   it('liệt kê họ có manifest hợp lệ và bỏ qua thư mục không có', () => {
-    const root = fakeRepo({ 'goods-receipts-core': engineManifest, 'procurement-orders-core': abstractManifest });
-    mkdirSync(join(root, 'src/v2/core/no-manifest'), { recursive: true });
-    expect(listCoreFamilies(root)).toEqual(['goods-receipts-core', 'procurement-orders-core']);
+    const root = fakeRepo({
+      'data/goods-receipts': engineManifest,
+      'data/procurement-orders': abstractManifest,
+    });
+    mkdirSync(join(root, 'src/v2/core/data/no-manifest'), { recursive: true });
+    mkdirSync(join(root, 'src/v2/core/tầng-lạ/x'), { recursive: true });
+    expect(listCoreFamilies(root)).toEqual([
+      'data/goods-receipts',
+      'data/procurement-orders',
+    ]);
+  });
+
+  it('bỏ qua lõi nền không có serviceKind (vd platform/base) và từ chối tier/style lệch thư mục', () => {
+    const { serviceKind, ...noKind } = { ...engineManifest, tier: 'platform', style: 'platform', family: 'platform/base' };
+    expect(serviceKind).toBe('engine');
+    const root = fakeRepo({
+      'platform/base': noKind,
+      'engines/goods-receipts': { ...engineManifest, family: 'engines/goods-receipts' },
+    });
+    expect(listCoreFamilies(root)).toEqual([]);
+    expect(() => readCoreManifest(root, 'engines/goods-receipts')).toThrow(/tier\/style/);
   });
 
   it('từ chối manifest của layer web', () => {
-    const root = fakeRepo({ 'goods-receipts-core': { ...engineManifest, layer: 'web' } });
-    expect(() => readCoreManifest(root, 'goods-receipts-core')).toThrow(/layer api/);
+    const root = fakeRepo({
+      'data/goods-receipts': { ...engineManifest, layer: 'web' },
+    });
+    expect(() => readCoreManifest(root, 'data/goods-receipts')).toThrow(
+      /layer api/,
+    );
   });
 
   it('từ chối manifest thiếu baseClasses', () => {
     const broken = { ...engineManifest, baseClasses: { entity: 'X' } };
-    const root = fakeRepo({ 'goods-receipts-core': broken });
-    expect(() => readCoreManifest(root, 'goods-receipts-core')).toThrow(/baseClasses/);
+    const root = fakeRepo({ 'data/goods-receipts': broken });
+    expect(() => readCoreManifest(root, 'data/goods-receipts')).toThrow(
+      /baseClasses/,
+    );
   });
 
   it('thư mục gốc không có src/v2/core trả về danh sách rỗng', () => {
@@ -134,19 +189,31 @@ describe('đọc manifest họ', () => {
 
 describe('lõi orchestrator và module mỏng', () => {
   const orchestratorManifest = buildCoreManifest(
-    buildApiCoreData({ familyInput: 'procurement-flow', entityInput: 'ProcurementFlow', styleInput: 'orchestrator' }),
+    buildApiCoreData({
+      familyInput: 'procurement',
+      entityInput: 'ProcurementFlow',
+      kindInput: 'orchestrator',
+      tierInput: 'flows',
+    }),
   );
 
   it('module mỏng từ chối ghép với lõi orchestrator (không có entity)', () => {
-    expect(() => buildApiThinData(thinAnswers, orchestratorManifest)).toThrow(/orchestrator/);
+    expect(() => buildApiThinData(thinAnswers, orchestratorManifest)).toThrow(
+      /orchestrator/,
+    );
   });
 
   it('đọc được manifest orchestrator chỉ có contract và service', () => {
     const base = mkdtempSync(join(tmpdir(), 'api-core-orch-'));
-    const dir = join(base, 'src/v2/core/procurement-flow-core');
+    const dir = join(base, 'src/v2/core/flows/procurement');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'core.manifest.json'), JSON.stringify(orchestratorManifest));
-    expect(readCoreManifest(base, 'procurement-flow-core').style).toBe('orchestrator');
-    expect(listCoreFamilies(base)).toEqual(['procurement-flow-core']);
+    writeFileSync(
+      join(dir, 'core.manifest.json'),
+      JSON.stringify(orchestratorManifest),
+    );
+    expect(readCoreManifest(base, 'flows/procurement').serviceKind).toBe(
+      'orchestrator',
+    );
+    expect(listCoreFamilies(base)).toEqual(['flows/procurement']);
   });
 });

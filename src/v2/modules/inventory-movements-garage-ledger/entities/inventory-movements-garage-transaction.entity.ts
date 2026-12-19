@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseStockTransactionEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockTransactionEntity } from '@/v2/core/flows/inventory-movements';
 
 /** Sổ giao dịch tồn Garage. Chỉ ghi thêm, không sửa hay xóa. */
 @Entity('garage_stock_transactions')

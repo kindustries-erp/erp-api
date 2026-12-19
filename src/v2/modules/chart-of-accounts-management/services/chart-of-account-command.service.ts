@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Not, QueryFailedError } from 'typeorm';
-import { assertValidExtraData, mergeExtraData } from '@/v2/core/base-core';
-import { wouldCreateAccountCycle } from '@/v2/core/chart-of-accounts-core';
+import { assertValidExtraData, mergeExtraData } from '@/v2/core/platform/base';
+import { wouldCreateAccountCycle } from '@/v2/core/data/chart-of-accounts';
 import {
   CashflowMasterLookupService,
   type CashflowMasterUsage,

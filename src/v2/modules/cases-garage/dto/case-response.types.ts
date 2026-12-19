@@ -118,4 +118,6 @@ export interface CaseResponse {
 export interface CaseMutationResponse {
   message: string;
   data: CaseResponse;
+  /** Tạo phiếu: `true` khi dùng lại phiếu Tiếp nhận cùng biển số thay vì tạo phiếu mới. */
+  promoted?: boolean;
 }

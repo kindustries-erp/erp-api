@@ -42,7 +42,7 @@ function setup() {
     query: jest.fn(async () => []),
     getRepository: jest.fn(() => repo),
     findOne: jest.fn(async () => null),
-    count: jest.fn(async () => 0),
+    find: jest.fn(async () => []),
     update: jest.fn(),
     save: jest.fn(),
     create: jest.fn((_e, v) => v),
@@ -154,7 +154,18 @@ describe('EinvoiceXmlInvoiceStore', () => {
       branchIds: ['b'],
       branchId: 'b',
     });
-    manager.count.mockResolvedValue(3);
+    manager.find.mockResolvedValue([
+      {
+        id: 'i1',
+        lineNo: 1,
+        description: 'Dầu nhớt',
+        unitPrice: '1000',
+        preVatAmount: '1000',
+        vatAmount: '80',
+        totalAmount: '1080',
+        extraData: { computedFields: [] },
+      },
+    ]);
 
     const res = await store.upsertFromXml(payload(), {
       xmlFileKey: 'x.xml',
@@ -166,6 +177,40 @@ describe('EinvoiceXmlInvoiceStore', () => {
     expect(manager.save).not.toHaveBeenCalled();
     expect(branches.resolve).not.toHaveBeenCalled();
     expect(mirror.mirror).not.toHaveBeenCalled();
+  });
+
+  it('đã có dòng hàng thiếu số: bù từ XML và mirror trong cùng transaction', async () => {
+    const { store, manager, mirror } = setup();
+    manager.findOne.mockResolvedValue({
+      id: 'old',
+      direction: 'IN',
+      xmlFileKey: 'old.xml',
+      branchIds: ['b'],
+      branchId: 'b',
+    });
+    manager.find.mockResolvedValue([
+      {
+        id: 'i1',
+        description: 'Dầu nhớt',
+        preVatAmount: '1000',
+        vatAmount: '0',
+        totalAmount: '0',
+        extraData: {},
+      },
+    ]);
+    const res = await store.upsertFromXml(payload());
+    expect(res).toMatchObject({
+      changed: true,
+      filledItems: 1,
+      itemsMismatched: false,
+    });
+    expect(manager.update).toHaveBeenCalledWith(
+      FinanceInvoiceItem,
+      { id: 'i1' },
+      expect.objectContaining({ totalAmount: '1080' }),
+    );
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(mirror.mirror).toHaveBeenCalledWith(manager, ['old']);
   });
 
   it('đã có nhưng thiếu: bổ sung XML, PDF, chi nhánh, HĐ gốc, dòng hàng', async () => {

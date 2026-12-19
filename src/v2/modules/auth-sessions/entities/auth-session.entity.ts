@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseAuthSessionEntity } from '@/v2/core/auth-core';
+import { BaseAuthSessionEntity } from '@/v2/core/platform/auth';
 
 /**
  * Phiên đăng nhập v2 (refresh token). Chỉ lưu hash SHA-256 của token.

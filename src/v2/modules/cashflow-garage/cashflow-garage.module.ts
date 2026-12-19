@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management';
 import { CashflowVoucherAttachmentsController } from './controllers/cashflow-voucher-attachments.controller';
 import { CashflowVoucherCommandsController } from './controllers/cashflow-voucher-commands.controller';
@@ -96,6 +97,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     GarageDebtSettlementService,
     GarageDebtLedgerProjector,
     GarageDebtsFlowEventsService,
+    FlowIdempotencyStore,
     GarageVoucherAllocationService,
     GarageAllocationSyncService,
     GarageCaseDebtsRefresherService,

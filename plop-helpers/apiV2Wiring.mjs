@@ -8,7 +8,9 @@ export function insertAtMarker(content, { marker, snippet, tag }) {
   const lines = content.split('\n');
   const index = lines.findIndex((line) => line.includes(marker));
   if (index === -1) {
-    throw new Error(`Không tìm thấy marker "${marker}". Kiểm tra lại file wiring API v2.`);
+    throw new Error(
+      `Không tìm thấy marker "${marker}". Kiểm tra lại file wiring API v2.`,
+    );
   }
   lines.splice(index, 0, `${snippet} ${tag}`);
   return lines.join('\n');
@@ -17,7 +19,7 @@ export function insertAtMarker(content, { marker, snippet, tag }) {
 export const API_V2_WIRING_FILES = {
   appModule: 'src/app.module.ts',
   dataSource: 'src/db/data-source.ts',
-  rbacResource: 'src/v2/core/rbac-core/enums/erp-resource.enum.ts',
+  rbacResource: 'src/v2/core/platform/rbac/enums/erp-resource.enum.ts',
 };
 
 /**
@@ -25,11 +27,32 @@ export const API_V2_WIRING_FILES = {
  * `always: true` nghĩa là luôn chèn (controller phụ thuộc vào nó); còn lại chỉ chèn khi `wire` bật.
  */
 export const API_V2_MARKERS = [
-  { key: 'rbac-resource', file: API_V2_WIRING_FILES.rbacResource, marker: '// plop:api-v2-resources', always: true },
-  { key: 'app-imports', file: API_V2_WIRING_FILES.appModule, marker: '// plop:api-v2-imports' },
-  { key: 'app-modules', file: API_V2_WIRING_FILES.appModule, marker: '// plop:api-v2-modules' },
-  { key: 'entity-imports', file: API_V2_WIRING_FILES.dataSource, marker: '// plop:api-v2-entity-imports' },
-  { key: 'entities', file: API_V2_WIRING_FILES.dataSource, marker: '// plop:api-v2-entities' },
+  {
+    key: 'rbac-resource',
+    file: API_V2_WIRING_FILES.rbacResource,
+    marker: '// plop:api-v2-resources',
+    always: true,
+  },
+  {
+    key: 'app-imports',
+    file: API_V2_WIRING_FILES.appModule,
+    marker: '// plop:api-v2-imports',
+  },
+  {
+    key: 'app-modules',
+    file: API_V2_WIRING_FILES.appModule,
+    marker: '// plop:api-v2-modules',
+  },
+  {
+    key: 'entity-imports',
+    file: API_V2_WIRING_FILES.dataSource,
+    marker: '// plop:api-v2-entity-imports',
+  },
+  {
+    key: 'entities',
+    file: API_V2_WIRING_FILES.dataSource,
+    marker: '// plop:api-v2-entities',
+  },
 ];
 
 /**

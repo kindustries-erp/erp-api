@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { StockVoucherActor } from '@/v2/core/inventory-movements-core';
-import { StockVoucherResponseDto } from '@/v2/core/inventory-movements-core';
+import { StockVoucherActor } from '@/v2/core/flows/inventory-movements';
+import { StockVoucherResponseDto } from '@/v2/core/flows/inventory-movements';
 import {
   QueryStockVoucherDto,
   StockVoucherListResponseDto,
   toVoucherSummaryResponse,
-} from '@/v2/core/inventory-movements-core';
-import { toVoucherResponse } from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
+import { toVoucherResponse } from '@/v2/core/flows/inventory-movements';
 import { CreateInventoryMovementsGarageIssueDto } from './dto/create-inventory-movements-garage-issue.dto';
 import { UpdateInventoryMovementsGarageIssueDto } from './dto/update-inventory-movements-garage-issue.dto';
 import { InventoryMovementsGarageIssueCommandService } from './services/inventory-movements-garage-issue-command.service';

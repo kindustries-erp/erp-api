@@ -1,8 +1,8 @@
-import type { SuggestedAccounting } from '@/v2/core/chart-of-accounts-core';
+import type { SuggestedAccounting } from '@/v2/core/data/chart-of-accounts';
 import type {
   CashflowVoucherStatus,
   CashflowVoucherType,
-} from '@/v2/core/cashflow-vouchers-core';
+} from '@/v2/core/data/cashflow-vouchers';
 import type { CashflowManagementSourceType } from '../entities/cashflow-voucher-management.entity';
 
 /** Một dòng danh sách dòng tiền v2. Tiền là number; thời điểm là ISO; `transDate` là YYYY-MM-DD (giờ VN). */

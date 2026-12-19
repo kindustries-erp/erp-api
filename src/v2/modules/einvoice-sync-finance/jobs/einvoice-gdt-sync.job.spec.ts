@@ -1,4 +1,4 @@
-import { GdtCronStateHelper } from '@/v2/core/einvoice-gdt-core';
+import { GdtCronStateHelper } from '@/v2/core/engines/einvoice-gdt';
 
 import {
   EinvoiceGdtSyncJob,

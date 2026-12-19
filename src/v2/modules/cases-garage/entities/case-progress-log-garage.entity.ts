@@ -6,7 +6,7 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core/entities/core-soft-deletable.entity';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base/entities/core-soft-deletable.entity';
 import type { CaseGarage } from './case-garage.entity';
 import { CaseProgressLogKind } from './case-progress.enums';
 

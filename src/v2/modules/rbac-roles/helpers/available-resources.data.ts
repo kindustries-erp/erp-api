@@ -1,4 +1,4 @@
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 export interface AvailableRbacResource {
   resource: string;

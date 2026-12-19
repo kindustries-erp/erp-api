@@ -5,17 +5,17 @@ import { join } from 'node:path';
 import { buildApiCoreData } from './apiCoreData.mjs';
 import { buildCoreManifest } from './apiCoreManifest.mjs';
 import {
-  WORKFLOW_STYLE,
+  WORKFLOW_KIND,
   assertModuleAbsent,
   buildApiWorkflowData,
   workflowFileMap,
 } from './apiWorkflowData.mjs';
 
 const workflowManifest = buildCoreManifest(
-  buildApiCoreData({ familyInput: 'sample-orders', entityInput: 'SampleOrder', styleInput: 'abstract-services' }),
+  buildApiCoreData({ familyInput: 'sample-orders', entityInput: 'SampleOrder', kindInput: 'abstract-services', tierInput: 'data' }),
 );
 const crudManifest = buildCoreManifest(
-  buildApiCoreData({ familyInput: 'sample-items', entityInput: 'SampleItem', styleInput: 'engine' }),
+  buildApiCoreData({ familyInput: 'sample-items', entityInput: 'SampleItem', kindInput: 'engine', tierInput: 'data' }),
 );
 
 const answers = {
@@ -30,7 +30,7 @@ const answers = {
 
 describe('api-workflow-module: dữ liệu', () => {
   it('chỉ nhận họ kiểu abstract-services', () => {
-    expect(WORKFLOW_STYLE).toBe('abstract-services');
+    expect(WORKFLOW_KIND).toBe('abstract-services');
     expect(() => buildApiWorkflowData(answers, crudManifest)).toThrow(/api-thin-module/);
   });
 

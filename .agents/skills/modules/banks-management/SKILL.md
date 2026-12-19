@@ -7,7 +7,7 @@ description: Tri thức backend cho module Quản lý ngân hàng V2 (banks-mana
 
 ## Vị trí và kiến trúc V2
 
-- Lõi họ `src/v2/core/banks-core/` **base-only** (style `v2-core`): `BaseBankEntity` (kế thừa `CoreSoftDeletableEntity`, không mang decorator `@Entity`, không tạo bảng DB riêng), contracts, manifest.
+- Lõi họ `src/v2/core/data/banks/` **base-only** (style `v2-core`): `BaseBankEntity` (kế thừa `CoreSoftDeletableEntity`, không mang decorator `@Entity`, không tạo bảng DB riêng), contracts, manifest.
 - Module `src/v2/modules/banks-management/` quản lý dữ liệu và API:
   - Entity: `BankManagement` kế thừa `BaseBankEntity`, gắn `@Entity({ name: 'banks_management' })`.
   - Bảng DB: `banks_management` (snake_case `<gốc>_<hậu tố>`, không prefix `erp_`).

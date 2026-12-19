@@ -1,11 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
-import type {
-  PostingDirection,
-  PostingScope,
-} from '@/v2/core/posting-flow-core';
+import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
+import type { PostingDirection, PostingScope } from '@/v2/core/flows/posting';
 
 export interface PostingRuleCoverageItem {
   scope: PostingScope;

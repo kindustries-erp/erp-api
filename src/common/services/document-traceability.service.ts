@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { RbacAccessService, ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import {
+  RbacAccessService,
+  ErpResource,
+  ErpAction,
+} from '@/v2/core/platform/rbac';
 import type {
   RawEdgeItem,
   RawNodeItem,

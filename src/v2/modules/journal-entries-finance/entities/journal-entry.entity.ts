@@ -1,11 +1,11 @@
 import { Column, Entity, Index, OneToMany } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 import type {
   JournalOrigin,
   JournalSourceType,
   JournalStatus,
   PostingWarningCode,
-} from '@/v2/core/posting-flow-core/contracts/posting-flow-core.contract';
+} from '@/v2/core/flows/posting/contracts/posting-flow-core.contract';
 import { JournalEntryLineEntity } from './journal-entry-line.entity';
 
 /** Nhật ký chung V2. Bút toán vào ở `PENDING`, chỉ duyệt mới thành `POSTED` và có số. */

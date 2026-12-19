@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseApprovalEventEntity } from '@/v2/core/approval-core/entities/base-approval-event.entity';
+import { BaseApprovalEventEntity } from '@/v2/core/engines/approval/entities/base-approval-event.entity';
 
 /**
  * Nhật ký mọi bước chuyển trạng thái của chứng từ duyệt: PR, PO (erp và garage)

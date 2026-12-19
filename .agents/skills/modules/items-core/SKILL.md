@@ -1,13 +1,13 @@
 ---
 name: items-core
-description: Lõi v2 danh mục mã hàng (src/v2/core/items-core): entity nền, hàm mã và khớp thuần, khung AbstractItemMatchService và cổng ItemCatalogPort. Đọc trước khi tạo biến thể danh mục mới (items-erp, items-vinfast) hoặc cho module mua hàng/kho gọi danh mục.
+description: Lõi v2 danh mục mã hàng (src/v2/core/data/items): entity nền, hàm mã và khớp thuần, khung AbstractItemMatchService và cổng ItemCatalogPort. Đọc trước khi tạo biến thể danh mục mới (items-erp, items-vinfast) hoặc cho module mua hàng/kho gọi danh mục.
 ---
 
 # 🏷️ Lõi Tri Thức: Danh mục mã hàng (`items-core`)
 
 ## 1. Vai trò
 - **Build kit**, không route, không bảng, không `@Entity` (qua `plop-helpers/apiCoreLayout.test.mjs`). API thật nằm ở module biến thể (`items-garage`).
-- Manifest `core.manifest.json` style `v2-core`; barrel `@/v2/core/items-core`.
+- Manifest `core.manifest.json` style `v2-core`; barrel `@/v2/core/data/items`.
 
 ## 2. Thành phần
 | File | Nội dung |

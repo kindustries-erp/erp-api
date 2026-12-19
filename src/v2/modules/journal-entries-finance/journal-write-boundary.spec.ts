@@ -20,7 +20,7 @@ const writesJournal = (source: string): boolean =>
 
 /** Phần V2 thuộc luồng hạch toán, không được chạm sổ V1. */
 const POSTING_PATHS = [
-  join('core', 'posting-flow-core'),
+  join('core', 'flows', 'posting'),
   join('modules', 'posting-rules-finance'),
   join('modules', 'journal-entries-finance'),
   join('modules', 'posting-flow-finance'),

@@ -6,7 +6,7 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { BaseGoodsReceiptLineEntity } from '@/v2/core/goods-receipts-core/entities/base-goods-receipt-line.entity';
+import { BaseGoodsReceiptLineEntity } from '@/v2/core/data/goods-receipts/entities/base-goods-receipt-line.entity';
 import type { GarageGoodsReceipt } from './garage-goods-receipt.entity';
 
 @Entity('goods_receipt_lines_garage')

@@ -1,4 +1,4 @@
-import { ImportParsedRow } from '@/v2/core/xlsx-core';
+import { ImportParsedRow } from '@/v2/core/engines/xlsx';
 
 import { matchExistingEmployees } from './employee-import.matcher';
 import { EmployeeImportRow } from './employee-import.schema';

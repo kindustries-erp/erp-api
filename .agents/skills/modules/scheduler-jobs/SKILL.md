@@ -9,7 +9,7 @@ description: Module v2 điều phối job định kỳ (cron) với một cổng
 - **Module**: `SchedulerJobsModule` (`src/v2/modules/scheduler-jobs/`). Import một lần trong `AppModule`. Không có entity, controller hay endpoint.
 - **Thành phần**:
   - `SchedulerJobsService`: khi khởi động, dùng `DiscoveryService` tìm mọi provider là `ScheduledJob` và đăng ký. Có `register(def)`, `getStatus()`, `onApplicationBootstrap`, `onModuleDestroy`.
-- **Lớp nền** (lõi, chỉ base): `src/v2/core/scheduler-core/`
+- **Lớp nền** (lõi, chỉ base): `src/v2/core/platform/scheduler/`
   - `ScheduledJob` (abstract, `jobs/scheduled-job.ts`): khai báo `jobName`, `cron`, `timeZone` (mặc định `Asia/Ho_Chi_Minh`) và `run()`.
   - `types/scheduler.types.ts`: `ScheduledJobDefinition`, `JobStatus`, `DEFAULT_JOB_TIMEZONE`.
 - **Tái dùng**: `isCronEnabled()` và `runSafeCronJob()` từ `src/common/utils/cron.util.ts`. `SchedulerRegistry` từ `ScheduleModule.forRoot()` (global).
@@ -17,7 +17,7 @@ description: Module v2 điều phối job định kỳ (cron) với một cổng
 ## 2. Hợp đồng để viết job mới
 ```ts
 import { Injectable } from '@nestjs/common';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 
 @Injectable()
 export class TenJobPurge extends ScheduledJob {

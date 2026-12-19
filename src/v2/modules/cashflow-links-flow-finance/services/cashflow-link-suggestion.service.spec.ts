@@ -4,7 +4,7 @@ import type { DataSource } from 'typeorm';
 import type {
   ManagementLinkVoucher,
   ManagementVoucherLinkAdapter,
-} from '../adapters/management-voucher-link.adapter';
+} from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import {
   INVOICE_LINK_SEARCH_SQL,
   INVOICE_SUGGESTION_CANDIDATES_SQL,

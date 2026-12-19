@@ -1,11 +1,11 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BaseUserEntity } from '@/v2/core/users-core';
+import { BaseUserEntity } from '@/v2/core/platform/users';
 import {
   LINK_OVERRIDES_COLUMN,
   LINK_SNAPSHOT_COLUMN,
   type LinkOverrideColumns,
   type OverrideMap,
-} from '@/v2/core/link-override-core';
+} from '@/v2/core/engines/link-override';
 
 /**
  * Tài khoản người dùng ERP (v2). Bảng tách khỏi `core_users` (v1).

@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseStockBalanceEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockBalanceEntity } from '@/v2/core/flows/inventory-movements';
 
 /** Số dư tồn riêng của Garage. Hai unique index partial tách dòng chi nhánh null. */
 @Entity('garage_stock_balances')

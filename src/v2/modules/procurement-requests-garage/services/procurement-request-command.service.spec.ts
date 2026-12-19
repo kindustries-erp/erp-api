@@ -3,8 +3,8 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { AbstractPurchaseRequestCommandService } from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
-import type { LinkSourceValues } from '@/v2/core/link-override-core';
+import { AbstractPurchaseRequestCommandService } from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
+import type { LinkSourceValues } from '@/v2/core/engines/link-override';
 import { ProcurementRequestBranchLinkSource } from '../link-sources/branch.link-source';
 import { ProcurementRequestLinkEngine } from './procurement-request-link.engine';
 import { GarageProcurementRequestCommandService } from './procurement-request-command.service';

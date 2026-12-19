@@ -3,7 +3,7 @@ import {
   RBAC_ANY_PERMISSIONS_KEY,
   RBAC_PERMISSIONS_KEY,
 } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CashflowVouchersGarageController } from './cashflow-vouchers-garage.controller';
 
 function make() {

@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseBranchEntity } from '@/v2/core/branches-core';
+import { BaseBranchEntity } from '@/v2/core/platform/branches';
 
 /**
  * Chi nhánh toàn hệ thống (v2). Bảng `branches_management`, đổi tên từ `erp_branches`

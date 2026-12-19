@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/chart-of-accounts",
+  "entity": "ChartOfAccount",
+  "style": "data",
+  "barrel": "src/v2/core/data/chart-of-accounts/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseChartOfAccountEntity",
+    "createDto": "BaseCreateChartOfAccountDto",
+    "contract": "BaseChartOfAccountContract",
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": "chart-of-accounts-core",
+  "requiredModuleFiles": []
+}

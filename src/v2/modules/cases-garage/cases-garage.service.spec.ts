@@ -4,7 +4,7 @@ jest.mock('./helpers/case-response.mapper', () => ({
   toCaseResponse: (c: unknown) => c,
 }));
 
-function setup() {
+function setup(promoted = false) {
   const events: string[] = [];
   const tx = { name: 'tx' };
   const dataSource = {
@@ -31,6 +31,12 @@ function setup() {
     updateConfig: log('updateConfig', change),
     afterCommit: log('afterCommit', undefined),
   };
+  const intake = {
+    createOrPromote: jest.fn().mockResolvedValue({
+      case: { id: 'k1', caseCode: 'GR-PDV2612-0001' },
+      promoted,
+    }),
+  };
   const none = {} as never;
   const service = new CasesGarageService(
     dataSource as never,
@@ -39,8 +45,9 @@ function setup() {
     none,
     none,
     config as never,
+    intake as never,
   );
-  return { service, commands, config, dataSource, events, tx, change };
+  return { service, commands, config, dataSource, events, tx, change, intake };
 }
 
 describe('CasesGarageService: ghi cấu hình', () => {
@@ -114,5 +121,29 @@ describe('CasesGarageService: ghi cấu hình', () => {
     expect(t.commands.reload).toHaveBeenCalledWith(t.dataSource.manager, 'id1');
     expect(audit).toHaveBeenCalledWith(t.change);
     expect(out.data).toEqual({ id: 'reloaded' });
+  });
+});
+
+describe('CasesGarageService.create', () => {
+  const dto = { licensePlate: '51A-12345' };
+
+  it('không có phiếu Tiếp nhận cùng biển: tạo mới', async () => {
+    const t = setup(false);
+    const out = await t.service.create('B1', dto, 'u1');
+    expect(t.intake.createOrPromote).toHaveBeenCalledWith('B1', dto, 'u1');
+    expect(out).toEqual({
+      message: 'Đã tạo vụ việc',
+      data: { id: 'k1', caseCode: 'GR-PDV2612-0001' },
+    });
+  });
+
+  it('dùng lại phiếu Tiếp nhận cùng biển: báo chuyển sang Báo giá, có cờ promoted', async () => {
+    const t = setup(true);
+    const out = await t.service.create('B1', dto, 'u1');
+    expect(out).toMatchObject({
+      message: 'Đã chuyển phiếu GR-PDV2612-0001 từ Tiếp nhận sang Báo giá',
+      promoted: true,
+      data: { id: 'k1' },
+    });
   });
 });

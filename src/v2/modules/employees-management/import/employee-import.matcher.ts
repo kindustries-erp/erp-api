@@ -2,7 +2,7 @@ import {
   ImportErrorCode,
   ImportParsedRow,
   ImportRowError,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import { EmployeeImportRow } from './employee-import.schema';
 

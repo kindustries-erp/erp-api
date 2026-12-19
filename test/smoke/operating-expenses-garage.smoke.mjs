@@ -8,6 +8,7 @@
 // Dữ liệu tay ở kỳ năm 2098 (ghi chú `SMOKE-OPEX-<tag>`), phiếu chi ở ngày hôm nay; cuối bài xóa hết
 // (V1 xóa cứng, V2 xóa mềm). KHÔNG chạy trên DB production.
 // Chạy: bun run test:smoke:opex-garage
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -39,6 +40,7 @@ async function call(path, method = 'GET', body, extraHeaders = {}) {
     headers: {
       ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}),
       'Content-Type': 'application/json',
+      'Idempotency-Key': randomUUID(),
       ...extraHeaders,
     },
     body: body === undefined ? undefined : JSON.stringify(body),

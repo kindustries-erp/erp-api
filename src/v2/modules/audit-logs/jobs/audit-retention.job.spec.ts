@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 import { AuditLog } from '../entities/audit-log.entity';
 import {
   AUDIT_RETENTION_BATCH,

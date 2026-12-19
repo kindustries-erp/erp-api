@@ -4,7 +4,7 @@ import { validate } from 'class-validator';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ResetPasswordDto } from '../dto/reset-password.dto';
 import type { UserRequest } from '../helpers/audit-context';
 import type { UsersManagementService } from '../users-management.service';

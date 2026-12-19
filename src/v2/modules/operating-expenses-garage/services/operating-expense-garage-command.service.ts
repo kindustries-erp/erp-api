@@ -5,8 +5,8 @@ import { Repository } from 'typeorm';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
-import { assertBranchIdsExist } from '@/v2/core/branches-core';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
+import { assertBranchIdsExist } from '@/v2/core/platform/branches';
 import { CreateOperatingExpenseGarageDto } from '../dto/create-operating-expense-garage.dto';
 import { UpdateOperatingExpenseGarageDto } from '../dto/update-operating-expense-garage.dto';
 import { OperatingExpenseGarage } from '../entities/operating-expense-garage.entity';

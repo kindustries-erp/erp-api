@@ -1,9 +1,9 @@
-import type { NetoffCommand } from '@/v2/core/netoff-flow-core';
+import type { NetoffCommand } from '@/v2/core/flows/netoff';
 import {
   reconLinkKey,
   type ReconChange,
   type ReconCurrent,
-} from '@/v2/core/reconciliation-file-core';
+} from '@/v2/core/engines/reconciliation';
 
 import { INVOICE_TARGET_TYPE } from '../adapters/invoice-netoff-target.adapter';
 import {
