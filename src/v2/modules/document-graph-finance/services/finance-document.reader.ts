@@ -13,7 +13,7 @@ import {
   GRAPH_TRANSACTION_CASES_SQL,
   type CaseGraphRow,
   type TransactionCaseRow,
-} from '../helpers/case-graph.sql';
+} from '../helpers/garage-graph.sql';
 import {
   GRAPH_INVOICE_TRANSACTIONS_SQL,
   GRAPH_INVOICES_SQL,
@@ -24,7 +24,7 @@ import {
   type GraphJournalRow,
   type GraphPairRow,
   type GraphTransactionRow,
-} from '../helpers/case-graph-finance.sql';
+} from '../helpers/finance-graph.sql';
 import {
   caseInvoiceEdge,
   caseTransactionEdge,
@@ -35,14 +35,14 @@ import {
   toInvoiceNode,
   toJournalNode,
   toTransactionNode,
-} from '../helpers/case-graph.mapper';
+} from '../helpers/finance-graph.mapper';
 
 const pairAmount = (pair: GraphPairRow) =>
   pair.amount === null ? null : Number(pair.amount) || 0;
 
-/** Đọc hóa đơn và dòng tiền V2 cho sơ đồ chứng từ liên kết của phiếu dịch vụ. */
+/** Đọc hóa đơn và dòng tiền V2 cho sơ đồ chứng từ liên kết. */
 @Injectable()
-export class CaseGraphFinanceReader {
+export class FinanceDocumentReader {
   constructor(
     private readonly dataSource: DataSource,
     private readonly relations: InvoiceRelationQueryService,

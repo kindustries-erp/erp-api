@@ -2,14 +2,14 @@ import type { TraceabilityRelationType } from '@/common/dto/document-traceabilit
 import { buildInvoiceTraceNodeFields } from '@/common/services/document-traceability-node.helper';
 import type { GraphEdge, GraphNode } from '@/v2/core/engines/document-graph';
 
-import type { CaseSettlementDetail } from '../legacy-source/legacy-case.reader';
-import type { CaseGraphRow } from './case-graph.sql';
-import { caseStatusName } from './case-status-label.helper';
+import type { CaseSettlementDetail } from '@/v2/modules/cases-garage/helpers/case-settlement-detail.sql';
+import type { CaseGraphRow } from './garage-graph.sql';
+import { caseStatusName } from '@/v2/modules/cases-garage/helpers/case-status-label.helper';
 import type {
   GraphInvoiceRow,
   GraphJournalRow,
   GraphTransactionRow,
-} from './case-graph-finance.sql';
+} from './finance-graph.sql';
 
 /** Id nút, id cạnh và nhãn giữ như sơ đồ trước: web dựa vào id để mở và gỡ chứng từ. */
 

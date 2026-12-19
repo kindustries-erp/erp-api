@@ -1,11 +1,19 @@
 import type { GraphNode } from '@/v2/core/engines/document-graph';
+import { readCaseSettlements } from '@/v2/modules/cases-garage/helpers/case-settlement-detail.sql';
 
 import {
   GRAPH_CASE_INVOICE_IDS_SQL,
   GRAPH_CASE_SQL,
   GRAPH_INVOICE_CASES_SQL,
-} from '../helpers/case-graph.sql';
-import { CaseGraphReader } from './case-graph.reader';
+} from '../helpers/garage-graph.sql';
+import { FinanceGraphReader } from './finance-graph.reader';
+
+jest.mock(
+  '@/v2/modules/cases-garage/helpers/case-settlement-detail.sql',
+  () => ({
+    readCaseSettlements: jest.fn(),
+  }),
+);
 
 const CASE_ROW = {
   id: 'c1',
@@ -73,20 +81,17 @@ const setup = (o: {
     expandInvoice: jest.fn().mockResolvedValue({ nodes: [], edges: [] }),
     expandTransaction: jest.fn().mockResolvedValue({ nodes: [], edges: [] }),
   };
-  const reader = new CaseGraphReader(
-    { query } as never,
-    {
-      settlementDetails: jest.fn().mockResolvedValue(o.settlements ?? []),
-    } as never,
-    finance as never,
-  );
+  jest
+    .mocked(readCaseSettlements)
+    .mockResolvedValue((o.settlements ?? []) as never);
+  const reader = new FinanceGraphReader({ query } as never, finance as never);
   return { reader, finance };
 };
 
-describe('case graph reader', () => {
+describe('finance graph reader', () => {
   it('nút gốc lấy từ phiếu V2, phiếu thiếu tên trạng thái vẫn có tên', async () => {
     const { reader } = setup({ cases: [CASE_ROW] });
-    await expect(reader.root('c1')).resolves.toMatchObject({
+    await expect(reader.root('GARAGE_CASE', 'c1')).resolves.toMatchObject({
       docNo: 'GR-1',
       title: 'Sổ báo giá (30A-1)',
       status: 'Kết thúc',
@@ -96,7 +101,27 @@ describe('case graph reader', () => {
   });
 
   it('không có phiếu thì không có nút gốc', async () => {
-    await expect(setup({}).reader.root('c1')).resolves.toBeNull();
+    await expect(
+      setup({}).reader.root('GARAGE_CASE', 'c1'),
+    ).resolves.toBeNull();
+  });
+
+  it('nút gốc hóa đơn và dòng tiền; đã xóa thì null', async () => {
+    const { reader } = setup({
+      invoices: [invoice('i1')],
+      transactions: [txn('t1')],
+    });
+    await expect(reader.root('INVOICE', 'i1')).resolves.toMatchObject({
+      id: 'i1',
+      docType: 'INVOICE',
+    });
+    await expect(reader.root('BANK_TXN', 't1')).resolves.toMatchObject({
+      id: 't1',
+      docType: 'BANK_TXN',
+      amount: 500,
+    });
+    await expect(setup({}).reader.root('INVOICE', 'x')).resolves.toBeNull();
+    await expect(setup({}).reader.root('BANK_TXN', 'x')).resolves.toBeNull();
   });
 
   it('hóa đơn bán và mua có loại cạnh riêng', async () => {

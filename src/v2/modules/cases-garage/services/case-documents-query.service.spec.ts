@@ -14,7 +14,6 @@ const item = {
 const setup = () => {
   const detail = { findById: jest.fn().mockResolvedValue(item) };
   const legacy = { linkedInvoices: jest.fn().mockResolvedValue([]) };
-  const reader = { root: jest.fn(), expand: jest.fn() };
   const graphs = {
     build: jest.fn().mockResolvedValue({
       rootId: 'c1',
@@ -28,9 +27,8 @@ const setup = () => {
     detail as never,
     legacy as never,
     graphs as never,
-    reader as never,
   );
-  return { detail, legacy, graphs, reader, service };
+  return { detail, legacy, graphs, service };
 };
 
 describe('CaseDocumentsQueryService', () => {
@@ -43,10 +41,10 @@ describe('CaseDocumentsQueryService', () => {
     expect(detail.findById).toHaveBeenCalledWith('b1', 'c1');
   });
 
-  it('dựng sơ đồ bằng bộ đọc V2 với user id và thay số nút gốc', async () => {
-    const { service, graphs, reader } = setup();
+  it('dựng sơ đồ gốc là phiếu dịch vụ với user id và thay số nút gốc', async () => {
+    const { service, graphs } = setup();
     const graph = await service.traceabilityGraph('b1', 'c1', 'u1');
-    expect(graphs.build).toHaveBeenCalledWith(reader, 'c1', 'u1');
+    expect(graphs.build).toHaveBeenCalledWith('GARAGE_CASE', 'c1', 'u1');
     expect(graph.nodes[0].amount).toBe(1000);
     expect(graph.summary.totalAmount).toBe(1000);
   });

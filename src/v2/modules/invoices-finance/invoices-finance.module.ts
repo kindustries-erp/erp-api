@@ -17,6 +17,7 @@ import { InvoiceLinesQueryService } from './services/invoice-lines-query.service
 import { InvoiceDocumentsQueryService } from './services/invoice-documents-query.service';
 import { InvoiceRelationQueryService } from './services/invoice-relation-query.service';
 import { InvoiceSuggestionService } from './services/invoice-suggestion.service';
+import { DocumentGraphFinanceModule } from '@/v2/modules/document-graph-finance/document-graph-finance.module';
 import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
@@ -26,6 +27,7 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoicesCoreModule,
     R2Module,
     FileAttachmentsModule,
+    DocumentGraphFinanceModule,
     JournalEntriesFinanceModule,
     PostingRulesFinanceModule,
   ],

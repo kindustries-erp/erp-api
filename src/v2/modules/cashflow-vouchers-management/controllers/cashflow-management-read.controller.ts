@@ -117,6 +117,17 @@ export class CashflowManagementReadController {
   }
 
   @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({ summary: 'Sơ đồ chứng từ liên kết của dòng tiền' })
+  @Get(':id/traceability-graph')
+  traceabilityGraph(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.traceabilityGraph(this.caller(req, branchId), id);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
   @ApiOperation({
     summary: 'Chi tiết dòng tiền kèm hóa đơn và phiếu garage liên kết',
   })

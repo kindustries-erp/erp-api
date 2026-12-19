@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import {
-  type DocumentGraphReader,
   EMPTY_EXPANSION,
   type GraphExpansion,
   type GraphNode,
@@ -16,31 +15,45 @@ import {
   toInvoiceNode,
   toManualNode,
   toTransactionNode,
-} from '../helpers/case-graph.mapper';
+} from '../helpers/finance-graph.mapper';
 import {
   type CaseGraphRow,
   GRAPH_CASE_INVOICE_IDS_SQL,
   GRAPH_CASE_SQL,
-} from '../helpers/case-graph.sql';
+} from '../helpers/garage-graph.sql';
 import {
   type CaseSettlementDetail,
-  LegacyCaseReader,
-} from '../legacy-source/legacy-case.reader';
-import { CaseGraphFinanceReader } from './case-graph-finance.reader';
+  readCaseSettlements,
+} from '@/v2/modules/cases-garage/helpers/case-settlement-detail.sql';
+import { FinanceDocumentReader } from './finance-document.reader';
+
+/** Loại chứng từ làm gốc được của sơ đồ. */
+export type FinanceGraphRootType = 'GARAGE_CASE' | 'INVOICE' | 'BANK_TXN';
 
 /**
- * Bộ đọc sơ đồ chứng từ liên kết của phiếu dịch vụ, chỉ đọc bảng V2. Thu chi lấy từ `settlementDetails`
- * nên luôn khớp danh sách thu chi của phiếu. Người gọi phải kiểm quyền xem phiếu gốc trước.
+ * Bộ đọc sơ đồ chứng từ liên kết của phiếu dịch vụ, hóa đơn và dòng tiền, chỉ đọc bảng V2. Thu chi của
+ * phiếu lấy từ `readCaseSettlements` nên luôn khớp danh sách thu chi. Người gọi phải kiểm quyền xem
+ * chứng từ gốc trước.
  */
 @Injectable()
-export class CaseGraphReader implements DocumentGraphReader {
+export class FinanceGraphReader {
   constructor(
     private readonly dataSource: DataSource,
-    private readonly cases: LegacyCaseReader,
-    private readonly finance: CaseGraphFinanceReader,
+    private readonly finance: FinanceDocumentReader,
   ) {}
 
-  async root(id: string): Promise<GraphNode | null> {
+  async root(
+    docType: FinanceGraphRootType,
+    id: string,
+  ): Promise<GraphNode | null> {
+    if (docType === 'INVOICE') {
+      const [invoice] = await this.finance.invoices([id]);
+      return invoice ? toInvoiceNode(invoice) : null;
+    }
+    if (docType === 'BANK_TXN') {
+      const [transaction] = await this.finance.transactions([id]);
+      return transaction ? toTransactionNode(transaction) : null;
+    }
     const rows: CaseGraphRow[] = await this.dataSource.query(GRAPH_CASE_SQL, [
       id,
     ]);
@@ -63,7 +76,7 @@ export class CaseGraphReader implements DocumentGraphReader {
       CaseSettlementDetail[],
     ] = await Promise.all([
       this.dataSource.query(GRAPH_CASE_INVOICE_IDS_SQL, [caseId]),
-      this.cases.settlementDetails(caseId),
+      readCaseSettlements(this.dataSource, caseId),
     ]);
     const ids = invoiceIds.map((row) => row.id);
     const [invoices, pairs, transactions] = await Promise.all([

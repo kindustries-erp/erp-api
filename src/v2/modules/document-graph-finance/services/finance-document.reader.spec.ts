@@ -3,15 +3,15 @@ import type { GraphNode } from '@/v2/core/engines/document-graph';
 import {
   GRAPH_INVOICE_CASES_SQL,
   GRAPH_TRANSACTION_CASES_SQL,
-} from '../helpers/case-graph.sql';
+} from '../helpers/garage-graph.sql';
 import {
   GRAPH_INVOICE_TRANSACTIONS_SQL,
   GRAPH_INVOICES_SQL,
   GRAPH_JOURNALS_SQL,
   GRAPH_TRANSACTION_INVOICES_SQL,
   GRAPH_TRANSACTIONS_SQL,
-} from '../helpers/case-graph-finance.sql';
-import { CaseGraphFinanceReader } from './case-graph-finance.reader';
+} from '../helpers/finance-graph.sql';
+import { FinanceDocumentReader } from './finance-document.reader';
 
 const invoice = (id: string) => ({
   id,
@@ -48,7 +48,7 @@ const setup = (rows: Record<string, unknown[]>, relations: unknown[] = []) => {
         : (rows[sql] ?? []),
     ),
   );
-  const reader = new CaseGraphFinanceReader(
+  const reader = new FinanceDocumentReader(
     { query } as never,
     {
       findFor: jest.fn().mockResolvedValue(new Map([['i1', { relations }]])),
@@ -57,7 +57,7 @@ const setup = (rows: Record<string, unknown[]>, relations: unknown[] = []) => {
   return { reader, query };
 };
 
-describe('case graph finance reader', () => {
+describe('finance document reader', () => {
   it('hóa đơn: cấn trừ, phiếu dịch vụ và bút toán, giữ id cạnh cũ', async () => {
     const { reader } = setup({
       [GRAPH_INVOICES_SQL]: [invoice('i1')],

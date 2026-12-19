@@ -2,7 +2,10 @@ import type {
   DocumentGraphReader,
   GraphNode,
 } from '../contracts/document-graph.contract';
-import { walkDocumentGraph } from './document-graph.walker';
+import {
+  DOCUMENT_GRAPH_CONCURRENCY,
+  walkDocumentGraph,
+} from './document-graph.walker';
 
 const node = (id: string): GraphNode => ({
   id,
@@ -75,6 +78,39 @@ describe('walkDocumentGraph', () => {
     );
     expect(graph?.edges).toEqual([
       expect.objectContaining({ id: 'a-b', isTransitive: true }),
+    ]);
+  });
+
+  it('mở cùng lúc có giới hạn, kết quả vẫn theo thứ tự nút', async () => {
+    const children = Array.from({ length: 10 }, (_, i) => `c${i}`);
+    let running = 0;
+    let peak = 0;
+    const graph = await walkDocumentGraph(
+      {
+        root: (id) => Promise.resolve(node(id)),
+        expand: async (current) => {
+          if (current.id === 'a')
+            return {
+              nodes: children.map(node),
+              edges: children.map((id) => link('a', id)),
+            };
+          peak = Math.max(peak, ++running);
+          // Nút đứng trước xong sau, để lộ lỗi nếu gộp theo thứ tự hoàn thành.
+          const wait = 10 - Number(current.id.slice(1));
+          await new Promise((done) => setTimeout(done, wait));
+          running--;
+          const leaf = `x${current.id}`;
+          return { nodes: [node(leaf)], edges: [link(current.id, leaf)] };
+        },
+      },
+      'a',
+      2,
+    );
+    expect(peak).toBe(DOCUMENT_GRAPH_CONCURRENCY);
+    expect(graph?.nodes.map((n) => n.id)).toEqual([
+      'a',
+      ...children,
+      ...children.map((id) => `x${id}`),
     ]);
   });
 

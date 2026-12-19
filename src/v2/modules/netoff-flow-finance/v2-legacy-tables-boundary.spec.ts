@@ -36,11 +36,6 @@ const FORBIDDEN_IMPORTS = [
   'document-traceability.service',
 ];
 
-const IMPORT_EXCEPTIONS = [
-  // Sơ đồ chứng từ của hóa đơn V2 chưa chuyển sang `document-graph`.
-  'modules/invoices-finance/services/invoice-documents-query.service.ts: document-traceability.service',
-];
-
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -71,8 +66,7 @@ describe('ranh giới V2 ↔ bảng V1', () => {
           FORBIDDEN_IMPORTS.filter((m) => l.includes(m)).map(
             (m) => `${relative(V2, file)}: ${m}`,
           ),
-        )
-        .filter((hit) => !IMPORT_EXCEPTIONS.includes(hit));
+        );
     });
     expect(offenders).toEqual([]);
   });

@@ -20,7 +20,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Ngày giao dịch lấy theo cách V1 hiển thị (`trans_date` timestamp không tz). Dữ liệu V1 cũ lưu lẫn UTC và giờ VN: 168 dòng BANK có giờ VN ≥ 17h đang hiện sang ngày sau ở cả V1 và V2 (chưa sửa, chờ chốt).
 
 ## 2. Route (`api/v2/cashflow-vouchers-management`, route tĩnh trước `:id`)
-- Đọc: `GET /`, `GET column-options`, `GET dashboard-stats`, `GET partner-stats`, `GET :id`, `GET :id/posting`.
+- Đọc: `GET /`, `GET column-options`, `GET dashboard-stats`, `GET partner-stats`, `GET :id`, `GET :id/posting`, `GET :id/traceability-graph` (sơ đồ chứng từ liên kết, quyền và chi nhánh như chi tiết; bộ đọc ở `document-graph-finance`).
 - Ghi: `POST manual`, `POST import`, `DELETE batch/:batchId` (rollback lô, xóa mềm; bị chặn khi lô còn link HĐ, cấn trừ, phiếu garage hoặc bút toán `PENDING`/`POSTED` ở `journal_entries_finance`, phải từ chối/hủy ở Nhật ký chung trước), `PATCH :id` (nhãn: `note`, `partnerId`, `branchIds`, cặp `classification/purpose`; `description` gốc bị khóa), `POST :id/post`, `POST :id/unpost`.
 - Import (`CashflowImportController`, chi tiết mục 3b): `GET import/template`, `POST import/preview`, `GET import/batches`, `GET import/batches/:batchId/files/:fileId`, `GET import/gaps` (khoảng thiếu sao kê).
 - `POST :id/post`, `:id/unpost` ghi sổ V2 (`journal_entries_finance`). `PATCH :id` phát `DOCUMENT_CHANGED` (`CASHFLOW`); `posting-flow-finance` nghe và dựng lại bút toán chờ duyệt.

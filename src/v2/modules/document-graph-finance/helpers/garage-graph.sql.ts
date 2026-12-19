@@ -1,4 +1,4 @@
-import { CASE_SETTLEMENT_LINES_SQL } from './case-voucher-lines.sql';
+import { CASE_SETTLEMENT_LINES_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-lines.sql';
 
 /** Câu đọc phiếu dịch vụ cho sơ đồ chứng từ liên kết (chỉ bảng V2). */
 
