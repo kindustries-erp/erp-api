@@ -35,6 +35,7 @@ describe('migrate-v1-invoices-to-finance.sql', () => {
     const sql = buildCopySql(table('adjustments'), ['id']);
     expect(sql).toContain('p.id = s.original_invoice_id');
     expect(sql).toContain('p.id = s.adjusting_invoice_id');
+    expect(sql).toContain('ON CONFLICT DO NOTHING');
   });
 
   it('từ chối danh sách cột rỗng, thiếu id hoặc tên cột lạ', () => {

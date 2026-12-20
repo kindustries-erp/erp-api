@@ -73,12 +73,14 @@ export function buildCopySql(table: MigrationTable, columns: string[]): string {
   if (!columns.includes('id')) throw new Error(`${table.target} thiếu cột id`);
   const list = columns.map(quote).join(', ');
   const select = columns.map((c) => `s.${quote(c)}`).join(', ');
+  // Hóa đơn điều chỉnh đã ghép ở V2 thì giữ lần ghép của V2 (unique `adjusting_invoice_id`).
+  const conflict = table.key === 'adjustments' ? '' : '(id) ';
   const where = table.parentCondition ? `WHERE ${table.parentCondition}` : '';
   return `
 INSERT INTO ${table.target} (${list})
 SELECT ${select} FROM ${table.source} s
 ${where}
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT ${conflict}DO NOTHING
 RETURNING id`;
 }
 

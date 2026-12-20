@@ -8,6 +8,7 @@ import { isCountedTaxStatus } from '@/v2/core/data/invoices/helpers/invoice-tax-
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
 import { inferDiscountLineIds } from './discount-line.helper';
+import type { InvoiceAmounts } from './invoice-netoff.helper';
 import type { InvoiceListRow } from '../services/finance-invoice-query.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import {
@@ -86,6 +87,15 @@ export function toInvoiceResponse(
   };
 }
 
+const pickInvoiceAmounts = (row: InvoiceAmounts): InvoiceAmounts => ({
+  adjustmentAmount: row.adjustmentAmount,
+  adjustmentCount: row.adjustmentCount,
+  effectiveAmount: row.effectiveAmount,
+  netOffAmount: row.netOffAmount,
+  remainingAmount: row.remainingAmount,
+  overpaidAmount: row.overpaidAmount,
+});
+
 /** Một dòng trong danh sách: response đầy đủ cột hóa đơn kèm số đã cấn trừ và còn lại. */
 export function toInvoiceListItem(
   row: InvoiceListRow,
@@ -93,14 +103,13 @@ export function toInvoiceListItem(
 ): InvoiceResponseDto {
   return {
     ...toInvoiceResponse(row, undefined, branches),
-    netOffAmount: row.netOffAmount,
-    remainingAmount: row.remainingAmount,
+    ...pickInvoiceAmounts(row),
     attachmentCount: row.attachmentCount,
   };
 }
 
 /** Các dòng của một hóa đơn; dòng chiết khấu cũ chưa có loại dòng thì nhận ra theo tổng hóa đơn. */
-function toInvoiceItemResponses(
+export function toInvoiceItemResponses(
   items: InvoiceItem[],
   invoicePreVatAmount: string | null,
 ): InvoiceItemResponseDto[] {

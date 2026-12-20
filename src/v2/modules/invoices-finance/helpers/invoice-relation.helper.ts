@@ -1,7 +1,4 @@
-import {
-  isCountedTaxStatus,
-  TAX_INVOICE_STATUS,
-} from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
+import { TAX_INVOICE_STATUS } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 
 import type { InvoiceRelationDto } from '../dto/invoice-relation.dto';
 import { normalizeInvoiceNo } from './invoice-no.helper';
@@ -25,12 +22,17 @@ export interface InvoiceRelationRow {
 
 export interface InvoiceRelations {
   relations: InvoiceRelationDto[];
-  /** Tổng hóa đơn gốc cộng các lần điều chỉnh còn hiệu lực; chỉ có khi đã bị điều chỉnh. */
-  adjustedTotalAmount?: number;
+}
+
+/** Một lần ghép còn hiệu lực giữa hóa đơn điều chỉnh và hóa đơn gốc. */
+export interface InvoiceMatchRow {
+  matchId: string;
+  originalId: string;
+  adjustingId: string;
 }
 
 /** Ký hiệu bỏ số mẫu đứng đầu: `1C26TAA` và `C26TAA` là một. */
-const serialKey = (serial: string | null | undefined): string =>
+export const serialKey = (serial: string | null | undefined): string =>
   (serial ?? '')
     .trim()
     .toUpperCase()
@@ -80,11 +82,17 @@ const toRelation = (
   taxInvoiceStatus: row.taxInvoiceStatus ?? undefined,
 });
 
-/** Ghép quan hệ hai chiều cho từng hóa đơn từ một danh sách ứng viên đã nạp. */
+/**
+ * Quan hệ hai chiều của từng hóa đơn từ danh sách ứng viên đã nạp. Lần ghép do kế toán xác nhận (`matches`)
+ * được ưu tiên hơn số hóa đơn gốc ghi trên hóa đơn, và có `matchId`.
+ */
 export function buildInvoiceRelations(
   invoices: InvoiceRelationSource[],
   rows: InvoiceRelationRow[],
+  matches: InvoiceMatchRow[] = [],
 ): Map<string, InvoiceRelations> {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const matchOf = new Map(matches.map((m) => [m.adjustingId, m]));
   const byOwn = new Map<string, InvoiceRelationRow>();
   const byRelated = new Map<string, InvoiceRelationRow[]>();
   for (const row of rows) {
@@ -96,51 +104,72 @@ export function buildInvoiceRelations(
 
   const result = new Map<string, InvoiceRelations>();
   for (const invoice of invoices) {
-    const relations: InvoiceRelationDto[] = [];
-    if (invoice.relatedInvoiceNo) {
-      const original = byOwn.get(relatedKey(invoice));
-      const role = isReplacement(
-        invoice.taxInvoiceStatus,
-        original?.taxInvoiceStatus,
-      )
-        ? 'REPLACES'
-        : 'ADJUSTS';
-      relations.push(
-        original && original.id !== invoice.id
-          ? toRelation(role, original)
-          : {
-              role,
-              invoiceNo: invoice.relatedInvoiceNo,
-              serialNo: invoice.relatedSerialNo ?? undefined,
-            },
-      );
-    }
-    const followers = (byRelated.get(ownKey(invoice)) ?? []).filter(
-      (row) => row.id !== invoice.id,
-    );
-    for (const row of followers)
-      relations.push(
-        toRelation(
-          isReplacement(row.taxInvoiceStatus, invoice.taxInvoiceStatus)
-            ? 'REPLACED_BY'
-            : 'ADJUSTED_BY',
-          row,
-        ),
-      );
-    if (!relations.length) continue;
-
-    const adjustments = relations.filter((r) => r.role === 'ADJUSTED_BY');
-    result.set(invoice.id, {
-      relations,
-      adjustedTotalAmount: adjustments.length
-        ? adjustments
-            .filter((r) => isCountedTaxStatus(r.taxInvoiceStatus))
-            .reduce(
-              (sum, r) => sum + (r.totalAmount ?? 0),
-              Number(invoice.totalAmount ?? 0),
-            )
-        : undefined,
-    });
+    const relations = [
+      ...originalOf(invoice, byId, byOwn, matchOf.get(invoice.id)),
+      ...followersOf(invoice, byId, byRelated, matchOf),
+    ];
+    if (relations.length) result.set(invoice.id, { relations });
   }
   return result;
+}
+
+function originalOf(
+  invoice: InvoiceRelationSource,
+  byId: ReadonlyMap<string, InvoiceRelationRow>,
+  byOwn: ReadonlyMap<string, InvoiceRelationRow>,
+  match: InvoiceMatchRow | undefined,
+): InvoiceRelationDto[] {
+  const matched = match && byId.get(match.originalId);
+  if (matched)
+    return [{ ...toRelation('ADJUSTS', matched), matchId: match.matchId }];
+  if (!invoice.relatedInvoiceNo) return [];
+  const original = byOwn.get(relatedKey(invoice));
+  const role = isReplacement(
+    invoice.taxInvoiceStatus,
+    original?.taxInvoiceStatus,
+  )
+    ? 'REPLACES'
+    : 'ADJUSTS';
+  return [
+    original && original.id !== invoice.id
+      ? toRelation(role, original)
+      : {
+          role,
+          invoiceNo: invoice.relatedInvoiceNo,
+          serialNo: invoice.relatedSerialNo ?? undefined,
+        },
+  ];
+}
+
+function followersOf(
+  invoice: InvoiceRelationSource,
+  byId: ReadonlyMap<string, InvoiceRelationRow>,
+  byRelated: ReadonlyMap<string, InvoiceRelationRow[]>,
+  matchOf: ReadonlyMap<string, InvoiceMatchRow>,
+): InvoiceRelationDto[] {
+  // Hóa đơn nêu số này nhưng kế toán đã ghép vào hóa đơn khác thì không còn thuộc hóa đơn này.
+  const named = (byRelated.get(ownKey(invoice)) ?? []).filter(
+    (row) => row.id !== invoice.id && !matchOf.has(row.id),
+  );
+  const matched = [...matchOf.values()]
+    .filter((match) => match.originalId === invoice.id)
+    .flatMap((match) => byId.get(match.adjustingId) ?? []);
+  return [...matched, ...named]
+    .sort(
+      (a, b) =>
+        a.invoiceDate.localeCompare(b.invoiceDate) ||
+        a.invoiceNo.localeCompare(b.invoiceNo, 'vi', { numeric: true }) ||
+        a.id.localeCompare(b.id),
+    )
+    .map((row) => {
+      const match = matchOf.get(row.id);
+      if (match)
+        return { ...toRelation('ADJUSTED_BY', row), matchId: match.matchId };
+      return toRelation(
+        isReplacement(row.taxInvoiceStatus, invoice.taxInvoiceStatus)
+          ? 'REPLACED_BY'
+          : 'ADJUSTED_BY',
+        row,
+      );
+    });
 }

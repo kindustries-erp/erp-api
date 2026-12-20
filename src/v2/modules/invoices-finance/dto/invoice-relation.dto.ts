@@ -30,4 +30,8 @@ export class InvoiceRelationDto {
 
   @ApiPropertyOptional()
   taxInvoiceStatus?: number;
+
+  /** Id lần ghép điều chỉnh; không có nghĩa là hóa đơn điều chỉnh này chưa được ghép. */
+  @ApiPropertyOptional({ format: 'uuid' })
+  matchId?: string;
 }

@@ -13,10 +13,10 @@ export interface PartnerDebtInvoice {
   date: string;
   total: number;
   status: number | null;
-  /** Phần bù khi hóa đơn là bên bị điều chỉnh. */
-  offsetAsOriginal: number;
-  /** Phần bù khi hóa đơn là bên điều chỉnh. */
-  offsetAsAdjusting: number;
+  /** Tổng có dấu của các hóa đơn điều chỉnh đã ghép vào hóa đơn này. */
+  adjustment: number;
+  /** Chính hóa đơn này là hóa đơn điều chỉnh, đã tính vào hóa đơn gốc. */
+  linked: boolean;
 }
 
 /** Tiền đã cấn vào một hóa đơn, gom theo tháng của dòng tiền. */
@@ -109,8 +109,7 @@ export function buildPartnerDebt(
     }
     counted.add(invoice.id);
     const total = cents(invoice.total);
-    const offset =
-      cents(invoice.offsetAsOriginal) - cents(invoice.offsetAsAdjusting);
+    const offset = invoice.linked ? total : -cents(invoice.adjustment);
     const open = total - paid - offset;
     // Hóa đơn giảm: chỉ còn phần giảm chưa dùng. Hóa đơn thường: thu dư không thành nợ âm.
     const left = total < 0 ? Math.min(0, open) : Math.max(0, open);

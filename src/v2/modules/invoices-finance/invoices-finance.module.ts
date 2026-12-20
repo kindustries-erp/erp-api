@@ -7,6 +7,7 @@ import { FinanceInvoicesService } from './invoices-finance.service';
 import { FinanceInvoiceCommandService } from './services/finance-invoice-command.service';
 import { FinanceInvoiceQueryService } from './services/finance-invoice-query.service';
 import { InvoicesCoreModule } from '@/v2/core/data/invoices/invoices-core.module';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { R2Module } from '@/r2/r2.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { InvoiceAttachmentsController } from './controllers/invoice-attachments.controller';
@@ -15,7 +16,11 @@ import { InvoiceLinesExportController } from './controllers/invoice-lines-export
 import { InvoicePartnerDebtController } from './controllers/invoice-partner-debt.controller';
 import { InvoiceFilesZipController } from './controllers/invoice-files-zip.controller';
 import { InvoiceDocumentsController } from './controllers/invoice-documents.controller';
+import { InvoiceAdjustmentMatchController } from './controllers/invoice-adjustment-match.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
+import { InvoiceAdjustedLinesService } from './services/invoice-adjusted-lines.service';
+import { InvoiceAdjustmentMatchFlowService } from './services/invoice-adjustment-match-flow.service';
+import { InvoiceAdjustmentMatchQueryService } from './services/invoice-adjustment-match-query.service';
 import { InvoiceLinesExportJobsService } from './services/invoice-lines-export-jobs.service';
 import { InvoicePartnerDebtService } from './services/invoice-partner-debt.service';
 import { InvoiceFilesZipService } from './services/invoice-files-zip.service';
@@ -44,6 +49,7 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoiceLinesExportController,
     InvoicePartnerDebtController,
     InvoiceFilesZipController,
+    InvoiceAdjustmentMatchController,
     FinanceInvoiceController,
     InvoiceAttachmentsController,
     InvoiceDocumentsController,
@@ -61,6 +67,10 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoicePartnerDebtService,
     InvoiceFilesZipService,
     InvoiceRelationQueryService,
+    InvoiceAdjustedLinesService,
+    InvoiceAdjustmentMatchQueryService,
+    InvoiceAdjustmentMatchFlowService,
+    FlowIdempotencyStore,
   ],
   exports: [FinanceInvoicesService],
 })

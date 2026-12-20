@@ -38,19 +38,17 @@ import {
 import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import {
   applyNetOffJoin,
-  NET_OFF_SUM_SQL,
-  REMAINING_AMOUNT_SQL,
+  INVOICE_AMOUNT_FIELDS,
+  type InvoiceAmounts,
+  readInvoiceAmounts,
 } from '../helpers/invoice-netoff.helper';
 
 /** Đếm file đính kèm chưa xóa của hóa đơn (bảng `file_attachments`, owner INVOICE). */
 export const ATTACHMENT_COUNT_SQL = `(SELECT COUNT(*)::int FROM file_attachments fa WHERE fa.owner_type = 'INVOICE' AND fa.owner_id = e.id AND fa.is_deleted = false)`;
 
-/** Hóa đơn kèm số đã cấn trừ và số còn lại (tính trong SQL, không lưu cột). */
-export type FinanceInvoiceListRow = Invoice & {
-  netOffAmount: number;
-  remainingAmount: number;
-  attachmentCount: number;
-};
+/** Hóa đơn kèm các số công nợ (tính trong SQL, không lưu cột). */
+export type FinanceInvoiceListRow = Invoice &
+  InvoiceAmounts & { attachmentCount: number };
 export type InvoiceListRow = FinanceInvoiceListRow;
 
 export interface InvoiceCategoryRef {
@@ -133,9 +131,8 @@ export class FinanceInvoiceQueryService {
     const total = await qb.clone().getCount();
 
     // offset/limit thay cho skip/take: tránh subquery DISTINCT khi sắp xếp theo biểu thức cấn trừ
+    INVOICE_AMOUNT_FIELDS.forEach(({ key, sql }) => qb.addSelect(sql, key));
     const { entities, raw } = await qb
-      .addSelect(NET_OFF_SUM_SQL, 'netOffAmount')
-      .addSelect(REMAINING_AMOUNT_SQL, 'remainingAmount')
       .addSelect(ATTACHMENT_COUNT_SQL, 'attachmentCount')
       .offset((page - 1) * pageSize)
       .limit(pageSize)
@@ -146,8 +143,7 @@ export class FinanceInvoiceQueryService {
     const items = entities.map((entity) => {
       const extra = extras.get(entity.id);
       return Object.assign(entity, {
-        netOffAmount: Number(extra?.netOffAmount ?? 0),
-        remainingAmount: Number(extra?.remainingAmount ?? 0),
+        ...readInvoiceAmounts(extra),
         attachmentCount: Number(extra?.attachmentCount ?? 0),
       });
     });
@@ -188,6 +184,13 @@ export class FinanceInvoiceQueryService {
 
   findById(id: string): Promise<Invoice | null> {
     return this.repo.findOne({ where: { id, isDeleted: false } });
+  }
+
+  /** Các số công nợ của một hóa đơn, cùng biểu thức với danh sách. */
+  async findAmounts(id: string): Promise<InvoiceAmounts> {
+    const qb = this.baseQuery().andWhere('e.id = :id', { id }).select('e.id');
+    INVOICE_AMOUNT_FIELDS.forEach(({ key, sql }) => qb.addSelect(sql, key));
+    return readInvoiceAmounts(await qb.getRawOne<Record<string, unknown>>());
   }
 
   /** Dòng hàng theo thứ tự trên hóa đơn; dòng chưa có số thứ tự xếp cuối. */

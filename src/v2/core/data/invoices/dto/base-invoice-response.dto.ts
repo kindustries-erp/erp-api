@@ -164,13 +164,29 @@ export class BaseInvoiceResponseDto {
   @ApiPropertyOptional()
   isCounted?: boolean;
 
-  /** Chỉ có trong danh sách (`GET /`), tổng số đã cấn trừ của hóa đơn. */
+  /** Tổng có dấu của các hóa đơn điều chỉnh đã ghép. Các số công nợ chỉ có ở list và detail. */
+  @ApiPropertyOptional()
+  adjustmentAmount?: number;
+
+  /** Số hóa đơn điều chỉnh đã ghép. */
+  @ApiPropertyOptional()
+  adjustmentCount?: number;
+
+  /** Tổng sau điều chỉnh; 0 nếu đã tính vào hóa đơn gốc hoặc hết hiệu lực. */
+  @ApiPropertyOptional()
+  effectiveAmount?: number;
+
+  /** Đã thu hoặc đã chi (cấn trừ dòng tiền còn hiệu lực). */
   @ApiPropertyOptional()
   netOffAmount?: number;
 
-  /** Chỉ có trong danh sách (`GET /`), số tiền còn lại sau cấn trừ. */
+  /** Sau điều chỉnh trừ đã thu/chi; âm chỉ khi là hóa đơn giảm chưa ghép. */
   @ApiPropertyOptional()
   remainingAmount?: number;
+
+  /** Phần đã thu/chi vượt giá trị sau điều chỉnh. */
+  @ApiPropertyOptional()
+  overpaidAmount?: number;
 
   /** Chỉ có trong danh sách (`GET /`), số file đính kèm chưa xóa (từ `file_attachments`). */
   @ApiPropertyOptional()

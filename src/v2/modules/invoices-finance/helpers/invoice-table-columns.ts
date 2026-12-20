@@ -1,7 +1,7 @@
 import { NO_BRANCH_FILTER } from '@/common/utils/branch-ids-filter.util';
 import { TableColumnMap, TableFilterPayload } from '@/common/utils/table-query';
 import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
-import { REMAINING_AMOUNT_SQL, NET_OFF_SUM_SQL } from './invoice-netoff.helper';
+import { INVOICE_AMOUNT } from './invoice-netoff.helper';
 import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/journal-status.sql';
 
 /** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
@@ -65,8 +65,11 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   discount_amount: { sql: 'e.discountAmount', type: 'number' },
   totalAmount: { sql: 'e.totalAmount', type: 'number' },
   total_amount: { sql: 'e.totalAmount', type: 'number' },
-  netOffAmount: { sql: NET_OFF_SUM_SQL, type: 'number' },
-  remainingAmount: { sql: REMAINING_AMOUNT_SQL, type: 'number' },
+  adjustmentAmount: { sql: INVOICE_AMOUNT.adjustment, type: 'number' },
+  effectiveAmount: { sql: INVOICE_AMOUNT.effective, type: 'number' },
+  netOffAmount: { sql: INVOICE_AMOUNT.paid, type: 'number' },
+  remainingAmount: { sql: INVOICE_AMOUNT.remaining, type: 'number' },
+  overpaidAmount: { sql: INVOICE_AMOUNT.overpaid, type: 'number' },
   taxInvoiceStatus: { sql: 'e.taxInvoiceStatus', type: 'number' },
   taxProcessStatus: { sql: 'e.taxProcessStatus', type: 'number' },
   postingStatus: { sql: POSTING_STATE_SQL, type: 'text' },
@@ -95,8 +98,11 @@ export const INVOICE_SUMMARY_COLUMNS: { key: string; sql: string }[] = [
   { key: 'vatAmount', sql: counted('e.vatAmount') },
   { key: 'discountAmount', sql: counted('e.discountAmount') },
   { key: 'totalAmount', sql: counted('e.totalAmount') },
-  { key: 'netOffAmount', sql: counted(NET_OFF_SUM_SQL) },
-  { key: 'remainingAmount', sql: counted(REMAINING_AMOUNT_SQL) },
+  { key: 'adjustmentAmount', sql: counted(INVOICE_AMOUNT.adjustment) },
+  { key: 'effectiveAmount', sql: counted(INVOICE_AMOUNT.effective) },
+  { key: 'netOffAmount', sql: counted(INVOICE_AMOUNT.paid) },
+  { key: 'remainingAmount', sql: counted(INVOICE_AMOUNT.remaining) },
+  { key: 'overpaidAmount', sql: counted(INVOICE_AMOUNT.overpaid) },
 ];
 
 /** Số hóa đơn và số tiền đã loại khỏi dòng tổng. */

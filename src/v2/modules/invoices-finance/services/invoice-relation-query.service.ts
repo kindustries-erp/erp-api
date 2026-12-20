@@ -1,20 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+import { normalizedInvoiceNoSql } from '@/v2/core/data/invoices/helpers/invoice-effective-amount.sql';
+
+import { MATCHES_OF_INVOICES_SQL } from '../helpers/invoice-adjustment-match.sql';
 import {
   buildInvoiceRelations,
+  type InvoiceMatchRow,
   type InvoiceRelationRow,
   type InvoiceRelations,
   type InvoiceRelationSource,
 } from '../helpers/invoice-relation.helper';
 import { normalizeInvoiceNo } from '../helpers/invoice-no.helper';
 
-/** Cùng quy tắc với `normalizeInvoiceNo`: bỏ số 0 đứng đầu cụm số cuối. */
-const NORMALIZED_RELATED_NO = `regexp_replace(trim(f.related_invoice_no), '(^|[^0-9])0+([0-9]+)([^0-9]*)$', '\\1\\2\\3')`;
+const NORMALIZED_RELATED_NO = normalizedInvoiceNoSql('f.related_invoice_no');
 
 /**
- * Một query cho cả trang: hóa đơn gốc của các dòng, và hóa đơn nhắc tới các dòng là gốc.
- * Ký hiệu được so ở `buildInvoiceRelations` vì có nơi ghi kèm số mẫu.
+ * Một query cho cả trang: hóa đơn gốc của các dòng, và hóa đơn nhắc tới các dòng là gốc,
+ * và hóa đơn đã ghép với các dòng ($4). Ký hiệu được so ở `buildInvoiceRelations` vì có nơi ghi kèm số mẫu.
  */
 export const INVOICE_RELATIONS_SQL = `
 WITH k AS (
@@ -26,7 +29,8 @@ SELECT f.id, f.direction, f.invoice_no AS "invoiceNo", f.serial_no AS "serialNo"
        f.related_invoice_no AS "relatedInvoiceNo", f.related_serial_no AS "relatedSerialNo"
   FROM finance_invoices f
  WHERE f.is_deleted = false
-   AND ((f.direction, COALESCE(f.seller_tax_code, ''), f.invoice_no_normalized) IN (SELECT direction, seller, no FROM k)
+   AND (f.id IN (SELECT unnest(ARRAY[m."originalId", m."adjustingId"]) FROM (${MATCHES_OF_INVOICES_SQL.replaceAll('$1', '$4')}) m)
+     OR (f.direction, COALESCE(f.seller_tax_code, ''), f.invoice_no_normalized) IN (SELECT direction, seller, no FROM k)
      OR (f.related_invoice_no IS NOT NULL
          AND (f.direction, COALESCE(f.seller_tax_code, ''), ${NORMALIZED_RELATED_NO}) IN (SELECT direction, seller, no FROM k)))
  ORDER BY f.invoice_date, f.id`;
@@ -45,11 +49,15 @@ export class InvoiceRelationQueryService {
         .filter((no): no is string => !!no)
         .map((no) => [invoice.direction, invoice.sellerTaxCode ?? '', no]),
     );
-    if (!keys.length) return new Map();
-    const rows: InvoiceRelationRow[] = await this.dataSource.query(
-      INVOICE_RELATIONS_SQL,
-      [0, 1, 2].map((column) => keys.map((key) => key[column])),
-    );
-    return buildInvoiceRelations(invoices, rows);
+    if (!invoices.length) return new Map();
+    const ids = invoices.map((invoice) => invoice.id);
+    const [rows, matches] = await Promise.all([
+      this.dataSource.query<InvoiceRelationRow[]>(INVOICE_RELATIONS_SQL, [
+        ...[0, 1, 2].map((column) => keys.map((key) => key[column])),
+        ids,
+      ]),
+      this.dataSource.query<InvoiceMatchRow[]>(MATCHES_OF_INVOICES_SQL, [ids]),
+    ]);
+    return buildInvoiceRelations(invoices, rows, matches);
   }
 }

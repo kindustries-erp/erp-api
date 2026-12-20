@@ -13,8 +13,8 @@ const inv = (
   date: '2026-12-01',
   total: 100,
   status: 1,
-  offsetAsOriginal: 0,
-  offsetAsAdjusting: 0,
+  adjustment: 0,
+  linked: false,
   ...over,
 });
 
@@ -102,8 +102,8 @@ describe('buildPartnerDebt', () => {
   it('HĐ điều chỉnh đã ghép trừ vào HĐ gốc, chưa ghép thì hiện riêng', () => {
     const matched = buildPartnerDebt(
       [
-        inv('goc', { status: 5, offsetAsOriginal: 30 }),
-        inv('dc', { status: 3, total: -30, offsetAsAdjusting: 30 }),
+        inv('goc', { status: 5, adjustment: -30 }),
+        inv('dc', { status: 3, total: -30, linked: true }),
       ],
       [],
       AS_OF,
@@ -127,7 +127,22 @@ describe('buildPartnerDebt', () => {
     expectBalanced(unmatched);
   });
 
-  it('HĐ điều chỉnh tăng (trạng thái 3, số dương) trừ tiền đã thu như HĐ thường', () => {
+  it('HĐ điều chỉnh tăng đã ghép cộng vào nợ của HĐ gốc', () => {
+    const result = buildPartnerDebt(
+      [
+        inv('goc', { status: 5, adjustment: 20 }),
+        inv('tang', { status: 3, total: 20, linked: true }),
+      ],
+      [{ invoiceId: 'goc', month: '2026-12', amount: 100 }],
+      AS_OF,
+    );
+    expect(result.totals.remaining).toBe(20);
+    expect(result.notes.overCollected.count).toBe(0);
+    expect(result.notes.offsetImbalance).toBe(0);
+    expectBalanced(result);
+  });
+
+  it('HĐ điều chỉnh tăng chưa ghép (trạng thái 3, số dương) trừ tiền đã thu như HĐ thường', () => {
     const result = buildPartnerDebt(
       [inv('tang', { status: 3 })],
       [{ invoiceId: 'tang', month: '2026-12', amount: 40 }],
@@ -167,8 +182,8 @@ describe('buildPartnerDebt', () => {
   it('phần bù chỉ có một vế được tách ra để số vẫn khớp', () => {
     const result = buildPartnerDebt(
       [
-        inv('goc', { status: 5, offsetAsOriginal: 30 }),
-        inv('dc', { status: 6, total: -30, offsetAsAdjusting: 30 }),
+        // HĐ điều chỉnh đổi MST người mua nên nằm ngoài phạm vi đối tác này.
+        inv('goc', { status: 5, adjustment: -30 }),
       ],
       [],
       AS_OF,

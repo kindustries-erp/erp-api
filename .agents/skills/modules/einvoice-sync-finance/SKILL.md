@@ -85,7 +85,7 @@ Guard `JwtAuthGuard` + `CoreRbacGuard`, resource `invoices`. Không import `src/
 ## 5. Vận hành
 - Trước khi deploy lên một DB: `bun scripts/migrate-v1-invoices-to-finance.ts <env>` (dry-run), rồi `--apply` (production thêm `--confirm=<db>`). Sau đó `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc, thoát mã 1 nếu lệch).
 - Rollback code: revert commit, cron V1 cũ chạy lại. V1 không mất dòng nào vì mirror chỉ upsert và chỉ xóa dòng hàng mà Cổng đã bỏ.
-- Ngoài phạm vi: sửa tay và tạo hóa đơn ở V1 không sang V2; `finance_invoice_adjustments` chưa có đường tạo trong V2. Nhập XML đã chạy qua V2.
+- Ngoài phạm vi: sửa tay và tạo hóa đơn ở V1 không sang V2; `finance_invoice_adjustments` do kế toán ghép ở màn hóa đơn V2 (skill `erp-invoice`), đồng bộ không tự ghép. Nhập XML đã chạy qua V2.
 - Xuất Excel/PDF/XML của invoices-v2 vẫn đọc `erp_invoices` (route V1): cột chỉ sửa trên V2 (ví dụ phân loại) có thể chưa có trong file.
 
 ## 6. Test

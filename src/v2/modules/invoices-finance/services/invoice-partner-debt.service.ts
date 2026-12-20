@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+import {
+  ACTIVE_ADJUSTMENT_LINKS_SQL,
+  INVOICE_DEBT_AGG_SQL,
+} from '@/v2/core/data/invoices/helpers/invoice-effective-amount.sql';
 import { vnDateSql } from '@/v2/core/platform/base/helpers/vn-time.util';
 
 import type {
@@ -16,20 +20,22 @@ const SCOPE = `e.is_deleted = false AND e.direction = $1
 const INVOICES_SQL = `
 SELECT e.id, TO_CHAR(e.invoice_date, 'YYYY-MM-DD') AS date,
        COALESCE(e.total_amount, 0) AS total, e.tax_invoice_status AS status,
-       (SELECT COALESCE(SUM(a.offset_amount), 0) FROM finance_invoice_adjustments a
-         WHERE a.original_invoice_id = e.id) AS offset_original,
-       (SELECT COALESCE(SUM(a.offset_amount), 0) FROM finance_invoice_adjustments a
-         WHERE a.adjusting_invoice_id = e.id) AS offset_adjusting
+       COALESCE(d.adjustment_amount, 0) AS adjustment, COALESCE(d.linked_count, 0) > 0 AS linked
   FROM finance_invoices e
+  LEFT JOIN ${INVOICE_DEBT_AGG_SQL} d ON d.invoice_id = e.id
  WHERE ${SCOPE}`;
 
-/** Chỉ bút toán cấn trừ còn hiệu lực, cùng điều kiện với `invoice-netoff.helper`. */
+/**
+ * Chỉ bút toán cấn trừ còn hiệu lực. Tiền nằm trên hóa đơn điều chỉnh đã ghép được tính cho hóa đơn gốc, cùng
+ * quy tắc với `INVOICE_DEBT_AGG_SQL`.
+ */
 const CASH_SQL = `
 SELECT e.id AS invoice_id,
        LEFT(COALESCE(TO_CHAR(v.trans_date, 'YYYY-MM-DD'), ${vnDateSql('f.created_at')}), 7) AS month,
        SUM(f.amount) AS amount
   FROM finance_netoff_allocations f
-  JOIN finance_invoices e ON e.id = f.target_id
+  LEFT JOIN ${ACTIVE_ADJUSTMENT_LINKS_SQL} k ON k.adjusting_invoice_id = f.target_id
+  JOIN finance_invoices e ON e.id = COALESCE(k.original_invoice_id, f.target_id)
   LEFT JOIN cashflow_vouchers_management v ON v.id = f.source_id
  WHERE f.source_type = 'CASHFLOW' AND f.target_type = 'INVOICE'
    AND f.reversed_at IS NULL AND f.reversal_of_id IS NULL
@@ -49,7 +55,7 @@ export class InvoicePartnerDebtService {
   ): Promise<InvoicePartnerDebtResponseDto> {
     const params = [query.direction, query.partner_tax_code.trim()];
     const [invoices, cash, [{ today }]] = await Promise.all([
-      this.dataSource.query<Record<string, string | null>[]>(
+      this.dataSource.query<Record<string, string | boolean | null>[]>(
         INVOICES_SQL,
         params,
       ),
@@ -62,8 +68,8 @@ export class InvoicePartnerDebtService {
         date: String(row.date),
         total: Number(row.total),
         status: row.status == null ? null : Number(row.status),
-        offsetAsOriginal: Number(row.offset_original),
-        offsetAsAdjusting: Number(row.offset_adjusting),
+        adjustment: Number(row.adjustment),
+        linked: row.linked === true,
       })),
       cash.map((row) => ({
         invoiceId: row.invoice_id,

@@ -24,6 +24,16 @@ describe('invoice-table-columns', () => {
     ).toBe('number');
   });
 
+  it.each(['adjustmentAmount', 'effectiveAmount', 'overpaidAmount'])(
+    '%s lọc, sắp xếp và cộng tổng được',
+    (key) => {
+      expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, key)?.type).toBe(
+        'number',
+      );
+      expect(INVOICE_SUMMARY_COLUMNS.map((c) => c.key)).toContain(key);
+    },
+  );
+
   it('keeps tax invoice status numeric so blank selection uses IS NULL', () => {
     expect(
       resolveTableColumn(INVOICE_TABLE_COLUMNS, 'taxInvoiceStatus')?.type,

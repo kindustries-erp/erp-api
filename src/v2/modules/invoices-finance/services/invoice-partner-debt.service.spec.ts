@@ -6,7 +6,7 @@ describe('InvoicePartnerDebtService', () => {
   it('lọc theo chiều và MST, bỏ cấn trừ đã đảo, đổi chuỗi số từ DB', async () => {
     const query = jest.fn(async (sql: string) => {
       if (sql.includes('AS today')) return [{ today: '2026-12-19' }];
-      if (sql.includes('finance_netoff_allocations'))
+      if (sql.includes('AS month'))
         return [{ invoice_id: 'a', month: '2026-12', amount: '40.50' }];
       return [
         {
@@ -14,8 +14,8 @@ describe('InvoicePartnerDebtService', () => {
           date: '2026-12-01',
           total: '100.50',
           status: 1,
-          offset_original: '0',
-          offset_adjusting: '0',
+          adjustment: '0',
+          linked: false,
         },
       ];
     });
@@ -32,9 +32,8 @@ describe('InvoicePartnerDebtService', () => {
       remaining: 60,
     });
     const calls = query.mock.calls as unknown as [string, unknown[]?][];
-    const cash = calls.find(([sql]) =>
-      sql.includes('finance_netoff_allocations'),
-    )!;
+    const cash = calls.find(([sql]) => sql.includes('AS month'))!;
+    expect(cash[0]).toContain('COALESCE(k.original_invoice_id, f.target_id)');
     expect(cash[0]).toContain('f.reversed_at IS NULL');
     expect(cash[0]).toContain('f.reversal_of_id IS NULL');
     expect(cash[0]).toContain('v.trans_date');

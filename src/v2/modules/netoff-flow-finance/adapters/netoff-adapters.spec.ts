@@ -1,8 +1,15 @@
 import type { EntityManager } from 'typeorm';
 
-import { LOCK_NETOFF_SOURCES_SQL } from '../helpers/netoff-flow.sql';
+import {
+  LOCK_NETOFF_INVOICES_SQL,
+  LOCK_NETOFF_SOURCES_SQL,
+  NETOFF_INVOICES_SQL,
+} from '../helpers/netoff-flow.sql';
 import { CashflowNetoffSourceAdapter } from './cashflow-netoff-source.adapter';
-import { toInvoiceNetoffTarget } from './invoice-netoff-target.adapter';
+import {
+  InvoiceNetoffTargetAdapter,
+  toInvoiceNetoffTarget,
+} from './invoice-netoff-target.adapter';
 import { NetoffLedgerAdapter } from './netoff-ledger.adapter';
 
 const invoice = (patch = {}) => ({
@@ -12,7 +19,10 @@ const invoice = (patch = {}) => ({
   total_amount: '100.30',
   tax_invoice_status: 1,
   is_deleted: false,
-  offset_amount: '0.10',
+  adjustment_amount: '-0.10',
+  linked_cash: 0,
+  original_code: null,
+  original_found: false,
   ...patch,
 });
 
@@ -27,23 +37,56 @@ const voucher = (patch = {}) => ({
 });
 
 describe('adapter hóa đơn', () => {
-  it('số phải thanh toán = tổng − bù điều chỉnh, không lệch số thực', () => {
+  it('số phải thanh toán = giá trị sau điều chỉnh (tăng và giảm), không lệch số thực', () => {
     expect(toInvoiceNetoffTarget(invoice())).toMatchObject({
       payable: 100.2,
       blockedReason: null,
     });
+    expect(
+      toInvoiceNetoffTarget(invoice({ adjustment_amount: '20' })).payable,
+    ).toBe(120.3);
+  });
+
+  it('trừ tiền đã nằm trên HĐ điều chỉnh từ trước khi ghép', () => {
+    expect(
+      toInvoiceNetoffTarget(
+        invoice({ adjustment_amount: 20, linked_cash: '15.30' }),
+      ).payable,
+    ).toBe(105);
+  });
+
+  it('điều chỉnh tăng mà HĐ gốc không có trong hệ thống thì vẫn cấn được', () => {
+    expect(
+      toInvoiceNetoffTarget(invoice({ tax_invoice_status: 3 })).blockedReason,
+    ).toBeNull();
   });
 
   it.each([
     [{ tax_invoice_status: 4 }, 'thay thế'],
     [{ tax_invoice_status: 6 }, 'hủy'],
-    [{ tax_invoice_status: 3 }, 'điều chỉnh'],
-    [{ total_amount: -5 }, 'âm'],
+    [{ tax_invoice_status: 3, original_found: true }, 'chưa ghép'],
+    [{ tax_invoice_status: 3, original_code: 'C26-9' }, 'đã tính vào C26-9'],
+    [{ total_amount: -5 }, 'chưa ghép'],
     [{ is_deleted: true }, 'xóa'],
   ])('chặn %j', (patch, reason) => {
     expect(toInvoiceNetoffTarget(invoice(patch)).blockedReason).toContain(
       reason,
     );
+  });
+});
+
+describe('khóa hóa đơn', () => {
+  it('khóa trước rồi mới đọc số, để thấy lần ghép vừa commit của người khác', async () => {
+    const query = jest.fn(async (_sql: string) => [invoice()]);
+    await new InvoiceNetoffTargetAdapter().lock(
+      { query } as unknown as EntityManager,
+      ['i1'],
+    );
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+      LOCK_NETOFF_INVOICES_SQL,
+      NETOFF_INVOICES_SQL,
+    ]);
+    expect(NETOFF_INVOICES_SQL).not.toContain('FOR UPDATE');
   });
 });
 
