@@ -258,68 +258,71 @@ Lịch dự kiến: Chặng A 2026-12-21 → 2026-12-27 (Phase 1–4), Chặng B
 - [x] **Task 4.3.2 (KINDU-5520, phát sinh): Sửa finding của review bổ sung**
   - **Files**: `[MODIFY]` planner, `garage-case-stock-issue.service.ts`, facade phiếu xuất, `case-revert.service.ts`, `cases-garage.service.ts` (+ spec); web `domain/stockIssue.ts`, `useStockIssueMutations.ts`, `StockIssueDrawer.hook.ts`, `StockIssueLinesTable.cells.tsx`, `GarageCaseStockIssuePanel.tsx` (+ test); smoke và E2E
   - **DoD**: thay phiếu đã ghi sổ thì hoàn kho trước khi kiểm tồn; trùng số phiếu thử lại trong savepoint; phiếu nháp chờ được ghi sổ lại (`RETRY`); phiếu có nguồn không hủy, xóa tay (400, web ẩn nút); phiếu Hoàn thành giữ nguyên phiếu xuất đã ghi sổ; revert theo KGara gọi khớp kho; panel phiếu dịch vụ tải lại sau lệnh phiếu xuất; số lượng 3 số lẻ; ngày phiếu theo giờ máy. **Verification**: jest `inventory-movements-garage-issues` + `cases-garage`, vitest liên quan, smoke, E2E
-- [ ] **Task 4.4.1 (KINDU-5481): Final Gate Chặng A và cổng dừng**
+- [x] **Task 4.4.1 (KINDU-5481): Final Gate Chặng A và cổng dừng**
   - **DoD**: commit từng repo → `git pull --rebase github-industries erp-master` → push → CI xanh. Chỉ commit và push khi anh yêu cầu. Báo kết quả, chờ anh xác nhận trước khi sang Chặng B.
 
 ### CHẶNG B: kho hóa đơn và danh mục xuất hóa đơn
 
 ### Phase 5: Database (erp-api)
 
-- [ ] **Task 5.1.1: Module sổ kho hóa đơn (entity và config)**
+- [x] **Task 5.1.1 (KINDU-5482): Module sổ kho hóa đơn (entity và config)**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/` sinh bằng plop `api-thin-module` theo mẫu `inventory-movements-garage-ledger` (config scope `GARAGE_INVOICE`, ba entity); `[MODIFY]` `src/db/data-source.ts`, `src/app.module.ts`
   - **DoD**: ba bảng riêng, không đụng sổ `GARAGE`. **Verification**: `bunx tsc --noEmit`
-- [ ] **Task 5.1.2: Entity liên kết dòng hóa đơn và tên đã học**
+- [x] **Task 5.1.2 (KINDU-5483): Entity liên kết dòng hóa đơn và tên đã học**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/entities/invoice-item-link-garage.entity.ts`, `item-invoice-alias-garage.entity.ts`
   - **Verification**: `bunx tsc --noEmit`
-- [ ] **Task 5.2.1: Migration Chặng B**
+- [x] **Task 5.2.1 (KINDU-5484): Migration Chặng B**
   - **Files**: `[NEW]` `src/migrations/<timestamp>-garage-invoice-stock.ts` + spec
   - **DoD**: năm bảng, index và unique đúng bảng contract. **Verification**: `bunx jest src/migrations/<timestamp>-garage-invoice-stock.spec.ts`, rồi `bun run migration:run` trên DB test
 
 ### Phase 6: API Backend (erp-api)
 
-- [ ] **Task 6.1.1: DTO danh mục, liên kết và ghép tay; resource RBAC**
+- [x] **Task 6.1.1 (KINDU-5485): DTO danh mục, liên kết và ghép tay; resource RBAC**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/dto/invoice-stock.dto.ts`; `[MODIFY]` `core/platform/rbac/enums/erp-resource.enum.ts`
   - **Verification**: `bunx tsc --noEmit`
-- [ ] **Task 6.2.1: Ghép dòng hóa đơn với mã hàng**
+- [x] **Task 6.2.1 (KINDU-5486): Ghép dòng hóa đơn với mã hàng**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/services/invoice-item-match.service.ts` + spec
   - **DoD**: ghép theo `item_code` trùng danh mục, rồi theo tên đã học (chuẩn hóa như `name_normalized`); ghép tay lưu tên đã học; dòng dịch vụ đánh `IGNORED`. **Verification**: `bunx jest src/v2/modules/inventory-movements-garage-invoice-ledger/services/invoice-item-match.service.spec.ts`
-- [ ] **Task 6.2.2: Planner thuần cho biến động kho hóa đơn**
+- [x] **Task 6.2.2 (KINDU-5487): Planner thuần cho biến động kho hóa đơn**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/helpers/invoice-stock.planner.ts` + spec
   - **DoD**: từ hóa đơn và liên kết trả dòng `IN`/`OUT` gộp theo mã, hoặc lệnh đảo khi hóa đơn hủy hay bị thay thế. **Verification**: `bunx jest src/v2/modules/inventory-movements-garage-invoice-ledger/helpers/invoice-stock.planner.spec.ts`
-- [ ] **Task 6.2.3: Service ghi sổ kho hóa đơn và móc sau đồng bộ**
+- [x] **Task 6.2.3 (KINDU-5488): Service ghi sổ kho hóa đơn và móc sau đồng bộ**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/services/garage-invoice-stock.service.ts` + spec; `[MODIFY]` module (đăng ký vào `InvoiceSyncHookRegistry`)
   - **DoD**: idempotent theo hóa đơn; hóa đơn bán thiếu tồn thì đánh `SHORT`, không ném lỗi ra móc; ghép tay xong ghi sổ ngay. **Verification**: `bunx jest src/v2/modules/inventory-movements-garage-invoice-ledger/services/garage-invoice-stock.service.spec.ts`
-- [ ] **Task 6.3.1: Controller liên kết dòng hóa đơn**
+- [x] **Task 6.3.1 (KINDU-5489): Controller liên kết dòng hóa đơn**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/controllers/invoice-item-link.controller.ts` + spec
   - **DoD**: `GET links`, `PATCH links/:id`, `@RequirePermissions`, trả DTO, list `{ items, pagination }`. **Verification**: `bunx jest --findRelatedTests <controller>`
-- [ ] **Task 6.3.2: Controller danh mục xuất hóa đơn**
+- [x] **Task 6.3.2 (KINDU-5490): Controller danh mục xuất hóa đơn**
   - **Files**: `[NEW]` `modules/inventory-movements-garage-invoice-ledger/controllers/invoice-ledger.controller.ts` + spec, `services/invoice-ledger-query.service.ts` + spec
   - **DoD**: `balances` (kèm `realQtyOnHand` từ sổ `GARAGE`), `transactions`, `stats`; dùng lại `stock-ledger-query.service.ts`. **Verification**: `bunx jest --findRelatedTests <controller>`
 
 ### Phase 7: Web (erp-web)
 
-- [ ] **Task 7.1.1: API client kho hóa đơn và liên kết dòng hóa đơn**
+- [x] **Task 7.1.1 (KINDU-5491): API client kho hóa đơn và liên kết dòng hóa đơn**
   - **Files**: `[NEW]` `modules/inventory-movements-garage/api/garageInvoiceStockApi.ts` + test
   - **Verification**: `bunx vitest related <file> --run`
-- [ ] **Task 7.2.1: Tab "Kho hóa đơn" trên trang tồn kho**
+- [x] **Task 7.2.1 (KINDU-5492): Tab "Kho hóa đơn" trên trang tồn kho**
   - **Files**: `[MODIFY]` `modules/inventory-movements-garage/pages/GarageStockBalancesPage.tsx`, `GarageStockBalancesPage.tabs.ts` + test
   - **DoD**: theo `/standardize-table`; cột tồn hóa đơn, tồn thật, chênh lệch; mở thẻ kho hóa đơn bằng `StockLedgerDrawer`. **Verification**: `bunx vitest related <file> --run`
-- [ ] **Task 7.2.2: Tab "Dòng hóa đơn chờ ghép" và ghép tay**
+- [x] **Task 7.2.2 (KINDU-5493): Tab "Dòng hóa đơn chờ ghép" và ghép tay**
   - **Files**: `[NEW]` cột bảng và modal ghép trong `core/inventory-movements/components/organisms/invoice-item-link-table/` (+ test, stories); `[MODIFY]` `GarageStockBalancesPage.tabs.ts`
   - **DoD**: chọn mã hàng bằng `GarageItemCodeField`, bỏ qua dòng có xác nhận. **Verification**: `bunx vitest related <file> --run`
 
 ### Phase 8: QC Chặng B
 
-- [ ] **Task 8.1.1: Smoke API kho hóa đơn**
+- [x] **Task 8.1.1 (KINDU-5494): Smoke API kho hóa đơn**
   - **Files**: `[MODIFY]` `erp/erp-api/test/smoke/garage-stock-flow.smoke.mjs`
   - **DoD**: hóa đơn mua tăng tồn hóa đơn, hóa đơn bán giảm, dòng chờ ghép tay rồi vào sổ, tồn thật không đổi. **Verification**: skill `erp-e2e-api-smoke`
-- [ ] **Task 8.2.1: E2E web kho hóa đơn**
+- [x] **Task 8.2.1 (KINDU-5495): E2E web kho hóa đơn**
   - **Files**: `[MODIFY]` `erp/erp-web/e2e/garage-stock-flow.e2e.mjs`
   - **DoD**: thấy tab kho hóa đơn, ghép một dòng chờ trên UI. **Verification**: skill `erp-e2e-playwright`
-- [ ] **Task 8.3.1: Module Skill mới và audit Chặng B**
+- [x] **Task 8.3.1 (KINDU-5496): Module Skill mới và audit Chặng B**
   - **Files**: `[NEW]` SKILL `inventory-movements-garage-invoice-ledger` (api), `[MODIFY]` SKILL `inventory-movements-garage` (web), `einvoice-sync-finance`
   - **DoD**: `/sync-agents` và validate đạt; `/erp-local-changes-audit` hai repo đạt; ghi rõ tình trạng note AFFiNE.
-- [ ] **Task 8.4.1: Final Gate Chặng B**
+- [x] **Task 8.3.2 (KINDU-5523, phát sinh): Sửa finding review kho hóa đơn**
+  - **Files**: `[MODIFY]` `helpers/invoice-stock.planner.ts`, `services/garage-invoice-stock.service.ts`, `services/invoice-item-match.service.ts`, `services/garage-invoice-stock-hook.registrar.ts` (+ spec), `test/smoke/garage-invoice-stock.smoke.mjs`
+  - **DoD**: đối chiếu lại dòng hóa đơn đã ghi sổ; tắt công tắc không đảo sổ cũ; hook quét hóa đơn lệch sổ; mã ngừng dùng không kẹt hóa đơn; đưa về chờ ghép thì tự ghép lại được; rescan theo lô. **Verification**: jest module (68 test), smoke `garage-invoice-stock` 24/24, E2E `garage-invoice-stock` 14/14
+- [ ] **Task 8.4.1 (KINDU-5497): Final Gate Chặng B**
   - **DoD**: commit từng repo → rebase → push → CI xanh. Chỉ commit và push khi anh yêu cầu.
 
 ## Verification tổng
@@ -331,21 +334,27 @@ Lịch dự kiến: Chặng A 2026-12-21 → 2026-12-27 (Phase 1–4), Chặng B
 5. Hồi quy: spec cũ của `posting.engine` và `abstract-posting-flow.service` giữ nguyên kết quả; khi chưa đặt ngày bật, spec `case-command.service` hiện có không đổi.
 6. CI GitHub xanh ở cả hai repo sau mỗi chặng.
 
+## 🧩 Quyết định phát sinh ở Chặng B (2026-12-20)
+
+- Thêm công tắc env `GARAGE_INVOICE_STOCK_FROM` (ngày ISO), cùng kiểu với `GARAGE_CASE_STOCK_ISSUE_FROM`. Chưa đặt thì hook không chạy và không ghi sổ kho hóa đơn; ghép dòng vẫn được, dừng ở `MATCHED`.
+- Không tạo sẵn liên kết cho mọi dòng hóa đơn: dòng chưa có bản ghi coi là `PENDING`. `GET links` mặc định `scope=garage` (chỉ hóa đơn đã có dòng ghép mã), `scope=all` để tìm mọi hóa đơn.
+- Mã trên dòng hóa đơn (`finance_invoice_items.item_code`) là mã phân loại do phân hệ hóa đơn gán (`PT-CHUNG`, `DV-SUACHUA`…), không phải mã hàng. Tự ghép thực tế dựa vào tên đã học sau lần ghép tay đầu; nhánh trùng mã giữ lại nhưng hiếm khi trúng.
+- Ghi sổ theo từng dòng hóa đơn (`documentType = 'GARAGE_INVOICE_LINE'`, `documentId = posting_id`), không gộp theo mã như plan, vì ghép tay và đảo sổ làm theo dòng. Bảng liên kết thêm cột `posting_id`, `updated_by`.
+- Thêm `POST links/rescan` (ngoài contract): quét lại theo khoảng ngày sau khi học thêm tên hoặc bật tính năng cho hóa đơn cũ. `GET links` nhận `status` nhiều giá trị cách nhau dấu phẩy; `PATCH links/:id` dùng id dòng hóa đơn.
+- Kho hóa đơn không tách chi nhánh. Hóa đơn điều chỉnh không ghi sổ. Đảo hóa đơn mua khi hàng đã bán hết thì giữ `POSTED` kèm ghi chú.
+- Dòng dịch vụ không tự đánh `IGNORED` như DoD 6.2.1: không có cờ dịch vụ đáng tin trên dòng hóa đơn, nên để người dùng bỏ qua tay và dùng `scope=garage` để giảm nhiễu.
+- Smoke và E2E Chặng B là file riêng (`garage-invoice-stock.smoke.mjs`, `garage-invoice-stock.e2e.mjs`) thay vì nối vào file Chặng A, vì cần biến env và dữ liệu dọn khác.
+- Sau review bổ sung (8.3.2): mỗi lần khớp sổ đối chiếu liên kết với dòng hóa đơn hiện có (dòng tạo lại thì chuyển liên kết, dòng mất thì đảo, số lượng đổi thì đảo rồi ghi lại); tắt công tắc hoặc dời ngày bật không đảo sổ cũ; hook và rescan quét thêm hóa đơn lệch sổ; `ignored:false` xóa bản ghi liên kết. Số lượng 3 số lẻ là giới hạn chung của sổ kho, giữ nguyên.
+- Web: hai tab mới nằm trên trang `/garage-stock-balances`; nút "Quét lại" quét 31 ngày gần nhất.
+
 ## ⏸️ Session Checkpoint
 
-- **Plane**: module `garage-stock-flow`; Story Chặng A KINDU-5459 (In Progress), Story Chặng B KINDU-5460 (Todo, task KINDU-5482 … KINDU-5497).
-- **Active Task**: `4.4.1` (KINDU-5481), chờ anh yêu cầu commit và push. 4.3.1 và 4.3.2 đã xong.
-- **Tiến độ chi tiết** (2026-12-20): Phase 1–3 và 4.1.1 → 4.3.2 xong, chưa commit ở cả hai repo.
-  - DB test là `erp_demo`; đã áp hai migration `20261220120000`, `20261220121000` ở đó. Chưa thử `migration:revert` thật.
-  - Kiểm tra: `tsc` hai repo sạch; sau bản sửa 4.3.2: jest `inventory-movements-garage-issues` + `cases-garage` 168 suite / 1287 test PASS; vitest liên quan 41 file / 157 test PASS; smoke `garage-stock-flow` 32/32; E2E `garage-stock-flow` 16/16.
-  - Review bổ sung trả 9 finding; đã sửa 1–6, 8, 9 ở task 4.3.2. Chưa sửa finding 7: lỗi hiếm trong đường kho (người dùng ghi sổ tay cùng lúc, deadlock khi thay phiếu) vẫn làm lệnh phiếu dịch vụ trả lỗi, người dùng bấm lại là được.
-  - Module Skill api (`inventory-movements-core`, `cases-garage`, `posting-flow-finance`, `items-garage`, `erp-e2e-api-smoke`) và web (`inventory-movements-garage`, `garage-cases`, `erp-e2e-playwright`) đã cập nhật; `/sync-agents` và validate đạt. AFFiNE không có note tương ứng.
-- **Quyết định phát sinh khi làm**:
-  - Bút toán kho chờ duyệt tự sinh theo sự kiện `DOCUMENT_CHANGED` scope `STOCK` (khác hóa đơn, dòng tiền); phiếu xuất hủy thì bút toán chờ duyệt bị từ chối.
-  - Phiếu xuất ghi kho garage chung (`branchId` null); chi nhánh bút toán lấy theo phiếu dịch vụ.
-  - Luật trạng thái không cho lùi `IN_PROGRESS → QUOTED`; kho hoàn khi phiếu bị hủy hoặc xóa.
-  - Phiếu xuất có nguồn không sửa, hủy hay xóa tay (400); hoàn kho làm ở phiếu dịch vụ. Phiếu dịch vụ Hoàn thành giữ nguyên phiếu xuất đã ghi sổ.
-  - Hủy phiếu xuất khi bút toán đã duyệt chỉ đánh dấu stale, không sinh bút toán đảo.
-  - Lệnh sửa dòng không mang người thao tác nên dùng người tạo.
-- **Hành động tiếp theo khi Resume**: 4.4.1 chỉ commit và push khi anh yêu cầu; dừng chờ anh xác nhận trước Chặng B (Task 5.1.1).
-- **Biến môi trường cần đặt khi phát hành**: `GARAGE_CASE_STOCK_ISSUE_FROM` (chưa đặt thì tính năng tắt).
+- **Plane**: module `garage-stock-flow`; Story Chặng A KINDU-5459 (Done); Story Chặng B KINDU-5460 (In Progress), task KINDU-5482 … KINDU-5497 và KINDU-5523 (8.3.2).
+- **Active Task**: `8.4.1` (KINDU-5497), chờ anh yêu cầu commit và push. Chặng A đã commit, push, CI xanh (erp-api `3afda947`, erp-web `aba776f4`).
+- **Tiến độ chi tiết** (2026-12-20): Phase 5–7 và 8.1.1 → 8.3.2 xong, chưa commit ở cả hai repo.
+  - DB test là `erp_demo`; migration `20261220150000` đã áp ở đó, đã thử `migration:revert` rồi chạy lại (5 bảng và quyền dựng lại đủ).
+  - Kiểm tra lần chạy 2026-12-20: `tsc`, eslint, prettier hai repo sạch; jest module kho hóa đơn 68 test PASS; vitest `core/inventory-movements` + `modules/inventory-movements-garage` 32 file / 123 test PASS; smoke `garage-invoice-stock` 24/24; smoke `garage-stock-flow` 32/32 (hồi quy, chạy trước 8.3.2); E2E `garage-invoice-stock` 14/14; E2E `garage-stock-flow` PASS (hồi quy).
+  - Finding 7 của review Chặng A vẫn chưa sửa (lỗi hiếm trong đường kho làm lệnh phiếu dịch vụ trả lỗi, bấm lại là được).
+  - Môi trường nào muốn chạy kho hóa đơn phải đặt `GARAGE_INVOICE_STOCK_FROM`; demo chưa đặt.
+  - AFFiNE không có note tương ứng với module này.
+- **Hành động tiếp theo khi Resume**: chạy `/erp-local-changes-audit` nếu có sửa thêm, rồi Final Gate 8.4.1 khi anh yêu cầu commit và push.

@@ -148,6 +148,11 @@ import { InventoryMovementsGarageAdjustmentLine } from '@/v2/modules/inventory-m
 import { InventoryMovementsGarageBalance } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-balance.entity';
 import { InventoryMovementsGarageTransaction } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-transaction.entity';
 import { InventoryMovementsGarageCostLayer } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-cost-layer.entity';
+import { GarageInvoiceStockBalance } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/garage-invoice-stock-balance.entity';
+import { GarageInvoiceStockTransaction } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/garage-invoice-stock-transaction.entity';
+import { GarageInvoiceStockCostLayer } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/garage-invoice-stock-cost-layer.entity';
+import { InvoiceItemLinkGarage } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/invoice-item-link-garage.entity';
+import { ItemInvoiceAliasGarage } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/item-invoice-alias-garage.entity';
 import { InventoryMovementsGarageReceipt } from '@/v2/modules/inventory-movements-garage-receipts/entities/inventory-movements-garage-receipt.entity'; // api-v2-module:inventory-movements-garage-receipts:entity-imports
 import { InventoryMovementsGarageIssue } from '@/v2/modules/inventory-movements-garage-issues/entities/inventory-movements-garage-issue.entity'; // api-v2-module:inventory-movements-garage-issues:entity-imports
 import { InventoryMovementsGarageAdjustment } from '@/v2/modules/inventory-movements-garage-adjustments/entities/inventory-movements-garage-adjustment.entity'; // api-v2-module:inventory-movements-garage-adjustments:entity-imports
@@ -315,6 +320,11 @@ const entities = [
   InventoryMovementsGarageBalance,
   InventoryMovementsGarageTransaction,
   InventoryMovementsGarageCostLayer,
+  GarageInvoiceStockBalance,
+  GarageInvoiceStockTransaction,
+  GarageInvoiceStockCostLayer,
+  InvoiceItemLinkGarage,
+  ItemInvoiceAliasGarage,
   InventoryMovementsGarageReceipt, // api-v2-module:inventory-movements-garage-receipts:entities
   InventoryMovementsGarageIssue, // api-v2-module:inventory-movements-garage-issues:entities
   InventoryMovementsGarageAdjustment, // api-v2-module:inventory-movements-garage-adjustments:entities

@@ -100,3 +100,7 @@ Smoke chẩn đoán PDF gốc: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-
 Smoke PDF gốc VinFast: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf-vinfast.smoke.mjs` (chỉ `erp_demo`; tối đa `VINFAST_SMOKE_LIMIT` HĐ, mặc định 5, tối đa 10; HĐ có XML phải tải được ≥ 60% và không còn `manual`; `lookup-info` trả link SearchByFkey).
 
 Smoke PDF gốc + hardening: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf.smoke.mjs` (cùng biến như trên; kiểm khóa định danh XML, nhập song song, hook `pdf`, ZIP vượt giới hạn, PDF gốc IN/OUT, khóa 409, tải lên tay; dọn bằng soft-delete). Chạy xong thì `bun scripts/verify-invoice-mirror.ts <env>`.
+
+## Hook kho hóa đơn garage (2026-12-20, KINDU-5460)
+
+Module `inventory-movements-garage-invoice-ledger` đăng ký hook `garage-invoice-stock` vào `InvoiceSyncHookRegistry`: sau mỗi lượt đồng bộ, các hóa đơn vừa đổi được tự ghép dòng với mã hàng garage và khớp sổ kho hóa đơn. Hook chỉ chạy khi env `GARAGE_INVOICE_STOCK_FROM` đã đặt; lỗi của hook không làm hỏng lượt đồng bộ. Chi tiết: skill `inventory-movements-garage-invoice-ledger`.

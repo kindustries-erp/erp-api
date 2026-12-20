@@ -61,6 +61,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `goods-receipts-core` | Module tri thức Nền tảng Chứng Từ Nhập Kho & Base Voucher Engine V2 (goods-receipts-core) trong erp-api (v2/core/data/goods-receipts) |
 | `inventory-dashboard` | Module tri thức Dashboard Phân tích & Báo cáo Tồn kho Tổng quan trong ERP |
 | `inventory-movements-core` | Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ số dư, sổ giao dịch, lớp giá FIFO, engine cộng/trừ tồn có khóa, nền chứng từ có dòng), và… |
+| `inventory-movements-garage-invoice-ledger` | Kho hóa đơn garage (kho ảo) - sổ tồn riêng tăng theo hóa đơn mua, giảm theo hóa đơn bán, ghép dòng hóa đơn với mã hàng garage (tay hoặc theo… |
 | `invoice-dashboard` | Module tri thức Dashboard & Báo cáo Phân tích Hóa đơn (Invoice Dashboard, Cash Trend, VAT Stats, Partner Debt & Multi-sheet Excel Export) tr… |
 | `invoice-debts` | Module tri thức Quản lý Báo cáo Công nợ Khách hàng & Nhà cung cấp (Invoice Debts & Aging Analysis) trong ERP (erp-invoices-core) |
 | `invoice-netoff` | Module tri thức Quản lý Cấn trừ Hóa đơn & Chứng từ Thanh toán (Smart Net-Off Engine / Invoice-Voucher Net-Off) trong ERP (erp-invoices-core … |

@@ -95,3 +95,7 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 - Sau commit, facade phiếu xuất (post, cancel) và `publishChanged` phát `DOCUMENT_CHANGED` scope `STOCK` để luồng hạch toán dựng bút toán giá vốn (xem skill `posting-flow-finance`).
 - Lõi nhận thêm: `nextVoucherNo(date, manager?)`, tham số `outer?` (transaction ngoài) ở command service, hook `extraWhere(query)` ở query service.
 - Smoke: `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-stock-flow` (27 kiểm tra).
+
+## Kho hóa đơn garage (2026-12-20, `garage-stock-flow` Chặng B, KINDU-5460)
+
+Sổ thứ hai của garage (scope `GARAGE_INVOICE`, bảng `garage_invoice_stock_*`) dùng lại engine và `StockLedgerQueryService` của lõi, không sửa lõi. Tăng theo hóa đơn mua, giảm theo hóa đơn bán, không sinh bút toán. Chi tiết: skill `inventory-movements-garage-invoice-ledger`.
