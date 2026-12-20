@@ -61,6 +61,8 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Báo số kiểm tra PASS/FAIL lấy từ lần chạy hiện tại (ví dụ `TOTAL 55, FAILED 0`), kèm scope đã chạy.
 - Nếu không chạy được (thiếu API, thiếu mật khẩu), nói rõ là chưa chạy và lý do.
 
+- Thay đổi có màn hình đi kèm thì phần hướng dẫn có hình làm ở E2E web: `erp/erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`. Chỉ có API thì giải thích bằng một ví dụ request và response thật, đã bỏ token và dữ liệu khách.
+
 ## 5. Thêm smoke mới
 
 - Đặt vào `test/smoke/<ten>.smoke.mjs`, đọc cấu hình từ biến môi trường như hai script có sẵn.
