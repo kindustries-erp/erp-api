@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import type {
   CaseMutationResponse,
@@ -7,6 +8,7 @@ import type {
 import type { CaseServiceLineDto } from './dto/case-service-line.dto';
 import type { CreateCaseDto, UpdateCaseDto } from './dto/case-write.dto';
 import type { UpdateCaseConfigDto } from './dto/case-config-write.dto';
+import { notifyCaseStockChanged } from './helpers/case-stock-issue.notify';
 import { splitCaseUpdate } from './helpers/case-update.split';
 import {
   CaseConfigChange,
@@ -45,7 +47,18 @@ export class CasesGarageService {
     private readonly progress: CaseProgressCommandService,
     private readonly config: CaseConfigCommandService,
     private readonly intake: CaseIntakeService,
+    private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /** Sau commit: phiếu xuất kho của phiếu có thể đã đổi, báo hạch toán dựng lại bút toán giá vốn. */
+  private async stockChanged<T>(
+    id: string,
+    result: T,
+    actorId?: string,
+  ): Promise<T> {
+    await notifyCaseStockChanged(this.moduleRef, id, actorId);
+    return result;
+  }
 
   /** Xem trước mã kế tiếp (chưa giữ số): GR-PDVYYMM-XXXX, xe ngoài OJ là OJ-PDVYYMM-XXXX. */
   async nextCode(
@@ -83,10 +96,8 @@ export class CasesGarageService {
   ) {
     const { config, rest } = splitCaseUpdate(dto);
     if (!config) {
-      return wrap(
-        'Đã cập nhật vụ việc',
-        await this.commands.update(branch, id, dto),
-      );
+      const updated = await this.commands.update(branch, id, dto);
+      return this.stockChanged(id, wrap('Đã cập nhật vụ việc', updated));
     }
     const { saved, change } = await this.dataSource.transaction(async (m) => {
       const current = await this.commands.findOwned(m, branch, id, true);
@@ -101,7 +112,7 @@ export class CasesGarageService {
     });
     await this.config.afterCommit(id, change);
     audit?.(change);
-    return wrap('Đã cập nhật vụ việc', saved);
+    return this.stockChanged(id, wrap('Đã cập nhật vụ việc', saved));
   }
 
   async updateConfig(
@@ -125,17 +136,15 @@ export class CasesGarageService {
     actorId = '',
     completionNote?: string | null,
   ) {
-    return wrap(
-      'Đã đổi trạng thái',
-      await this.commands.updateStatus(
-        branch,
-        id,
-        status,
-        actorId,
-        undefined,
-        completionNote,
-      ),
+    const saved = await this.commands.updateStatus(
+      branch,
+      id,
+      status,
+      actorId,
+      undefined,
+      completionNote,
     );
+    return this.stockChanged(id, wrap('Đã đổi trạng thái', saved), actorId);
   }
 
   async remove(
@@ -143,7 +152,7 @@ export class CasesGarageService {
     id: string,
   ): Promise<{ message: string }> {
     await this.commands.softDelete(branch, id);
-    return { message: 'Đã xóa vụ việc' };
+    return this.stockChanged(id, { message: 'Đã xóa vụ việc' });
   }
 
   async addLine(
@@ -151,10 +160,8 @@ export class CasesGarageService {
     id: string,
     dto: CaseServiceLineDto,
   ) {
-    return wrap(
-      'Đã thêm hạng mục',
-      await this.lineCommands.add(branch, id, dto),
-    );
+    const saved = await this.lineCommands.add(branch, id, dto);
+    return this.stockChanged(id, wrap('Đã thêm hạng mục', saved));
   }
 
   async replaceLine(
@@ -163,17 +170,13 @@ export class CasesGarageService {
     lineId: string,
     dto: CaseServiceLineDto,
   ) {
-    return wrap(
-      'Đã cập nhật hạng mục',
-      await this.lineCommands.replace(branch, id, lineId, dto),
-    );
+    const saved = await this.lineCommands.replace(branch, id, lineId, dto);
+    return this.stockChanged(id, wrap('Đã cập nhật hạng mục', saved));
   }
 
   async removeLine(branch: string | undefined, id: string, lineId: string) {
-    return wrap(
-      'Đã xóa hạng mục',
-      await this.lineCommands.remove(branch, id, lineId),
-    );
+    const saved = await this.lineCommands.remove(branch, id, lineId);
+    return this.stockChanged(id, wrap('Đã xóa hạng mục', saved));
   }
 
   async updateProgress(
@@ -194,10 +197,8 @@ export class CasesGarageService {
     fields?: string[],
     actorId = '',
   ) {
-    return wrap(
-      'Đã về giá trị KGara',
-      await this.reverts.revertCase(branch, id, fields, actorId),
-    );
+    const saved = await this.reverts.revertCase(branch, id, fields, actorId);
+    return this.stockChanged(id, wrap('Đã về giá trị KGara', saved), actorId);
   }
 
   async revertLine(
@@ -206,10 +207,8 @@ export class CasesGarageService {
     lineId: string,
     fields?: string[],
   ) {
-    return wrap(
-      'Đã về giá trị KGara',
-      await this.reverts.revertLine(branch, id, lineId, fields),
-    );
+    const saved = await this.reverts.revertLine(branch, id, lineId, fields);
+    return this.stockChanged(id, wrap('Đã về giá trị KGara', saved));
   }
 
   async updatePartsCost(

@@ -305,6 +305,6 @@ Lịch trên Plane: Phase 1 ngày 2026-12-22, Phase 2 từ 2026-12-23 đến 202
 
 ## ⏸️ Session Checkpoint
 
-- **Active Task**: `5.4.1` (Final Gate)
-- **Tiến độ chi tiết**: Phase 1–4 và Task 5.1.1, 5.2.1, 5.3.1 xong. Chưa commit ở cả hai repo.
-- **Hành động tiếp theo khi Resume**: chờ anh yêu cầu commit và push (`erp-api` trước, `erp-web` sau), theo dõi CI. Việc của kế toán sau deploy: nhập mã số chi nhánh, bật tách 156/131/331/511/632, sinh tài khoản con, chọn Có/Không hóa đơn cho phiếu thu chi cũ.
+- **Active Task**: `None`
+- **Tiến độ chi tiết**: Xong toàn bộ, đã commit và push hai repo ngày 2026-12-20, CI xanh (KINDU-5375, KINDU-5376 Done).
+- **Hành động tiếp theo khi Resume**: không còn việc code; Đợt 2 ở plan `garage-stock-flow`. Việc của kế toán sau deploy: nhập mã số chi nhánh, bật tách 156/131/331/511/632, sinh tài khoản con, chọn Có/Không hóa đơn cho phiếu thu chi cũ.

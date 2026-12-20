@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
@@ -9,6 +10,7 @@ import {
 } from '../helpers/case-override.helper';
 import { CASE_DATE_KEYS, LINE_DATE_KEYS } from '../helpers/case-override.keys';
 import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
+import { syncCaseStockIssue } from '../helpers/case-stock-issue.notify';
 import type { CaseStatus } from '../entities/case-garage.enums';
 import { CaseCommandService } from './case-command.service';
 import { CaseLineWriter } from './case-line-writer.service';
@@ -23,6 +25,7 @@ export class CaseRevertService {
     private readonly dataSource: DataSource,
     private readonly cases: CaseCommandService,
     private readonly lines: CaseLineWriter,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
   /** `fields` rỗng hoặc bỏ trống: về hết mọi field đang override của header. */
@@ -48,6 +51,8 @@ export class CaseRevertService {
       const nextStatus = values.status as CaseStatus | undefined;
       if (nextStatus && nextStatus !== current.status) {
         await syncStageOnStatusChange(m, current, nextStatus, actorId ?? '');
+        // Trạng thái về theo KGara cũng đổi việc trừ kho (vào hoặc rời Đang sửa).
+        await syncCaseStockIssue(this.moduleRef, m, id, actorId);
       }
       return this.cases.reload(m, id);
     });
@@ -79,6 +84,8 @@ export class CaseRevertService {
         ...values,
         overrides,
       } as never);
+      // Dòng về giá trị nguồn (số lượng, mã, khôi phục dòng đã xóa): phiếu xuất kho khớp lại.
+      await syncCaseStockIssue(this.moduleRef, m, caseId);
       return this.cases.reload(m, caseId);
     });
   }

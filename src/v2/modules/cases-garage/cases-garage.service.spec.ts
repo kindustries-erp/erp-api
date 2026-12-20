@@ -147,3 +147,84 @@ describe('CasesGarageService.create', () => {
     });
   });
 });
+
+describe('CasesGarageService: báo kho sau commit', () => {
+  const build = () => {
+    const order: string[] = [];
+    const stock = {
+      enabledFrom: () => new Date('2026-12-01'),
+      syncCase: jest.fn(),
+      findByCase: jest.fn(),
+      publishChanged: jest.fn(() => {
+        order.push('publish');
+        return Promise.resolve();
+      }),
+    };
+    const run = (name: string) =>
+      jest.fn(() => {
+        order.push(name);
+        return Promise.resolve({ id: 'c1' });
+      });
+    const commands = {
+      updateStatus: run('status'),
+      softDelete: run('delete'),
+      update: run('update'),
+    };
+    const lines = {
+      add: run('add'),
+      replace: run('replace'),
+      remove: run('remove'),
+    };
+    const service = new CasesGarageService(
+      {} as never,
+      commands as never,
+      lines as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { get: () => stock } as never,
+    );
+    (service as any).reverts = {
+      revertCase: run('revertCase'),
+      revertLine: run('revertLine'),
+    };
+    return { service, stock, order };
+  };
+
+  it('đổi trạng thái: lệnh xong mới báo, kèm người thao tác', async () => {
+    const { service, stock, order } = build();
+    await service.updateStatus('B1', 'c1', 'IN_PROGRESS' as never, 'u1');
+    expect(order).toEqual(['status', 'publish']);
+    expect(stock.publishChanged).toHaveBeenCalledWith('c1', 'u1');
+  });
+
+  it('sửa phiếu, xóa phiếu, thêm, sửa, xóa dòng đều báo sau lệnh', async () => {
+    const { service, stock } = build();
+    await service.update('B1', 'c1', { licensePlate: '30A-1' } as never);
+    await service.remove('B1', 'c1');
+    await service.addLine('B1', 'c1', {} as never);
+    await service.replaceLine('B1', 'c1', 'l1', {} as never);
+    await service.removeLine('B1', 'c1', 'l1');
+    expect(stock.publishChanged).toHaveBeenCalledTimes(5);
+  });
+
+  it('về giá trị KGara của phiếu và của dòng cũng báo sau lệnh', async () => {
+    const { service, stock, order } = build();
+    await service.revertCase('B1', 'c1', ['status'], 'u1');
+    await service.revertLine('B1', 'c1', 'l1');
+    expect(order).toEqual(['revertCase', 'publish', 'revertLine', 'publish']);
+    expect(stock.publishChanged).toHaveBeenNthCalledWith(1, 'c1', 'u1');
+  });
+
+  it('lệnh lỗi thì không báo', async () => {
+    const { service, stock } = build();
+    (service as any).commands.updateStatus = jest
+      .fn()
+      .mockRejectedValue(new Error('x'));
+    await expect(
+      service.updateStatus('B1', 'c1', 'IN_PROGRESS' as never, 'u1'),
+    ).rejects.toThrow('x');
+    expect(stock.publishChanged).not.toHaveBeenCalled();
+  });
+});

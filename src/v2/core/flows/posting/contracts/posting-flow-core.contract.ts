@@ -4,8 +4,12 @@
  */
 import type { EntityManager } from 'typeorm';
 
-export const POSTING_SCOPES = ['INVOICE', 'CASHFLOW'] as const;
+export const POSTING_SCOPES = ['INVOICE', 'CASHFLOW', 'STOCK'] as const;
 export type PostingScope = (typeof POSTING_SCOPES)[number];
+
+/** Nhóm chứng từ hạch toán theo quy tắc. Kho (`STOCK`) lấy tài khoản từ mã hàng nên không có quy tắc. */
+export const POSTING_RULE_SCOPES = ['INVOICE', 'CASHFLOW'] as const;
+export type PostingRuleScope = (typeof POSTING_RULE_SCOPES)[number];
 
 export const POSTING_DIRECTIONS = ['IN', 'OUT'] as const;
 export type PostingDirection = (typeof POSTING_DIRECTIONS)[number];
@@ -25,8 +29,29 @@ export const JOURNAL_SOURCE_TYPES = [
   'BANK',
   'CASH',
   'MANUAL',
+  'STOCK_ISSUE',
 ] as const;
 export type JournalSourceType = (typeof JOURNAL_SOURCE_TYPES)[number];
+
+/** Loại nguồn → nhóm chứng từ có cổng nguồn. `MANUAL` không có chứng từ nguồn. */
+export const POSTING_SCOPE_OF_SOURCE: Record<
+  JournalSourceType,
+  PostingScope | null
+> = {
+  INVOICE: 'INVOICE',
+  BANK: 'CASHFLOW',
+  CASH: 'CASHFLOW',
+  STOCK_ISSUE: 'STOCK',
+  MANUAL: null,
+};
+
+/** Loại nguồn dùng để nạp chứng từ theo id của một nhóm (cổng dòng tiền tự trả đúng `BANK`/`CASH`). */
+export const POSTING_LOAD_SOURCE_TYPE: Record<PostingScope, JournalSourceType> =
+  {
+    INVOICE: 'INVOICE',
+    CASHFLOW: 'BANK',
+    STOCK: 'STOCK_ISSUE',
+  };
 
 export const JOURNAL_STATUSES = [
   'PENDING',
@@ -47,7 +72,9 @@ export type PostingWarningCode =
   | 'FALLBACK_RULE'
   | 'TEMP_ACCOUNT'
   /** Tài khoản đã tách nhưng thiếu chi nhánh, cờ hóa đơn hoặc tài khoản con. */
-  | 'CHILD_ACCOUNT_MISSING';
+  | 'CHILD_ACCOUNT_MISSING'
+  /** Mã hàng (hoặc nhóm hàng) chưa cấu hình tài khoản kho hay giá vốn. */
+  | 'ITEM_ACCOUNT_MISSING';
 
 /** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
 export type PostingInvoiceFlag = 0 | 1;
@@ -75,6 +102,18 @@ export interface PostingSettlement {
   invoiceFlag?: PostingInvoiceFlag;
 }
 
+/**
+ * Dòng bút toán do adapter dựng sẵn (kho: tài khoản theo từng mã hàng, không qua quy tắc).
+ * `accountId` null: chưa xác định được tài khoản, lõi thay bằng tài khoản tạm nên chưa duyệt được.
+ */
+export interface PostingPrebuiltLine {
+  side: RuleSide;
+  accountId: string | null;
+  amount: number;
+  /** Bỏ trống thì dùng diễn giải của chứng từ. */
+  description?: string;
+}
+
 export interface PostingSource {
   sourceType: JournalSourceType;
   sourceId: string;
@@ -98,6 +137,10 @@ export interface PostingSource {
    * dính tài khoản đã tách thì bút toán nhận cảnh báo `CHILD_ACCOUNT_MISSING`.
    */
   invoiceFlag?: PostingInvoiceFlag | null;
+  /** Có thì lõi dùng thẳng các dòng này, không tra quy tắc và không xét `settlements`. */
+  lines?: PostingPrebuiltLine[];
+  /** Cảnh báo adapter phát hiện khi dựng dòng (ví dụ `ITEM_ACCOUNT_MISSING`). */
+  warnings?: PostingWarningCode[];
 }
 
 /** Tài khoản tạm khi thiếu quy tắc: hạch toán vẫn hiện trên nhật ký nhưng chưa duyệt được. */

@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager } from 'typeorm';
 import { applyBranchScope } from '@/v2/core/platform/branches';
 import type { CreateCaseDto } from '../dto/case-write.dto';
@@ -14,6 +15,7 @@ import type {
 } from '../dto/case-workshop-track.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseStatus } from '../entities/case-garage.enums';
+import { notifyCaseStockChanged } from '../helpers/case-stock-issue.notify';
 import { normalizePlate, PLATE_SQL } from '../helpers/case-workshop-plate';
 import { CaseCommandService } from './case-command.service';
 
@@ -38,9 +40,21 @@ export class CaseWorkshopTrackService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly cases: CaseCommandService,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
-  track(
+  async track(
+    branchId: string | undefined,
+    dto: TrackWorkshopCaseDto,
+    actor: TrackActor,
+  ): Promise<CaseWorkshopTrackResult> {
+    const result = await this.trackInTransaction(branchId, dto, actor);
+    // Đổi trạng thái có thể đã trừ hoặc hoàn kho: báo hạch toán sau commit.
+    await notifyCaseStockChanged(this.moduleRef, dto.caseId, actor.id);
+    return result;
+  }
+
+  private trackInTransaction(
     branchId: string | undefined,
     dto: TrackWorkshopCaseDto,
     actor: TrackActor,

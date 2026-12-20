@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DataSource, DeepPartial, EntityManager, EntityTarget } from 'typeorm';
 import { ApprovalEventRecorder } from '@/v2/core/engines/approval/approval-event.recorder';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   assertValidExtraData,
   mergeExtraData,
@@ -67,10 +68,11 @@ export abstract class AbstractStockLineVoucherCommandService<
   override async createDraft(
     actor: StockVoucherActor,
     data: object,
+    outer?: EntityManager,
   ): Promise<H> {
     const { lines = [], extraData, ...header } = data as StockVoucherDraftInput;
     this.assertExtraData(extraData, lines as BaseCreateStockVoucherLineDto[]);
-    return this.dataSource.transaction(async (manager) => {
+    return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const entity = manager.create(this.headerEntity, {
         ...header,
         status: this.initialStatus,
@@ -95,10 +97,11 @@ export abstract class AbstractStockLineVoucherCommandService<
       lines?: BaseCreateStockVoucherLineDto[];
       extraData?: Record<string, unknown>;
     } & object,
+    outer?: EntityManager,
   ): Promise<H> {
     const { lines, extraData, ...header } = data as StockVoucherDraftInput;
     this.assertExtraData(extraData, lines);
-    return this.dataSource.transaction(async (manager) => {
+    return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const voucher = await this.lockHeader(manager, id);
       if (voucher.status !== 'DRAFT') {
         throw new ConflictException('Chỉ sửa được chứng từ ở trạng thái nháp');
@@ -118,8 +121,8 @@ export abstract class AbstractStockLineVoucherCommandService<
   }
 
   /** Xóa mềm: chỉ khi còn DRAFT. Chứng từ đã ghi sổ chỉ được hủy bằng transition, không xóa. */
-  async softDelete(id: string): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+  async softDelete(id: string, outer?: EntityManager): Promise<void> {
+    await runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const voucher = await this.lockHeader(manager, id);
       if (voucher.status !== 'DRAFT') {
         throw new ConflictException('Chỉ xóa được chứng từ ở trạng thái nháp');

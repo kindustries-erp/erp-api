@@ -259,3 +259,84 @@ describe('buildPosting', () => {
     });
   });
 });
+
+describe('buildPosting: dòng dựng sẵn (kho)', () => {
+  const stock = (patch: Partial<PostingSource> = {}): PostingSource =>
+    source({
+      sourceType: 'STOCK_ISSUE',
+      scope: 'STOCK',
+      direction: 'OUT',
+      classificationCode: null,
+      total: 500,
+      preVat: 500,
+      vat: 0,
+      description: 'GSI-1',
+      invoiceFlag: 0,
+      lines: [
+        { side: 'DEBIT', accountId: '632', amount: 500 },
+        { side: 'CREDIT', accountId: '1561', amount: 300 },
+        { side: 'CREDIT', accountId: '1562', amount: 200 },
+      ],
+      ...patch,
+    });
+
+  it('dùng thẳng dòng của adapter, không tra quy tắc, bút toán cân và mang cờ hóa đơn', () => {
+    const { lines, warnings } = buildPosting(stock(), [purchase], defaults);
+    expect(flat(lines)).toEqual([
+      ['632', 500, 0],
+      ['1561', 0, 300],
+      ['1562', 0, 200],
+    ]);
+    expect(warnings).toEqual([]);
+    expect(isBalanced(lines)).toBe(true);
+    expect(lines.every((l) => l.invoiceFlag === 0)).toBe(true);
+    expect(lines[0].description).toBe('GSI-1');
+  });
+
+  it('dòng thiếu tài khoản rơi vào tài khoản tạm, giữ cảnh báo của adapter', () => {
+    const { lines, warnings } = buildPosting(
+      stock({
+        lines: [
+          { side: 'DEBIT', accountId: null, amount: 500 },
+          { side: 'CREDIT', accountId: '1561', amount: 500 },
+        ],
+        warnings: ['ITEM_ACCOUNT_MISSING'],
+      }),
+      [],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['T3', 500, 0],
+      ['1561', 0, 500],
+    ]);
+    expect(warnings.sort()).toEqual(['ITEM_ACCOUNT_MISSING', 'TEMP_ACCOUNT']);
+    expect(warnings).not.toContain('NO_RULE');
+  });
+
+  it('bỏ dòng số tiền không dương', () => {
+    const { lines } = buildPosting(
+      stock({
+        lines: [
+          { side: 'DEBIT', accountId: '632', amount: 500 },
+          { side: 'CREDIT', accountId: '1561', amount: 500 },
+          { side: 'CREDIT', accountId: '1562', amount: 0 },
+        ],
+      }),
+      [],
+      defaults,
+    );
+    expect(lines).toHaveLength(2);
+  });
+
+  it('vân tay đổi khi tài khoản hoặc số tiền của dòng đổi; nguồn không có dòng giữ vân tay cũ', () => {
+    const base = fingerprintSource(stock());
+    const otherAccount = stock();
+    otherAccount.lines![1] = { side: 'CREDIT', accountId: '1563', amount: 300 };
+    expect(fingerprintSource(otherAccount)).not.toBe(base);
+    expect(fingerprintSource(stock())).toBe(base);
+    const plain = source();
+    expect(fingerprintSource({ ...plain, lines: undefined })).toBe(
+      fingerprintSource(plain),
+    );
+  });
+});

@@ -127,3 +127,7 @@ Smoke PDF gốc VinFast (KINDU-5260):
 ## Smoke tách tài khoản theo chi nhánh và hóa đơn (2026-12-20)
 
 `DIMENSION_SMOKE_WRITE=1 bun run test:smoke:account-dimensions` (31 kiểm tra, CÓ GHI DB dev/demo): mã số chi nhánh, bật tách và sinh con trên cây tạm `SMK*`, chạy lại không sinh trùng, khóa sửa/xóa con, khóa đổi mã số, nhóm hàng và tài khoản hiệu lực; cuối bài tắt tách và xóa mềm. Không bật tách trên tài khoản thật nên không kiểm chặng hạch toán (đã có unit spec). API dev nghe IP Tailscale thì đặt `E2E_API_URL` tương ứng.
+
+## Smoke phiếu dịch vụ trừ kho (2026-12-20, module `garage-stock-flow`)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-stock-flow` (32 kiểm tra, CÓ GHI DB dev/demo; dừng nếu `current_database()` khác `SMOKE_EXPECT_DB`, mặc định `erp_demo`). Cần `E2E_PASSWORD`, `SMOKE_DATABASE_URL` (chỉ đọc sổ bút toán và tồn), API chạy với `GARAGE_CASE_STOCK_ISSUE_FROM` đã đặt và cron tắt. Kiểm: nhập tồn, phiếu sang Đang sửa sinh phiếu xuất ghi sổ và tồn giảm, phiếu có nguồn không sửa hay hủy tay (400), bút toán chờ duyệt Nợ 632 / Có 156 đúng số tiền, thiếu tồn và mã lạ ở nháp kèm lý do, sửa số lượng khi phiếu xuất đã ghi sổ và tồn rời không đủ thì vẫn thay được phiếu (hoàn trước, xuất sau), xóa phiếu thì kho hoàn và bút toán bị từ chối, phiếu nháp chờ tự ghi sổ lại khi phiếu dịch vụ sang Hoàn thành lúc đã đủ tồn. Dọn: xóa mềm phiếu, khách, mã hàng, nhóm hàng; hủy phiếu nhập. Còn lại phiếu kho `CANCELLED` và bút toán `REJECTED`. Lần chạy 2026-12-20 trên `erp_demo`: TOTAL 32, FAILED 0.

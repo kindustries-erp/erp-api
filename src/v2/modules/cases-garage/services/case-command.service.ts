@@ -37,6 +37,7 @@ import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
 import { resolveCaseCustomer } from '../helpers/case-customer.sync';
 import { mergeNativeQuote } from '../helpers/case-native-quote.helper';
+import { syncCaseStockIssue } from '../helpers/case-stock-issue.notify';
 import {
   assertNativeQuoteEditable,
   syncNativeCaseDebt,
@@ -242,6 +243,9 @@ export class CaseCommandService {
       if (customer) await this.customers.linkCase(m, id, customer.customer);
       if (current.status === CaseStatus.COMPLETED)
         await syncNativeCaseDebt(this.moduleRef, m, current);
+      // Dòng phụ tùng đổi: phiếu xuất kho khớp lại theo dòng mới.
+      if (dto.services !== undefined)
+        await syncCaseStockIssue(this.moduleRef, m, id);
       return this.reload(m, id);
     });
   }
@@ -299,6 +303,8 @@ export class CaseCommandService {
       await syncStageOnStatusChange(m, current, status, actorId);
       if ([current.status, status].includes(CaseStatus.COMPLETED))
         await syncNativeCaseDebt(this.moduleRef, m, current, actorId);
+      // Vào Đang sửa thì trừ kho, hủy phiếu thì hoàn kho (tắt khi chưa đặt ngày bật).
+      await syncCaseStockIssue(this.moduleRef, m, id, actorId);
       return this.reload(m, id);
     });
   }
@@ -308,6 +314,7 @@ export class CaseCommandService {
       const current = await this.findOwned(m, branchId, id, true);
       await m.update(CaseGarage, { id }, { isDeleted: true } as never);
       await syncNativeCaseDebt(this.moduleRef, m, current);
+      await syncCaseStockIssue(this.moduleRef, m, id);
     });
   }
 

@@ -18,6 +18,10 @@ import {
   touchesSplitAccount,
   isBalanced,
 } from '../engines/posting.engine';
+import {
+  POSTING_LOAD_SOURCE_TYPE,
+  POSTING_SCOPE_OF_SOURCE,
+} from '../contracts/posting-flow-core.contract';
 import type {
   JournalStatus,
   PostingApproveResult,
@@ -138,7 +142,7 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
         const port = this.sourcePort(scope);
         const rules = await this.rules.rules(manager, scope);
         const defaults = await this.rules.defaults(manager);
-        const type = scope === 'INVOICE' ? 'INVOICE' : 'BANK';
+        const type = POSTING_LOAD_SOURCE_TYPE[scope];
         for (const id of new Set(ids)) {
           await this.step(context, { type, id, code: null }, async (tx) => {
             // Cổng dòng tiền nhận cả `BANK` lẫn `CASH` và trả đúng loại của dòng.
@@ -360,8 +364,8 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
         'Còn dòng ở tài khoản đã tách theo chi nhánh và hóa đơn, hãy bổ sung chi nhánh, lựa chọn hóa đơn hoặc sinh tài khoản con.',
       );
     }
-    if (entry.sourceId && entry.sourceType !== 'MANUAL') {
-      const scope = entry.sourceType === 'INVOICE' ? 'INVOICE' : 'CASHFLOW';
+    const scope = POSTING_SCOPE_OF_SOURCE[entry.sourceType];
+    if (entry.sourceId && scope) {
       const source = await this.sourcePort(scope).load(
         manager,
         entry.sourceType,

@@ -4,6 +4,7 @@ import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-financ
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 import { CashflowPostingSourceAdapter } from './adapters/cashflow-posting-source.adapter';
 import { InvoicePostingSourceAdapter } from './adapters/invoice-posting-source.adapter';
+import { StockIssuePostingSourceAdapter } from './adapters/stock-issue-posting-source.adapter';
 import { PostingFlowController } from './controllers/posting-flow.controller';
 import { PostingFlowService } from './services/posting-flow.service';
 
@@ -16,6 +17,7 @@ import { PostingFlowService } from './services/posting-flow.service';
     PostingFlowService,
     InvoicePostingSourceAdapter,
     CashflowPostingSourceAdapter,
+    StockIssuePostingSourceAdapter,
   ],
   exports: [
     CashflowPostingSourceAdapter,

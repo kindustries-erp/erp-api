@@ -45,3 +45,8 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 - Bảng `item_groups_garage` (`group_code` unique, `group_name`, `inventory_account_id`, `revenue_account_id`, `cogs_account_id`, `is_active`). `items_garage.item_group` lưu `group_code`; mã hàng có 3 cột `*_account_id` để ghi đè.
 - CRUD `api/v2/items-garage/groups` (quyền `garage_items`; controller đăng ký trước controller mã hàng). Mã nhóm chuẩn hóa chữ hoa; đổi mã hoặc xóa bị chặn khi còn mã hàng.
 - Tài khoản gắn cho nhóm và mã hàng phải là tài khoản gốc đang dùng, không nhận tài khoản con. Response mã hàng có `effectiveAccounts` (ghi đè trước, nhóm đang dùng sau; `sources` = `ITEM` / `GROUP` / `null`), tính ở `helpers/garage-item-account.resolver.ts`.
+
+## Tài khoản mã hàng dùng cho giá vốn kho (2026-12-20, KINDU-5459)
+
+- `StockIssuePostingSourceAdapter` (skill `posting-flow-finance`) dùng `resolveGarageItemAccounts` để chọn tài khoản kho và giá vốn của từng dòng phiếu xuất. Mã hàng không có nhóm hoặc nhóm thiếu tài khoản làm bút toán kho mang cảnh báo `ITEM_ACCOUNT_MISSING`.
+- Phiếu dịch vụ dùng mã chưa có trong `items_garage` không tự tạo mã; phiếu xuất kho nằm ở nháp với lý do `ITEM_NOT_IN_CATALOG`.

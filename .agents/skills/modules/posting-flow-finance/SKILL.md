@@ -25,3 +25,12 @@ description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiề
 - Nguồn mang `invoiceFlag`: hóa đơn luôn 1; phiếu thu chi theo `has_invoice` (`null` giữ `null`). Dòng cấn công nợ vào hóa đơn luôn 1, dòng theo quy tắc lấy cờ của nguồn.
 - Sau `splitLinesByBranch`, `JournalDimensionLookupService.resolve` đổi tài khoản gốc đã tách sang con theo `(gốc, chi nhánh, cờ)`. Thiếu con, thiếu chi nhánh hoặc thiếu cờ: giữ tài khoản gốc, thêm cảnh báo `CHILD_ACCOUNT_MISSING`, flow từ chối duyệt.
 - Fingerprint chỉ thêm chi nhánh và cờ khi bút toán dính tài khoản tách (`touchesSplitAccount`); chứng từ khác giữ fingerprint cũ. Quy tắc hạch toán vẫn trỏ tài khoản gốc.
+
+## Bút toán giá vốn từ phiếu xuất kho (2026-12-20, module Plane `garage-stock-flow`, KINDU-5459)
+
+- Scope `STOCK`, loại nguồn `STOCK_ISSUE` (CHECK `source_type` của `journal_entries_finance` mở rộng ở migration `20261220121000`). Ánh xạ scope ↔ loại nguồn nằm ở bảng tra trong `posting-flow-core.contract.ts` (`POSTING_SCOPE_OF_SOURCE`, `POSTING_LOAD_SOURCE_TYPE`), không còn hard-code trong `abstract-posting-flow.service.ts`.
+- `PostingSource.lines?` là dòng dựng sẵn (tài khoản, bên, số tiền); có `lines` thì engine dùng thẳng, không tra quy tắc, và fingerprint tính cả dòng. `PostingSource.warnings?` đi kèm bút toán. Nguồn không có `lines` cho kết quả như trước.
+- `StockIssuePostingSourceAdapter`: chỉ phiếu xuất `POSTED` có `source_type = 'GARAGE_CASE'`; Nợ giá vốn / Có hàng tồn, gộp theo tài khoản qua `resolveGarageItemAccounts`; số tiền là `amount` của dòng phiếu xuất (giá vốn bình quân lúc ghi sổ). `branchIds` theo phiếu dịch vụ; `invoiceFlag` = 1 khi phiếu có liên kết hóa đơn bán ra (`case_invoice_links_garage.link_type = 'OUT'`), ngược lại 0.
+- Mã hàng thiếu tài khoản: dòng rơi vào tài khoản tạm, kèm cảnh báo `ITEM_ACCOUNT_MISSING` nên không duyệt được.
+- Khác hóa đơn và dòng tiền: bút toán kho chờ duyệt tự sinh khi có `DOCUMENT_CHANGED` scope `STOCK` (`syncStockQuietly` gọi `sync('STOCK', { ids })`), không cần bấm đồng bộ. Phiếu xuất bị hủy: bút toán `PENDING` bị từ chối kèm lý do, bút toán `POSTED` thành stale. Bút toán đã duyệt không bị viết lại.
+- Quy tắc hạch toán không có scope `STOCK`: DTO quy tắc chỉ nhận `POSTING_RULE_SCOPES` (`INVOICE`, `CASHFLOW`).

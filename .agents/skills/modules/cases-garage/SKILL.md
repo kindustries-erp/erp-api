@@ -142,3 +142,12 @@ Follow-up:
 
 ## Tra cứu theo số phiếu
 - `GET by-code/:code` bỏ bản đã xóa; số trùng ở hai tài khoản garage trả 409. Link drawer trên web dùng số phiếu qua route này.
+
+## Trừ kho theo phiếu dịch vụ (2026-12-20, module Plane `garage-stock-flow`, KINDU-5459)
+
+- `cases-garage` không import module kho. Cổng lười `CASE_STOCK_ISSUE_SYNC` (`helpers/case-stock-issue.notify.ts`, cùng mẫu `NATIVE_CASE_DEBT_SYNC`) lấy qua `ModuleRef`; không có provider hoặc chưa đặt `GARAGE_CASE_STOCK_ISSUE_FROM` thì không làm gì.
+- Gọi `syncCaseStockIssue` trong transaction của: `CaseCommandService.update` (khi gửi `services`), `updateStatus`, `softDelete`, `CaseLineCommandService.edit`, `CaseRevertService.revertCase` (khi trạng thái đổi theo KGara) và `revertLine`. Lỗi kho không chặn lệnh phiếu dịch vụ: thiếu tồn thì phiếu xuất ở nháp.
+- Sau commit, facade `CasesGarageService` (kể cả `revertCase`, `revertLine`), `CaseWorkshopTrackService.track` và `CaseLinkedInvoiceCommandService` gọi `notifyCaseStockChanged` (không ném lỗi). Liên kết hoặc gỡ hóa đơn bán ra làm bút toán kho chờ duyệt dựng lại vì cờ hóa đơn đổi. `trackNew` không phát sự kiện (phiếu mới chưa có phụ tùng).
+- `GET :id` trả `stockIssue: { id, voucherNo, status, pendingReason, pendingItemCodes } | null`.
+- Luật trạng thái hiện không cho lùi `IN_PROGRESS → QUOTED`, nên kho chỉ hoàn khi phiếu bị hủy hoặc xóa.
+- Chi tiết quy tắc trừ kho: skill `inventory-movements-core`.

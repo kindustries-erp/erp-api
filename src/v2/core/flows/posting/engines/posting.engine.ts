@@ -98,10 +98,40 @@ const tempAccountFor = (
   defaults: PostingDefaults,
 ): string => {
   if (source.scope === 'CASHFLOW') return defaults.tempCashId;
+  if (source.scope === 'STOCK') return defaults.tempPurchaseId;
   return source.direction === 'IN'
     ? defaults.tempPurchaseId
     : defaults.tempSaleId;
 };
+
+const debitFirst = (lines: PostingLine[]): PostingLine[] =>
+  lines.sort((a, b) => Number(b.debit > 0) - Number(a.debit > 0));
+
+/** Nguồn đã dựng sẵn dòng (kho): dùng thẳng, dòng thiếu tài khoản rơi vào tài khoản tạm. */
+function buildPrebuilt(
+  source: PostingSource,
+  defaults: PostingDefaults,
+): Pick<PostingDraft, 'lines' | 'warnings'> {
+  const warnings = new Set<PostingWarningCode>(source.warnings ?? []);
+  const lines: PostingLine[] = [];
+  for (const line of source.lines ?? []) {
+    const value = cents(line.amount);
+    if (value <= 0) continue;
+    lines.push(
+      toLine(
+        line.side,
+        line.accountId ?? tempAccountFor(source, defaults),
+        value,
+        line.description ?? source.description,
+        source.invoiceFlag ?? null,
+      ),
+    );
+  }
+  if (lines.some((l) => defaults.tempAccountIds.includes(l.accountId))) {
+    warnings.add('TEMP_ACCOUNT');
+  }
+  return { lines: debitFirst(lines), warnings: [...warnings] };
+}
 
 /** Hàm thuần: chứng từ + quy tắc → dòng bút toán cân Nợ Có và cảnh báo. */
 export function buildPosting(
@@ -109,6 +139,7 @@ export function buildPosting(
   rules: PostingRule[],
   defaults: PostingDefaults,
 ): Pick<PostingDraft, 'lines' | 'warnings'> {
+  if (source.lines) return buildPrebuilt(source, defaults);
   const base = amounts(source);
   const warnings = new Set<PostingWarningCode>();
   const lines: PostingLine[] = [];
@@ -177,7 +208,7 @@ export function buildPosting(
     warnings.add('TEMP_ACCOUNT');
   }
   return {
-    lines: lines.sort((a, b) => Number(b.debit > 0) - Number(a.debit > 0)),
+    lines: debitFirst(lines),
     warnings: [...warnings],
   };
 }
@@ -192,6 +223,7 @@ export function isBalanced(
 
 /**
  * Dấu vân tay phần chứng từ nguồn quyết định cách hạch toán. Không gồm diễn giải.
+ * Nguồn không có dòng dựng sẵn giữ nguyên dấu vân tay cũ.
  * Chi nhánh và cờ hóa đơn chỉ tham gia khi `dimensional` (bút toán dính tài khoản
  * đã tách): chứng từ không dính tài khoản tách giữ nguyên dấu vân tay cũ.
  */
@@ -212,6 +244,14 @@ export function fingerprintSource(
     source.date,
     settlements,
   ];
+  // Dòng dựng sẵn quyết định bút toán: tài khoản hay số tiền đổi là chứng từ đổi.
+  if (source.lines) {
+    parts.push(
+      source.lines
+        .map((l) => `${l.side}:${l.accountId}:${cents(l.amount)}`)
+        .sort(),
+    );
+  }
   if (dimensional) {
     parts.push([...source.branchIds].sort(), source.invoiceFlag ?? null);
   }
