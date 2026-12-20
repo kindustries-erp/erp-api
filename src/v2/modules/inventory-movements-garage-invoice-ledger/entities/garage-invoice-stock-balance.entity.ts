@@ -5,12 +5,12 @@ import { BaseStockBalanceEntity } from '@/v2/core/flows/inventory-movements';
 @Entity('garage_invoice_stock_balances')
 @Index(
   'ux_garage_invoice_stock_balances_scope_branch_item',
-  ['ledgerScope', 'branchId', 'itemCode'],
+  ['ledgerScope', 'branchId', 'itemCode', 'invoiceFlag'],
   { unique: true, where: '"branch_id" IS NOT NULL' },
 )
 @Index(
   'ux_garage_invoice_stock_balances_scope_nobranch_item',
-  ['ledgerScope', 'itemCode'],
+  ['ledgerScope', 'itemCode', 'invoiceFlag'],
   { unique: true, where: '"branch_id" IS NULL' },
 )
 export class GarageInvoiceStockBalance extends BaseStockBalanceEntity {}

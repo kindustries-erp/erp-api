@@ -35,6 +35,12 @@ export class ErpBranchController {
     return this.service.findAll(query);
   }
 
+  /** Chi nhánh điền sẵn cho chứng từ garage (`GARAGE_DEFAULT_BRANCH_CODE`, mặc định PQ). */
+  @Get('garage-default')
+  findGarageDefault() {
+    return this.service.findGarageDefault();
+  }
+
   /** Liên kết nguồn ngoài của chi nhánh (Kgara: `externalId`, `accountKey`), dùng khi đối chiếu với đơn vị KGara. */
   @Get(':id/external-links')
   async findExternalLinks(@Param('id') id: string) {

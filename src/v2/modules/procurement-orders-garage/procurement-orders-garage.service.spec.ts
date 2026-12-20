@@ -5,6 +5,9 @@ function makeService(requestBranch: string | null | 'missing') {
   const request =
     requestBranch === 'missing' ? null : { id: 'pr1', branchId: requestBranch };
   const dataSource = {
+    manager: {
+      query: jest.fn().mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]),
+    },
     getRepository: jest.fn(() => ({
       findOne: jest.fn().mockResolvedValue(request),
     })),
@@ -67,6 +70,9 @@ function makeUpdateService(
   const request =
     prBranch === 'missing' ? null : { id: 'pr1', branchId: prBranch };
   const dataSource = {
+    manager: {
+      query: jest.fn().mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]),
+    },
     getRepository: jest.fn(() => ({
       findOne: jest.fn().mockResolvedValue(request),
     })),
@@ -107,13 +113,13 @@ describe('GarageProcurementOrdersService - chi nhánh trống', () => {
     expect(command.createDraft).toHaveBeenCalled();
   });
 
-  it('từ chối khi PR trống nhưng PO có chi nhánh', async () => {
+  it('từ chối khi PR trống (hiểu là PQ) nhưng PO ở chi nhánh khác', async () => {
     const { svc, command } = makeService(null);
     await expect(svc.create(dto, 'u1')).rejects.toThrow(BadRequestException);
     expect(command.createDraft).not.toHaveBeenCalled();
   });
 
-  it('từ chối khi PR có chi nhánh nhưng PO để trống', async () => {
+  it('từ chối khi PR ở chi nhánh khác nhưng PO để trống (hiểu là PQ)', async () => {
     const { svc, command } = makeService('b1');
     const emptyDto = {
       orderDate: '2026-11-05',
@@ -124,6 +130,20 @@ describe('GarageProcurementOrdersService - chi nhánh trống', () => {
       BadRequestException,
     );
     expect(command.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('đề nghị cũ trống chi nhánh vẫn lập được đơn ở PQ', async () => {
+    const { svc, command } = makeService(null);
+    await svc.create(
+      {
+        orderDate: '2026-11-05',
+        requestId: 'pr1',
+        branchId: 'pq',
+        lines: [],
+      } as never,
+      'u1',
+    );
+    expect(command.createDraft).toHaveBeenCalled();
   });
 
   it('cho phép bỏ trống chi nhánh PO không gắn PR', async () => {

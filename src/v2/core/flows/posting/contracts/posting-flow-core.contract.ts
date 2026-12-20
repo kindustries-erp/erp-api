@@ -7,7 +7,10 @@ import type { EntityManager } from 'typeorm';
 export const POSTING_SCOPES = ['INVOICE', 'CASHFLOW', 'STOCK'] as const;
 export type PostingScope = (typeof POSTING_SCOPES)[number];
 
-/** Nhóm chứng từ hạch toán theo quy tắc. Kho (`STOCK`) lấy tài khoản từ mã hàng nên không có quy tắc. */
+/**
+ * Nhóm chứng từ hạch toán theo quy tắc. Nhóm kho (`STOCK`: nhập, xuất, điều chỉnh và phiếu dịch vụ) có adapter
+ * dựng sẵn dòng bút toán nên không có quy tắc.
+ */
 export const POSTING_RULE_SCOPES = ['INVOICE', 'CASHFLOW'] as const;
 export type PostingRuleScope = (typeof POSTING_RULE_SCOPES)[number];
 
@@ -30,6 +33,10 @@ export const JOURNAL_SOURCE_TYPES = [
   'CASH',
   'MANUAL',
   'STOCK_ISSUE',
+  'GOODS_RECEIPT',
+  'STOCK_RECEIPT',
+  'STOCK_ADJUSTMENT',
+  'SERVICE_CASE',
 ] as const;
 export type JournalSourceType = (typeof JOURNAL_SOURCE_TYPES)[number];
 
@@ -42,6 +49,10 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   BANK: 'CASHFLOW',
   CASH: 'CASHFLOW',
   STOCK_ISSUE: 'STOCK',
+  GOODS_RECEIPT: 'STOCK',
+  STOCK_RECEIPT: 'STOCK',
+  STOCK_ADJUSTMENT: 'STOCK',
+  SERVICE_CASE: 'STOCK',
   MANUAL: null,
 };
 
@@ -74,7 +85,11 @@ export type PostingWarningCode =
   /** Tài khoản đã tách nhưng thiếu chi nhánh, cờ hóa đơn hoặc tài khoản con. */
   | 'CHILD_ACCOUNT_MISSING'
   /** Mã hàng (hoặc nhóm hàng) chưa cấu hình tài khoản kho hay giá vốn. */
-  | 'ITEM_ACCOUNT_MISSING';
+  | 'ITEM_ACCOUNT_MISSING'
+  /** Dòng nằm ở tài khoản tổng hợp (có tài khoản chi tiết). */
+  | 'PARENT_ACCOUNT'
+  /** Chi nhánh trên hóa đơn khác chi nhánh của hàng trong hóa đơn. */
+  | 'BRANCH_MISMATCH';
 
 /** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
 export type PostingInvoiceFlag = 0 | 1;
@@ -112,6 +127,15 @@ export interface PostingPrebuiltLine {
   amount: number;
   /** Bỏ trống thì dùng diễn giải của chứng từ. */
   description?: string;
+  /** Cờ hóa đơn riêng của dòng; bỏ trống thì theo chứng từ. */
+  invoiceFlag?: PostingInvoiceFlag;
+}
+
+/** Phần tiền trước thuế của hóa đơn có tài khoản riêng (dòng đã ghép mã hàng). */
+export interface PostingItemLine {
+  /** null: mã hàng chưa có tài khoản, phần này theo quy tắc của hóa đơn. */
+  accountId: string | null;
+  amount: number;
 }
 
 export interface PostingSource {
@@ -139,6 +163,11 @@ export interface PostingSource {
   invoiceFlag?: PostingInvoiceFlag | null;
   /** Có thì lõi dùng thẳng các dòng này, không tra quy tắc và không xét `settlements`. */
   lines?: PostingPrebuiltLine[];
+  /**
+   * Tách vế giá trị hàng của quy tắc (mua: Nợ, bán: Có, không gồm thuế) theo tài khoản của từng mã hàng;
+   * phần còn lại giữ tài khoản của quy tắc.
+   */
+  itemLines?: PostingItemLine[];
   /** Cảnh báo adapter phát hiện khi dựng dòng (ví dụ `ITEM_ACCOUNT_MISSING`). */
   warnings?: PostingWarningCode[];
 }
@@ -154,6 +183,8 @@ export interface PostingDefaults {
   tempAccountIds: string[];
   /** Tài khoản gốc đã tách theo chi nhánh và hóa đơn: không hạch toán thẳng. */
   splitAccountIds?: string[];
+  /** Tài khoản tổng hợp, có tài khoản chi tiết đang dùng: phải hạch toán vào tài khoản chi tiết. */
+  parentAccountIds?: string[];
 }
 
 export interface PostingLine {
@@ -284,6 +315,7 @@ export type PostingIssueCode =
   | 'UNBALANCED'
   | 'TEMP_ACCOUNT'
   | 'CHILD_ACCOUNT_MISSING'
+  | 'PARENT_ACCOUNT'
   | 'SOURCE_INACTIVE'
   | 'SOURCE_CHANGED'
   | 'ITEM_FAILED';

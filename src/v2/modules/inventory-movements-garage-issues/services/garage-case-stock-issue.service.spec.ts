@@ -6,6 +6,7 @@ import { GarageCaseStockIssueService } from './garage-case-stock-issue.service';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const CREATOR = '22222222-2222-4222-8222-222222222222';
+const BRANCH = '44444444-4444-4444-8444-444444444444';
 const CASE_ID = '33333333-3333-4333-8333-333333333333';
 
 type Issue = {
@@ -65,6 +66,7 @@ function build(setup: Setup = {}) {
               external_deleted_at: null,
               created_at: new Date('2026-12-22T03:00:00Z'),
               customer_name: 'Anh Ba',
+              branch_id: BRANCH,
             },
           ]
         : (setup.lines ?? [partLine('PT-000001', 2)]),
@@ -163,7 +165,24 @@ describe('GarageCaseStockIssueService.syncCase', () => {
     expect(command.createDraft).not.toHaveBeenCalled();
   });
 
-  it('đủ tồn: tạo phiếu xuất gắn phiếu dịch vụ ở kho chung rồi ghi sổ trong savepoint', async () => {
+  it('hàng nằm ở hai ngăn có và không hóa đơn: cộng lại đủ thì không báo thiếu', async () => {
+    const { sync, manager, command } = build({
+      lines: [partLine('PT-000001', 3)],
+    });
+    manager.find.mockResolvedValueOnce([
+      { itemCode: 'PT-000001', qtyOnHand: '2' },
+      { itemCode: 'PT-000001', qtyOnHand: '1' },
+    ] as never);
+    const result = await sync();
+    expect(command.createDraft).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ branchId: BRANCH, extraData: {} }),
+      expect.anything(),
+    );
+    expect(result.issue?.pendingReason).toBeNull();
+  });
+
+  it('đủ tồn: tạo phiếu xuất gắn phiếu dịch vụ ở chi nhánh của phiếu rồi ghi sổ trong savepoint', async () => {
     const { sync, manager, command, query } = build({
       lines: [partLine('PT-000001', 2), partLine('PT-000001', 1)],
     });
@@ -176,7 +195,7 @@ describe('GarageCaseStockIssueService.syncCase', () => {
       { id: ACTOR, roles: [] },
       expect.objectContaining({
         voucherNo: 'GSI-20261222-001',
-        branchId: null,
+        branchId: BRANCH,
         sourceType: 'GARAGE_CASE',
         sourceId: CASE_ID,
         partnerName: 'Anh Ba',
@@ -394,6 +413,7 @@ describe('GarageCaseStockIssueService.syncCase', () => {
     expect(command.updateDraft).toHaveBeenCalledWith(
       'old',
       {
+        branchId: BRANCH,
         lines: [expect.objectContaining({ itemCode: 'PT-000001', qty: 2 })],
         extraData: { pending: null },
       },
@@ -510,7 +530,7 @@ describe('GarageCaseStockIssueService.publishChanged', () => {
       {
         type: 'DOCUMENT_CHANGED',
         scope: 'STOCK',
-        ids: ['i1', 'i2'],
+        ids: [CASE_ID, 'i1', 'i2'],
         actorId: ACTOR,
       },
     ]);

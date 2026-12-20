@@ -112,8 +112,9 @@ export class CaseWorkshopTrackService {
           `Xe ${plate} đã có vụ việc ${open.caseCode} đang mở. Hãy chọn xe trong danh sách.`,
         );
       }
+      // Xe mới vào chi nhánh mặc định của garage, không theo chi nhánh đang lọc trên bảng.
       let created = await this.cases.create(
-        branchId,
+        undefined,
         {
           licensePlate: plate,
           customerName: dto.customerName?.trim() || undefined,
@@ -127,7 +128,7 @@ export class CaseWorkshopTrackService {
       const changed = target !== created.status;
       if (changed) {
         created = await this.cases.updateStatus(
-          branchId,
+          undefined,
           created.id,
           target,
           actorId,

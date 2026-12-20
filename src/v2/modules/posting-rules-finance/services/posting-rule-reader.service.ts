@@ -1,5 +1,5 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { EntityManager, In, Like } from 'typeorm';
+import { EntityManager, In, IsNull, Like, Not } from 'typeorm';
 import type {
   PostingDefaults,
   PostingRule,
@@ -59,6 +59,16 @@ export class PostingRuleReaderService implements PostingRulePort {
       select: { id: true },
       where: { isDeleted: false, isPostable: false },
     });
+    // Có tài khoản chi tiết đang dùng (không tính tài khoản con theo chi nhánh và hóa đơn).
+    const details = await repo.find({
+      select: { parentId: true },
+      where: {
+        isDeleted: false,
+        isActive: true,
+        baseAccountId: IsNull(),
+        parentId: Not(IsNull()),
+      },
+    });
     const idOf = (code: string): string => {
       const found = accounts.find((a) => a.accountCode === code);
       if (!found) {
@@ -78,6 +88,9 @@ export class PostingRuleReaderService implements PostingRulePort {
         .filter((a) => a.accountCode.startsWith('T0'))
         .map((a) => a.id),
       splitAccountIds: (split ?? []).map((a) => a.id),
+      parentAccountIds: [
+        ...new Set((details ?? []).flatMap((a) => a.parentId ?? [])),
+      ],
     };
   }
 }

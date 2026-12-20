@@ -1,3 +1,4 @@
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { randomUUID } from 'crypto';
 
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
@@ -12,6 +13,10 @@ import {
 } from '../config/inventory-movements-garage-invoice-ledger.config';
 import type { UpdateInvoiceItemLinkDto } from '../dto/invoice-stock.dto';
 import { InvoiceItemLinkGarage } from '../entities/invoice-item-link-garage.entity';
+import {
+  emptyResult,
+  type InvoiceStockSyncResult,
+} from '../helpers/invoice-stock-result';
 import {
   parseInvoiceStockFrom,
   planInvoiceStock,
@@ -30,14 +35,6 @@ interface InvoiceRow {
   isDeleted: boolean;
 }
 
-export interface InvoiceStockSyncResult {
-  invoices: number;
-  matched: number;
-  posted: number;
-  short: number;
-  reversed: number;
-}
-
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validUuid = (value: string | null | undefined) =>
@@ -50,19 +47,11 @@ const STALE_LIMIT = 500;
 const sameQty = (a: unknown, b: unknown) =>
   Math.abs(Number(a ?? 0) - Number(b ?? 0)) < 0.0005;
 
-const emptyResult = (): InvoiceStockSyncResult => ({
-  invoices: 0,
-  matched: 0,
-  posted: 0,
-  short: 0,
-  reversed: 0,
-});
-
 /**
  * Giữ sổ kho hóa đơn garage khớp với hóa đơn: hóa đơn mua vào ghi tăng, hóa đơn bán ra ghi giảm, theo các dòng
  * đã ghép mã hàng. Mỗi hóa đơn chạy trong một transaction riêng, idempotent. Hóa đơn bán vượt tồn kho hóa đơn
  * không bị chặn (hóa đơn đã phát hành): dòng đó ở `SHORT` và được thử lại ở lần khớp sau.
- * Kho hóa đơn không tách chi nhánh (`branchId` null), cùng quy ước với kho thật.
+ * Kho hóa đơn chỉ theo dõi số lượng toàn garage nên không tách chi nhánh (`branchId` null), khác kho thật.
  * Tắt khi chưa đặt `GARAGE_INVOICE_STOCK_FROM`: vẫn ghép được dòng, chỉ không ghi sổ.
  */
 @Injectable()
@@ -73,7 +62,20 @@ export class GarageInvoiceStockService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly engine: StockMovementEngineService,
     private readonly matcher: InvoiceItemMatchService,
+    private readonly bus: FlowEventBus,
   ) {}
+
+  /** Sau commit: ghép mã hàng đổi tài khoản của dòng hóa đơn, hạch toán dựng lại bút toán đang có. */
+  private published(ids: string[], actorId: string | null): Promise<void> {
+    return this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'INVOICE',
+        ids: [...new Set(ids)],
+        actorId: validUuid(actorId),
+      },
+    ]);
+  }
 
   /** Ngày bật kho hóa đơn; null là tắt. */
   enabledFrom(): Date | null {
@@ -86,6 +88,7 @@ export class GarageInvoiceStockService {
     actorId: string | null = null,
   ): Promise<InvoiceStockSyncResult> {
     const total = emptyResult();
+    const rematched: string[] = [];
     for (const invoiceId of [...new Set(invoiceIds)]) {
       try {
         const one = await this.dataSource.transaction((m) =>
@@ -93,6 +96,7 @@ export class GarageInvoiceStockService {
         );
         total.invoices += 1;
         total.matched += one.matched;
+        if (one.matched > 0) rematched.push(invoiceId);
         total.posted += one.posted;
         total.short += one.short;
         total.reversed += one.reversed;
@@ -102,6 +106,7 @@ export class GarageInvoiceStockService {
         );
       }
     }
+    if (rematched.length) await this.published(rematched, actorId);
     return total;
   }
 
@@ -109,6 +114,9 @@ export class GarageInvoiceStockService {
    * Quét lại hóa đơn trong khoảng ngày (bật tính năng cho hóa đơn cũ, hoặc sau khi học thêm tên hàng).
    * Tự ghép chạy theo lô; chỉ hóa đơn có liên kết đã ghép mới khớp sổ từng cái, nên khoảng ngày nhiều hóa đơn
    * không liên quan garage vẫn nhẹ. Kèm các hóa đơn lệch sổ ngoài khoảng ngày (xem `findStaleInvoiceIds`).
+   *
+   * Thứ tự: đảo hóa đơn lệch sổ trước (bán rồi mới mua, để hàng đã bán về kho rồi mới rút số đã nhập),
+   * sau đó khớp hóa đơn mua rồi mới tới hóa đơn bán, để hàng vào kho trước khi xuất.
    */
   async rescan(
     dateFrom: string,
@@ -136,28 +144,37 @@ export class GarageInvoiceStockService {
       );
     }
     const linked = (await this.dataSource.query(
-      `SELECT DISTINCT l."invoice_id" AS "id"
+      `SELECT l."invoice_id" AS "id"
          FROM "invoice_item_links_garage" l
          JOIN "finance_invoices" inv ON inv."id" = l."invoice_id"
         WHERE inv."invoice_date" BETWEEN $1 AND $2
-          AND l."status" IN ('MATCHED', 'SHORT', 'POSTED')`,
+          AND l."status" IN ('MATCHED', 'SHORT', 'POSTED')
+        GROUP BY l."invoice_id"
+        ORDER BY (MIN(l."direction") = 'OUT'), MIN(inv."invoice_date"), l."invoice_id"`,
       [dateFrom, dateTo],
     )) as { id: string }[];
     const result = await this.syncInvoices(
-      [...linked.map((row) => row.id), ...(await this.findStaleInvoiceIds())],
+      [...(await this.findStaleInvoiceIds()), ...linked.map((row) => row.id)],
       actorId,
     );
+    // Tự ghép theo lô ở trên nằm ngoài `syncInvoices` nên phải tự báo.
+    if (matched > 0) {
+      await this.published(
+        linked.map((row) => row.id),
+        actorId,
+      );
+    }
     return { ...result, matched: result.matched + matched };
   }
 
   /**
    * Hóa đơn còn dòng đã ghi sổ nhưng không còn đúng: hóa đơn đã xóa, bị thay thế, bị hủy, hoặc dòng hóa đơn
    * đã mất (hóa đơn được sửa tay, dòng tạo lại với id mới). Các hóa đơn này không nằm trong danh sách "vừa
-   * đồng bộ" của hook nên phải quét riêng.
+   * đồng bộ" của hook nên phải quét riêng. Hóa đơn bán đứng trước hóa đơn mua.
    */
   async findStaleInvoiceIds(): Promise<string[]> {
     const rows = (await this.dataSource.query(
-      `SELECT DISTINCT l."invoice_id" AS "id"
+      `SELECT l."invoice_id" AS "id"
          FROM "invoice_item_links_garage" l
          JOIN "finance_invoices" inv ON inv."id" = l."invoice_id"
         WHERE l."status" = 'POSTED'
@@ -165,6 +182,8 @@ export class GarageInvoiceStockService {
                OR COALESCE(inv."tax_invoice_status", 0) = ANY($1::int[])
                OR NOT EXISTS (SELECT 1 FROM "finance_invoice_items" ii
                                WHERE ii."id" = l."invoice_item_id"))
+        GROUP BY l."invoice_id"
+        ORDER BY (MIN(l."direction") = 'IN'), l."invoice_id"
         LIMIT ${STALE_LIMIT}`,
       [[...UNCOUNTED_TAX_STATUSES]],
     )) as { id: string }[];
@@ -183,8 +202,10 @@ export class GarageInvoiceStockService {
         'Gửi `itemCode` để ghép, hoặc `ignored` để bỏ qua; không gửi cả hai.',
       );
     }
+    let invoiceId: string | null = null;
     await this.dataSource.transaction(async (m) => {
       const line = await this.matcher.findLine(m, invoiceItemId);
+      invoiceId = line.invoiceId;
       await this.lockInvoice(m, line.invoiceId);
       const invoice = await this.loadInvoice(m, line.invoiceId);
       if (!invoice) return;
@@ -239,6 +260,7 @@ export class GarageInvoiceStockService {
       }
       await this.syncInvoice(m, line.invoiceId, actorId, false);
     });
+    if (invoiceId) await this.published([invoiceId], actorId);
   }
 
   /** Trước khi đổi mã hoặc bỏ ghép: số đã ghi sổ phải đảo được, không thì dừng và báo lý do. */

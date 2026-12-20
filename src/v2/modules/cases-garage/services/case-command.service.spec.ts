@@ -28,7 +28,17 @@ const make = (current: Record<string, unknown> | null, stock?: StockPort) => {
       ...v,
     })),
     update: jest.fn().mockResolvedValue(undefined),
-    query: jest.fn().mockResolvedValue([{ exists: 1 }]),
+    // Tra chi nhánh: có tham số id thì trả đúng id, tra theo mã thì trả Phổ Quang.
+    query: jest.fn(async (sql: string, params?: unknown[]) =>
+      sql.includes('branches_management')
+        ? [
+            {
+              id: sql.includes('code = $1') ? 'PQ-ID' : params?.[0],
+              name: 'CN',
+            },
+          ]
+        : [{ exists: 1 }],
+    ),
   };
   const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
   const lines = { replaceAll: jest.fn(), recompute: jest.fn() };
@@ -129,11 +139,11 @@ describe('CaseCommandService', () => {
     ).toEqual(new Date('2026-12-01T08:00:00.000Z'));
   });
 
-  it('create: không chọn chi nhánh → branchId null', async () => {
+  it('create: không chọn chi nhánh → chi nhánh mặc định PQ', async () => {
     const { svc, manager } = make(null);
     await svc.create(undefined, { licensePlate: '30A-1' } as never, 'u1');
     expect(manager.create.mock.calls[0][1]).toMatchObject({
-      branchId: null,
+      branchId: 'PQ-ID',
       branchExternalId: null,
     });
   });

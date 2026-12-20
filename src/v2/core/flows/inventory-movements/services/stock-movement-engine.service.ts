@@ -5,9 +5,11 @@ import {
 } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import type {
+  StockInvoiceFlag,
   StockLedgerConfig,
   StockMoveLine,
 } from '../contracts/inventory-movements-core.contract';
+import type { BaseStockBalanceEntity } from '../entities/ledger/base-stock-balance.entity';
 import type { BaseStockTransactionEntity } from '../entities/ledger/base-stock-transaction.entity';
 import { costingStrategyFor } from '../costing/costing.factory';
 import { roundTo, toNumber } from '../helpers/decimal.helper';
@@ -22,9 +24,19 @@ export interface StockDocumentContext {
   createdBy: string | null;
 }
 
+/** Phần của một dòng đã ghi vào một ngăn tồn. */
+export interface StockAllocation {
+  invoiceFlag: StockInvoiceFlag;
+  qty: number;
+  unitCost: number;
+}
+
 export interface PostedStockLine extends StockMoveLine {
-  /** Giá đơn vị thực tế đã ghi sổ: giá nhập với IN, giá vốn tính được với OUT. */
+  /** Giá đơn vị thực tế đã ghi sổ: giá nhập với IN, giá vốn (bình quân các ngăn) với OUT. */
   appliedUnitCost: number;
+  /** Giá trị đã ghi sổ, bằng tổng số lượng × giá của từng ngăn. */
+  appliedAmount: number;
+  allocations: StockAllocation[];
 }
 
 const CANCEL_SUFFIX = '_CANCEL';
@@ -32,7 +44,8 @@ const CANCEL_SUFFIX = '_CANCEL';
 /**
  * Điều phối cộng/trừ tồn cho một chứng từ. Chạy trong transaction của chứng từ (đã khóa header),
  * khóa từng dòng số dư theo thứ tự mã hàng để tránh deadlock, và ghi sổ giao dịch cho mỗi dòng.
- * Tồn âm không được phép: xuất thiếu thì ném lỗi, không cắt về 0.
+ * Mỗi mã có thể có hai ngăn (có/không hóa đơn) với số lượng và giá riêng; xuất qua nhiều ngăn thì
+ * mỗi ngăn một dòng trong sổ giao dịch. Tồn âm không được phép: xuất thiếu thì ném lỗi, không cắt về 0.
  */
 @Injectable()
 export class StockMovementEngineService {
@@ -44,7 +57,6 @@ export class StockMovementEngineService {
     ctx: StockDocumentContext,
     lines: StockMoveLine[],
   ): Promise<PostedStockLine[]> {
-    const strategy = costingStrategyFor(config.costingMethod);
     const results = new Map<number, PostedStockLine>();
 
     const ordered = lines
@@ -53,72 +65,118 @@ export class StockMovementEngineService {
 
     for (const { line, index } of ordered) {
       validateLine(line);
-      const key = toKey(config, ctx, line.itemCode);
-      await this.balances.ensureRow(
-        manager,
-        config.tables,
-        key,
-        line.itemName,
-        line.unit,
-      );
-      const balance = await this.balances.lockRow(manager, config.tables, key);
-      const onHand = toNumber(balance.qtyOnHand);
-
-      if (line.direction === 'OUT') {
-        if (onHand < line.qty) {
-          throw new BadRequestException(
-            `Tồn kho không đủ cho ${line.itemCode}: còn ${roundTo(onHand, 3)}, cần ${line.qty}`,
-          );
-        }
-        const unitCost = await strategy.issue(
-          {
-            manager,
-            balance,
-            transactionDate: ctx.transactionDate,
-            tables: config.tables,
-          },
-          line.qty,
-        );
-        await manager.save(config.tables.balance, balance);
-        await this.writeTransaction(
-          manager,
-          config,
-          ctx,
-          key,
-          line,
-          line.qty,
-          unitCost,
-          'OUT',
-        );
-        results.set(index, { ...line, appliedUnitCost: unitCost });
-      } else {
-        const unitCost = toNumber(line.unitCost);
-        await strategy.receive(
-          {
-            manager,
-            balance,
-            transactionDate: ctx.transactionDate,
-            tables: config.tables,
-          },
-          line.qty,
-          unitCost,
-        );
-        await manager.save(config.tables.balance, balance);
-        await this.writeTransaction(
-          manager,
-          config,
-          ctx,
-          key,
-          line,
-          line.qty,
-          unitCost,
-          'IN',
-        );
-        results.set(index, { ...line, appliedUnitCost: unitCost });
-      }
+      const allocations =
+        line.direction === 'OUT'
+          ? await this.issue(manager, config, ctx, line)
+          : await this.receive(manager, config, ctx, line);
+      results.set(index, summarize(line, allocations));
     }
 
     return lines.map((_, index) => results.get(index) as PostedStockLine);
+  }
+
+  /** Nhập vào một ngăn: ngăn khai báo trên dòng, không có thì ngăn đầu của sổ. */
+  private async receive(
+    manager: EntityManager,
+    config: StockLedgerConfig,
+    ctx: StockDocumentContext,
+    line: StockMoveLine,
+  ): Promise<StockAllocation[]> {
+    const flag = line.invoiceFlag ?? bucketsOf(config)[0];
+    const key = toKey(config, ctx, line.itemCode, flag);
+    await this.balances.ensureRow(
+      manager,
+      config.tables,
+      key,
+      line.itemName,
+      line.unit,
+    );
+    const balance = await this.balances.lockRow(manager, config.tables, key);
+    const unitCost = toNumber(line.unitCost);
+    await costingStrategyFor(config.costingMethod).receive(
+      {
+        manager,
+        balance,
+        transactionDate: ctx.transactionDate,
+        tables: config.tables,
+      },
+      line.qty,
+      unitCost,
+    );
+    await manager.save(config.tables.balance, balance);
+    await this.writeTransaction(
+      manager,
+      config,
+      ctx,
+      key,
+      line,
+      line.qty,
+      unitCost,
+      'IN',
+    );
+    return [{ invoiceFlag: flag, qty: line.qty, unitCost }];
+  }
+
+  /** Xuất lần lượt từng ngăn. Khóa và cộng đủ các ngăn trước, thiếu thì từ chối cả dòng. */
+  private async issue(
+    manager: EntityManager,
+    config: StockLedgerConfig,
+    ctx: StockDocumentContext,
+    line: StockMoveLine,
+  ): Promise<StockAllocation[]> {
+    const flags =
+      line.invoiceFlag === undefined ? bucketsOf(config) : [line.invoiceFlag];
+    const rows: { key: StockLedgerKey; balance: BaseStockBalanceEntity }[] = [];
+    for (const flag of flags) {
+      const key = toKey(config, ctx, line.itemCode, flag);
+      const balance = await this.balances.lockRowIfExists(
+        manager,
+        config.tables,
+        key,
+      );
+      if (balance) rows.push({ key, balance });
+    }
+    const onHand = roundTo(
+      rows.reduce((sum, row) => sum + toNumber(row.balance.qtyOnHand), 0),
+      3,
+    );
+    if (onHand < line.qty) {
+      throw new BadRequestException(
+        `Tồn kho không đủ cho ${line.itemCode}: còn ${onHand}, cần ${line.qty}`,
+      );
+    }
+
+    const strategy = costingStrategyFor(config.costingMethod);
+    const allocations: StockAllocation[] = [];
+    let need = line.qty;
+    for (const { key, balance } of rows) {
+      const take = roundTo(Math.min(toNumber(balance.qtyOnHand), need), 3);
+      if (take <= 0) continue;
+      const unitCost = await strategy.issue(
+        {
+          manager,
+          balance,
+          transactionDate: ctx.transactionDate,
+          tables: config.tables,
+        },
+        take,
+      );
+      await manager.save(config.tables.balance, balance);
+      await this.writeTransaction(
+        manager,
+        config,
+        ctx,
+        key,
+        line,
+        take,
+        unitCost,
+        'OUT',
+      );
+      allocations.push({ invoiceFlag: key.invoiceFlag, qty: take, unitCost });
+      need = roundTo(need - take, 3);
+      if (need <= 0) break;
+    }
+    return allocations;
   }
 
   /**
@@ -149,6 +207,7 @@ export class StockMovementEngineService {
         ledgerScope: row.ledgerScope,
         branchId: row.branchId,
         itemCode: row.itemCode,
+        invoiceFlag: row.invoiceFlag as StockInvoiceFlag,
       };
       const balance = await this.balances.lockRow(manager, config.tables, key);
       const txCtx = {
@@ -202,6 +261,7 @@ export class StockMovementEngineService {
       ledgerScope: config.ledgerScope,
       branchId: key.branchId,
       itemCode: key.itemCode,
+      invoiceFlag: key.invoiceFlag,
       transactionType: line.transactionType,
       documentType: ctx.documentType,
       documentId: ctx.documentId,
@@ -226,6 +286,7 @@ export class StockMovementEngineService {
       ledgerScope: original.ledgerScope,
       branchId: original.branchId,
       itemCode: original.itemCode,
+      invoiceFlag: original.invoiceFlag,
       transactionType: `${original.transactionType}${CANCEL_SUFFIX}`,
       documentType: ctx.documentType,
       documentId: ctx.documentId,
@@ -242,11 +303,36 @@ function toKey(
   config: StockLedgerConfig,
   ctx: StockDocumentContext,
   itemCode: string,
+  invoiceFlag: StockInvoiceFlag,
 ): StockLedgerKey {
   return {
     ledgerScope: config.ledgerScope,
     branchId: ctx.branchId ?? null,
     itemCode,
+    invoiceFlag,
+  };
+}
+
+function bucketsOf(config: StockLedgerConfig): readonly StockInvoiceFlag[] {
+  return config.invoiceBuckets?.length ? config.invoiceBuckets : [0];
+}
+
+function summarize(
+  line: StockMoveLine,
+  allocations: StockAllocation[],
+): PostedStockLine {
+  const appliedAmount = roundTo(
+    allocations.reduce((sum, a) => sum + roundTo(a.qty * a.unitCost, 2), 0),
+    2,
+  );
+  return {
+    ...line,
+    allocations,
+    appliedAmount,
+    appliedUnitCost:
+      allocations.length === 1
+        ? allocations[0].unitCost
+        : roundTo(appliedAmount / line.qty, 2),
   };
 }
 

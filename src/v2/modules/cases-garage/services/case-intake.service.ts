@@ -45,7 +45,7 @@ export class CaseIntakeService {
           promoted: true,
         };
       }
-      const created = await this.cases.create(branchId, dto, actorId, m);
+      const created = await this.cases.create(dto.branchId, dto, actorId, m);
       return { case: created, promoted: false };
     });
   }
@@ -74,7 +74,7 @@ export class CaseIntakeService {
     current: CaseGarage,
     dto: CreateCaseDto,
   ): Promise<CaseGarage> {
-    const { caseCode: _code, extraData, ...rest } = dto;
+    const { caseCode: _code, branchId: _branch, extraData, ...rest } = dto;
     const patch: UpdateCaseDto = {
       ...rest,
       // `extraData` ghi đè cả object: gộp để giữ dấu vết phiếu tiếp nhận và field khác đã có.

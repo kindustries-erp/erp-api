@@ -7,17 +7,19 @@ import type { JournalEntryCommandService } from '@/v2/modules/journal-entries-fi
 import type { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
 import type { CashflowPostingSourceAdapter } from '../adapters/cashflow-posting-source.adapter';
 import type { InvoicePostingSourceAdapter } from '../adapters/invoice-posting-source.adapter';
-import type { StockIssuePostingSourceAdapter } from '../adapters/stock-issue-posting-source.adapter';
+import type { StockPostingSourceAdapter } from '../adapters/stock-posting-source.adapter';
 import { PostingFlowService } from './posting-flow.service';
 
 function setup() {
   const manager = {
+    query: jest.fn().mockResolvedValue([]),
     transaction: <T>(run: (m: unknown) => Promise<T>) => run(manager),
   };
   const bus = new FlowEventBus();
   const load = jest.fn().mockResolvedValue(null);
   const stock = {
     scope: 'STOCK',
+    sourceTypes: ['STOCK_ISSUE', 'SERVICE_CASE'],
     find: jest.fn().mockResolvedValue([]),
     load: jest.fn().mockResolvedValue(null),
   };
@@ -25,6 +27,7 @@ function setup() {
     findLatest: jest.fn().mockResolvedValue(null),
     createPending: jest.fn().mockResolvedValue('new'),
     reject: jest.fn(),
+    unpostSource: jest.fn(),
     setStale: jest.fn(),
   };
   const service = new PostingFlowService(
@@ -38,7 +41,7 @@ function setup() {
     { scope: 'INVOICE', load } as unknown as InvoicePostingSourceAdapter,
     { scope: 'CASHFLOW', load } as unknown as CashflowPostingSourceAdapter,
     bus,
-    stock as unknown as StockIssuePostingSourceAdapter,
+    stock as unknown as StockPostingSourceAdapter,
   );
   return { service, bus, load, manager, stock, journal };
 }
@@ -125,7 +128,7 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
 
   it('phiếu xuất đã hủy: bút toán chờ duyệt bị từ chối kèm lý do', async () => {
     const { service, bus, journal, manager } = setup();
-    journal.findLatest.mockResolvedValue({ id: 'e1', status: 'PENDING' });
+    journal.findLatest.mockResolvedValueOnce({ id: 'e1', status: 'PENDING' });
     service.onModuleInit();
     await bus.publish([event]);
     expect(journal.createPending).not.toHaveBeenCalled();
@@ -133,13 +136,13 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
       manager,
       'e1',
       'u',
-      expect.stringContaining('Phiếu xuất kho'),
+      expect.stringContaining('Chứng từ kho'),
     );
   });
 
   it('phiếu xuất đã hủy mà bút toán đã ghi sổ: chỉ đánh dấu lệch nguồn', async () => {
     const { service, journal, manager } = setup();
-    journal.findLatest.mockResolvedValue({
+    journal.findLatest.mockResolvedValueOnce({
       id: 'e1',
       status: 'POSTED',
       isStale: false,
@@ -147,6 +150,42 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
     await service.syncStockQuietly(['i1'], 'u');
     expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
     expect(journal.reject).not.toHaveBeenCalled();
+  });
+
+  it('phiếu dịch vụ vừa gắn hóa đơn bán: bút toán doanh thu chờ duyệt bị gỡ, sinh lại được sau này', async () => {
+    const { service, journal, manager } = setup();
+    journal.findLatest.mockImplementation(async (_m, type) =>
+      type === 'SERVICE_CASE' ? { id: 'e2', status: 'PENDING' } : null,
+    );
+    await service.syncStockQuietly(['c1'], 'u');
+    expect(journal.unpostSource).toHaveBeenCalledWith(
+      manager,
+      'SERVICE_CASE',
+      'c1',
+      'u',
+    );
+    expect(journal.reject).not.toHaveBeenCalled();
+  });
+
+  it('phiếu dịch vụ gắn hóa đơn khi bút toán đã ghi sổ: chỉ báo lệch nguồn, không tự sửa sổ', async () => {
+    const { service, journal, manager } = setup();
+    journal.findLatest.mockImplementation(async (_m, type) =>
+      type === 'SERVICE_CASE'
+        ? { id: 'e2', status: 'POSTED', isStale: false }
+        : null,
+    );
+    await service.syncStockQuietly(['c1'], 'u');
+    expect(journal.setStale).toHaveBeenCalledWith(manager, 'e2', true);
+    expect(journal.unpostSource).not.toHaveBeenCalled();
+  });
+
+  it('hóa đơn bán đổi hiệu lực: dựng lại bút toán của phiếu dịch vụ và phiếu xuất gắn hóa đơn', async () => {
+    const { service, bus, manager, stock } = setup();
+    manager.query.mockResolvedValue([{ id: 'c1' }, { id: 'i1' }]);
+    service.onModuleInit();
+    await bus.publish([{ ...event, scope: 'INVOICE', ids: ['inv1'] }]);
+    expect(manager.query.mock.calls[0][1]).toEqual([['inv1']]);
+    expect(stock.find.mock.calls[0][1]).toMatchObject({ ids: ['c1', 'i1'] });
   });
 
   it('lỗi khi đồng bộ kho chỉ ghi log, không ném ra ngoài', async () => {

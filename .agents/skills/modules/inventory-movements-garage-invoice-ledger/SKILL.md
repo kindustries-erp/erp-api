@@ -9,7 +9,7 @@ Chặng B của `garage-stock-flow` (2026-12-20, Story KINDU-5460). Thư mục `
 
 ## 1. Vai trò
 
-- Sổ kho hóa đơn là sổ thứ hai của garage, tách hẳn sổ kho thật (`GARAGE`): scope `GARAGE_INVOICE`, giá bình quân, không tách chi nhánh (`branchId` null).
+- Sổ kho hóa đơn là sổ thứ hai của garage, tách hẳn sổ kho thật (`GARAGE`): scope `GARAGE_INVOICE`, giá bình quân, không tách chi nhánh (`branchId` null, khác kho thật), `invoice_flag` luôn là 1. "Quét lại" đảo hóa đơn bán trước hóa đơn mua.
 - Chỉ theo dõi số lượng và giá mua theo hóa đơn; **không sinh bút toán**. Giá vốn vẫn hạch toán từ kho thật (skill `posting-flow-finance`).
 - Dùng lõi `inventory-movements-core` (`StockMovementEngineService`, `StockLedgerQueryService`); không sửa lõi.
 

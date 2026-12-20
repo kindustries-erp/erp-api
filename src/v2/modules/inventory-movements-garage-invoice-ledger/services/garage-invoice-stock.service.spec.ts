@@ -113,12 +113,14 @@ function build(setup: Setup = {}) {
     }),
     learnAlias: jest.fn(),
   };
+  const bus = { publish: jest.fn() };
   const service = new GarageInvoiceStockService(
     dataSource as never,
     engine as never,
     matcher as never,
+    bus as never,
   );
-  return { service, manager, dataSource, engine, matcher, links };
+  return { service, manager, dataSource, engine, matcher, links, bus };
 }
 
 describe('GarageInvoiceStockService', () => {
@@ -438,13 +440,28 @@ describe('GarageInvoiceStockService', () => {
     });
   });
 
+  it('ghép tay một dòng: sau commit báo hạch toán dựng lại bút toán của hóa đơn', async () => {
+    const { service, bus } = build({
+      links: [{ id: 'l1', status: 'PENDING', itemCode: null }],
+    });
+    await service.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
+    expect(bus.publish).toHaveBeenCalledWith([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'INVOICE',
+        ids: ['inv1'],
+        actorId: ACTOR,
+      },
+    ]);
+  });
+
   describe('rescan', () => {
     it('tự ghép theo lô, chỉ khớp sổ hóa đơn có liên kết và hóa đơn lệch sổ', async () => {
       const { service, dataSource, matcher } = build({ autoMatched: 3 });
       dataSource.query
         .mockResolvedValueOnce([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
         .mockResolvedValueOnce([{ id: 'inv1' }])
-        .mockResolvedValueOnce([{ id: 'inv1' }]);
+        .mockResolvedValueOnce([{ id: 'stale-out' }, { id: 'inv1' }]);
       const sync = jest.spyOn(service, 'syncInvoices');
       const result = await service.rescan('2026-12-01', '2026-12-31', ACTOR);
       expect(dataSource.query).toHaveBeenCalledWith(expect.any(String), [
@@ -456,8 +473,14 @@ describe('GarageInvoiceStockService', () => {
         'b',
         'c',
       ]);
-      expect(sync).toHaveBeenCalledWith(['inv1', 'inv1'], ACTOR);
-      expect(result.invoices).toBe(1);
+      // Hóa đơn lệch sổ (cần đảo) chạy trước hóa đơn trong khoảng ngày.
+      expect(sync).toHaveBeenCalledWith(['stale-out', 'inv1', 'inv1'], ACTOR);
+      const [linkedSql, staleSql] = dataSource.query.mock.calls
+        .slice(1, 3)
+        .map((c: unknown[]) => String(c[0]));
+      expect(linkedSql).toContain(`ORDER BY (MIN(l."direction") = 'OUT')`);
+      expect(staleSql).toContain(`ORDER BY (MIN(l."direction") = 'IN')`);
+      expect(result.invoices).toBe(2);
       expect(result.matched).toBeGreaterThanOrEqual(3);
     });
 

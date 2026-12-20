@@ -96,7 +96,7 @@ const onHand = async (code) =>
       )
     )[0].qty,
   );
-const journalOf = (issueId) =>
+const journalOf = (sourceId, sourceType = 'STOCK_ISSUE') =>
   q(
     `SELECT e.id, e.status, e.is_stale, e.warnings, e.total_amount,
             COALESCE(SUM(l.debit), 0) AS debit, COALESCE(SUM(l.credit), 0) AS credit,
@@ -105,15 +105,15 @@ const journalOf = (issueId) =>
        FROM journal_entries_finance e
        LEFT JOIN journal_entry_lines_finance l ON l.entry_id = e.id
        LEFT JOIN chart_of_accounts_management a ON a.id = l.account_id
-      WHERE e.source_type = 'STOCK_ISSUE' AND e.source_id = $1 AND NOT e.is_deleted
+      WHERE e.source_type = $2 AND e.source_id = $1 AND NOT e.is_deleted
       GROUP BY e.id ORDER BY e.created_at`,
-    [issueId],
+    [sourceId, sourceType],
   );
 /** Bút toán kho dựng sau commit, không chặn request: chờ tới khi điều kiện đúng hoặc hết 10 giây. */
-async function waitJournal(issueId, done) {
+async function waitJournal(sourceId, done, sourceType) {
   let rows = [];
   for (let i = 0; i < 20; i++) {
-    rows = await journalOf(issueId);
+    rows = await journalOf(sourceId, sourceType);
     if (done(rows)) break;
     await sleep(500);
   }
@@ -215,6 +215,32 @@ try {
     String(await onHand(ITEM)),
   );
 
+  const ledger = await q(
+    `SELECT t.invoice_flag, b.code FROM garage_stock_transactions t
+       LEFT JOIN branches_management b ON b.id = t.branch_id
+      WHERE t.item_code = $1`,
+    [ITEM],
+  );
+  const defaultCode = process.env.GARAGE_DEFAULT_BRANCH_CODE ?? 'PQ';
+  check(
+    'A5 nhập khác không chọn chi nhánh: sổ kho ở chi nhánh mặc định, ngăn không hóa đơn',
+    ledger.length === 1 &&
+      ledger[0].code === defaultCode &&
+      Number(ledger[0].invoice_flag) === 0,
+    JSON.stringify(ledger),
+  );
+  const receiptEntry = (
+    await waitJournal(receiptId, (rows) => rows.length > 0, 'STOCK_RECEIPT')
+  )[0];
+  check(
+    'A6 nhập khác sinh bút toán chờ duyệt đối ứng tài khoản tạm, Nợ = Có = 500.000',
+    receiptEntry?.status === 'PENDING' &&
+      Number(receiptEntry.debit) === 500000 &&
+      Number(receiptEntry.credit) === 500000 &&
+      receiptEntry.accounts.some((c) => String(c).startsWith('T000')),
+    JSON.stringify(receiptEntry),
+  );
+
   // B. Đủ tồn: phiếu sang Đang sửa sinh phiếu xuất đã ghi sổ.
   const caseA = await createCase('A', ITEM, 2);
   check('B1 tạo phiếu dịch vụ', caseA.ok && caseA.d?.id, brief(caseA));
@@ -263,7 +289,7 @@ try {
   );
 
   const manualCancel = issueA
-    ? await api('POST', `${ISSUES}/${issueA.id}/cancel`, { reason: 'hủy tay' })
+    ? await api('POST', `${ISSUES}/${issueA.id}/cancel`, { note: 'hủy tay' })
     : null;
   check(
     'B9 phiếu có nguồn không hủy tay được -> 400, tồn vẫn 3',
@@ -417,12 +443,22 @@ try {
       (await onHand(ITEM)) === 1,
     `${doneD.status} ${JSON.stringify(retried)} tồn ${await onHand(ITEM)}`,
   );
+  const revenue = (
+    await waitJournal(caseD.d?.id, (rows) => rows.length > 0, 'SERVICE_CASE')
+  )[0];
+  check(
+    'G2 hoàn thành không có hóa đơn bán: bút toán doanh thu chờ duyệt, Nợ = Có',
+    revenue?.status === 'PENDING' &&
+      Number(revenue.debit) > 0 &&
+      Number(revenue.debit) === Number(revenue.credit),
+    JSON.stringify(revenue),
+  );
 } finally {
   // Dọn: phiếu dịch vụ (kéo theo hủy phiếu xuất), phiếu nhập, mã hàng, nhóm hàng, khách thử.
   for (const id of caseIds) await api('DELETE', `cases-garage/${id}`);
   if (receiptId) {
     const cancel = await api('POST', `${RECEIPTS}/${receiptId}/cancel`, {
-      reason: 'dọn smoke',
+      note: 'dọn smoke',
     });
     check('Z1 hủy phiếu nhập thử', cancel.ok, brief(cancel));
     check(

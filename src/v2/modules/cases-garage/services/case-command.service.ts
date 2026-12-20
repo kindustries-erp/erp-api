@@ -6,10 +6,8 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
-import {
-  assertErpBranchExists,
-  branchWhere,
-} from '@/v2/core/platform/branches';
+import { branchWhere } from '@/v2/core/platform/branches';
+import { resolveGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import {
   assertOjClassificationEdit,
   findOjCategoryId,
@@ -122,6 +120,8 @@ export class CaseCommandService {
   /**
    * Tạo phiếu NATIVE. Mặc định bắt đầu ở Báo giá; Tiến độ xưởng ("thêm xe mới") truyền `INTAKE`
    * để giữ luồng tiếp nhận rồi mới chuyển trạng thái.
+   * `branchId` là chi nhánh ghi trên phiếu do form chọn, trống thì chi nhánh mặc định của garage;
+   * KHÔNG phải chi nhánh đang chọn để lọc trên thanh trên cùng.
    */
   async create(
     branchId: string | undefined,
@@ -132,7 +132,7 @@ export class CaseCommandService {
   ): Promise<CaseGarage> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
-      await assertErpBranchExists(m, branchId);
+      const branch = await resolveGarageBranch(m, branchId);
       // Mã chuẩn KGara: GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX), nhân bản cũng lấy số kế tiếp.
       const caseCode =
         dto.caseCode?.trim() ||
@@ -152,7 +152,7 @@ export class CaseCommandService {
         // khi sắp theo ngày phiếu (NULLS LAST) và không lọc được theo khoảng ngày.
         issuedAt: fields.issuedAt ?? new Date(),
         caseCode,
-        branchId: branchId ?? null,
+        branchId: branch.branchId,
         branchExternalId: null,
         accountKey: DEFAULT_CASE_ACCOUNT_KEY,
         origin: CaseOrigin.NATIVE,

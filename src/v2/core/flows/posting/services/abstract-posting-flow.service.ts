@@ -15,6 +15,7 @@ import type { FlowIdempotencyPort } from '@/v2/core/platform/flow-idempotency';
 import {
   buildPosting,
   fingerprintSource,
+  touchesParentAccount,
   touchesSplitAccount,
   isBalanced,
 } from '../engines/posting.engine';
@@ -362,6 +363,12 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       return refuse(
         'CHILD_ACCOUNT_MISSING',
         'Còn dòng ở tài khoản đã tách theo chi nhánh và hóa đơn, hãy bổ sung chi nhánh, lựa chọn hóa đơn hoặc sinh tài khoản con.',
+      );
+    }
+    if (touchesParentAccount(entry.lines, defaults)) {
+      return refuse(
+        'PARENT_ACCOUNT',
+        'Còn dòng ở tài khoản tổng hợp, hãy chọn tài khoản chi tiết trước khi duyệt.',
       );
     }
     const scope = POSTING_SCOPE_OF_SOURCE[entry.sourceType];

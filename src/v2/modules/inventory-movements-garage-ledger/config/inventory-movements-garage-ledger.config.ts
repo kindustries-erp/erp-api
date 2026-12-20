@@ -17,5 +17,7 @@ export const INVENTORY_MOVEMENTS_GARAGE_LEDGER: StockLedgerConfig = {
     transaction: InventoryMovementsGarageTransaction,
     costLayer: InventoryMovementsGarageCostLayer,
   },
+  // Xuất hàng không hóa đơn trước, hết mới lấy hàng có hóa đơn.
+  invoiceBuckets: [0, 1],
   itemCatalog: { entity: GarageItem, groupField: 'itemGroup' },
 };

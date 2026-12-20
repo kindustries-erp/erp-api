@@ -4,7 +4,14 @@ import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-financ
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 import { CashflowPostingSourceAdapter } from './adapters/cashflow-posting-source.adapter';
 import { InvoicePostingSourceAdapter } from './adapters/invoice-posting-source.adapter';
-import { StockIssuePostingSourceAdapter } from './adapters/stock-issue-posting-source.adapter';
+import { GoodsReceiptPostingAdapter } from './adapters/stock/goods-receipt-posting.adapter';
+import { ServiceCasePostingAdapter } from './adapters/stock/service-case-posting.adapter';
+import { StockIssuePostingAdapter } from './adapters/stock/stock-issue-posting.adapter';
+import {
+  StockAdjustmentPostingAdapter,
+  StockReceiptPostingAdapter,
+} from './adapters/stock/stock-voucher-posting.adapters';
+import { StockPostingSourceAdapter } from './adapters/stock-posting-source.adapter';
 import { PostingFlowController } from './controllers/posting-flow.controller';
 import { PostingFlowService } from './services/posting-flow.service';
 
@@ -17,7 +24,12 @@ import { PostingFlowService } from './services/posting-flow.service';
     PostingFlowService,
     InvoicePostingSourceAdapter,
     CashflowPostingSourceAdapter,
-    StockIssuePostingSourceAdapter,
+    StockPostingSourceAdapter,
+    StockIssuePostingAdapter,
+    GoodsReceiptPostingAdapter,
+    StockReceiptPostingAdapter,
+    StockAdjustmentPostingAdapter,
+    ServiceCasePostingAdapter,
   ],
   exports: [
     CashflowPostingSourceAdapter,

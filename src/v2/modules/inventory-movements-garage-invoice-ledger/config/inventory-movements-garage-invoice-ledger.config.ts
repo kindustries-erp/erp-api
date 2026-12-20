@@ -20,5 +20,7 @@ export const INVENTORY_MOVEMENTS_GARAGE_INVOICE_LEDGER: StockLedgerConfig = {
     transaction: GarageInvoiceStockTransaction,
     costLayer: GarageInvoiceStockCostLayer,
   },
+  // Mọi dòng đến từ hóa đơn.
+  invoiceBuckets: [1],
   itemCatalog: { entity: GarageItem, groupField: 'itemGroup' },
 };

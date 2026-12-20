@@ -11,6 +11,13 @@ export abstract class BaseStockTransactionEntity {
   @Column({ type: 'uuid', nullable: true, name: 'branch_id' })
   branchId: string | null;
 
+  /**
+   * Ngăn tồn theo hóa đơn: 1 hàng mua có hóa đơn, 0 hàng không có hóa đơn.
+   * Mỗi ngăn có số lượng và giá riêng để giá vốn vào đúng tài khoản.
+   */
+  @Column({ type: 'smallint', name: 'invoice_flag', default: 0 })
+  invoiceFlag: number;
+
   @Column({ type: 'varchar', length: 128, name: 'item_code' })
   itemCode: string;
 

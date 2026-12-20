@@ -35,6 +35,9 @@ export type CostingMethod = 'WEIGHTED_AVG' | 'FIFO';
 /** Loại chứng từ kho ghi vào sổ giao dịch. Bút toán đảo thêm hậu tố _CANCEL do core tự ghi. */
 export type StockTransactionType = 'RECEIPT' | 'ISSUE' | 'ADJUSTMENT';
 
+/** Ngăn tồn theo hóa đơn: 1 hàng có hóa đơn mua, 0 hàng không có hóa đơn. */
+export type StockInvoiceFlag = 0 | 1;
+
 /** Một dòng di chuyển kho đã chuẩn hóa, do module chuyển từ dòng chứng từ của nó. */
 export interface StockMoveLine {
   itemCode: string;
@@ -45,6 +48,11 @@ export interface StockMoveLine {
   transactionType: StockTransactionType;
   /** IN: giá nhập. OUT: bỏ trống, core tính giá xuất theo costingMethod. */
   unitCost?: number | null;
+  /**
+   * IN: ngăn nhận hàng, bỏ trống thì vào ngăn đầu của sổ. OUT: chỉ lấy ở ngăn này,
+   * bỏ trống thì lấy lần lượt theo `invoiceBuckets` của sổ.
+   */
+  invoiceFlag?: StockInvoiceFlag;
 }
 
 /** Bảng của một ledger do module sở hữu. Lõi chỉ đọc/ghi qua các entity này, không biết tên bảng. */
@@ -70,6 +78,8 @@ export interface StockLedgerConfig {
   ledgerScope: string;
   costingMethod: CostingMethod;
   tables: StockLedgerTables;
+  /** Các ngăn của sổ theo thứ tự xuất. Không khai báo: một ngăn 0. */
+  invoiceBuckets?: readonly StockInvoiceFlag[];
   /** Không khai báo: bảng tồn liệt kê theo bảng số dư như trước. */
   itemCatalog?: StockLedgerItemCatalog;
 }

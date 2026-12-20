@@ -7,9 +7,19 @@ const base = ['T0001', 'T0002', 'T0003', '131', '331'].map((accountCode) => ({
   accountCode,
 }));
 
-const managerOf = (defaults: object[], split: object[]) => {
-  const find = jest.fn((options: { where: unknown }) =>
-    Promise.resolve(Array.isArray(options.where) ? defaults : split),
+const managerOf = (
+  defaults: object[],
+  split: object[],
+  details: object[] = [],
+) => {
+  const find = jest.fn((options: { where: object }) =>
+    Promise.resolve(
+      Array.isArray(options.where)
+        ? defaults
+        : 'parentId' in options.where
+          ? details
+          : split,
+    ),
   );
   return {
     manager: { getRepository: () => ({ find }) } as unknown as EntityManager,
@@ -21,7 +31,11 @@ describe('PostingRuleReaderService.defaults', () => {
   const service = new PostingRuleReaderService();
 
   it('trả tài khoản tạm, công nợ và danh sách tài khoản gốc đã tách', async () => {
-    const { manager, find } = managerOf(base, [{ id: 'id-1561' }]);
+    const { manager, find } = managerOf(
+      base,
+      [{ id: 'id-1561' }],
+      [{ parentId: 'id-156' }, { parentId: 'id-156' }],
+    );
     await expect(service.defaults(manager)).resolves.toEqual({
       tempCashId: 'id-T0001',
       tempSaleId: 'id-T0002',
@@ -30,6 +44,7 @@ describe('PostingRuleReaderService.defaults', () => {
       payableId: 'id-331',
       tempAccountIds: ['id-T0001', 'id-T0002', 'id-T0003'],
       splitAccountIds: ['id-1561'],
+      parentAccountIds: ['id-156'],
     });
     expect(find).toHaveBeenCalledWith(
       expect.objectContaining({

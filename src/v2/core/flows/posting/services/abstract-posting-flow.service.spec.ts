@@ -410,3 +410,21 @@ describe('AbstractPostingFlowService: tài khoản đã tách', () => {
     expect(result.data[0].ok).toBe(true);
   });
 });
+
+describe('AbstractPostingFlowService: tài khoản tổng hợp', () => {
+  afterEach(() => {
+    delete defaults.parentAccountIds;
+  });
+
+  it('không duyệt khi còn dòng ở tài khoản có tài khoản chi tiết', async () => {
+    const current = entry();
+    defaults.parentAccountIds = [current.lines[0].accountId];
+    const { flow, journal } = setup(current);
+    const result = await flow.approve(['e1'], {}, meta());
+    expect(result.data[0].ok).toBe(false);
+    expect(result.issues).toMatchObject([
+      { code: 'PARENT_ACCOUNT', severity: 'warning' },
+    ]);
+    expect(journal.approve).not.toHaveBeenCalled();
+  });
+});

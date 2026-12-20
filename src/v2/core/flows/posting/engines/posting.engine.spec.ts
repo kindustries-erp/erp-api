@@ -8,6 +8,7 @@ import {
   buildPosting,
   fingerprintSource,
   isBalanced,
+  touchesParentAccount,
   touchesSplitAccount,
 } from './posting.engine';
 
@@ -338,5 +339,128 @@ describe('buildPosting: dòng dựng sẵn (kho)', () => {
     expect(fingerprintSource({ ...plain, lines: undefined })).toBe(
       fingerprintSource(plain),
     );
+  });
+});
+
+describe('buildPosting: tách tiền hàng theo mã hàng', () => {
+  it('hóa đơn mua: phần đã ghép vào tài khoản của mã hàng, phần còn lại theo quy tắc, thuế giữ nguyên', () => {
+    const { lines, warnings } = buildPosting(
+      source({
+        itemLines: [
+          { accountId: '1563', amount: 300 },
+          { accountId: '1563', amount: 100 },
+        ],
+      }),
+      [purchase],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['1563', 400, 0],
+      ['1561', 600, 0],
+      ['1331', 100, 0],
+      ['331', 0, 1100],
+    ]);
+    expect(warnings).toEqual([]);
+    expect(isBalanced(lines)).toBe(true);
+  });
+
+  it('ghép hết, lệch làm tròn trong 1đ: không để lại dòng lẻ ở tài khoản quy tắc', () => {
+    const { lines } = buildPosting(
+      source({ itemLines: [{ accountId: '1563', amount: 999.5 }] }),
+      [purchase],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['1563', 1000, 0],
+      ['1331', 100, 0],
+      ['331', 0, 1100],
+    ]);
+  });
+
+  it('mã hàng chưa có tài khoản: phần đó theo quy tắc và có cảnh báo', () => {
+    const { lines, warnings } = buildPosting(
+      source({ itemLines: [{ accountId: null, amount: 1000 }] }),
+      [purchase],
+      defaults,
+    );
+    expect(flat(lines)[0]).toEqual(['1561', 1000, 0]);
+    expect(warnings).toContain('ITEM_ACCOUNT_MISSING');
+  });
+
+  it('hóa đơn bán tách ở vế Có, số ghép vượt tiền hàng thì bị chặn ở tiền hàng', () => {
+    const { lines } = buildPosting(
+      source({
+        direction: 'OUT',
+        classificationCode: null,
+        itemLines: [{ accountId: '5111', amount: 5000 }],
+      }),
+      [
+        {
+          id: 'r2',
+          direction: 'OUT',
+          classificationCode: '*',
+          lines: [
+            line('DEBIT', '131'),
+            line('CREDIT', '5113', 'PRE_VAT'),
+            line('CREDIT', '3331', 'VAT'),
+          ],
+        },
+      ],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['131', 1100, 0],
+      ['5111', 0, 1000],
+      ['3331', 0, 100],
+    ]);
+  });
+
+  it('giữ cảnh báo của adapter và đổi dấu vân tay khi ghép thêm dòng', () => {
+    const matched = source({
+      warnings: ['BRANCH_MISMATCH'],
+      itemLines: [{ accountId: '1563', amount: 300 }],
+    });
+    expect(buildPosting(matched, [purchase], defaults).warnings).toEqual([
+      'BRANCH_MISMATCH',
+    ]);
+    expect(fingerprintSource(matched)).not.toBe(fingerprintSource(source()));
+    expect(fingerprintSource(source({ itemLines: [] }))).toBe(
+      fingerprintSource(source()),
+    );
+  });
+});
+
+describe('buildPosting: cờ hóa đơn từng dòng và tài khoản tổng hợp', () => {
+  const stock = (flag: 0 | 1) =>
+    source({
+      scope: 'STOCK',
+      sourceType: 'STOCK_ISSUE',
+      lines: [
+        { side: 'DEBIT', accountId: '632', amount: 160, invoiceFlag: flag },
+        { side: 'CREDIT', accountId: '156', amount: 160, invoiceFlag: 0 },
+      ],
+    });
+
+  it('mua không hóa đơn, bán có hóa đơn: hai vế khác cờ', () => {
+    const { lines } = buildPosting(stock(1), [], defaults);
+    expect(lines.map((l) => [l.accountId, l.invoiceFlag])).toEqual([
+      ['632', 1],
+      ['156', 0],
+    ]);
+  });
+
+  it('đổi cờ của dòng chỉ đổi dấu vân tay có chiều', () => {
+    expect(fingerprintSource(stock(1))).toBe(fingerprintSource(stock(0)));
+    expect(fingerprintSource(stock(1), true)).not.toBe(
+      fingerprintSource(stock(0), true),
+    );
+  });
+
+  it('dòng ở tài khoản tổng hợp thì cảnh báo PARENT_ACCOUNT', () => {
+    const withParent = { ...defaults, parentAccountIds: ['156'] };
+    const { lines, warnings } = buildPosting(stock(0), [], withParent);
+    expect(warnings).toEqual(['PARENT_ACCOUNT']);
+    expect(touchesParentAccount(lines, withParent)).toBe(true);
+    expect(touchesParentAccount(lines, defaults)).toBe(false);
   });
 });

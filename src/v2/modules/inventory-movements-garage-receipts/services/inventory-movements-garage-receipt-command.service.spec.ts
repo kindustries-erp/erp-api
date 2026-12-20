@@ -27,3 +27,19 @@ describe('InventoryMovementsGarageReceiptCommandService.prepareLines', () => {
     expect(resolveLines).toHaveBeenCalledWith({}, []);
   });
 });
+
+describe('InventoryMovementsGarageReceiptCommandService.resolveBranchId', () => {
+  it('trống thì chi nhánh mặc định của garage, có chọn thì giữ', async () => {
+    const service = new InventoryMovementsGarageReceiptCommandService(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ) as any;
+    const m = {
+      query: jest.fn().mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]),
+    };
+    await expect(service.resolveBranchId(m, null)).resolves.toBe('pq');
+    await expect(service.resolveBranchId(m, 'dt')).resolves.toBe('dt');
+  });
+});

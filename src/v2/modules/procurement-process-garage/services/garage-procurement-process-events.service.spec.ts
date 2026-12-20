@@ -5,11 +5,13 @@ function setup(order: unknown) {
   const dataSource = {
     getRepository: () => ({ findOne: jest.fn().mockResolvedValue(order) }),
   };
+  const bus = { publish: jest.fn() };
   const svc = new GarageProcurementProcessEventsService(
     dataSource as never,
     { createForUser } as never,
+    bus as never,
   );
-  return { svc, createForUser };
+  return { svc, createForUser, bus };
 }
 
 const base = {
@@ -36,6 +38,19 @@ describe('GarageProcurementProcessEventsService', () => {
         }),
       }),
     );
+  });
+
+  it('báo hạch toán nhóm STOCK cho phiếu nhập vừa ghi sổ hoặc hủy', async () => {
+    const { svc, bus } = setup(null);
+    await svc.publish([{ ...base, type: 'GOODS_RECEIPT_POSTED' }]);
+    expect(bus.publish).toHaveBeenCalledWith([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'STOCK',
+        ids: ['r1'],
+        actorId: 'receiver',
+      },
+    ]);
   });
 
   it('không tự báo cho chính người thao tác', async () => {

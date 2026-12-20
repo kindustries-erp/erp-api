@@ -5,10 +5,11 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
+import { DataSource, EntityManager, In, Not } from 'typeorm';
 
 import { isLineDeleted } from '@/v2/core/engines/link-override';
 import type { StockVoucherActor } from '@/v2/core/flows/inventory-movements';
+import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
 import {
   GARAGE_ITEM_CATALOG,
@@ -55,6 +56,7 @@ interface CaseRow {
   created_at: Date;
   customer_name: string | null;
   created_by: string | null;
+  branch_id: string | null;
 }
 
 interface CaseLineRow {
@@ -86,8 +88,8 @@ function isVoucherNoConflict(error: unknown): boolean {
 
 /**
  * Giữ phiếu xuất kho của một phiếu dịch vụ khớp với trạng thái và dòng phụ tùng của phiếu.
- * Chạy trong transaction của lệnh phiếu dịch vụ. Kho garage chưa tách chi nhánh nên phiếu xuất
- * ghi vào kho chung (`branchId` null), cùng quy ước với phiếu nhận hàng mua.
+ * Chạy trong transaction của lệnh phiếu dịch vụ. Phiếu xuất lấy hàng ở kho của chi nhánh ghi trên phiếu
+ * dịch vụ, trống thì chi nhánh mặc định của garage, cùng quy ước với phiếu nhận hàng mua.
  * Tắt khi chưa đặt `GARAGE_CASE_STOCK_ISSUE_FROM`.
  */
 @Injectable()
@@ -149,11 +151,16 @@ export class GarageCaseStockIssueService {
       // Phiếu đã ghi sổ phải hoàn kho trước khi kiểm tồn cho bộ dòng mới: hàng nó đang giữ là hàng của chính phiếu này.
       const draft = existing?.status === 'DRAFT' ? existing : null;
       if (existing && !draft) await this.retire(m, existing, actor, reason);
-      const pending = await this.findBlocker(m, plan.lines, unknown);
+      const branchId = await resolveGarageBranchId(m, kase.branch_id);
+      const pending = await this.findBlocker(m, branchId, plan.lines, unknown);
       if (draft) {
         await this.command.updateDraft(
           draft.id,
-          { lines: plan.lines, extraData: { pending: pending ?? null } },
+          {
+            branchId,
+            lines: plan.lines,
+            extraData: { pending: pending ?? null },
+          },
           m,
         );
         issueId = draft.id;
@@ -161,6 +168,7 @@ export class GarageCaseStockIssueService {
         issueId = await this.createDraft(
           m,
           kase,
+          branchId,
           plan.lines,
           pending,
           actor?.id ?? null,
@@ -188,7 +196,10 @@ export class GarageCaseStockIssueService {
     return issue && toRef(issue);
   }
 
-  /** Sau commit của lệnh phiếu dịch vụ: báo mọi phiếu xuất của phiếu (kể cả đã hủy) cho hạch toán. */
+  /**
+   * Sau commit của lệnh phiếu dịch vụ: báo hạch toán chính phiếu (doanh thu không hóa đơn) và mọi phiếu xuất
+   * của phiếu, kể cả đã hủy (giá vốn).
+   */
   async publishChanged(caseId: string, actorId: string | null): Promise<void> {
     const rows = (await this.dataSource.query(
       `SELECT "id" FROM "garage_stock_issues"
@@ -199,7 +210,7 @@ export class GarageCaseStockIssueService {
       {
         type: 'DOCUMENT_CHANGED',
         scope: 'STOCK',
-        ids: rows.map((row) => row.id),
+        ids: [caseId, ...rows.map((row) => row.id)],
         actorId: validUuid(actorId),
       },
     ]);
@@ -225,7 +236,7 @@ export class GarageCaseStockIssueService {
   ): Promise<CaseRow | null> {
     const rows = (await m.query(
       `SELECT "id", "case_code", "status", "is_deleted", "external_deleted_at",
-              "created_at", "customer_name", "created_by"
+              "created_at", "customer_name", "created_by", "branch_id"
          FROM "cases_garage" WHERE "id" = $1`,
       [caseId],
     )) as CaseRow[];
@@ -276,9 +287,10 @@ export class GarageCaseStockIssueService {
     return { lines, unknownCodes };
   }
 
-  /** Lý do chưa ghi sổ được: mã chưa có trong danh mục, hoặc tồn kho chung không đủ. */
+  /** Lý do chưa ghi sổ được: mã chưa có trong danh mục, hoặc kho của chi nhánh không đủ (cộng cả hàng có và không có hóa đơn). */
   private async findBlocker(
     m: EntityManager,
+    branchId: string,
     lines: PlannedIssueLine[],
     unknownCodes: string[],
   ): Promise<GarageIssuePendingDto | null> {
@@ -289,13 +301,17 @@ export class GarageCaseStockIssueService {
     const balances = await m.find(ledger.tables.balance, {
       where: {
         ledgerScope: ledger.ledgerScope,
-        branchId: IsNull(),
+        branchId,
         itemCode: In(lines.map((line) => line.itemCode)),
       } as never,
     });
-    const onHand = new Map(
-      balances.map((row) => [row.itemCode, Number(row.qtyOnHand ?? 0)]),
-    );
+    const onHand = new Map<string, number>();
+    for (const row of balances) {
+      onHand.set(
+        row.itemCode,
+        (onHand.get(row.itemCode) ?? 0) + Number(row.qtyOnHand ?? 0),
+      );
+    }
     const short = lines
       .filter((line) => (onHand.get(line.itemCode) ?? 0) < line.qty)
       .map((line) => line.itemCode);
@@ -307,6 +323,7 @@ export class GarageCaseStockIssueService {
   private async createDraft(
     m: EntityManager,
     kase: CaseRow,
+    branchId: string,
     lines: PlannedIssueLine[],
     pending: GarageIssuePendingDto | null,
     actorId: string | null,
@@ -322,7 +339,7 @@ export class GarageCaseStockIssueService {
             {
               voucherNo: await this.query.nextVoucherNo(voucherDate, savepoint),
               voucherDate,
-              branchId: null,
+              branchId,
               partnerName: kase.customer_name,
               remarks: `Xuất theo phiếu dịch vụ ${kase.case_code}`,
               sourceType: GARAGE_ISSUE_SOURCE_CASE,

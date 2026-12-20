@@ -75,6 +75,10 @@ export abstract class AbstractStockLineVoucherCommandService<
     return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const entity = manager.create(this.headerEntity, {
         ...header,
+        branchId: await this.resolveBranchId(
+          manager,
+          (header.branchId as string | null | undefined) ?? null,
+        ),
         status: this.initialStatus,
         createdBy: actor.id,
         isDeleted: false,
@@ -94,6 +98,7 @@ export abstract class AbstractStockLineVoucherCommandService<
   async updateDraft(
     id: string,
     data: {
+      branchId?: string | null;
       lines?: BaseCreateStockVoucherLineDto[];
       extraData?: Record<string, unknown>;
     } & object,
@@ -107,6 +112,10 @@ export abstract class AbstractStockLineVoucherCommandService<
         throw new ConflictException('Chỉ sửa được chứng từ ở trạng thái nháp');
       }
       Object.assign(voucher, header);
+      voucher.branchId = await this.resolveBranchId(
+        manager,
+        voucher.branchId ?? null,
+      );
       if (extraData !== undefined) {
         voucher.extraData = mergeExtraData(
           voucher.extraData,
@@ -172,8 +181,10 @@ export abstract class AbstractStockLineVoucherCommandService<
       // Dòng xuất lưu giá vốn đã tính để hiển thị và để đảo sổ đúng giá.
       if (line.direction === 'OUT') {
         line.unitCost = String(posted[index].appliedUnitCost);
+        line.amount = String(posted[index].appliedAmount);
+      } else {
+        line.amount = String(Number(line.qty) * Number(line.unitCost ?? 0));
       }
-      line.amount = String(Number(line.qty) * Number(line.unitCost ?? 0));
       total += Number(line.amount);
     });
     await manager.save(this.lineEntity, lines);
@@ -202,6 +213,14 @@ export abstract class AbstractStockLineVoucherCommandService<
     lines: BaseCreateStockVoucherLineDto[],
   ): Promise<BaseCreateStockVoucherLineDto[]> {
     return Promise.resolve(lines);
+  }
+
+  /** CUSTOM: chi nhánh ghi trên chứng từ khi lưu nháp (ví dụ họ có chi nhánh mặc định). Mặc định giữ nguyên. */
+  protected resolveBranchId(
+    _manager: EntityManager,
+    branchId: string | null,
+  ): Promise<string | null> {
+    return Promise.resolve(branchId);
   }
 
   /** Thay toàn bộ dòng của phiếu nháp và cập nhật tổng tiền trên header. */

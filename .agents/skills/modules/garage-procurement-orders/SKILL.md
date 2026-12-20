@@ -163,3 +163,7 @@ Quyền resource: `garage_procurement_orders`. Seed từ `garage_purchase_orders
 ## 18. Cập nhật 2026-12-08: thống kê tab
 
 - `GET /stats` (READ, khai báo trước `:id`): `total`, `byStatus`, `byFulfillmentStatus`, `byPaymentStatus`, `totalAmount`. Chỉ tính đơn chưa xóa; tổng tiền bỏ `CANCELLED`/`REJECTED`.
+
+## Chi nhánh mặc định (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Tạo mới không gửi `branchId` (hoặc gửi `null`) thì server điền chi nhánh garage mặc định và `branchName` (`resolveGarageBranch`, skill `branches-core`). Vẫn sửa được khi còn nháp.

@@ -5,6 +5,7 @@ import type {
   ProcurementFlowStockDocument,
   ProcurementFlowStockLine,
 } from '@/v2/core/flows/procurement';
+import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { GarageGoodsReceipt } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt.entity';
 import { GarageGoodsReceiptLine } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt-line.entity';
 import { InventoryMovementsGarageTransaction } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-transaction.entity';
@@ -30,7 +31,7 @@ export function toFulfilmentItems(
   });
 }
 
-/** Dòng phiếu nhập → dòng nhập sổ tồn. Dòng thiếu mã hàng dùng tên hàng làm mã. */
+/** Dòng phiếu nhập → dòng nhập sổ tồn. Dòng thiếu mã hàng dùng tên hàng làm mã; cờ hóa đơn quyết định ngăn tồn. */
 export function toStockLines(
   lines: GarageGoodsReceiptLine[],
 ): ProcurementFlowStockLine[] {
@@ -40,6 +41,7 @@ export function toStockLines(
     unit: line.unit || 'Cái',
     qty: Number(line.qtyReceived || 0),
     unitCost: Number(line.unitCost || 0),
+    invoiceFlag: line.hasInvoice === false ? 0 : 1,
   }));
 }
 
@@ -76,7 +78,11 @@ export async function assertReceiptMatchesOrder(
   if (!order) {
     throw new BadRequestException('Không tìm thấy đơn mua garage liên kết');
   }
-  if ((receipt.branchId ?? null) !== (order.branchId ?? null)) {
+  // Đơn cũ trống chi nhánh được hiểu là chi nhánh mặc định của garage.
+  if (
+    (await resolveGarageBranchId(manager, receipt.branchId)) !==
+    (await resolveGarageBranchId(manager, order.branchId))
+  ) {
     throw new BadRequestException('Phiếu nhập khác chi nhánh với đơn mua');
   }
   if ((receipt.supplierId ?? null) !== (order.supplierId ?? null)) {
@@ -88,17 +94,31 @@ export async function assertReceiptMatchesOrder(
 export const GOODS_USED_MESSAGE =
   'Hàng đã xuất/điều chỉnh sau khi nhập kho, không thể hoàn nhập';
 
+/** Chứng từ của giao dịch `t` còn làm lệch tồn ở đúng mã, ngăn và chi nhánh; hủy rồi thì tổng nhập xuất bằng 0. */
+const STILL_IN_EFFECT = `(
+  SELECT SUM(d.qty_in - d.qty_out) FROM garage_stock_transactions d
+   WHERE d.document_type = t.document_type AND d.document_id = t.document_id
+     AND d.ledger_scope = t.ledger_scope AND d.item_code = t.item_code
+     AND d.invoice_flag = t.invoice_flag
+     AND d.branch_id IS NOT DISTINCT FROM t.branch_id
+) <> 0`;
+
 /**
  * Lý do chặn hoàn nhập, hoặc null nếu hàng chưa dùng: sau lúc ghi sổ phiếu không có phiếu xuất/điều chỉnh
- * nào của cùng mã hàng và chi nhánh trong sổ garage_stock_transactions.
+ * nào còn hiệu lực của cùng mã hàng, ngăn hóa đơn và chi nhánh trong sổ garage_stock_transactions.
+ * Phiếu xuất/điều chỉnh đã hủy (kho đã hoàn đủ) không tính là đã dùng hàng.
  */
 export async function findReverseBlockedReason(
   manager: EntityManager,
   receipt: GarageGoodsReceipt,
   lines: GarageGoodsReceiptLine[],
 ): Promise<string | null> {
-  const codes = [...new Set(toStockLines(lines).map((l) => l.itemCode))];
-  if (codes.length === 0) return null;
+  const buckets = [
+    ...new Set(
+      toStockLines(lines).map((l) => `${l.invoiceFlag ?? 0}:${l.itemCode}`),
+    ),
+  ];
+  if (buckets.length === 0) return null;
   const repo = manager.getRepository(InventoryMovementsGarageTransaction);
   const posted = await repo
     .createQueryBuilder('t')
@@ -112,9 +132,10 @@ export async function findReverseBlockedReason(
   if (!posted?.at) return null;
   const qb = repo
     .createQueryBuilder('t')
-    .where('t.itemCode IN (:...codes)', { codes })
+    .where("t.invoiceFlag || ':' || t.itemCode IN (:...buckets)", { buckets })
     .andWhere("t.transactionType IN ('ISSUE', 'ADJUSTMENT')")
-    .andWhere('t.createdAt > :at', { at: posted.at });
+    .andWhere('t.createdAt > :at', { at: posted.at })
+    .andWhere(STILL_IN_EFFECT);
   if (receipt.branchId) {
     qb.andWhere('t.branchId = :branch', { branch: receipt.branchId });
   } else {

@@ -1,3 +1,4 @@
+import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import {
   BadRequestException,
   ConflictException,
@@ -95,7 +96,7 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
   }
 
   /**
-   * Tạo nháp. Có `branchId`: server đọc chi nhánh để lập snapshot; `branchName` gửi lên khác
+   * Tạo nháp. Không chọn chi nhánh thì lấy chi nhánh mặc định của garage. Server đọc chi nhánh để lập snapshot; `branchName` gửi lên khác
    * tên chi nhánh thì được đánh dấu override (không đổi chi nhánh gốc). Chi nhánh không tồn tại → 404.
    */
   async createDraft(
@@ -104,19 +105,20 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
     lines: Array<DraftLineInput & DraftLineFields>,
     outerManager?: EntityManager,
   ): Promise<GarageProcurementRequest> {
-    const linked = input.branchId
-      ? await this.links.capture(input.branchId, {
-          branchName: input.branchName,
-        })
-      : null;
-    const header = linked
-      ? {
-          ...input,
-          ...linked.values,
-          sourceSnapshot: linked.sourceSnapshot,
-          overrides: linked.overrides,
-        }
-      : input;
+    const branchId = await resolveGarageBranchId(
+      outerManager ?? this.dataSource.manager,
+      input.branchId,
+    );
+    const linked = await this.links.capture(branchId, {
+      branchName: input.branchName,
+    });
+    const header = {
+      ...input,
+      ...linked.values,
+      branchId,
+      sourceSnapshot: linked.sourceSnapshot,
+      overrides: linked.overrides,
+    };
     return super.createDraft(actor, header, lines, outerManager);
   }
 
@@ -128,13 +130,24 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
    */
   async updateHeader(
     id: string,
-    patch: DraftHeaderPatch & BranchInput,
+    input: DraftHeaderPatch & BranchInput,
     outerManager?: EntityManager,
   ): Promise<GarageProcurementRequest> {
-    if (patch.branchId === undefined && patch.branchName === undefined) {
-      return super.updateHeader(id, patch, outerManager);
+    if (input.branchId === undefined && input.branchName === undefined) {
+      return super.updateHeader(id, input, outerManager);
     }
     const db = outerManager ?? this.dataSource;
+    // Bỏ chọn chi nhánh là về chi nhánh mặc định, đề nghị garage không để trống.
+    const patch =
+      input.branchId === undefined
+        ? input
+        : {
+            ...input,
+            branchId: await resolveGarageBranchId(
+              outerManager ?? this.dataSource.manager,
+              input.branchId,
+            ),
+          };
     const current = await db
       .getRepository(GarageProcurementRequest)
       .findOne({ where: { id } });

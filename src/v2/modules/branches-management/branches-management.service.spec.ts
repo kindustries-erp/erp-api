@@ -14,7 +14,7 @@ describe('BranchesManagementService', () => {
     updatedAt: createdAt,
   };
 
-  const query = { findAll: jest.fn() };
+  const query = { findAll: jest.fn(), findGarageDefault: jest.fn() };
   const command = {
     create: jest.fn(),
     update: jest.fn(),
@@ -46,6 +46,17 @@ describe('BranchesManagementService', () => {
         next: 2,
         previous: null,
       },
+    });
+  });
+
+  it('returns the garage default branch as id and name', async () => {
+    query.findGarageDefault.mockResolvedValue({
+      branchId: 'pq',
+      branchName: 'Phổ Quang',
+    });
+    expect(await service.findGarageDefault()).toEqual({
+      id: 'pq',
+      name: 'Phổ Quang',
     });
   });
 

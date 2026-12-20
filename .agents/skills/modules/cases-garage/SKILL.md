@@ -151,3 +151,8 @@ Follow-up:
 - `GET :id` trả `stockIssue: { id, voucherNo, status, pendingReason, pendingItemCodes } | null`.
 - Luật trạng thái hiện không cho lùi `IN_PROGRESS → QUOTED`, nên kho chỉ hoàn khi phiếu bị hủy hoặc xóa.
 - Chi tiết quy tắc trừ kho: skill `inventory-movements-core`.
+
+## Chi nhánh mặc định và bút toán doanh thu (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Tạo phiếu NATIVE không gửi `branchId` thì lấy chi nhánh garage mặc định, không theo chi nhánh đang chọn trên header.
+- Phiếu `COMPLETED` không có hóa đơn bán còn hiệu lực sinh bút toán `SERVICE_CASE` chờ duyệt; gắn hóa đơn sau thì bút toán này tự gỡ. Chi tiết: skill `posting-flow-finance`.

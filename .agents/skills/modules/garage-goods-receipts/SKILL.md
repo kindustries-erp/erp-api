@@ -178,3 +178,9 @@ Module `garage-goods-receipts` (`src/v2/modules/goods-receipts-garage/`) sử d�
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Dòng có hay không hóa đơn (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- `goods_receipt_lines_garage.has_invoice boolean not null default true`, DTO và response `hasInvoice`. `false` là mua không hóa đơn; hóa đơn chưa về vẫn là `true`.
+- Ghi sổ: dòng `false` vào ngăn tồn 0 và sinh bút toán chờ duyệt ngay; dòng `true` vào ngăn 1 và chờ hóa đơn mua.
+- Phiếu trống chi nhánh được điền chi nhánh garage mặc định (`resolveGarageBranch`); mục 10 ở trên mô tả quy ước cũ.

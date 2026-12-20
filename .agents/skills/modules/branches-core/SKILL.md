@@ -72,3 +72,9 @@ Không thêm `CoreRbacGuard`, `ParseUUIDPipe`, endpoint chi tiết, column-optio
 - `branches_management.branch_no varchar(2)`, nullable, unique khi chưa xóa. DTO nhận `branchNo` gồm đúng 2 chữ số hoặc `null`; trùng trả 409.
 - Chi nhánh đã có tài khoản con (`chart_of_accounts_management.branch_id`) thì khóa đổi `branchNo` (409) và không xóa được (`BranchReferenceService`).
 - Route thực tế: `/api/v2/branches`.
+
+## Chi nhánh mặc định của garage (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- `helpers/garage-branch.helper.ts`: `resolveGarageBranch(manager, branchId?)` giữ chi nhánh đã chọn, trống thì tìm theo mã `GARAGE_DEFAULT_BRANCH_CODE` (mặc định `PQ`), không thấy thì báo lỗi. Dùng cho đề nghị mua, đơn mua, phiếu nhập, nhập khác, điều chỉnh, phiếu xuất tay và phiếu dịch vụ.
+- Đây là giá trị mặc định, không phải ràng buộc: không lọc hay chặn garage theo chi nhánh.
+- `GET /api/v2/branches/garage-default` trả `{ id, name }` cho form web điền sẵn.

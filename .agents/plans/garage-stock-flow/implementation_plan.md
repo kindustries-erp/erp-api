@@ -322,8 +322,20 @@ Lịch dự kiến: Chặng A 2026-12-21 → 2026-12-27 (Phase 1–4), Chặng B
 - [x] **Task 8.3.2 (KINDU-5523, phát sinh): Sửa finding review kho hóa đơn**
   - **Files**: `[MODIFY]` `helpers/invoice-stock.planner.ts`, `services/garage-invoice-stock.service.ts`, `services/invoice-item-match.service.ts`, `services/garage-invoice-stock-hook.registrar.ts` (+ spec), `test/smoke/garage-invoice-stock.smoke.mjs`
   - **DoD**: đối chiếu lại dòng hóa đơn đã ghi sổ; tắt công tắc không đảo sổ cũ; hook quét hóa đơn lệch sổ; mã ngừng dùng không kẹt hóa đơn; đưa về chờ ghép thì tự ghép lại được; rescan theo lô. **Verification**: jest module (68 test), smoke `garage-invoice-stock` 24/24, E2E `garage-invoice-stock` 14/14
-- [ ] **Task 8.4.1 (KINDU-5497): Final Gate Chặng B**
+- [x] **Task 8.4.1 (KINDU-5497): Final Gate Chặng B**
   - **DoD**: commit từng repo → rebase → push → CI xanh. Chỉ commit và push khi anh yêu cầu.
+
+### Story 3 (KINDU-5538): E2E ba kịch bản và hướng dẫn có hình
+
+- [x] **Task 12.1.1 (KINDU-5539): Khảo sát thao tác UI từng bước**
+  - Kết quả: phiếu "Nhập mua hàng" bắt buộc chọn đơn mua đã phát hành; hóa đơn không có màn nhập tay. Mã hàng, đơn mua, phiếu dịch vụ, hóa đơn dựng qua API.
+- [x] **Task 12.2.1 (KINDU-5540): Script E2E ba kịch bản**
+  - **Files**: `[NEW]` `erp/erp-web/e2e/garage-stock-scenarios.e2e.mjs`; `[MODIFY]` `erp/erp-web/package.json` (`e2e:garage-stock-scenarios`)
+  - **Verification**: `bun run e2e:garage-stock-scenarios` 20/20 PASS trên `erp_demo` (2026-12-20). Bút toán giá vốn: K1 300.000 Y=0, K2 600.000 Y=1, K3 160.000 Y=1.
+- [x] **Task 12.3.1 (KINDU-5541): Tài liệu hướng dẫn có hình**
+  - **Files**: `erp/erp-web/e2e/.artifacts/garage-stock-guide/HUONG-DAN-KHO-GARAGE.md` và 38 ảnh (thư mục bị gitignore, chỉ nằm ở máy chạy).
+- [x] **Task 12.4.1 (KINDU-5542): Skill E2E, sync-agents, audit**
+  - **Files**: `[MODIFY]` `erp/erp-web/.agents/skills/erp-e2e-playwright/SKILL.md`
 
 ## Verification tổng
 
@@ -350,11 +362,12 @@ Lịch dự kiến: Chặng A 2026-12-21 → 2026-12-27 (Phase 1–4), Chặng B
 ## ⏸️ Session Checkpoint
 
 - **Plane**: module `garage-stock-flow`; Story Chặng A KINDU-5459 (Done); Story Chặng B KINDU-5460 (In Progress), task KINDU-5482 … KINDU-5497 và KINDU-5523 (8.3.2).
-- **Active Task**: `8.4.1` (KINDU-5497), chờ anh yêu cầu commit và push. Chặng A đã commit, push, CI xanh (erp-api `3afda947`, erp-web `aba776f4`).
+- **Active Task**: `None`. Đợt 2 xong: Chặng B đã commit, push, CI xanh và deploy demo 2026-12-20 (erp-api `f8c252c8`, erp-web `1013b351`); Story KINDU-5460 Done.
 - **Tiến độ chi tiết** (2026-12-20): Phase 5–7 và 8.1.1 → 8.3.2 xong, chưa commit ở cả hai repo.
   - DB test là `erp_demo`; migration `20261220150000` đã áp ở đó, đã thử `migration:revert` rồi chạy lại (5 bảng và quyền dựng lại đủ).
   - Kiểm tra lần chạy 2026-12-20: `tsc`, eslint, prettier hai repo sạch; jest module kho hóa đơn 68 test PASS; vitest `core/inventory-movements` + `modules/inventory-movements-garage` 32 file / 123 test PASS; smoke `garage-invoice-stock` 24/24; smoke `garage-stock-flow` 32/32 (hồi quy, chạy trước 8.3.2); E2E `garage-invoice-stock` 14/14; E2E `garage-stock-flow` PASS (hồi quy).
   - Finding 7 của review Chặng A vẫn chưa sửa (lỗi hiếm trong đường kho làm lệnh phiếu dịch vụ trả lỗi, bấm lại là được).
   - Môi trường nào muốn chạy kho hóa đơn phải đặt `GARAGE_INVOICE_STOCK_FROM`; demo chưa đặt.
   - AFFiNE không có note tương ứng với module này.
-- **Hành động tiếp theo khi Resume**: chạy `/erp-local-changes-audit` nếu có sửa thêm, rồi Final Gate 8.4.1 khi anh yêu cầu commit và push.
+  - Story 3 (KINDU-5538, 2026-12-20): E2E `garage-stock-scenarios` 20/20 PASS trên cặp server tạm (ngày bật `2026-01-01`), kèm hướng dẫn có hình. Chưa commit: plan này, ba file E2E, `package.json` và skill `erp-e2e-playwright` của erp-web.
+- **Hành động tiếp theo khi Resume**: bản demo đã deploy chưa có `GARAGE_CASE_STOCK_ISSUE_FROM` / `GARAGE_INVOICE_STOCK_FROM` (nằm trong secret `ERP_MASTER_API_ENV`, anh tự thêm); bản dev local đã đặt `2026-12-21`. Chờ anh chốt 3 Open Questions và lịch xuống staging/production.
