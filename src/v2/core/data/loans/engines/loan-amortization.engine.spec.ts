@@ -87,6 +87,21 @@ describe('LoanAmortizationEngine', () => {
     expect(res.schedule[11].endingBalance).toBe(0);
   });
 
+  it('should generate CUSTOM_MONTHLY schedule and calculate actual tenorMonths', () => {
+    const res = LoanAmortizationEngine.generateSchedule({
+      principalAmount: 100000000,
+      annualInterestRate: 12,
+      tenorMonths: 24,
+      amortizationMethod: AmortizationMethod.CUSTOM_MONTHLY,
+      customMonthlyPayment: 10000000,
+      startDate: '2026-01-01',
+    });
+
+    expect(res.tenorMonths).toBe(11);
+    expect(res.schedule[0].totalPaymentDue).toBe(10000000);
+    expect(res.schedule[res.schedule.length - 1].endingBalance).toBe(0);
+  });
+
   it('should generate GRACE_PERIOD schedule with zero principal during grace period', () => {
     const res = LoanAmortizationEngine.generateSchedule({
       principalAmount: 120000000,
@@ -104,6 +119,21 @@ describe('LoanAmortizationEngine', () => {
     expect(res.schedule[11].endingBalance).toBe(0);
   });
 
+  it('should generate CUSTOM_MONTHLY schedule and calculate actual tenorMonths', () => {
+    const res = LoanAmortizationEngine.generateSchedule({
+      principalAmount: 100000000,
+      annualInterestRate: 12,
+      tenorMonths: 24,
+      amortizationMethod: AmortizationMethod.CUSTOM_MONTHLY,
+      customMonthlyPayment: 10000000,
+      startDate: '2026-01-01',
+    });
+
+    expect(res.tenorMonths).toBe(11);
+    expect(res.schedule[0].totalPaymentDue).toBe(10000000);
+    expect(res.schedule[res.schedule.length - 1].endingBalance).toBe(0);
+  });
+
   it('should generate MATURITY_LUMP_SUM schedule with principal and total interest paid at final period', () => {
     const res = LoanAmortizationEngine.generateSchedule({
       principalAmount: 50000000,
@@ -119,6 +149,38 @@ describe('LoanAmortizationEngine', () => {
     expect(res.schedule[5].principalDue).toBe(50000000);
     expect(res.schedule[5].interestDue).toBe(3000000); // 50m * 12% * (6/12)
     expect(res.schedule[5].endingBalance).toBe(0);
+  });
+
+  it('should generate OVERDRAFT schedule (12 months, monthly interest only, principal at maturity)', () => {
+    const res = LoanAmortizationEngine.generateSchedule({
+      principalAmount: 120000000,
+      annualInterestRate: 10,
+      tenorMonths: 12,
+      amortizationMethod: AmortizationMethod.OVERDRAFT,
+      startDate: '2026-01-01',
+    });
+
+    expect(res.schedule.length).toBe(12);
+    expect(res.schedule[0].principalDue).toBe(0);
+    expect(res.schedule[0].interestDue).toBe(1000000);
+    expect(res.schedule[10].principalDue).toBe(0);
+    expect(res.schedule[11].principalDue).toBe(120000000);
+    expect(res.schedule[11].endingBalance).toBe(0);
+  });
+
+  it('should generate CUSTOM_MONTHLY schedule and calculate actual tenorMonths', () => {
+    const res = LoanAmortizationEngine.generateSchedule({
+      principalAmount: 100000000,
+      annualInterestRate: 12,
+      tenorMonths: 24,
+      amortizationMethod: AmortizationMethod.CUSTOM_MONTHLY,
+      customMonthlyPayment: 10000000,
+      startDate: '2026-01-01',
+    });
+
+    expect(res.tenorMonths).toBe(11);
+    expect(res.schedule[0].totalPaymentDue).toBe(10000000);
+    expect(res.schedule[res.schedule.length - 1].endingBalance).toBe(0);
   });
 
   it('should auto normalize firstPaymentDate if earlier than startDate', () => {

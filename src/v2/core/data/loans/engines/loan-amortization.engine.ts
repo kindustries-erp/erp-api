@@ -48,6 +48,14 @@ export class LoanAmortizationEngine {
     }
     const monthlyRate = rate / 100 / 12;
 
+    if (
+      method === AmortizationMethod.CUSTOM_MONTHLY &&
+      input.customMonthlyPayment &&
+      input.customMonthlyPayment > 0
+    ) {
+      return this.generateCustomMonthlySchedule(input, firstDate, monthlyRate);
+    }
+
     const schedule: LoanSchedulePeriod[] = [];
     let curBal = P;
     let totalInterest = 0;
@@ -73,7 +81,10 @@ export class LoanAmortizationEngine {
       } else if (method === AmortizationMethod.EQUAL_PRINCIPAL) {
         pDue = k === n ? begBal : equalPrincipal;
         iDue = this.round2(begBal * monthlyRate);
-      } else if (method === AmortizationMethod.BULLET) {
+      } else if (
+        method === AmortizationMethod.BULLET ||
+        method === AmortizationMethod.OVERDRAFT
+      ) {
         iDue = this.round2(begBal * monthlyRate);
         pDue = k === n ? begBal : 0;
       } else if (method === AmortizationMethod.FLAT) {
@@ -130,6 +141,67 @@ export class LoanAmortizationEngine {
       startDate,
       firstPaymentDate: firstDate,
       monthlyPaymentEstimate: monthlyEstimate,
+      totalInterestDue: roundedTotalInterest,
+      totalAmountDue: totalAmount,
+      schedule,
+    };
+  }
+
+  private static generateCustomMonthlySchedule(
+    input: LoanSimulationInput,
+    firstDate: string,
+    monthlyRate: number,
+  ): LoanSimulationResult {
+    const {
+      principalAmount: P,
+      annualInterestRate: rate,
+      tenorMonths: n,
+    } = input;
+    const targetPay = input.customMonthlyPayment ?? 0;
+    const schedule: LoanSchedulePeriod[] = [];
+    let curBal = P;
+    let totalInterest = 0;
+    const maxMonths =
+      targetPay > this.round2(P * monthlyRate) ? 360 : Math.max(1, n);
+
+    for (let k = 1; k <= maxMonths && curBal > 0; k++) {
+      const dueDate = this.addMonths(firstDate, k - 1);
+      const begBal = curBal;
+      const iDue = this.round2(begBal * monthlyRate);
+      let pDue = 0;
+      if (k === maxMonths) {
+        pDue = begBal;
+      } else if (targetPay > iDue) {
+        pDue = Math.min(begBal, this.round2(targetPay - iDue));
+      }
+      const totalDue = this.round2(pDue + iDue);
+      const endBal = this.round2(Math.max(0, begBal - pDue));
+      curBal = endBal;
+      totalInterest += iDue;
+
+      schedule.push({
+        periodNumber: k,
+        dueDate,
+        beginningBalance: begBal,
+        principalDue: pDue,
+        interestDue: iDue,
+        totalPaymentDue: totalDue,
+        endingBalance: endBal,
+      });
+    }
+
+    const roundedTotalInterest = this.round2(totalInterest);
+    const totalAmount = this.round2(P + roundedTotalInterest);
+    return {
+      principalAmount: P,
+      annualInterestRate: rate,
+      tenorMonths: schedule.length,
+      amortizationMethod: AmortizationMethod.CUSTOM_MONTHLY,
+      startDate: input.startDate,
+      firstPaymentDate: firstDate,
+      monthlyPaymentEstimate: this.round2(
+        totalAmount / Math.max(1, schedule.length),
+      ),
       totalInterestDue: roundedTotalInterest,
       totalAmountDue: totalAmount,
       schedule,
@@ -265,7 +337,10 @@ export class LoanAmortizationEngine {
       } else if (method === AmortizationMethod.EQUAL_PRINCIPAL) {
         pDue = k === n ? begBal : equalPRem;
         iDue = this.round2(begBal * monthlyRate);
-      } else if (method === AmortizationMethod.BULLET) {
+      } else if (
+        method === AmortizationMethod.BULLET ||
+        method === AmortizationMethod.OVERDRAFT
+      ) {
         iDue = this.round2(begBal * monthlyRate);
         pDue = k === n ? begBal : 0;
       } else if (method === AmortizationMethod.FLAT) {
