@@ -13,15 +13,18 @@ describe('garage-branch.helper', () => {
     delete process.env.GARAGE_DEFAULT_BRANCH_CODE;
   });
 
-  it('trống thì tìm chi nhánh mặc định theo mã PQ', async () => {
+  it('trống thì lấy chi nhánh được chọn, chưa chọn thì theo mã PQ', async () => {
     const m = db([PQ]);
     await expect(resolveGarageBranch(m, null)).resolves.toEqual({
       branchId: 'pq',
       branchName: 'Phổ Quang',
     });
-    expect(m.query).toHaveBeenCalledWith(expect.stringContaining('code = $1'), [
-      'PQ',
-    ]);
+    expect(m.query).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /is_garage_default OR code = \$1[\s\S]*ORDER BY is_garage_default DESC/,
+      ),
+      ['PQ'],
+    );
   });
 
   it('đổi được mã mặc định qua env', async () => {
@@ -42,9 +45,9 @@ describe('garage-branch.helper', () => {
     ]);
   });
 
-  it('không có chi nhánh mặc định thì báo rõ mã và biến cấu hình', async () => {
+  it('không có chi nhánh mặc định thì chỉ chỗ chọn', async () => {
     await expect(resolveGarageBranch(db([]))).rejects.toThrow(
-      /mã PQ.*GARAGE_DEFAULT_BRANCH_CODE/,
+      /Danh mục Chi nhánh/,
     );
     await expect(resolveGarageBranch(db([]), 'x')).rejects.toBeInstanceOf(
       BadRequestException,

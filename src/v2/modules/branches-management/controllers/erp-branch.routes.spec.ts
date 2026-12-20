@@ -1,4 +1,5 @@
 import {
+  ExecutionContext,
   INestApplication,
   UnauthorizedException,
   ValidationPipe,
@@ -7,6 +8,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { applyGlobalPrefix } from '@/common/config/global-prefix.config';
+import { ErpAction, RbacAccessService } from '@/v2/core/platform/rbac';
 import { BranchesManagementService } from '../branches-management.service';
 import { BranchExternalLinkService } from '../services/branch-external-link.service';
 import { ErpBranchController } from './erp-branch.controller';
@@ -28,7 +30,9 @@ describe('ErpBranchController HTTP routes', () => {
     create: jest.fn(),
     update: jest.fn(),
     remove: jest.fn(),
+    setGarageDefault: jest.fn(),
   };
+  const rbac = { hasAllPermissions: jest.fn() };
 
   const links = { findByBranch: jest.fn() };
 
@@ -38,12 +42,14 @@ describe('ErpBranchController HTTP routes', () => {
       providers: [
         { provide: BranchesManagementService, useValue: service },
         { provide: BranchExternalLinkService, useValue: links },
+        { provide: RbacAccessService, useValue: rbac },
       ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({
-        canActivate: () => {
+        canActivate: (context: ExecutionContext) => {
           if (!allowed) throw new UnauthorizedException();
+          context.switchToHttp().getRequest().user = { sub: 'u1' };
           return true;
         },
       })
@@ -181,6 +187,38 @@ describe('ErpBranchController HTTP routes', () => {
       .expect(400);
     expect(service.create).not.toHaveBeenCalled();
     expect(service.update).not.toHaveBeenCalled();
+  });
+
+  describe('PUT garage-default', () => {
+    const url = '/api/v2/branches/garage-default';
+    const branchId = '7b0c9f0e-1111-4222-8333-444455556666';
+
+    it('đổi được khi có quyền sửa cấu hình kế toán', async () => {
+      rbac.hasAllPermissions.mockResolvedValue(true);
+      service.setGarageDefault.mockResolvedValue({ id: branchId, name: 'LVL' });
+      await request(app.getHttpServer())
+        .put(url)
+        .send({ branchId })
+        .expect(200, { id: branchId, name: 'LVL' });
+      expect(service.setGarageDefault).toHaveBeenCalledWith(branchId);
+      expect(rbac.hasAllPermissions).toHaveBeenCalledWith('u1', [
+        { resource: 'accounting_configs', action: ErpAction.UPDATE },
+      ]);
+    });
+
+    it('403 khi thiếu quyền, 400 khi branchId không phải UUID', async () => {
+      rbac.hasAllPermissions.mockResolvedValue(false);
+      await request(app.getHttpServer())
+        .put(url)
+        .send({ branchId })
+        .expect(403);
+      rbac.hasAllPermissions.mockResolvedValue(true);
+      await request(app.getHttpServer())
+        .put(url)
+        .send({ branchId: 'PQ' })
+        .expect(400);
+      expect(service.setGarageDefault).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps hard DELETE and JWT-only protection on every route', async () => {

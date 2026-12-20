@@ -11,9 +11,22 @@ export interface GarageBranchFields {
 
 const DEFAULT_CODE = 'PQ';
 
-/** Mã chi nhánh mặc định của garage (`branches_management.code`), đổi được qua env. */
+/** Mã chi nhánh dùng khi chưa chọn chi nhánh mặc định trên màn hình; đổi được qua env. */
 export function garageDefaultBranchCode(): string {
   return process.env.GARAGE_DEFAULT_BRANCH_CODE?.trim() || DEFAULT_CODE;
+}
+
+/** Chi nhánh mặc định đang áp dụng: chi nhánh được chọn trên màn hình, chưa chọn thì tìm theo mã. */
+export async function findGarageDefaultBranch(
+  m: Queryable,
+): Promise<GarageBranchFields | null> {
+  const [row] = (await m.query(
+    `SELECT id::text AS id, name FROM branches_management
+      WHERE (is_garage_default OR code = $1) AND is_deleted = false
+      ORDER BY is_garage_default DESC LIMIT 1`,
+    [garageDefaultBranchCode()],
+  )) as Array<{ id: string; name: string }>;
+  return row ? { branchId: row.id, branchName: row.name } : null;
 }
 
 /**
@@ -24,19 +37,19 @@ export async function resolveGarageBranch(
   m: Queryable,
   branchId?: string | null,
 ): Promise<GarageBranchFields> {
-  const code = garageDefaultBranchCode();
-  const [row] = (await m.query(
-    `SELECT id::text AS id, name FROM branches_management
-      WHERE ${branchId ? 'id' : 'code'} = $1 AND is_deleted = false LIMIT 1`,
-    [branchId || code],
-  )) as Array<{ id: string; name: string }>;
-  if (!row) {
+  if (!branchId) {
+    const found = await findGarageDefaultBranch(m);
+    if (found) return found;
     throw new BadRequestException(
-      branchId
-        ? 'Chi nhánh không tồn tại.'
-        : `Không tìm thấy chi nhánh mặc định của garage (mã ${code}). Tạo chi nhánh này hoặc đặt GARAGE_DEFAULT_BRANCH_CODE.`,
+      'Chưa có chi nhánh mặc định của garage. Vào Danh mục Chi nhánh để chọn.',
     );
   }
+  const [row] = (await m.query(
+    `SELECT id::text AS id, name FROM branches_management
+      WHERE id = $1 AND is_deleted = false LIMIT 1`,
+    [branchId],
+  )) as Array<{ id: string; name: string }>;
+  if (!row) throw new BadRequestException('Chi nhánh không tồn tại.');
   return { branchId: row.id, branchName: row.name };
 }
 

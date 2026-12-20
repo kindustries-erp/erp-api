@@ -216,16 +216,15 @@ try {
   );
 
   const ledger = await q(
-    `SELECT t.invoice_flag, b.code FROM garage_stock_transactions t
-       LEFT JOIN branches_management b ON b.id = t.branch_id
+    `SELECT t.invoice_flag, t.branch_id::text AS branch_id FROM garage_stock_transactions t
       WHERE t.item_code = $1`,
     [ITEM],
   );
-  const defaultCode = process.env.GARAGE_DEFAULT_BRANCH_CODE ?? 'PQ';
+  const home = (await api('GET', 'branches/garage-default')).d;
   check(
     'A5 nhập khác không chọn chi nhánh: sổ kho ở chi nhánh mặc định, ngăn không hóa đơn',
     ledger.length === 1 &&
-      ledger[0].code === defaultCode &&
+      ledger[0].branch_id === home.id &&
       Number(ledger[0].invoice_flag) === 0,
     JSON.stringify(ledger),
   );

@@ -6,15 +6,20 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
+import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { PaginationDto } from '@/common/dto/pagination.dto';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { BranchesManagementService } from '../branches-management.service';
 import { CreateErpBranchDto } from '../dto/create-erp-branch.dto';
 import { ErpBranchListResponseDto } from '../dto/erp-branch-list-response.dto';
+import { SetGarageDefaultBranchDto } from '../dto/set-garage-default-branch.dto';
 import { UpdateErpBranchDto } from '../dto/update-erp-branch.dto';
 import { ParseBranchBodyPipe } from '../pipes/parse-branch-body.pipe';
 import { BranchExternalLinkService } from '../services/branch-external-link.service';
@@ -35,10 +40,21 @@ export class ErpBranchController {
     return this.service.findAll(query);
   }
 
-  /** Chi nhánh điền sẵn cho chứng từ garage (`GARAGE_DEFAULT_BRANCH_CODE`, mặc định PQ). */
+  /** Chi nhánh điền sẵn cho chứng từ garage (chưa chọn thì lấy `GARAGE_DEFAULT_BRANCH_CODE`, rồi tới PQ). */
   @Get('garage-default')
   findGarageDefault() {
     return this.service.findGarageDefault();
+  }
+
+  /** Đổi chi nhánh mặc định của garage; quyết định tài khoản con của chứng từ mới nên cần quyền cấu hình kế toán. */
+  @UseGuards(CoreRbacGuard)
+  @RequirePermissions({
+    resource: ErpResource.ACCOUNTING_CONFIGS,
+    action: ErpAction.UPDATE,
+  })
+  @Put('garage-default')
+  setGarageDefault(@Body() body: SetGarageDefaultBranchDto) {
+    return this.service.setGarageDefault(body.branchId);
   }
 
   /** Liên kết nguồn ngoài của chi nhánh (Kgara: `externalId`, `accountKey`), dùng khi đối chiếu với đơn vị KGara. */

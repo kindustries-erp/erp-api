@@ -19,6 +19,7 @@ describe('BranchesManagementService', () => {
     create: jest.fn(),
     update: jest.fn(),
     remove: jest.fn(),
+    setGarageDefault: jest.fn(),
   };
   let service: BranchesManagementService;
 
@@ -58,6 +59,18 @@ describe('BranchesManagementService', () => {
       id: 'pq',
       name: 'Phổ Quang',
     });
+  });
+
+  it('returns the newly chosen garage default in the same shape', async () => {
+    command.setGarageDefault.mockResolvedValue({
+      branchId: 'lvl',
+      branchName: 'Lê Văn Lương',
+    });
+    expect(await service.setGarageDefault('lvl')).toEqual({
+      id: 'lvl',
+      name: 'Lê Văn Lương',
+    });
+    expect(command.setGarageDefault).toHaveBeenCalledWith('lvl');
   });
 
   it('keeps creation and update messages, including null on a missing row', async () => {
