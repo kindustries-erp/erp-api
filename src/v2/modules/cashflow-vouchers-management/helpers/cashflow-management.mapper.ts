@@ -45,6 +45,7 @@ export function toCashflowManagementRow(
     correspondentAccount: v.correspondentAccount ?? null,
     correspondentBank: v.correspondentBank ?? null,
     categoryId: v.categoryId ?? null,
+    hasInvoice: v.hasInvoice ?? null,
     cashflowClassification: v.cashflowClassification ?? null,
     cashflowPurpose: v.cashflowPurpose ?? null,
     paymentMethod: v.paymentMethod ?? null,

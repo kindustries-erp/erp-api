@@ -11,3 +11,8 @@ description: Nhật ký chung V2 (sổ riêng, không dùng erp_journal_entries)
 - Chỉ sửa, xóa được bút toán `PENDING`. Sửa tay đặt `manuallyEdited`, lần `sync` sau không ghi đè.
 - Trạng thái ghi sổ cho màn chứng từ: `helpers/journal-status.sql.ts` (`journalStatusSql`).
 - `journal-write-boundary.spec.ts`: module mới không đụng sổ V1, chỉ module này ghi bảng sổ.
+
+## Cờ hóa đơn trên dòng bút toán (2026-12-20, KINDU-5375/5376)
+
+- `journal_entry_lines_finance.invoice_flag smallint null`. Response dòng có `invoiceFlag`; cảnh báo mới `CHILD_ACCOUNT_MISSING`.
+- `JournalEntryCommandService` gọi `JournalDimensionLookupService` ở mọi chỗ ghi dòng. Sửa tay: từ chối tài khoản `isPostable=false`; chọn tài khoản con thì `branchId` và `invoiceFlag` của dòng được căn theo con (`alignManual`).

@@ -7,6 +7,7 @@ describe('BranchesManagementService', () => {
     extraData: {},
     code: 'HN',
     name: 'Ha Noi',
+    branchNo: null,
     address: null,
     isActive: false,
     createdAt,

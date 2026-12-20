@@ -38,6 +38,8 @@ const REFERENCING_TABLES: ReadonlyArray<{
     live: 'is_deleted = false',
     match: '(branch_id = $1 OR $1 = ANY(branch_ids))',
   },
+  // Tài khoản con theo chi nhánh (mã <gốc><XX><Y>)
+  { table: 'chart_of_accounts_management', live: 'is_deleted = false' },
 ];
 
 @Injectable()
@@ -59,5 +61,15 @@ export class BranchReferenceService extends BranchReferencePort {
       if (count > 0) found.push({ table, count });
     }
     return found;
+  }
+
+  /** Đã có tài khoản con mang mã số chi nhánh này thì khóa đổi `branchNo`. */
+  async isBranchNoLocked(branchId: string): Promise<boolean> {
+    const rows: Array<{ count: string }> = await this.dataSource.query(
+      `SELECT count(*)::text AS count FROM chart_of_accounts_management
+       WHERE branch_id = $1 AND is_deleted = false`,
+      [branchId],
+    );
+    return Number(rows[0]?.count ?? 0) > 0;
   }
 }

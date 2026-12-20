@@ -74,3 +74,8 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - `CashflowMasterService` khi tạo hoặc đổi `accountingAccountId`: tài khoản phải còn hiệu lực trong `chart_of_accounts_management`; tạo hoặc đổi `branchId`: chi nhánh phải còn trong `branches_management`. Đường ghi V1 (`bank-transactions-core`) chưa kiểm.
 - Quản lý quy tắc: `/api/v2/cashflow-vouchers-management/account-mappings` (đọc: quyền sao kê hoặc sổ quỹ; ghi: `ACCOUNTING_CONFIGS`).
 - Không hạch toán, không cấn trừ. Mọi cấn trừ đi qua `netoff-flow-finance`; `netoff-write-boundary.spec.ts` chặn đường ghi khác trong `src/v2`.
+
+## Cờ có hóa đơn (2026-12-20, KINDU-5375/5376)
+
+- `cashflow_vouchers_management.has_invoice boolean null`: `true` có hóa đơn, `false` không có hóa đơn (không phải "chưa có"), `null` chưa xác định. Nhận ở PATCH nhãn và POST nhập tay (`hasInvoice`), trả ở response.
+- Phiếu `null` mà dính tài khoản tách thì bút toán báo `CHILD_ACCOUNT_MISSING` cho tới khi kế toán chọn.

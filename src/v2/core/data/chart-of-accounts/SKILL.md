@@ -4,11 +4,11 @@ Lõi base-only cho danh mục tài khoản kế toán và quy tắc "phân loạ
 
 ## Use case
 
-| Use case | Vào lõi | Riêng module / `extraData` |
-| :--- | :--- | :--- |
+| Use case                                                                                 | Vào lõi                                                                                                                                                              | Riêng module / `extraData`                 |
+| :--------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------- |
 | Doanh nghiệp thương mại, dịch vụ, garage (TT99/TT200): phân loại hóa đơn mua/bán, sao kê | cây tài khoản (`accountCode`, `accountName`, `accountType`, `parentId`, `isActive`); quy tắc `scope`, `direction`, `classificationCode`, `debit/credit/vatAccountId` | bảng phân loại hóa đơn, mục đích dòng tiền |
-| Hộ kinh doanh, bán lẻ, F&B (TT88): thu POS, chi nguyên liệu, phí sàn | dùng lại toàn bộ trường lõi | ngành hàng, ngưỡng thuế |
-| Công ty dự án, xây dựng, phần mềm: chi phí theo công trình, tạm ứng | dùng lại toàn bộ trường lõi | mã dự án, trung tâm chi phí |
+| Hộ kinh doanh, bán lẻ, F&B (TT88): thu POS, chi nguyên liệu, phí sàn                     | dùng lại toàn bộ trường lõi                                                                                                                                          | ngành hàng, ngưỡng thuế                    |
+| Công ty dự án, xây dựng, phần mềm: chi phí theo công trình, tạm ứng                      | dùng lại toàn bộ trường lõi                                                                                                                                          | mã dự án, trung tâm chi phí                |
 
 ## Thành phần
 

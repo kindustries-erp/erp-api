@@ -345,3 +345,68 @@ describe('AbstractPostingFlowService.refresh', () => {
     expect(journal.replacePending).not.toHaveBeenCalled();
   });
 });
+
+describe('AbstractPostingFlowService: tài khoản đã tách', () => {
+  const split = (ids: string[]) => {
+    defaults.splitAccountIds = ids;
+  };
+  afterEach(() => {
+    delete defaults.splitAccountIds;
+  });
+
+  it('bút toán dính tài khoản tách dùng vân tay có chi nhánh và cờ hóa đơn', async () => {
+    split(['331']);
+    const { sync, journal } = setup(null);
+    await sync();
+    expect(journal.createPending.mock.calls[0][2].fingerprint).toBe(
+      fingerprintSource(source, true),
+    );
+  });
+
+  it('bút toán không dính tài khoản tách giữ vân tay cũ', async () => {
+    split(['156']);
+    const { sync, journal } = setup(null);
+    await sync();
+    expect(journal.createPending.mock.calls[0][2].fingerprint).toBe(
+      fingerprintSource(source),
+    );
+  });
+
+  it('bật tách sau khi ghi sổ không làm bút toán đã ghi sổ thành lệch nguồn', async () => {
+    split(['331']);
+    const { sync, journal } = setup(entry({ status: 'POSTED' }));
+    await expect(sync()).resolves.toMatchObject({ data: { unchanged: 1 } });
+    expect(journal.setStale).not.toHaveBeenCalled();
+  });
+
+  it('đổi chi nhánh làm bút toán sửa tay dính tài khoản tách thành lệch nguồn', async () => {
+    split(['331']);
+    const { sync, journal, manager } = setup(
+      entry({
+        manuallyEdited: true,
+        fingerprint: fingerprintSource({ ...source, branchIds: ['pq'] }, true),
+      }),
+    );
+    await expect(sync()).resolves.toMatchObject({ data: { stale: 1 } });
+    expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
+  });
+
+  it('không duyệt khi còn dòng ở tài khoản đã tách', async () => {
+    split(['331']);
+    const { flow, journal } = setup(entry());
+    const result = await flow.approve(['e1'], {}, meta());
+    expect(result.data).toEqual([{ id: 'e1', ok: false, entryNo: null }]);
+    expect(result.issues).toMatchObject([
+      { code: 'CHILD_ACCOUNT_MISSING', severity: 'warning' },
+    ]);
+    expect(journal.approve).not.toHaveBeenCalled();
+  });
+
+  it('duyệt được bút toán mang vân tay có chiều khi nguồn không đổi', async () => {
+    const { flow } = setup(
+      entry({ fingerprint: fingerprintSource(source, true) }),
+    );
+    const result = await flow.approve(['e1'], {}, meta());
+    expect(result.data[0].ok).toBe(true);
+  });
+});

@@ -27,11 +27,18 @@ import {
   splitLinesByBranch,
   totalDebit,
 } from '../helpers/journal-entry.helper';
+import {
+  JournalDimensionLookupService,
+  withDimensionWarning,
+} from './journal-dimension-lookup.service';
 
 /** Nơi ghi duy nhất của `journal_entries_finance` và dòng của nó. */
 @Injectable()
 export class JournalEntryCommandService implements PostingJournalPort {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly dimensions: JournalDimensionLookupService,
+  ) {}
 
   async findLatest(
     manager: EntityManager,
@@ -61,10 +68,13 @@ export class JournalEntryCommandService implements PostingJournalPort {
     origin: 'AUTO' | 'MANUAL' = 'AUTO',
   ): Promise<string> {
     const repo = manager.getRepository(JournalEntryEntity);
-    const lines = splitLinesByBranch(draft.lines, source.branchIds);
+    const { lines, missing } = await this.dimensions.resolve(
+      manager,
+      splitLinesByBranch(draft.lines, source.branchIds),
+    );
     const entry = await repo.save(
       repo.create({
-        ...this.header(source, draft, lines),
+        ...this.header(source, draft, lines, missing),
         sourceType: source.sourceType,
         sourceId: source.sourceId,
         status: 'PENDING',
@@ -86,9 +96,12 @@ export class JournalEntryCommandService implements PostingJournalPort {
     draft: PostingDraft,
   ): Promise<boolean> {
     const entry = await this.lockPending(manager, id);
-    const lines = splitLinesByBranch(draft.lines, source.branchIds);
+    const { lines, missing } = await this.dimensions.resolve(
+      manager,
+      splitLinesByBranch(draft.lines, source.branchIds),
+    );
     const current = await this.lines(manager, id);
-    const header = this.header(source, draft, lines);
+    const header = this.header(source, draft, lines, missing);
     const same =
       linesSignature(current) === linesSignature(lines) &&
       entry.sourceFingerprint === header.sourceFingerprint &&
@@ -235,7 +248,10 @@ export class JournalEntryCommandService implements PostingJournalPort {
     }
   }
 
-  /** Chứng từ đổi chi nhánh: chia lại dòng của bút toán còn sống, không đổi tài khoản và số tiền. */
+  /**
+   * Chứng từ đổi chi nhánh: chia lại dòng của bút toán còn sống, không đổi số tiền.
+   * Dòng ở tài khoản đã tách được chọn lại tài khoản con theo chi nhánh mới.
+   */
   async reallocate(
     manager: EntityManager,
     sourceType: JournalSourceType,
@@ -244,17 +260,28 @@ export class JournalEntryCommandService implements PostingJournalPort {
   ): Promise<void> {
     const latest = await this.findLatest(manager, sourceType, sourceId);
     if (!latest || !['PENDING', 'POSTED'].includes(latest.status)) return;
-    const lines = splitLinesByBranch(mergeLines(latest.lines), branchIds);
+    const base = await this.dimensions.toBase(manager, latest.lines);
+    const { lines, missing } = await this.dimensions.resolve(
+      manager,
+      splitLinesByBranch(mergeLines(base), branchIds),
+    );
     await this.writeLines(manager, latest.id, lines);
-    await manager
-      .getRepository(JournalEntryEntity)
-      .update(latest.id, { branchIds });
+    const repo = manager.getRepository(JournalEntryEntity);
+    const entry = await repo.findOne({
+      select: { id: true, warnings: true },
+      where: { id: latest.id },
+    });
+    await repo.update(latest.id, {
+      branchIds,
+      warnings: withDimensionWarning(entry?.warnings ?? [], missing),
+    });
   }
 
   private header(
     source: PostingSource,
     draft: PostingDraft,
     lines: PostingLine[],
+    missingChild = false,
   ) {
     return {
       entryDate: source.date,
@@ -265,7 +292,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
       totalAmount: totalDebit(lines).toFixed(2),
       branchIds: source.branchIds,
       sourceFingerprint: draft.fingerprint,
-      warnings: draft.warnings,
+      warnings: withDimensionWarning(draft.warnings, missingChild),
     };
   }
 
@@ -299,6 +326,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
       credit: Number(r.credit),
       description: r.description ?? '',
       branchId: r.branchId,
+      invoiceFlag: r.invoiceFlag ?? null,
     }));
   }
 
@@ -315,6 +343,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
         entryId,
         accountId: l.accountId,
         branchId: l.branchId ?? null,
+        invoiceFlag: l.invoiceFlag ?? null,
         debit: l.debit.toFixed(2),
         credit: l.credit.toFixed(2),
         description: l.description,
@@ -363,15 +392,18 @@ export class JournalEntryCommandService implements PostingJournalPort {
       credit: number;
       description?: string;
       branchId?: string | null;
+      invoiceFlag?: number | null;
     }[],
   ): Promise<PostingLine[]> {
-    const lines = input.map((l) => ({
+    const raw: PostingLine[] = input.map((l) => ({
       accountId: l.accountId,
       debit: Number(l.debit) || 0,
       credit: Number(l.credit) || 0,
       description: (l.description ?? '').trim(),
       branchId: l.branchId ?? null,
+      invoiceFlag: l.invoiceFlag ?? null,
     }));
+    const lines = await this.dimensions.alignManual(manager, raw);
     if (lines.some((l) => l.debit > 0 === l.credit > 0)) {
       throw new BadRequestException(
         'Mỗi dòng phải có đúng một vế Nợ hoặc Có lớn hơn 0.',

@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsDateString,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -39,6 +40,15 @@ export class JournalEntryLineDto {
   @IsOptional()
   @IsUUID()
   branchId?: string | null;
+
+  @ApiPropertyOptional({
+    enum: [0, 1],
+    nullable: true,
+    description: '1 có hóa đơn, 0 không hóa đơn',
+  })
+  @IsOptional()
+  @IsIn([0, 1])
+  invoiceFlag?: number | null;
 }
 
 /** Chỉ sửa được bút toán chờ duyệt. */

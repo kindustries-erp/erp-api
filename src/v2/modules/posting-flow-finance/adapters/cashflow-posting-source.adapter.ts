@@ -22,7 +22,7 @@ const selectSql = (where: string) => `
          v.amount, v.note, v.description, v.reference_number,
          v.correspondent_name, v.partner_name,
          v.cashflow_classification AS classification, v.cashflow_purpose AS purpose,
-         v.branch_ids, v.branch_id,
+         v.branch_ids, v.branch_id, v.has_invoice,
          coalesce(m.id, f.id) AS money_account_id
     FROM cashflow_vouchers_management v
     LEFT JOIN finance_bank_accounts ba ON ba.id = v.bank_account_id

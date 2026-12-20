@@ -22,12 +22,39 @@ export abstract class AbstractBranchCommandService<
     return { id, isDeleted: false } as unknown as FindOptionsWhere<TBranch>;
   }
 
+  /** Chuẩn hóa `branchNo` từ body: chuỗi rỗng coi như bỏ mã (null). */
+  private readBranchNo(data: BranchInput): string | null | undefined {
+    if (data.branchNo === undefined) return undefined;
+    // DTO đã kiểm định dạng 2 chữ số; giá trị khác chuỗi coi như bỏ mã.
+    if (typeof data.branchNo !== 'string' || data.branchNo === '') return null;
+    return data.branchNo;
+  }
+
+  /** 409 khi mã số đã thuộc về chi nhánh sống khác. */
+  private async assertBranchNoFree(branchNo: string, exceptId?: string) {
+    const holder = await this.repository.findOne({
+      where: {
+        branchNo,
+        isDeleted: false,
+      } as unknown as FindOptionsWhere<TBranch>,
+    });
+    if (holder && holder.id !== exceptId) {
+      throw new ConflictException(
+        `Mã số chi nhánh ${branchNo} đã được dùng cho chi nhánh ${holder.code}.`,
+      );
+    }
+  }
+
   async create(data: BranchInput) {
     if (data.extraData !== undefined) assertValidExtraData(data.extraData);
+    const branchNo = this.readBranchNo(data);
+    if (branchNo) await this.assertBranchNoFree(branchNo);
     const item = this.repository.create({
       code: data.code as string,
       name: data.name as string,
       isActive: data.is_active as boolean,
+      // Chỉ gửi branchNo khi client có gửi: cột DB mặc định null.
+      ...(branchNo !== undefined ? { branchNo } : {}),
       // Không gửi extraData khi client bỏ trống: cột DB mặc định '{}'.
       ...(data.extraData !== undefined
         ? { extraData: data.extraData as Record<string, unknown> }
@@ -51,6 +78,17 @@ export abstract class AbstractBranchCommandService<
       name: data.name,
       isActive: data.is_active,
     };
+    const branchNo = this.readBranchNo(data);
+    if (branchNo !== undefined && branchNo !== (current.branchNo ?? null)) {
+      // Mã số đã nằm trong mã tài khoản con thì không đổi được nữa.
+      if (current.branchNo && (await this.references.isBranchNoLocked(id))) {
+        throw new ConflictException(
+          'Chi nhánh đã có tài khoản con, không thể đổi mã số chi nhánh.',
+        );
+      }
+      if (branchNo) await this.assertBranchNoFree(branchNo, id);
+      patch.branchNo = branchNo;
+    }
     if (data.extraData !== undefined) {
       assertValidExtraData(data.extraData);
       // Merge cấp 1 với dữ liệu đang lưu; chỉ ghi cột khi client gửi extraData.

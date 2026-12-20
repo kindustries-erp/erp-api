@@ -84,11 +84,13 @@ const toLine = (
   accountId: string,
   value: number,
   description: string,
+  invoiceFlag: number | null,
 ): PostingLine => ({
   accountId,
   debit: side === 'DEBIT' ? value / 100 : 0,
   credit: side === 'CREDIT' ? value / 100 : 0,
   description,
+  invoiceFlag,
 });
 
 const tempAccountFor = (
@@ -118,7 +120,16 @@ export function buildPosting(
     const value = Math.min(cents(item.amount), base.TOTAL - settled);
     if (value <= 0) continue;
     settled += value;
-    lines.push(toLine(counterSide, item.accountId, value, item.description));
+    // Phần cấn vào hóa đơn luôn là giao dịch có hóa đơn.
+    lines.push(
+      toLine(
+        counterSide,
+        item.accountId,
+        value,
+        item.description,
+        item.invoiceFlag ?? 1,
+      ),
+    );
   }
   const remainder = base.TOTAL - settled;
 
@@ -157,6 +168,7 @@ export function buildPosting(
         ruleLine.amountBase === 'VAT'
           ? `${source.description} - Thuế GTGT`
           : source.description,
+        source.invoiceFlag ?? null,
       ),
     );
   }
@@ -178,23 +190,39 @@ export function isBalanced(
   return lines.length > 0 && debit === credit && debit > 0;
 }
 
-/** Dấu vân tay phần chứng từ nguồn quyết định cách hạch toán. Không gồm diễn giải và chi nhánh. */
-export function fingerprintSource(source: PostingSource): string {
+/**
+ * Dấu vân tay phần chứng từ nguồn quyết định cách hạch toán. Không gồm diễn giải.
+ * Chi nhánh và cờ hóa đơn chỉ tham gia khi `dimensional` (bút toán dính tài khoản
+ * đã tách): chứng từ không dính tài khoản tách giữ nguyên dấu vân tay cũ.
+ */
+export function fingerprintSource(
+  source: PostingSource,
+  dimensional = false,
+): string {
   const settlements = source.settlements
     .map((s) => `${s.accountId}:${cents(s.amount)}`)
     .sort();
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        source.direction,
-        source.classificationCode,
-        cents(source.total),
-        cents(source.preVat),
-        cents(source.vat),
-        source.moneyAccountId,
-        source.date,
-        settlements,
-      ]),
-    )
-    .digest('hex');
+  const parts: unknown[] = [
+    source.direction,
+    source.classificationCode,
+    cents(source.total),
+    cents(source.preVat),
+    cents(source.vat),
+    source.moneyAccountId,
+    source.date,
+    settlements,
+  ];
+  if (dimensional) {
+    parts.push([...source.branchIds].sort(), source.invoiceFlag ?? null);
+  }
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/** Bút toán có dòng rơi vào tài khoản đã tách hay không. */
+export function touchesSplitAccount(
+  lines: readonly { accountId: string }[],
+  defaults: PostingDefaults,
+): boolean {
+  const split = defaults.splitAccountIds;
+  return !!split?.length && lines.some((l) => split.includes(l.accountId));
 }

@@ -35,6 +35,7 @@ type ManagementCreateInput = CreateCashflowVoucherInput &
       | 'correspondentAccount'
       | 'correspondentBank'
       | 'categoryId'
+      | 'hasInvoice'
       | 'cashflowClassification'
       | 'cashflowPurpose'
     >
@@ -128,6 +129,7 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
         correspondentAccount: dto.correspondentAccount ?? null,
         correspondentBank: dto.correspondentBank ?? null,
         categoryId: dto.categoryId ?? null,
+        hasInvoice: dto.hasInvoice ?? null,
         cashflowClassification: dto.cashflowClassification ?? null,
         cashflowPurpose: dto.cashflowPurpose ?? null,
       });
@@ -179,6 +181,7 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     ] as const) {
       if (dto[key] !== undefined) row[key] = dto[key] ?? null;
     }
+    if (dto.hasInvoice !== undefined) row.hasInvoice = dto.hasInvoice ?? null;
     const saved = await manager
       .getRepository(CashflowVoucherManagement)
       .save(row);

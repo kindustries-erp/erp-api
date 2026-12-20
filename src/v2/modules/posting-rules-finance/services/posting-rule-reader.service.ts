@@ -54,6 +54,11 @@ export class PostingRuleReaderService implements PostingRulePort {
         { accountCode: Like(TEMP_CODE_PATTERN), isDeleted: false },
       ],
     });
+    // Tài khoản gốc đã tách theo chi nhánh và hóa đơn: không hạch toán thẳng.
+    const split = await repo.find({
+      select: { id: true },
+      where: { isDeleted: false, isPostable: false },
+    });
     const idOf = (code: string): string => {
       const found = accounts.find((a) => a.accountCode === code);
       if (!found) {
@@ -72,6 +77,7 @@ export class PostingRuleReaderService implements PostingRulePort {
       tempAccountIds: accounts
         .filter((a) => a.accountCode.startsWith('T0'))
         .map((a) => a.id),
+      splitAccountIds: (split ?? []).map((a) => a.id),
     };
   }
 }

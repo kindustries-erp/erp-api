@@ -4,7 +4,12 @@ import type {
   PostingRuleLine,
   PostingSource,
 } from '../contracts/posting-flow-core.contract';
-import { buildPosting, fingerprintSource, isBalanced } from './posting.engine';
+import {
+  buildPosting,
+  fingerprintSource,
+  isBalanced,
+  touchesSplitAccount,
+} from './posting.engine';
 
 const defaults: PostingDefaults = {
   tempPurchaseId: 'T3',
@@ -179,5 +184,78 @@ describe('buildPosting', () => {
     expect(fingerprintSource(payment(0))).toBe(
       fingerprintSource({ ...payment(0), description: 'khác' }),
     );
+  });
+
+  describe('chiều chi nhánh và hóa đơn', () => {
+    const flags = (
+      lines: { accountId: string; invoiceFlag?: number | null }[],
+    ) => lines.map((l) => [l.accountId, l.invoiceFlag ?? null]);
+
+    it('hóa đơn: mọi dòng mang cờ hóa đơn của nguồn', () => {
+      const { lines } = buildPosting(
+        source({ invoiceFlag: 1 }),
+        [purchase],
+        defaults,
+      );
+      expect(flags(lines)).toEqual([
+        ['1561', 1],
+        ['1331', 1],
+        ['331', 1],
+      ]);
+    });
+
+    it('thu chi: phần cấn hóa đơn luôn Y = 1, phần còn lại theo chứng từ', () => {
+      const { lines } = buildPosting(
+        { ...payment(400), invoiceFlag: 0 },
+        [salary],
+        defaults,
+      );
+      expect(flags(lines)).toEqual([
+        ['331', 1],
+        ['6428', 0],
+        ['1121', 0],
+      ]);
+    });
+
+    it('chứng từ chưa xác định hóa đơn: dòng quy tắc để trống cờ', () => {
+      const { lines } = buildPosting(payment(400), [salary], defaults);
+      expect(flags(lines)).toEqual([
+        ['331', 1],
+        ['6428', null],
+        ['1121', null],
+      ]);
+    });
+
+    it('vân tay thường không đổi theo chi nhánh và cờ hóa đơn', () => {
+      expect(fingerprintSource(source())).toBe(
+        fingerprintSource(source({ branchIds: ['pq'], invoiceFlag: 0 })),
+      );
+    });
+
+    it('vân tay có chiều đổi khi đổi chi nhánh hoặc cờ hóa đơn, không phụ thuộc thứ tự chi nhánh', () => {
+      const base = source({ branchIds: ['pq', 'dt'], invoiceFlag: 1 });
+      const print = fingerprintSource(base, true);
+      expect(print).not.toBe(fingerprintSource(base));
+      expect(print).toBe(
+        fingerprintSource({ ...base, branchIds: ['dt', 'pq'] }, true),
+      );
+      expect(print).not.toBe(
+        fingerprintSource({ ...base, branchIds: ['pq'] }, true),
+      );
+      expect(print).not.toBe(
+        fingerprintSource({ ...base, invoiceFlag: 0 }, true),
+      );
+    });
+
+    it('nhận biết bút toán dính tài khoản đã tách', () => {
+      const lines = [{ accountId: '1561' }, { accountId: '331' }];
+      expect(touchesSplitAccount(lines, defaults)).toBe(false);
+      expect(
+        touchesSplitAccount(lines, { ...defaults, splitAccountIds: ['331'] }),
+      ).toBe(true);
+      expect(
+        touchesSplitAccount(lines, { ...defaults, splitAccountIds: ['156'] }),
+      ).toBe(false);
+    });
   });
 });

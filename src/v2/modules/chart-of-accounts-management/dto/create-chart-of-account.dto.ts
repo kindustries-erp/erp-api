@@ -45,6 +45,14 @@ export class CreateChartOfAccountDto {
   @IsBoolean()
   isActive?: boolean;
 
+  @ApiPropertyOptional({
+    description:
+      'Bật tách tài khoản theo chi nhánh và hóa đơn (mã con <gốc><XX><Y>). Tài khoản con do hệ thống sinh.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isSplit?: boolean;
+
   @ExtraDataField()
   extraData?: Record<string, unknown>;
 }

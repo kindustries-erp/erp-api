@@ -75,4 +75,23 @@ describe('posting source mappers', () => {
       toCashflowSource({ ...cashflow, purpose: null }, []).classificationCode,
     ).toBeNull();
   });
+
+  it('hóa đơn luôn là giao dịch có hóa đơn (Y = 1)', () => {
+    expect(toInvoiceSource(invoice).invoiceFlag).toBe(1);
+    expect(toInvoiceSource({ ...invoice, direction: 'OUT' }).invoiceFlag).toBe(
+      1,
+    );
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+    [null, null],
+    [undefined, null],
+  ])('phiếu thu chi has_invoice = %s cho cờ hóa đơn %s', (hasInvoice, flag) => {
+    expect(
+      toCashflowSource({ ...cashflow, has_invoice: hasInvoice }, [])
+        .invoiceFlag,
+    ).toBe(flag);
+  });
 });

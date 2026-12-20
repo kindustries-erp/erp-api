@@ -66,3 +66,9 @@ Không thêm `CoreRbacGuard`, `ParseUUIDPipe`, endpoint chi tiết, column-optio
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Mã số chi nhánh `branchNo` (2026-12-20, KINDU-5375/5376)
+
+- `branches_management.branch_no varchar(2)`, nullable, unique khi chưa xóa. DTO nhận `branchNo` gồm đúng 2 chữ số hoặc `null`; trùng trả 409.
+- Chi nhánh đã có tài khoản con (`chart_of_accounts_management.branch_id`) thì khóa đổi `branchNo` (409) và không xóa được (`BranchReferenceService`).
+- Route thực tế: `/api/v2/branches`.

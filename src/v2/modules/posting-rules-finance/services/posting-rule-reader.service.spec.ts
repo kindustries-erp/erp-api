@@ -1,0 +1,52 @@
+import { InternalServerErrorException } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+import { PostingRuleReaderService } from './posting-rule-reader.service';
+
+const base = ['T0001', 'T0002', 'T0003', '131', '331'].map((accountCode) => ({
+  id: `id-${accountCode}`,
+  accountCode,
+}));
+
+const managerOf = (defaults: object[], split: object[]) => {
+  const find = jest.fn((options: { where: unknown }) =>
+    Promise.resolve(Array.isArray(options.where) ? defaults : split),
+  );
+  return {
+    manager: { getRepository: () => ({ find }) } as unknown as EntityManager,
+    find,
+  };
+};
+
+describe('PostingRuleReaderService.defaults', () => {
+  const service = new PostingRuleReaderService();
+
+  it('trả tài khoản tạm, công nợ và danh sách tài khoản gốc đã tách', async () => {
+    const { manager, find } = managerOf(base, [{ id: 'id-1561' }]);
+    await expect(service.defaults(manager)).resolves.toEqual({
+      tempCashId: 'id-T0001',
+      tempSaleId: 'id-T0002',
+      tempPurchaseId: 'id-T0003',
+      receivableId: 'id-131',
+      payableId: 'id-331',
+      tempAccountIds: ['id-T0001', 'id-T0002', 'id-T0003'],
+      splitAccountIds: ['id-1561'],
+    });
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { isDeleted: false, isPostable: false },
+      }),
+    );
+  });
+
+  it('chưa tách tài khoản nào thì danh sách rỗng', async () => {
+    const { manager } = managerOf(base, []);
+    expect((await service.defaults(manager)).splitAccountIds).toEqual([]);
+  });
+
+  it('báo lỗi khi thiếu tài khoản mặc định', async () => {
+    const { manager } = managerOf(base.slice(1), []);
+    await expect(service.defaults(manager)).rejects.toBeInstanceOf(
+      InternalServerErrorException,
+    );
+  });
+});

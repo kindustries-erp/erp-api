@@ -21,12 +21,17 @@ describe('AbstractBranchCommandService', () => {
     update: jest.fn(),
     findOne: jest.fn(),
   };
-  const references = { findReferences: jest.fn() };
+  const references = {
+    findReferences: jest.fn(),
+    isBranchNoLocked: jest.fn(),
+  };
   let service: TestCommandService;
 
   beforeEach(() => {
     jest.clearAllMocks();
     references.findReferences.mockResolvedValue([]);
+    references.isBranchNoLocked.mockResolvedValue(false);
+    repository.findOne.mockReset();
     service = new TestCommandService(repository as never, references);
   });
 
@@ -87,5 +92,66 @@ describe('AbstractBranchCommandService', () => {
     repository.findOne.mockResolvedValue(null);
     await expect(service.remove('b')).rejects.toBeInstanceOf(NotFoundException);
     expect(references.findReferences).not.toHaveBeenCalled();
+  });
+
+  it('create gửi branchNo khi có và trả 409 khi mã đã thuộc chi nhánh khác', async () => {
+    repository.findOne.mockResolvedValueOnce(null);
+    await service.create({ code: 'PQ', name: 'Phổ Quang', branchNo: '01' });
+    expect(repository.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ branchNo: '01' }),
+    );
+
+    repository.findOne.mockResolvedValueOnce({ id: 'other', code: 'PQ' });
+    await expect(
+      service.create({ code: 'DT', name: 'Đào Trí', branchNo: '01' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('update đặt branchNo lần đầu, cho phép giữ nguyên mã của chính nó', async () => {
+    repository.findOne
+      .mockResolvedValueOnce({ id: 'b', branchNo: null })
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'b', branchNo: '02' });
+    await service.update('b', { branchNo: '02' });
+    expect(repository.update).toHaveBeenCalledWith(
+      'b',
+      expect.objectContaining({ branchNo: '02' }),
+    );
+    expect(references.isBranchNoLocked).not.toHaveBeenCalled();
+
+    jest.clearAllMocks();
+    repository.findOne
+      .mockResolvedValueOnce({ id: 'b', branchNo: '02' })
+      .mockResolvedValueOnce({ id: 'b', branchNo: '02' });
+    await service.update('b', { name: 'N', branchNo: '02' });
+    expect(repository.update).toHaveBeenCalledWith('b', {
+      code: undefined,
+      name: 'N',
+      isActive: undefined,
+    });
+  });
+
+  it('update trả 409 khi mã số trùng chi nhánh khác', async () => {
+    repository.findOne
+      .mockResolvedValueOnce({ id: 'b', branchNo: null })
+      .mockResolvedValueOnce({ id: 'other', code: 'PQ', branchNo: '01' });
+    await expect(
+      service.update('b', { branchNo: '01' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.update).not.toHaveBeenCalled();
+  });
+
+  it('update trả 409 khi đổi mã số của chi nhánh đã có tài khoản con', async () => {
+    references.isBranchNoLocked.mockResolvedValue(true);
+    repository.findOne.mockResolvedValueOnce({ id: 'b', branchNo: '01' });
+    await expect(
+      service.update('b', { branchNo: '05' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      (repository.findOne.mockResolvedValueOnce({ id: 'b', branchNo: '01' }),
+      service.update('b', { branchNo: null })),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.update).not.toHaveBeenCalled();
   });
 });

@@ -41,6 +41,10 @@ export class JournalEntryLineEntity extends CoreBaseEntity {
   @Column({ type: 'uuid', name: 'branch_id', nullable: true })
   branchId: string | null;
 
+  /** Cờ hóa đơn của dòng: 1 có hóa đơn, 0 không hóa đơn, null khi chưa xác định. */
+  @Column({ type: 'smallint', name: 'invoice_flag', nullable: true })
+  invoiceFlag: number | null;
+
   @Column({
     type: 'numeric',
     precision: 18,

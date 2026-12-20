@@ -10,6 +10,13 @@ export abstract class BaseBranchEntity extends CoreSoftDeletableEntity {
   @Column({ type: 'varchar', length: 100, name: 'code' })
   code: string;
 
+  /**
+   * Mã số chi nhánh 2 chữ số (phần `XX` trong mã tài khoản con `<gốc><XX><Y>`).
+   * Null khi chi nhánh chưa tham gia tách tài khoản.
+   */
+  @Column({ type: 'varchar', length: 2, name: 'branch_no', nullable: true })
+  branchNo: string | null;
+
   @Column({ type: 'varchar', length: 255, name: 'name' })
   name: string;
 

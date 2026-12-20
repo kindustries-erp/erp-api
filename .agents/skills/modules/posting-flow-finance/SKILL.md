@@ -19,3 +19,9 @@ description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiề
 - `refresh(scope, ids)`: dựng lại bút toán chờ duyệt khi chứng từ đổi phân loại, chiều hoặc số tiền; không tạo mới, lỗi không làm hỏng lệnh lưu.
 - Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`). Cửa ghi cũ trả 409 qua `accounting-core/helpers/legacy-posting.helper.ts`; `legacy-posting-boundary.spec.ts` chặn code ghi lại.
 - Dòng tiền: `settlements` (hóa đơn đã cấn của dòng) đọc từ sổ cấn trừ V2 `finance_netoff_allocations`, mỗi cặp dòng tiền ↔ hóa đơn một dòng (`CashflowPostingSourceAdapter`). Không đọc bảng cấn trừ V1.
+
+## Chiều chi nhánh và hóa đơn (2026-12-20, KINDU-5375/5376)
+
+- Nguồn mang `invoiceFlag`: hóa đơn luôn 1; phiếu thu chi theo `has_invoice` (`null` giữ `null`). Dòng cấn công nợ vào hóa đơn luôn 1, dòng theo quy tắc lấy cờ của nguồn.
+- Sau `splitLinesByBranch`, `JournalDimensionLookupService.resolve` đổi tài khoản gốc đã tách sang con theo `(gốc, chi nhánh, cờ)`. Thiếu con, thiếu chi nhánh hoặc thiếu cờ: giữ tài khoản gốc, thêm cảnh báo `CHILD_ACCOUNT_MISSING`, flow từ chối duyệt.
+- Fingerprint chỉ thêm chi nhánh và cờ khi bút toán dính tài khoản tách (`touchesSplitAccount`); chứng từ khác giữ fingerprint cũ. Quy tắc hạch toán vẫn trỏ tài khoản gốc.

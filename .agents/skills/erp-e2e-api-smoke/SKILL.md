@@ -123,3 +123,7 @@ Smoke PDF gốc VinFast (KINDU-5260):
 - `EINVOICE_SMOKE_WRITE=1 VINFAST_SMOKE_LIMIT=5 node test/smoke/einvoice-original-pdf-vinfast.smoke.mjs` (CÓ GHI DB và kho file, gọi cổng VinFast thật; dừng nếu `current_database()` khác `erp_demo`). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL`; API build riêng chạy bằng `bun dist/main.js`, cron tắt. Giới hạn ≤ 10 HĐ mỗi lần để không dồn cổng.
 - Chọn HĐ VinFast mua vào có `xml_file_key`, chưa có PDF, ưu tiên HĐ từng `manual`, bỏ HĐ có lỗi "không đọc được tệp XML". Kiểm V2 `lookup-info` trả `VINFAST` + link SearchByFkey; V1 HĐ có XML tải được ≥ 60% và không còn `manual`. HĐ thiếu XML trên kho chỉ in INFO.
 - Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS; 4/4 HĐ có XML tải được PDF gốc (2,6–4,9 s mỗi HĐ). Bucket demo thiếu XML của phần lớn HĐ VinFast nên các HĐ đó vẫn `manual`.
+
+## Smoke tách tài khoản theo chi nhánh và hóa đơn (2026-12-20)
+
+`DIMENSION_SMOKE_WRITE=1 bun run test:smoke:account-dimensions` (31 kiểm tra, CÓ GHI DB dev/demo): mã số chi nhánh, bật tách và sinh con trên cây tạm `SMK*`, chạy lại không sinh trùng, khóa sửa/xóa con, khóa đổi mã số, nhóm hàng và tài khoản hiệu lực; cuối bài tắt tách và xóa mềm. Không bật tách trên tài khoản thật nên không kiểm chặng hạch toán (đã có unit spec). API dev nghe IP Tailscale thì đặt `E2E_API_URL` tương ứng.

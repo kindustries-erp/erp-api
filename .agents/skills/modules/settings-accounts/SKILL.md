@@ -183,3 +183,12 @@ Khi sửa đổi module `settings-accounts`:
   bunx vitest --run src/v2/core/chart-of-accounts src/v2/modules/chart-of-accounts-management
   bun run e2e:chart-of-accounts
   ```
+
+## Tách tài khoản theo chi nhánh và hóa đơn (2026-12-20, KINDU-5375/5376)
+
+- Tài khoản con mang mã `<mã gốc><XX><Y>`: `XX` = `branches_management.branch_no`, `Y` = 1 có hóa đơn, 0 không hóa đơn. Chiều dữ liệu là nguồn chuẩn, mã do hệ thống sinh. Cột trên `chart_of_accounts_management`: `is_split`, `is_postable`, `base_account_id`, `branch_id`, `invoice_flag`; unique partial `(base_account_id, branch_id, invoice_flag)`.
+- `PATCH :id { isSplit: true }` chỉ đặt cờ. `POST :id/generate-children { branchIds? }` sinh con cho mọi lá bên dưới × chi nhánh × [0, 1], đóng lá gốc (`isPostable=false`), bật lại con cũ đúng mã, trả `{ items, extraData: { created, skippedExisting } }`. Không truyền `branchIds` thì lấy mọi chi nhánh đang hoạt động; chi nhánh nào thiếu `branchNo` thì trả 400 kèm mã chi nhánh.
+- Tắt tách chỉ khi con chưa có bút toán `POSTED`: con chuyển `isActive=false`, lá gốc mở lại. Con không sửa tay mã, loại, mẹ, chiều; chỉ xóa được sau khi gốc tắt tách. Không đặt mẹ là tài khoản con hoặc lá đã tách.
+- `GET /options?postableOnly=true` bỏ tài khoản `isPostable=false`. Response có thêm `isSplit`, `isPostable`, `baseAccountId`, `branchId`, `invoiceFlag`.
+- File: `core/data/chart-of-accounts/helpers/account-dimension.helper.ts`, `services/chart-of-account-dimension.service.ts` (khóa `CHART_OF_ACCOUNTS_LOCK_KEY`). Migration `20261220100000-account-dimensions`.
+- Smoke: `DIMENSION_SMOKE_WRITE=1 bun run test:smoke:account-dimensions` (ghi DB dev/demo, dữ liệu tạm tiền tố `SMK`, tự dọn; không bật tách trên tài khoản thật, không kiểm chặng hạch toán).

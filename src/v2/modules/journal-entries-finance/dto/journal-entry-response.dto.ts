@@ -15,6 +15,12 @@ export class JournalEntryLineResponseDto {
   @ApiPropertyOptional() accountCode: string | null;
   @ApiPropertyOptional() accountName: string | null;
   @ApiPropertyOptional() branchId: string | null;
+  @ApiPropertyOptional({
+    enum: [0, 1],
+    nullable: true,
+    description: '1 có hóa đơn, 0 không hóa đơn, null chưa xác định',
+  })
+  invoiceFlag: number | null;
   @ApiProperty() debit: number;
   @ApiProperty() credit: number;
   @ApiPropertyOptional() description: string | null;

@@ -4,3 +4,4 @@ export * from './entities/base-account-classification-rule.entity';
 export * from './dto/base-create-chart-of-account.dto';
 export * from './helpers/account-tree.helper';
 export * from './helpers/suggested-accounting.helper';
+export * from './helpers/account-dimension.helper';

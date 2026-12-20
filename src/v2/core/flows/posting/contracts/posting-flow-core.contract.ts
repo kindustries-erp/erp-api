@@ -42,7 +42,15 @@ export type JournalOrigin = (typeof JOURNAL_ORIGINS)[number];
 /** Mã của quy tắc dùng khi chứng từ chưa phân loại hoặc phân loại chưa có quy tắc. */
 export const DEFAULT_RULE_CODE = '*';
 
-export type PostingWarningCode = 'NO_RULE' | 'FALLBACK_RULE' | 'TEMP_ACCOUNT';
+export type PostingWarningCode =
+  | 'NO_RULE'
+  | 'FALLBACK_RULE'
+  | 'TEMP_ACCOUNT'
+  /** Tài khoản đã tách nhưng thiếu chi nhánh, cờ hóa đơn hoặc tài khoản con. */
+  | 'CHILD_ACCOUNT_MISSING';
+
+/** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
+export type PostingInvoiceFlag = 0 | 1;
 
 export interface PostingRuleLine {
   side: RuleSide;
@@ -63,6 +71,8 @@ export interface PostingSettlement {
   accountId: string;
   amount: number;
   description: string;
+  /** Mặc định 1: phần cấn vào hóa đơn luôn là giao dịch có hóa đơn. */
+  invoiceFlag?: PostingInvoiceFlag;
 }
 
 export interface PostingSource {
@@ -83,6 +93,11 @@ export interface PostingSource {
   subjectName: string | null;
   reference: string | null;
   branchIds: string[];
+  /**
+   * Chứng từ có hóa đơn (1) hay không (0). `null`/bỏ trống: chưa xác định;
+   * dính tài khoản đã tách thì bút toán nhận cảnh báo `CHILD_ACCOUNT_MISSING`.
+   */
+  invoiceFlag?: PostingInvoiceFlag | null;
 }
 
 /** Tài khoản tạm khi thiếu quy tắc: hạch toán vẫn hiện trên nhật ký nhưng chưa duyệt được. */
@@ -94,6 +109,8 @@ export interface PostingDefaults {
   payableId: string;
   /** Mọi tài khoản tạm `T000x`. */
   tempAccountIds: string[];
+  /** Tài khoản gốc đã tách theo chi nhánh và hóa đơn: không hạch toán thẳng. */
+  splitAccountIds?: string[];
 }
 
 export interface PostingLine {
@@ -102,6 +119,7 @@ export interface PostingLine {
   credit: number;
   description: string;
   branchId?: string | null;
+  invoiceFlag?: number | null;
 }
 
 export interface PostingDraft {
@@ -222,6 +240,7 @@ export type PostingIssueCode =
   | 'NOT_POSTED'
   | 'UNBALANCED'
   | 'TEMP_ACCOUNT'
+  | 'CHILD_ACCOUNT_MISSING'
   | 'SOURCE_INACTIVE'
   | 'SOURCE_CHANGED'
   | 'ITEM_FAILED';

@@ -39,6 +39,8 @@ export interface CashflowSourceRow {
   money_account_id: string | null;
   branch_ids: string[] | null;
   branch_id: string | null;
+  /** `null`: phiếu chưa chọn có hay không hóa đơn. */
+  has_invoice?: boolean | null;
 }
 
 const branchesOf = (row: {
@@ -78,6 +80,8 @@ export function toInvoiceSource(row: InvoiceSourceRow): PostingSource {
       null,
     reference,
     branchIds: branchesOf(row),
+    // Phân hệ hóa đơn: luôn là giao dịch có hóa đơn.
+    invoiceFlag: 1,
   };
 }
 
@@ -107,5 +111,6 @@ export function toCashflowSource(
     subjectName: row.correspondent_name || row.partner_name || null,
     reference: row.reference_number || row.voucher_code,
     branchIds: branchesOf(row),
+    invoiceFlag: row.has_invoice == null ? null : row.has_invoice ? 1 : 0,
   };
 }

@@ -22,6 +22,7 @@ describe('ChartOfAccountsManagementService', () => {
   };
   let command: { create: jest.Mock; update: jest.Mock; softDelete: jest.Mock };
   let service: ChartOfAccountsManagementService;
+  const dimension = { generateChildren: jest.fn() };
 
   beforeEach(() => {
     query = {
@@ -33,6 +34,7 @@ describe('ChartOfAccountsManagementService', () => {
     service = new ChartOfAccountsManagementService(
       query as unknown as ChartOfAccountQueryService,
       command as unknown as ChartOfAccountCommandService,
+      dimension as never,
     );
   });
 
@@ -120,5 +122,44 @@ describe('ChartOfAccountsManagementService', () => {
     expect(command.softDelete).toHaveBeenCalledWith('id-1');
     expect(result.data.id).toBe('id-1');
     expect(result.data).not.toHaveProperty('isDeleted');
+  });
+
+  it('sinh tài khoản con: trả items dạng DTO và số liệu trong extraData', async () => {
+    dimension.generateChildren.mockResolvedValue({
+      items: [{ ...row, accountCode: '1561011', invoiceFlag: 1 }],
+      created: 1,
+      skippedExisting: 5,
+    });
+
+    const result = await service.generateChildren('id-1', {
+      branchIds: ['b1'],
+    });
+
+    expect(dimension.generateChildren).toHaveBeenCalledWith('id-1', ['b1']);
+    expect(result.extraData).toEqual({ created: 1, skippedExisting: 5 });
+    expect(result.items[0]).toEqual(
+      expect.objectContaining({ accountCode: '1561011', invoiceFlag: 1 }),
+    );
+    expect(result.items[0]).not.toHaveProperty('isDeleted');
+  });
+
+  it('options trả thêm field chiều và chuyển postableOnly xuống query', async () => {
+    const findOptions = jest
+      .fn()
+      .mockResolvedValue([{ ...row, branchId: 'pq', invoiceFlag: 0 }]);
+    Object.assign(query, { findOptions });
+
+    const result = await service.findOptions('true', 'true');
+
+    expect(findOptions).toHaveBeenCalledWith(true, true);
+    expect(result.items[0]).toEqual(
+      expect.objectContaining({
+        branchId: 'pq',
+        invoiceFlag: 0,
+        isPostable: true,
+        isSplit: false,
+        baseAccountId: null,
+      }),
+    );
   });
 });

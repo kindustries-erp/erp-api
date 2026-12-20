@@ -42,6 +42,7 @@ describe('branches v2 HTTP contract', () => {
     extraData: {},
     code: 'HCM',
     name: 'Ho Chi Minh',
+    branchNo: null,
     address: null,
     isActive: false,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),

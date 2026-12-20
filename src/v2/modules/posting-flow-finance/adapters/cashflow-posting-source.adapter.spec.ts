@@ -13,10 +13,10 @@ const row = {
   branch_id: null,
 };
 
-const setup = (netted: object[]) => {
+const setup = (netted: object[], patch: object = {}) => {
   const query = jest
     .fn()
-    .mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ ...row, ...patch }])
     .mockResolvedValueOnce(netted);
   const rules = {
     defaults: jest
@@ -24,6 +24,7 @@ const setup = (netted: object[]) => {
       .mockResolvedValue({ receivableId: 'r131', payableId: 'p331' }),
   };
   return {
+    query,
     manager: { query } as unknown as EntityManager,
     adapter: new CashflowPostingSourceAdapter(
       rules as unknown as PostingRuleReaderService,
@@ -59,5 +60,21 @@ describe('CashflowPostingSourceAdapter', () => {
   it('ignores source types it does not own', async () => {
     const { adapter, manager } = setup([]);
     expect(await adapter.load(manager, 'INVOICE', 'v1')).toBeNull();
+  });
+
+  it('đọc has_invoice của phiếu: null giữ null, có hay không thành cờ 1 hoặc 0', async () => {
+    const unset = setup([]);
+    const source = await unset.adapter.load(unset.manager, 'BANK', 'v1');
+    expect(unset.query.mock.calls[0][0]).toContain('v.has_invoice');
+    expect(source?.invoiceFlag).toBeNull();
+
+    for (const [hasInvoice, flag] of [
+      [true, 1],
+      [false, 0],
+    ] as const) {
+      const { adapter, manager } = setup([], { has_invoice: hasInvoice });
+      const loaded = await adapter.load(manager, 'BANK', 'v1');
+      expect(loaded?.invoiceFlag).toBe(flag);
+    }
   });
 });
