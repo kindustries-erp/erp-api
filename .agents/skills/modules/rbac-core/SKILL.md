@@ -237,3 +237,10 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Độ phủ RBAC controller Garage (2026-12-21, KINDU-5649)
+
+- `CoreRbacGuard` cho qua mọi route không khai báo quyền, nên route mới thiếu `@RequirePermissions` / `@RequireAnyPermissions` sẽ hở âm thầm.
+- Spec `src/auth/guards/garage-rbac-coverage.spec.ts` đọc metadata thật của mọi controller trong module `*garage*` và fail nếu thiếu `CoreRbacGuard` hoặc có route không khai báo quyền. Ngoại lệ công khai duy nhất: `CustomerCarePublicController` (webhook Zalo, xác thực chữ ký); thêm ngoại lệ phải ghi lý do trong `PUBLIC_CONTROLLERS`.
+- Resource kho garage tách theo loại phiếu: `garage_stock_receipts`, `garage_stock_issues`, `garage_stock_adjustments` (chi tiết), `garage_stock_vouchers` (danh sách gộp), `garage_stock_ledger`, `garage_invoice_stock`. Bảng quyền thật là `rbac_permissions` / `rbac_roles`.
+- Đã đối chiếu 2026-12-21 (chỉ SELECT) demo, greenway-staging, greenway-production: mọi role có `garage_stock_vouchers:read` đều có đủ read của receipts, issues, adjustments.
