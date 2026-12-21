@@ -6,7 +6,7 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { BaseCaseLineEntity } from '@/v2/core/cases-core';
+import { BaseCaseLineEntity } from '@/v2/core/data/cases';
 import { DEFAULT_CASE_ACCOUNT_KEY } from './case-garage.enums';
 import type { CaseGarage } from './case-garage.entity';
 

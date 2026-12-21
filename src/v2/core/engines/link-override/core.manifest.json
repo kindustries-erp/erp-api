@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/link-override",
+  "entity": "LinkOverride",
+  "style": "engine",
+  "serviceKind": "orchestrator",
+  "barrel": "src/v2/core/engines/link-override/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "LinkSourcePort",
+    "service": "BaseLinkOverrideEngine"
+  },
+  "serviceFile": "base-link-override.engine.ts",
+  "permissionPattern": "link-override-core",
+  "requiredModuleFiles": ["services"]
+}

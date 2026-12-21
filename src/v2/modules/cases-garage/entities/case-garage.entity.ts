@@ -1,5 +1,5 @@
 import { Column, Entity, Index, OneToMany, type Relation } from 'typeorm';
-import { BaseCaseEntity } from '@/v2/core/cases-core';
+import { BaseCaseEntity } from '@/v2/core/data/cases';
 import {
   CaseOrigin,
   CaseStatus,

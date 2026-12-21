@@ -9,7 +9,7 @@ import { AssignDebtPartyDto } from '../dto/assign-debt-party.dto';
 import type { DebtLedgerRow } from '../dto/debt-ledger.types';
 import { DebtGarage } from '../entities/debt-garage.entity';
 import { toDebtLedgerRow } from '../helpers/debt-ledger-row.mapper';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 
 /** Loại đối tượng nợ được gán tay (khách hàng lấy theo vụ việc, không gán). */
 const ASSIGNABLE_PARTY_TYPES = [

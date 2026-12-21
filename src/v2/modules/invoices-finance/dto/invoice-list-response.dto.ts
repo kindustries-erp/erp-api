@@ -17,4 +17,11 @@ export class InvoiceListResponseDto {
     description: 'Tổng cột số trên toàn bộ dòng khớp',
   })
   summaries: Record<string, unknown>;
+
+  @ApiProperty({
+    type: Object,
+    description:
+      '`excludedInvoices`: số lượng và tổng tiền hóa đơn bị thay thế/hủy không cộng vào `summaries`',
+  })
+  extraData: Record<string, unknown>;
 }

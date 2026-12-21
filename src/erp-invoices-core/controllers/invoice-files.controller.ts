@@ -19,7 +19,7 @@ import { ApiBearerAuth, ApiConsumes, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { CoreRbacGuard } from '../../auth/guards/core-rbac.guard';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
-import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import { ErpResource, ErpAction } from '@/v2/core/platform/rbac';
 import { DeprecatedV1FileWrite } from '@/common/decorators/deprecated-v1-file-write.decorator';
 import { ErpInvoicesCoreService } from '../erp-invoices-core.service';
 import type { ErpInvoiceQuery } from '../erp-invoices-core.service';

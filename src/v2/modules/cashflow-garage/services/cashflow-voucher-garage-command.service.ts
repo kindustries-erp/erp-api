@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AbstractCashflowVoucherCommandService } from '@/v2/core/cashflow-vouchers-core';
+import { AbstractCashflowVoucherCommandService } from '@/v2/core/data/cashflow-vouchers';
 import type {
   CreateGarageCashflowVoucherInput,
   UpdateGarageCashflowVoucherInput,

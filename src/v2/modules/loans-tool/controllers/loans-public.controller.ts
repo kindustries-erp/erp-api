@@ -2,7 +2,7 @@ import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { LoansService } from '../loans.service';
 import { SimulateLoanDto } from '../dto/simulate-loan.dto';
-import type { LoanSimulationResult } from '@/v2/core/loans-core';
+import type { LoanSimulationResult } from '@/v2/core/data/loans';
 
 @ApiTags('loans_public')
 @Controller('api/v2/public/loans-tool')

@@ -1,12 +1,15 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   BaseGoodsReceiptLineResponseDto,
   BaseGoodsReceiptResponseDto,
-} from '@/v2/core/goods-receipts-core/dto/base-goods-receipt-response.dto';
+} from '@/v2/core/data/goods-receipts/dto/base-goods-receipt-response.dto';
 
 export class GarageGoodsReceiptLineResponseDto extends BaseGoodsReceiptLineResponseDto {
   @ApiPropertyOptional()
   procurementOrderLineId?: string;
+
+  @ApiProperty({ description: 'Hàng có hóa đơn mua hay không' })
+  hasInvoice: boolean;
 }
 
 export class GarageGoodsReceiptResponseDto extends BaseGoodsReceiptResponseDto {

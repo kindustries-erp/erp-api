@@ -1,20 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import { ErpResource, RbacAccessService } from '@/v2/core/platform/rbac';
 import { ApproverDirectoryService } from '@/v2/modules/approval-management/services/approver-directory.service';
 import { GarageProcurementRequestResponseDto } from './dto/garage-procurement-request-response.dto';
 import { toGarageProcurementRequestResponse } from './helpers/garage-procurement-request-response.mapper';
 import {
   PurchaseRequestAction,
   PurchaseRequestStatus,
-} from '@/v2/core/procurement-requests-core/contracts/procurement-requests.contract';
-import { PurchaseRequestPoDraftDto } from '@/v2/core/procurement-requests-core/dto/procurement-request-response.dto';
-import { PurchaseRequestListResponseDto } from '@/v2/core/procurement-requests-core/dto/procurement-request-list-response.dto';
+} from '@/v2/core/data/procurement-requests/contracts/procurement-requests.contract';
+import { PurchaseRequestPoDraftDto } from '@/v2/core/data/procurement-requests/dto/procurement-request-response.dto';
+import { PurchaseRequestListResponseDto } from '@/v2/core/data/procurement-requests/dto/procurement-request-list-response.dto';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
-import { resolveApprovalEmails } from '@/v2/core/approval-core/helpers/approval-people';
-import { remainingPoDraftLinesOf } from '@/v2/core/procurement-requests-core/services/procurement-request-engine.service';
-import { toApprovalEventResponse } from '@/v2/core/approval-core/helpers/approval-event.mapper';
+import { resolveApprovalEmails } from '@/v2/core/engines/approval/helpers/approval-people';
+import { remainingPoDraftLinesOf } from '@/v2/core/data/procurement-requests/services/procurement-request-engine.service';
+import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
-import { ApprovalEventResponseDto } from '@/v2/core/approval-core/dto/approval-event-response.dto';
+import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
 import {
   CreateAndSubmitProcurementRequestDto,
   CreateProcurementRequestDto,

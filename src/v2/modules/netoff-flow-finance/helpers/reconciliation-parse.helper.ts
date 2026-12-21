@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 
-import { normalizeCellValue } from '@/v2/core/xlsx-core';
+import { normalizeCellValue } from '@/v2/core/engines/xlsx';
 
 import {
   RECON_COLUMNS,

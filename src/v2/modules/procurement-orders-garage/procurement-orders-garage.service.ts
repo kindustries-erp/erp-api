@@ -1,6 +1,7 @@
-import { toApprovalEventResponse } from '@/v2/core/approval-core/helpers/approval-event.mapper';
+import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
+import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
-import { ApprovalEventResponseDto } from '@/v2/core/approval-core/dto/approval-event-response.dto';
+import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
 import {
   BadRequestException,
   Injectable,
@@ -8,10 +9,10 @@ import {
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { GarageProcurementRequest } from '../procurement-requests-garage/entities/procurement-request.entity';
-import { ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import { ErpResource, RbacAccessService } from '@/v2/core/platform/rbac';
 import { ApproverDirectoryService } from '@/v2/modules/approval-management/services/approver-directory.service';
-import { resolveApprovalEmails } from '@/v2/core/approval-core/helpers/approval-people';
-import { ProcurementOrderAction } from '@/v2/core/procurement-orders-core/contracts/procurement-orders.contract';
+import { resolveApprovalEmails } from '@/v2/core/engines/approval/helpers/approval-people';
+import { ProcurementOrderAction } from '@/v2/core/data/procurement-orders/contracts/procurement-orders.contract';
 import {
   AcceptServicesDto,
   CreateAndConfirmProcurementOrderDto,
@@ -313,8 +314,8 @@ export class GarageProcurementOrdersService {
   }
 
   /**
-   * Đơn mua và đề nghị mua nguồn phải cùng chi nhánh. Chi nhánh trống (null/undefined)
-   * được coi là trống, nên hai bên cùng trống vẫn hợp lệ.
+   * Đơn mua và đề nghị mua nguồn phải cùng chi nhánh. Bên nào trống (kể cả đề nghị cũ)
+   * được hiểu là chi nhánh mặc định của garage.
    */
   private async assertRequestSameBranch(
     requestId: string,
@@ -324,7 +325,12 @@ export class GarageProcurementOrdersService {
       .getRepository(GarageProcurementRequest)
       .findOne({ where: { id: requestId } });
     if (!request) throw new NotFoundException('Không tìm thấy đề nghị mua');
-    if ((request.branchId ?? null) !== (branchId ?? null)) {
+    const manager = this.dataSource.manager;
+    const [ofRequest, ofOrder] = await Promise.all([
+      resolveGarageBranchId(manager, request.branchId),
+      resolveGarageBranchId(manager, branchId),
+    ]);
+    if (ofRequest !== ofOrder) {
       throw new BadRequestException(
         'Đơn mua phải cùng chi nhánh với đề nghị mua nguồn',
       );

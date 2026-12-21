@@ -4,7 +4,7 @@ import { TypeOrmRbacAccessService } from './rbac-access.service';
 import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
-import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import { ErpResource, ErpAction } from '@/v2/core/platform/rbac';
 
 describe('TypeOrmRbacAccessService', () => {
   let service: TypeOrmRbacAccessService;

@@ -2,7 +2,7 @@ import {
   ImportErrorCode,
   ImportRowError,
   stripVietnamese,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import type { EmployeeManagement } from '../entities/employee-management.entity';
 import type { EmployeeImportRow } from './employee-import.schema';

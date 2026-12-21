@@ -5,12 +5,12 @@ import {
   ruleKey,
   type RuleAccounts,
   type SuggestionBook,
-} from '@/v2/core/chart-of-accounts-core';
+} from '@/v2/core/data/chart-of-accounts';
 import type {
   PostingRule,
   PostingScope,
   RuleSide,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { PostingRuleReaderService } from './posting-rule-reader.service';
 

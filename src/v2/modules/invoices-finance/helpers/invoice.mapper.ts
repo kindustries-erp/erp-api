@@ -1,5 +1,14 @@
+import {
+  readLineOrigin,
+  resolveInvoiceLineAmounts,
+} from '@/v2/core/engines/einvoice-gdt';
+
+import { isCountedTaxStatus } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
+
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
+import { inferDiscountLineIds } from './discount-line.helper';
+import type { InvoiceAmounts } from './invoice-netoff.helper';
 import type { InvoiceListRow } from '../services/finance-invoice-query.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import {
@@ -43,6 +52,10 @@ export function toInvoiceResponse(
     vatAmount: toNumber(entity.vatAmount),
     discountAmount: toNumber(entity.discountAmount),
     totalAmount: toNumber(entity.totalAmount),
+    grossAmount:
+      (toNumber(entity.preVatAmount) ?? 0) +
+      (toNumber(entity.discountAmount) ?? 0),
+    isCounted: isCountedTaxStatus(entity.taxInvoiceStatus),
     purchaseOrderId: entity.purchaseOrderId ?? undefined,
     salesOrderId: entity.salesOrderId ?? undefined,
     paymentDocumentNos: entity.paymentDocumentNos ?? undefined,
@@ -68,11 +81,20 @@ export function toInvoiceResponse(
     lookupUrl: entity.lookupUrl ?? undefined,
     lookupCode: entity.lookupCode ?? undefined,
     effectiveData: entity.effectiveData ?? undefined,
-    items: items?.map(toInvoiceItemResponse),
+    items: items && toInvoiceItemResponses(items, entity.preVatAmount),
     createdAt: entity.createdAt,
     updatedAt: entity.updatedAt,
   };
 }
+
+const pickInvoiceAmounts = (row: InvoiceAmounts): InvoiceAmounts => ({
+  adjustmentAmount: row.adjustmentAmount,
+  adjustmentCount: row.adjustmentCount,
+  effectiveAmount: row.effectiveAmount,
+  netOffAmount: row.netOffAmount,
+  remainingAmount: row.remainingAmount,
+  overpaidAmount: row.overpaidAmount,
+});
 
 /** Một dòng trong danh sách: response đầy đủ cột hóa đơn kèm số đã cấn trừ và còn lại. */
 export function toInvoiceListItem(
@@ -81,22 +103,40 @@ export function toInvoiceListItem(
 ): InvoiceResponseDto {
   return {
     ...toInvoiceResponse(row, undefined, branches),
-    netOffAmount: row.netOffAmount,
-    remainingAmount: row.remainingAmount,
+    ...pickInvoiceAmounts(row),
     attachmentCount: row.attachmentCount,
   };
 }
 
+/** Các dòng của một hóa đơn; dòng chiết khấu cũ chưa có loại dòng thì nhận ra theo tổng hóa đơn. */
+export function toInvoiceItemResponses(
+  items: InvoiceItem[],
+  invoicePreVatAmount: string | null,
+): InvoiceItemResponseDto[] {
+  const rows = items.map(toInvoiceItemResponse);
+  const discounts = inferDiscountLineIds(
+    rows.map(({ id, description, preVatAmount, lineKind }) => ({
+      id,
+      description: description ?? null,
+      preVatAmount,
+      lineKind,
+    })),
+    toNumber(invoicePreVatAmount) ?? 0,
+  );
+  return rows.map((row) =>
+    discounts.has(row.id) ? { ...row, lineKind: 'DISCOUNT' } : row,
+  );
+}
+
+/**
+ * Dòng lưu trước khi có thông tin nguồn số liệu (`computedFields` chưa có trong `extraData`)
+ * thì số còn thiếu được tính khi đọc và đánh dấu; không ghi xuống DB.
+ */
 export function toInvoiceItemResponse(
   item: InvoiceItem,
 ): InvoiceItemResponseDto {
-  return {
-    id: item.id,
-    extraData: item.extraData ?? {},
-    invoiceSubcategory: item.invoiceSubcategory,
-    description: item.description ?? undefined,
-    unit: item.unit ?? undefined,
-    itemCode: item.itemCode ?? undefined,
+  const origin = readLineOrigin(item.extraData);
+  const stored = {
     quantity: toNumber(item.quantity),
     unitPrice: toNumber(item.unitPrice),
     preVatAmount: Number(item.preVatAmount),
@@ -104,6 +144,28 @@ export function toInvoiceItemResponse(
     vatAmount: Number(item.vatAmount),
     discountAmount: Number(item.discountAmount),
     totalAmount: Number(item.totalAmount),
+  };
+  const amounts = origin
+    ? { ...stored, ...origin }
+    : resolveInvoiceLineAmounts(stored);
+  return {
+    id: item.id,
+    lineNo: item.lineNo ?? undefined,
+    extraData: item.extraData ?? {},
+    invoiceSubcategory: item.invoiceSubcategory,
+    description: item.description ?? undefined,
+    unit: item.unit ?? undefined,
+    itemCode: item.itemCode ?? undefined,
+    quantity: stored.quantity,
+    unitPrice: amounts.unitPrice ?? undefined,
+    preVatAmount: stored.preVatAmount,
+    vatRate: stored.vatRate,
+    vatAmount: amounts.vatAmount,
+    discountAmount: stored.discountAmount,
+    totalAmount: amounts.totalAmount,
+    computedFields: amounts.computedFields,
+    lineKind: amounts.lineKind,
+    vatRateLabel: amounts.vatRateLabel,
   };
 }
 

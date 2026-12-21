@@ -25,8 +25,8 @@ import {
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   CreateGarageCustomerDto,
   LookupGarageCustomerDto,

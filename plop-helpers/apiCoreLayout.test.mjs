@@ -10,7 +10,7 @@ const coreRoot = join(repoRoot, 'src/v2/core');
  * Quy tắc: core chỉ là base để kế thừa. Không chứa entity cụ thể, controller, job định kỳ.
  * Các họ core cũ chưa chuyển được liệt kê ở đây; mỗi lần chuyển một họ thì gỡ khỏi danh sách.
  */
-export const LEGACY_CORE_ALLOWLIST = ['business-partners-core'];
+export const LEGACY_CORE_ALLOWLIST = ['data/business-partners'];
 
 const FORBIDDEN = [
   { label: '@Entity', pattern: /@Entity\s*\(/ },
@@ -45,12 +45,17 @@ function tsFilesOf(dir) {
   });
 }
 
-/** Quét mọi họ core. Trả map: họ -> danh sách vi phạm `{ file, labels }`. */
+const subdirs = (dir) =>
+  readdirSync(dir).filter((name) => statSync(join(dir, name)).isDirectory());
+
+/** Quét mọi họ core (`<tầng>/<tên>`). Trả map: họ -> danh sách vi phạm `{ file, labels }`. */
 export function scanCores(root = coreRoot) {
   const result = new Map();
-  for (const family of readdirSync(root)) {
+  const families = subdirs(root).flatMap((tier) =>
+    subdirs(join(root, tier)).map((name) => `${tier}/${name}`),
+  );
+  for (const family of families) {
     const dir = join(root, family);
-    if (!statSync(dir).isDirectory()) continue;
     const violations = [];
     for (const file of tsFilesOf(dir)) {
       const labels = findViolations(readFileSync(file, 'utf8'));
@@ -85,10 +90,10 @@ describe('bố cục lõi API v2: core chỉ là base', () => {
     ).toEqual([]);
   });
 
-  it('họ notifications-core và scheduler-core không có entity, controller hay job cụ thể', () => {
+  it('họ platform/notifications và platform/scheduler không có entity, controller hay job cụ thể', () => {
     const scan = scanCores();
-    expect(scan.get('notifications-core')).toEqual([]);
-    expect(scan.get('scheduler-core')).toEqual([]);
+    expect(scan.get('platform/notifications')).toEqual([]);
+    expect(scan.get('platform/scheduler')).toEqual([]);
   });
 
   it('mọi họ ngoài danh sách cũ đều sạch (không có vi phạm)', () => {

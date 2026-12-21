@@ -4,7 +4,7 @@ import {
   overriddenFields,
   toSnapshotValue,
   type OverrideMap,
-} from '@/v2/core/link-override-core';
+} from '@/v2/core/engines/link-override';
 import type { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import type { UsersManagement } from '../entities/users-management.entity';
 

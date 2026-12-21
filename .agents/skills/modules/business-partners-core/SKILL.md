@@ -1,6 +1,6 @@
 ---
 name: business-partners-core
-description: Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phía API erp-api (src/v2/core/business-partners-core & src/v2/modules/business-partners-management). Bảng erp_business_partners, hợp đồng API v2 (envelope, lọc/sắp xếp/subtotal qua table-query), quy tắc sinh mã NCC-/KH-/DT-, kiểm tra trùng mã, RBAC business_partners và các module phụ thuộc entity.
+description: Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phía API erp-api (src/v2/core/data/business-partners & src/v2/modules/business-partners-management). Bảng erp_business_partners, hợp đồng API v2 (envelope, lọc/sắp xếp/subtotal qua table-query), quy tắc sinh mã NCC-/KH-/DT-, kiểm tra trùng mã, RBAC business_partners và các module phụ thuộc entity.
 ---
 
 # 📦 Module Tri Thức: Business Partners (API V2)
@@ -18,7 +18,7 @@ description: Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phí
 src/v2/
 ├── core/business-partners-core/
 │   ├── core.manifest.json                     # Khai báo họ core (listCoreFamilies nhận diện)
-│   ├── index.ts                               # Barrel export cho alias @/v2/core/business-partners-core
+│   ├── index.ts                               # Barrel export cho alias @/v2/core/data/business-partners
 │   ├── business-partners-core.module.ts       # Module lõi xuất TypeOrmModule & Core services
 │   ├── contracts/
 │   │   └── business-partner.contract.ts       # IBusinessPartner, PartnerType
@@ -92,17 +92,17 @@ Index unique trên `code` chỉ áp dụng cho bản ghi chưa xóa mềm (parti
 
 ## 5. Phụ thuộc từ module khác
 
-Entity `ErpBusinessPartner` được export từ `@/v2/core/business-partners-core` và được import bởi: `sales-orders-core`, `goods-issues-core`, `goods-receipts-core`, `purchase-orders-core` (ManyToOne `supplier`), `operating-expenses-core` (ManyToOne `supplier`), `public-warranty`, `basic-masters-core`, `bank-transactions-core` (ManyToOne `partner` trên `erp_bank_transactions.partner_id`, `ON DELETE SET NULL`), `db/data-source.ts`, và các script seed.
+Entity `ErpBusinessPartner` được export từ `@/v2/core/data/business-partners` và được import bởi: `sales-orders-core`, `goods-issues-core`, `goods-receipts-core`, `purchase-orders-core` (ManyToOne `supplier`), `operating-expenses-core` (ManyToOne `supplier`), `public-warranty`, `basic-masters-core`, `bank-transactions-core` (ManyToOne `partner` trên `erp_bank_transactions.partner_id`, `ON DELETE SET NULL`), `db/data-source.ts`, và các script seed.
 
-Module nhận `BusinessPartnersCoreService` (export từ `BusinessPartnersCoreModule` qua `@/v2/core/business-partners-core`): `bank-transactions-core` (gọi `ensurePartnerForInvoiceKey` khi gán đối tượng từ hóa đơn, và `listOptions` cho danh sách chọn).
+Module nhận `BusinessPartnersCoreService` (export từ `BusinessPartnersCoreModule` qua `@/v2/core/data/business-partners`): `bank-transactions-core` (gọi `ensurePartnerForInvoiceKey` khi gán đối tượng từ hóa đơn, và `listOptions` cho danh sách chọn).
 
 ## 6. Kiểm thử
 
 ```bash
 cd erp/erp-api
 bun run type:check
-bunx jest src/v2/core/business-partners-core src/v2/modules/business-partners-management --forceExit
-bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --path=src/v2/core/business-partners-core
+bunx jest src/v2/core/data/business-partners src/v2/modules/business-partners-management --forceExit
+bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --path=src/v2/core/data/business-partners
 bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --path=src/v2/modules/business-partners-management
 ```
 

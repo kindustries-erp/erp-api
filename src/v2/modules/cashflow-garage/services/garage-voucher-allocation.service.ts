@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { IsNull, type EntityManager } from 'typeorm';
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';

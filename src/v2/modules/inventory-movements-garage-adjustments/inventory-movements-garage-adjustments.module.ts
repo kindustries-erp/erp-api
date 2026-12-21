@@ -2,8 +2,8 @@ import { InventoryMovementsGarageLedgerModule } from '@/v2/modules/inventory-mov
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApprovalManagementModule } from '@/v2/modules/approval-management/approval-management.module';
-import { InventoryMovementsCoreModule } from '@/v2/core/inventory-movements-core';
-import { GoodsReceiptsCoreModule } from '@/v2/core/goods-receipts-core';
+import { InventoryMovementsCoreModule } from '@/v2/core/flows/inventory-movements';
+import { GoodsReceiptsCoreModule } from '@/v2/core/data/goods-receipts';
 import { InventoryMovementsGarageAdjustment } from './entities/inventory-movements-garage-adjustment.entity';
 import { InventoryMovementsGarageAdjustmentLine } from './entities/inventory-movements-garage-adjustment-line.entity';
 import { InventoryMovementsGarageAdjustmentController } from './controllers/inventory-movements-garage-adjustment.controller';

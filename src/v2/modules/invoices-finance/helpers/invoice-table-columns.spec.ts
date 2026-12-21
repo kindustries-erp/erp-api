@@ -24,6 +24,16 @@ describe('invoice-table-columns', () => {
     ).toBe('number');
   });
 
+  it.each(['adjustmentAmount', 'effectiveAmount', 'overpaidAmount'])(
+    '%s lọc, sắp xếp và cộng tổng được',
+    (key) => {
+      expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, key)?.type).toBe(
+        'number',
+      );
+      expect(INVOICE_SUMMARY_COLUMNS.map((c) => c.key)).toContain(key);
+    },
+  );
+
   it('keeps tax invoice status numeric so blank selection uses IS NULL', () => {
     expect(
       resolveTableColumn(INVOICE_TABLE_COLUMNS, 'taxInvoiceStatus')?.type,
@@ -43,6 +53,11 @@ describe('invoice-table-columns', () => {
     expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, 'invoiceNo')?.sql).toBe(
       "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
     );
+  });
+
+  it('mọi cột tổng đều loại HĐ bị thay thế và bị hủy', () => {
+    for (const { sql } of INVOICE_SUMMARY_COLUMNS)
+      expect(sql).toContain('COALESCE(e.taxInvoiceStatus, 0) NOT IN (4, 6)');
   });
 
   it('sums netoff and remaining in the summary row', () => {

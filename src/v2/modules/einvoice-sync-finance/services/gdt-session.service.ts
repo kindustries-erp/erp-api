@@ -19,7 +19,7 @@ import {
   GdtSession,
   GdtSessionPort,
   GdtTokenExpiredError,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 
 import {
   collectProfileTaxCodes,

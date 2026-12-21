@@ -7,12 +7,12 @@ import { toInvoiceLinkTarget } from '../adapters/finance-invoice-link.adapter';
 import {
   ManagementVoucherLinkAdapter,
   type ManagementLinkVoucher,
-} from '../adapters/management-voucher-link.adapter';
+} from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import {
   rankInvoiceSuggestions,
   type SuggestionCandidate,
-} from '@/v2/core/cashflow-links-flow-core';
-import { invoiceSearchTerms } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+} from '@/v2/core/flows/cashflow-links';
+import { invoiceSearchTerms } from '@/v2/core/data/invoices/helpers/invoice-search.sql';
 import {
   INVOICE_LINK_SEARCH_SQL,
   INVOICE_SUGGESTION_CANDIDATES_SQL,

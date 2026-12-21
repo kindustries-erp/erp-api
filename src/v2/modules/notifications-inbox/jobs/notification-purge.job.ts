@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 import { NotificationInboxCommandService } from '../services/notification-inbox-command.service';
 
 export const NOTIFICATION_PURGE_JOB_NAME = 'notifications-purge';

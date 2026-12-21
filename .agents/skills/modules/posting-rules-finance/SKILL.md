@@ -13,3 +13,7 @@ description: Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn v
 - `PostingRuleReaderService` cấp quy tắc và tài khoản mặc định cho engine; `PostingSuggestionBookService` cấp gợi ý tài khoản cho hóa đơn và dòng tiền.
 - Tài khoản đang nằm trong dòng quy tắc thì không xóa được ở hệ thống tài khoản.
 - Bảng `account_classification_rules` cũ được giữ để rollback, code V2 không còn đọc.
+
+## Tài khoản tách (2026-12-20, KINDU-5375/5376)
+
+- Dòng quy tắc tiếp tục trỏ tài khoản gốc; tài khoản con do luồng hạch toán chọn. `PostingRuleReaderService` trả thêm `splitAccountIds` (tài khoản gốc đã đóng) để flow chặn duyệt khi còn dòng nằm ở gốc.

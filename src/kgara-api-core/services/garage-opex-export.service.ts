@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as ExcelJS from 'exceljs';
 
-import type { ExportProgressReporter } from '@/v2/core/export-jobs-core';
+import type { ExportProgressReporter } from '@/v2/core/engines/export-jobs';
 import {
   createDashboardSheet,
   writeDashboardHeader,
@@ -14,13 +14,13 @@ import {
   rowAfterCharts,
   setDashboardPrintArea,
   type DashboardKpi,
-} from '@/v2/core/xlsx-core';
-import { injectCharts } from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
+import { injectCharts } from '@/v2/core/engines/xlsx';
 import {
   CHART_PALETTE,
   LABEL_MONEY_FMT,
   type XlsxChartSpec,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import {
   applyStandardExcelReportLayout,
   initSheetStructure,

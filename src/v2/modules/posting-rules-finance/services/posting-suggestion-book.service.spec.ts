@@ -1,6 +1,6 @@
 import type { DataSource } from 'typeorm';
-import { ruleKey } from '@/v2/core/chart-of-accounts-core';
-import type { PostingRule } from '@/v2/core/posting-flow-core';
+import { ruleKey } from '@/v2/core/data/chart-of-accounts';
+import type { PostingRule } from '@/v2/core/flows/posting';
 import type { PostingRuleReaderService } from './posting-rule-reader.service';
 import { PostingSuggestionBookService } from './posting-suggestion-book.service';
 

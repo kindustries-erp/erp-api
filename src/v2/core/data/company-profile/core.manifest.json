@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/company-profile",
+  "entity": "BaseCompanyProfileEntity",
+  "style": "data",
+  "barrel": "src/v2/core/data/company-profile/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseCompanyProfileEntity",
+    "createDto": "BaseUpdateCompanyProfileDto",
+    "contract": "CompanyProfileContract",
+    "service": "AbstractCompanyProfileCommandService"
+  },
+  "serviceFile": "services/abstract-company-profile-command.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": ["entities", "services", "controllers"]
+}

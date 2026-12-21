@@ -31,6 +31,8 @@ const TABLE_COLUMNS: TableColumnMap = {
   accountName: { sql: 'e.accountName', type: 'text' },
   account_name: { sql: 'e.accountName', type: 'text' },
   accountType: { sql: 'e.accountType', type: 'status' },
+  invoiceFlag: { sql: 'e.invoiceFlag', type: 'status' },
+  branchId: { sql: 'e.branchId', type: 'status' },
   account_type: { sql: 'e.accountType', type: 'status' },
   parentAccount: { sql: 'parent.accountCode', type: 'text' },
   parent_account: { sql: 'parent.accountCode', type: 'text' },
@@ -104,6 +106,9 @@ export class ChartOfAccountQueryService {
         isActive: query.isActive === 'true',
       });
     }
+    if (query.postableOnly === 'true') {
+      qb.andWhere('e.isPostable = :isPostable', { isPostable: true });
+    }
 
     // Tổng theo summary_keys tính trên toàn bộ dòng khớp, nên phải gọi trước khi phân trang
     const summaries = await applyListSummaries(qb, {
@@ -153,11 +158,15 @@ export class ChartOfAccountQueryService {
   }
 
   /** Mọi tài khoản còn dùng, xếp theo mã; không phân trang (danh mục nhỏ). */
-  findOptions(isActive?: boolean): Promise<ChartOfAccount[]> {
+  findOptions(
+    isActive?: boolean,
+    postableOnly = false,
+  ): Promise<ChartOfAccount[]> {
     return this.repo.find({
       where: {
         isDeleted: false,
         ...(isActive === undefined ? {} : { isActive }),
+        ...(postableOnly ? { isPostable: true } : {}),
       },
       order: { accountCode: 'ASC' },
     });

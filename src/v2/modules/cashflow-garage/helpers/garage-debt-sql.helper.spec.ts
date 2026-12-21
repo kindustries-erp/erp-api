@@ -3,7 +3,7 @@ import {
   AGING_COLUMN_BY_BUCKET,
   PAYABLE_EXPRS,
 } from './garage-debt-sql.helper';
-import { DEFAULT_AGING_BUCKETS } from '@/v2/core/debts-core';
+import { DEFAULT_AGING_BUCKETS } from '@/v2/core/flows/debts';
 
 describe('PAYABLE_EXPRS.date', () => {
   it('chỉ ép kiểu NgayKetThuc khi đúng ISO, sai format rơi về ngày phát sinh', () => {

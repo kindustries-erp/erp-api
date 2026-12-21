@@ -4,7 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AiCompletionRequest } from '@/v2/core/ai-hub-core';
+import { AiCompletionRequest } from '@/v2/core/engines/ai-hub';
 import { AiGatewayClient } from './ai-gateway.client';
 import { AiUsageLogService } from './ai-usage-log.service';
 
@@ -155,14 +155,26 @@ describe('AiGatewayClient', () => {
     );
   });
 
-  it('lỗi 4xx (sai key, sai request): không thử lại, không chuyển model', async () => {
-    fetchMock.mockResolvedValue(json(401, { error: 'bad key' }));
+  it('lỗi 4xx (sai request): không thử lại, không chuyển model', async () => {
+    fetchMock.mockResolvedValue(json(400, { error: 'bad request' }));
 
     await expect(
       client.complete({ ...request, tier: 'high' }),
     ).rejects.toBeInstanceOf(BadGatewayException);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([401, 403])(
+    'key bị từ chối (%i): báo 503 lỗi cấu hình, không thử lại, không chuyển model',
+    async (status) => {
+      fetchMock.mockResolvedValue(json(status, { error: 'bad key' }));
+
+      await expect(
+        client.complete({ ...request, tier: 'high' }),
+      ).rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('mọi model của tier đều lỗi: báo lỗi của model cuối', async () => {
     fetchMock.mockRejectedValue(abortError());

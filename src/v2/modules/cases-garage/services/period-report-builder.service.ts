@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
-import type { ExportProgressReporter } from '@/v2/core/export-jobs-core';
+import type { ExportProgressReporter } from '@/v2/core/engines/export-jobs';
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import { GARAGE_DEBT_BASELINE_DATE } from '../../cashflow-garage/helpers/garage-debt-sql.helper';
 import {

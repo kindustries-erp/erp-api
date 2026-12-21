@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseNotificationEntity } from '@/v2/core/notifications-core';
+import { BaseNotificationEntity } from '@/v2/core/platform/notifications';
 
 /**
  * Hộp thư thông báo theo user (v2). Mỗi dòng gắn đúng một `user_id`.

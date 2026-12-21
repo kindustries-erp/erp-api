@@ -7,8 +7,8 @@ import { GarageGoodsReceiptController } from './controllers/garage-goods-receipt
 import { GarageGoodsReceiptsCoreService } from './goods-receipts-garage-core.service';
 import { GarageGoodsReceiptCommandService } from './services/garage-goods-receipt-command.service';
 import { GarageGoodsReceiptQueryService } from './services/garage-goods-receipt-query.service';
-import { GoodsReceiptsCoreModule } from '@/v2/core/goods-receipts-core/goods-receipts-core.module';
-import { GarageProcurementFlowModule } from '@/v2/modules/procurement-flow-garage/procurement-flow-garage.module';
+import { GoodsReceiptsCoreModule } from '@/v2/core/data/goods-receipts/goods-receipts-core.module';
+import { GarageProcurementProcessModule } from '@/v2/modules/procurement-process-garage/procurement-process-garage.module';
 import { GarageProcurementOrdersModule } from '@/v2/modules/procurement-orders-garage/procurement-orders-garage.module';
 import { ItemsGarageModule } from '@/v2/modules/items-garage/items-garage.module';
 
@@ -21,7 +21,7 @@ import { ItemsGarageModule } from '@/v2/modules/items-garage/items-garage.module
     ]),
     GoodsReceiptsCoreModule,
     GarageProcurementOrdersModule,
-    GarageProcurementFlowModule,
+    GarageProcurementProcessModule,
     ItemsGarageModule,
   ],
   controllers: [GarageGoodsReceiptController],

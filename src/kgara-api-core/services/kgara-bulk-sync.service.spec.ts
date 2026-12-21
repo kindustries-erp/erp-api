@@ -14,6 +14,15 @@ async function waitUntilDone(service: KgaraBulkSyncService) {
 }
 
 describe('KgaraBulkSyncService', () => {
+  const originalKgaraFlag = process.env.KGARA_API_ENABLED;
+  beforeAll(() => {
+    process.env.KGARA_API_ENABLED = 'true';
+  });
+  afterAll(() => {
+    if (originalKgaraFlag === undefined) delete process.env.KGARA_API_ENABLED;
+    else process.env.KGARA_API_ENABLED = originalKgaraFlag;
+  });
+
   let service: KgaraBulkSyncService;
   let syncService: any;
   let authService: any;
@@ -279,5 +288,16 @@ describe('KgaraBulkSyncService', () => {
     service.unlock();
     expect(service.tryLock()).toBe(true);
     service.unlock();
+  });
+
+  it('KGara tắt: start ném 410 và không tạo job', () => {
+    delete process.env.KGARA_API_ENABLED;
+    try {
+      expect(() => service.start({ scope: 'cases' })).toThrow('KGara đã ngừng');
+      expect(service.getStatus().status).toBe('idle');
+      expect(syncService.syncBranchesForAccounts).not.toHaveBeenCalled();
+    } finally {
+      process.env.KGARA_API_ENABLED = 'true';
+    }
   });
 });

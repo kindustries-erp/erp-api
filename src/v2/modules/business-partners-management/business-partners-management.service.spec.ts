@@ -1,5 +1,5 @@
 import { BusinessPartnersManagementService } from './business-partners-management.service';
-import { BusinessPartnersCoreService } from '@/v2/core/business-partners-core';
+import { BusinessPartnersCoreService } from '@/v2/core/data/business-partners';
 
 describe('BusinessPartnersManagementService (Facade)', () => {
   let service: BusinessPartnersManagementService;

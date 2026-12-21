@@ -11,9 +11,9 @@ import {
   writeDataTable,
   writeKpiCards,
   type DashboardKpi,
-} from '@/v2/core/xlsx-core';
-import { injectCharts } from '@/v2/core/xlsx-core';
-import { CHART_PALETTE, type XlsxChartSpec } from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
+import { injectCharts } from '@/v2/core/engines/xlsx';
+import { CHART_PALETTE, type XlsxChartSpec } from '@/v2/core/engines/xlsx';
 import {
   applyStandardExcelReportLayout,
   initSheetStructure,

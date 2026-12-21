@@ -12,8 +12,8 @@ import {
   normalizeJsonString,
   stableStringify,
   type ExportStartResult,
-} from '@/v2/core/export-jobs-core';
-import { DEBT_QUERY_MAX_PAGE_SIZE } from '@/v2/core/debts-core';
+} from '@/v2/core/engines/export-jobs';
+import { DEBT_QUERY_MAX_PAGE_SIZE } from '@/v2/core/flows/debts';
 import type { DebtGroupRow } from '../dto/debt-group-row.dto';
 import type { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
 import {

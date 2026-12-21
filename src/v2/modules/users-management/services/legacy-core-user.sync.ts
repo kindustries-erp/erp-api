@@ -2,7 +2,7 @@ import { IsNull } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { CoreRefreshToken } from '@/auth/entities/core-refresh-token.entity';
 import { CoreUser } from '@/users/entities/core-user.entity';
-import { userStatusCache } from '@/v2/core/users-core';
+import { userStatusCache } from '@/v2/core/platform/users';
 import { UsersManagement } from '../entities/users-management.entity';
 
 /**

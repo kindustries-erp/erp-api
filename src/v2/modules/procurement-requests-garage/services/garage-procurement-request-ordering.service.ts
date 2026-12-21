@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AbstractPurchaseRequestOrderingService } from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-ordering.service';
+import { AbstractPurchaseRequestOrderingService } from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-ordering.service';
 import { GarageProcurementRequest } from '../entities/procurement-request.entity';
 import { GarageProcurementRequestLine } from '../entities/procurement-request-line.entity';
 

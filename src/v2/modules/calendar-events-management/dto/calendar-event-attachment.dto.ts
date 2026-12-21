@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
-import { FileCategory } from '@/v2/core/file-attachments-core';
+import { FileCategory } from '@/v2/core/platform/file-attachments';
 
 export class UploadCalendarEventAttachmentBodyDto {
   @ApiPropertyOptional({

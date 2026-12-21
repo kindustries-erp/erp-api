@@ -11,9 +11,9 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { ErpBranchId } from '@/v2/core/platform/branches';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { CaseRepairQuoteExportService } from '../services/case-repair-quote-export.service';
 
 const XLSX_MIME =

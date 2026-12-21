@@ -31,6 +31,15 @@ function setup() {
 }
 
 describe('LegacyCaseSync', () => {
+  const originalKgaraFlag = process.env.KGARA_API_ENABLED;
+  beforeAll(() => {
+    process.env.KGARA_API_ENABLED = 'true';
+  });
+  afterAll(() => {
+    if (originalKgaraFlag === undefined) delete process.env.KGARA_API_ENABLED;
+    else process.env.KGARA_API_ENABLED = originalKgaraFlag;
+  });
+
   it('chuyển lệnh đồng bộ hàng loạt và trạng thái sang V1, tra toàn app', () => {
     const t = setup();
     expect(t.port.startAll({ scope: 'cases' })).toEqual({ status: 'running' });
@@ -65,5 +74,23 @@ describe('LegacyCaseSync', () => {
     const t = setup();
     await t.port.syncDetail('DV1', 'EXT1', 'OJ');
     expect(t.sync.syncCaseDetail).toHaveBeenCalledWith('DV1', 'EXT1', 'OJ');
+  });
+
+  it('KGara tắt: đồng bộ ném 410, không gọi sang V1; xem trạng thái vẫn được', async () => {
+    delete process.env.KGARA_API_ENABLED;
+    const t = setup();
+    try {
+      expect(() => t.port.startAll({ scope: 'cases' })).toThrow(
+        'KGara đã ngừng',
+      );
+      await expect(
+        t.port.syncDetail('DV1', 'EXT1', 'OJ'),
+      ).rejects.toMatchObject({ status: 410 });
+      expect(t.bulk.start).not.toHaveBeenCalled();
+      expect(t.sync.syncCaseDetail).not.toHaveBeenCalled();
+      expect(t.port.status()).toEqual({ status: 'idle' });
+    } finally {
+      process.env.KGARA_API_ENABLED = 'true';
+    }
   });
 });

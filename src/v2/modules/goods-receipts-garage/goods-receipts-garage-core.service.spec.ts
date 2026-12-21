@@ -1,4 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
+
+import { internalFlowMeta } from '@/v2/core/flows/base';
+
 import { GarageGoodsReceipt } from './entities/garage-goods-receipt.entity';
 import { CreateGarageGoodsReceiptDto } from './dto/create-garage-goods-receipt.dto';
 import { QueryGarageGoodsReceiptDto } from './dto/query-garage-goods-receipt.dto';
@@ -146,5 +149,23 @@ describe('GarageGoodsReceiptsCoreService', () => {
       garageProcurementOrderNo: 'GDMH-1',
       orderTotalAmount: 500,
     });
+  });
+
+  it('lệnh ghi dựng response bằng manager của transaction, kèm khả năng hoàn nhập', async () => {
+    const manager = { tx: true } as never;
+    const findReverseBlockedReason = jest.fn().mockResolvedValue(null);
+    const posted = { ...row, status: 'POSTED' } as GarageGoodsReceipt;
+    const post = jest.fn(
+      (_id: string, c: { present: (...a: unknown[]) => Promise<unknown> }) =>
+        c.present(manager, posted),
+    );
+    Object.assign(query, { findReverseBlockedReason });
+    Object.assign(command, { post });
+
+    const out = await service.post('id-1', internalFlowMeta('u1'));
+
+    expect(out).toMatchObject({ id: 'id-1', reversible: true });
+    expect(query.findOrderSummaries).toHaveBeenCalledWith([''], manager);
+    expect(findReverseBlockedReason).toHaveBeenCalledWith(posted, manager);
   });
 });

@@ -1,5 +1,11 @@
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+
+import type { FlowCommandMeta } from '@/v2/core/flows/base';
+import type { ReceiptCommand } from '@/v2/modules/procurement-process-garage/services/garage-procurement-process.service';
+
+import type { GarageGoodsReceiptResponseDto } from './dto/garage-goods-receipt-response.dto';
 import { GarageGoodsReceipt } from './entities/garage-goods-receipt.entity';
 import { CreateGarageGoodsReceiptDto } from './dto/create-garage-goods-receipt.dto';
 import { QueryGarageGoodsReceiptDto } from './dto/query-garage-goods-receipt.dto';
@@ -82,40 +88,25 @@ export class GarageGoodsReceiptsCoreService {
   }
 
   /** Tạo phiếu và ghi sổ nhập kho trong một bước (một transaction). */
-  async createAndPost(dto: CreateGarageGoodsReceiptDto) {
-    const saved = await this.command.saveAndPost(null, dto);
-    return {
-      message: 'Nhập kho thành công',
-      data: await this.toResponse(saved),
-    };
+  createAndPost(dto: CreateGarageGoodsReceiptDto, meta: FlowCommandMeta) {
+    return this.command.saveAndPost(null, dto, this.commandOf(meta));
   }
 
   /** Cập nhật phiếu nháp và ghi sổ nhập kho trong một bước. */
-  async updateAndPost(id: string, dto: UpdateGarageGoodsReceiptDto) {
-    await this.requireById(id);
-    const saved = await this.command.saveAndPost(id, dto);
-    return {
-      message: 'Nhập kho thành công',
-      data: await this.toResponse(saved),
-    };
+  updateAndPost(
+    id: string,
+    dto: UpdateGarageGoodsReceiptDto,
+    meta: FlowCommandMeta,
+  ) {
+    return this.command.saveAndPost(id, dto, this.commandOf(meta));
   }
 
-  async post(id: string) {
-    const entity = await this.requireById(id);
-    const saved = await this.command.post(entity);
-    return {
-      message: 'Ghi sổ nhập kho thành công',
-      data: await this.toResponse(saved),
-    };
+  post(id: string, meta: FlowCommandMeta) {
+    return this.command.post(id, this.commandOf(meta));
   }
 
-  async cancel(id: string) {
-    const entity = await this.requireById(id);
-    const saved = await this.command.cancel(entity);
-    return {
-      message: 'Hủy phiếu nhập kho thành công',
-      data: await this.toResponse(saved),
-    };
+  cancel(id: string, meta: FlowCommandMeta) {
+    return this.command.cancel(id, this.commandOf(meta));
   }
 
   async remove(id: string) {
@@ -127,17 +118,33 @@ export class GarageGoodsReceiptsCoreService {
     };
   }
 
-  /** Response của một phiếu kèm số đơn và tổng tiền đơn mua nguồn. */
-  private async toResponse(entity: GarageGoodsReceipt) {
-    const orders = await this.query.findOrderSummaries([
-      entity.garageProcurementOrderId ?? '',
-    ]);
+  private commandOf(
+    meta: FlowCommandMeta,
+  ): ReceiptCommand<GarageGoodsReceiptResponseDto> {
+    return {
+      meta,
+      present: (manager, receipt) => this.toResponse(receipt, manager),
+    };
+  }
+
+  /**
+   * Response của một phiếu kèm số đơn và tổng tiền đơn mua nguồn.
+   * Trong lệnh ghi phải truyền `manager` của transaction để thấy dữ liệu chưa commit.
+   */
+  private async toResponse(
+    entity: GarageGoodsReceipt,
+    manager?: EntityManager,
+  ): Promise<GarageGoodsReceiptResponseDto> {
+    const orders = await this.query.findOrderSummaries(
+      [entity.garageProcurementOrderId ?? ''],
+      manager,
+    );
     const response = toGarageGoodsReceiptResponse(
       entity,
       orders.get(entity.garageProcurementOrderId ?? ''),
     );
     if (entity.status === 'POSTED') {
-      const reason = await this.query.findReverseBlockedReason(entity);
+      const reason = await this.query.findReverseBlockedReason(entity, manager);
       response.reversible = reason === null;
       response.reverseBlockedReason = reason ?? undefined;
     }

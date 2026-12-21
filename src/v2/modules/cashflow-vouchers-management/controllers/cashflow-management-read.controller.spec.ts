@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 import type { CashflowVouchersManagementFacade } from '../cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementFacade as Facade } from '../cashflow-vouchers-management.facade';
@@ -20,6 +20,7 @@ describe('CashflowManagementReadController', () => {
     tabStats: jest.fn().mockResolvedValue('stats'),
     dashboardStats: jest.fn().mockResolvedValue('dash'),
     partnerStats: jest.fn().mockResolvedValue('partners'),
+    traceabilityGraph: jest.fn().mockResolvedValue('graph'),
     findOne: jest.fn().mockResolvedValue('one'),
   };
   const ctrl = new CashflowManagementReadController(
@@ -47,6 +48,16 @@ describe('CashflowManagementReadController', () => {
     await ctrl.findOne('id-1', req, undefined);
     expect(facade.findOne).toHaveBeenCalledWith(
       { userId: 'u-1', branchId: undefined },
+      'id-1',
+    );
+  });
+
+  it('traceability: truyền user và chi nhánh, trả thẳng sơ đồ', async () => {
+    await expect(ctrl.traceabilityGraph('id-1', req, 'b1')).resolves.toBe(
+      'graph',
+    );
+    expect(facade.traceabilityGraph).toHaveBeenCalledWith(
+      { userId: 'u-1', branchId: 'b1' },
       'id-1',
     );
   });
@@ -87,6 +98,7 @@ describe('CashflowVouchersManagementFacade', () => {
       file: jest.fn(),
       progress: jest.fn(),
     };
+    const graphs = { build: jest.fn().mockResolvedValue('graph') };
     const facade = new Facade(
       query as unknown as CashflowManagementQueryService,
       detail as unknown as CashflowManagementDetailService,
@@ -94,8 +106,9 @@ describe('CashflowVouchersManagementFacade', () => {
       access as unknown as CashflowSourceAccessService,
       exporter as unknown as CashflowManagementExportService,
       { attach: jest.fn((rows: unknown[]) => Promise.resolve(rows)) } as never,
+      graphs as never,
     );
-    return { facade, query, analytics, access, exporter };
+    return { facade, query, detail, analytics, access, exporter, graphs };
   }
 
   it('list áp nguồn theo quyền và chi nhánh header', async () => {
@@ -113,6 +126,29 @@ describe('CashflowVouchersManagementFacade', () => {
     await expect(facade.findOne({ userId: 'u' }, 'm-1')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  it('traceability: kiểm chi nhánh và quyền nguồn rồi mới dựng sơ đồ', async () => {
+    const { facade, detail, access, graphs } = setup('CASH');
+    access.assertSource.mockResolvedValue(undefined);
+    await expect(
+      facade.traceabilityGraph({ userId: 'u', branchId: 'b1' }, 'm-1'),
+    ).resolves.toBe('graph');
+    expect(detail.findOne).toHaveBeenCalledWith('b1', 'm-1');
+    expect(access.assertSource).toHaveBeenCalledWith('u', 'CASH');
+    expect(graphs.build).toHaveBeenCalledWith('BANK_TXN', 'm-1', 'u');
+  });
+
+  it('traceability: không có quyền nguồn thì 403, khác chi nhánh hoặc đã xóa thì 404', async () => {
+    const { facade, detail, graphs } = setup(undefined);
+    await expect(
+      facade.traceabilityGraph({ userId: 'u' }, 'm-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    detail.findOne.mockRejectedValue(new NotFoundException());
+    await expect(
+      facade.traceabilityGraph({ userId: 'u', branchId: 'b2' }, 'm-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(graphs.build).not.toHaveBeenCalled();
   });
 
   it('xuất Excel dùng cùng phạm vi với danh sách, tách cột chọn khỏi bộ lọc', async () => {

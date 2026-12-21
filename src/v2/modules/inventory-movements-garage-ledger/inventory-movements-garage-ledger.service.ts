@@ -6,7 +6,7 @@ import {
   QueryStockBalanceDto,
   QueryStockTransactionDto,
   StockLedgerQueryService,
-} from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
 import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from './config/inventory-movements-garage-ledger.config';
 
 /** Facade đọc tồn kho Garage: số dư theo mã hàng và thẻ kho. Chỉ đọc. */
@@ -23,6 +23,10 @@ export class InventoryMovementsGarageLedgerService {
 
   listBalances(query: QueryStockBalanceDto) {
     return this.query.listBalances(query);
+  }
+
+  stats() {
+    return this.query.getBalanceStats();
   }
 
   columnOptions(query: QueryStockBalanceColumnOptionsDto) {

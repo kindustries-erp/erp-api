@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
+import { CASE_STOCK_ISSUE_SYNC } from '../helpers/case-stock-issue.notify';
 import { CaseCommandService } from './case-command.service';
 
 jest.mock('../helpers/garage-case-code.helper', () => ({
@@ -11,7 +12,13 @@ jest.mock('../helpers/garage-case-code.helper', () => ({
   isOjCaseInput: jest.fn().mockResolvedValue(false),
 }));
 
-const make = (current: Record<string, unknown> | null) => {
+type StockPort = {
+  enabledFrom: jest.Mock;
+  syncCase: jest.Mock;
+  findByCase: jest.Mock;
+};
+
+const make = (current: Record<string, unknown> | null, stock?: StockPort) => {
   const manager = {
     findOne: jest.fn().mockResolvedValue(current),
     findOneOrFail: jest.fn().mockResolvedValue({ id: 'c1' }),
@@ -21,7 +28,17 @@ const make = (current: Record<string, unknown> | null) => {
       ...v,
     })),
     update: jest.fn().mockResolvedValue(undefined),
-    query: jest.fn().mockResolvedValue([{ exists: 1 }]),
+    // Tra chi nhánh: có tham số id thì trả đúng id, tra theo mã thì trả Phổ Quang.
+    query: jest.fn(async (sql: string, params?: unknown[]) =>
+      sql.includes('branches_management')
+        ? [
+            {
+              id: sql.includes('code = $1') ? 'PQ-ID' : params?.[0],
+              name: 'CN',
+            },
+          ]
+        : [{ exists: 1 }],
+    ),
   };
   const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
   const lines = { replaceAll: jest.fn(), recompute: jest.fn() };
@@ -44,7 +61,13 @@ const make = (current: Record<string, unknown> | null) => {
     lines as never,
     projector as never,
     customers as never,
-    { get: () => debts } as never,
+    {
+      get: (token: unknown) => {
+        if (token !== CASE_STOCK_ISSUE_SYNC) return debts;
+        if (!stock) throw new Error('no provider');
+        return stock;
+      },
+    } as never,
   );
   return { svc, manager, lines, projector, customers, debts };
 };
@@ -116,11 +139,11 @@ describe('CaseCommandService', () => {
     ).toEqual(new Date('2026-12-01T08:00:00.000Z'));
   });
 
-  it('create: không chọn chi nhánh → branchId null', async () => {
+  it('create: không chọn chi nhánh → chi nhánh mặc định PQ', async () => {
     const { svc, manager } = make(null);
     await svc.create(undefined, { licensePlate: '30A-1' } as never, 'u1');
     expect(manager.create.mock.calls[0][1]).toMatchObject({
-      branchId: null,
+      branchId: 'PQ-ID',
       branchExternalId: null,
     });
   });
@@ -732,5 +755,86 @@ describe('CaseCommandService: sổ nợ phiếu V2 (NATIVE)', () => {
       { isDeleted: true },
     );
     expect(debts.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
+  });
+});
+
+describe('CaseCommandService: trừ kho theo phiếu dịch vụ (stock)', () => {
+  const stockPort = (enabled: Date | null = new Date('2026-12-01')) => ({
+    enabledFrom: jest.fn(() => enabled),
+    syncCase: jest.fn(),
+    findByCase: jest.fn(),
+  });
+
+  it('stock: đổi trạng thái gọi cổng kho sau khi ghi status, cùng transaction, kèm người thao tác', async () => {
+    const stock = stockPort();
+    const { svc, manager } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.QUOTED),
+      stock,
+    );
+    await svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS, 'u1');
+    expect(stock.syncCase).toHaveBeenCalledWith(manager, 'c1', 'u1');
+    expect(manager.update.mock.invocationCallOrder[0]).toBeLessThan(
+      stock.syncCase.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('stock: phiếu KGara đổi trạng thái qua V2 cũng đi cổng kho', async () => {
+    const stock = stockPort();
+    const { svc } = make(
+      {
+        ...owned(CaseOrigin.KGARA_SYNC, CaseStatus.QUOTED),
+        sourceSnapshot: {},
+        overrides: {},
+      },
+      stock,
+    );
+    await svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS, 'u1');
+    expect(stock.syncCase).toHaveBeenCalledTimes(1);
+  });
+
+  it('stock: chưa đặt ngày bật thì không gọi cổng kho', async () => {
+    const stock = stockPort(null);
+    const { svc } = make(owned(CaseOrigin.NATIVE, CaseStatus.QUOTED), stock);
+    await svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS, 'u1');
+    await svc.softDelete('B1', 'c1');
+    expect(stock.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('stock: không có provider kho thì lệnh vẫn chạy như cũ', async () => {
+    const { svc } = make(owned(CaseOrigin.NATIVE, CaseStatus.QUOTED));
+    await expect(
+      svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS, 'u1'),
+    ).resolves.toBeDefined();
+  });
+
+  it('stock: cổng kho lỗi thì đổi trạng thái lỗi theo (rollback)', async () => {
+    const stock = stockPort();
+    stock.syncCase.mockRejectedValueOnce(new ConflictException());
+    const { svc } = make(owned(CaseOrigin.NATIVE, CaseStatus.QUOTED), stock);
+    await expect(
+      svc.updateStatus('B1', 'c1', CaseStatus.IN_PROGRESS, 'u1'),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('stock: sửa phiếu có gửi dòng thì khớp lại phiếu xuất; không gửi dòng thì thôi', async () => {
+    const stock = stockPort();
+    const { svc, manager } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.IN_PROGRESS),
+      stock,
+    );
+    await svc.update('B1', 'c1', { licensePlate: '30A-2' } as never);
+    expect(stock.syncCase).not.toHaveBeenCalled();
+    await svc.update('B1', 'c1', { services: [] } as never);
+    expect(stock.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
+  });
+
+  it('stock: xóa mềm phiếu gọi cổng kho để hoàn kho', async () => {
+    const stock = stockPort();
+    const { svc, manager } = make(
+      owned(CaseOrigin.NATIVE, CaseStatus.IN_PROGRESS),
+      stock,
+    );
+    await svc.softDelete('B1', 'c1');
+    expect(stock.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
   });
 });

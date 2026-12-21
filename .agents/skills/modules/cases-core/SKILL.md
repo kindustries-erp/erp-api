@@ -1,9 +1,9 @@
 ---
 name: cases-core
-description: Lõi đa ngành `src/v2/core/cases-core` (BaseCaseEntity, BaseCaseLineEntity) cho vụ việc/phiếu dịch vụ, chỉ abstract, không bảng. Đọc trước khi thêm module vụ việc ngành mới hoặc đổi field lõi.
+description: Lõi đa ngành `src/v2/core/data/cases` (BaseCaseEntity, BaseCaseLineEntity) cho vụ việc/phiếu dịch vụ, chỉ abstract, không bảng. Đọc trước khi thêm module vụ việc ngành mới hoặc đổi field lõi.
 ---
 
-# cases-core (`src/v2/core/cases-core`)
+# cases-core (`src/v2/core/data/cases`)
 
 Chỉ có entity trừu tượng (không `@Entity`, không bảng), `core.manifest.json`, barrel. Module cụ thể kế thừa: hiện có `cases-garage` (`CaseGarage extends BaseCaseEntity`, `CaseLineGarage extends BaseCaseLineEntity`). Tên bảng/entity của module không lấy từ lõi. Generic `BaseCaseEntity<TStatus>` để mỗi ngành có enum trạng thái riêng. TypeORM: khi cột trùng giữa lớp cha và con, lớp cha thắng.
 
@@ -23,5 +23,5 @@ Chỉ dùng được cho một ngành thì ở module, chỗ phát sinh sau ghi 
 
 ## Quy tắc
 - Code/response camelCase, cột DB snake_case bằng `name:`.
-- Mẫu override cho module đồng bộ từ hệ ngoài: xem `../cases-garage/SKILL.md` mục 4. Helper override thuần nay nằm ở lõi `link-override-core` (`src/v2/core/link-override-core/`), `cases-garage` chỉ giữ re-export mỏng; cột `source_snapshot`/`overrides` vẫn khai báo ở entity module, không vào `cases-core`.
+- Mẫu override cho module đồng bộ từ hệ ngoài: xem `../cases-garage/SKILL.md` mục 4. Helper override thuần nay nằm ở lõi `link-override-core` (`src/v2/core/engines/link-override/`), `cases-garage` chỉ giữ re-export mỏng; cột `source_snapshot`/`overrides` vẫn khai báo ở entity module, không vào `cases-core`.
 - Test `plop-helpers/apiCoreLayout.test.mjs` chặn `@Entity` trong lõi.

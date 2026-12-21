@@ -1,6 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 import {
   CheckResult,
   CheckResultType,

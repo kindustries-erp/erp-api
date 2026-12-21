@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { RbacCoreModule } from '@/v2/core/rbac-core';
-import { ApprovalEvent } from '@/v2/core/approval-core/entities/approval-event.entity';
-import { ApprovalEventService } from '@/v2/core/approval-core/approval-event.service';
+import { RbacCoreModule } from '@/v2/core/platform/rbac';
+import { ApprovalEvent } from '@/v2/core/engines/approval/entities/approval-event.entity';
+import { ApprovalEventService } from '@/v2/core/engines/approval/approval-event.service';
 {{#if coreModule}}import { {{coreModule}} } from '{{coreBarrel}}';
 {{/if}}import { {{entityName}} } from './entities/{{entityKebab}}.entity';
 import { {{entityName}}Controller } from './controllers/{{entityKebab}}.controller';

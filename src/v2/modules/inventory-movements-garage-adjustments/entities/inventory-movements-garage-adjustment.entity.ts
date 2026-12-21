@@ -1,5 +1,5 @@
 import { Column, Entity, Index, OneToMany, type Relation } from 'typeorm';
-import { BaseStockVoucherEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockVoucherEntity } from '@/v2/core/flows/inventory-movements';
 import type { InventoryMovementsGarageAdjustmentLine } from './inventory-movements-garage-adjustment-line.entity';
 
 /** Phiếu điều chỉnh kho Garage. Số dư tăng hoặc giảm theo chiều của từng dòng khi ghi sổ. */

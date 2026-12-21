@@ -1,6 +1,7 @@
 // Smoke lưu thông tin thanh toán QR của phiếu thu chi garage V2 (`api/v2/cashflow-garage/vouchers`, KINDU-2096, KINDU-4952).
 // Chỉ chạy trên staging/dev, KHÔNG production. Env: E2E_API_URL (mặc định suy từ PORT),
 // E2E_TAO_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc). Cuối script hủy phiếu đã tạo (V2 không xóa cứng).
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -35,6 +36,7 @@ async function api(method, path, body) {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'Idempotency-Key': randomUUID(),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

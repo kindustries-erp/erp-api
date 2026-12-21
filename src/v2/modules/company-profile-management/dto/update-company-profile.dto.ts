@@ -1,3 +1,3 @@
-import { BaseUpdateCompanyProfileDto } from '@/v2/core/company-profile-core';
+import { BaseUpdateCompanyProfileDto } from '@/v2/core/data/company-profile';
 
 export class UpdateCompanyProfileDto extends BaseUpdateCompanyProfileDto {}

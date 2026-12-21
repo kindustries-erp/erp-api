@@ -1,9 +1,9 @@
 import { Column, Entity, Index, OneToMany } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 import type {
   PostingDirection,
   PostingScope,
-} from '@/v2/core/posting-flow-core/contracts/posting-flow-core.contract';
+} from '@/v2/core/flows/posting/contracts/posting-flow-core.contract';
 import { PostingRuleLineEntity } from './posting-rule-line.entity';
 
 /** Quy tắc hạch toán theo (phạm vi, chiều, mã phân loại). */

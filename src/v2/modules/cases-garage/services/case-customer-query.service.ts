@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, IsNull, Repository } from 'typeorm';
-import { branchWhere } from '@/v2/core/branches-core';
+import { branchWhere } from '@/v2/core/platform/branches';
 import type { CaseCustomerCasesResponse } from '../dto/case-customer.types';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { summarizeCustomerDebt } from '../helpers/case-customer-debt.helper';

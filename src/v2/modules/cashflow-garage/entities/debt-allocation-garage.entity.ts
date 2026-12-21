@@ -1,5 +1,5 @@
 import { Entity, JoinColumn, ManyToOne, Unique, type Relation } from 'typeorm';
-import { BaseDebtAllocationEntity } from '@/v2/core/debts-core/entities/base-debt-allocation.entity';
+import { BaseDebtAllocationEntity } from '@/v2/core/flows/debts/entities/base-debt-allocation.entity';
 import type { DebtGarage } from './debt-garage.entity';
 
 /** Phân bổ thanh toán vào sổ công nợ garage; `idempotency_key` duy nhất chống trừ nợ hai lần. */

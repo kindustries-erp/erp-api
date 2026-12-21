@@ -13,15 +13,22 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AppModule } from '@/app.module';
 import { applyGlobalPrefix } from '@/common/config/global-prefix.config';
 import { DataSource } from 'typeorm';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { BranchManagementExternalLink } from './entities/branch-management-external-link.entity';
 import { BranchManagement } from './entities/branch-management.entity';
 
-/** DataSource do TypeOrmCoreModule (global) cung cấp ở app thật; test dựng bản giả toàn cục. */
+/** DataSource và RbacAccessService do module global cung cấp ở app thật; test dựng bản giả toàn cục. */
 function dataSourceStub(query: jest.Mock) {
   @Global()
   @Module({
-    providers: [{ provide: DataSource, useValue: { query } }],
-    exports: [DataSource],
+    providers: [
+      { provide: DataSource, useValue: { query } },
+      {
+        provide: RbacAccessService,
+        useValue: { hasAllPermissions: jest.fn() },
+      },
+    ],
+    exports: [DataSource, RbacAccessService],
   })
   class DataSourceStubModule {}
   return DataSourceStubModule;
@@ -35,6 +42,7 @@ describe('branches v2 HTTP contract', () => {
     save: jest.Mock;
     update: jest.Mock;
     findOne: jest.Mock;
+    manager: { query: jest.Mock };
   };
   let dataSource: { query: jest.Mock };
   const branch = {
@@ -42,6 +50,7 @@ describe('branches v2 HTTP contract', () => {
     extraData: {},
     code: 'HCM',
     name: 'Ho Chi Minh',
+    branchNo: null,
     address: null,
     isActive: false,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -67,6 +76,7 @@ describe('branches v2 HTTP contract', () => {
       save: jest.fn(),
       update: jest.fn(),
       findOne: jest.fn(),
+      manager: { query: jest.fn() },
     };
     dataSource = { query: jest.fn() };
     const moduleRef = await Test.createTestingModule({
@@ -101,6 +111,7 @@ describe('branches v2 HTTP contract', () => {
     repository.save.mockResolvedValue(branch);
     repository.findOne.mockResolvedValue(branch);
     repository.update.mockResolvedValue({ affected: 1 });
+    repository.manager.query.mockResolvedValue([]);
     dataSource.query.mockResolvedValue([{ count: '0' }]);
   });
 

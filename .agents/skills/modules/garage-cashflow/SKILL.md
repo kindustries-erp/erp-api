@@ -5,6 +5,8 @@ description: Module tri thức Quản lý Thu Chi Xưởng (Garage Cashflow) tro
 
 # 📦 Module Tri Thức: Garage Cashflow (Thu chi xưởng) - Backend (`erp-api`)
 
+> **KGara đã ngừng, đồng bộ bị khóa (2026-12-21, KINDU-5634).** Code còn giữ, gắn `@deprecated`. Mọi mô tả "Đồng bộ KGara" bên dưới chỉ là lịch sử. Khóa ba lớp: UI `KGARA_SYNC_UI_ENABLED=false` (`erp-web/src/v2/shared/constants/kgaraSync.ts`); API cờ `KGARA_API_ENABLED` mặc định tắt, 10 `POST /greenway/sync/*` và cổng V2 trả 410 "KGara đã ngừng, không còn đồng bộ." (`kgara-api-core/helpers/kgara-availability.helper.ts`); `KgaraClientService` không gửi request. Đọc bảng `kgara_*`, lịch sử, nhãn nguồn và "Xuất Excel" vẫn dùng được. Bật lại: `KGARA_API_ENABLED=true` và restart API, đổi cờ web rồi deploy.
+
 ## 1. Tổng quan Nghiệp vụ
 Module **Garage Cashflow** quản lý luồng tiền thu/chi đặc thù của xưởng (Garage). Tính năng này được thiết kế ĐỘC LẬP hoàn toàn với Cashflow chung của ERP (`erp_cash_vouchers`, `erp_bank_transactions`), nhưng cung cấp khả năng tham chiếu/liên kết đến các phiếu ngân hàng hoặc sổ quỹ của ERP.
 - Đóng vai trò là sổ quỹ trung tâm của Garage.
@@ -440,4 +442,4 @@ Quy trình đối chiếu sao kê với phiếu thu và HĐ nằm ở skill `deb
 - **So ba chiều** (`diffEntityRows` của `reconciliation-file-core`): dòng mới → `CREATE` (chọn được); phiếu có sẵn bị sửa → `MISMATCH`, bị xóa khỏi file → `MISSING`, cả hai chỉ để xem, không sửa hay hủy phiếu từ file. Kiểm quy tắc phiếu (`assertGarageVoucherRules`, hoa hồng), PDV hủy/xóa, mã dòng tiền đúng chiều, chi nhánh và đủ số tiền.
 - **Áp dụng**: một transaction, khóa lô `pessimistic_write`, đổi dấu nhóm phiếu của PDV so với lúc xem trước thì 409 (upload lại). Chọn được `CREATE` và `LINK_ADD`. Tạo phiếu qua `GarageDebtsFlowService.recordVoucherWithin` (`source = RECONCILIATION`, `extra_data {reconBatchId, reconRow}` làm khóa idempotency) rồi `GarageVoucherManagementLinkService.linkWithin` nếu có mã dòng tiền. `LINK_ADD` đi qua `GarageReconLinkApplyService`: MANAGEMENT gọi `linkWithin`; INVOICE gọi `CaseLinkedInvoiceCommandService.linkInTransaction` (module import `CasesGarageModule`), lưu `linkId`, sau commit `afterCommit` dựng lại sổ nợ khi cờ OJ đổi. Hoàn tác: gỡ liên kết trước (`unlinkWithin` / `unlinkInTransaction`, bỏ qua liên kết đã bị gỡ hoặc đổi), rồi hủy phiếu qua `changeVoucherStatusWithin`, bỏ qua phiếu đã bị sửa sau khi áp.
 - **Upload lỗi**: `GarageReconFileService.storeOrDiscard` xóa lô vừa tạo nếu lưu file lên S3/R2 lỗi rồi ném lại lỗi gốc (không để lô EXPORT/UPLOAD không có file).
-- **Kiểm tra**: `bunx jest src/v2/modules/cashflow-garage/reconciliation src/v2/core/reconciliation-file-core`; smoke `GARAGE_RECON_SMOKE_WRITE=1 node test/smoke/garage-case-reconciliation.smoke.mjs`.
+- **Kiểm tra**: `bunx jest src/v2/modules/cashflow-garage/reconciliation src/v2/core/engines/reconciliation`; smoke `GARAGE_RECON_SMOKE_WRITE=1 node test/smoke/garage-case-reconciliation.smoke.mjs`.

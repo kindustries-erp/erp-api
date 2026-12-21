@@ -26,6 +26,16 @@ export class BranchesManagementService {
     );
   }
 
+  async findGarageDefault() {
+    const { branchId, branchName } = await this.query.findGarageDefault();
+    return { id: branchId, name: branchName };
+  }
+
+  async setGarageDefault(branchId: string) {
+    const saved = await this.command.setGarageDefault(branchId);
+    return { id: saved.branchId, name: saved.branchName };
+  }
+
   async create(body: CreateErpBranchInput) {
     const result = await this.command.create(body);
     return { data: toErpBranchResponse(result.data), message: result.message };

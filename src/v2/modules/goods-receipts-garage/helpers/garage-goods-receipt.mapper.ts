@@ -21,6 +21,7 @@ export function toGarageGoodsReceiptLineResponse(
     amount: Number(line.amount || 0),
     notes: line.notes ?? undefined,
     procurementOrderLineId: line.procurementOrderLineId ?? undefined,
+    hasInvoice: line.hasInvoice ?? true,
     createdAt: line.createdAt,
   };
 }

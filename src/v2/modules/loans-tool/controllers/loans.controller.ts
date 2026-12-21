@@ -19,7 +19,7 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { PersonalScopeGuard } from '@/auth/guards/personal-scope.guard';
-import { AuditLog } from '@/v2/core/audit-core';
+import { AuditLog } from '@/v2/core/platform/audit';
 import { LoansService } from '../loans.service';
 import {
   BatchCreateLoansDto,

@@ -6,7 +6,7 @@ description: Hồ sơ công ty V2 (API): singleton `company_profile_management`,
 # `company-profile-management` (API V2)
 
 ## Kiến trúc
-- **Core (`src/v2/core/company-profile-core/`)**: `BaseCompanyProfileEntity` (`CoreSoftDeletableEntity`), `CompanyProfileContract`, `BaseUpdateCompanyProfileDto`, `BaseCompanyProfileResponseDto`, `company-profile-mapper.helper.ts`, `AbstractCompanyProfileQueryService`, `AbstractCompanyProfileCommandService`.
+- **Core (`src/v2/core/data/company-profile/`)**: `BaseCompanyProfileEntity` (`CoreSoftDeletableEntity`), `CompanyProfileContract`, `BaseUpdateCompanyProfileDto`, `BaseCompanyProfileResponseDto`, `company-profile-mapper.helper.ts`, `AbstractCompanyProfileQueryService`, `AbstractCompanyProfileCommandService`.
 - **Module (`src/v2/modules/company-profile-management/`)**: `CompanyProfileManagement` (`@Entity('company_profile_management')`), `CompanyProfileQueryService`, `CompanyProfileCommandService` (mirror 1 chiều sang bảng `company_profile` cũ trong cùng transaction, không chạm `gdt_portal_*`), `CompanyProfileManagementService` (Facade), `CompanyProfileController`.
 
 ## Endpoints (`/api/v2/company-profile-management`)

@@ -21,7 +21,7 @@ Từ 2026-12-16 (plan `v2-standalone-garage`, KINDU-4922): V1 và V2 độc lậ
 - `GET column-options` (READ), `GET :id` (READ).
 - `POST /` (CREATE), `PATCH :id` (UPDATE), `DELETE :id` (DELETE, xóa mềm).
 - `POST :id/apply-recurring` (UPDATE): body như update (không có trường kỳ) cộng `scope` = `this` | `this_and_future`; trả `{ updated, created, total, anchorId, item }`.
-- Xuất Excel nền (READ), gốc `export/excel`: `POST background` (body = query của list), `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Bọc `v2/core/export-jobs-core`; 13 cột cố định, tối đa 20.000 dòng, dòng tổng dùng công thức SUM.
+- Xuất Excel nền (READ), gốc `export/excel`: `POST background` (body = query của list), `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Bọc `v2/core/engines/export-jobs`; 13 cột cố định, tối đa 20.000 dòng, dòng tổng dùng công thức SUM.
 - Chi nhánh: header `x-erp-branch-id` (tùy chọn) lọc `:branchId = ANY(branch_ids)` qua `applyBranchIdsFilter`; ghi thì kiểm `assertBranchIdsExist` (cùng cách `employees-management`).
 - Audit: `@AuditLog` module `GARAGE_OPEX`; controller đặt `req.beforeSnapshot` cho sửa, xóa, lặp.
 

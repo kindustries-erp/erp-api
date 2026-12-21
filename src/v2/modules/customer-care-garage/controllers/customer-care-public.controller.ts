@@ -1,7 +1,7 @@
 import { Controller, Headers, HttpCode, Post, Req } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { CUSTOMER_CARE_ROUTE } from '../customer-care.constants';
 import { CareWebhookService } from '../services/care-webhook.service';
 

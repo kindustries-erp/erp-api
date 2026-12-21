@@ -3,6 +3,7 @@
 //   E2E_API_URL (mặc định suy từ PORT trong erp-api/.env, xem e2e-ports.mjs), E2E_PASSWORD (BẮT BUỘC),
 //   E2E_TAO_EMAIL, E2E_ADMIN_EMAIL (mặc định ai-test-tao / ai-test-admin @example.com)
 // Chạy: bun run test:smoke:save-and-act
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 import { attachPrFile } from './pr-attachment.mjs';
 const BASE = resolveApiUrl();
@@ -42,6 +43,8 @@ async function call(session, method, path, body, expect) {
     headers: {
       Authorization: `Bearer ${session.token}`,
       'Content-Type': 'application/json',
+      // Lệnh ghi của flow bắt buộc có khóa; route khác bỏ qua.
+      ...(method === 'GET' ? {} : { 'Idempotency-Key': randomUUID() }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

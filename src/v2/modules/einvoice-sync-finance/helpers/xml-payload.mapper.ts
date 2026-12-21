@@ -2,8 +2,9 @@ import {
   extractStandardItemCode,
   GdtDirection,
   ParsedVietnamInvoice,
-} from '@/v2/core/einvoice-gdt-core';
-import { resolveImportedTaxInvoiceStatus } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
+  toLineOriginExtra,
+} from '@/v2/core/engines/einvoice-gdt';
+import { resolveImportedTaxInvoiceStatus } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import { normalizeInvoiceNo } from '@/v2/modules/invoices-finance/helpers/invoice-no.helper';
 
 import { PortalDetailItem } from './portal-detail-payload.mapper';
@@ -43,7 +44,7 @@ export function mapXmlItems(
   direction: GdtDirection,
   knownCodes?: Map<string, string>,
 ): PortalDetailItem[] {
-  return (parsed.items ?? []).map((item) => {
+  return (parsed.items ?? []).map((item, index) => {
     const knownCode = item.description
       ? knownCodes?.get(item.description.trim())
       : undefined;
@@ -58,6 +59,7 @@ export function mapXmlItems(
       direction,
     });
     return {
+      lineNo: index + 1,
       itemCode: resolved.itemCode || knownCode || item.itemCode || null,
       description: item.description,
       unit: item.unit,
@@ -68,6 +70,11 @@ export function mapXmlItems(
       vatAmount: item.vatAmount ?? 0,
       discountAmount: item.discountAmount ?? 0,
       totalAmount: item.totalAmount ?? 0,
+      extraData: toLineOriginExtra({
+        computedFields: item.computedFields ?? [],
+        lineKind: item.lineKind,
+        vatRateLabel: item.vatRateLabel,
+      }),
     };
   });
 }

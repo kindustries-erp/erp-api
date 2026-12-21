@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core/entities/core-soft-deletable.entity';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base/entities/core-soft-deletable.entity';
 
 /**
  * Một dòng cấn trừ của phiếu thu chi garage vào một phiếu dịch vụ. Phiếu không có dòng nào thì

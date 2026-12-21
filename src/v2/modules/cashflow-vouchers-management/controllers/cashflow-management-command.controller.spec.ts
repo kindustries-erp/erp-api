@@ -13,8 +13,6 @@ const methods = (proto: object) =>
 describe('CashflowManagementCommandController', () => {
   const facade = {
     createManual: jest.fn(),
-    import: jest.fn(),
-    rollbackBatch: jest.fn(),
     update: jest.fn(),
     getPosting: jest.fn(),
     post: jest.fn(),
@@ -25,27 +23,12 @@ describe('CashflowManagementCommandController', () => {
   );
   const req = { user: { sub: 'u1' } };
 
-  it('route tĩnh (manual, import, batch) khai báo trước route có :id', () => {
-    const order = methods(CashflowManagementCommandController.prototype);
-    expect(order.slice(0, 3)).toEqual([
-      'createManual',
-      'importFiles',
-      'rollbackBatch',
-    ]);
+  it('route tĩnh (manual) khai báo trước route có :id', () => {
+    const [first] = methods(CashflowManagementCommandController.prototype);
+    expect(first).toBe('createManual');
   });
 
-  it('chuyển user, chi nhánh header và file xuống facade', async () => {
-    await ctrl.importFiles(
-      undefined as never,
-      { bankAccountId: 'a' },
-      req,
-      'b1',
-    );
-    expect(facade.import).toHaveBeenCalledWith(
-      { userId: 'u1', branchId: 'b1' },
-      [],
-      { bankAccountId: 'a' },
-    );
+  it('chuyển user và chi nhánh header xuống facade', async () => {
     await ctrl.post('id', { lines: [] }, req, undefined);
     expect(facade.post).toHaveBeenCalledWith(
       { userId: 'u1', branchId: undefined },

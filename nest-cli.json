@@ -4,7 +4,11 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": ["**/*.json", "**/*.png"],
+    "assets": [
+      "**/*.json",
+      { "include": "**/*.png", "exclude": "**/__fixtures__/**" },
+      "**/*.onnx"
+    ],
     "watchAssets": true,
     "plugins": ["@nestjs/swagger"]
   }

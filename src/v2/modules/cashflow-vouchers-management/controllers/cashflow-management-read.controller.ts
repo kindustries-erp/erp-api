@@ -12,8 +12,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpBranchId } from '@/v2/core/platform/branches';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   CashflowVouchersManagementFacade,
   type CashflowManagementCaller,
@@ -114,6 +114,17 @@ export class CashflowManagementReadController {
     @ErpBranchId() branchId: string | undefined,
   ) {
     return this.facade.partnerStats(this.caller(req, branchId), q);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({ summary: 'Sơ đồ chứng từ liên kết của dòng tiền' })
+  @Get(':id/traceability-graph')
+  traceabilityGraph(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: RequestWithUser,
+    @ErpBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.traceabilityGraph(this.caller(req, branchId), id);
   }
 
   @RequireAnyPermissions(...READ_ANY)

@@ -6,7 +6,7 @@ import {
   type ExportStartResult,
   exportProgressStream,
   formatExportTimestampNoSeconds,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 import { BankStatementsExportJobsService } from '@/v2/modules/export-jobs-bank-statements';
 
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';

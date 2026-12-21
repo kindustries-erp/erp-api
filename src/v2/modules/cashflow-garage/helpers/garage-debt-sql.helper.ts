@@ -1,4 +1,4 @@
-import { DEFAULT_AGING_BUCKETS } from '@/v2/core/debts-core';
+import { DEFAULT_AGING_BUCKETS } from '@/v2/core/flows/debts';
 import { casePayableCostSql } from '@/v2/modules/cases-garage/helpers/case-payable.sql';
 import { CASE_SETTLEMENT_LINES_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-lines.sql';
 import { LEGACY_PAID_ADJUSTMENT_SQL } from '@/v2/modules/cases-garage/legacy-source/legacy-case-commission.sql';

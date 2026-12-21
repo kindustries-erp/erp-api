@@ -7,7 +7,7 @@ import {
   FileOwnerRegistry,
   FileOwnerType,
   type FileOwnerPolicyPort,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 

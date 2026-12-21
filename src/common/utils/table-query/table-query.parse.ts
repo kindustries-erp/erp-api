@@ -206,3 +206,20 @@ export const parseListFilterPayload = (query: {
     query.date_ranges,
   ),
 });
+
+/** Bộ lọc gửi kèm `column-options`: envelope đầy đủ, hoặc dạng rút gọn `{ cột: [giá trị] }` của bảng V2. */
+export const parseOptionsFilterPayload = (raw: unknown): TableFilterPayload => {
+  const parsed = parseFilterRecord<
+    TableFilterPayload & Record<string, unknown>
+  >(raw);
+  if (!parsed) return {};
+  const hasEnvelope = [
+    'columnFilters',
+    'columnSearch',
+    'columnOperators',
+    'dateRanges',
+  ].some((key) => key in parsed);
+  return hasEnvelope
+    ? parsed
+    : { columnFilters: parsed as Record<string, string[]> };
+};

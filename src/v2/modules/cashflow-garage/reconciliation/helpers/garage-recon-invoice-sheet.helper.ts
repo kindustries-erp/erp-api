@@ -1,6 +1,6 @@
 import * as ExcelJS from 'exceljs';
 
-import { normalizeCellValue } from '@/v2/core/xlsx-core';
+import { normalizeCellValue } from '@/v2/core/engines/xlsx';
 
 import { squashText } from './garage-recon-snapshot.helper';
 import {

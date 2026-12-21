@@ -7,6 +7,7 @@ import {
   type KgaraBulkSyncOptions,
   type KgaraBulkSyncState,
 } from '@/kgara-api-core/services/kgara-bulk-sync.service';
+import { assertKgaraApiEnabled } from '@/kgara-api-core/helpers/kgara-availability.helper';
 import { KgaraSyncService } from '@/kgara-api-core/kgara-sync.service';
 import type { KgaraAccountKey } from '@/kgara-api-core/enums/kgara-account.enum';
 
@@ -27,6 +28,8 @@ const branchKey = (ref: LegacyBranchRef) =>
   `${ref.accountKey}:${ref.branchExternalId}`;
 
 /**
+ * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): đồng bộ ném 410 khi cờ tắt.
+ *
  * Cổng tạm sang bộ đồng bộ KGara của V1: gỡ khi V2 có bộ đồng bộ riêng. Tra service lúc chạy để
  * không tạo vòng module; dùng đúng instance V1 nên chung khóa chạy với cron và màn V1.
  */
@@ -36,6 +39,7 @@ export class LegacyCaseSync {
 
   /** Chạy nền mọi chi nhánh; V1 ném 409 nếu đang có lượt khác. */
   startAll(options: LegacySyncOptions): LegacySyncState {
+    assertKgaraApiEnabled();
     return this.bulk().start(options);
   }
 
@@ -49,6 +53,7 @@ export class LegacyCaseSync {
     externalId: string,
     accountKey: string,
   ): Promise<void> {
+    assertKgaraApiEnabled();
     await this.moduleRef
       .get(KgaraSyncService, { strict: false })
       .syncCaseDetail(

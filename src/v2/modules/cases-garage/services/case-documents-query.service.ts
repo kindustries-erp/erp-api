@@ -1,7 +1,7 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { TraceabilityGraphDto } from '@/common/dto/document-traceability.dto';
-import { DocumentTraceabilityService } from '@/common/services/document-traceability.service';
 import { buildPagination } from '@/common/utils/paginated-result';
+import { FinanceGraphService } from '@/v2/modules/document-graph-finance/services/finance-graph.service';
 import type { CaseLinkedInvoiceListResponse } from '../dto/case-financials.types';
 import { applyCaseFiguresToGraph } from '../helpers/case-traceability.mapper';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
@@ -9,14 +9,14 @@ import { CaseDetailQueryService } from './case-detail-query.service';
 
 /**
  * Chứng từ liên kết của một vụ việc (chỉ đọc). Luôn lấy vụ việc qua `CaseDetailQueryService` trước
- * để kiểm chi nhánh và xóa mềm, vì service sơ đồ dùng chung không kiểm hai điều này.
+ * để kiểm chi nhánh và xóa mềm, vì lõi sơ đồ không kiểm hai điều này.
  */
 @Injectable()
 export class CaseDocumentsQueryService {
   constructor(
     private readonly detail: CaseDetailQueryService,
     private readonly legacy: LegacyCaseReader,
-    private readonly traceability: DocumentTraceabilityService,
+    private readonly graphs: FinanceGraphService,
   ) {}
 
   async linkedInvoices(
@@ -31,18 +31,14 @@ export class CaseDocumentsQueryService {
     };
   }
 
-  /** Service dùng chung bỏ qua che dữ liệu khi không có user id, nên thiếu id thì từ chối. */
+  /** Sơ đồ chứng từ liên kết, chỉ đọc dữ liệu V2; số tiền của phiếu gốc lấy theo chi tiết phiếu. */
   async traceabilityGraph(
     branchId: string | undefined,
     id: string,
     userId: string | undefined,
   ): Promise<TraceabilityGraphDto> {
-    if (!userId) throw new ForbiddenException('Không xác định được người dùng');
     const item = await this.detail.findById(branchId, id);
-    const graph = await this.traceability.getGarageCaseTraceabilityGraph(
-      item.id,
-      { sub: userId },
-    );
+    const graph = await this.graphs.build('GARAGE_CASE', item.id, userId);
     return applyCaseFiguresToGraph(graph, item);
   }
 }

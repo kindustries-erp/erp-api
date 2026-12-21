@@ -19,7 +19,7 @@ import {
   type TableColumnMap,
   type TableOptionsPage,
 } from '@/common/utils/table-query';
-import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileOwnerType } from '@/v2/core/platform/file-attachments';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 import { FileAttachment } from '../entities/file-attachment.entity';
 import type { QueryFileAttachmentDto } from '../dto/query-file-attachment.dto';

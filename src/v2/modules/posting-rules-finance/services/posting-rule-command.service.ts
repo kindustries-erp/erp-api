@@ -5,8 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Not } from 'typeorm';
-import type { PostingRuleLine } from '@/v2/core/posting-flow-core';
+import { DataSource, EntityManager, In, IsNull, Not } from 'typeorm';
+import type { PostingRuleLine } from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import {
   CreatePostingRuleDto,
@@ -140,6 +140,21 @@ export class PostingRuleCommandService {
     if (found !== ids.length) {
       throw new BadRequestException(
         'Có tài khoản không tồn tại, đã xóa hoặc đã ngừng dùng.',
+      );
+    }
+    // Tài khoản tổng hợp không hạch toán được; tài khoản tách theo chi nhánh thì được (hệ thống tự chọn con).
+    const detail = await manager.getRepository(ChartOfAccount).findOne({
+      select: { id: true, accountCode: true },
+      where: {
+        parentId: In(ids),
+        baseAccountId: IsNull(),
+        isDeleted: false,
+        isActive: true,
+      },
+    });
+    if (detail) {
+      throw new BadRequestException(
+        `Quy tắc đang dùng tài khoản tổng hợp, hãy chọn tài khoản chi tiết (ví dụ ${detail.accountCode}).`,
       );
     }
     return lines;

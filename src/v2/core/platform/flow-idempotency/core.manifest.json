@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/flow-idempotency",
+  "entity": "FlowIdempotency",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/flow-idempotency/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "FlowIdempotencyPort"
+  },
+  "permissionPattern": null,
+  "notes": "Chống ghi trùng cho lệnh flow: decorator @IdempotencyKey() đọc header, FlowIdempotencyStore ghi bảng idempotency_keys_flow bằng SQL trong transaction của lệnh, hashRequest lấy dấu nội dung. Core không chứa @Entity nên bảng không có entity.",
+  "requiredModuleFiles": []
+}

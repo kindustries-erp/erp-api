@@ -1,5 +1,5 @@
-import { toMoney } from '@/v2/core/debts-core';
-import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
+import { toMoney } from '@/v2/core/flows/debts';
+import { vnDateSql } from '@/v2/core/platform/base/helpers/vn-time.util';
 import type { CaseServiceRow } from '../dto/case-service-row.types';
 import type { CaseOrigin } from '../entities/case-garage.enums';
 import { caseStatusNameSql } from './case-status-label.helper';

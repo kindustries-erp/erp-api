@@ -6,7 +6,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { json, urlencoded } from 'express';
 import { ZALO_WEBHOOK_PATH } from './v2/modules/customer-care-garage/customer-care.constants';
 import { AppModule } from './app.module';
-import { RejectUnsafeExtraDataPipe } from '@/v2/core/base-core/pipes/reject-unsafe-extra-data.pipe';
+import { RejectUnsafeExtraDataPipe } from '@/v2/core/platform/base/pipes/reject-unsafe-extra-data.pipe';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import {
   GLOBAL_PREFIX,

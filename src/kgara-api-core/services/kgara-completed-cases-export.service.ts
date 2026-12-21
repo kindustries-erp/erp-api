@@ -16,8 +16,8 @@ import {
   applyCaseListDefaultOrder,
   applyCaseListSorts,
 } from '../helpers/kgara-case-sort.helper';
-import { createDashboardSheet } from '@/v2/core/xlsx-core';
-import { injectCharts } from '@/v2/core/xlsx-core';
+import { createDashboardSheet } from '@/v2/core/engines/xlsx';
+import { injectCharts } from '@/v2/core/engines/xlsx';
 import {
   CASES_DASHBOARD_SHEET,
   buildCasesDashboard,

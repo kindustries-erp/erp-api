@@ -1,5 +1,5 @@
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
-import type { ParsedStatementRow } from '../helpers/statement-parsers';
+import type { ParsedStatementRow } from '../import/statement.types';
 import {
   amountsOf,
   applyStatementChanges,
@@ -112,5 +112,19 @@ describe('applyStatementChanges', () => {
     row.correspondentName = 'CTY A';
     applyStatementChanges(row, parsed({ correspondentName: null }), vnDateOf);
     expect(row.correspondentName).toBe('CTY A');
+  });
+
+  it('file chỉ có ngày, thiếu số dư và ngày hiệu lực: giữ giờ, số dư, ngày hiệu lực đang lưu', () => {
+    const row = existing();
+    row.efdDate = new Date('2026-12-01T03:00:00Z');
+    const changed = applyStatementChanges(
+      row,
+      parsed({ transactedAt: new Date('2026-11-30T17:00:00Z'), balance: null }),
+      vnDateOf,
+    );
+    expect(changed).toBe(false);
+    expect(row.transactedAt).toEqual(new Date('2026-12-01T03:00:00Z'));
+    expect(row.balance).toBe('1000000.0000');
+    expect(row.efdDate).toEqual(new Date('2026-12-01T03:00:00Z'));
   });
 });

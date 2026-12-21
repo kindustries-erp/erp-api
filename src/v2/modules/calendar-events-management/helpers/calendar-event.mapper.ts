@@ -1,4 +1,4 @@
-import { toCalendarEventResponse } from '@/v2/core/calendar-events-core';
+import { toCalendarEventResponse } from '@/v2/core/data/calendar-events';
 import type { CalendarEventResponseDto } from '../dto/calendar-event-response.dto';
 import type { CalendarEvent } from '../entities/calendar-event.entity';
 

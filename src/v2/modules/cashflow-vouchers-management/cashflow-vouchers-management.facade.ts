@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
+import type { TraceabilityGraphDto } from '@/common/dto/document-traceability.dto';
 import type { TableOptionsPage } from '@/common/utils/table-query';
+import { FinanceGraphService } from '@/v2/modules/document-graph-finance/services/finance-graph.service';
 import type { CashflowManagementDetail } from './dto/cashflow-management-response.dto';
 import type {
   ExportCashflowManagementDto,
@@ -35,6 +37,7 @@ export class CashflowVouchersManagementFacade {
     private readonly access: CashflowSourceAccessService,
     private readonly exporter: CashflowManagementExportService,
     private readonly suggestion: CashflowSuggestionService,
+    private readonly graphs: FinanceGraphService,
   ) {}
 
   private async scope(
@@ -98,6 +101,16 @@ export class CashflowVouchersManagementFacade {
     await this.access.assertSource(caller.userId, item.sourceType);
     const [suggested] = await this.suggestion.attach([item]);
     return suggested;
+  }
+
+  /** Sơ đồ chứng từ liên kết; cùng điều kiện xem với chi tiết vì lõi sơ đồ không kiểm chứng từ gốc. */
+  async traceabilityGraph(
+    caller: CashflowManagementCaller,
+    id: string,
+  ): Promise<TraceabilityGraphDto> {
+    const item = await this.detail.findOne(caller.branchId, id);
+    await this.access.assertSource(caller.userId, item.sourceType);
+    return this.graphs.build('BANK_TXN', item.id, caller.userId);
   }
 
   /** Xuất Excel nền theo đúng bộ lọc danh sách (đã áp chi nhánh + nguồn theo quyền). */

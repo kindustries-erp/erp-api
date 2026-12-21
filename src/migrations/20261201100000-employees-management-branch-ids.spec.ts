@@ -1,5 +1,5 @@
 import { getMetadataArgsStorage, QueryRunner } from 'typeorm';
-import { BaseEmployeeEntity } from '../v2/core/employees-core/entities/base-employee.entity';
+import { BaseEmployeeEntity } from '../v2/core/data/employees/entities/base-employee.entity';
 import { EmployeesManagementBranchIds20261201100000 } from './20261201100000-employees-management-branch-ids';
 
 describe('EmployeesManagementBranchIds20261201100000', () => {

@@ -1,6 +1,6 @@
 import { splitBalancedLinesByBranch } from '@/common/utils/money-split.util';
-import { isBalanced } from '@/v2/core/posting-flow-core';
-import type { PostingLine } from '@/v2/core/posting-flow-core';
+import { isBalanced } from '@/v2/core/flows/posting';
+import type { PostingLine } from '@/v2/core/flows/posting';
 
 /** Gán chi nhánh cho dòng; nhiều chi nhánh thì chia bình quân, mỗi chi nhánh vẫn cân. */
 export function splitLinesByBranch(
@@ -19,15 +19,21 @@ export function splitLinesByBranch(
         credit: l.credit,
         description: l.description ?? '',
         branchId: branchIds[k],
+        ...(l.invoiceFlag !== undefined ? { invoiceFlag: l.invoiceFlag } : {}),
       })),
   );
 }
 
-/** Gộp lại các dòng đã chia chi nhánh (cùng tài khoản, vế, diễn giải). */
+/** Gộp lại các dòng đã chia chi nhánh (cùng tài khoản, vế, diễn giải, cờ hóa đơn). */
 export function mergeLines(lines: PostingLine[]): PostingLine[] {
   const merged = new Map<string, PostingLine>();
   for (const line of lines) {
-    const key = [line.accountId, line.debit > 0, line.description].join('|');
+    const key = [
+      line.accountId,
+      line.debit > 0,
+      line.description,
+      line.invoiceFlag ?? '',
+    ].join('|');
     const found = merged.get(key);
     if (!found) {
       merged.set(key, { ...line, branchId: null });
@@ -48,6 +54,7 @@ export const linesSignature = (lines: PostingLine[]): string =>
         Number(l.debit).toFixed(2),
         Number(l.credit).toFixed(2),
         l.branchId ?? '',
+        l.invoiceFlag ?? '',
         l.description,
       ].join('|'),
     )

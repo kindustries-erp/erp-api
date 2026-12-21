@@ -12,8 +12,8 @@ import {
   GdtDirection,
   getVietnamTodayIso,
   shiftIsoDate,
-} from '@/v2/core/einvoice-gdt-core';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+} from '@/v2/core/engines/einvoice-gdt';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 
 import {
   EinvoiceGdtSyncService,

@@ -8,7 +8,7 @@ import {
   GdtDirection,
   parseVietnamInvoiceXml,
   XmlParseError,
-} from '@/v2/core/einvoice-gdt-core';
+} from '@/v2/core/engines/einvoice-gdt';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 
 import {
@@ -98,6 +98,7 @@ export class EinvoiceXmlImportService {
       'xml-import',
       direction,
       options.runId,
+      { kind: 'xml-import', trigger: 'manual', startedBy: options.userId },
     );
     const result: XmlImportResult = {
       importId: randomUUID(),
@@ -375,6 +376,18 @@ export class EinvoiceXmlImportService {
           ? 'Đã có trong hệ thống, bổ sung phần còn thiếu (XML/PDF/chi nhánh/dòng hàng).'
           : 'Đã có trong hệ thống, bỏ qua.',
       });
+      if (saved.filledItems)
+        report({
+          stage: 'store',
+          level: 'success',
+          message: `Bù số từ XML cho ${saved.filledItems} dòng hàng.`,
+        });
+      if (saved.itemsMismatched)
+        report({
+          stage: 'store',
+          level: 'warn',
+          message: 'Dòng hàng đang lưu không khớp XML, giữ nguyên dòng hàng.',
+        });
       return;
     }
 

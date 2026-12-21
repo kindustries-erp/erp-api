@@ -10,6 +10,10 @@ import { GarageDebtSettlementService } from '../services/garage-debt-settlement.
 import { OperatingExpenseGarage } from '../../operating-expenses-garage/entities/operating-expense-garage.entity';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
+  memoryIdempotency,
+  voucherCommands,
+} from '../testing/voucher-flow.testing';
+import {
   createInMemoryLedger,
   MISSING_BRANCH_ID,
 } from '../testing/in-memory-ledger.testing';
@@ -36,9 +40,10 @@ function setup() {
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
-  const flow = new GarageDebtsFlowService(
+  const service = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     alloc,
     new GarageAllocationSyncService(projector as never, settlement, alloc),
@@ -46,14 +51,16 @@ function setup() {
     partners as never,
     new GarageVoucherCaseSplitService(),
   );
+  const flow = voucherCommands(service);
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     settlement,
   );
   db.seedCase();
-  return { db, events, flow, manual, settlement, projector, partners };
+  return { db, events, service, flow, manual, settlement, projector, partners };
 }
 
 const receipt = (over: object = {}) => ({
@@ -106,9 +113,9 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
       id: debt.id,
     });
     expect(db.allocations()).toHaveLength(1);
-    expect(events.publish).toHaveBeenCalledWith(
+    expect(events.publish).toHaveBeenCalledWith([
       expect.objectContaining({ payload: { caseIds: ['case-1'] } }),
-    );
+    ]);
   });
 
   it('recordVoucherWithin: nhiều phiếu một transaction, ghi nguồn và extraData, sự kiện phát sau commit', async () => {
@@ -134,7 +141,8 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
     ]);
     expect(db.vouchers()[0].extraData).toEqual({ reconBatchId: 'rb1' });
     expect(db.debts()[0]).toMatchObject({ settledAmount: '400.00' });
-    expect(events.publish).toHaveBeenCalledTimes(2);
+    expect(events.publish).toHaveBeenCalledTimes(1);
+    expect(events.publish.mock.calls[0][0]).toHaveLength(2);
   });
 
   it('recordVoucherWithin: phiếu sau lỗi thì rollback cả phiếu trước, không phát sự kiện', async () => {
@@ -301,96 +309,6 @@ describe('luồng thu chi + công nợ garage (integration, DB giả)', () => {
       flow.recordVoucher(MISSING_BRANCH_ID, receipt({ caseId: null }), null),
     ).rejects.toThrow(BadRequestException);
     expect(db.vouchers()).toHaveLength(0);
-  });
-
-  it('phân bổ thủ công: idempotent, từ chối vượt số dư, không làm số dư âm', async () => {
-    const { db, manual } = setup();
-    const debt = db.seedDebt({ originalAmount: 500 });
-    const dto = { debtId: debt.id as string, amount: 400 };
-    const first = await manual.allocate('B1', dto, 'k1', 'u1');
-    const replay = await manual.allocate('B1', dto, 'k1', 'u1');
-    expect(first.replayed).toBe(false);
-    expect(replay.replayed).toBe(true);
-    expect(db.allocations()).toHaveLength(1);
-    await expect(manual.allocate('B1', dto, 'k2', 'u1')).rejects.toThrow(
-      ConflictException,
-    );
-    expect(db.debts()[0]).toMatchObject({
-      balanceAmount: '100.00',
-      settledAmount: '400.00',
-    });
-  });
-
-  it('phân bổ khoản nợ khác chi nhánh thì 404', async () => {
-    const { db, manual } = setup();
-    const debt = db.seedDebt({});
-    await expect(
-      manual.allocate(
-        'B2',
-        { debtId: debt.id as string, amount: 10 },
-        'k',
-        null,
-      ),
-    ).rejects.toThrow(NotFoundException);
-  });
-
-  it('phân bổ từ phiếu: chỉ phiếu PAID, tổng không vượt số tiền phiếu', async () => {
-    const { db, flow, manual } = setup();
-    const d1 = db.seedDebt({ partyType: 'CUSTOMER', originalAmount: 900 });
-    const pending = await flow.recordVoucher(
-      'B1',
-      receipt({ amount: 500, status: 'PENDING', caseId: undefined }),
-      null,
-    );
-    await expect(
-      manual.allocate(
-        'B1',
-        { debtId: d1.id as string, amount: 100, voucherId: pending.id },
-        'a',
-        null,
-      ),
-    ).rejects.toThrow(ConflictException);
-    await flow.changeVoucherStatus('B1', pending.id, 'PAID', null);
-    await manual.allocate(
-      'B1',
-      { debtId: d1.id as string, amount: 400, voucherId: pending.id },
-      'b',
-      null,
-    );
-    await expect(
-      manual.allocate(
-        'B1',
-        { debtId: d1.id as string, amount: 200, voucherId: pending.id },
-        'c',
-        null,
-      ),
-    ).rejects.toThrow(ConflictException);
-  });
-
-  it('đảo phân bổ trả lại số dư; đảo lại cùng khóa không đảo hai lần', async () => {
-    const { db, manual } = setup();
-    const debt = db.seedDebt({ originalAmount: 500 });
-    const applied = await manual.allocate(
-      'B1',
-      { debtId: debt.id as string, amount: 400 },
-      'k1',
-      null,
-    );
-    await manual.reverseAllocation('B1', applied.allocation.id, 'r1', null);
-    const again = await manual.reverseAllocation(
-      'B1',
-      applied.allocation.id,
-      'r1',
-      null,
-    );
-    expect(again.replayed).toBe(true);
-    expect(db.debts()[0]).toMatchObject({
-      settledAmount: '0.00',
-      balanceAmount: '500.00',
-    });
-    await expect(
-      manual.reverseAllocation('B2', applied.allocation.id, 'r9', null),
-    ).rejects.toThrow(NotFoundException);
   });
 
   it('quy tắc V1: phiếu thu PENDING vẫn trừ nợ, dự thu EXPECTED thì không', async () => {

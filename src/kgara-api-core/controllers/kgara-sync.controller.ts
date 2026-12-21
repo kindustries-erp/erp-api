@@ -18,12 +18,17 @@ import { resolveBranchAccount } from '../helpers/kgara-branch-account.helper';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { CoreRbacGuard } from '../../auth/guards/core-rbac.guard';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
-import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import { ErpResource, ErpAction } from '@/v2/core/platform/rbac';
 import { BranchId } from '../decorators/branch-id.decorator';
 import { SyncAllDto } from '../dto/sync-all.dto';
 import { SyncAllBranchesDto } from '../dto/sync-all-branches.dto';
 import { KgaraBulkSyncService } from '../services/kgara-bulk-sync.service';
+import { KgaraApiEnabledGuard } from '../helpers/kgara-api-enabled.guard';
 
+/**
+ * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634). Mọi `POST sync/*` trả 410 khi
+ * `KGARA_API_ENABLED` chưa bật; chỉ còn đọc trạng thái và lịch sử đồng bộ.
+ */
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('greenway')
 export class KgaraSyncController {
@@ -59,6 +64,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/all')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -99,6 +105,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/all-branches')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -120,6 +127,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/branches')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -144,6 +152,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/cases/incremental')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -181,6 +190,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/cases')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -216,6 +226,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/gross-profit')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -250,6 +261,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/cases/:id/detail')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -278,6 +290,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/case-details')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -339,6 +352,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/receivables')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,
@@ -358,6 +372,7 @@ export class KgaraSyncController {
   }
 
   @Post('sync/payables')
+  @UseGuards(KgaraApiEnabledGuard)
   @RequirePermissions({
     resource: ErpResource.GARAGE,
     action: ErpAction.CREATE,

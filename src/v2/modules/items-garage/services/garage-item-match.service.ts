@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { AbstractItemMatchService } from '@/v2/core/items-core';
+import { AbstractItemMatchService } from '@/v2/core/data/items';
 import { GarageItem } from '../entities/garage-item.entity';
 import {
   GARAGE_ITEM_KIT,

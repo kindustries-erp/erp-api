@@ -1,4 +1,4 @@
-import type { CashflowVoucherType } from '@/v2/core/cashflow-vouchers-core';
+import type { CashflowVoucherType } from '@/v2/core/data/cashflow-vouchers';
 
 /** Tiền tố mã phiếu: PT-GARA (thu), PC-GARA (chi), theo quy tắc V1. */
 export function voucherCodePrefix(

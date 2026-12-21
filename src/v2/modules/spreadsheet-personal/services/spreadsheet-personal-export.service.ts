@@ -4,7 +4,7 @@ import {
   buildSpreadsheetWorkbookBuffer,
   sanitizeSpreadsheetSheetName,
   type SpreadsheetSheetData,
-} from '@/v2/core/spreadsheet-core';
+} from '@/v2/core/engines/spreadsheet';
 
 /** Thin adapter: logic xuất xlsx nằm ở engine thuần của spreadsheet-core. */
 @Injectable()

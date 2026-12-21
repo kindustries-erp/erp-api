@@ -8,7 +8,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
+import { AmortizationMethod, LoanStatus } from '@/v2/core/data/loans';
 
 export class CreateLoanDto {
   @IsOptional()

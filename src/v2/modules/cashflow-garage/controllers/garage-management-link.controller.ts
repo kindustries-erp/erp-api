@@ -5,19 +5,31 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpBranchId } from '@/v2/core/platform/branches';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKey,
+} from '@/v2/core/platform/flow-idempotency';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { LinkGarageManagementDto } from '../dto/garage-management-link.dto';
 import { GarageVoucherManagementLinkService } from '../services/garage-voucher-management-link.service';
+import { actorOf, type RequestWithUser } from './flow-controller.helper';
 
 const audit = (actionType: string) =>
   AuditLog({
@@ -28,7 +40,7 @@ const audit = (actionType: string) =>
 
 /**
  * Gắn / gỡ phiếu thu chi garage ↔ dòng tiền V2 (sao kê NH, sổ quỹ). Chỉ đổi liên kết bằng chứng tiền,
- * không đổi số tiền, phân bổ nợ hay cấn trừ hóa đơn.
+ * không đổi số tiền, phân bổ nợ hay cấn trừ hóa đơn. Cả hai bắt buộc `Idempotency-Key`, trả `FlowResult`.
  */
 @ApiTags('cashflow-garage')
 @ApiBearerAuth()
@@ -42,14 +54,22 @@ export class GarageManagementLinkController {
     action: ErpAction.UPDATE,
   })
   @audit('MANAGEMENT_LINK')
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Gắn phiếu vào dòng sao kê / sổ quỹ' })
   @Post(':id/management-link')
   link(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: LinkGarageManagementDto,
+    @IdempotencyKey() key: string,
     @ErpBranchId() branchId: string | undefined,
+    @Req() req: RequestWithUser,
   ) {
-    return this.links.link(branchId, id, dto.managementVoucherId);
+    return this.links.link(
+      branchId,
+      id,
+      dto.managementVoucherId,
+      toFlowMeta(dto, key, actorOf(req)),
+    );
   }
 
   @RequirePermissions({
@@ -57,12 +77,16 @@ export class GarageManagementLinkController {
     action: ErpAction.UPDATE,
   })
   @audit('MANAGEMENT_UNLINK')
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Gỡ phiếu khỏi dòng sao kê / sổ quỹ' })
   @Delete(':id/management-link')
   unlink(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FlowCommandDto,
+    @IdempotencyKey() key: string,
     @ErpBranchId() branchId: string | undefined,
+    @Req() req: RequestWithUser,
   ) {
-    return this.links.unlink(branchId, id);
+    return this.links.unlink(branchId, id, toFlowMeta(dto, key, actorOf(req)));
   }
 }

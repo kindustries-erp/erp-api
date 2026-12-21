@@ -1,1 +1,1 @@
-export * from '@/v2/core/einvoice-gdt-core/helpers/uom.helper';
+export * from '@/v2/core/engines/einvoice-gdt/helpers/uom.helper';

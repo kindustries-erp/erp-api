@@ -1,4 +1,4 @@
-import { SpreadsheetCellFormat } from '@/v2/core/spreadsheet-core';
+import { SpreadsheetCellFormat } from '@/v2/core/engines/spreadsheet';
 
 import { SpreadsheetPersonalEntity } from '../entities';
 import {

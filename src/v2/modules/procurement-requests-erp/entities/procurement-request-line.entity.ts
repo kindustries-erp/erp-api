@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BasePurchaseRequestLineEntity } from '@/v2/core/procurement-requests-core/entities/base-purchase-request-line.entity';
+import { BasePurchaseRequestLineEntity } from '@/v2/core/data/procurement-requests/entities/base-purchase-request-line.entity';
 
 @Entity('erp_proc_request_lines')
 export class ProcurementRequestLine extends BasePurchaseRequestLineEntity {

@@ -1,3 +1,4 @@
+import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit';
 import { FinanceInvoicesService } from '../invoices-finance.service';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import { QueryInvoiceDto } from '../dto/query-invoice.dto';
@@ -88,5 +89,19 @@ describe('FinanceInvoiceController', () => {
 
     expect(service.bulkSetBranch).toHaveBeenCalledWith(['a'], ['b1']);
     expect(service.bulkSetNotes).toHaveBeenCalledWith(['a'], null);
+  });
+
+  it('mọi route ghi đều có nhật ký theo hóa đơn', () => {
+    for (const name of [
+      'create',
+      'update',
+      'remove',
+      'bulkSetBranch',
+      'bulkSetCategory',
+      'bulkSetNotes',
+    ] as const)
+      expect(
+        Reflect.getMetadata(AUDIT_LOG_META_KEY, controller[name]),
+      ).toMatchObject({ entityType: 'INVOICE' });
   });
 });

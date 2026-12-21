@@ -9,7 +9,7 @@ import type {
   NetoffDirection,
   NetoffSource,
   NetoffSourcePort,
-} from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/netoff';
 
 import { LOCK_NETOFF_SOURCES_SQL } from '../helpers/netoff-flow.sql';
 

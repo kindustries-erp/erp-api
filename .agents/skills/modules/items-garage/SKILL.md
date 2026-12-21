@@ -6,7 +6,7 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 # 🏷️ Module Backend Tri Thức: Danh mục mã hàng garage (`items-garage`)
 
 ## 1. Tổng quan
-- **Module**: `ItemsGarageModule` (`src/v2/modules/items-garage/`), kế thừa lõi `src/v2/core/items-core` (xem skill `items-core`).
+- **Module**: `ItemsGarageModule` (`src/v2/modules/items-garage/`), kế thừa lõi `src/v2/core/data/items` (xem skill `items-core`).
 - **Entity** `GarageItem extends BaseItemEntity`, bảng `items_garage`; unique `item_code` trong dòng `is_deleted = false`, index `name_normalized`. Dữ liệu ban đầu nạp từ 5 bảng garage bằng migration `20261112150000-create-items-garage.ts`.
 - **Nhóm hàng** (`GARAGE_ITEM_TYPES`, cũng là tiền tố mã): `VF` phụ tùng VinFast, `PT` phụ tùng khác (mặc định), `VT` vật tư tiêu hao, `DV` dịch vụ, `CK` chiết khấu, `CCDC` công cụ dụng cụ, `HC` hành chính.
 
@@ -19,7 +19,7 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 - Hiện dùng bởi `ai-hub-garage` (`match` khi xem trước, `ensureItems` trong transaction tạo PR).
 
 ## 4. Đã nối (2026-11-12)
-- `GarageLineItemResolver` (export của `ItemsGarageModule`) chuẩn hóa mã dòng trong cùng transaction ở: `procurement-requests-garage`, `procurement-orders-garage`, `goods-receipts-garage` (create/update), `procurement-flow-garage` (`postReceiptIn` cấp mã cho dòng nháp cũ thiếu mã rồi lưu vào dòng phiếu), `inventory-movements-garage-{receipts,issues,adjustments}` (IN tạo mã, OUT chỉ chuẩn hóa).
+- `GarageLineItemResolver` (export của `ItemsGarageModule`) chuẩn hóa mã dòng trong cùng transaction ở: `procurement-requests-garage`, `procurement-orders-garage`, `goods-receipts-garage` (create/update), `procurement-process-garage` (`postReceiptIn` cấp mã cho dòng nháp cũ thiếu mã rồi lưu vào dòng phiếu), `inventory-movements-garage-{receipts,issues,adjustments}` (IN tạo mã, OUT chỉ chuẩn hóa).
 - Không có orchestrator điều chuyển kho (chưa có nghiệp vụ). Dòng cũ không backfill, được cấp mã khi lưu/ghi sổ.
 - Web: gợi ý mã qua `GET /api/v2/items-garage?search=` (xem skill web `items-garage`).
 
@@ -39,3 +39,14 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 - DTO create/update: `unitPrice?: number | null` (≥ 0, 2 số lẻ, tối đa `GARAGE_ITEM_MAX_UNIT_PRICE`; `null` = xóa giá) và `itemGroup?: string | null` (≤ 32 ký tự, server chuẩn hóa chữ hoa; `null` = xóa).
 - Response có `itemGroup` và `unitPrice` (số hoặc `null`). List lọc/sắp xếp được theo `itemGroup`/`unitPrice`; tìm kiếm gồm `itemGroup`.
 - Nạp danh mục: `parseGarageCatalogRows` trả `unitPrice` = `GiaBan1` làm tròn 2 số lẻ (trống hoặc âm thì `null`).
+
+## Nhóm hàng và tài khoản kế toán (2026-12-20, KINDU-5375/5376)
+
+- Bảng `item_groups_garage` (`group_code` unique, `group_name`, `inventory_account_id`, `revenue_account_id`, `cogs_account_id`, `is_active`). `items_garage.item_group` lưu `group_code`; mã hàng có 3 cột `*_account_id` để ghi đè.
+- CRUD `api/v2/items-garage/groups` (quyền `garage_items`; controller đăng ký trước controller mã hàng). Mã nhóm chuẩn hóa chữ hoa; đổi mã hoặc xóa bị chặn khi còn mã hàng.
+- Tài khoản gắn cho nhóm và mã hàng phải là tài khoản gốc đang dùng, không nhận tài khoản con. Response mã hàng có `effectiveAccounts` (ghi đè trước, nhóm đang dùng sau; `sources` = `ITEM` / `GROUP` / `null`), tính ở `helpers/garage-item-account.resolver.ts`.
+
+## Tài khoản mã hàng dùng cho giá vốn kho (2026-12-20, KINDU-5459)
+
+- `StockIssuePostingSourceAdapter` (skill `posting-flow-finance`) dùng `resolveGarageItemAccounts` để chọn tài khoản kho và giá vốn của từng dòng phiếu xuất. Mã hàng không có nhóm hoặc nhóm thiếu tài khoản làm bút toán kho mang cảnh báo `ITEM_ACCOUNT_MISSING`.
+- Phiếu dịch vụ dùng mã chưa có trong `items_garage` không tự tạo mã; phiếu xuất kho nằm ở nháp với lý do `ITEM_NOT_IN_CATALOG`.

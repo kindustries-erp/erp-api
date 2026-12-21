@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { TypeOrmRbacAccessService } from './services/rbac-access.service';
 import { RbacRolesController } from './controllers/rbac-roles.controller';
 import { RbacRolesService } from './rbac-roles.service';

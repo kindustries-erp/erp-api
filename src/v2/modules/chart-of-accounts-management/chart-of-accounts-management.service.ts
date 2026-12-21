@@ -2,10 +2,12 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 import { ChartOfAccount } from './entities/chart-of-account.entity';
 import { CreateChartOfAccountDto } from './dto/create-chart-of-account.dto';
+import { GenerateChildAccountsDto } from './dto/generate-child-accounts.dto';
 import { QueryChartOfAccountDto } from './dto/query-chart-of-account.dto';
 import { UpdateChartOfAccountDto } from './dto/update-chart-of-account.dto';
 import { toChartOfAccountResponse } from './helpers/chart-of-account.mapper';
 import { ChartOfAccountCommandService } from './services/chart-of-account-command.service';
+import { ChartOfAccountDimensionService } from './services/chart-of-account-dimension.service';
 import { ChartOfAccountQueryService } from './services/chart-of-account-query.service';
 
 /** Facade của module: điều phối query/command và luôn trả response DTO, không lộ entity. */
@@ -14,6 +16,7 @@ export class ChartOfAccountsManagementService {
   constructor(
     private readonly query: ChartOfAccountQueryService,
     private readonly command: ChartOfAccountCommandService,
+    private readonly dimension: ChartOfAccountDimensionService,
   ) {}
 
   async findAll(dto: QueryChartOfAccountDto) {
@@ -27,9 +30,10 @@ export class ChartOfAccountsManagementService {
     );
   }
 
-  async findOptions(isActive?: string) {
+  async findOptions(isActive?: string, postableOnly?: string) {
     const rows = await this.query.findOptions(
       isActive === 'true' ? true : isActive === 'false' ? false : undefined,
+      postableOnly === 'true',
     );
     return {
       items: rows.map((row) => ({
@@ -39,6 +43,11 @@ export class ChartOfAccountsManagementService {
         accountType: row.accountType,
         parentId: row.parentId ?? null,
         isActive: row.isActive,
+        isSplit: row.isSplit ?? false,
+        isPostable: row.isPostable ?? true,
+        baseAccountId: row.baseAccountId ?? null,
+        branchId: row.branchId ?? null,
+        invoiceFlag: row.invoiceFlag ?? null,
       })),
     };
   }
@@ -75,6 +84,19 @@ export class ChartOfAccountsManagementService {
   async update(id: string, dto: UpdateChartOfAccountDto) {
     await this.command.update(id, dto);
     return this.respond(id, 'Cập nhật thành công');
+  }
+
+  /** Sinh tài khoản con `<gốc><XX><Y>` cho tài khoản đã bật tách. */
+  async generateChildren(id: string, dto: GenerateChildAccountsDto) {
+    const result = await this.dimension.generateChildren(id, dto.branchIds);
+    return {
+      message: 'Sinh tài khoản con thành công',
+      items: result.items.map((item) => toChartOfAccountResponse(item)),
+      extraData: {
+        created: result.created,
+        skippedExisting: result.skippedExisting,
+      },
+    };
   }
 
   async remove(id: string) {

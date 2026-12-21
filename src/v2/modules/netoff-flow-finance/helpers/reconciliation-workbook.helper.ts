@@ -2,7 +2,7 @@ import * as ExcelJS from 'exceljs';
 
 import { CASHFLOW_PURPOSES_BY_CLASSIFICATION } from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
 import { CASHFLOW_CLASSIFICATIONS } from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
-import { buildImportTemplate } from '@/v2/core/xlsx-core';
+import { buildImportTemplate } from '@/v2/core/engines/xlsx';
 
 import {
   RECON_COLUMNS,

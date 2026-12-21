@@ -4,6 +4,7 @@ import { ChartOfAccount } from './entities/chart-of-account.entity';
 import { ChartOfAccountController } from './controllers/chart-of-account.controller';
 import { ChartOfAccountsManagementService } from './chart-of-accounts-management.service';
 import { ChartOfAccountCommandService } from './services/chart-of-account-command.service';
+import { ChartOfAccountDimensionService } from './services/chart-of-account-dimension.service';
 import { ChartOfAccountQueryService } from './services/chart-of-account-query.service';
 import { LegacyChartOfAccountMirrorService } from './legacy/legacy-chart-of-account-mirror.service';
 import { CashflowMastersLookupModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-masters-lookup.module';
@@ -19,6 +20,7 @@ import { CashflowMastersLookupModule } from '@/v2/modules/cashflow-vouchers-mana
     ChartOfAccountsManagementService,
     ChartOfAccountQueryService,
     ChartOfAccountCommandService,
+    ChartOfAccountDimensionService,
     LegacyChartOfAccountMirrorService,
   ],
   exports: [ChartOfAccountsManagementService],

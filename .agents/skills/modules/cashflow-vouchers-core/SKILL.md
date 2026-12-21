@@ -1,11 +1,11 @@
 ---
 name: cashflow-vouchers-core
-description: Lõi phiếu thu chi dùng chung v2 (src/v2/core/cashflow-vouchers-core) - entity base BaseCashflowVoucherEntity đa ngành (branch_id + branch_ids, partner_id), lệnh/truy vấn abstract, helper lọc đa chi nhánh. Đọc trước khi dựng module thu chi (cashflow-vouchers-garage, cashflow-vouchers-management) hoặc đổi trạng thái phiếu.
+description: Lõi phiếu thu chi dùng chung v2 (src/v2/core/data/cashflow-vouchers) - entity base BaseCashflowVoucherEntity đa ngành (branch_id + branch_ids, partner_id), lệnh/truy vấn abstract, helper lọc đa chi nhánh. Đọc trước khi dựng module thu chi (cashflow-vouchers-garage, cashflow-vouchers-management) hoặc đổi trạng thái phiếu.
 ---
 
 # cashflow-vouchers-core (lõi đa ngành)
 
-Vị trí: `src/v2/core/cashflow-vouchers-core`. Không phụ thuộc garage; module con kế thừa và đặt tên bảng.
+Vị trí: `src/v2/core/data/cashflow-vouchers`. Không phụ thuộc garage; module con kế thừa và đặt tên bảng.
 
 ## 1. Thành phần
 - `entities/base-cashflow-voucher.entity.ts`: `BaseCashflowVoucherEntity` (abstract, KHÔNG `@Entity`), kế thừa `CoreSoftDeletableEntity` (`id`, `extra_data`, timestamps, `is_deleted`). Kiểu `CashflowVoucherType` (RECEIPT/PAYMENT) và `CashflowVoucherStatus` (EXPECTED/PENDING/APPROVED/PAID/CANCELLED).

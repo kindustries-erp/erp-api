@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { DebtsGarageController } from './debts-garage.controller';
 
 function makeController() {

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "data",
+  "family": "data/loans",
+  "style": "data",
+  "serviceKind": "engine",
+  "barrel": "src/v2/core/data/loans/index.ts",
+  "notes": "Lõi v2 cung cấp engine tính toán khấu hao khoản vay và dự toán dòng tiền."
+}

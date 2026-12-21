@@ -8,7 +8,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { BaseQueryInvoiceDto } from '@/v2/core/invoices-core';
+import { BaseQueryInvoiceDto } from '@/v2/core/data/invoices';
 
 export class QueryFinanceInvoiceDto extends BaseQueryInvoiceDto {}
 

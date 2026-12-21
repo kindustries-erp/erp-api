@@ -248,3 +248,65 @@ describe('CaseLineCommandService: sổ nợ phiếu V2 đã Hoàn thành', () =>
     expect(port.syncCase).not.toHaveBeenCalled();
   });
 });
+
+describe('CaseLineCommandService: trừ kho theo phiếu dịch vụ (stock)', () => {
+  const build = (enabled: Date | null) => {
+    const stock = {
+      enabledFrom: jest.fn(() => enabled),
+      syncCase: jest.fn(),
+      findByCase: jest.fn(),
+    };
+    const manager = { update: jest.fn(), find: jest.fn() };
+    const ds = { transaction: (cb: (m: unknown) => unknown) => cb(manager) };
+    const cases = {
+      findOwned: jest.fn().mockResolvedValue({
+        id: 'c1',
+        origin: CaseOrigin.NATIVE,
+        status: CaseStatus.IN_PROGRESS,
+      }),
+      reload: jest.fn().mockResolvedValue({ id: 'c1' }),
+      refreshAmounts: jest.fn(),
+    };
+    const lines = {
+      add: jest.fn(),
+      remove: jest.fn(),
+      replaceOne: jest.fn(),
+      findLine: jest.fn().mockResolvedValue({ id: 'l9', externalId: null }),
+      recompute: jest.fn(),
+    };
+    const svc = new CaseLineCommandService(
+      ds as never,
+      cases as never,
+      lines as never,
+      { get: () => stock } as never,
+    );
+    return { svc, stock, manager, lines, cases };
+  };
+
+  it('stock: thêm, sửa, xóa dòng đều khớp lại phiếu xuất sau khi ghi dòng, cùng transaction', async () => {
+    const { svc, stock, manager, lines } = build(new Date('2026-12-01'));
+    await svc.add('B1', 'c1', { productCode: 'PT-1' } as never);
+    await svc.replace('B1', 'c1', 'l9', { productCode: 'PT-1' } as never);
+    await svc.remove('B1', 'c1', 'l9');
+    expect(stock.syncCase).toHaveBeenCalledTimes(3);
+    expect(stock.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
+    expect(lines.add.mock.invocationCallOrder[0]).toBeLessThan(
+      stock.syncCase.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('stock: chưa đặt ngày bật thì sửa dòng không đụng kho', async () => {
+    const { svc, stock } = build(null);
+    await svc.add('B1', 'c1', { productCode: 'PT-1' } as never);
+    expect(stock.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('stock: cổng kho lỗi thì lệnh sửa dòng lỗi theo (rollback)', async () => {
+    const { svc, stock, cases } = build(new Date('2026-12-01'));
+    stock.syncCase.mockRejectedValueOnce(new BadRequestException('x'));
+    await expect(
+      svc.add('B1', 'c1', { productCode: 'PT-1' } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(cases.reload).not.toHaveBeenCalled();
+  });
+});

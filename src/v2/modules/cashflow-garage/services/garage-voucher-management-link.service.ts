@@ -7,9 +7,15 @@ import {
 import { DataSource, EntityManager } from 'typeorm';
 
 import {
-  AbstractDebtFlowService,
-  type DebtFlowEvent,
-} from '@/v2/core/debts-core';
+  AbstractFlow,
+  type Balance,
+  type FlowCommandMeta,
+  type FlowResult,
+  issue,
+  toBalance,
+} from '@/v2/core/flows/base';
+import type { DebtFlowEvent } from '@/v2/core/flows/debts';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
@@ -34,6 +40,13 @@ export interface ManagementRowForGarage {
   used_by_others: number;
 }
 
+/** Kết quả gắn/gỡ: `data` là dòng phiếu; null khi chạy thử mà vi phạm điều kiện gắn. */
+export type GarageManagementLinkResult =
+  FlowResult<CashflowVoucherGarageRow | null>;
+
+/** `type` của dòng tiền trong `DocumentRef`, trùng với sổ cấn trừ và flow liên kết. */
+const CASHFLOW_REF_TYPE = 'CASHFLOW';
+
 /** Lệch tối đa khi so tổng phiếu gắn với số tiền dòng tiền (VND). */
 const AMOUNT_EPSILON = 0.5;
 
@@ -41,6 +54,10 @@ const AMOUNT_EPSILON = 0.5;
 export function linkedManagementId(v: CashflowVoucherGarage): string | null {
   return v.cashflowManagementId ?? null;
 }
+
+/** Phiếu đã hủy không tính vào số tiền dòng tiền đã dùng (khớp `used_by_others`). */
+const countedAmount = (v: CashflowVoucherGarage): number =>
+  v.status === 'CANCELLED' ? 0 : Number(v.amount);
 
 /** Kiểm điều kiện gắn phiếu garage vào dòng tiền; ném lỗi nghiệp vụ nếu không hợp lệ. */
 export function assertGarageManagementLink(
@@ -79,14 +96,16 @@ export function assertGarageManagementLink(
 /**
  * Gắn / gỡ phiếu thu chi garage ↔ dòng tiền V2 (sao kê NH hoặc sổ quỹ), thay script gắn sao kê
  * (KINDU-3516/3522). Một transaction: khóa phiếu rồi khóa dòng tiền, ghi `cashflow_management_id`.
- * Không đổi số tiền, không đổi phân bổ nợ,
- * không cấn trừ hóa đơn.
+ * Không đổi số tiền, không đổi phân bổ nợ, không cấn trừ hóa đơn.
+ * `balances` là số tiền dòng tiền đã được các phiếu garage dùng. Vi phạm điều kiện gắn thành `issues`
+ * (400); 404 và 409 (phiếu đang gắn dòng khác) ném thẳng.
  */
 @Injectable()
-export class GarageVoucherManagementLinkService extends AbstractDebtFlowService {
+export class GarageVoucherManagementLinkService extends AbstractFlow<DebtFlowEvent> {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: GarageDebtsFlowEventsService,
+    protected readonly idempotency: FlowIdempotencyStore,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly caseSplits: GarageVoucherCaseSplitService,
   ) {
@@ -97,9 +116,35 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     branchId: string | undefined,
     voucherId: string,
     managementVoucherId: string,
-  ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction((manager, emit) =>
-      this.linkWithin(manager, emit, branchId, voucherId, managementVoucherId),
+    meta: FlowCommandMeta,
+  ): Promise<GarageManagementLinkResult> {
+    const payload = { branchId, voucherId, managementVoucherId };
+    return this.run<CashflowVoucherGarageRow | null>(
+      { operation: 'garage-voucher.link', meta, payload },
+      async ({ manager, emit, issues }) => {
+        const voucher = await this.lockVoucher(manager, voucherId, branchId);
+        const amount = countedAmount(voucher);
+        const linked = linkedManagementId(voucher) === managementVoucherId;
+        const balances = () =>
+          this.cashflowBalance(manager, managementVoucherId, voucherId, {
+            kept: linked ? amount : 0,
+            adding: linked ? 0 : amount,
+          });
+        try {
+          const data = await this.linkWithin(
+            manager,
+            emit,
+            branchId,
+            voucherId,
+            managementVoucherId,
+          );
+          return { data, balances: await balances() };
+        } catch (error) {
+          if (!(error instanceof BadRequestException)) throw error;
+          issues.push(issue('MANAGEMENT_LINK_RULE', error.message));
+          return { data: null, balances: await balances() };
+        }
+      },
     );
   }
 
@@ -111,11 +156,7 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     voucherId: string,
     managementVoucherId: string,
   ): Promise<CashflowVoucherGarageRow> {
-    const voucher = (await this.vouchers.lock(
-      manager,
-      voucherId,
-      branchId,
-    )) as CashflowVoucherGarage;
+    const voucher = await this.lockVoucher(manager, voucherId, branchId);
     const [row] = (await manager.query(LOCK_MANAGEMENT_FOR_GARAGE_SQL, [
       managementVoucherId,
       voucherId,
@@ -133,9 +174,29 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
   unlink(
     branchId: string | undefined,
     voucherId: string,
-  ): Promise<CashflowVoucherGarageRow> {
-    return this.runInTransaction((manager, emit) =>
-      this.unlinkWithin(manager, emit, branchId, voucherId),
+    meta: FlowCommandMeta,
+  ): Promise<GarageManagementLinkResult> {
+    const payload = { branchId, voucherId };
+    return this.run<CashflowVoucherGarageRow | null>(
+      { operation: 'garage-voucher.unlink', meta, payload },
+      async ({ manager, emit }) => {
+        const voucher = await this.lockVoucher(manager, voucherId, branchId);
+        const amount = countedAmount(voucher);
+        const managementId = linkedManagementId(voucher);
+        const data = await this.unlinkWithin(
+          manager,
+          emit,
+          branchId,
+          voucherId,
+        );
+        const balances = managementId
+          ? await this.cashflowBalance(manager, managementId, voucherId, {
+              kept: amount,
+              adding: -amount,
+            })
+          : [];
+        return { data, balances };
+      },
     );
   }
 
@@ -146,16 +207,44 @@ export class GarageVoucherManagementLinkService extends AbstractDebtFlowService 
     branchId: string | undefined,
     voucherId: string,
   ): Promise<CashflowVoucherGarageRow> {
-    const voucher = (await this.vouchers.lock(
-      manager,
-      voucherId,
-      branchId,
-    )) as CashflowVoucherGarage;
+    const voucher = await this.lockVoucher(manager, voucherId, branchId);
     if (!linkedManagementId(voucher)) {
       throw new NotFoundException('Phiếu chưa gắn dòng tiền');
     }
     voucher.cashflowManagementId = null;
     return this.saveAndNotify(manager, emit, voucher);
+  }
+
+  private async lockVoucher(
+    manager: EntityManager,
+    voucherId: string,
+    branchId: string | undefined,
+  ): Promise<CashflowVoucherGarage> {
+    return (await this.vouchers.lock(
+      manager,
+      voucherId,
+      branchId,
+    )) as CashflowVoucherGarage;
+  }
+
+  /** `kept`: phần của chính phiếu này đã nằm trên dòng tiền trước lệnh. Dòng tiền đã xóa thì rỗng. */
+  private async cashflowBalance(
+    manager: EntityManager,
+    managementId: string,
+    voucherId: string,
+    { kept, adding }: { kept: number; adding: number },
+  ): Promise<Balance[]> {
+    const [row] = (await manager.query(LOCK_MANAGEMENT_FOR_GARAGE_SQL, [
+      managementId,
+      voucherId,
+    ])) as ManagementRowForGarage[];
+    if (!row) return [];
+    return [
+      toBalance(
+        { type: CASHFLOW_REF_TYPE, id: row.id, code: row.voucher_code },
+        { total: row.amount, used: Number(row.used_by_others) + kept, adding },
+      ),
+    ];
   }
 
   private async saveAndNotify(

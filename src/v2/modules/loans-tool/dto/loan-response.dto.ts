@@ -8,7 +8,7 @@ import {
   AmortizationMethod,
   LoanSchedulePeriod,
   LoanStatus,
-} from '@/v2/core/loans-core';
+} from '@/v2/core/data/loans';
 
 export class LoanPaymentResponseDto {
   id: string;

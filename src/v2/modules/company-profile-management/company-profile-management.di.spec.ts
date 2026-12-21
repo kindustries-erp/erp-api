@@ -2,7 +2,7 @@ import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { CompanyProfile } from '@/company-profile/entities/company-profile.entity';
 import { FilesService } from '@/files/files.service';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { CompanyProfileManagementService } from './company-profile-management.service';
 import { CompanyProfileController } from './controllers/company-profile.controller';
 import { CompanyProfileManagement } from './entities/company-profile-management.entity';

@@ -17,6 +17,7 @@ describe('InvoiceQueryService', () => {
     findOne: jest.Mock;
     query: jest.Mock;
   };
+  let itemRepo: { find: jest.Mock };
   let service: InvoiceQueryService;
 
   beforeEach(() => {
@@ -43,10 +44,23 @@ describe('InvoiceQueryService', () => {
       findOne: jest.fn(),
       query: jest.fn(),
     };
+    itemRepo = { find: jest.fn().mockResolvedValue([]) };
     service = new InvoiceQueryService(
       repo as unknown as Repository<Invoice>,
-      { find: jest.fn() } as unknown as Repository<InvoiceItem>,
+      itemRepo as unknown as Repository<InvoiceItem>,
     );
+  });
+
+  it('dòng hàng xếp theo số thứ tự, rỗng xuống cuối, rồi created_at và id', async () => {
+    await service.findItems('inv-1');
+    expect(itemRepo.find).toHaveBeenCalledWith({
+      where: { invoiceId: 'inv-1' },
+      order: {
+        lineNo: { direction: 'ASC', nulls: 'LAST' },
+        createdAt: 'ASC',
+        id: 'ASC',
+      },
+    });
   });
 
   it('excludes soft-deleted rows and joins the netoff aggregate', async () => {

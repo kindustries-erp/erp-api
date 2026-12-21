@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 import { ZaloTokenService } from '@/v2/modules/zalo-oa';
 import { CareAlertService } from '../services/care-alert.service';
 import { CareDispatchService } from '../services/care-dispatch.service';

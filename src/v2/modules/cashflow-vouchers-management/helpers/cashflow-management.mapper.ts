@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import type { CashflowManagementRow } from '../dto/cashflow-management-response.dto';
 import type { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 
@@ -45,6 +45,7 @@ export function toCashflowManagementRow(
     correspondentAccount: v.correspondentAccount ?? null,
     correspondentBank: v.correspondentBank ?? null,
     categoryId: v.categoryId ?? null,
+    hasInvoice: v.hasInvoice ?? null,
     cashflowClassification: v.cashflowClassification ?? null,
     cashflowPurpose: v.cashflowPurpose ?? null,
     paymentMethod: v.paymentMethod ?? null,

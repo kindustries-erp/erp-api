@@ -53,6 +53,7 @@ describe('OriginalPdfHookRegistrar', () => {
       limit: 50,
       runId: 'run-1',
       finish: false,
+      trigger: 'hook',
     });
   });
 

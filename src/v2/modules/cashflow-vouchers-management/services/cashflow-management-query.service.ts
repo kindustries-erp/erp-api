@@ -7,8 +7,8 @@ import {
   applyVoucherBranchScope,
   type CashflowVoucherListQuery,
   type CashflowVoucherListResult,
-} from '@/v2/core/cashflow-vouchers-core';
-import { toMoney } from '@/v2/core/debts-core';
+} from '@/v2/core/data/cashflow-vouchers';
+import { toMoney } from '@/v2/core/flows/debts';
 import type {
   CashflowManagementRow,
   CashflowRowInvoice,
@@ -272,19 +272,6 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
     applyVoucherBranchScope(qb, 'v', { branchId }, 'branchId');
     const row = await qb.getOne();
     if (!row) throw new NotFoundException('Không có dòng tiền');
-    return row.sourceType;
-  }
-
-  /** Nguồn của một lô import còn hiệu lực; không có thì 404. */
-  async sourceTypeOfBatch(
-    importBatchId: string,
-  ): Promise<CashflowManagementSourceType> {
-    const row = await this.vouchers.findOne({
-      select: { id: true, sourceType: true },
-      where: { importBatchId, isDeleted: false },
-    });
-    if (!row)
-      throw new NotFoundException('Không có lô import hoặc lô đã rollback');
     return row.sourceType;
   }
 }

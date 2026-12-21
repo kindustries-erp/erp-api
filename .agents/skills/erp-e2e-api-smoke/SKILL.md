@@ -61,13 +61,26 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Báo số kiểm tra PASS/FAIL lấy từ lần chạy hiện tại (ví dụ `TOTAL 55, FAILED 0`), kèm scope đã chạy.
 - Nếu không chạy được (thiếu API, thiếu mật khẩu), nói rõ là chưa chạy và lý do.
 
+- Thay đổi có màn hình đi kèm thì phần hướng dẫn có hình làm ở E2E web: `erp/erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`. Chỉ có API thì giải thích bằng một ví dụ request và response thật, đã bỏ token và dữ liệu khách.
+
 ## 5. Thêm smoke mới
 
 - Đặt vào `test/smoke/<ten>.smoke.mjs`, đọc cấu hình từ biến môi trường như hai script có sẵn.
 - Thêm script `test:smoke:<key>` vào `package.json`.
 - Kỳ vọng phải khớp quy tắc nghiệp vụ hiện tại. Ví dụ: PO garage duyệt tắt thì `submit` đi thẳng sang APPROVED; PO submit cần `supplierId` (UUID); PATCH phiếu không phải DRAFT trả 409; từ chối chuyển REJECTED, không về DRAFT.
 
-- Bước nhận hàng GR (mục 7b của `procurement.smoke.mjs`): route GR (`/api/v2/garage-goods-receipts`, phản hồi bọc `{ message, data }`), GR phải cùng NCC và chi nhánh với PO, PO phải ISSUED. Sổ tồn kiểm bằng SQL trên `garage_stock_transactions` (document_type `GOODS_RECEIPT_GARAGE`: dòng `RECEIPT` khi post, `RECEIPT_CANCEL` khi cancel) và `garage_stock_balances`; smoke là HTTP nên không đọc DB.
+- Bước nhận hàng GR (mục 7b của `procurement.smoke.mjs`): route GR (`/api/v2/garage-goods-receipts`, CRUD bọc `{ message, data }`; `save-and-post`, `post`, `cancel` trả `FlowResult` và đòi `Idempotency-Key`), GR phải cùng NCC và chi nhánh với PO, PO phải ISSUED. Sổ tồn kiểm bằng SQL trên `garage_stock_transactions` (document_type `GOODS_RECEIPT_GARAGE`: dòng `RECEIPT` khi post, `RECEIPT_CANCEL` khi cancel) và `garage_stock_balances`; smoke là HTTP nên không đọc DB.
+
+## Smoke hợp đồng flow và bút toán (2026-12-19, module `v2-layers`)
+
+- `NETOFF_SMOKE_WRITE=1 node test/smoke/netoff-flow-finance.smoke.mjs` (CÓ GHI DB): thêm J2 (ba lệnh cùng khóa gửi đồng thời chỉ ghi một lần) và K (bút toán chờ duyệt được dựng lại sau khi cấn và sau khi đảo).
+- `POSTING_SMOKE_WRITE=1 bun run test:smoke:posting-refresh` (CÓ GHI DB): sửa dòng sổ quỹ và sửa hóa đơn thì bút toán chờ duyệt đổi theo. Sự kiện chỉ dựng lại bút toán đã có, không tạo mới, nên smoke gọi `sync` trước.
+- `garage-debts-legacy-split` kiểm phiếu thu V1 trừ sổ nợ V2, không còn đúng từ khi V2 tách khỏi V1 (KINDU-4905): không chạy.
+
+## Smoke khóa đồng bộ KGara (2026-12-21, KINDU-5634)
+
+- `node test/smoke/garage-kgara-sync-off.smoke.mjs` (API chạy KHÔNG đặt `KGARA_API_ENABLED`): các `POST` đồng bộ trả 410, `GET` trạng thái 200, không sinh `sync_runs`, phiếu chưa tải chi tiết vẫn mở được.
+- `garage-cost-export` và `garage-date-parity` gặp 410 thì bỏ qua phần đồng bộ.
 
 ## Smoke danh mục tài khoản V2
 
@@ -90,6 +103,13 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - API chạy cron tắt (`ENABLE_CRON=false`, `ENABLE_INVOICE_CRON=false`) và không dùng chung `dist/` với API của người dùng.
 - Sau smoke chạy `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc).
 
+## Smoke lượt đồng bộ và route V2 (2026-12-18, module `einvoice-sync-runs`)
+
+- `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-sync-runs.smoke.mjs` (CÓ GHI DB, gọi Cổng Thuế thật, chỉ DB demo/dev, API cron tắt). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL` (script in `current_database()`); tùy chọn `EINVOICE_SMOKE_DAYS` (mặc định 7), `EINVOICE_SMOKE_DIRECTION` (mặc định OUT), `E2E_LIMITED_EMAIL` (mặc định `ai-test-tao`).
+- Kiểm: không token → 401; tài khoản thiếu quyền → 403 qua `PUT portal/config` body rỗng (không side effect; tài khoản có quyền thì SKIP); SSE `runs/stream`; `POST portal/sync` có `runId`, gọi lần hai ngay → 409 kèm `runId`; `runs?status=running`; `runs/:id` đúng meta; dòng log trong DB liền 1..n khớp `last_seq`; seq từ SSE = DB; `lines?afterSeq`; id lạ 404; `POST original-pdf/runs` (không có HĐ thiếu PDF thì SKIP).
+- Kiểm tay thêm: dừng API giữa lượt rồi chạy lại → lượt thành `interrupted`.
+- Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS, SKIP 403 (`ai-test-tao` có quyền sửa) và PDF (không có HĐ thiếu PDF trong khoảng).
+
 ## Smoke PDF gốc NCC và hardening nhập XML (2026-12-18, module `invoices-v2-hardening`)
 
 - `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf.smoke.mjs` (CÓ GHI DB và R2, chỉ DB demo/dev; thiếu `EINVOICE_SMOKE_WRITE=1` thì dừng). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL` (script in `current_database()`).
@@ -98,3 +118,27 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - B1 gọi API đọc file của Viettel S-Invoice bằng cấu hình `sinvoice_configs` của DB. Chạy trên DB demo/dev có cấu hình thật thì chỉ dùng một vài HĐ.
 - Dọn: xóa mềm HĐ giả ở V2 và V1. Sau smoke chạy `bun scripts/verify-invoice-mirror.ts <env>`.
 - API smoke nên dùng bản build riêng (`tsc -p tsconfig.build.json --outDir <thư mục riêng>` + `tsc-alias`), không chạy `start:dev` thứ hai dùng chung `dist/` với API đang chạy của người dùng.
+
+## Smoke chẩn đoán PDF gốc (2026-12-18, module `invoices-original-pdf-in`)
+
+- `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-original-pdf-diagnostics.smoke.mjs` (CÓ GHI DB và R2, gọi cổng NCC thật; script dừng nếu `current_database()` khác `erp_demo`). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL`; API build riêng, cron tắt.
+- Kiểm: P1 tải lại HĐ HILO lỗi → `provider_original`; P2 HĐ NCC có captcha (BKAV, Thái Sơn, VNPT) → `pdf_fail_kind = manual`, `pdf_attempts` không tăng khi tải tay; P3 `lookup-info` có `pdfFailKind`, `pdfAttempts`, `pdfAttemptedAt`; P4 gọi chồng `original-pdf/runs` → 409 kèm `runId`. In bảng trước/sau theo `provider_code` × `pdf_source` × `pdf_fail_kind`.
+- Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS; HILO lỗi 11 → 0. Job tải bù chạy một lần với `ORIGINAL_PDF_BACKFILL_LIMIT=10`: OUT 10/10, IN 1/10 (9 HĐ `manual`, chủ yếu do bucket demo thiếu XML), hai lượt `trigger = cron`, `status = done`.
+
+Smoke PDF gốc VinFast (KINDU-5260):
+
+- `EINVOICE_SMOKE_WRITE=1 VINFAST_SMOKE_LIMIT=5 node test/smoke/einvoice-original-pdf-vinfast.smoke.mjs` (CÓ GHI DB và kho file, gọi cổng VinFast thật; dừng nếu `current_database()` khác `erp_demo`). Cần `E2E_PASSWORD`, `E2E_API_URL`, `SMOKE_DATABASE_URL`; API build riêng chạy bằng `bun dist/main.js`, cron tắt. Giới hạn ≤ 10 HĐ mỗi lần để không dồn cổng.
+- Chọn HĐ VinFast mua vào có `xml_file_key`, chưa có PDF, ưu tiên HĐ từng `manual`, bỏ HĐ có lỗi "không đọc được tệp XML". Kiểm V2 `lookup-info` trả `VINFAST` + link SearchByFkey; V1 HĐ có XML tải được ≥ 60% và không còn `manual`. HĐ thiếu XML trên kho chỉ in INFO.
+- Lần chạy 2026-12-18 trên `erp_demo`: ALL PASS; 4/4 HĐ có XML tải được PDF gốc (2,6–4,9 s mỗi HĐ). Bucket demo thiếu XML của phần lớn HĐ VinFast nên các HĐ đó vẫn `manual`.
+
+## Smoke tách tài khoản theo chi nhánh và hóa đơn (2026-12-20)
+
+`DIMENSION_SMOKE_WRITE=1 bun run test:smoke:account-dimensions` (31 kiểm tra, CÓ GHI DB dev/demo): mã số chi nhánh, bật tách và sinh con trên cây tạm `SMK*`, chạy lại không sinh trùng, khóa sửa/xóa con, khóa đổi mã số, nhóm hàng và tài khoản hiệu lực; cuối bài tắt tách và xóa mềm. Không bật tách trên tài khoản thật nên không kiểm chặng hạch toán (đã có unit spec). API dev nghe IP Tailscale thì đặt `E2E_API_URL` tương ứng.
+
+## Smoke phiếu dịch vụ trừ kho (2026-12-20, module `garage-stock-flow`)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-stock-flow` (35 kiểm tra; gồm chi nhánh mặc định, ngăn tồn, bút toán nhập khác và bút toán phiếu dịch vụ hoàn thành, CÓ GHI DB dev/demo; dừng nếu `current_database()` khác `SMOKE_EXPECT_DB`, mặc định `erp_demo`). Cần `E2E_PASSWORD`, `SMOKE_DATABASE_URL` (chỉ đọc sổ bút toán và tồn), API chạy với `GARAGE_CASE_STOCK_ISSUE_FROM` đã đặt và cron tắt. Kiểm: nhập tồn, phiếu sang Đang sửa sinh phiếu xuất ghi sổ và tồn giảm, phiếu có nguồn không sửa hay hủy tay (400), bút toán chờ duyệt Nợ 632 / Có 156 đúng số tiền, thiếu tồn và mã lạ ở nháp kèm lý do, sửa số lượng khi phiếu xuất đã ghi sổ và tồn rời không đủ thì vẫn thay được phiếu (hoàn trước, xuất sau), xóa phiếu thì kho hoàn và bút toán bị từ chối, phiếu nháp chờ tự ghi sổ lại khi phiếu dịch vụ sang Hoàn thành lúc đã đủ tồn. Dọn: xóa mềm phiếu, khách, mã hàng, nhóm hàng; hủy phiếu nhập. Còn lại phiếu kho `CANCELLED` và bút toán `REJECTED`. Lần chạy 2026-12-20 trên `erp_demo`: TOTAL 32, FAILED 0.
+
+## Smoke kho hóa đơn garage (2026-12-20, module `garage-stock-flow` Chặng B)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-stock` (24 kiểm tra, CÓ GHI DB dev/demo; dừng nếu `current_database()` khác `SMOKE_EXPECT_DB`, mặc định `erp_demo`). Cần `E2E_PASSWORD`, `SMOKE_DATABASE_URL` (chỉ đọc sổ), API chạy với `GARAGE_INVOICE_STOCK_FROM` đã đặt và cron tắt. Kiểm: hóa đơn mua tạo qua `POST api/v2/invoices` có hai dòng đều chờ ghép (mã trên dòng hóa đơn là mã phân loại, không tự ghép), ghép với mã lạ trả 400, ghép tay thì ghi sổ ngay và tồn hóa đơn tăng trong khi tồn thật không đổi, quét lại không ghi trùng, hóa đơn bán có dòng trùng tên đã học tự ghép và ghi giảm, dòng bán vượt tồn ở `SHORT` kèm lý do, danh mục xuất hóa đơn trả `realQtyOnHand`, thẻ kho có số hóa đơn, bỏ qua dòng, đưa dòng đã ghi sổ về chờ ghép thì sổ đảo và quét lại thì tự ghép lại, sửa tay hóa đơn mua giữ nguyên dòng thì sổ không đổi, sửa số lượng thì sổ đảo rồi ghi lại, xóa hóa đơn rồi quét lại thì sổ về 0. Dọn: xóa mềm hai hóa đơn và mã hàng; còn lại dòng sổ đã đảo, liên kết và một tên đã học của mã thử. Lần chạy 2026-12-20 trên `erp_demo`: TOTAL 24, FAILED 0.

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import type { FileKeyReferenceSource } from '@/v2/core/file-attachments-core';
+import type { FileKeyReferenceSource } from '@/v2/core/platform/file-attachments';
 
 async function countRows(
   ds: DataSource,

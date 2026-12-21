@@ -1,11 +1,11 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BasePurchaseRequestEntity } from '@/v2/core/procurement-requests-core/entities/base-purchase-request.entity';
+import { BasePurchaseRequestEntity } from '@/v2/core/data/procurement-requests/entities/base-purchase-request.entity';
 import {
   LINK_OVERRIDES_COLUMN,
   LINK_SNAPSHOT_COLUMN,
   type LinkOverrideColumns,
   type OverrideMap,
-} from '@/v2/core/link-override-core';
+} from '@/v2/core/engines/link-override';
 
 @Entity('proc_requests_garage')
 export class GarageProcurementRequest

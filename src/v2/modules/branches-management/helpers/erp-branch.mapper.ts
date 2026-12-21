@@ -9,6 +9,7 @@ export function toErpBranchResponse(
     extraData: entity.extraData ?? {},
     code: entity.code,
     name: entity.name,
+    branchNo: entity.branchNo ?? null,
     address: entity.address,
     isActive: entity.isActive,
     createdAt: entity.createdAt,

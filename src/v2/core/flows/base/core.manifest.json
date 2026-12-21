@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "flows",
+  "family": "flows/base",
+  "entity": "FlowBase",
+  "style": "flow",
+  "serviceKind": "orchestrator",
+  "barrel": "src/v2/core/flows/base/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "FlowResult",
+    "service": "AbstractFlow"
+  },
+  "serviceFile": "abstract-flow.service.ts",
+  "permissionPattern": null,
+  "notes": "Hợp đồng chung của mọi flow: FlowResult, DocumentRef, Balance, FlowIssue, FlowCommandMeta, helper dựng số dư và lỗi; AbstractFlow chạy lệnh trong một transaction (chống ghi trùng, chạy thử, phát sự kiện sau commit); FlowRejectedException trả 400. Core flow duy nhất được các flow khác import.",
+  "requiredModuleFiles": []
+}

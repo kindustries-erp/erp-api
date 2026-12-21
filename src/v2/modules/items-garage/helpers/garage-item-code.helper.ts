@@ -3,13 +3,13 @@ import {
   itemTypeOfCode as coreItemTypeOfCode,
   toItemType,
   withTypePrefix as coreWithTypePrefix,
-} from '@/v2/core/items-core';
+} from '@/v2/core/data/items';
 
 export {
   formatSequenceCode,
   normalizeItemCode,
   sequencePattern,
-} from '@/v2/core/items-core';
+} from '@/v2/core/data/items';
 
 /** Nhóm hàng và tiền tố mã của garage. Giá trị nhóm cũng là tiền tố. */
 export const GARAGE_ITEM_TYPES = [

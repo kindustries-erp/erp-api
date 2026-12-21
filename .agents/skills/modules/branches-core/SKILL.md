@@ -7,7 +7,7 @@ description: Contract hiện hành của chi nhánh ERP trong kiến trúc API v
 
 ## Vị trí và phụ thuộc
 
-- Lõi `src/v2/core/branches-core/` **chỉ là base** (style `v2-core`, `module: null`): `BaseBranchEntity`, `BaseBranchExternalLinkEntity` (không `@Entity`), `AbstractBranchQueryService`, `AbstractBranchCommandService`, contract `BranchRef`/`BranchInput`/`BranchReferencePort`. Không có Nest module, controller hay bảng.
+- Lõi `src/v2/core/platform/branches/` **chỉ là base** (style `v2-core`, `module: null`): `BaseBranchEntity`, `BaseBranchExternalLinkEntity` (không `@Entity`), `AbstractBranchQueryService`, `AbstractBranchCommandService`, contract `BranchRef`/`BranchInput`/`BranchReferencePort`. Không có Nest module, controller hay bảng.
 - Module `src/v2/modules/branches-management/` là điểm bắt đầu của DB và API: `BranchManagement` (`@Entity('branches_management')`), `BranchManagementExternalLink` (`@Entity('branches_management_external_links')`), `BranchManagementQueryService`/`CommandService` (kế thừa lõi), `BranchReferenceService` (cài `BranchReferencePort`, biết các bảng tham chiếu; thêm bảng mới ở đây), `BranchExternalLinkService`, `BranchesManagementService` (facade), controller `ErpBranchController`, script `scripts/seed-kgara-branches.ts`.
 - `src/app.module.ts` chỉ đăng ký `BranchesManagementModule`. Entity consumers (ngân hàng, cash book, accounting, operating expenses, invoice, `src/db/data-source.ts`) import `BranchManagement` từ `@/v2/modules/branches-management/entities/branch-management.entity`. Lõi `employees-core` không import module: dùng quan hệ chuỗi `@ManyToOne('BranchManagement')` và kiểu `BranchRef` của lõi.
 
@@ -42,7 +42,7 @@ Client `erp-web` (`src/modules/branches/api/branchApi.ts`, `normalizeBranch`) đ
 - Input sai trả 400 (trước đây là 500 do lỗi DB). Chuỗi `is_active` như `"true"` cũng trả 400 vì không còn ép kiểu. UI gửi boolean thật (`BranchFormDrawer`, `BranchTab`).
 - Đây là thay đổi hành vi có chủ đích với input sai; payload hợp lệ của UI không đổi.
 
-Không thêm `CoreRbacGuard`, `ParseUUIDPipe`, endpoint chi tiết, column-options, `summaries` hoặc đổi route `/api/v2/branches` khi chưa có yêu cầu contract riêng. JWT-only và body không siết `ValidationPipe` vẫn là ngoại lệ legacy, không áp dụng cho module mới.
+Trừ `PUT garage-default` (mục cuối), không thêm `CoreRbacGuard`, `ParseUUIDPipe`, endpoint chi tiết, column-options, `summaries` hoặc đổi route `/api/v2/branches` khi chưa có yêu cầu contract riêng. JWT-only và body không siết `ValidationPipe` vẫn là ngoại lệ legacy, không áp dụng cho module mới.
 
 ## Kiểm chứng
 
@@ -66,3 +66,20 @@ Không thêm `CoreRbacGuard`, `ParseUUIDPipe`, endpoint chi tiết, column-optio
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Mã số chi nhánh `branchNo` (2026-12-20, KINDU-5375/5376)
+
+- `branches_management.branch_no varchar(2)`, nullable, unique khi chưa xóa. DTO nhận `branchNo` gồm đúng 2 chữ số hoặc `null`; trùng trả 409.
+- Chi nhánh đã có tài khoản con (`chart_of_accounts_management.branch_id`) thì khóa đổi `branchNo` (409) và không xóa được (`BranchReferenceService`).
+- Route thực tế: `/api/v2/branches`.
+
+## Chi nhánh mặc định của garage (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- `helpers/garage-branch.helper.ts`: `resolveGarageBranch(manager, branchId?)` giữ chi nhánh đã chọn, trống thì lấy `findGarageDefaultBranch`: chi nhánh có cờ `is_garage_default`, chưa có cờ thì tìm theo mã `GARAGE_DEFAULT_BRANCH_CODE` rồi `PQ`, không thấy thì báo lỗi. Dùng cho đề nghị mua, đơn mua, phiếu nhập, nhập khác, điều chỉnh, phiếu xuất tay và phiếu dịch vụ.
+- Đây là giá trị mặc định, không phải ràng buộc: không lọc hay chặn garage theo chi nhánh.
+- `GET /api/v2/branches/garage-default` trả `{ id, name }` cho form web điền sẵn.
+- `PUT /api/v2/branches/garage-default` (KINDU-5616..5619), body `{ branchId: uuid }`, trả `{ id, name }`. Đây là endpoint duy nhất của controller có `CoreRbacGuard`, quyền `ACCOUNTING_CONFIGS` UPDATE. 400 khi chi nhánh không tồn tại hoặc ngưng hoạt động, 403 khi thiếu quyền.
+- Cột `is_garage_default boolean not null default false` (migration `20261221100000`), unique index một phần `UQ_branches_management_garage_default` nên tối đa một chi nhánh có cờ. Cột nằm ở entity của module, không đưa vào lõi.
+- Chi nhánh đang là mặc định thì không xóa, không ngưng hoạt động được (409). Vẫn đổi được mã và tên.
+- Chứng từ cũ trống chi nhánh được hiểu theo mặc định lúc xử lý, nên phải điền chi nhánh cho chúng trước khi đổi mặc định trên staging/production.
+- Web: ô chọn `GarageDefaultBranchField` ở trang `/settings-branch`.

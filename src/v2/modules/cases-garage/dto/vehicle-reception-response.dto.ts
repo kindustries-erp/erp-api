@@ -18,6 +18,12 @@ export class VehicleReceptionListItemDto {
   @ApiPropertyOptional({ nullable: true }) caseId: string | null;
   @ApiPropertyOptional({ nullable: true, description: 'Số RO' })
   caseCode: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Trạng thái RO đang gắn; INTAKE thì vẫn tạo phiếu dịch vụ được từ phiếu này',
+  })
+  caseStatus: string | null;
   @ApiProperty({ enum: ReceptionStatus }) status: ReceptionStatus;
   @ApiProperty({ enum: VehicleBodyType }) bodyType: VehicleBodyType;
   @ApiPropertyOptional({ nullable: true, description: 'Khách garage' })

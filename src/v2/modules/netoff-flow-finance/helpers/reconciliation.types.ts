@@ -1,7 +1,7 @@
 import type {
   ReconChange,
   ReconSnapshotRow,
-} from '@/v2/core/reconciliation-file-core';
+} from '@/v2/core/engines/reconciliation';
 
 export type ReconDirection = 'IN' | 'OUT';
 

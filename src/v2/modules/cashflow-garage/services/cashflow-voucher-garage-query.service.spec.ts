@@ -3,7 +3,7 @@ import {
   createSqlCapture,
   type SqlCapture,
 } from '@/common/testing/sql-capture.testing';
-import { AbstractCashflowVoucherQueryService } from '@/v2/core/cashflow-vouchers-core';
+import { AbstractCashflowVoucherQueryService } from '@/v2/core/data/cashflow-vouchers';
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { CashflowVoucherGarageQueryService } from './cashflow-voucher-garage-query.service';

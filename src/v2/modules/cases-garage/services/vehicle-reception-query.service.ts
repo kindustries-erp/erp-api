@@ -23,6 +23,7 @@ import {
   RECEPTION_TABLE_COLUMNS,
 } from '../helpers/vehicle-reception.columns';
 import type { FileMeta } from '../helpers/vehicle-reception.mapper';
+import type { LinkedCaseRef } from '../helpers/vehicle-reception.mapper';
 
 export interface ReceptionPageResult {
   items: VehicleReceptionGarage[];
@@ -117,17 +118,19 @@ export class VehicleReceptionQueryService {
     });
   }
 
-  /** Số RO (`cases_garage.case_code`) theo `caseId`, một query cho cả trang. */
-  async findCaseCodes(
+  /** Số và trạng thái RO (`cases_garage`) theo `caseId`, một query cho cả trang. */
+  async findLinkedCases(
     caseIds: Array<string | null>,
-  ): Promise<Map<string, string>> {
+  ): Promise<Map<string, LinkedCaseRef>> {
     const ids = [...new Set(caseIds.filter((id): id is string => !!id))];
     if (!ids.length) return new Map();
     const rows = (await this.repo.manager.query(
-      'SELECT id, case_code FROM cases_garage WHERE id = ANY($1::uuid[])',
+      'SELECT id, case_code, status FROM cases_garage WHERE id = ANY($1::uuid[])',
       [ids],
-    )) as Array<{ id: string; case_code: string }>;
-    return new Map(rows.map((r) => [r.id, r.case_code]));
+    )) as Array<{ id: string; case_code: string; status: string }>;
+    return new Map(
+      rows.map((r) => [r.id, { caseCode: r.case_code, caseStatus: r.status }]),
+    );
   }
 
   /** Tên file và mime của ảnh (bảng `file_attachments`). */

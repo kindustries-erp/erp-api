@@ -13,9 +13,9 @@ import { assertEmployeeDates } from '../helpers/employee-dates.rules';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
-import { assertBranchIdsExist } from '@/v2/core/branches-core';
-import { assertBankActive } from '@/v2/core/banks-core';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
+import { assertBranchIdsExist } from '@/v2/core/platform/branches';
+import { assertBankActive } from '@/v2/core/data/banks';
 import { assertEmployeeBankAccount } from '../helpers/employee-bank.rules';
 import {
   EMPLOYEE_CODE_LOCK_KEY,

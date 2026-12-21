@@ -6,6 +6,7 @@ const make = (
   header: Record<string, unknown>,
   line?: Record<string, unknown>,
   openStage?: Record<string, unknown>,
+  stock?: Record<string, unknown>,
 ) => {
   const manager = {
     update: jest.fn(),
@@ -20,7 +21,12 @@ const make = (
     refreshAmounts: jest.fn(),
   };
   return {
-    svc: new CaseRevertService(ds as never, cases as never, {} as never),
+    svc: new CaseRevertService(
+      ds as never,
+      cases as never,
+      {} as never,
+      (stock ? { get: () => stock } : undefined) as never,
+    ),
     manager,
     cases,
   };
@@ -145,5 +151,61 @@ describe('CaseRevertService: tính lại tiền', () => {
     const { svc, cases } = make({ ...header, overrides: {} });
     await svc.revertCase('B1', 'c1');
     expect(cases.refreshAmounts).not.toHaveBeenCalled();
+  });
+});
+
+describe('CaseRevertService: khớp phiếu xuất kho', () => {
+  const stock = () => ({
+    enabledFrom: () => new Date('2026-12-01'),
+    syncCase: jest.fn(),
+  });
+
+  it('về trạng thái KGara khác trạng thái hiện tại: khớp kho trong cùng transaction', async () => {
+    const port = stock();
+    const { svc, manager } = make(
+      {
+        id: 'c1',
+        status: 'IN_PROGRESS',
+        sourceSnapshot: { status: 'QUOTED' },
+        overrides: { status: true },
+      },
+      undefined,
+      undefined,
+      port,
+    );
+    await svc.revertCase('B1', 'c1', ['status'], 'u1');
+    expect(port.syncCase).toHaveBeenCalledWith(manager, 'c1', 'u1');
+  });
+
+  it('về field không phải trạng thái: không đụng kho', async () => {
+    const port = stock();
+    const { svc } = make(
+      {
+        id: 'c1',
+        status: 'IN_PROGRESS',
+        sourceSnapshot: { licensePlate: '30A-1' },
+        overrides: { licensePlate: true },
+      },
+      undefined,
+      undefined,
+      port,
+    );
+    await svc.revertCase('B1', 'c1');
+    expect(port.syncCase).not.toHaveBeenCalled();
+  });
+
+  it('dòng về giá trị nguồn: khớp kho sau khi ghi dòng', async () => {
+    const port = stock();
+    const { svc, manager } = make(
+      { id: 'c1' },
+      { id: 'l1', sourceSnapshot: {}, overrides: { _deleted: true } },
+      undefined,
+      port,
+    );
+    await svc.revertLine('B1', 'c1', 'l1', ['_deleted']);
+    expect(port.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
+    expect(manager.update.mock.invocationCallOrder[0]).toBeLessThan(
+      port.syncCase.mock.invocationCallOrder[0],
+    );
   });
 });

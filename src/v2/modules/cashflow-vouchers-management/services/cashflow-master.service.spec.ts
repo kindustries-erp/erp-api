@@ -82,6 +82,11 @@ describe('CashflowMasterService.list', () => {
       expect(sql).toContain('FROM cashflow_vouchers_management v');
       expect(sql).toContain('v.trans_date');
       expect(sql).not.toContain('erp_bank_transactions');
+      // Lần import gần nhất: theo lô chưa hoàn tác, không tính dòng nhập tay.
+      expect(sql).toMatch(
+        /finance_import_batches i[\s\S]*rolled_back_at IS NULL/,
+      );
+      expect(sql).toContain("m.source <> 'MANUAL'");
     }
     expect(masterBalancesSql('CASH')).toContain('finance_cash_book_balances');
   });

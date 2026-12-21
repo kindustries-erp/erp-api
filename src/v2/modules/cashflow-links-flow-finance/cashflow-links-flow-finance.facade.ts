@@ -6,11 +6,16 @@ import {
 import { DataSource } from 'typeorm';
 
 import { buildPagination } from '@/common/utils/paginated-result';
-import type { CashflowLinkResult } from '@/v2/core/cashflow-links-flow-core';
-import { ErpAction, ErpResource, RbacAccessService } from '@/v2/core/rbac-core';
+import type { FlowCommandMeta } from '@/v2/core/flows/base';
+import type { CashflowLinkOptions } from '@/v2/core/flows/cashflow-links';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
 import { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 
-import { ManagementVoucherLinkAdapter } from './adapters/management-voucher-link.adapter';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import type {
   LinkInvoicesToVoucherDto,
   LinkVouchersToInvoiceDto,
@@ -25,16 +30,6 @@ import { InvoiceVoucherLinkQueryService } from './services/invoice-voucher-link-
 export interface CashflowLinksCaller {
   userId: string;
   branchId: string | undefined;
-}
-
-/** Response của một lần link: cặp đã thêm và cặp đã có sẵn. */
-export function toLinkResponse(result: CashflowLinkResult) {
-  return {
-    linked: result.linked,
-    skipped: result.skipped,
-    linkedCount: result.linked.length,
-    skippedCount: result.skipped.length,
-  };
 }
 
 /**
@@ -113,14 +108,14 @@ export class CashflowLinksFlowFinanceFacade {
     caller: CashflowLinksCaller,
     voucherId: string,
     dto: LinkInvoicesToVoucherDto,
+    meta: FlowCommandMeta,
   ) {
     await this.guard(caller, [voucherId], ErpAction.UPDATE);
-    return toLinkResponse(
-      await this.flow.linkInvoicesToVoucher(
-        voucherId,
-        dto.invoiceIds,
-        this.meta(caller, dto),
-      ),
+    return this.flow.linkInvoicesToVoucher(
+      voucherId,
+      dto.invoiceIds,
+      meta,
+      this.options(caller, dto.linkSource),
     );
   }
 
@@ -128,14 +123,14 @@ export class CashflowLinksFlowFinanceFacade {
     caller: CashflowLinksCaller,
     invoiceId: string,
     dto: LinkVouchersToInvoiceDto,
+    meta: FlowCommandMeta,
   ) {
     await this.guard(caller, dto.voucherIds, ErpAction.UPDATE);
-    return toLinkResponse(
-      await this.flow.linkVouchersToInvoice(
-        invoiceId,
-        dto.voucherIds,
-        this.meta(caller, dto),
-      ),
+    return this.flow.linkVouchersToInvoice(
+      invoiceId,
+      dto.voucherIds,
+      meta,
+      this.options(caller, dto.linkSource),
     );
   }
 
@@ -143,14 +138,10 @@ export class CashflowLinksFlowFinanceFacade {
     caller: CashflowLinksCaller,
     voucherId: string,
     invoiceId: string,
+    meta: FlowCommandMeta,
   ) {
     await this.guard(caller, [voucherId], ErpAction.UPDATE);
-    const pair = await this.flow.unlink(
-      voucherId,
-      invoiceId,
-      this.meta(caller),
-    );
-    return { ...pair, unlinked: true };
+    return this.flow.unlink(voucherId, invoiceId, meta, this.options(caller));
   }
 
   async suggest(
@@ -197,15 +188,10 @@ export class CashflowLinksFlowFinanceFacade {
     }
   }
 
-  private meta(
+  private options(
     caller: CashflowLinksCaller,
-    dto?: { note?: string; linkSource?: string },
-  ) {
-    return {
-      actorId: caller.userId || null,
-      branchId: caller.branchId ?? null,
-      note: dto?.note ?? null,
-      source: dto?.linkSource ?? 'MANUAL',
-    };
+    source = 'MANUAL',
+  ): CashflowLinkOptions {
+    return { branchId: caller.branchId ?? null, source };
   }
 }

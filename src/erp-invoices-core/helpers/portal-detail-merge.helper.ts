@@ -1,2 +1,2 @@
 /** Đã chuyển sang lõi V2 `einvoice-gdt-core`; giữ đường dẫn cũ cho code V1. */
-export * from '@/v2/core/einvoice-gdt-core/helpers/portal-detail-merge.helper';
+export * from '@/v2/core/engines/einvoice-gdt/helpers/portal-detail-merge.helper';

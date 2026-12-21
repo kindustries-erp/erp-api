@@ -4,6 +4,10 @@ import { GarageDebtSettlementService } from './garage-debt-settlement.service';
 import { GarageDebtsFlowService } from './garage-debts-flow.service';
 import { GarageVoucherAllocationService } from './garage-voucher-allocation.service';
 import { GarageVoucherCaseSplitService } from './garage-voucher-case-split.service';
+import {
+  memoryIdempotency,
+  voucherCommands,
+} from '../testing/voucher-flow.testing';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 
 /** KINDU-4962: dòng nợ thường bị VOID còn phân bổ hiệu lực thì tiền không được kẹt trên dòng đã hủy. */
@@ -21,9 +25,10 @@ function setup() {
     settlement,
     alloc,
   );
-  const flow = new GarageDebtsFlowService(
+  const service = new GarageDebtsFlowService(
     db.dataSource,
     { publish: jest.fn().mockResolvedValue(undefined) } as never,
+    memoryIdempotency(),
     new CashflowVoucherGarageCommandService({
       next: async () => `PC-${Math.random()}`,
     } as never),
@@ -32,6 +37,7 @@ function setup() {
     { upsertFromVoucher: jest.fn().mockResolvedValue(undefined) } as never,
     new GarageVoucherCaseSplitService(),
   );
+  const flow = voucherCommands(service);
   db.seedCase();
   const supplier = (partyKey = '') =>
     db.seedDebt({

@@ -13,6 +13,9 @@ export class ErpBranchResponseDto {
   @ApiProperty()
   name: string;
 
+  @ApiProperty({ nullable: true, description: 'Mã số 2 chữ số của chi nhánh' })
+  branchNo: string | null;
+
   @ApiProperty({ nullable: true })
   address: string | null;
 

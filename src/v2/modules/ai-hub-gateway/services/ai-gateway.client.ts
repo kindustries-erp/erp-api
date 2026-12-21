@@ -11,7 +11,7 @@ import {
   AiCompletionRequest,
   AiCompletionResult,
   AiGatewayPort,
-} from '@/v2/core/ai-hub-core';
+} from '@/v2/core/engines/ai-hub';
 import {
   AiGatewayConfig,
   readAiGatewayConfig,
@@ -111,6 +111,10 @@ export class AiGatewayClient implements AiGatewayPort {
         errorMessage: httpError.message,
       });
       const message = `Không gọi được AI (tier ${request.tier}, model ${lastModel}): ${httpError.message}`;
+      // 401/403: key bị 9router từ chối, là lỗi cấu hình nên báo 503 như khi gateway tắt
+      if (httpError.status === 401 || httpError.status === 403) {
+        throw new ServiceUnavailableException(message);
+      }
       throw httpError.kind === 'http'
         ? new BadGatewayException(message)
         : new GatewayTimeoutException(message);

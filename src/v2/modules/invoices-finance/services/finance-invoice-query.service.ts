@@ -6,14 +6,19 @@ import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
 import { QueryInvoiceDto } from '../dto/query-invoice.dto';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
-import { BranchSummaryRow, findBranchSummaries } from '@/v2/core/branches-core';
+import {
+  BranchSummaryRow,
+  findBranchSummaries,
+} from '@/v2/core/platform/branches';
 import {
   applyDateBounds,
   applyTableFilters,
   applyListSummaries,
   applyTableSort,
+  computeTableSummaries,
   findTableColumnOptions,
   parseFilterRecord,
+  parseOptionsFilterPayload,
   parseSummaryKeys,
   resolveTableColumn,
   SummaryMetric,
@@ -24,31 +29,36 @@ import {
   TableOptionsPage,
 } from '@/common/utils/table-query';
 import {
+  INVOICE_EXCLUDED_COLUMNS,
   INVOICE_SEARCH_COLUMNS,
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
   takeInvoiceBranchFilter,
 } from '../helpers/invoice-table-columns';
+import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import {
   applyNetOffJoin,
-  NET_OFF_SUM_SQL,
-  REMAINING_AMOUNT_SQL,
+  INVOICE_AMOUNT_FIELDS,
+  type InvoiceAmounts,
+  readInvoiceAmounts,
 } from '../helpers/invoice-netoff.helper';
 
 /** Đếm file đính kèm chưa xóa của hóa đơn (bảng `file_attachments`, owner INVOICE). */
 export const ATTACHMENT_COUNT_SQL = `(SELECT COUNT(*)::int FROM file_attachments fa WHERE fa.owner_type = 'INVOICE' AND fa.owner_id = e.id AND fa.is_deleted = false)`;
 
-/** Hóa đơn kèm số đã cấn trừ và số còn lại (tính trong SQL, không lưu cột). */
-export type FinanceInvoiceListRow = Invoice & {
-  netOffAmount: number;
-  remainingAmount: number;
-  attachmentCount: number;
-};
+/** Hóa đơn kèm các số công nợ (tính trong SQL, không lưu cột). */
+export type FinanceInvoiceListRow = Invoice &
+  InvoiceAmounts & { attachmentCount: number };
 export type InvoiceListRow = FinanceInvoiceListRow;
 
 export interface InvoiceCategoryRef {
   code: string;
   name: string;
+}
+
+export interface ExcludedInvoices {
+  count: number;
+  totalAmount: number;
 }
 
 export interface InvoicePageResult {
@@ -57,6 +67,8 @@ export interface InvoicePageResult {
   page: number;
   pageSize: number;
   summaries: Record<string, SummaryMetric | null>;
+  /** HĐ bị thay thế/hủy trong bộ lọc, không nằm trong `summaries`. */
+  excluded?: ExcludedInvoices;
 }
 
 /** Đọc dữ liệu: lọc, sắp xếp, phân trang, gợi ý giá trị cột và tổng. Chỉ đọc các dòng chưa xóa mềm. */
@@ -115,12 +127,12 @@ export class FinanceInvoiceQueryService {
       pageSize,
       tieBreaker: 'e.id',
     });
+    const excluded = await computeTableSummaries(qb, INVOICE_EXCLUDED_COLUMNS);
     const total = await qb.clone().getCount();
 
     // offset/limit thay cho skip/take: tránh subquery DISTINCT khi sắp xếp theo biểu thức cấn trừ
+    INVOICE_AMOUNT_FIELDS.forEach(({ key, sql }) => qb.addSelect(sql, key));
     const { entities, raw } = await qb
-      .addSelect(NET_OFF_SUM_SQL, 'netOffAmount')
-      .addSelect(REMAINING_AMOUNT_SQL, 'remainingAmount')
       .addSelect(ATTACHMENT_COUNT_SQL, 'attachmentCount')
       .offset((page - 1) * pageSize)
       .limit(pageSize)
@@ -131,12 +143,21 @@ export class FinanceInvoiceQueryService {
     const items = entities.map((entity) => {
       const extra = extras.get(entity.id);
       return Object.assign(entity, {
-        netOffAmount: Number(extra?.netOffAmount ?? 0),
-        remainingAmount: Number(extra?.remainingAmount ?? 0),
+        ...readInvoiceAmounts(extra),
         attachmentCount: Number(extra?.attachmentCount ?? 0),
       });
     });
-    return { items, total, page, pageSize, summaries };
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      summaries,
+      excluded: {
+        count: excluded.count ?? 0,
+        totalAmount: excluded.totalAmount ?? 0,
+      },
+    };
   }
 
   /** Gợi ý giá trị của một cột, áp dụng bộ lọc của các cột khác. */
@@ -152,7 +173,7 @@ export class FinanceInvoiceQueryService {
 
     const qb = this.baseQuery();
     const { payload, branchValues } = takeInvoiceBranchFilter(
-      this.toPayload(filters),
+      parseOptionsFilterPayload(filters),
     );
     if (branchValues.length) {
       applyBranchIdsFilter(qb, branchValues, 'colOptBranchIds', 'e.branchIds');
@@ -165,11 +186,22 @@ export class FinanceInvoiceQueryService {
     return this.repo.findOne({ where: { id, isDeleted: false } });
   }
 
-  /** Các dòng hàng của một hóa đơn, theo thứ tự nhập. */
+  /** Các số công nợ của một hóa đơn, cùng biểu thức với danh sách. */
+  async findAmounts(id: string): Promise<InvoiceAmounts> {
+    const qb = this.baseQuery().andWhere('e.id = :id', { id }).select('e.id');
+    INVOICE_AMOUNT_FIELDS.forEach(({ key, sql }) => qb.addSelect(sql, key));
+    return readInvoiceAmounts(await qb.getRawOne<Record<string, unknown>>());
+  }
+
+  /** Dòng hàng theo thứ tự trên hóa đơn; dòng chưa có số thứ tự xếp cuối. */
   findItems(invoiceId: string): Promise<InvoiceItem[]> {
     return this.itemRepo.find({
       where: { invoiceId },
-      order: { createdAt: 'ASC' },
+      order: {
+        lineNo: { direction: 'ASC', nulls: 'LAST' },
+        createdAt: 'ASC',
+        id: 'ASC',
+      },
     });
   }
 
@@ -242,9 +274,7 @@ export class FinanceInvoiceQueryService {
       .addSelect('COALESCE(SUM(inv.total_amount), 0)', 'totalAmount')
       .addSelect('COALESCE(SUM(inv.pre_vat_amount), 0)', 'preVatAmount')
       .where('inv.is_deleted = false')
-      .andWhere(
-        '(inv.tax_invoice_status IS NULL OR inv.tax_invoice_status != 4)',
-      )
+      .andWhere(countedTaxStatusSql('inv.tax_invoice_status'))
       .andWhere("TO_CHAR(inv.invoice_date, 'YYYY-MM-DD') >= :monthStart", {
         monthStart,
       })
@@ -319,23 +349,6 @@ export class FinanceInvoiceQueryService {
         query.date_ranges,
       ),
     };
-  }
-
-  /** Nhận cả payload đầy đủ lẫn dạng rút gọn `{ cột: [giá trị] }` từ bảng V2. */
-  private toPayload(raw: unknown): TableFilterPayload {
-    const parsed = parseFilterRecord<
-      TableFilterPayload & Record<string, unknown>
-    >(raw);
-    if (!parsed) return {};
-    const hasEnvelope = [
-      'columnFilters',
-      'columnSearch',
-      'columnOperators',
-      'dateRanges',
-    ].some((key) => key in parsed);
-    return hasEnvelope
-      ? parsed
-      : { columnFilters: parsed as Record<string, string[]> };
   }
 }
 

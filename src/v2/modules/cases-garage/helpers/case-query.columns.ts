@@ -2,7 +2,7 @@ import type {
   TableColumnMap,
   TableSummaryColumn,
 } from '@/common/utils/table-query';
-import { vnDateSql } from '@/v2/core/base-core/helpers/vn-time.util';
+import { vnDateSql } from '@/v2/core/platform/base/helpers/vn-time.util';
 import {
   AGING_DAYS_SQL,
   COST_SQL,

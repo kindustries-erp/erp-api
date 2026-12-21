@@ -6,7 +6,7 @@ import {
   canViewTestAccounts,
   HIDDEN_TEST_EMAILS,
   isHiddenTestEmail,
-} from '@/v2/core/users-core';
+} from '@/v2/core/platform/users';
 import { UpdateCoreRoleUsersDto } from '../dto/rbac-core.dto';
 import type { RoleUserResponse } from '../dto/rbac-response.dto';
 import { toRoleUser } from '../helpers/rbac-role.mapper';

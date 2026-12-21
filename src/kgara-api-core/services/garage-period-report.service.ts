@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { ExportProgressReporter } from '@/v2/core/export-jobs-core';
+import type { ExportProgressReporter } from '@/v2/core/engines/export-jobs';
 import type {
   GarageDashboardExportDto,
   GarageDebtsExportDto,

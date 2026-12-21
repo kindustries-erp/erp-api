@@ -1,4 +1,4 @@
-import { ParsedVietnamInvoice } from '@/v2/core/einvoice-gdt-core';
+import { ParsedVietnamInvoice } from '@/v2/core/engines/einvoice-gdt';
 
 import { mapXmlInvoice, mapXmlItems } from './xml-payload.mapper';
 
@@ -69,6 +69,7 @@ describe('mapXmlInvoice', () => {
     });
     expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
+      lineNo: 1,
       itemCode: 'PT-DN01',
       quantity: 2,
       preVatAmount: 1000,

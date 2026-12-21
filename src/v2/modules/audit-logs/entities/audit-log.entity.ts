@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseAuditLogEntity } from '@/v2/core/audit-core';
+import { BaseAuditLogEntity } from '@/v2/core/platform/audit';
 
 /** Nhật ký kiểm toán hệ thống. Bảng `audit_logs` (chuẩn đặt tên v2), dữ liệu backfill từ `erp_audit_logs`. */
 @Entity({ name: 'audit_logs' })

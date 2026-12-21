@@ -1,10 +1,15 @@
 import { NO_BRANCH_FILTER } from '@/common/utils/branch-ids-filter.util';
 import { TableColumnMap, TableFilterPayload } from '@/common/utils/table-query';
-import { REMAINING_AMOUNT_SQL, NET_OFF_SUM_SQL } from './invoice-netoff.helper';
+import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
+import { INVOICE_AMOUNT } from './invoice-netoff.helper';
 import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/journal-status.sql';
 
 /** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
 const POSTING_STATE_SQL = journalStatusSql('INVOICE', 'e.id');
+
+/** Tiền hàng trước chiết khấu: tiền trước thuế đang lưu đã trừ sẵn chiết khấu. */
+export const GROSS_AMOUNT_SQL =
+  '(COALESCE(e.preVatAmount, 0) + COALESCE(e.discountAmount, 0))';
 
 /**
  * Cột lọc, sắp xếp và tổng (whitelist, không nhận biểu thức từ client).
@@ -49,6 +54,7 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   invoice_type: { sql: 'e.invoiceType', type: 'text' },
   invoiceCategory: { sql: 'e.invoiceCategory', type: 'text' },
   invoice_category: { sql: 'e.invoiceCategory', type: 'text' },
+  grossAmount: { sql: GROSS_AMOUNT_SQL, type: 'number' },
   preVatAmount: { sql: 'e.preVatAmount', type: 'number' },
   pre_vat_amount: { sql: 'e.preVatAmount', type: 'number' },
   vatRate: { sql: 'e.vatRate', type: 'number' },
@@ -59,8 +65,11 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   discount_amount: { sql: 'e.discountAmount', type: 'number' },
   totalAmount: { sql: 'e.totalAmount', type: 'number' },
   total_amount: { sql: 'e.totalAmount', type: 'number' },
-  netOffAmount: { sql: NET_OFF_SUM_SQL, type: 'number' },
-  remainingAmount: { sql: REMAINING_AMOUNT_SQL, type: 'number' },
+  adjustmentAmount: { sql: INVOICE_AMOUNT.adjustment, type: 'number' },
+  effectiveAmount: { sql: INVOICE_AMOUNT.effective, type: 'number' },
+  netOffAmount: { sql: INVOICE_AMOUNT.paid, type: 'number' },
+  remainingAmount: { sql: INVOICE_AMOUNT.remaining, type: 'number' },
+  overpaidAmount: { sql: INVOICE_AMOUNT.overpaid, type: 'number' },
   taxInvoiceStatus: { sql: 'e.taxInvoiceStatus', type: 'number' },
   taxProcessStatus: { sql: 'e.taxProcessStatus', type: 'number' },
   postingStatus: { sql: POSTING_STATE_SQL, type: 'text' },
@@ -75,15 +84,34 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   notes: { sql: 'e.notes', type: 'text' },
 };
 
-/** Cột số được cộng vào `summaries` (tổng toàn bộ dòng khớp bộ lọc, trước khi phân trang). */
+const COUNTED_SQL = countedTaxStatusSql('e.taxInvoiceStatus');
+const counted = (sql: string) => `CASE WHEN ${COUNTED_SQL} THEN ${sql} END`;
+
+/**
+ * Cột số được cộng vào `summaries` (tổng toàn bộ dòng khớp bộ lọc, trước khi phân trang).
+ * Hóa đơn bị thay thế hoặc bị hủy không được cộng.
+ */
 export const INVOICE_SUMMARY_COLUMNS: { key: string; sql: string }[] = [
-  { key: 'preVatAmount', sql: 'e.preVatAmount' },
-  { key: 'vatRate', sql: 'e.vatRate' },
-  { key: 'vatAmount', sql: 'e.vatAmount' },
-  { key: 'discountAmount', sql: 'e.discountAmount' },
-  { key: 'totalAmount', sql: 'e.totalAmount' },
-  { key: 'netOffAmount', sql: NET_OFF_SUM_SQL },
-  { key: 'remainingAmount', sql: REMAINING_AMOUNT_SQL },
+  { key: 'grossAmount', sql: counted(GROSS_AMOUNT_SQL) },
+  { key: 'preVatAmount', sql: counted('e.preVatAmount') },
+  { key: 'vatRate', sql: counted('e.vatRate') },
+  { key: 'vatAmount', sql: counted('e.vatAmount') },
+  { key: 'discountAmount', sql: counted('e.discountAmount') },
+  { key: 'totalAmount', sql: counted('e.totalAmount') },
+  { key: 'adjustmentAmount', sql: counted(INVOICE_AMOUNT.adjustment) },
+  { key: 'effectiveAmount', sql: counted(INVOICE_AMOUNT.effective) },
+  { key: 'netOffAmount', sql: counted(INVOICE_AMOUNT.paid) },
+  { key: 'remainingAmount', sql: counted(INVOICE_AMOUNT.remaining) },
+  { key: 'overpaidAmount', sql: counted(INVOICE_AMOUNT.overpaid) },
+];
+
+/** Số hóa đơn và số tiền đã loại khỏi dòng tổng. */
+export const INVOICE_EXCLUDED_COLUMNS: { key: string; sql: string }[] = [
+  { key: 'count', sql: `CASE WHEN ${COUNTED_SQL} THEN 0 ELSE 1 END` },
+  {
+    key: 'totalAmount',
+    sql: `CASE WHEN ${COUNTED_SQL} THEN 0 ELSE e.totalAmount END`,
+  },
 ];
 
 /** Cột dùng cho ô tìm kiếm chung (ILIKE, nhiều từ khóa cách nhau bằng dấu `;`). */

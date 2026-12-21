@@ -1,5 +1,5 @@
 import { IsNull } from 'typeorm';
-import { hashToken } from '@/v2/core/auth-core';
+import { hashToken } from '@/v2/core/platform/auth';
 import { LegacyRefreshTokenExchange } from './legacy-refresh-token.exchange';
 
 describe('LegacyRefreshTokenExchange', () => {

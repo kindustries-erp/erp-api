@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
 
-import { applyBranchScope, branchWhere } from '@/v2/core/branches-core';
+import { applyBranchScope, branchWhere } from '@/v2/core/platform/branches';
 import { applyGarageOverdueFilter } from '../rules/cashflow-overdue.filter';
 import {
   parseListFilterPayload,
@@ -12,7 +12,7 @@ import {
   AbstractCashflowVoucherQueryService,
   type CashflowVoucherListQuery,
   type CashflowVoucherListResult,
-} from '@/v2/core/cashflow-vouchers-core';
+} from '@/v2/core/data/cashflow-vouchers';
 import { CASE_VOUCHER_ROWS_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-warning.sql';
 import type {
   CaseVoucherCase,

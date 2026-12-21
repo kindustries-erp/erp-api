@@ -18,13 +18,13 @@ import type { Response } from 'express';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpBranchId } from '@/v2/core/platform/branches';
 import {
   exportProgressStream,
   sendReadyExportFile,
-} from '@/v2/core/export-jobs-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+} from '@/v2/core/engines/export-jobs';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { QueryOperatingExpenseGarageDto } from '../dto/query-operating-expense-garage.dto';
 import { OperatingExpenseGarageExportService } from '../services/operating-expense-garage-export.service';
 

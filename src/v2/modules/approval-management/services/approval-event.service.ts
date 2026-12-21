@@ -3,7 +3,7 @@ import { EntityManager } from 'typeorm';
 import {
   ApprovalEventRecorder,
   RecordApprovalEventInput,
-} from '@/v2/core/approval-core/approval-event.recorder';
+} from '@/v2/core/engines/approval/approval-event.recorder';
 import { ApprovalEvent } from '../entities/approval-event.entity';
 
 /** Cài đặt cụ thể của cổng ghi nhật ký: lưu vào bảng erp_approval_events. */
