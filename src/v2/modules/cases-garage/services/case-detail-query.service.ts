@@ -17,6 +17,8 @@ import {
   findCaseStockIssue,
   type CaseStockIssueRef,
 } from '../helpers/case-stock-issue.notify';
+import type { InvoiceLinesSummary } from '../helpers/case-invoice-lines.helper';
+import { loadInvoiceLinesSummary } from '../helpers/case-invoice-lines.store';
 import { CaseConfigQueryService } from './case-config-query.service';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
@@ -27,6 +29,8 @@ export type CaseDetail = CaseListItem & {
   quoteDetail: CaseQuoteDetail | null;
   /** Phiếu xuất kho sinh từ phiếu dịch vụ; null khi chưa có hoặc tính năng trừ kho chưa bật. */
   stockIssue: CaseStockIssueRef | null;
+  /** Tổng dòng xuất hóa đơn so với tổng phiếu (chế độ tắt: `enabled=false`, `matched=true`). */
+  invoiceLinesSummary: InvoiceLinesSummary;
 };
 
 /**
@@ -91,6 +95,7 @@ export class CaseDetailQueryService {
       customAttributes,
       vouchers,
       stockIssue,
+      invoiceLinesSummary,
     ] = await Promise.all([
       this.enrichment.settlementSums([row.id]),
       this.enrichment.linkCounts([row.id]),
@@ -100,6 +105,7 @@ export class CaseDetailQueryService {
       this.config.customAttributes(row.id),
       this.enrichment.voucherRows([row.id]),
       findCaseStockIssue(this.moduleRef, row.id),
+      loadInvoiceLinesSummary(this.cases.manager, row),
     ]);
     const item = toCaseListItem(row, {
       settlement: sums.get(row.id),
@@ -115,6 +121,7 @@ export class CaseDetailQueryService {
       customAttributes,
       quoteDetail: row.quoteDetail ?? null,
       stockIssue,
+      invoiceLinesSummary,
     };
   }
 }

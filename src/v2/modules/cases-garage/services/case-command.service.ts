@@ -40,6 +40,8 @@ import {
   assertNativeQuoteEditable,
   syncNativeCaseDebt,
 } from '../helpers/native-case-debt.notify';
+import { assertInvoiceLinesMatched } from '../helpers/case-invoice-lines.helper';
+import { loadInvoiceLinesSummary } from '../helpers/case-invoice-lines.store';
 import { CaseLineWriter } from './case-line-writer.service';
 import { CaseProjectorService } from './case-projector.service';
 
@@ -299,6 +301,14 @@ export class CaseCommandService {
         } as never);
       }
       await this.refreshAmounts(m, current);
+      // Bật xuất hóa đơn riêng: chỉ Hoàn thành khi dòng hóa đơn khớp tổng phiếu (tổng đọc sau khi tính lại).
+      if (status === CaseStatus.COMPLETED && current.separateInvoiceLines) {
+        const fresh = await m.findOneOrFail(CaseGarage, { where: { id } });
+        assertInvoiceLinesMatched(
+          await loadInvoiceLinesSummary(m, fresh),
+          'Chưa hoàn thành được phiếu. ',
+        );
+      }
       // Status nhỏ thuộc status cũ: đóng công đoạn đang mở, bỏ mã không còn hợp lệ.
       await syncStageOnStatusChange(m, current, status, actorId);
       if ([current.status, status].includes(CaseStatus.COMPLETED))

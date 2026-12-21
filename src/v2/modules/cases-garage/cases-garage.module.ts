@@ -9,6 +9,9 @@ import { ErpModuleAttributeDef } from '@/module-config/entities/erp_module_attri
 import { CaseGarage } from './entities/case-garage.entity';
 import { CaseInvoiceLinkGarage } from './entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from './entities/case-line-garage.entity';
+import { CaseInvoiceLineGarage } from './entities/case-invoice-line-garage.entity';
+import { CasesGarageInvoiceLinesController } from './controllers/cases-garage-invoice-lines.controller';
+import { CaseInvoiceLineService } from './services/case-invoice-line.service';
 import { CaseProgressLogGarage } from './entities/case-progress-log-garage.entity';
 import { GARAGE_CASE_PROJECTOR } from '@/kgara-api-core/hub/case-projector.port';
 import { CasesGarageService } from './cases-garage.service';
@@ -102,6 +105,7 @@ import { FilesModule } from '@/files/files.module';
       CaseGarage,
       CaseInvoiceLinkGarage,
       CaseLineGarage,
+      CaseInvoiceLineGarage,
       CaseProgressLogGarage,
       VehicleReceptionGarage,
       VehicleReceptionCheckGarage,
@@ -125,6 +129,7 @@ import { FilesModule } from '@/files/files.module';
     CasesGarageCommandsController,
     CasesGarageFinancialsController,
     CasesGarageLinkedInvoicesController,
+    CasesGarageInvoiceLinesController,
     CasesGarageConfigController,
     CasesGarageSyncController,
     CasesGarageExportController,
@@ -145,6 +150,7 @@ import { FilesModule } from '@/files/files.module';
     CaseColumnOptionsService,
     CaseConfigCommandService,
     CaseLinkedInvoiceCommandService,
+    CaseInvoiceLineService,
     CaseConfigQueryService,
     CaseDetailQueryService,
     CaseCustomerQueryService,

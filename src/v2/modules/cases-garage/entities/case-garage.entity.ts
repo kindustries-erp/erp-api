@@ -233,6 +233,13 @@ export class CaseGarage extends BaseCaseEntity<CaseStatus> {
   @Column({ type: 'text', name: 'completion_note', nullable: true })
   completionNote: string | null;
 
+  /**
+   * Chế độ "Xuất hóa đơn theo hạng mục riêng": phiếu có thêm bộ dòng hóa đơn
+   * (`case_invoice_lines_garage`) khác dòng thực làm, tổng có thuế phải bằng tổng phiếu. Trường V2 sở hữu.
+   */
+  @Column({ type: 'boolean', name: 'separate_invoice_lines', default: false })
+  separateInvoiceLines: boolean;
+
   /** Mã cảnh báo dữ liệu do quy tắc tính của V2 ghi. */
   @Column({ type: 'jsonb', name: 'data_warnings', default: () => "'[]'" })
   dataWarnings: string[];
