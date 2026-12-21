@@ -1,257 +1,201 @@
-# Chuẩn hóa core đối soát (`reconciliation-core`) và tên gọi; sao kê có bỏ lô và file kết quả (erp-api + erp-web)
+# Story B KINDU-5193 (`reconciliation-core`): phần còn lại sau đối chiếu code 2026-12-21 (erp-api + erp-web)
 
-Track: N/A (module V2 có sẵn) · Structure: /erp-api-structure (core mới, Phần A tách/đưa lên core) + /erp-ui-structure (đổi tên, folder-per-component) · Plane: tạo sau OK
-Consistency Check: đạt (xem cuối plan)
+Track: N/A (module V2 có sẵn) · Structure: /erp-api-structure (đưa phần chung lên `core/engines/reconciliation`) + /erp-ui-structure (đổi tên, folder-per-component)
+Consistency Check: đạt (cuối plan) · Hướng dẫn: `HUONG-DAN-DOI-CHIEU-SO-QUY.md` (4.1.3) · Plane: Story KINDU-5193, task KINDU-5194…5210 + 6 task mới
 
 ## Context
-Đối soát bằng file V2 có hai luồng:
-- **A. Sao kê / sổ quỹ**, nằm trong `netoff-flow-finance`.
-- **B. Thu chi PDV garage**, nằm trong `cashflow-garage/reconciliation`.
+Đối soát bằng file V2 có hai luồng. **A** là sao kê / sổ quỹ (`netoff-flow-finance`, ghi qua `core/flows/netoff`). **B** là thu chi PDV garage (`cashflow-garage/reconciliation`, ghi qua `core/flows/debts`). Hai module tự viết riêng vòng đời lô, lưu file, workbook và lịch sử. Tên đặt lệch rule. A chưa có bỏ lô và file kết quả. Lịch sử đọc cả jsonb `changes` chỉ để đếm.
 
-Core API `reconciliation-file-core` hiện chỉ có hợp đồng và hai engine diff. Mọi phần còn lại hai module tự viết riêng: bảng lô, vòng đời trạng thái, lưu file, đọc/ghi workbook, lịch sử, bỏ lô, file kết quả. Hệ quả:
-- **Tên lệch nhau.** Bảng `finance_reconciliation_batches` sai rule `<gốc>_<hậu tố>`. File B có tiền tố `garage-recon-`. Class hai luồng không cùng kiểu.
-- **Tính năng lệch nhau.** A chưa có bỏ lô và file kết quả.
-- **Lịch sử chậm.** Mỗi lần mở lịch sử phải đọc cả jsonb `changes` chỉ để đếm.
+Story A (KINDU-5229, commit `a40ee223`) đã làm trước khung core `src/v2/core/engines/reconciliation` (contracts, engine diff, `BaseReconciliationBatchEntity` có `changeCount`/`appliedCount`/`DISCARDED`). Migration đã viết nhưng nằm ở `.agents/plans/reconciliation-core/wip/`. Mọi việc khác chưa làm. Plan này làm nốt phần còn lại.
 
-Mục tiêu: có một `reconciliation-core` chuẩn. Module nào muốn đối soát bằng file chỉ cần khai báo cột, snapshot, cách đọc số hiện tại và apply/revert nghiệp vụ. Mọi việc khác core lo.
-
-Anh đã chốt:
-- Tên core: `reconciliation-core`. Core có base entity nên dùng `-core`, không dùng `-flow-core`.
-- Đổi tên bảng A, đồng thời thêm cột đếm.
-- A được bật bỏ lô và file kết quả. Drawer review cho A làm ở story sau.
-- Ghi rõ rule đặt tên core. Không đổi tên thư mục `debts-core` và `link-override-core`, vì hai tên này đã đúng rule.
-- Cấn trừ garage qua netoff-flow là story riêng, plan riêng.
+Anh đã chốt (21/12):
+- Làm luôn FlowResult: áp và hoàn tác của A và B trả `FlowResult`, B kế thừa `AbstractFlow`.
+- Bắt đầu ngay: dời task sang cycle hiện tại và cycle kế tiếp.
 
 ## 🔎 Tiền lệ trên Plane
-| Item | State | Giống/khác |
+| Item | State | Quyết định |
 |---|---|---|
-| KINDU-4351 `[netoff-flow] 4.1.1 Migration batches, reconciliation-file-core…` | Done | Tạo core và bảng A. Đợt này gộp core đó vào `reconciliation-core` |
-| KINDU-5002 `…reconciliation-file-core: ReconCreateRow và diffEntityRows` | Done | Engine thực thể, giữ nguyên logic, chỉ đổi chỗ |
-| KINDU-5149, KINDU-5162 (đối chiếu PDV 8, 9) | Done | Bỏ lô và file kết quả của B sẽ đưa lên core |
-
-Quyết định: (c) tạo mới, liên kết `relates_to` với KINDU-4351 và KINDU-5162.
-- Plane module mới: `reconciliation-core`.
-- Story: `[reconciliation-core] 1. Chuẩn hóa core đối soát và tên gọi; sao kê có bỏ lô và file kết quả`.
+| KINDU-5193 Story B, 17 task con 5194–5210 | 5195, 5196 Done (đúng code); **5194 Done nhưng migration chưa vào `src/migrations`** | Tiếp tục. 5194 về In Progress; thêm 6 task mới |
+| KINDU-5229 Story A (v2-layers) | Done | `relates_to` có sẵn. Plan v2-layers dòng 98: endpoint đối chiếu dùng FlowResult ở Story B |
+| KINDU-5149, 5162 (đối chiếu PDV) | Done | Mẫu bỏ lô và file kết quả của B, đưa lên core |
 
 ## 📝 Spec
-**Phạm vi:**
-- Core API mới.
-- Đưa A và B lên core.
-- Đổi tên API và web.
-- Migration (đổi tên bảng A, thêm cột đếm, index GIN).
-- A có bỏ lô và file kết quả.
-- Rule đặt tên core trong skill.
+**Phạm vi:** helper, service và port của core; A và B dùng core; đổi tên API và web; migration; A có bỏ lô và file kết quả; áp/hoàn tác trả FlowResult; hướng dẫn có hình; tri thức.
+**Ngoài phạm vi:** drawer review cho A; cấn trừ garage qua netoff (Story 2); đổi route, permission, `FileOwnerType`, `actionType` audit đã lưu; skill V1.
 
-**Ngoài phạm vi:**
-- Drawer review cho A.
-- Cấn trừ garage qua netoff-flow (Story 2, plan riêng).
-- Đổi route, permission, giá trị `FileOwnerType` và `actionType` audit đã lưu.
-- Chuyển drawer garage sang module web khác.
-- Các skill V1 `garage-bank-reconciliation` và `garage-invoice-reconciliation`.
-
-**Tiêu chí chấp nhận:**
-- **AC-1 Core chuẩn.** `src/v2/core/reconciliation-core` gồm:
-  - hợp đồng và engine diff (chuyển từ `reconciliation-file-core`, xóa core cũ);
-  - `BaseReconciliationBatchEntity` (không gắn `@Entity`);
-  - helper workbook: sheet meta chứa mã lô, đọc cột theo tiêu đề, đọc ô, ghi cột "Kết quả", tên file kết quả;
-  - các abstract service cho vòng đời lô, file và lịch sử;
-  - base owner policy;
-  - helper audit.
-  
-  Core không import module và không chứa tên module.
-- **AC-2 Hai module dùng core.** A và B kế thừa core, chỉ còn phần nghiệp vụ riêng. Hành vi hiện tại không đổi: route, quyền, file Excel, mọi spec, smoke và E2E cũ đều pass.
-- **AC-3 Tên đúng rule.**
-  - Bảng: `reconciliation_batches_finance` và `reconciliation_batches_garage`.
-  - File trong cả hai module: `reconciliation-*`.
-  - Class: `ReconciliationFinance*` và `ReconciliationGarage*`.
-  - Web: `reconciliationFinanceApi`, `reconciliationGarageApi`, các drawer dạng thư mục `reconciliation-{finance,garage}-drawer/`, locale `v2.reconciliationGarage.*`.
-- **AC-4 Migration.**
-  - Đổi tên bảng A, kèm PK, FK, index.
-  - Thêm `change_count` và `applied_count` cho cả hai bảng, backfill từ jsonb.
-  - Thêm index GIN trên `reconciliation_batches_garage.case_ids`.
-  - Có `down()` đầy đủ.
-  - Lịch sử không còn select `changes`.
-- **AC-5 A có bỏ lô và file kết quả.**
-  - Upload hoặc áp một lô thì các lô chờ cùng file xuất chuyển DISCARDED.
-  - Có `POST :batchId/discard` (audit `NETOFF_RECONCILIATION_DISCARD`).
-  - Áp xong thì lưu `<tên>-ket-qua.xlsx`. Tải bằng `GET :batchId/file?variant=result`.
-  - UI sao kê hiện "Bỏ lô" và "Tải file kết quả", hiện cột "Đã áp / thay đổi".
-- **AC-6 Tri thức.**
-  - `erp-api-structure` có bảng rule đặt tên core: `-core` có entity, `-flow-core` chỉ điều phối không entity, kiểu lớp cơ sở, `style` manifest.
-  - Manifest `link-override-core` có `style: engine`.
-  - Đã cập nhật skill module và AFFiNE.
+**Tiêu chí chấp nhận**
+- **AC-1** Core `engines/reconciliation` có helper workbook, lifecycle lô, file service qua port, query lịch sử, base owner policy, helper audit. Core chỉ import `platform`/`engines` (spec `v2-layer-boundary` pass), không chứa tên module.
+- **AC-2** A và B kế thừa core, bỏ code trùng. Route, quyền, file Excel không đổi. Spec, smoke và E2E cũ pass.
+- **AC-3** Tên đúng rule: bảng `reconciliation_batches_{finance,garage}`, file `reconciliation-*`, class `ReconciliationFinance*`/`ReconciliationGarage*`, web `reconciliation{Finance,Garage}Api`, drawer `reconciliation-{finance,garage}-drawer/`, locale `v2.reconciliationGarage.*`.
+- **AC-4** Migration đổi tên bảng A (PK/FK/index), thêm cột đếm cho hai bảng có backfill, GIN `case_ids`, `down()` đủ. Lịch sử không select `changes`.
+- **AC-5** A: upload hoặc áp thì lô chờ cùng file xuất thành `DISCARDED`; có `POST :batchId/discard`; áp xong lưu `<tên>-ket-qua.xlsx`, tải bằng `GET :batchId/file?variant=result`; UI có "Bỏ lô", "Tải file kết quả", cột "Đã áp / thay đổi".
+- **AC-6** Áp/hoàn tác A và B trả `FlowResult`; web đọc qua `flowRequest`, lỗi hiện bằng `V2FlowIssues`.
+- **AC-7** Module Skill, `v2-module.md` mục 0c, AFFiNE cập nhật; có hướng dẫn có hình cho thao tác mới.
 
 | AC | Task | Verification |
 |---|---|---|
-| AC-1 | 2.1.1–2.1.4 | jest `src/v2/core/reconciliation-core`, tsc, check boundary core |
-| AC-2 | 2.2.1, 2.2.2, 2.3.1, 4.1.1, 4.1.2 | jest hai module, smoke A+B, E2E A+B |
-| AC-3 | 2.2.2, 2.3.1, 3.1.1, 3.1.2 | tsc, eslint, `/usr/bin/grep` không còn `garage-recon`/`finance_reconciliation` ngoài migration cũ |
-| AC-4 | 1.1.1, 2.1.4 | spec migration, `migration:run` trên `erp_demo`, spec query |
+| AC-1 | 2.1.3–2.1.6 | jest `src/v2/core/engines/reconciliation`, `src/v2/v2-layer-boundary.spec.ts` |
+| AC-2 | 2.2.1, 2.2.2, 2.3.1, 4.1.1, 4.1.2 | jest 2 module, smoke A+B, E2E A+B |
+| AC-3 | 2.2.2, 2.3.1, 3.1.1, 3.1.2 | tsc, `/usr/bin/grep` tên cũ |
+| AC-4 | 1.1.1, 2.1.6, 4.1.1 | spec migration, `migration:run` `erp_demo`, spec query |
 | AC-5 | 2.3.2, 2.3.3, 3.1.3, 4.1.1, 4.1.2 | spec, smoke A mục mới, E2E sao kê |
-| AC-6 | 4.2.1 | `validate-agent-system.sh`, `/sync-agents --check` |
+| AC-6 | 2.2.3, 2.3.4, 3.1.4, 4.1.2 | spec apply, vitest port, E2E |
+| AC-7 | 4.1.3, 4.2.1 | `validate-agent-system.sh`, `/sync-agents --check` |
+
+## 💡 Giải thích dễ hiểu
+- **Hiện tại:** kế toán tải file đối chiếu sổ quỹ, sửa 3 dòng, tải lên lần 1. Thấy sai, sửa lại, tải lên lần 2. Lịch sử có **hai lô "Chưa áp dụng"** cho cùng một file, và áp nhầm lô 1 vẫn được. Áp xong không có file nào cho biết dòng nào đã áp, dòng nào bị bỏ qua. Garage thì đã có cả hai thứ này (xem `overview.md`, ảnh lịch sử A và B).
+- **Sau khi làm:** tải lên lần 2 thì lô 1 tự thành **"Đã bỏ"**. Áp lô 2 xong, lịch sử hiện `3/3` và nút **"Tải file kết quả"**. File `doi-chieu-sua-ket-qua.xlsx` có thêm cột "Kết quả" ghi "Đã áp dụng" / "Bỏ qua" / "Lỗi: …" / "Không đổi" cho từng dòng. Nếu một dòng tiền bị người khác sửa giữa lúc xem và lúc áp, màn hình hiện lỗi theo `FlowResult` (danh sách lỗi có mã), không còn câu 409 chung chung.
+- **Hình:** ảnh hiện tại ở `.agents/plans/reconciliation-core/assets/` (`A-sao-ke-lich-su.png`, `B-garage-lich-su.png`). Vị trí mới ở lịch sử A:
+```
+| # | Thời điểm | Loại   | Trạng thái | Đã áp / TĐ | Người làm | File            | ⋯ |
+| 1 | 07:32     | Upload | Đã áp dụng | 3/3        | ai-test…  | doi-chieu-…xlsx | [Tải file kết quả] [Hoàn tác] |
+| 2 | 07:20     | Upload | Đã bỏ      | 0/3        | ai-test…  | doi-chieu-…xlsx |   |
+| 3 | 07:18     | Upload | Chưa áp    | 0/2        | ai-test…  | …               | [Bỏ lô] |
+```
 
 ## ⚠️ User Review Required
-- **Đổi tên bảng A** chạy tự động qua stack migrate khi deploy (pipeline có `migrate.compose.yaml` chạy trước app). Demo sẽ đổi ngay khi push `erp-master`. Greenway và klotus chỉ đổi khi anh yêu cầu sync. Code mới cần bảng mới, nên sync downstream bắt buộc phải đi cùng migration (pipeline đã đảm bảo thứ tự này).
-- **Giữ nguyên** các giá trị đã lưu trong DB hoặc log: route, permission, `FileOwnerType.NETOFF_RECONCILIATION` / `GARAGE_CASE_RECONCILIATION`, `actionType` audit (`NETOFF_RECONCILIATION_*` và `RECONCILIATION_*`). Đổi các giá trị này sẽ làm lịch sử bị cắt đôi.
-- **Đổi key locale garage** từ `v2.garageCaseReconciliation.*` sang `v2.reconciliationGarage.*`. Không ảnh hưởng dữ liệu.
+- **Đổi tên bảng A** chạy tự động qua stack migrate khi push `erp-master` (demo đổi ngay). Greenway và klotus chỉ đổi khi anh yêu cầu sync.
+- **Breaking contract web:** apply/revert của A và B trả `FlowResult` thay cho object cũ. Web sửa cùng đợt (3.1.4), push hai repo liền nhau.
+- Giữ nguyên route, permission, `FileOwnerType.NETOFF_RECONCILIATION`/`GARAGE_CASE_RECONCILIATION`, `actionType` audit (`NETOFF_RECONCILIATION_*`, `RECONCILIATION_*`).
 
 ## 🏛️ Thiết kế kỹ thuật
 
 ```mermaid
 flowchart TB
-  subgraph core[reconciliation-core]
-    C1[contracts + engines diff]
-    C2[BaseReconciliationBatchEntity]
-    C3[helpers workbook: meta, header map, readCell, result column]
-    C4[AbstractReconciliationBatchService: lock, discard, discardSiblings, markApplied, revertRecord]
-    C5[AbstractReconciliationFileService: store, read, storeResult, readResult]
-    C6[AbstractReconciliationQueryService: history không đọc changes, actor names]
-    C7[BaseReconciliationFileOwnerPolicy, reconciliationAudit]
+  subgraph core[core/engines/reconciliation — chỉ import platform, engines]
+    H[helpers/reconciliation-workbook.helper<br/>meta lô, cột Kết quả, tên file kết quả]
+    L[AbstractReconciliationBatchService<br/>lock, discard, discardSiblings, markApplied, markReverted, createRevert]
+    F[AbstractReconciliationFileService<br/>store, storeOrDiscard, read, storeResult, readResult]
+    P[[ReconciliationAttachmentPort]]
+    Q[AbstractReconciliationQueryService<br/>history chọn change_count/applied_count]
+    O[BaseReconciliationFileOwnerPolicy, reconciliationAudit]
+    F --> P
   end
-  A[netoff-flow-finance: ReconciliationFinance*] --> core
-  B[cashflow-garage/reconciliation: ReconciliationGarage*] --> core
-  A -->|apply/revert| N[netoff-flow-core]
-  B -->|apply/revert| D[debts-core: recordVoucherWithin]
+  AD[file-attachments-management<br/>ReconciliationAttachmentAdapter] -. cài .-> P
+  A[A: ReconciliationFinance* — ApplyService extends AbstractFlow] --> core
+  B[B: ReconciliationGarage* — ApplyService extends AbstractFlow] --> core
+  A -->|applyWithin| N[core/flows/netoff]
+  B -->|recordVoucherWithin| D[core/flows/debts]
 ```
 
-**Hợp đồng module ↔ core (port)**
-- `ReconciliationScope<TBatch>`: `entity` (class bảng lô), `ownerType`, `fileName(scope)`, `resultLabels(batch, buffer) → Map<sheet, Map<row,label>>`, `headerRow(sheetName)`.
-- Module giữ lại phần riêng:
-  - columns, labels, snapshot, rows, changes;
-  - data/current;
-  - apply/revert nghiệp vụ, chạy bên trong transaction do core mở qua `runInTransaction` của orchestrator tương ứng;
-  - controller và DTO riêng, vì route khác nhau.
-- Core service không có `@Injectable`. Module kế thừa và khai báo port bằng Clean DI constructor, theo mẫu `AbstractNetoffFlowService`.
+**Ràng buộc tầng:** `engines` không được import `flows`. Vì vậy phần lệnh (`AbstractFlow`, `FlowResult`) nằm ở service apply của từng module. Core chỉ cung cấp thao tác lô nhận `EntityManager` của transaction đang chạy.
 
-**Tận dụng code có sẵn**
-- `CoreAuditedEntity` (`@/v2/core/base-core/entities/core-audited.entity`).
-- `normalizeCellValue`, `buildImportTemplate`, `parseImportNumber` (`@/v2/core/xlsx-core`).
-- `FileOwnerRegistry`, `FileOwnerPolicyPort` (`@/v2/core/file-attachments-core`).
-- `FileAttachmentCommandService`, `FileStorageGateway`.
-- `AuditLog` (`@/v2/core/audit-core/decorators/audit-log.decorator`).
-- Mẫu thực thi bỏ lô và file kết quả đã có: `garage-recon-apply.service.ts`, `garage-recon-file.service.ts`, `garage-recon-result.helper.ts`.
+**Hợp đồng core** (không `@Injectable`, module kế thừa và truyền entity class qua constructor, mẫu `AbstractNetoffFlowService`):
+- `AbstractReconciliationBatchService<T extends BaseReconciliationBatchEntity>`:
+  - `lock(manager, id, 'PREVIEWED'|'APPLIED')` dùng `pessimistic_write`, câu 409 thống nhất;
+  - `discard(manager, id)`;
+  - `discardSiblings(manager, batch)`;
+  - `markApplied(manager, batch, all, wanted)`: ghi `applied`, `changeCount`, `appliedCount`, `appliedAt`;
+  - `markReverted`;
+  - `createRevert(manager, batch, changes, actorId, scope: Partial<T>)`;
+  - `withCounts(changes)` dùng khi tạo lô upload.
+- `ReconciliationAttachmentPort`: `upload({ownerType, ownerId, fileName, buffer, userId})`, `find({ownerType, ownerId, id?|fileName?})`, `download(fileKey)`. Adapter gói `FileAttachmentCommandService`, `FileStorageGateway` và repo `FileAttachment`.
+- `AbstractReconciliationFileService<T>(ownerType, port, batchesRepo)`: `storeResult(batch, build)` nhận hàm module dựng buffer (A từ `resultLabels`, B từ `buildGarageReconReview`).
+- `AbstractReconciliationQueryService<T>`: `require`, `page(qb)` với cột nền, `toItem` (có `hasResultFile`), `actorNames` là abstract method; module cài bằng repo `UsersManagement`.
 
-**Migration** `20261218100000-standardize-reconciliation-batches.ts`
-- `up()`:
-  - `ALTER TABLE finance_reconciliation_batches RENAME TO reconciliation_batches_finance`;
-  - đổi tên `PK_…`, `FK_…_parent`, `IDX_…_created`;
-  - `ADD COLUMN change_count int NOT NULL DEFAULT 0` và `applied_count int NOT NULL DEFAULT 0` cho cả hai bảng;
-  - `UPDATE … SET change_count = jsonb_array_length(changes), applied_count = (SELECT count(*) FROM jsonb_array_elements(changes) e WHERE (e->>'applied')::boolean)`;
-  - `CREATE INDEX … USING gin (case_ids)` trên bảng garage.
-- `down()`: làm ngược lại theo đúng thứ tự.
-- Kèm spec theo mẫu `20261217100000-create-reconciliation-batches-garage.spec.ts`.
-- Cập nhật `netoff-partner.sql.ts`, đang JOIN theo tên bảng cũ.
+**Tận dụng:** `engines/xlsx` (`header-locator.helper`, `cell-value.helper`); `FileOwnerPolicyPort`, `FileOwnerRegistry` (`platform/file-attachments`); `AbstractFlow`, `FlowResult`, `issue` (`flows/base`). Mẫu đã chạy: `garage-recon-apply.service.ts` (discard, siblings), `garage-recon-file.service.ts` (storeResult, readResult), `garage-recon-result.helper.ts`. Web: `shared/api/flowResult.ts` (`flowRequest`, `readFlowIssues`), `V2FlowIssues`, core web `src/v2/core/reconciliation` (đã có `discard?`, `downloadResult?`, `hasResultFile?`).
 
-**Bảo mật và đồng thời**
-- Giữ nguyên `@RequirePermissions` hiện có. Discard của A dùng quyền ghi giống apply của A.
-- `lockBatch` dùng `pessimistic_write` trong transaction, như hiện tại.
-- Không thêm đường ghi nghiệp vụ mới: A vẫn đi qua netoff-flow, B vẫn đi qua debts flow.
-- Upload giữ giới hạn `RECON_MAX_FILE_BYTES` đang có.
+**Migration:** chuyển `wip/20261218100000-standardize-reconciliation-batches{,.spec}.ts.wip` thành `src/migrations/<ts mới hơn 20261221100000>-standardize-reconciliation-batches{,.spec}.ts`, kiểm lại migration cuối lúc làm. Nội dung giữ nguyên (đã có up/down, `IF EXISTS`).
 
-**Rollback**
-- Code: revert commit.
-- DB: `migration:revert` chạy `down()` (đổi lại tên bảng, xóa cột đếm và index).
-- Dữ liệu nghiệp vụ không đổi, vì cột đếm chỉ là dẫn xuất từ `changes`.
+**Bảo mật & đồng thời**
+- [ ] Giữ `@RequireAnyPermissions` hiện có. Discard của A dùng `any(ErpAction.UPDATE)` như apply, audit `NETOFF_RECONCILIATION_DISCARD`.
+- [ ] `variant` validate bằng DTO `@IsIn(['original','result'])`.
+- [ ] `lock` dùng `pessimistic_write` trong transaction của `AbstractFlow.run`.
+- [ ] Không thêm đường ghi nghiệp vụ mới. Upload giữ `RECON_MAX_FILE_BYTES`.
 
-## 📋 Task Breakdown
+**Rollback:** code thì revert commit hai repo. DB thì `migration:revert` (đổi lại tên bảng, xóa cột đếm và GIN). Cột đếm là dẫn xuất, không mất dữ liệu nghiệp vụ.
+
+## 📋 Task Breakdown (Plane `[reconciliation-core] X.Y.Z`)
+
+**0. Plane (xong 21/12):** Story KINDU-5193 In Progress. Task mới: 2.1.5 = KINDU-5714, 2.1.6 = KINDU-5715, 2.2.3 = KINDU-5716, 2.3.4 = KINDU-5717, 3.1.4 = KINDU-5718, 4.1.3 = KINDU-5719. Cycle `1822c82c` (20–26/12): 5194, 5197, 5198, 5714, 5715, 5199, 5200, 5716. Cycle `1285ea3b` (28/12–02/01): còn lại.
+
+*Kế hoạch bước 0 ban đầu:*
+- KINDU-5194 → In Progress.
+- Tạo 6 task mới (2.1.5, 2.1.6, 2.2.3, 2.3.4, 3.1.4, 4.1.3).
+- Dời task: Phase 1–2.1 vào cycle hiện tại `1822c82c` (21–26/12); còn lại vào cycle `1285ea3b` (28/12–02/01); QC dư thì cycle `70271246` (12–16/01). Ngày task nằm trong cycle.
 
 **Phase 1 — DB**
-- [ ] **1.1.1** Migration chuẩn hóa bảng lô + spec · Files: `[NEW]` `src/migrations/20261218100000-standardize-reconciliation-batches{,.spec}.ts` · DoD: up/down đúng như mục Migration · Verify: `bunx jest src/migrations/20261218100000-standardize-reconciliation-batches.spec.ts`. Chạy `migration:run` trên `erp_demo` ở bước 4.1.1, sau khi báo `current_database`.
+- [x] **1.1.1** (KINDU-5194) Migration từ `wip/` vào `src/migrations`, đổi timestamp. DoD: spec pass, `wip/` xóa. Verify: `bunx jest src/migrations/<ts>-standardize-reconciliation-batches.spec.ts`.
 
 **Phase 2 — API**
-- [ ] **2.1.1** Khung `reconciliation-core`:
-  - `git mv` contracts và engines từ `reconciliation-file-core`; thêm manifest (`style: orchestrator`, `baseClasses`) và barrel;
-  - sửa 12 import; xóa core cũ.
-  - Verify: `bunx jest src/v2/core/reconciliation-core`, `bunx tsc --noEmit`.
-- [ ] **2.1.2** `BaseReconciliationBatchEntity`, gồm kind, status (có DISCARDED), parentId, fileName, fileAttachmentId, snapshot, changes, changeCount, appliedCount, actorId, appliedAt, dateFrom, dateTo. Kiểu `ReconciliationBatchKind/Status` dùng chung.
-  - Verify: tsc, spec entity metadata.
-- [ ] **2.1.3** Helper workbook của core:
-  - `writeBatchMeta`/`readBatchMeta`, `mapColumnsByHeader`, `readReconCell`;
-  - `appendResultColumn`, `reconResultFileName` (khái quát từ B).
-  - Kèm spec.
-  - Verify: `bunx jest src/v2/core/reconciliation-core/helpers`.
-- [ ] **2.1.4** Abstract services của core:
-  - `AbstractReconciliationBatchService`: `lock`, `discard`, `discardSiblings`, `markApplied` (ghi `appliedCount`), `createRevertRecord`.
-  - `AbstractReconciliationFileService`: `store`, `read`, `storeResult`, `readResult`.
-  - `AbstractReconciliationQueryService`: lịch sử select cột đếm, không select `changes`; tên người thao tác.
-  - `BaseReconciliationFileOwnerPolicy` (tối đa 2 file).
-  - `reconciliationAudit(prefix)`.
-  - Spec dùng `in-memory-ledger.testing.ts` nếu hợp, hoặc mock repo.
-  - Verify: `bunx jest src/v2/core/reconciliation-core/services`.
-- [ ] **2.2.1** B dùng core:
-  - entity B extends base;
-  - preview, apply, file, query, policy kế thừa core;
-  - bỏ code trùng.
+- [x] **2.1.3** (5197) `[NEW] core/engines/reconciliation/helpers/reconciliation-workbook.helper{,.spec}.ts`:
+  - `RECONCILIATION_META_SHEET`, `writeBatchMeta`, `readBatchMeta`;
+  - `appendResultColumn(buffer, sheet, headerRow, labels)`, `reconciliationResultFileName`.
+  - Verify: `bunx jest src/v2/core/engines/reconciliation/helpers`.
+- [x] **2.1.4** (5198) `[NEW] services/abstract-reconciliation-batch.service{,.spec}.ts`, theo hợp đồng ở trên. Verify: `bunx jest src/v2/core/engines/reconciliation/services/abstract-reconciliation-batch`.
+- [x] **2.1.5** *(mới)* `[NEW] contracts/reconciliation-attachment.port.ts`, `services/abstract-reconciliation-file.service{,.spec}.ts`, và adapter `[NEW] file-attachments-management/adapters/reconciliation-attachment.adapter.ts` (export ở module). Verify: jest file service và DI spec `file-attachments-management.module.di.spec.ts`.
+- [x] **2.1.6** *(mới)* `[NEW] services/abstract-reconciliation-query.service{,.spec}.ts`, `helpers/base-reconciliation-file-owner.policy.ts`, `helpers/reconciliation-audit.helper.ts`; cập nhật barrel. DoD: history không select `changes`. Verify: jest thư mục core, `bunx jest src/v2/v2-layer-boundary.spec.ts`.
+- [x] **2.2.1** (5199) B dùng core:
+  - `ReconciliationBatchGarage extends BaseReconciliationBatchEntity`;
+  - lifecycle, file, query, policy của B kế thừa core; preview ghi `changeCount`;
+  - bỏ kiểu `GarageReconBatch*` trùng.
   - Verify: `bunx jest src/v2/modules/cashflow-garage/reconciliation`.
-- [ ] **2.2.2** B đổi tên (làm máy móc):
-  - `git mv` file `garage-recon-*` → `reconciliation-*`;
-  - class `GarageRecon*` / `GarageCaseReconciliation*` → `ReconciliationGarage*`;
-  - module `ReconciliationGarageModule`;
-  - smoke giữ tên file.
-  - Verify: jest module, tsc, eslint thư mục.
-- [ ] **2.3.1** A dùng core và đổi tên:
-  - entity `ReconciliationBatchFinance` trên bảng `reconciliation_batches_finance`;
-  - class `ReconciliationFinance*` (controller, facade `ReconciliationFinanceService`);
-  - sửa `netoff-partner.sql.ts`.
-  - Verify: `bunx jest src/v2/modules/netoff-flow-finance`, tsc.
-- [ ] **2.3.2** A bỏ lô:
-  - tự bỏ lô chờ khi upload hoặc áp;
-  - `POST :batchId/discard`, quyền ghi như apply, audit `NETOFF_RECONCILIATION_DISCARD`;
-  - câu 409 thống nhất.
-  - Verify: spec apply, upload, controller của A.
-- [ ] **2.3.3** A file kết quả:
-  - `resultLabels` cho A: Đã áp dụng / Bỏ qua / Lỗi: … / Không đổi, theo `rowNumber` của changes và errors;
-  - `storeResult` sau khi áp (lỗi chỉ ghi log);
-  - `GET :batchId/file?variant=result`;
-  - owner policy 2 file.
-  - Verify: spec result labels và facade của A.
+- [x] **2.2.2** (5200) B đổi tên 45 file `garage-recon-*`/`garage-case-reconciliation.*` → `reconciliation-*` bằng `git mv`; class → `ReconciliationGarage*`; module `ReconciliationGarageModule`. Verify: jest thư mục, `bunx tsc --noEmit`.
+- [x] **2.2.3** *(mới)* B apply kế thừa `AbstractFlow<DebtFlowEvent>` theo mẫu `ReconciliationApplyService` của A: ghi phiếu qua `recordVoucherWithin` trong context, apply/revert/discard trả `FlowResult`, lỗi tươi (assertFresh) thành `issues`. Verify: `bunx jest …/reconciliation-apply` (integration spec có sẵn).
+- [x] **2.3.1** (5201) A dùng core:
+  - entity `ReconciliationBatchFinance` trên `reconciliation_batches_finance`, kế thừa base;
+  - class `ReconciliationFinance*` (facade `ReconciliationFinanceService`);
+  - sửa `netoff-partner.sql.ts:101`.
+  - Verify: `bunx jest src/v2/modules/netoff-flow-finance`.
+- [x] **2.3.2** (5202) A bỏ lô: upload/áp gọi `discardSiblings`; `POST :batchId/discard`. Verify: spec controller + apply + upload của A.
+- [x] **2.3.3** (5203) A file kết quả:
+  - `resultLabels` theo `rowNumber` của changes và errors;
+  - `storeResult` sau commit (lỗi chỉ ghi log);
+  - `GET :batchId/file?variant=result`; policy 2 file.
+  - Verify: spec labels, file, controller.
+- [x] **2.3.4** *(mới)* A apply/revert trả nguyên `FlowResult` (hiện chỉ trả `data`). Verify: spec apply A.
 
 **Phase 3 — Web**
-- [ ] **3.1.1** Garage đổi tên:
-  - `api/caseReconciliationApi.ts` → `reconciliationGarageApi.ts`;
-  - `hooks/useGarageCaseReconciliationPort.ts` → `useReconciliationGaragePort.ts`;
-  - `drawers/GarageCaseReconciliationDrawer.tsx` → `drawers/reconciliation-garage-drawer/ReconciliationGarageDrawer.tsx` (+ index, test);
-  - locale → `reconciliationGarage.locale.ts`, key `v2.reconciliationGarage.*`;
-  - sửa `useGarageReconcileLookup.tsx`, `useGarageCasesHeader.tsx`, `garageCasesTab.actions.tsx`, barrel.
-  - Verify: `bunx vitest --run src/v2/modules/cases-garage src/v2/app/composition`, tsc.
-- [ ] **3.1.2** Finance đổi tên:
-  - `cashflowReconciliationApi.ts` → `reconciliationFinanceApi.ts`;
-  - `drawers/cashflow-reconciliation-drawer/` → `drawers/reconciliation-finance-drawer/` (`ReconciliationFinanceDrawer`, `useReconciliationFinancePort`).
-  - Verify: `bunx vitest --run src/v2/modules/cashflow-vouchers-management`.
-- [ ] **3.1.3** Port finance thêm `discard`, `downloadResult`, map `appliedCount`/`hasResultFile`. Test port.
-  - Verify: vitest drawer finance, `bunx vitest --run src/v2/core/reconciliation`.
+- [x] **3.1.1** (5204) Garage đổi tên:
+  - `caseReconciliationApi` → `reconciliationGarageApi`;
+  - `useGarageCaseReconciliationPort` → `useReconciliationGaragePort`;
+  - `GarageCaseReconciliationDrawer` → `drawers/reconciliation-garage-drawer/`;
+  - locale `v2.reconciliationGarage.*` (7 file dùng key).
+  - Verify: `bunx vitest --run src/v2/modules/cases-garage src/v2/app/composition`.
+- [x] **3.1.2** (5205) Sao kê đổi tên: `cashflowReconciliationApi` → `reconciliationFinanceApi`; `cashflow-reconciliation-drawer/` → `reconciliation-finance-drawer/`. Verify: vitest `cashflow-vouchers-management`.
+- [x] **3.1.3** (5206) Port sao kê thêm `discard`, `downloadResult`, map `appliedCount`/`hasResultFile`. Verify: vitest port và drawer.
+- [x] **3.1.4** *(mới)* Hai port gọi apply/revert/discard qua `flowRequest`, hiện lỗi `V2FlowIssues` trong panel. Verify: vitest port và `src/v2/core/reconciliation`.
 
-**Phase 4 — QC và giao hàng**
-- [ ] **4.1.1** Smoke trên `erp_demo` (báo `current_database` trước), sau `migration:run`:
-  - `netoff-reconciliation.smoke.mjs` thêm mục bỏ lô (tự và tay) và file kết quả;
-  - `garage-case-reconciliation.smoke.mjs` chạy lại đủ A–H.
-- [ ] **4.1.2** E2E (`ai-test-admin`):
-  - `cashflow-netoff-v2.e2e.mjs` thêm bước lịch sử: "Đã bỏ", "x/y", tải `*-ket-qua.xlsx`;
-  - `garage-case-reconciliation.e2e.mjs` chạy lại.
-- [ ] **4.2.1** Tri thức:
-  - `erp-api-structure` (`references/v2-module.md`): bảng rule tên core, `-core` và `-flow-core`, lớp cơ sở, `style`;
-  - `link-override-core/core.manifest.json` có `style: engine`;
-  - skill module: `netoff-flow-finance`, `garage-cashflow` (API), `garage-cases`, `cashflow-vouchers-management` (web), `erp-e2e-*`;
+**Phase 4 — QC & giao hàng**
+- [ ] **4.1.1** (5207) Trên `erp_demo` (báo `current_database` trước): `migration:run`; smoke `netoff-reconciliation` thêm bỏ lô (tự và tay) và file kết quả; `garage-case-reconciliation` chạy đủ A–H.
+- [ ] **4.1.2** (5208) E2E `ai-test-*`: `cashflow-netoff-v2` thêm lịch sử "Đã bỏ", "x/y", tải `*-ket-qua.xlsx`, lỗi FlowResult; `garage-case-reconciliation` chạy lại.
+- [ ] **4.1.3** *(mới)* `HUONG-DAN-DOI-CHIEU-SO-QUY.md`: ảnh từ E2E đã PASS, theo `erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`.
+- [ ] **4.2.1** (5209) Tri thức:
+  - `v2-module.md` mục 0c nhắc `engines/reconciliation` và lớp cơ sở;
+  - skill module `netoff-flow-finance`, `garage-cashflow` (API), `garage-cases`, `cashflow-vouchers-management` (web), `erp-e2e-*`;
   - `/sync-agents`, `validate-agent-system.sh`;
-  - AFFiNE `[ERP] erp-structure-standards` và note f9Lz1ALMQm.
-- [ ] **4.2.2** Commit → `pull --rebase` → push `erp-master` cả hai repo, theo dõi CI xanh. Không sync downstream.
+  - AFFiNE `[ERP] erp-structure-standards`;
+  - cập nhật `overview.md` và `implementation_plan.md` trong thư mục plan.
+- [ ] **4.2.2** (5210) Commit → `pull --rebase` → push `erp-master` erp-api rồi erp-web, theo dõi CI xanh. Không sync downstream. Story → Done.
 
-## Story 2 (chỉ ghi lại, plan riêng sau khi Story 1 xong)
-`[netoff-flow] Phiếu garage cấn vào dòng tiền qua netoff-flow`
-- Thêm đích `GARAGE_VOUCHER`, `pool` riêng, vào `netoff-flow-finance`.
-- `GarageVoucherManagementLinkService` gọi `executeWithin`.
-- Backfill từ `cashflow_management_id`. Có 23 file đang đọc cột này.
-- Cần Gate 0 DB, và OK riêng cho từng DB khi backfill.
-
-## Verification tổng (Giai đoạn 5)
-- API: `bunx jest src/v2/core/reconciliation-core src/v2/modules/netoff-flow-finance src/v2/modules/cashflow-garage src/migrations/20261218100000*`, tsc, eslint.
+## Verification tổng
+- API: `bunx jest src/v2/core/engines/reconciliation src/v2/modules/netoff-flow-finance src/v2/modules/cashflow-garage src/v2/modules/file-attachments-management src/v2/v2-layer-boundary.spec.ts src/migrations/*standardize-reconciliation*`, tsc, eslint.
 - Web: `bunx vitest --run src/v2/core/reconciliation src/v2/modules/cases-garage src/v2/modules/cashflow-vouchers-management src/v2/app/composition`, tsc, eslint.
-- Smoke A và B, E2E A và B trên `erp_demo`. CI xanh cả hai repo.
-- Kiểm còn sót tên cũ: `/usr/bin/grep -rn "garage-recon\|GarageRecon\|finance_reconciliation_batches\|reconciliation-file-core" src`. Chỉ được phép còn trong migration cũ.
+- Smoke và E2E A+B trên `erp_demo`; CI xanh hai repo.
+- Còn sót tên cũ: `/usr/bin/grep -rn "garage-recon\|GarageRecon\|finance_reconciliation_batches\|garageCaseReconciliation" src` chỉ còn trong migration cũ.
 
-Consistency Check: đạt. Mỗi AC có task và verification. Core không import module. File service không vượt 500 dòng, controller không vượt 300 (B hiện 181, A 170). Web tuân thủ ngưỡng 180/250 và folder-per-component. Thứ tự DB → API → UI → QC.
+Consistency Check: đạt. AC-1…7 đều có task và verification. Core không import `flows` hay module (spec boundary chặn). Service dưới 500 dòng (B apply 347), controller dưới 300. Web theo 180/250 và folder-per-component. Thứ tự DB → API → UI → QC.
 
-## ⏸️ Session Checkpoint
-- **Active Task**: None
-- **Tiến độ**: chưa bắt đầu, chờ OK
-- **Resume**: sau OK → tạo Plane (module `reconciliation-core`, Story, 16 task) → 1.1.1
+## ⏸️ Session Checkpoint (2026-12-21)
+- **Active Task**: 4.2.2 commit/push (KINDU-5210). Anh chốt: push trước, migration chạy qua stack demo khi CI deploy, rồi mới smoke 4.1.1 và E2E 4.1.2 trên demo.
+- **Tiến độ API (Phase 1–2 xong)**:
+  - 1.1.1 migration `20261221120000-standardize-reconciliation-batches`.
+  - 2.1.3–2.1.6 core; adapter `reconciliation-attachment.adapter.ts`.
+  - 2.2.1–2.2.3 B: kế thừa core, đổi tên `reconciliation-garage-*`/`ReconciliationGarage*`, `AbstractFlow<DebtFlowEvent>`, issue `RECONCILIATION_STALE`. `CashflowGarageModule` export thêm `GarageDebtsFlowEventsService`, `FlowIdempotencyStore`.
+  - 2.3.1 A: entity `ReconciliationBatchFinance` (`reconciliation_batches_finance`) kế thừa base; file `reconciliation-finance-*`, class `ReconciliationFinance*`, facade `ReconciliationFinanceService`; `ReconciliationFinanceBatchService`; file/query/policy kế thừa core; `netoff-partner.sql.ts` trỏ bảng mới; xóa `reconciliation-finance.mapper`. Helper kiểu `Recon*` giữ tên.
+  - 2.3.2 A: upload và áp gọi `discardSiblings`; `POST :batchId/discard` (`any(UPDATE)`, audit `NETOFF_RECONCILIATION_DISCARD`).
+  - 2.3.3 A: `helpers/reconciliation-finance-result.helper.ts` (`reconResultLabels`, `buildReconResultWorkbook`); facade `storeResult` sau áp (lỗi chỉ log); `GET :batchId/file?variant=result` (`FileReconciliationDto` `@IsIn`); policy 2 file.
+  - 2.3.4 A: apply/revert/discard trả `FlowResult`; số liệu đổi thành issue `RECONCILIATION_STALE` (400, trước 409).
+  - Smoke A (`netoff-reconciliation.smoke.mjs`) thêm F1/F2 bỏ lô, D file kết quả, đọc `FlowResult`; smoke B đọc `FlowResult`. Chưa chạy (4.1.1).
+  - Jest core + 2 module + file-attachments + boundary + migrations: 395 suite / 2292 test pass; tsc, eslint sạch.
+- **Audit 4.2.0** (KINDU-5722, Done): thêm spec `reconciliation-attachment.adapter`, spec `reconciliation-finance-result.helper`, `ReconciliationGarageDrawer.stories.tsx`. code-review: không có lỗi mức Cao; Thấp: client `flowRequest` tự gửi lại khi 502–504 mà route đối chiếu chưa nhận khóa idempotency, nên lần gửi lại sau khi đã áp sẽ trả 409; migration `RENAME CONSTRAINT` không có `IF EXISTS` (đã kiểm tên trên `erp_demo` khớp).
+- **Còn lại**: 4.1.1–4.1.3 sau deploy demo; 4.2.1 tri thức.
+- **Git**: commit + push erp-master (erp-api rồi erp-web).
+- **Web cần theo** (3.1.x): apply/revert/discard của A và B trả `FlowResult` (`data` bọc trong), lỗi stale là 400 kèm `issues`; A có `discard`, `file?variant=result`, history có `appliedCount`/`hasResultFile`.
+- **Web (Phase 3 xong, chưa commit)**:
+  - 3.1.1 garage: `api/reconciliationGarageApi.ts`, `hooks/useReconciliationGaragePort.ts`, `drawers/reconciliation-garage-drawer/ReconciliationGarageDrawer.tsx`, `reconciliationGarage.locale.ts`, key `v2.reconciliationGarage.*`.
+  - 3.1.2 sao kê: `api/reconciliationFinanceApi.ts`, `drawers/reconciliation-finance-drawer/` (`ReconciliationFinanceDrawer`, `useReconciliationFinancePort`).
+  - 3.1.3 port sao kê có `discard`, `downloadResult` (`reconciliationResultFileName`).
+  - 3.1.4 apply/revert/discard của hai port gọi `flowRequest`; panel core hiện `V2FlowIssues` qua `ReconciliationPanel.feedback.ts` (hook panel còn 174 dòng).
+  - Vitest core/reconciliation + cases-garage + cashflow-vouchers-management + app/composition: 128 file / 507 test pass; tsc, eslint sạch.
+- **Resume**: 4.1.1. DB `erp_demo` (đã kiểm `current_database`), bảng cũ `finance_reconciliation_batches` còn, migration `20261221120000` chưa chạy. Chạy migration trước khi push thì app demo đang chạy (code cũ) lỗi phần đối chiếu sao kê và lịch sử cấn trừ dòng tiền tới khi deploy bản mới.

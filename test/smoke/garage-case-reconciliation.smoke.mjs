@@ -50,10 +50,18 @@ async function call(path, { method = 'GET', body, form } = {}) {
   const data = binary
     ? Buffer.from(await r.arrayBuffer())
     : await r.json().catch(() => null);
+  const payload = binary ? data : (data?.data ?? data);
+  // Lệnh ghi (apply/revert/discard) trả FlowResult: phần riêng nằm ở `data`, lỗi ở `issues`.
+  const flow =
+    payload &&
+    typeof payload === 'object' &&
+    'operation' in payload &&
+    'issues' in payload;
   return {
     status: r.status,
     ok: r.ok,
-    d: binary ? data : (data?.data ?? data),
+    d: flow ? payload.data : payload,
+    issues: flow ? payload.issues : (data?.issues ?? []),
     disposition: r.headers.get('content-disposition') ?? '',
     message: binary ? '' : JSON.stringify(data?.message ?? '').slice(0, 250),
   };
