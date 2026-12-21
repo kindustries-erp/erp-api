@@ -64,6 +64,8 @@ export interface CaseListItem extends Omit<CaseResponse, 'services'> {
   linkedInvoiceNumbers: string[];
   /** Phiếu OJ: đã gắn hóa đơn đầu ra còn hiệu lực hay chưa. `null` khi không phải OJ. */
   ojHasInvoice: boolean | null;
+  /** Phiếu chọn "Khách muốn xuất hóa đơn" (`quoteDetail.wantsInvoice`); web dùng để hiện mục hóa đơn nháp. */
+  wantsInvoice: boolean;
 }
 
 export interface CaseListResponse {

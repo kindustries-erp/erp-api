@@ -83,6 +83,18 @@ describe('toCaseListItem', () => {
     expect(toCaseListItem(header(), invoiced).ojHasInvoice).toBeNull();
   });
 
+  it('wantsInvoice: true chỉ khi quoteDetail.wantsInvoice = true', () => {
+    expect(
+      toCaseListItem(header({ quoteDetail: { wantsInvoice: true } }))
+        .wantsInvoice,
+    ).toBe(true);
+    expect(
+      toCaseListItem(header({ quoteDetail: { wantsInvoice: null } }))
+        .wantsInvoice,
+    ).toBe(false);
+    expect(toCaseListItem(header()).wantsInvoice).toBe(false);
+  });
+
   it('trả trường xe, payer và origin bằng tên EN; không rawData/services', () => {
     const item = toCaseListItem(header());
     expect(item).toMatchObject({
