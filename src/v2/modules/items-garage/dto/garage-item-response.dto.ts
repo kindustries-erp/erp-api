@@ -29,6 +29,12 @@ export class GarageItemResponseDto {
 
   @ApiPropertyOptional({
     nullable: true,
+    description: 'Giá mua (giá nhập), dùng làm giá vốn',
+  })
+  purchasePrice: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
     description: 'Tài khoản hàng tồn kho ghi đè trên mã hàng',
   })
   inventoryAccountId: string | null;

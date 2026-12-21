@@ -37,6 +37,8 @@ const TABLE_COLUMNS: TableColumnMap = {
   item_group: { sql: 'e.itemGroup', type: 'text' },
   unitPrice: { sql: 'e.unitPrice', type: 'number' },
   unit_price: { sql: 'e.unitPrice', type: 'number' },
+  purchasePrice: { sql: 'e.purchasePrice', type: 'number' },
+  purchase_price: { sql: 'e.purchasePrice', type: 'number' },
   source: { sql: 'e.source', type: 'text' },
 };
 

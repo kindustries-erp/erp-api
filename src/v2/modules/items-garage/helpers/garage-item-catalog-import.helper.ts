@@ -30,6 +30,8 @@ export interface GarageCatalogRecord {
   itemGroup: string | null;
   /** Đơn giá bán (GiaBan1, làm tròn 2 số lẻ); trống hoặc âm thì null. */
   unitPrice: number | null;
+  /** Giá mua (GiaNhap, làm tròn 2 số lẻ); trống hoặc âm thì null. */
+  purchasePrice: number | null;
   rawData: GarageItemRawData | null;
 }
 
@@ -94,9 +96,9 @@ export function parseMergedCodes(extendData: unknown): string[] {
   }
 }
 
-/** Đơn giá bán từ GiaBan1: số không âm, làm tròn 2 số lẻ; còn lại null. */
-export function catalogUnitPrice(salePrice: unknown): number | null {
-  const n = numberOrUndefined(salePrice);
+/** Giá từ file (GiaBan1, GiaNhap): số không âm, làm tròn 2 số lẻ; còn lại null. */
+export function catalogUnitPrice(price: unknown): number | null {
+  const n = numberOrUndefined(price);
   if (n === undefined || n < 0) return null;
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
@@ -168,6 +170,7 @@ export function parseGarageCatalogRows(
       itemType: resolveCatalogItemType(itemCode, text(row.typeCode), itemGroup),
       itemGroup,
       unitPrice: catalogUnitPrice(row.salePrice),
+      purchasePrice: catalogUnitPrice(row.purchasePrice),
       rawData: buildCatalogRawData(row),
     });
   });

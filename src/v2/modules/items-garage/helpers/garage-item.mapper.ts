@@ -25,6 +25,7 @@ export function toGarageItemResponse(
     itemType: entity.itemType ?? undefined,
     itemGroup: entity.itemGroup ?? null,
     unitPrice: toUnitPrice(entity.unitPrice),
+    purchasePrice: toUnitPrice(entity.purchasePrice),
     inventoryAccountId: entity.inventoryAccountId ?? null,
     revenueAccountId: entity.revenueAccountId ?? null,
     cogsAccountId: entity.cogsAccountId ?? null,
@@ -56,12 +57,8 @@ export function toGarageItemEntityFields(
       dto.itemGroup === undefined
         ? undefined
         : dto.itemGroup?.trim().toUpperCase() || null,
-    unitPrice:
-      dto.unitPrice === undefined
-        ? undefined
-        : dto.unitPrice === null
-          ? null
-          : dto.unitPrice.toFixed(2),
+    unitPrice: toPriceField(dto.unitPrice),
+    purchasePrice: toPriceField(dto.purchasePrice),
     // `null` xóa ghi đè (về theo nhóm hàng); bỏ trống thì giữ nguyên.
     inventoryAccountId:
       dto.inventoryAccountId === undefined
@@ -75,6 +72,14 @@ export function toGarageItemEntityFields(
       dto.cogsAccountId === undefined ? undefined : dto.cogsAccountId || null,
     isActive: dto.isActive,
   });
+}
+
+/** Giá từ DTO sang cột numeric: `undefined` giữ nguyên, `null` xóa giá. */
+function toPriceField(
+  value: number | null | undefined,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  return value === null ? null : value.toFixed(2);
 }
 
 /** Chuỗi numeric của Postgres sang số; trống hoặc không hợp lệ thì `null`. */
