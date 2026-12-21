@@ -149,12 +149,15 @@ const sync = await fetch(`${BASE}/api/v1/greenway/sync/gross-profit`, {
 });
 const syncBody = await sync.json().catch(() => null);
 console.log('SYNC', sync.status, JSON.stringify(syncBody?.data ?? syncBody));
-check(
+// KGara đã ngừng (KINDU-5634): API trả 410, chỉ còn kiểm số liệu đã có.
+const kgaraOff = sync.status === 410;
+if (kgaraOff) console.log('SKIP các bước đồng bộ: KGara đã ngừng');
+if (!kgaraOff) check(
   'sync/gross-profit 2xx và success',
   sync.status < 300 && (syncBody?.data ?? syncBody)?.success !== false,
   JSON.stringify(syncBody),
 );
-check(
+if (!kgaraOff) check(
   'sync không lỗi làm giàu',
   num((syncBody?.data ?? syncBody)?.failed) === 0,
   JSON.stringify(syncBody),
@@ -200,7 +203,7 @@ for (const c of CODES) {
     `/api/v1/greenway/cases/by-code/${encodeURIComponent(c)}`,
   );
   const id = d?.data?.id ?? d?.id;
-  if (!id) continue;
+  if (!id || kgaraOff) continue;
   await fetch(`${BASE}/api/v1/greenway/sync/cases/${id}/detail`, {
     method: 'POST',
     headers: H,

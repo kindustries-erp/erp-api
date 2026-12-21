@@ -15,7 +15,11 @@ import {
 } from '../legacy-source/legacy-case-sync.port';
 import { CaseCommandService } from './case-command.service';
 
-/** Đồng bộ KGara cho màn v2. Việc tải và ghi dữ liệu tạm dùng bộ đồng bộ V1 qua cổng. */
+/**
+ * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): đồng bộ trả 410 khi cờ tắt.
+ *
+ * Đồng bộ KGara cho màn v2. Việc tải và ghi dữ liệu tạm dùng bộ đồng bộ V1 qua cổng.
+ */
 @Injectable()
 export class CaseSyncService {
   private readonly logger = new Logger(CaseSyncService.name);

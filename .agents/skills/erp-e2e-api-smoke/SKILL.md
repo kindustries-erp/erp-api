@@ -77,6 +77,11 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - `POSTING_SMOKE_WRITE=1 bun run test:smoke:posting-refresh` (CÓ GHI DB): sửa dòng sổ quỹ và sửa hóa đơn thì bút toán chờ duyệt đổi theo. Sự kiện chỉ dựng lại bút toán đã có, không tạo mới, nên smoke gọi `sync` trước.
 - `garage-debts-legacy-split` kiểm phiếu thu V1 trừ sổ nợ V2, không còn đúng từ khi V2 tách khỏi V1 (KINDU-4905): không chạy.
 
+## Smoke khóa đồng bộ KGara (2026-12-21, KINDU-5634)
+
+- `node test/smoke/garage-kgara-sync-off.smoke.mjs` (API chạy KHÔNG đặt `KGARA_API_ENABLED`): các `POST` đồng bộ trả 410, `GET` trạng thái 200, không sinh `sync_runs`, phiếu chưa tải chi tiết vẫn mở được.
+- `garage-cost-export` và `garage-date-parity` gặp 410 thì bỏ qua phần đồng bộ.
+
 ## Smoke danh mục tài khoản V2
 
 `test/smoke/chart-of-accounts-management.smoke.mjs`: cần `E2E_PASSWORD`, `COA_SMOKE_WRITE=1` (ghi DB dev/demo, tự dọn bằng xóa mềm).

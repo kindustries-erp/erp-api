@@ -5,6 +5,7 @@ import { KgaraBranch } from '../entities/kgara_branch.entity';
 import { findSyncableBranches } from '../helpers/syncable-branches.helper';
 import { KgaraSyncService } from '../kgara-sync.service';
 import { KgaraAuthService } from '../kgara-auth.service';
+import { assertKgaraApiEnabled } from '../helpers/kgara-availability.helper';
 import { KgaraAccountKey } from '../enums/kgara-account.enum';
 import {
   splitMonthlyRanges,
@@ -79,6 +80,7 @@ const idleState = (): KgaraBulkSyncState => ({
  * Có `from`/`to` thì tách theo tháng dương lịch (tháng mới trước), mỗi tháng quét đúng khoảng của nó;
  * tháng lỗi được ghi lại và job chạy tiếp. Trạng thái và khóa nằm trong bộ nhớ (một instance), cùng khóa dùng với cron.
  */
+/** @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): `start` ném 410 khi cờ tắt. */
 @Injectable()
 export class KgaraBulkSyncService {
   private readonly logger = new Logger(KgaraBulkSyncService.name);
@@ -116,6 +118,7 @@ export class KgaraBulkSyncService {
 
   /** Khởi động job nền và trả trạng thái ngay; ném 409 nếu đang có lượt chạy. */
   start(options: KgaraBulkSyncOptions): KgaraBulkSyncState {
+    assertKgaraApiEnabled();
     if (!this.tryLock()) {
       throw new ConflictException(
         'Đồng bộ đang chạy (thủ công hoặc tự động), vui lòng đợi lượt hiện tại kết thúc.',

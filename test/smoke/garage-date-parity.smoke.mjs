@@ -98,21 +98,28 @@ const mism = (
     [FROM, TO, Number(process.env.SMOKE_MAX ?? 60)],
   )
 ).rows;
+// KGara đã ngừng (KINDU-5634): đồng bộ trả 410, bỏ qua phần A cần đồng bộ lại.
 let syncFail = 0;
+let kgaraOff = false;
 for (const { id } of mism) {
   const r = await fetch(`${BASE}/api/v1/greenway/sync/cases/${id}/detail`, { method: 'POST', headers: H });
   const body = await r.json().catch(() => null);
+  if (r.status === 410) {
+    kgaraOff = true;
+    break;
+  }
   if (r.status >= 300 || body?.success === false) {
     syncFail++;
     console.log('SYNC FAIL', id, r.status, JSON.stringify(body)?.slice(0, 160));
   }
 }
 console.log(`SYNC chi tiết ${mism.length} phiếu, lỗi ${syncFail}`);
-check('sync chi tiết không lỗi', syncFail === 0, `${syncFail} lỗi`);
+if (kgaraOff) console.log('SKIP đồng bộ lại: KGara đã ngừng');
+else check('sync chi tiết không lỗi', syncFail === 0, `${syncFail} lỗi`);
 
 const after = await one(MISMATCH_SQL, [FROM, TO]);
 const outsideAfter = await one(OUTSIDE_SQL, [FROM, TO]);
-check('A1. V2 issued_at = giờ VN của V1 trong khoảng sau sync', after.n === 0, `còn ${after.n} lệch`);
+if (!kgaraOff) check('A1. V2 issued_at = giờ VN của V1 trong khoảng sau sync', after.n === 0, `còn ${after.n} lệch`);
 check('A2. phiếu ngoài khoảng không bị đổi', outsideAfter.n === outsideBefore.n, `${outsideBefore.n} -> ${outsideAfter.n}`);
 
 // Lọc ngày V2 theo ngày VN: phiếu phát sinh trong ngày D (VN) phải xuất hiện khi lọc date_from=date_to=D.

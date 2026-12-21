@@ -15,6 +15,7 @@ const ALLOWED_V1_IMPORTS = [
   'entities/kgara_case_service.entity',
   'entities/kgara_gross_profit.entity',
   'enums/kgara-account.enum',
+  'helpers/kgara-availability.helper',
   'hub/case-projector.port',
   'kgara-sync.service',
   'services/kgara-bulk-sync.service',

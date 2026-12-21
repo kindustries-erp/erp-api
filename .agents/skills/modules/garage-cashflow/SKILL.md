@@ -5,6 +5,8 @@ description: Module tri thức Quản lý Thu Chi Xưởng (Garage Cashflow) tro
 
 # 📦 Module Tri Thức: Garage Cashflow (Thu chi xưởng) - Backend (`erp-api`)
 
+> **KGara đã ngừng, đồng bộ bị khóa (2026-12-21, KINDU-5634).** Code còn giữ, gắn `@deprecated`. Mọi mô tả "Đồng bộ KGara" bên dưới chỉ là lịch sử. Khóa ba lớp: UI `KGARA_SYNC_UI_ENABLED=false` (`erp-web/src/v2/shared/constants/kgaraSync.ts`); API cờ `KGARA_API_ENABLED` mặc định tắt, 10 `POST /greenway/sync/*` và cổng V2 trả 410 "KGara đã ngừng, không còn đồng bộ." (`kgara-api-core/helpers/kgara-availability.helper.ts`); `KgaraClientService` không gửi request. Đọc bảng `kgara_*`, lịch sử, nhãn nguồn và "Xuất Excel" vẫn dùng được. Bật lại: `KGARA_API_ENABLED=true` và restart API, đổi cờ web rồi deploy.
+
 ## 1. Tổng quan Nghiệp vụ
 Module **Garage Cashflow** quản lý luồng tiền thu/chi đặc thù của xưởng (Garage). Tính năng này được thiết kế ĐỘC LẬP hoàn toàn với Cashflow chung của ERP (`erp_cash_vouchers`, `erp_bank_transactions`), nhưng cung cấp khả năng tham chiếu/liên kết đến các phiếu ngân hàng hoặc sổ quỹ của ERP.
 - Đóng vai trò là sổ quỹ trung tâm của Garage.
