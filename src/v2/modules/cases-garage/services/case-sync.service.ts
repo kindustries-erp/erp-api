@@ -17,6 +17,7 @@ import { CaseCommandService } from './case-command.service';
 
 /**
  * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): đồng bộ trả 410 khi cờ tắt.
+ * Từ KINDU-5733 chạy được riêng TK2 (`KGARA_SYNC_ACCOUNTS=OJ`); `status` trả `enabledAccounts`.
  *
  * Đồng bộ KGara cho màn v2. Việc tải và ghi dữ liệu tạm dùng bộ đồng bộ V1 qua cổng.
  */
@@ -39,6 +40,7 @@ export class CaseSyncService {
         to: dto.to,
         includeDetails: dto.includeDetails,
         forceDetails: dto.forceDetails,
+        accountKeys: dto.accountKeys,
       }),
     );
   }
@@ -54,14 +56,19 @@ export class CaseSyncService {
       ...(state.failedChunks ?? []),
       ...(state.results ?? []),
     ];
+    const enabledAccounts = this.legacy.enabledAccounts();
     try {
-      return { ...state, branches: await this.legacy.branchNames(refs) };
+      return {
+        ...state,
+        enabledAccounts,
+        branches: await this.legacy.branchNames(refs),
+      };
     } catch (error) {
       // Lượt đồng bộ có thể đã chạy: không có tên thì vẫn trả trạng thái.
       this.logger.error(
         `Load sync branch names failed: ${(error as Error)?.message ?? error}`,
       );
-      return { ...state, branches: [] };
+      return { ...state, enabledAccounts, branches: [] };
     }
   }
 

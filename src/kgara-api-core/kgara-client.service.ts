@@ -41,7 +41,7 @@ export class KgaraClientService {
     accountKey: KgaraAccountKey = KgaraAccountKey.MAIN,
     deadlockAttempt = 0,
   ): Promise<any> {
-    assertKgaraApiEnabled();
+    assertKgaraApiEnabled(accountKey);
     const token = await this.authService.getValidToken(accountKey);
     if (!token) {
       const reason = this.authService.getLastError(accountKey);

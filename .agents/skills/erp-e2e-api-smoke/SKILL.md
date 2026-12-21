@@ -79,7 +79,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 
 ## Smoke khóa đồng bộ KGara (2026-12-21, KINDU-5634)
 
-- `node test/smoke/garage-kgara-sync-off.smoke.mjs` (API chạy KHÔNG đặt `KGARA_API_ENABLED`): các `POST` đồng bộ trả 410, `GET` trạng thái 200, không sinh `sync_runs`, phiếu chưa tải chi tiết vẫn mở được.
+- `node test/smoke/garage-kgara-sync-off.smoke.mjs` (API chạy KHÔNG đặt `KGARA_API_ENABLED`): các `POST` đồng bộ trả 410, `GET` trạng thái 200, không sinh `sync_runs`, phiếu chưa tải chi tiết vẫn mở được. Từ KINDU-5733 script tự nhận chế độ qua `sync/status.enabledAccounts`: khóa hết thì mọi `POST` 410; `KGARA_SYNC_ACCOUNTS=OJ` thì V1 và TK1 (`accountKeys=['MAIN']`, phiếu GR-*) vẫn 410 và script không gửi lệnh đồng bộ OJ (tránh gọi KGara thật). Kiểm thêm `accountKeys` sai = 400, `caseSource` sai = 400, `REGULAR` + `KGARA_OJ` = tổng và hai tập rời nhau. Chạy chế độ OJ bằng một `node dist/main` riêng (`PORT=<port khác> KGARA_SYNC_ACCOUNTS=OJ`, không build lại `dist/` nên không làm API watch của anh restart), dừng đúng pid sau khi chạy.
 - `garage-cost-export` và `garage-date-parity` gặp 410 thì bỏ qua phần đồng bộ.
 
 ## Smoke danh mục tài khoản V2
