@@ -17,10 +17,11 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Migration `20261210101000-create-cashflow-vouchers-management`: backfill 1:1 cùng `id` từ `erp_bank_transactions`; `voucher_type` theo `credit > 0`; `amount = round(greatest(credit, debit), 2)`; `status = PAID`; mã `BNK|CSH-yyyymmdd-NNNN` theo `ROW_NUMBER()` trong ngày + nguồn (sắp `trans_date, stt, id`). Nối `cashflow_vouchers_garage.cashflow_management_id` từ `erp_bank_transaction_id`/`erp_cash_voucher_id`.
 - Chống trùng sao kê ở DB: cột `dedupe_key` (migration `20261215100000`) + unique từng phần theo tài khoản/sổ quỹ. Khóa = `statementKey` (số tham chiếu, hoặc thời điểm+ghi+có+diễn giải); dòng giống hệt lần thứ n trong cùng tài khoản thêm `#n` nên import lại cùng file ra cùng khóa. Phiếu tạo tay để null. Import song song trùng khóa trả 409.
 - `cashflow_invoice_links` (migration `20261210102000`, entity `CashflowInvoiceLink`): link-only dòng tiền ↔ HĐ, partial unique `(cashflow_voucher_id, invoice_id) WHERE is_deleted = false`. Ghi qua `cashflow-links-flow-finance`.
-- Ngày giao dịch lấy theo cách V1 hiển thị (`trans_date` timestamp không tz). Dữ liệu V1 cũ lưu lẫn UTC và giờ VN: 168 dòng BANK có giờ VN ≥ 17h đang hiện sang ngày sau ở cả V1 và V2 (chưa sửa, chờ chốt).
+- Thời gian: `transacted_at` là thời điểm thật, `trans_date` là ngày giờ VN của nó, `efd_date` là 00:00 giờ VN của ngày ghi sổ; sổ quỹ là 00:00 giờ VN. `trans_date` của V1 (không tz) lưu lẫn giờ VN (dòng nhập trước bản sửa 02/08/2026) và UTC, nên migration `20261210101000` cộng dư 7 tiếng cho dòng cũ.
+- Sửa bằng `scripts/repair-statements-from-v1.ts` (KINDU-5369, quy tắc ở `statement-v1-repair.plan.ts`, mặc định chạy thử, `--apply --confirm=<DB>`, `--revert=<file>`): đối soát V1, sửa ngày giờ và mã phiếu, rã cấn trừ và liên kết phiếu garage. `erp_greenway_production` đã chạy 2026-12-20 (1.605 dòng, 274 đổi ngày, đảo 2.017 cấn trừ, gỡ 149 phiếu garage); DB khác chưa chạy, mỗi DB cần duyệt và backup riêng. Sau khi rã **không chạy lại** script migrate garage `v1-migration` vì nó gắn lại liên kết cũ.
 
 ## 2. Route (`api/v2/cashflow-vouchers-management`, route tĩnh trước `:id`)
-- Đọc: `GET /`, `GET column-options`, `GET dashboard-stats`, `GET partner-stats`, `GET :id`, `GET :id/posting`.
+- Đọc: `GET /`, `GET column-options`, `GET dashboard-stats`, `GET partner-stats`, `GET :id`, `GET :id/posting`, `GET :id/traceability-graph` (sơ đồ chứng từ liên kết, quyền và chi nhánh như chi tiết; bộ đọc ở `document-graph-finance`).
 - Ghi: `POST manual`, `POST import`, `DELETE batch/:batchId` (rollback lô, xóa mềm; bị chặn khi lô còn link HĐ, cấn trừ, phiếu garage hoặc bút toán `PENDING`/`POSTED` ở `journal_entries_finance`, phải từ chối/hủy ở Nhật ký chung trước), `PATCH :id` (nhãn: `note`, `partnerId`, `branchIds`, cặp `classification/purpose`; `description` gốc bị khóa), `POST :id/post`, `POST :id/unpost`.
 - Import (`CashflowImportController`, chi tiết mục 3b): `GET import/template`, `POST import/preview`, `GET import/batches`, `GET import/batches/:batchId/files/:fileId`, `GET import/gaps` (khoảng thiếu sao kê).
 - `POST :id/post`, `:id/unpost` ghi sổ V2 (`journal_entries_finance`). `PATCH :id` phát `DOCUMENT_CHANGED` (`CASHFLOW`); `posting-flow-finance` nghe và dựng lại bút toán chờ duyệt.
@@ -73,3 +74,8 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - `CashflowMasterService` khi tạo hoặc đổi `accountingAccountId`: tài khoản phải còn hiệu lực trong `chart_of_accounts_management`; tạo hoặc đổi `branchId`: chi nhánh phải còn trong `branches_management`. Đường ghi V1 (`bank-transactions-core`) chưa kiểm.
 - Quản lý quy tắc: `/api/v2/cashflow-vouchers-management/account-mappings` (đọc: quyền sao kê hoặc sổ quỹ; ghi: `ACCOUNTING_CONFIGS`).
 - Không hạch toán, không cấn trừ. Mọi cấn trừ đi qua `netoff-flow-finance`; `netoff-write-boundary.spec.ts` chặn đường ghi khác trong `src/v2`.
+
+## Cờ có hóa đơn (2026-12-20, KINDU-5375/5376)
+
+- `cashflow_vouchers_management.has_invoice boolean null`: `true` có hóa đơn, `false` không có hóa đơn (không phải "chưa có"), `null` chưa xác định. Nhận ở PATCH nhãn và POST nhập tay (`hasInvoice`), trả ở response.
+- Phiếu `null` mà dính tài khoản tách thì bút toán báo `CHILD_ACCOUNT_MISSING` cho tới khi kế toán chọn.

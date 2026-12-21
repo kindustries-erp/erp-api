@@ -4,14 +4,22 @@ import { GarageGoodsReceipt } from '@/v2/modules/goods-receipts-garage/entities/
 import { ApprovalEventService } from '@/v2/modules/approval-management/services/approval-event.service';
 import {
   AbstractProcurementOrderCommandService,
+  type OrderActor,
+  type OrderDraftHeaderInput,
   OrderDraftLineFields,
+  type OrderHeaderPatch,
 } from '@/v2/core/data/procurement-orders/services/abstract-procurement-order-command.service';
 import type { OrderDraftLineInput } from '@/v2/core/data/procurement-orders/services/procurement-order-engine.service';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
+import { fillGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import type { RequestLinkPort } from '@/v2/core/data/procurement-orders/services/request-link.port';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
 import { GarageProcurementOrderLine } from '../entities/procurement-order-line.entity';
 import { GARAGE_PROCUREMENT_REQUEST_LINK } from './garage-procurement-request-link.adapter';
+
+/** Chi nhánh trong payload tạo/sửa đơn. */
+type BranchInput = { branchId?: string | null; branchName?: string | null };
 
 @Injectable()
 export class GarageProcurementOrderCommandService extends AbstractProcurementOrderCommandService<
@@ -34,6 +42,41 @@ export class GarageProcurementOrderCommandService extends AbstractProcurementOrd
     private readonly itemResolver: GarageLineItemResolver,
   ) {
     super(dataSource, events, link);
+  }
+
+  /** Đơn garage luôn có chi nhánh: trống thì chi nhánh mặc định. */
+  async createDraft(
+    actor: OrderActor,
+    input: OrderDraftHeaderInput & BranchInput,
+    lines: Array<OrderDraftLineInput & OrderDraftLineFields>,
+    outerManager?: EntityManager,
+  ): Promise<GarageProcurementOrder> {
+    return runInOptionalTransaction(this.dataSource, outerManager, async (m) =>
+      super.createDraft(
+        actor,
+        { ...input, ...(await fillGarageBranch(m, input)) },
+        lines,
+        m,
+      ),
+    );
+  }
+
+  /** Đổi hoặc xóa chi nhánh trên đơn nháp: xóa là về mặc định; chỉ sửa tên thì giữ nguyên cách cũ. */
+  async updateHeader<P extends OrderHeaderPatch>(
+    id: string,
+    patch: P & BranchInput,
+    outerManager?: EntityManager,
+  ): Promise<GarageProcurementOrder> {
+    if (patch.branchId === undefined) {
+      return super.updateHeader(id, patch, outerManager);
+    }
+    return runInOptionalTransaction(this.dataSource, outerManager, async (m) =>
+      super.updateHeader(
+        id,
+        { ...patch, ...(await fillGarageBranch(m, patch)) },
+        m,
+      ),
+    );
   }
 
   /** Chuẩn hóa mã hàng theo danh mục garage trước khi ghi dòng; mã chưa có sẽ được tạo. */

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DataSource, DeepPartial, EntityManager, EntityTarget } from 'typeorm';
 import { ApprovalEventRecorder } from '@/v2/core/engines/approval/approval-event.recorder';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   assertValidExtraData,
   mergeExtraData,
@@ -67,12 +68,17 @@ export abstract class AbstractStockLineVoucherCommandService<
   override async createDraft(
     actor: StockVoucherActor,
     data: object,
+    outer?: EntityManager,
   ): Promise<H> {
     const { lines = [], extraData, ...header } = data as StockVoucherDraftInput;
     this.assertExtraData(extraData, lines as BaseCreateStockVoucherLineDto[]);
-    return this.dataSource.transaction(async (manager) => {
+    return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const entity = manager.create(this.headerEntity, {
         ...header,
+        branchId: await this.resolveBranchId(
+          manager,
+          (header.branchId as string | null | undefined) ?? null,
+        ),
         status: this.initialStatus,
         createdBy: actor.id,
         isDeleted: false,
@@ -92,18 +98,24 @@ export abstract class AbstractStockLineVoucherCommandService<
   async updateDraft(
     id: string,
     data: {
+      branchId?: string | null;
       lines?: BaseCreateStockVoucherLineDto[];
       extraData?: Record<string, unknown>;
     } & object,
+    outer?: EntityManager,
   ): Promise<H> {
     const { lines, extraData, ...header } = data as StockVoucherDraftInput;
     this.assertExtraData(extraData, lines);
-    return this.dataSource.transaction(async (manager) => {
+    return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const voucher = await this.lockHeader(manager, id);
       if (voucher.status !== 'DRAFT') {
         throw new ConflictException('Chỉ sửa được chứng từ ở trạng thái nháp');
       }
       Object.assign(voucher, header);
+      voucher.branchId = await this.resolveBranchId(
+        manager,
+        voucher.branchId ?? null,
+      );
       if (extraData !== undefined) {
         voucher.extraData = mergeExtraData(
           voucher.extraData,
@@ -118,8 +130,8 @@ export abstract class AbstractStockLineVoucherCommandService<
   }
 
   /** Xóa mềm: chỉ khi còn DRAFT. Chứng từ đã ghi sổ chỉ được hủy bằng transition, không xóa. */
-  async softDelete(id: string): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+  async softDelete(id: string, outer?: EntityManager): Promise<void> {
+    await runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const voucher = await this.lockHeader(manager, id);
       if (voucher.status !== 'DRAFT') {
         throw new ConflictException('Chỉ xóa được chứng từ ở trạng thái nháp');
@@ -169,8 +181,10 @@ export abstract class AbstractStockLineVoucherCommandService<
       // Dòng xuất lưu giá vốn đã tính để hiển thị và để đảo sổ đúng giá.
       if (line.direction === 'OUT') {
         line.unitCost = String(posted[index].appliedUnitCost);
+        line.amount = String(posted[index].appliedAmount);
+      } else {
+        line.amount = String(Number(line.qty) * Number(line.unitCost ?? 0));
       }
-      line.amount = String(Number(line.qty) * Number(line.unitCost ?? 0));
       total += Number(line.amount);
     });
     await manager.save(this.lineEntity, lines);
@@ -199,6 +213,14 @@ export abstract class AbstractStockLineVoucherCommandService<
     lines: BaseCreateStockVoucherLineDto[],
   ): Promise<BaseCreateStockVoucherLineDto[]> {
     return Promise.resolve(lines);
+  }
+
+  /** CUSTOM: chi nhánh ghi trên chứng từ khi lưu nháp (ví dụ họ có chi nhánh mặc định). Mặc định giữ nguyên. */
+  protected resolveBranchId(
+    _manager: EntityManager,
+    branchId: string | null,
+  ): Promise<string | null> {
+    return Promise.resolve(branchId);
   }
 
   /** Thay toàn bộ dòng của phiếu nháp và cập nhật tổng tiền trên header. */

@@ -33,6 +33,8 @@ export interface ProcurementFlowStockLine {
   unit: string;
   qty: number;
   unitCost: number;
+  /** Ngăn tồn: 1 hàng có hóa đơn, 0 hàng không có hóa đơn. Bỏ trống là 0. */
+  invoiceFlag?: 0 | 1;
 }
 
 /** Chứng từ gốc của một lần ghi hoặc đảo sổ tồn. */

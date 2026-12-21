@@ -6,14 +6,21 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
+import { InvoiceAdjustedLinesDto } from '../dto/invoice-adjusted-lines.dto';
 import { INVOICE_MESSAGES } from '../invoice-messages';
+import { InvoiceAdjustedLinesService } from '../services/invoice-adjusted-lines.service';
 import { InvoiceDocumentsQueryService } from '../services/invoice-documents-query.service';
 
 const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
@@ -22,13 +29,26 @@ const READ_JOURNAL = {
   action: ErpAction.READ,
 };
 
-/** Bút toán và chứng từ liên kết của một hóa đơn (chỉ đọc). */
+/** Bút toán, chứng từ liên kết và dòng hàng sau điều chỉnh của một hóa đơn (chỉ đọc). */
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/invoices/:id')
 export class InvoiceDocumentsController {
-  constructor(private readonly documents: InvoiceDocumentsQueryService) {}
+  constructor(
+    private readonly documents: InvoiceDocumentsQueryService,
+    private readonly lines: InvoiceAdjustedLinesService,
+  ) {}
+
+  @RequirePermissions(READ_INVOICE)
+  @ApiOperation({
+    summary: 'Dòng hàng sau các hóa đơn điều chỉnh đã ghép; rỗng khi chưa có',
+  })
+  @ApiOkResponse({ type: InvoiceAdjustedLinesDto })
+  @Get('adjusted-lines')
+  adjustedLines(@Param('id', ParseUUIDPipe) id: string) {
+    return this.lines.find(id);
+  }
 
   @RequirePermissions(READ_INVOICE, READ_JOURNAL)
   @ApiOperation({ summary: 'Bút toán của hóa đơn, null khi chưa hạch toán' })

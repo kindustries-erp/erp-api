@@ -83,7 +83,8 @@ describe('GarageGoodsReceiptCommandService', () => {
         return null;
       }),
       save: jest.fn((_entityClass, value) => Promise.resolve(value)),
-      query: jest.fn().mockResolvedValue(undefined),
+      // Chi nhánh mặc định của garage.
+      query: jest.fn().mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]),
     };
 
     dataSource = {
@@ -98,6 +99,19 @@ describe('GarageGoodsReceiptCommandService', () => {
       voucherEngine,
       flow as never,
       itemResolver as never,
+    );
+  });
+
+  it('đơn mua trống chi nhánh: phiếu nhập lấy chi nhánh mặc định của garage', async () => {
+    order = { ...order, branchId: null, branchName: null };
+    await service.create({
+      garageProcurementOrderId: 'po-0',
+      receiptNo: 'GGR-1',
+      receiptDate: '2026-11-03T00:00:00.000Z',
+      lines: [],
+    } as never);
+    expect(repo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ branchId: 'pq', branchName: 'Phổ Quang' }),
     );
   });
 
@@ -166,7 +180,29 @@ describe('GarageGoodsReceiptCommandService', () => {
     await service.update(entity, {});
 
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
-    expect(repo.save).toHaveBeenCalledWith(entity);
+    // Phiếu nháp cũ trống chi nhánh được điền chi nhánh mặc định khi lưu lại.
+    expect(repo.save).toHaveBeenCalledWith({
+      ...entity,
+      branchId: 'pq',
+      branchName: 'Phổ Quang',
+    });
+  });
+
+  it('đổi chi nhánh mà không gửi tên: lấy tên của chi nhánh mới', async () => {
+    const entity = {
+      id: 'id-1',
+      status: 'DRAFT',
+      isDeleted: false,
+      branchId: 'lvl',
+      branchName: 'LVL',
+    } as GarageGoodsReceipt;
+    lockedReceipt = { ...entity } as GarageGoodsReceipt;
+
+    await service.update(entity, { branchId: 'pq' });
+
+    expect(repo.save).toHaveBeenCalledWith(
+      expect.objectContaining({ branchId: 'pq', branchName: 'Phổ Quang' }),
+    );
   });
 
   it('extraData khi sửa phiếu nháp: merge cấp 1, null xóa key', async () => {

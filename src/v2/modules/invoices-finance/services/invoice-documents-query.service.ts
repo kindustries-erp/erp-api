@@ -1,11 +1,7 @@
-import {
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 
 import type { TraceabilityGraphDto } from '@/common/dto/document-traceability.dto';
-import { DocumentTraceabilityService } from '@/common/services/document-traceability.service';
+import { FinanceGraphService } from '@/v2/modules/document-graph-finance/services/finance-graph.service';
 import { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
 
 import { INVOICE_MESSAGES } from '../invoice-messages';
@@ -17,7 +13,7 @@ export class InvoiceDocumentsQueryService {
   constructor(
     private readonly invoices: InvoiceQueryService,
     private readonly journal: JournalEntryQueryService,
-    private readonly traceability: DocumentTraceabilityService,
+    private readonly graphs: FinanceGraphService,
   ) {}
 
   /** Bút toán đang chờ hoặc đã ghi sổ của hóa đơn; `null` khi chưa hạch toán. */
@@ -26,14 +22,13 @@ export class InvoiceDocumentsQueryService {
     return this.journal.findLiveBySource('INVOICE', id);
   }
 
-  /** Service sơ đồ bỏ qua che dữ liệu khi không có user id, nên thiếu id thì từ chối. */
+  /** Sơ đồ chứng từ liên kết, chỉ đọc dữ liệu V2; lõi từ chối khi thiếu user id. */
   async traceabilityGraph(
     id: string,
     userId: string | undefined,
   ): Promise<TraceabilityGraphDto> {
-    if (!userId) throw new ForbiddenException('Không xác định được người dùng');
     await this.requireInvoice(id);
-    return this.traceability.getInvoiceTraceabilityGraph(id, { sub: userId });
+    return this.graphs.build('INVOICE', id, userId);
   }
 
   private async requireInvoice(id: string): Promise<void> {

@@ -24,7 +24,11 @@ const SYNC_AUDIT = {
   entityType: 'GARAGE_CASE',
 };
 
-/** Đồng bộ KGara cho vụ việc garage (cùng quyền với màn V1). */
+/**
+ * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): `POST` đồng bộ trả 410 khi cờ tắt.
+ *
+ * Đồng bộ KGara cho vụ việc garage (cùng quyền với màn V1).
+ */
 @ApiTags('cases-garage')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)

@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { DataSource, DeepPartial, EntityManager, EntityTarget } from 'typeorm';
 import { ApprovalEventRecorder } from '@/v2/core/engines/approval/approval-event.recorder';
 import { resolveTransition } from '@/v2/core/engines/approval/approval.engine';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   STOCK_VOUCHER_TRANSITIONS,
   StockVoucherAction,
@@ -35,9 +36,16 @@ export abstract class AbstractStockVoucherCommandService<
     return 'DRAFT';
   }
 
-  /** Tạo chứng từ ở trạng thái ban đầu. Dữ liệu đầu vào đã được DTO kiểm tra ở controller. */
-  async createDraft(actor: StockVoucherActor, data: object): Promise<H> {
-    return this.dataSource.transaction(async (manager) => {
+  /**
+   * Tạo chứng từ ở trạng thái ban đầu. Dữ liệu đầu vào đã được DTO kiểm tra ở controller.
+   * Truyền `outer` khi chứng từ nguồn đang giữ transaction (ví dụ phiếu dịch vụ sinh phiếu xuất).
+   */
+  async createDraft(
+    actor: StockVoucherActor,
+    data: object,
+    outer?: EntityManager,
+  ): Promise<H> {
+    return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const entity = manager.create(this.headerEntity, {
         ...data,
         status: this.initialStatus,
@@ -53,8 +61,9 @@ export abstract class AbstractStockVoucherCommandService<
     action: StockVoucherAction,
     actor: StockVoucherActor,
     reason?: string | null,
+    outer?: EntityManager,
   ): Promise<H> {
-    return this.dataSource.transaction(async (manager) => {
+    return runInOptionalTransaction(this.dataSource, outer, async (manager) => {
       const header = await this.lockHeader(manager, id);
       const from = header.status;
       const cleanReason = reason?.trim() || null;

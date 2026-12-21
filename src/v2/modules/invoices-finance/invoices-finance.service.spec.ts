@@ -23,6 +23,7 @@ describe('InvoicesService', () => {
     findById: jest.Mock;
     findColumnOptions: jest.Mock;
     findItems: jest.Mock;
+    findAmounts: jest.Mock;
     findExistingBranchIds: jest.Mock;
     findBranches: jest.Mock;
     findCategories: jest.Mock;
@@ -48,6 +49,7 @@ describe('InvoicesService', () => {
       findById: jest.fn(),
       findColumnOptions: jest.fn(),
       findItems: jest.fn().mockResolvedValue([]),
+      findAmounts: jest.fn().mockResolvedValue({ effectiveAmount: 70 }),
       findExistingBranchIds: jest.fn(),
       findBranches: jest.fn().mockResolvedValue(new Map()),
       findCategories: jest.fn().mockResolvedValue(new Map()),
@@ -130,7 +132,6 @@ describe('InvoicesService', () => {
   it('gắn quan hệ hóa đơn và số HĐ đã loại khỏi tổng vào danh sách', async () => {
     const found = {
       relations: [{ role: 'ADJUSTED_BY' }],
-      adjustedTotalAmount: 9,
     };
     relations.findFor.mockResolvedValue(new Map([['id-1', found]]));
     query.findAll.mockResolvedValue({

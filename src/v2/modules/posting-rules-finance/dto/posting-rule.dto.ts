@@ -17,7 +17,7 @@ import {
   ACCOUNT_SOURCES,
   AMOUNT_BASES,
   POSTING_DIRECTIONS,
-  POSTING_SCOPES,
+  POSTING_RULE_SCOPES,
   RULE_SIDES,
   type AccountSource,
   type AmountBase,
@@ -46,8 +46,8 @@ export class PostingRuleLineDto {
 }
 
 export class CreatePostingRuleDto {
-  @ApiProperty({ enum: POSTING_SCOPES })
-  @IsIn(POSTING_SCOPES)
+  @ApiProperty({ enum: POSTING_RULE_SCOPES })
+  @IsIn(POSTING_RULE_SCOPES)
   scope: PostingScope;
 
   @ApiProperty({ enum: POSTING_DIRECTIONS })

@@ -20,10 +20,6 @@ export class FinanceInvoiceResponseDto extends BaseInvoiceResponseDto {
   @ApiPropertyOptional({ type: [InvoiceRelationDto] })
   relations?: InvoiceRelationDto[];
 
-  /** Tổng sau các lần điều chỉnh; chỉ có khi hóa đơn đã bị điều chỉnh. */
-  @ApiPropertyOptional()
-  adjustedTotalAmount?: number;
-
   /** Chỉ có ở list và detail; `null` = chưa có quy tắc phù hợp. */
   @ApiPropertyOptional({
     type: 'object',

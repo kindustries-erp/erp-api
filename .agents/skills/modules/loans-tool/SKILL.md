@@ -24,6 +24,7 @@ Module `loans-tool` (nằm tại `src/v2/modules/loans-tool/` và kế thừa en
   - `EQUAL_PRINCIPAL` (Dư nợ giảm dần / gốc đều): Gốc cố định $P/n$, lãi giảm dần theo dư nợ thực tế.
   - `BULLET` (Cuối kỳ): Hàng kỳ chỉ trả lãi, toàn bộ nợ gốc thanh toán tại kỳ cuối.
   - `FLAT` (Lãi phẳng): Lãi tính cố định theo dư nợ gốc ban đầu.
+  - `OVERDRAFT` (Vay thấu chi): Hạn mức ngắn hạn (thường 12 tháng), trả lãi hàng tháng theo dư nợ thực tế, tất toán gốc cuối kỳ.
 - **Ghi Nhận Thanh Toán An Toàn (ACID Transaction)**:
   - Sử dụng TypeORM `QueryRunner` với Pessimistic Write Lock (`setLock('pessimistic_write')`) để đảm bảo không bị race condition khi cập nhật `total_paid_principal`, `total_paid_interest` và `remaining_principal`.
   - Tự động chuyển trạng thái khoản vay sang `COMPLETED` khi dư nợ gốc về 0.

@@ -15,6 +15,7 @@ import {
   assertNativeQuoteEditable,
   syncNativeCaseDebt,
 } from '../helpers/native-case-debt.notify';
+import { syncCaseStockIssue } from '../helpers/case-stock-issue.notify';
 import { recomputeSyncedCaseTotals } from '../helpers/synced-case-totals.helper';
 import { CaseCommandService } from './case-command.service';
 import { CaseLineWriter } from './case-line-writer.service';
@@ -38,7 +39,7 @@ export class CaseLineCommandService {
 
   /**
    * Khung chung của lệnh sửa dòng: khóa header, chặn sửa phiếu V2 đã Hoàn thành có phiếu thu trừ nợ (Q6),
-   * chạy lệnh, rồi làm lại sổ nợ nếu phiếu đang Hoàn thành (số tiền có thể đã đổi).
+   * chạy lệnh, làm lại sổ nợ nếu phiếu đang Hoàn thành (số tiền có thể đã đổi), rồi khớp phiếu xuất kho.
    */
   private edit(
     branchId: string | undefined,
@@ -56,6 +57,8 @@ export class CaseLineCommandService {
       }
       if (header.status === CaseStatus.COMPLETED)
         await syncNativeCaseDebt(this.moduleRef, m, header);
+      // Phụ tùng đổi khi phiếu Đang sửa thì phiếu xuất kho khớp lại (cổng tự bỏ qua khi tắt).
+      await syncCaseStockIssue(this.moduleRef, m, caseId);
       return this.cases.reload(m, caseId);
     });
   }

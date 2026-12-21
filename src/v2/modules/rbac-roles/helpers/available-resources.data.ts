@@ -59,6 +59,10 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
     label: 'Tồn kho Garage (số dư và thẻ kho)',
   },
   {
+    resource: ErpResource.GARAGE_INVOICE_STOCK,
+    label: 'Kho hóa đơn Garage (danh mục xuất hóa đơn, ghép dòng hóa đơn)',
+  },
+  {
     resource: 'accounting_configs',
     label: 'Accounting Configs (Cấu hình kế toán)',
   },

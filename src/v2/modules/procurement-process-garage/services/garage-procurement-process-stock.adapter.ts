@@ -35,6 +35,7 @@ export class GarageProcurementProcessStockAdapter implements ProcurementReceiptS
         direction: 'IN' as const,
         transactionType: 'RECEIPT' as const,
         unitCost: line.unitCost,
+        invoiceFlag: line.invoiceFlag,
       })),
     );
   }

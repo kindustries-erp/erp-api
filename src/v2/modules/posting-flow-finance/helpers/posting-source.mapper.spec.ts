@@ -75,4 +75,61 @@ describe('posting source mappers', () => {
       toCashflowSource({ ...cashflow, purpose: null }, []).classificationCode,
     ).toBeNull();
   });
+
+  it('hóa đơn luôn là giao dịch có hóa đơn (Y = 1)', () => {
+    expect(toInvoiceSource(invoice).invoiceFlag).toBe(1);
+    expect(toInvoiceSource({ ...invoice, direction: 'OUT' }).invoiceFlag).toBe(
+      1,
+    );
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+    [null, null],
+    [undefined, null],
+  ])('phiếu thu chi has_invoice = %s cho cờ hóa đơn %s', (hasInvoice, flag) => {
+    expect(
+      toCashflowSource({ ...cashflow, has_invoice: hasInvoice }, [])
+        .invoiceFlag,
+    ).toBe(flag);
+  });
+});
+
+describe('toInvoiceSource: dòng đã ghép mã hàng garage', () => {
+  const item = {
+    invoice_id: 'i1',
+    amount: '100.00',
+    inventory_account_id: null,
+    revenue_account_id: '5111',
+    cogs_account_id: null,
+    group_inventory_account_id: '1563',
+    group_revenue_account_id: null,
+    group_cogs_account_id: null,
+    group_is_active: true,
+  };
+
+  it('mua lấy tài khoản hàng tồn kho, bán lấy tài khoản doanh thu của mã hàng', () => {
+    expect(toInvoiceSource(invoice, [item], 'b1').itemLines).toEqual([
+      { accountId: '1563', amount: 100 },
+    ]);
+    expect(
+      toInvoiceSource({ ...invoice, direction: 'OUT' }, [item], 'b1').itemLines,
+    ).toEqual([{ accountId: '5111', amount: 100 }]);
+  });
+
+  it('hóa đơn trống chi nhánh lấy chi nhánh garage; không có hàng garage thì vẫn để trống', () => {
+    const blank = { ...invoice, branch_id: null };
+    expect(toInvoiceSource(blank, [item], 'pq').branchIds).toEqual(['pq']);
+    expect(toInvoiceSource(blank).branchIds).toEqual([]);
+  });
+
+  it('hóa đơn mua ở chi nhánh khác: giữ chi nhánh và cảnh báo lệch', () => {
+    const source = toInvoiceSource(invoice, [item], 'pq');
+    expect(source.branchIds).toEqual(['b1']);
+    expect(source.warnings).toEqual(['BRANCH_MISMATCH']);
+    expect(
+      toInvoiceSource({ ...invoice, direction: 'OUT' }, [item], 'pq').warnings,
+    ).toBeUndefined();
+  });
 });

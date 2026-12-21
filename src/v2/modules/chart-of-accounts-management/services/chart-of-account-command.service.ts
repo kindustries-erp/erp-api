@@ -7,7 +7,10 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Not, QueryFailedError } from 'typeorm';
 import { assertValidExtraData, mergeExtraData } from '@/v2/core/platform/base';
-import { wouldCreateAccountCycle } from '@/v2/core/data/chart-of-accounts';
+import {
+  findSplitLeaves,
+  wouldCreateAccountCycle,
+} from '@/v2/core/data/chart-of-accounts';
 import {
   CashflowMasterLookupService,
   type CashflowMasterUsage,
@@ -17,6 +20,7 @@ import { CreateChartOfAccountDto } from '../dto/create-chart-of-account.dto';
 import { UpdateChartOfAccountDto } from '../dto/update-chart-of-account.dto';
 import { ChartOfAccount } from '../entities/chart-of-account.entity';
 import { LegacyChartOfAccountMirrorService } from '../legacy/legacy-chart-of-account-mirror.service';
+import { CHART_OF_ACCOUNTS_LOCK_KEY } from './chart-of-account-dimension.service';
 
 const describeUsage = (u: CashflowMasterUsage): string =>
   `${u.kind === 'BANK' ? 'tài khoản NH' : 'sổ quỹ'} "${u.name}"` +
@@ -48,6 +52,7 @@ export class ChartOfAccountCommandService {
         parentId: dto.parentId || null,
         description: dto.description ?? null,
         isActive: dto.isActive ?? true,
+        isSplit: dto.isSplit ?? false,
         extraData: dto.extraData ?? {},
         isDeleted: false,
       });
@@ -59,6 +64,7 @@ export class ChartOfAccountCommandService {
   update(id: string, dto: UpdateChartOfAccountDto): Promise<ChartOfAccount> {
     return this.run(dto.accountCode, async (manager) => {
       const entity = await this.lock(manager, id);
+      if (entity.baseAccountId) this.assertChildEditable(entity, dto);
       if (dto.accountCode !== undefined) {
         const code = this.required(dto.accountCode, 'Mã tài khoản');
         if (code !== entity.accountCode) {
@@ -83,6 +89,10 @@ export class ChartOfAccountCommandService {
       if (dto.extraData !== undefined) {
         entity.extraData = mergeExtraData(entity.extraData, dto.extraData);
       }
+      if (dto.isSplit != null && dto.isSplit !== entity.isSplit) {
+        if (!dto.isSplit) await this.closeSplit(manager, entity);
+        entity.isSplit = dto.isSplit;
+      }
       return this.persist(manager, entity);
     });
   }
@@ -90,6 +100,16 @@ export class ChartOfAccountCommandService {
   softDelete(id: string): Promise<ChartOfAccount> {
     return this.run(undefined, async (manager) => {
       const entity = await this.lock(manager, id);
+      if (entity.baseAccountId) {
+        const base = await manager.getRepository(ChartOfAccount).findOne({
+          where: { id: entity.baseAccountId, isDeleted: false },
+        });
+        if (base?.isSplit) {
+          throw new ConflictException(
+            'Tài khoản con theo chi nhánh chỉ xóa được sau khi tắt tách ở tài khoản gốc',
+          );
+        }
+      }
       const children = await manager
         .getRepository(ChartOfAccount)
         .count({ where: { parentId: id, isDeleted: false } });
@@ -115,6 +135,70 @@ export class ChartOfAccountCommandService {
     });
   }
 
+  /** Tài khoản con do hệ thống sinh: mã, cha, loại và chiều không sửa tay. */
+  private assertChildEditable(
+    entity: ChartOfAccount,
+    dto: UpdateChartOfAccountDto,
+  ): void {
+    const changed =
+      (dto.accountCode !== undefined &&
+        dto.accountCode.trim() !== entity.accountCode) ||
+      (dto.parentId !== undefined &&
+        (dto.parentId || null) !== entity.parentId) ||
+      (dto.accountType != null && dto.accountType !== entity.accountType) ||
+      dto.isSplit === true;
+    if (changed) {
+      throw new BadRequestException(
+        'Tài khoản con theo chi nhánh do hệ thống sinh: không sửa mã, tài khoản mẹ, loại và không tách tiếp',
+      );
+    }
+  }
+
+  /**
+   * Tắt tách: chỉ khi tài khoản con chưa có bút toán đã duyệt. Tài khoản con
+   * ngừng dùng, lá gốc hạch toán thẳng lại được.
+   */
+  private async closeSplit(
+    manager: EntityManager,
+    entity: ChartOfAccount,
+  ): Promise<void> {
+    const repo = manager.getRepository(ChartOfAccount);
+    const live = await repo.find({ where: { isDeleted: false } });
+    const leaves = findSplitLeaves(entity.id, live);
+    const leafIds = new Set(leaves.map((l) => l.id));
+    const children = live.filter(
+      (a) => a.baseAccountId && leafIds.has(a.baseAccountId),
+    );
+    if (children.length) {
+      const rows = (await manager.query(
+        `SELECT count(*)::text AS count
+           FROM journal_entry_lines_finance l
+           JOIN journal_entries_finance e ON e.id = l.entry_id
+          WHERE l.account_id = ANY($1::uuid[])
+            AND e.status = 'POSTED' AND e.is_deleted = false`,
+        [children.map((c) => c.id)],
+      )) as Array<{ count: string }> | undefined;
+      if (Number(rows?.[0]?.count ?? 0) > 0) {
+        throw new ConflictException(
+          'Tài khoản con đã có bút toán được duyệt, không tắt tách được',
+        );
+      }
+    }
+    for (const child of children) {
+      if (!child.isActive) continue;
+      child.isActive = false;
+      await this.persist(manager, child);
+    }
+    for (const leaf of leaves) {
+      if (leaf.id === entity.id) continue;
+      if (!leaf.isSplit && leaf.isPostable) continue;
+      leaf.isSplit = false;
+      leaf.isPostable = true;
+      await repo.save(leaf);
+    }
+    entity.isPostable = true;
+  }
+
   private async persist(
     manager: EntityManager,
     entity: ChartOfAccount,
@@ -132,7 +216,7 @@ export class ChartOfAccountCommandService {
       return await this.dataSource.transaction(async (manager) => {
         // Ghi danh mục chạy tuần tự: hai lệnh đổi cha không tạo vòng và không deadlock.
         await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-          'chart_of_accounts_management',
+          CHART_OF_ACCOUNTS_LOCK_KEY,
         ]);
         return work(manager);
       });
@@ -182,10 +266,23 @@ export class ChartOfAccountCommandService {
       );
     }
     const rows = await manager.getRepository(ChartOfAccount).find({
-      select: { id: true, parentId: true, isDeleted: true },
+      select: {
+        id: true,
+        parentId: true,
+        isDeleted: true,
+        baseAccountId: true,
+        isPostable: true,
+      },
     });
-    if (!rows.some((r) => r.id === parentId && !r.isDeleted)) {
+    const parent = rows.find((r) => r.id === parentId && !r.isDeleted);
+    if (!parent) {
       throw new BadRequestException('Tài khoản mẹ không tồn tại');
+    }
+    // Tài khoản con theo chiều và lá gốc đã tách không nhận thêm con tạo tay.
+    if (parent.baseAccountId || parent.isPostable === false) {
+      throw new BadRequestException(
+        'Tài khoản mẹ đã tách theo chi nhánh và hóa đơn, không thêm tài khoản con thủ công',
+      );
     }
     const parentOf = new Map(rows.map((r) => [r.id, r.parentId]));
     if (selfId && wouldCreateAccountCycle(selfId, parentId, parentOf)) {

@@ -17,6 +17,7 @@ import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { fillGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import type { FlowResult } from '@/v2/core/flows/base';
@@ -102,6 +103,7 @@ export class GarageGoodsReceiptCommandService {
             amount: String(amount),
             notes: l.notes ?? undefined,
             procurementOrderLineId: l.procurementOrderLineId ?? null,
+            hasInvoice: l.hasInvoice ?? true,
             extraData: l.extraData ?? {},
           });
           lineEntities.push(line);
@@ -119,6 +121,8 @@ export class GarageGoodsReceiptCommandService {
 
         const receipt = receiptRepo.create({
           ...entityFields,
+          // Đơn cũ chưa có chi nhánh thì phiếu vẫn vào chi nhánh mặc định của garage.
+          ...(await fillGarageBranch(manager, entityFields)),
           isDeleted: false,
           extraData: dto.extraData ?? {},
         });
@@ -187,7 +191,15 @@ export class GarageGoodsReceiptCommandService {
           rawHeader.garageProcurementOrderId,
         );
         const entityFields = toGarageGoodsReceiptEntityFields(headerDto);
+        const branchChanged =
+          entityFields.branchId !== undefined &&
+          entityFields.branchId !== receipt.branchId;
         Object.assign(receipt, entityFields);
+        // Đổi chi nhánh mà không gửi tên: bỏ tên cũ để lấy lại theo chi nhánh mới.
+        if (branchChanged && !entityFields.branchName) {
+          receipt.branchName = undefined;
+        }
+        Object.assign(receipt, await fillGarageBranch(manager, receipt));
         if (extraData !== undefined) {
           receipt.extraData = mergeExtraData(receipt.extraData, extraData);
         }
@@ -216,6 +228,7 @@ export class GarageGoodsReceiptCommandService {
               amount: String(amount),
               notes: l.notes ?? undefined,
               procurementOrderLineId: l.procurementOrderLineId ?? null,
+              hasInvoice: l.hasInvoice ?? true,
               extraData: l.extraData ?? {},
             });
             lineEntities.push(await lineRepo.save(line));

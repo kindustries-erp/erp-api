@@ -32,6 +32,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abst… |
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
 | `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), ana… |
+| `document-graph-finance` | Bộ đọc sơ đồ "Chứng từ liên kết" V2 (src/v2/modules/document-graph-finance) dùng chung cho phiếu dịch vụ, hóa đơn và dòng tiền, chỉ đọc bảng… |
 | `einvoice-sync-finance` | Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction… |
 | `employees-core` | Module tri thức Nhân viên V2 trong erp-api gồm lõi base-only src/v2/core/data/employees (BaseEmployeeEntity, EmployeeRef) và module src/v2/m… |
 | `erp-inventory-adjustments` | Module tri thức Quản lý Kiểm kê & Điều chỉnh Kho trong ERP |
@@ -60,6 +61,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `goods-receipts-core` | Module tri thức Nền tảng Chứng Từ Nhập Kho & Base Voucher Engine V2 (goods-receipts-core) trong erp-api (v2/core/data/goods-receipts) |
 | `inventory-dashboard` | Module tri thức Dashboard Phân tích & Báo cáo Tồn kho Tổng quan trong ERP |
 | `inventory-movements-core` | Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ số dư, sổ giao dịch, lớp giá FIFO, engine cộng/trừ tồn có khóa, nền chứng từ có dòng), và… |
+| `inventory-movements-garage-invoice-ledger` | Kho hóa đơn garage (kho ảo) - sổ tồn riêng tăng theo hóa đơn mua, giảm theo hóa đơn bán, ghép dòng hóa đơn với mã hàng garage (tay hoặc theo… |
 | `invoice-dashboard` | Module tri thức Dashboard & Báo cáo Phân tích Hóa đơn (Invoice Dashboard, Cash Trend, VAT Stats, Partner Debt & Multi-sheet Excel Export) tr… |
 | `invoice-debts` | Module tri thức Quản lý Báo cáo Công nợ Khách hàng & Nhà cung cấp (Invoice Debts & Aging Analysis) trong ERP (erp-invoices-core) |
 | `invoice-netoff` | Module tri thức Quản lý Cấn trừ Hóa đơn & Chứng từ Thanh toán (Smart Net-Off Engine / Invoice-Voucher Net-Off) trong ERP (erp-invoices-core … |

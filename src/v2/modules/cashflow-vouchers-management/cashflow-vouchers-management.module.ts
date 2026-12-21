@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { ExportJobsBankStatementsModule } from '@/v2/modules/export-jobs-bank-statements';
+import { DocumentGraphFinanceModule } from '@/v2/modules/document-graph-finance/document-graph-finance.module';
 import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
@@ -65,6 +66,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
       FileAttachment,
     ]),
     FileAttachmentsModule,
+    DocumentGraphFinanceModule,
     JournalEntriesFinanceModule,
     PostingFlowFinanceModule,
     PostingRulesFinanceModule,

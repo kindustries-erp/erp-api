@@ -7,6 +7,7 @@ import { GarageItemCommandService } from './garage-item-command.service';
 describe('GarageItemCommandService', () => {
   let repo: { create: jest.Mock; save: jest.Mock; findOne: jest.Mock };
   let service: GarageItemCommandService;
+  const groups = { assertAccounts: jest.fn() };
   const dto: CreateGarageItemDto = {
     itemCode: ' pt-90915 ',
     itemName: 'Lọc  dầu',
@@ -20,8 +21,10 @@ describe('GarageItemCommandService', () => {
       save: jest.fn((value: object) => Promise.resolve(value)),
       findOne: jest.fn().mockResolvedValue(null),
     };
+    groups.assertAccounts.mockReset().mockResolvedValue(undefined);
     service = new GarageItemCommandService(
       repo as unknown as Repository<GarageItem>,
+      groups as never,
     );
   });
 
@@ -96,5 +99,33 @@ describe('GarageItemCommandService', () => {
     await service.softDelete(entity);
 
     expect(entity.isDeleted).toBe(true);
+  });
+
+  it('lưu tài khoản ghi đè sau khi kiểm tài khoản; null là về theo nhóm hàng', async () => {
+    const saved = await service.create({
+      ...dto,
+      inventoryAccountId: 'a-1562',
+      cogsAccountId: null,
+    });
+    expect(groups.assertAccounts).toHaveBeenCalledWith(
+      expect.objectContaining({ inventoryAccountId: 'a-1562' }),
+    );
+    expect(saved).toEqual(
+      expect.objectContaining({
+        inventoryAccountId: 'a-1562',
+        cogsAccountId: null,
+      }),
+    );
+    expect(saved).not.toHaveProperty('revenueAccountId');
+  });
+
+  it('không lưu khi tài khoản ghi đè không hợp lệ', async () => {
+    groups.assertAccounts.mockRejectedValue(
+      new BadRequestException('Có tài khoản kế toán không tồn tại'),
+    );
+    await expect(
+      service.create({ ...dto, revenueAccountId: 'ghost' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repo.save).not.toHaveBeenCalled();
   });
 });

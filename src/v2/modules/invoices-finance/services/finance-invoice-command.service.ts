@@ -9,6 +9,10 @@ import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/platform/base/helpers/extra-data.util';
+import {
+  assertNotMatched,
+  changesMatchedValue,
+} from '../helpers/invoice-match-guard.helper';
 import { toInvoiceEntityFields } from '../helpers/invoice.mapper';
 import {
   primaryBranchId,
@@ -89,6 +93,8 @@ export class FinanceInvoiceCommandService {
   async update(entity: Invoice, dto: UpdateInvoiceDto): Promise<Invoice> {
     assertInvoiceExtraData(dto.extraData, dto.items);
     return this.dataSource.transaction(async (manager) => {
+      if (changesMatchedValue(entity, dto))
+        await assertNotMatched(manager, entity.id);
       const nextBranchIds = resolveBranchIds(dto);
       const branchChanged =
         nextBranchIds !== undefined &&
@@ -157,6 +163,7 @@ export class FinanceInvoiceCommandService {
   /** Đã ghi sổ thì phải hủy bút toán trước; bút toán chờ duyệt bị bỏ cùng hóa đơn. */
   softDelete(entity: Invoice): Promise<Invoice> {
     return this.dataSource.transaction(async (manager) => {
+      await assertNotMatched(manager, entity.id);
       const latest = await this.journal.findLatest(
         manager,
         'INVOICE',

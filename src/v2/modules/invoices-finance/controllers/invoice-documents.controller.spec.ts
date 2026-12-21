@@ -8,7 +8,8 @@ describe('InvoiceDocumentsController', () => {
     journalEntry: jest.fn(async () => null),
     traceabilityGraph: jest.fn(async () => ({ nodes: [], edges: [] })),
   };
-  const ctrl = new InvoiceDocumentsController(documents as any);
+  const lines = { find: jest.fn(async () => ({ lines: [] })) };
+  const ctrl = new InvoiceDocumentsController(documents as any, lines as any);
   const invoices = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 
   it('bút toán cần thêm quyền đọc nhật ký kế toán', () => {
@@ -20,6 +21,9 @@ describe('InvoiceDocumentsController', () => {
     ]);
     expect(
       Reflect.getMetadata(RBAC_PERMISSIONS_KEY, ctrl.traceability),
+    ).toEqual([invoices]);
+    expect(
+      Reflect.getMetadata(RBAC_PERMISSIONS_KEY, ctrl.adjustedLines),
     ).toEqual([invoices]);
   });
 

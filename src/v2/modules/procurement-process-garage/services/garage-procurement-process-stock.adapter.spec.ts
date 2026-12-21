@@ -23,6 +23,7 @@ describe('GarageProcurementProcessStockAdapter', () => {
           unit: 'Cái',
           qty: 2,
           unitCost: 10,
+          invoiceFlag: 1,
         },
       ],
     });
@@ -40,6 +41,7 @@ describe('GarageProcurementProcessStockAdapter', () => {
           transactionType: 'RECEIPT',
           qty: 2,
           unitCost: 10,
+          invoiceFlag: 1,
         }),
       ],
     );

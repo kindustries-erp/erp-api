@@ -177,6 +177,7 @@ describe('GarageProcurementProcessService.postReceipt', () => {
             unit: 'Cái',
             qty: 2,
             unitCost: 10,
+            invoiceFlag: 1,
           },
         ],
       }),

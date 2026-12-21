@@ -1,5 +1,5 @@
 /** Nhóm chứng từ mà người nghe quan tâm; thêm nhóm mới khi có người nghe cần. */
-export const DOCUMENT_SCOPES = ['CASHFLOW', 'INVOICE'] as const;
+export const DOCUMENT_SCOPES = ['CASHFLOW', 'INVOICE', 'STOCK'] as const;
 export type DocumentScope = (typeof DOCUMENT_SCOPES)[number];
 
 /** Chứng từ đã thay đổi và đã commit (tạo, sửa, hủy, cấn trừ...). */

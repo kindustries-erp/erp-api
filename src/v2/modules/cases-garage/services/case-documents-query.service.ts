@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { TraceabilityGraphDto } from '@/common/dto/document-traceability.dto';
 import { buildPagination } from '@/common/utils/paginated-result';
-import { DocumentGraphService } from '@/v2/core/engines/document-graph';
+import { FinanceGraphService } from '@/v2/modules/document-graph-finance/services/finance-graph.service';
 import type { CaseLinkedInvoiceListResponse } from '../dto/case-financials.types';
 import { applyCaseFiguresToGraph } from '../helpers/case-traceability.mapper';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
 import { CaseDetailQueryService } from './case-detail-query.service';
-import { CaseGraphReader } from './case-graph.reader';
 
 /**
  * Chứng từ liên kết của một vụ việc (chỉ đọc). Luôn lấy vụ việc qua `CaseDetailQueryService` trước
@@ -17,8 +16,7 @@ export class CaseDocumentsQueryService {
   constructor(
     private readonly detail: CaseDetailQueryService,
     private readonly legacy: LegacyCaseReader,
-    private readonly graphs: DocumentGraphService,
-    private readonly reader: CaseGraphReader,
+    private readonly graphs: FinanceGraphService,
   ) {}
 
   async linkedInvoices(
@@ -40,7 +38,7 @@ export class CaseDocumentsQueryService {
     userId: string | undefined,
   ): Promise<TraceabilityGraphDto> {
     const item = await this.detail.findById(branchId, id);
-    const graph = await this.graphs.build(this.reader, item.id, userId);
+    const graph = await this.graphs.build('GARAGE_CASE', item.id, userId);
     return applyCaseFiguresToGraph(graph, item);
   }
 }

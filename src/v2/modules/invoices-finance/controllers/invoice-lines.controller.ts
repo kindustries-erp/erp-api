@@ -12,11 +12,13 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
+import { InvoiceLineItemListResponseDto } from '../dto/invoice-line-item.dto';
 import { InvoiceLineListResponseDto } from '../dto/invoice-line-list.dto';
 import {
   ColumnOptionsInvoiceLinesDto,
   QueryInvoiceLinesDto,
 } from '../dto/query-invoice-lines.dto';
+import { InvoiceLineItemsQueryService } from '../services/invoice-line-items-query.service';
 import { InvoiceLinesQueryService } from '../services/invoice-lines-query.service';
 
 const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
@@ -27,7 +29,10 @@ const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/invoices/lines')
 export class InvoiceLinesController {
-  constructor(private readonly lines: InvoiceLinesQueryService) {}
+  constructor(
+    private readonly lines: InvoiceLinesQueryService,
+    private readonly items: InvoiceLineItemsQueryService,
+  ) {}
 
   @RequirePermissions(READ_INVOICE)
   @ApiOperation({ summary: 'Dòng hàng theo chiều hóa đơn và MST đối tác' })
@@ -43,5 +48,21 @@ export class InvoiceLinesController {
   @Get('column-options')
   columnOptions(@Query() query: ColumnOptionsInvoiceLinesDto) {
     return this.lines.findColumnOptions(query);
+  }
+
+  @RequirePermissions(READ_INVOICE)
+  @ApiOperation({ summary: 'Dòng hàng gom theo mặt hàng' })
+  @ApiOkResponse({ type: InvoiceLineItemListResponseDto })
+  @Get('items')
+  findItems(@Query() query: QueryInvoiceLinesDto) {
+    return this.items.findAll(query);
+  }
+
+  @RequirePermissions(READ_INVOICE)
+  @ApiOperation({ summary: 'Giá trị của một cột trong bảng theo mặt hàng' })
+  @ApiOkResponse({ type: ColumnOptionsResponseDto })
+  @Get('items/column-options')
+  itemColumnOptions(@Query() query: ColumnOptionsInvoiceLinesDto) {
+    return this.items.findColumnOptions(query);
   }
 }

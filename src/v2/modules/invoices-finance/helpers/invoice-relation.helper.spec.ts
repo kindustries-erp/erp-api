@@ -29,7 +29,7 @@ const adjust = (over: Partial<InvoiceRelationRow> = {}) =>
   });
 
 describe('buildInvoiceRelations', () => {
-  it('liên kết hai chiều và cộng nhiều lần điều chỉnh còn hiệu lực', () => {
+  it('liên kết hai chiều với nhiều lần điều chỉnh', () => {
     const a1 = adjust();
     const a2 = adjust({ id: 'a2', invoiceNo: '1900', totalAmount: '-50' });
     const a3 = adjust({
@@ -45,20 +45,30 @@ describe('buildInvoiceRelations', () => {
       ['ADJUSTED_BY', 'a2'],
       ['ADJUSTED_BY', 'a3'],
     ]);
-    expect(map.get('o')?.adjustedTotalAmount).toBe(850);
     expect(map.get('a1')?.relations).toEqual([
       expect.objectContaining({ role: 'ADJUSTS', id: 'o' }),
     ]);
-    expect(map.get('a1')?.adjustedTotalAmount).toBeUndefined();
   });
 
-  it('thay thế: không có số còn lại sau điều chỉnh', () => {
+  it('cùng ngày thì xếp theo số hóa đơn, không theo id', () => {
+    const rows = [
+      original,
+      adjust({ id: 'a1', invoiceNo: '1000' }),
+      adjust({ id: 'a2', invoiceNo: '999' }),
+    ];
+    expect(
+      buildInvoiceRelations(rows, rows)
+        .get('o')
+        ?.relations.map((r) => r.invoiceNo),
+    ).toEqual(['999', '1000']);
+  });
+
+  it('thay thế: hai chiều, kể cả khi hóa đơn thay thế lại bị điều chỉnh', () => {
     const replaced = row({ taxInvoiceStatus: 4 });
     const by = adjust({ taxInvoiceStatus: 5, totalAmount: '900' });
     const map = buildInvoiceRelations([replaced, by], [replaced, by]);
     expect(map.get('o')).toEqual({
       relations: [expect.objectContaining({ role: 'REPLACED_BY', id: 'a1' })],
-      adjustedTotalAmount: undefined,
     });
     expect(map.get('a1')?.relations[0].role).toBe('REPLACES');
   });
@@ -78,5 +88,23 @@ describe('buildInvoiceRelations', () => {
       [original, otherSerial, otherSeller],
     );
     expect(map.size).toBe(0);
+  });
+
+  it('lần ghép của kế toán có matchId và được ưu tiên hơn số gốc trên hóa đơn', () => {
+    const other = row({ id: 'p', invoiceNo: '2000' });
+    const noRef = adjust({ id: 'a2', relatedInvoiceNo: null });
+    const rows = [original, other, adjust(), noRef];
+    const map = buildInvoiceRelations(rows, rows, [
+      { matchId: 'm1', originalId: 'p', adjustingId: 'a1' },
+      { matchId: 'm2', originalId: 'p', adjustingId: 'a2' },
+    ]);
+    expect(map.get('o')).toBeUndefined();
+    expect(map.get('p')?.relations.map((r) => [r.id, r.matchId])).toEqual([
+      ['a1', 'm1'],
+      ['a2', 'm2'],
+    ]);
+    expect(map.get('a2')?.relations).toEqual([
+      expect.objectContaining({ role: 'ADJUSTS', id: 'p', matchId: 'm2' }),
+    ]);
   });
 });

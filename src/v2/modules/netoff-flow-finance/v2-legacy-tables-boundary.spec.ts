@@ -23,6 +23,9 @@ const FORBIDDEN = [
 /** Script migrate garage V1 → V2 một lần (KINDU-4961) đọc cột liên kết sao kê của phiếu V1. */
 const EXCEPTIONS = [
   'modules/cashflow-garage/migration/v1-migration.source.ts: erp_bank_transaction_id',
+  // Script sửa ngày giờ sao kê V2 theo dữ liệu gốc V1, chạy một lần (KINDU-5369); V1 chỉ đọc.
+  'modules/cashflow-vouchers-management/scripts/statement-v1-repair.sql.ts: erp_invoice_voucher_netoff',
+  'modules/cashflow-vouchers-management/scripts/statement-v1-repair.sql.ts: erp_bank_transactions',
   // Đồng bộ GDT trên V2 mirror hóa đơn về bảng V1 (cùng id) cho các chỗ V1 còn đọc (invoice-gdt-sync-v2).
   'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoices',
   'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoice_items',
@@ -34,11 +37,6 @@ const FORBIDDEN_IMPORTS = [
   '@/bank-transactions-core',
   // Service sơ đồ chứng từ dùng chung đọc bảng V1; V2 dùng `core/engines/document-graph`.
   'document-traceability.service',
-];
-
-const IMPORT_EXCEPTIONS = [
-  // Sơ đồ chứng từ của hóa đơn V2 chưa chuyển sang `document-graph`.
-  'modules/invoices-finance/services/invoice-documents-query.service.ts: document-traceability.service',
 ];
 
 const sources = (dir: string): string[] =>
@@ -71,8 +69,7 @@ describe('ranh giới V2 ↔ bảng V1', () => {
           FORBIDDEN_IMPORTS.filter((m) => l.includes(m)).map(
             (m) => `${relative(V2, file)}: ${m}`,
           ),
-        )
-        .filter((hit) => !IMPORT_EXCEPTIONS.includes(hit));
+        );
     });
     expect(offenders).toEqual([]);
   });

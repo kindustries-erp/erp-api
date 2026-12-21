@@ -86,19 +86,28 @@ export class FinanceInvoicesService {
 
   async findOne(id: string) {
     const entity = await this.requireById(id);
-    const [items, branches, suggestions, posting, categories, relations] =
-      await Promise.all([
-        this.query.findItems(id),
-        this.query.findBranches([entity]),
-        this.suggestion.suggestFor([entity]),
-        this.postingStates([id]),
-        this.query.findCategories([entity]),
-        this.relations.findFor([entity]),
-      ]);
+    const [
+      items,
+      amounts,
+      branches,
+      suggestions,
+      posting,
+      categories,
+      relations,
+    ] = await Promise.all([
+      this.query.findItems(id),
+      this.query.findAmounts(id),
+      this.query.findBranches([entity]),
+      this.suggestion.suggestFor([entity]),
+      this.postingStates([id]),
+      this.query.findCategories([entity]),
+      this.relations.findFor([entity]),
+    ]);
     return {
       message: INVOICE_MESSAGES.FETCHED,
       data: {
         ...toInvoiceResponse(entity, items, branches),
+        ...amounts,
         ...categoryFields(entity, categories),
         ...relations.get(entity.id),
         suggestedAccounting: suggestions.get(entity.id) ?? null,

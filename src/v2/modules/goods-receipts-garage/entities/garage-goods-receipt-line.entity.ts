@@ -24,6 +24,13 @@ export class GarageGoodsReceiptLine extends BaseGoodsReceiptLineEntity {
   })
   procurementOrderLineId?: string | null;
 
+  /**
+   * Hàng có hóa đơn mua (true, kể cả hóa đơn chưa về) hay không có hóa đơn (false).
+   * Dòng không hóa đơn hạch toán ngay khi ghi sổ phiếu; dòng có hóa đơn chờ hóa đơn mua.
+   */
+  @Column({ type: 'boolean', name: 'has_invoice', default: true })
+  hasInvoice: boolean;
+
   @ManyToOne('GarageGoodsReceipt', (receipt: any) => receipt.lines, {
     onDelete: 'CASCADE',
   })

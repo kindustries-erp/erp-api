@@ -39,3 +39,14 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 - DTO create/update: `unitPrice?: number | null` (≥ 0, 2 số lẻ, tối đa `GARAGE_ITEM_MAX_UNIT_PRICE`; `null` = xóa giá) và `itemGroup?: string | null` (≤ 32 ký tự, server chuẩn hóa chữ hoa; `null` = xóa).
 - Response có `itemGroup` và `unitPrice` (số hoặc `null`). List lọc/sắp xếp được theo `itemGroup`/`unitPrice`; tìm kiếm gồm `itemGroup`.
 - Nạp danh mục: `parseGarageCatalogRows` trả `unitPrice` = `GiaBan1` làm tròn 2 số lẻ (trống hoặc âm thì `null`).
+
+## Nhóm hàng và tài khoản kế toán (2026-12-20, KINDU-5375/5376)
+
+- Bảng `item_groups_garage` (`group_code` unique, `group_name`, `inventory_account_id`, `revenue_account_id`, `cogs_account_id`, `is_active`). `items_garage.item_group` lưu `group_code`; mã hàng có 3 cột `*_account_id` để ghi đè.
+- CRUD `api/v2/items-garage/groups` (quyền `garage_items`; controller đăng ký trước controller mã hàng). Mã nhóm chuẩn hóa chữ hoa; đổi mã hoặc xóa bị chặn khi còn mã hàng.
+- Tài khoản gắn cho nhóm và mã hàng phải là tài khoản gốc đang dùng, không nhận tài khoản con. Response mã hàng có `effectiveAccounts` (ghi đè trước, nhóm đang dùng sau; `sources` = `ITEM` / `GROUP` / `null`), tính ở `helpers/garage-item-account.resolver.ts`.
+
+## Tài khoản mã hàng dùng cho giá vốn kho (2026-12-20, KINDU-5459)
+
+- `StockIssuePostingSourceAdapter` (skill `posting-flow-finance`) dùng `resolveGarageItemAccounts` để chọn tài khoản kho và giá vốn của từng dòng phiếu xuất. Mã hàng không có nhóm hoặc nhóm thiếu tài khoản làm bút toán kho mang cảnh báo `ITEM_ACCOUNT_MISSING`.
+- Phiếu dịch vụ dùng mã chưa có trong `items_garage` không tự tạo mã; phiếu xuất kho nằm ở nháp với lý do `ITEM_NOT_IN_CATALOG`.

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import type { NotificationPayload } from '@/v2/core/platform/notifications';
 import {
   PROCUREMENT_FLOW_EVENTS,
@@ -19,16 +20,26 @@ interface NotificationPlan {
 
 /**
  * Cổng sự kiện của luồng mua garage: báo người tạo đơn mua khi phiếu nhập kho gắn đơn của họ
- * được ghi sổ hoặc hủy. Chạy SAU commit; lỗi gửi do lõi ghi log, không làm hỏng luồng.
+ * được ghi sổ hoặc hủy, và báo hạch toán dựng bút toán của phiếu. Chạy SAU commit; lỗi gửi do lõi ghi log, không làm hỏng luồng.
  */
 @Injectable()
 export class GarageProcurementProcessEventsService implements ProcurementFlowEventPort {
   constructor(
     private readonly dataSource: DataSource,
     private readonly publisher: NotificationsPublisherService,
+    private readonly bus: FlowEventBus,
   ) {}
 
   async publish(events: ProcurementFlowEvent[]): Promise<void> {
+    // Hạch toán trước: lỗi gửi thông báo không được chặn việc sinh bút toán.
+    await this.bus.publish(
+      events.map((event) => ({
+        type: 'DOCUMENT_CHANGED' as const,
+        scope: 'STOCK' as const,
+        ids: [event.documentId],
+        actorId: event.actorId ?? null,
+      })),
+    );
     for (const event of events) {
       const plan = await this.planFor(event);
       if (plan) {

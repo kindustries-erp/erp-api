@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import {
   DataSource,
+  EntityManager,
   EntityTarget,
   FindOptionsWhere,
   ILike,
@@ -53,6 +54,7 @@ export abstract class AbstractStockLineVoucherQueryService<
     if (query.status) {
       (where as Record<string, unknown>).status = query.status;
     }
+    Object.assign(where, this.extraWhere(query));
     const repo = this.dataSource.getRepository(
       this.headerEntity,
     ) as Repository<H>;
@@ -63,6 +65,11 @@ export abstract class AbstractStockLineVoucherQueryService<
       take: pageSize,
     });
     return toPagedList(items, page, pageSize, total);
+  }
+
+  /** CUSTOM: điều kiện lọc riêng của module (ví dụ theo chứng từ nguồn). Mặc định không lọc thêm. */
+  protected extraWhere(_query: StockVoucherListQuery): Record<string, unknown> {
+    return {};
   }
 
   /** Chi tiết chứng từ kèm dòng. Ném 404 khi không có hoặc đã xóa mềm. */
@@ -82,8 +89,12 @@ export abstract class AbstractStockLineVoucherQueryService<
   }
 
   /** Số chứng từ kế tiếp trong ngày, dùng chung cơ chế đánh số của lõi nhập kho. */
-  async nextVoucherNo(voucherDate?: string): Promise<string> {
-    const repo = this.dataSource.getRepository(
+  async nextVoucherNo(
+    voucherDate?: string | Date,
+    manager?: EntityManager,
+  ): Promise<string> {
+    // Có `manager` thì đọc trong transaction của bên gọi để thấy cả phiếu vừa tạo chưa commit.
+    const repo = (manager ?? this.dataSource).getRepository(
       this.headerEntity,
     ) as Repository<H>;
     return this.voucherEngine.generateDailyVoucherNo(

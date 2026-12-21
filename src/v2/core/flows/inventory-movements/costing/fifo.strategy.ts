@@ -19,6 +19,7 @@ export const fifoStrategy: CostingStrategy = {
       ledgerScope: balance.ledgerScope,
       branchId: balance.branchId,
       itemCode: balance.itemCode,
+      invoiceFlag: balance.invoiceFlag,
       qtyRemaining: String(qty),
       unitCost: String(roundTo(unitCost, 2)),
       receivedAt: transactionDate,
@@ -64,6 +65,7 @@ async function consumeLayers(
       ledgerScope: balance.ledgerScope,
       branchId: balance.branchId ?? IsNull(),
       itemCode: balance.itemCode,
+      invoiceFlag: balance.invoiceFlag,
     },
     order: { receivedAt: 'ASC', id: 'ASC' },
   });

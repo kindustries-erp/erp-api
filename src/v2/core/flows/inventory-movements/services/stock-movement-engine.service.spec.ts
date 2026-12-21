@@ -23,50 +23,49 @@ const doc: StockDocumentContext = {
   createdBy: 'u1',
 };
 
-/** Giả lập số dư theo mã hàng và sổ giao dịch trong bộ nhớ. */
+/** Giả lập số dư theo mã hàng và sổ giao dịch trong bộ nhớ. Khóa `MÃ` là ngăn 0, `MÃ#1` là ngăn 1. */
 function setup(
   initial: Record<string, { qty: number; value: number }> = {},
   originals: unknown[] = [],
 ) {
   const balances: Record<string, any> = {};
+  const keyOf = (key: { itemCode: string; invoiceFlag?: number }) =>
+    key.invoiceFlag ? `${key.itemCode}#1` : key.itemCode;
+  const row = (code: string, qty: number, value: number) => ({
+    ledgerScope: 'GARAGE',
+    branchId: null,
+    itemCode: code.split('#')[0],
+    invoiceFlag: code.endsWith('#1') ? 1 : 0,
+    qtyOnHand: String(qty),
+    inventoryValue: String(value),
+    avgCost: String(qty ? value / qty : 0),
+  });
   for (const [code, v] of Object.entries(initial)) {
-    balances[code] = {
-      ledgerScope: 'GARAGE',
-      branchId: null,
-      itemCode: code,
-      qtyOnHand: String(v.qty),
-      inventoryValue: String(v.value),
-      avgCost: String(v.qty ? v.value / v.qty : 0),
-    };
+    balances[code] = row(code, v.qty, v.value);
   }
   const txInserts: any[] = [];
+  const lock = jest.fn(
+    async (_m: unknown, _t: unknown, key: { itemCode: string }) =>
+      balances[keyOf(key)] ?? null,
+  );
   const balanceService = {
     ensureRow: jest.fn(
       async (_m: unknown, _t: unknown, key: { itemCode: string }) => {
-        balances[key.itemCode] ??= {
-          ledgerScope: 'GARAGE',
-          branchId: null,
-          itemCode: key.itemCode,
-          qtyOnHand: '0',
-          inventoryValue: '0',
-          avgCost: '0',
-        };
+        balances[keyOf(key)] ??= row(keyOf(key), 0, 0);
       },
     ),
-    lockRow: jest.fn(
-      async (_m: unknown, _t: unknown, key: { itemCode: string }) =>
-        balances[key.itemCode],
-    ),
+    lockRow: lock,
+    lockRowIfExists: lock,
   } as unknown as StockBalanceService;
   const txRepo = {
-    insert: jest.fn(async (row: any) => {
-      txInserts.push(row);
+    insert: jest.fn(async (entry: any) => {
+      txInserts.push(entry);
     }),
     find: jest.fn(async () => originals),
   };
   const manager = {
     getRepository: jest.fn(() => txRepo),
-    save: jest.fn(async (_t: unknown, row: unknown) => row),
+    save: jest.fn(async (_t: unknown, entry: unknown) => entry),
   } as any;
   return {
     engine: new StockMovementEngineService(balanceService),
@@ -237,5 +236,99 @@ describe('StockMovementEngineService.reverse', () => {
     await expect(engine.reverse(manager, config, doc)).rejects.toBeInstanceOf(
       ConflictException,
     );
+  });
+});
+
+describe('StockMovementEngineService: ngăn có/không hóa đơn', () => {
+  const two: StockLedgerConfig = { ...config, invoiceBuckets: [0, 1] };
+  const move = (extra: Partial<StockMoveLine>): StockMoveLine => ({
+    itemCode: 'P1',
+    itemName: 'Lọc dầu',
+    unit: 'Cái',
+    qty: 1,
+    direction: 'OUT',
+    transactionType: 'ISSUE',
+    ...extra,
+  });
+
+  it('nhập vào đúng ngăn khai báo, không đụng ngăn kia', async () => {
+    const { engine, manager, balances, txInserts } = setup({
+      P1: { qty: 2, value: 200 },
+    });
+    await engine.post(manager, two, doc, [
+      move({ direction: 'IN', qty: 3, unitCost: 150, invoiceFlag: 1 }),
+    ]);
+    expect(Number(balances['P1#1'].qtyOnHand)).toBe(3);
+    expect(Number(balances.P1.qtyOnHand)).toBe(2);
+    expect(txInserts[0].invoiceFlag).toBe(1);
+  });
+
+  it('xuất hết ngăn không hóa đơn rồi mới lấy ngăn có hóa đơn, mỗi ngăn giá riêng', async () => {
+    const { engine, manager, balances, txInserts } = setup({
+      P1: { qty: 2, value: 200 },
+      'P1#1': { qty: 5, value: 750 },
+    });
+    const [posted] = await engine.post(manager, two, doc, [move({ qty: 3 })]);
+    expect(posted.allocations).toEqual([
+      { invoiceFlag: 0, qty: 2, unitCost: 100 },
+      { invoiceFlag: 1, qty: 1, unitCost: 150 },
+    ]);
+    expect(posted.appliedAmount).toBe(350);
+    expect(posted.appliedUnitCost).toBe(116.67);
+    expect(Number(balances.P1.qtyOnHand)).toBe(0);
+    expect(Number(balances['P1#1'].qtyOnHand)).toBe(4);
+    expect(txInserts.map((t) => [t.invoiceFlag, t.qtyOut])).toEqual([
+      [0, '2'],
+      [1, '1'],
+    ]);
+  });
+
+  it('thiếu tồn tính trên tổng hai ngăn và không trừ ngăn nào', async () => {
+    const { engine, manager, balances, txInserts } = setup({
+      P1: { qty: 2, value: 200 },
+      'P1#1': { qty: 1, value: 150 },
+    });
+    await expect(
+      engine.post(manager, two, doc, [move({ qty: 4 })]),
+    ).rejects.toThrow('còn 3, cần 4');
+    expect(Number(balances.P1.qtyOnHand)).toBe(2);
+    expect(txInserts).toHaveLength(0);
+  });
+
+  it('sổ một ngăn 1 (kho hóa đơn) chỉ dùng ngăn 1', async () => {
+    const { engine, manager, balances, txInserts } = setup({
+      'P1#1': { qty: 2, value: 200 },
+    });
+    await engine.post(manager, { ...config, invoiceBuckets: [1] }, doc, [
+      move({ qty: 1 }),
+      move({ direction: 'IN', qty: 1, unitCost: 100 }),
+    ]);
+    expect(Number(balances['P1#1'].qtyOnHand)).toBe(2);
+    expect(txInserts.every((t) => t.invoiceFlag === 1)).toBe(true);
+  });
+
+  it('đảo phiếu xuất trả hàng về đúng ngăn đã lấy', async () => {
+    const original = (
+      invoiceFlag: number,
+      qtyOut: string,
+      unitCost: string,
+    ) => ({
+      ledgerScope: 'GARAGE',
+      branchId: null,
+      itemCode: 'P1',
+      invoiceFlag,
+      transactionType: 'ISSUE',
+      qtyIn: '0',
+      qtyOut,
+      unitCost,
+      createdAt: new Date(),
+    });
+    const { engine, manager, balances } = setup(
+      { P1: { qty: 0, value: 0 }, 'P1#1': { qty: 4, value: 600 } },
+      [original(0, '2', '100'), original(1, '1', '150')],
+    );
+    await engine.reverse(manager, two, doc);
+    expect(Number(balances.P1.inventoryValue)).toBe(200);
+    expect(Number(balances['P1#1'].inventoryValue)).toBe(750);
   });
 });

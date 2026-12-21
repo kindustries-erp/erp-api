@@ -7,6 +7,8 @@ description: Module vụ việc garage v2 (api/v2/cases-garage), CRUD trên bả
 
 Vị trí: `src/v2/modules/cases-garage`. Entity `CaseGarage` (header, `cases_garage`, soft delete `isDeleted`) extends `BaseCaseEntity` và `CaseLineGarage` (dòng, `case_lines_garage`, FK `case_id` ON DELETE CASCADE) extends `BaseCaseLineEntity`, cả hai từ lõi `cases-core` (xem `../cases-core/SKILL.md`). Migration tạo bảng `20261119120000`; đổi tên bảng dòng, thêm cột override, xóa cột legacy, thêm cột tiến độ: `20261122190000`–`20261122190400`. Plan: `cases-garage-core`. Route/response vẫn dùng tên `services` cho dòng.
 
+> **KGara đã ngừng, đồng bộ bị khóa (2026-12-21, KINDU-5634).** Code còn giữ, gắn `@deprecated`. Mọi mô tả "Đồng bộ KGara" bên dưới chỉ là lịch sử. Khóa ba lớp: UI `KGARA_SYNC_UI_ENABLED=false` (`erp-web/src/v2/shared/constants/kgaraSync.ts`); API cờ `KGARA_API_ENABLED` mặc định tắt, 10 `POST /greenway/sync/*` và cổng V2 trả 410 "KGara đã ngừng, không còn đồng bộ." (`kgara-api-core/helpers/kgara-availability.helper.ts`); `KgaraClientService` không gửi request. Đọc bảng `kgara_*`, lịch sử, nhãn nguồn và "Xuất Excel" vẫn dùng được. Bật lại: `KGARA_API_ENABLED=true` và restart API, đổi cờ web rồi deploy.
+
 ## 1. Nguồn gốc (`origin`)
 - `NATIVE`: nhập tay ở v2, sửa mọi field, xóa mềm được. Tổng tiền tính từ dòng trong cùng transaction; `paidAmount` = 0 cho tới khi nối thu chi/cấn trừ.
 - `KGARA_SYNC`: chiếu từ `kgara_cases`, cùng UUID với `kgara_cases.id`. Sửa được hầu hết field qua cơ chế override (mục 4); khóa định danh (`caseCode`, `origin`, `externalId`, `accountKey`, `branchExternalId`) và tiền suy ra từ công nợ (`paidAmount`, `outstandingAmount`) bị 400; không sửa dòng `services` kèm header (dùng route dòng); xóa mềm `isDeleted` như NATIVE, projector không hồi sinh phiếu đã xóa. Sửa đè không ghi ngược `kgara_*` (kể cả 6 field ERP, từ 2026-12-16). KGara đã tắt (2026-12-17, KINDU-5058): phiếu cũ sửa như NATIVE trên V2, V1 giữ nguyên để truy vết. Sửa/thêm/xóa dòng của phiếu KGara thì `CaseLineCommandService.edit` gọi `recomputeSyncedCaseTotals` (`helpers/synced-case-totals.helper.ts`): tính lại `totalAmountWithTax`, `revenue`, `cost`, `profit` từ dòng còn hiệu lực rồi ghi override và `refreshAmounts`. Nếu bật lại KGara, nút sync vẫn chạy qua V1 rồi chiếu sang V2; field đã sửa giữ giá trị V2, field chưa sửa nhận giá trị KGara.
@@ -92,7 +94,7 @@ Dòng: `noi_dung_chi_tiet`→`description`, `san_pham_code/name`, `loai_san_pham
 Chưa tắt được V1. V2 đã tự tính số tiền; những phần sau vẫn do V1 sở hữu:
 - Cấn trừ trên phiếu: V1 ghi, V2 chỉ đọc (Q4: V2 không ghi cấn trừ, thanh toán qua phiếu thu chi garage V2). Gắn, gỡ hóa đơn: V2 ghi vào bảng V1 qua `legacy-source/` (đợt 2).
 - Đồng bộ KGara: `legacy-source/legacy-case-sync.port.ts` gọi bộ đồng bộ V1.
-- Sơ đồ chứng từ liên kết (KINDU-5314, 2026-12-19): chỉ đọc bảng V2, cả phiếu NATIVE. `CaseDocumentsQueryService.traceabilityGraph` → `detail.findById` (kiểm chi nhánh, xóa mềm) → `DocumentGraphService` (`core/engines/document-graph`: duyệt 3 chặng, che theo quyền cả nút lẫn tiền trên cạnh) với `CaseGraphReader` (phiếu, thu chi) và `CaseGraphFinanceReader` (hóa đơn, dòng tiền, bút toán) → `applyCaseFiguresToGraph`. SQL ở `helpers/case-graph.sql.ts`, `case-graph-finance.sql.ts`; nút và cạnh ở `case-graph.mapper.ts` (giữ id cạnh `e-case-…-inv-…`, `manual-<id phiếu thu chi V2>`: web dựa vào). Mã phiếu trùng thì chỉ nhận hóa đơn gắn trực tiếp, không dò `settlement_order`. Chưa kiểm chi nhánh cho phiếu liên quan (không hiện tiền). `document-traceability.service.ts` chỉ còn cho V1 và sơ đồ hóa đơn V2.
+- Sơ đồ chứng từ liên kết (KINDU-5314, 2026-12-19): chỉ đọc bảng V2, cả phiếu NATIVE. `CaseDocumentsQueryService.traceabilityGraph` → `detail.findById` (kiểm chi nhánh, xóa mềm) → `FinanceGraphService.build('GARAGE_CASE', …)` của module `document-graph-finance` (bộ đọc dùng chung với hóa đơn và dòng tiền, xem skill đó) → `applyCaseFiguresToGraph`. (Giữ id cạnh `e-case-…-inv-…`, `manual-<id phiếu thu chi V2>`: web dựa vào). Mã phiếu trùng thì chỉ nhận hóa đơn gắn trực tiếp, không dò `settlement_order`. Chưa kiểm chi nhánh cho phiếu liên quan (không hiện tiền). `document-traceability.service.ts` chỉ còn cho V1.
 - Trước khi deploy DB chưa có liên kết hóa đơn V2: chạy `scripts/migrate-case-invoice-links.ts --env=<file>` (mặc định chạy thử; ghi cần `--apply --confirm=<DB>`), chép `kgara_case_linked_invoice` sang `case_invoice_links_garage`, chạy lại được. `erp_demo` đã chạy (159 dòng); staging, production chưa.
 - Luật công nợ OJ: `legacy-source/legacy-oj.rules.ts` bọc luật của V1.
 - Nguồn dữ liệu: projector đọc `kgara_cases` (payload `raw_data` bị V1 gộp nông, có chèn khóa ERP).
@@ -142,3 +144,17 @@ Follow-up:
 
 ## Tra cứu theo số phiếu
 - `GET by-code/:code` bỏ bản đã xóa; số trùng ở hai tài khoản garage trả 409. Link drawer trên web dùng số phiếu qua route này.
+
+## Trừ kho theo phiếu dịch vụ (2026-12-20, module Plane `garage-stock-flow`, KINDU-5459)
+
+- `cases-garage` không import module kho. Cổng lười `CASE_STOCK_ISSUE_SYNC` (`helpers/case-stock-issue.notify.ts`, cùng mẫu `NATIVE_CASE_DEBT_SYNC`) lấy qua `ModuleRef`; không có provider hoặc chưa đặt `GARAGE_CASE_STOCK_ISSUE_FROM` thì không làm gì.
+- Gọi `syncCaseStockIssue` trong transaction của: `CaseCommandService.update` (khi gửi `services`), `updateStatus`, `softDelete`, `CaseLineCommandService.edit`, `CaseRevertService.revertCase` (khi trạng thái đổi theo KGara) và `revertLine`. Lỗi kho không chặn lệnh phiếu dịch vụ: thiếu tồn thì phiếu xuất ở nháp.
+- Sau commit, facade `CasesGarageService` (kể cả `revertCase`, `revertLine`), `CaseWorkshopTrackService.track` và `CaseLinkedInvoiceCommandService` gọi `notifyCaseStockChanged` (không ném lỗi). Liên kết hoặc gỡ hóa đơn bán ra làm bút toán kho chờ duyệt dựng lại vì cờ hóa đơn đổi. `trackNew` không phát sự kiện (phiếu mới chưa có phụ tùng).
+- `GET :id` trả `stockIssue: { id, voucherNo, status, pendingReason, pendingItemCodes } | null`.
+- Luật trạng thái hiện không cho lùi `IN_PROGRESS → QUOTED`, nên kho chỉ hoàn khi phiếu bị hủy hoặc xóa.
+- Chi tiết quy tắc trừ kho: skill `inventory-movements-core`.
+
+## Chi nhánh mặc định và bút toán doanh thu (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Tạo phiếu NATIVE không gửi `branchId` thì lấy chi nhánh garage mặc định (chọn ở `/settings-branch`, skill `branches-core`), không theo chi nhánh đang chọn trên header. Chi tiết phiếu trả `branchName`, web hiện ngay dưới Số chứng từ.
+- Phiếu `COMPLETED` không có hóa đơn bán còn hiệu lực sinh bút toán `SERVICE_CASE` chờ duyệt; gắn hóa đơn sau thì bút toán này tự gỡ. Chi tiết: skill `posting-flow-finance`.

@@ -84,11 +84,13 @@ const toLine = (
   accountId: string,
   value: number,
   description: string,
+  invoiceFlag: number | null,
 ): PostingLine => ({
   accountId,
   debit: side === 'DEBIT' ? value / 100 : 0,
   credit: side === 'CREDIT' ? value / 100 : 0,
   description,
+  invoiceFlag,
 });
 
 const tempAccountFor = (
@@ -96,10 +98,80 @@ const tempAccountFor = (
   defaults: PostingDefaults,
 ): string => {
   if (source.scope === 'CASHFLOW') return defaults.tempCashId;
+  if (source.scope === 'STOCK') return defaults.tempPurchaseId;
   return source.direction === 'IN'
     ? defaults.tempPurchaseId
     : defaults.tempSaleId;
 };
+
+const debitFirst = (lines: PostingLine[]): PostingLine[] =>
+  lines.sort((a, b) => Number(b.debit > 0) - Number(a.debit > 0));
+
+/** Cảnh báo theo tài khoản cuối cùng của các dòng, rồi xếp Nợ trước Có. */
+function finish(
+  lines: PostingLine[],
+  warnings: Set<PostingWarningCode>,
+  defaults: PostingDefaults,
+): Pick<PostingDraft, 'lines' | 'warnings'> {
+  if (lines.some((l) => defaults.tempAccountIds.includes(l.accountId))) {
+    warnings.add('TEMP_ACCOUNT');
+  }
+  if (touchesParentAccount(lines, defaults)) warnings.add('PARENT_ACCOUNT');
+  return { lines: debitFirst(lines), warnings: [...warnings] };
+}
+
+/** Nguồn đã dựng sẵn dòng (kho): dùng thẳng, dòng thiếu tài khoản rơi vào tài khoản tạm. */
+function buildPrebuilt(
+  source: PostingSource,
+  defaults: PostingDefaults,
+): Pick<PostingDraft, 'lines' | 'warnings'> {
+  const warnings = new Set<PostingWarningCode>(source.warnings ?? []);
+  const lines: PostingLine[] = [];
+  for (const line of source.lines ?? []) {
+    const value = cents(line.amount);
+    if (value <= 0) continue;
+    lines.push(
+      toLine(
+        line.side,
+        line.accountId ?? tempAccountFor(source, defaults),
+        value,
+        line.description ?? source.description,
+        line.invoiceFlag ?? source.invoiceFlag ?? null,
+      ),
+    );
+  }
+  return finish(lines, warnings, defaults);
+}
+
+/**
+ * Tách phần tiền trước thuế (`value`, đơn vị xu) theo tài khoản của mã hàng. Trả các phần đã gộp theo
+ * tài khoản và số còn lại cho tài khoản của quy tắc. Lệch làm tròn trong 1đ dồn vào phần cuối.
+ */
+function splitByItems(
+  source: PostingSource,
+  value: number,
+): { parts: [string, number][]; rest: number; missing: boolean } {
+  const parts = new Map<string, number>();
+  let rest = value;
+  let missing = false;
+  let last: string | null = null;
+  for (const item of source.itemLines ?? []) {
+    const amount = Math.min(cents(item.amount), rest);
+    if (amount <= 0) continue;
+    if (!item.accountId) {
+      missing = true;
+      continue;
+    }
+    parts.set(item.accountId, (parts.get(item.accountId) ?? 0) + amount);
+    rest -= amount;
+    last = item.accountId;
+  }
+  if (last && !missing && rest > 0 && rest <= 100) {
+    parts.set(last, parts.get(last)! + rest);
+    rest = 0;
+  }
+  return { parts: [...parts], rest, missing };
+}
 
 /** Hàm thuần: chứng từ + quy tắc → dòng bút toán cân Nợ Có và cảnh báo. */
 export function buildPosting(
@@ -107,8 +179,9 @@ export function buildPosting(
   rules: PostingRule[],
   defaults: PostingDefaults,
 ): Pick<PostingDraft, 'lines' | 'warnings'> {
+  if (source.lines) return buildPrebuilt(source, defaults);
   const base = amounts(source);
-  const warnings = new Set<PostingWarningCode>();
+  const warnings = new Set<PostingWarningCode>(source.warnings ?? []);
   const lines: PostingLine[] = [];
 
   // Phần đã cấn vào công nợ (chỉ dòng tiền): ghi vế đối ứng của tiền vào 131/331.
@@ -118,7 +191,16 @@ export function buildPosting(
     const value = Math.min(cents(item.amount), base.TOTAL - settled);
     if (value <= 0) continue;
     settled += value;
-    lines.push(toLine(counterSide, item.accountId, value, item.description));
+    // Phần cấn vào hóa đơn luôn là giao dịch có hóa đơn.
+    lines.push(
+      toLine(
+        counterSide,
+        item.accountId,
+        value,
+        item.description,
+        item.invoiceFlag ?? 1,
+      ),
+    );
   }
   const remainder = base.TOTAL - settled;
 
@@ -140,11 +222,36 @@ export function buildPosting(
     ruleLines = rule ? rule.lines : tempRule(source, defaults);
   }
 
+  // Vế giá trị hàng: mua là Nợ, bán là Có. Chỉ tách một dòng quy tắc, dòng thuế không tách.
+  const itemSide: RuleSide = source.direction === 'IN' ? 'DEBIT' : 'CREDIT';
+  let itemsDone = !source.itemLines?.length;
+
   for (const ruleLine of ruleLines) {
     const isMoney = ruleLine.accountSource === 'MONEY';
     let value = base[ruleLine.amountBase];
     // Vế không phải tiền chỉ còn nhận phần chưa cấn.
     if (settled > 0 && !isMoney) value = remainder;
+    if (
+      !itemsDone &&
+      ruleLine.side === itemSide &&
+      ruleLine.amountBase !== 'VAT'
+    ) {
+      itemsDone = true;
+      const split = splitByItems(source, value);
+      if (split.missing) warnings.add('ITEM_ACCOUNT_MISSING');
+      for (const [itemAccountId, part] of split.parts) {
+        lines.push(
+          toLine(
+            itemSide,
+            itemAccountId,
+            part,
+            source.description,
+            source.invoiceFlag ?? null,
+          ),
+        );
+      }
+      value = split.rest;
+    }
     if (value <= 0) continue;
     const accountId =
       (isMoney ? source.moneyAccountId : ruleLine.accountId) ??
@@ -157,17 +264,12 @@ export function buildPosting(
         ruleLine.amountBase === 'VAT'
           ? `${source.description} - Thuế GTGT`
           : source.description,
+        source.invoiceFlag ?? null,
       ),
     );
   }
 
-  if (lines.some((l) => defaults.tempAccountIds.includes(l.accountId))) {
-    warnings.add('TEMP_ACCOUNT');
-  }
-  return {
-    lines: lines.sort((a, b) => Number(b.debit > 0) - Number(a.debit > 0)),
-    warnings: [...warnings],
-  };
+  return finish(lines, warnings, defaults);
 }
 
 export function isBalanced(
@@ -178,23 +280,66 @@ export function isBalanced(
   return lines.length > 0 && debit === credit && debit > 0;
 }
 
-/** Dấu vân tay phần chứng từ nguồn quyết định cách hạch toán. Không gồm diễn giải và chi nhánh. */
-export function fingerprintSource(source: PostingSource): string {
+/**
+ * Dấu vân tay phần chứng từ nguồn quyết định cách hạch toán. Không gồm diễn giải.
+ * Nguồn không có dòng dựng sẵn giữ nguyên dấu vân tay cũ.
+ * Chi nhánh và cờ hóa đơn chỉ tham gia khi `dimensional` (bút toán dính tài khoản
+ * đã tách): chứng từ không dính tài khoản tách giữ nguyên dấu vân tay cũ.
+ */
+export function fingerprintSource(
+  source: PostingSource,
+  dimensional = false,
+): string {
   const settlements = source.settlements
     .map((s) => `${s.accountId}:${cents(s.amount)}`)
     .sort();
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        source.direction,
-        source.classificationCode,
-        cents(source.total),
-        cents(source.preVat),
-        cents(source.vat),
-        source.moneyAccountId,
-        source.date,
-        settlements,
-      ]),
-    )
-    .digest('hex');
+  const parts: unknown[] = [
+    source.direction,
+    source.classificationCode,
+    cents(source.total),
+    cents(source.preVat),
+    cents(source.vat),
+    source.moneyAccountId,
+    source.date,
+    settlements,
+  ];
+  // Dòng dựng sẵn quyết định bút toán: tài khoản hay số tiền đổi là chứng từ đổi.
+  if (source.lines) {
+    parts.push(
+      source.lines
+        .map((l) => {
+          const flag = dimensional && l.invoiceFlag != null;
+          const base = `${l.side}:${l.accountId}:${cents(l.amount)}`;
+          return flag ? `${base}:${l.invoiceFlag}` : base;
+        })
+        .sort(),
+    );
+  }
+  if (source.itemLines?.length) {
+    parts.push(
+      source.itemLines.map((l) => `${l.accountId}:${cents(l.amount)}`).sort(),
+    );
+  }
+  if (dimensional) {
+    parts.push([...source.branchIds].sort(), source.invoiceFlag ?? null);
+  }
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+
+/** Bút toán có dòng rơi vào tài khoản đã tách hay không. */
+export function touchesSplitAccount(
+  lines: readonly { accountId: string }[],
+  defaults: PostingDefaults,
+): boolean {
+  const split = defaults.splitAccountIds;
+  return !!split?.length && lines.some((l) => split.includes(l.accountId));
+}
+
+/** Bút toán có dòng nằm ở tài khoản tổng hợp (đã có tài khoản chi tiết) hay không. */
+export function touchesParentAccount(
+  lines: readonly { accountId: string }[],
+  defaults: PostingDefaults,
+): boolean {
+  const parents = defaults.parentAccountIds;
+  return !!parents?.length && lines.some((l) => parents.includes(l.accountId));
 }

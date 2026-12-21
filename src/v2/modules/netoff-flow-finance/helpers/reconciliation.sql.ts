@@ -1,4 +1,8 @@
-import { invoiceNettedSql } from './netoff-ledger.sql';
+import {
+  INVOICE_DEBT_LIST_JOIN,
+  INVOICE_REMAINING,
+  NOT_PENDING_ADJUSTMENT,
+} from './netoff-flow.sql';
 
 const SOURCE_SELECT = `
 SELECT v.id, v.voucher_code AS code, to_char(v.trans_date, 'YYYY-MM-DD') AS date,
@@ -37,18 +41,13 @@ SELECT source_id, target_id, sum(amount)::float8 AS amount,
  GROUP BY source_id, target_id
  ORDER BY source_id, target_id`;
 
-const REMAINING = `
-   (coalesce(i.total_amount, 0)
-    - ${invoiceNettedSql('i.id')}
-    - coalesce((SELECT sum(a.offset_amount) FROM finance_invoice_adjustments a
-                 WHERE a.original_invoice_id = i.id), 0))`;
-
 const INVOICE_SELECT = `
 SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
        concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code,
        CASE i.direction WHEN 'OUT' THEN i.buyer_name ELSE i.seller_name END AS partner_name,
-       ${REMAINING}::float8 AS remaining
-  FROM finance_invoices i`;
+       ${INVOICE_REMAINING}::float8 AS remaining
+  FROM finance_invoices i
+  ${INVOICE_DEBT_LIST_JOIN}`;
 
 /**
  * Hóa đơn cho dropdown: còn dư, phát hành từ 12 tháng trước $2 đến 30 ngày sau $3,
@@ -57,10 +56,9 @@ SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direct
 export const EXPORT_INVOICES_SQL = `${INVOICE_SELECT}
  WHERE i.id = ANY($1::uuid[])
     OR (i.is_deleted = false
-        AND coalesce(i.tax_invoice_status, 0) NOT IN (3, 4, 6)
-        AND i.total_amount > 0
         AND i.invoice_date BETWEEN $2::date - interval '12 months' AND $3::date + 30
-        AND ${REMAINING} > 0)
+        AND ${INVOICE_REMAINING} > 0
+        AND ${NOT_PENDING_ADJUSTMENT})
  ORDER BY partner_name, i.invoice_date, i.id
  LIMIT 10001`;
 

@@ -187,3 +187,7 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 
 - `GET /` trả thêm `attachmentCount`, `lineCount` mỗi dòng (truy vấn gộp theo id của trang). Cột `approvedAt` lọc và sắp xếp được.
 - `GET /stats` (READ): `total`, `byStatus`, `byOrderingStatus`, `awaitingMyApproval`, `estimatedTotal`. Chỉ tính phiếu chưa xóa; tổng tiền bỏ `CANCELLED`/`REJECTED`. Helper `common/utils/count-by.ts`.
+
+## Chi nhánh mặc định (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Tạo mới không gửi `branchId` (hoặc gửi `null`) thì server điền chi nhánh garage mặc định và `branchName` (`resolveGarageBranch`, skill `branches-core`). Vẫn sửa được khi còn nháp.

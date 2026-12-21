@@ -1,46 +1,51 @@
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
-/** Alias của bảng gộp cấn trừ, dùng trong biểu thức cột và JOIN. */
+import {
+  INVOICE_DEBT_AGG_SQL,
+  invoiceAmountSql,
+} from '@/v2/core/data/invoices/helpers/invoice-effective-amount.sql';
+
+/** Alias của bảng gộp công nợ, dùng trong biểu thức cột và JOIN. */
 export const NET_OFF_ALIAS = 'netoff_agg';
 
-/**
- * Gộp số tiền cấn trừ theo hóa đơn. Cấn trừ dòng tiền (sổ V2 `finance_netoff_allocations`) và cấn trừ điều chỉnh
- * (`adjustment_netoff`, cả hai phía gốc và điều chỉnh) được cộng chung, giống logic v1.
- */
-const NET_OFF_SUBQUERY = `(
-  SELECT invoice_id, SUM(net_off_amount) AS net_off_sum FROM (
-    SELECT target_id AS invoice_id, amount AS net_off_amount FROM finance_netoff_allocations
-     WHERE source_type = 'CASHFLOW' AND target_type = 'INVOICE'
-       AND reversed_at IS NULL AND reversal_of_id IS NULL
-    UNION ALL
-    SELECT original_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM finance_invoice_adjustments
-    UNION ALL
-    SELECT adjusting_invoice_id AS invoice_id, offset_amount AS net_off_amount FROM finance_invoice_adjustments
-  ) unified_netoff GROUP BY invoice_id
-)`;
+/** Số tiền công nợ của hóa đơn `e`: điều chỉnh, sau điều chỉnh, đã thu/chi, còn lại, thu vượt. */
+export const INVOICE_AMOUNT = invoiceAmountSql({
+  total: 'e.totalAmount',
+  status: 'e.taxInvoiceStatus',
+  debt: NET_OFF_ALIAS,
+});
 
-/** Số tiền đã cấn trừ của hóa đơn (0 nếu chưa có). */
-export const NET_OFF_SUM_SQL = `COALESCE(${NET_OFF_ALIAS}.net_off_sum, 0)`;
+/** Các số công nợ trả kèm mỗi hóa đơn ở list và detail; `key` là tên trường response. */
+export const INVOICE_AMOUNT_FIELDS = [
+  { key: 'adjustmentAmount', sql: INVOICE_AMOUNT.adjustment },
+  {
+    key: 'adjustmentCount',
+    sql: `COALESCE(${NET_OFF_ALIAS}.adjustment_count, 0)`,
+  },
+  { key: 'effectiveAmount', sql: INVOICE_AMOUNT.effective },
+  { key: 'netOffAmount', sql: INVOICE_AMOUNT.paid },
+  { key: 'remainingAmount', sql: INVOICE_AMOUNT.remaining },
+  { key: 'overpaidAmount', sql: INVOICE_AMOUNT.overpaid },
+] as const;
 
-/**
- * Số tiền còn lại. Hóa đơn điều chỉnh (`tax_invoice_status = 3` hoặc tổng âm) lấy phần bù,
- * hóa đơn thường lấy `max(0, tổng - cấn trừ)`. Khớp công thức remaining của v1.
- */
-export const REMAINING_AMOUNT_SQL = `CASE
-  WHEN e.taxInvoiceStatus = 3 OR e.totalAmount < 0 THEN
-    CASE
-      WHEN ${NET_OFF_SUM_SQL} >= ABS(e.totalAmount) THEN 0
-      ELSE e.totalAmount + ${NET_OFF_SUM_SQL}
-    END
-  ELSE GREATEST(0, e.totalAmount - ${NET_OFF_SUM_SQL})
-END`;
+export type InvoiceAmounts = Record<
+  (typeof INVOICE_AMOUNT_FIELDS)[number]['key'],
+  number
+>;
 
-/** Gắn bảng gộp cấn trừ vào query (1 dòng/hóa đơn nên không nhân dòng). */
+export const readInvoiceAmounts = (
+  raw: Record<string, unknown> | undefined,
+): InvoiceAmounts =>
+  Object.fromEntries(
+    INVOICE_AMOUNT_FIELDS.map(({ key }) => [key, Number(raw?.[key] ?? 0)]),
+  ) as InvoiceAmounts;
+
+/** Gắn bảng gộp công nợ vào query (1 dòng/hóa đơn nên không nhân dòng). */
 export const applyNetOffJoin = <T extends ObjectLiteral>(
   qb: SelectQueryBuilder<T>,
 ): SelectQueryBuilder<T> =>
   qb.leftJoin(
-    NET_OFF_SUBQUERY,
+    INVOICE_DEBT_AGG_SQL,
     NET_OFF_ALIAS,
     `${NET_OFF_ALIAS}.invoice_id = e.id`,
   );

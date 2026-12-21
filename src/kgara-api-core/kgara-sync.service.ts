@@ -22,6 +22,7 @@ export interface KgaraAccountBranchSyncResult {
   error?: string;
 }
 
+/** @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): chỉ chạy khi bật `KGARA_API_ENABLED`. */
 @Injectable()
 export class KgaraSyncService {
   private readonly logger = new Logger(KgaraSyncService.name);

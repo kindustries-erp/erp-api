@@ -1,12 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { StockVoucherActor } from '@/v2/core/flows/inventory-movements';
-import { StockVoucherResponseDto } from '@/v2/core/flows/inventory-movements';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
+import type {
+  GarageIssueListResponseDto,
+  GarageIssueResponseDto,
+} from './dto/inventory-movements-garage-issue-response.dto';
+import type { QueryInventoryMovementsGarageIssueDto } from './dto/query-inventory-movements-garage-issue.dto';
 import {
-  QueryStockVoucherDto,
-  StockVoucherListResponseDto,
-  toVoucherSummaryResponse,
-} from '@/v2/core/flows/inventory-movements';
-import { toVoucherResponse } from '@/v2/core/flows/inventory-movements';
+  toGarageIssueResponse,
+  toGarageIssueSummary,
+} from './helpers/garage-issue-source.mapper';
 import { CreateInventoryMovementsGarageIssueDto } from './dto/create-inventory-movements-garage-issue.dto';
 import { UpdateInventoryMovementsGarageIssueDto } from './dto/update-inventory-movements-garage-issue.dto';
 import { InventoryMovementsGarageIssueCommandService } from './services/inventory-movements-garage-issue-command.service';
@@ -18,22 +21,46 @@ export class InventoryMovementsGarageIssuesService {
   constructor(
     private readonly query: InventoryMovementsGarageIssueQueryService,
     private readonly command: InventoryMovementsGarageIssueCommandService,
+    private readonly bus: FlowEventBus,
   ) {}
 
+  /** Phiếu vừa ghi sổ hoặc hủy (đã commit): hạch toán dựng lại bút toán giá vốn của phiếu. */
+  private changed(id: string, actor: StockVoucherActor) {
+    return this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'STOCK',
+        ids: [id],
+        actorId: actor.id ?? null,
+      },
+    ]);
+  }
+
   async list(
-    params: QueryStockVoucherDto,
-  ): Promise<StockVoucherListResponseDto> {
+    params: QueryInventoryMovementsGarageIssueDto,
+  ): Promise<GarageIssueListResponseDto> {
     const { items, pagination } = await this.query.findAll(params);
-    return { items: items.map(toVoucherSummaryResponse), pagination };
+    const codes = await this.query.sourceCodes(items);
+    return {
+      items: items.map((issue) =>
+        toGarageIssueSummary(issue, codes.get(issue.sourceId ?? '') ?? null),
+      ),
+      pagination,
+    };
   }
 
   nextVoucherNo(voucherDate?: string) {
     return this.query.nextVoucherNo(voucherDate);
   }
 
-  async findOne(id: string): Promise<StockVoucherResponseDto> {
+  async findOne(id: string): Promise<GarageIssueResponseDto> {
     const { header, lines } = await this.query.findOne(id);
-    return toVoucherResponse(header, lines);
+    const codes = await this.query.sourceCodes([header]);
+    return toGarageIssueResponse(
+      header,
+      lines,
+      codes.get(header.sourceId ?? '') ?? null,
+    );
   }
 
   async create(
@@ -51,6 +78,8 @@ export class InventoryMovementsGarageIssuesService {
   }
 
   async update(id: string, dto: UpdateInventoryMovementsGarageIssueDto) {
+    // Phiếu sinh từ phiếu dịch vụ luôn khớp dòng phụ tùng của phiếu đó: sửa tay sẽ bị lần khớp sau ghi đè.
+    await this.assertManual(id);
     await this.command.updateDraft(id, dto);
     return {
       message: 'Cập nhật phiếu xuất kho thành công',
@@ -60,6 +89,7 @@ export class InventoryMovementsGarageIssuesService {
 
   async post(id: string, actor: StockVoucherActor) {
     await this.command.transition(id, 'post', actor);
+    await this.changed(id, actor);
     return {
       message: 'Ghi sổ phiếu xuất kho thành công',
       data: await this.findOne(id),
@@ -67,7 +97,9 @@ export class InventoryMovementsGarageIssuesService {
   }
 
   async cancel(id: string, actor: StockVoucherActor, reason?: string | null) {
+    await this.assertManual(id);
     await this.command.transition(id, 'cancel', actor, reason ?? null);
+    await this.changed(id, actor);
     return {
       message: 'Hủy phiếu xuất kho thành công',
       data: await this.findOne(id),
@@ -75,7 +107,21 @@ export class InventoryMovementsGarageIssuesService {
   }
 
   async remove(id: string) {
+    await this.assertManual(id);
     await this.command.softDelete(id);
     return { message: 'Xóa phiếu xuất kho thành công' };
+  }
+
+  /**
+   * Phiếu sinh từ phiếu dịch vụ luôn khớp phụ tùng của phiếu đó: sửa, hủy hay xóa tay sẽ bị lần khớp sau
+   * tạo lại và trừ kho lần nữa. Muốn đổi thì sửa phụ tùng hoặc hủy phiếu dịch vụ. Ghi sổ tay vẫn được.
+   */
+  private async assertManual(id: string): Promise<void> {
+    const { header } = await this.query.findOne(id);
+    if (header.sourceId) {
+      throw new BadRequestException(
+        'Phiếu xuất sinh từ phiếu dịch vụ: hãy sửa phụ tùng hoặc hủy ở phiếu dịch vụ.',
+      );
+    }
   }
 }

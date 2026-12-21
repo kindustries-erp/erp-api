@@ -11,6 +11,10 @@ export enum AmortizationMethod {
   GRACE_PERIOD = 'GRACE_PERIOD',
   /** Thanh toán toàn bộ 1 lần khi đáo hạn: Cả gốc và lãi trả cuối kỳ */
   MATURITY_LUMP_SUM = 'MATURITY_LUMP_SUM',
+  /** Vay thấu chi (Hạn mức ngắn hạn, thường 12 tháng): Trả lãi hàng tháng trên dư nợ, gốc tất toán cuối kỳ */
+  OVERDRAFT = 'OVERDRAFT',
+  /** Tự nhập số tiền trả mỗi tháng: hệ thống tự tính số kỳ cần trả hết gốc và lãi */
+  CUSTOM_MONTHLY = 'CUSTOM_MONTHLY',
 }
 
 export enum LoanStatus {

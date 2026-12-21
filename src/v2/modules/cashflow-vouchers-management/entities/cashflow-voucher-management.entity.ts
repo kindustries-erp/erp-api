@@ -116,6 +116,13 @@ export class CashflowVoucherManagement extends BaseCashflowVoucherEntity {
   @Column({ type: 'uuid', name: 'category_id', nullable: true })
   categoryId?: string | null;
 
+  /**
+   * Phần tiền chưa cấn vào hóa đơn có hóa đơn hay không (`true`/`false`); null là chưa chọn.
+   * Phần đã cấn vào hóa đơn luôn tính là có hóa đơn.
+   */
+  @Column({ type: 'boolean', name: 'has_invoice', nullable: true })
+  hasInvoice?: boolean | null;
+
   @Column({
     type: 'varchar',
     length: 50,

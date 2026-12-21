@@ -13,6 +13,7 @@ export function toJournalEntryResponse(
           accountCode: l.account?.accountCode ?? null,
           accountName: l.account?.accountName ?? null,
           branchId: l.branchId,
+          invoiceFlag: l.invoiceFlag ?? null,
           debit: Number(l.debit),
           credit: Number(l.credit),
           description: l.description,

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { KgaraAuthService } from './kgara-auth.service';
 import { KgaraAccountKey } from './enums/kgara-account.enum';
+import { assertKgaraApiEnabled } from './helpers/kgara-availability.helper';
 
 /** Số lần thử lại tối đa khi KGara (SQL Server) chọn request làm nạn nhân deadlock. */
 export const KGARA_DEADLOCK_MAX_RETRIES = 3;
@@ -15,6 +16,10 @@ export function isKgaraDeadlockBody(body: any): boolean {
   return body?.status === 500 && /deadlock/i.test(String(body?.message ?? ''));
 }
 
+/**
+ * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634). Cờ `KGARA_API_ENABLED` tắt thì không gửi
+ * request nào; giữ lại để cứu dữ liệu khi cần.
+ */
 @Injectable()
 export class KgaraClientService {
   private readonly logger = new Logger(KgaraClientService.name);
@@ -36,6 +41,7 @@ export class KgaraClientService {
     accountKey: KgaraAccountKey = KgaraAccountKey.MAIN,
     deadlockAttempt = 0,
   ): Promise<any> {
+    assertKgaraApiEnabled();
     const token = await this.authService.getValidToken(accountKey);
     if (!token) {
       const reason = this.authService.getLastError(accountKey);

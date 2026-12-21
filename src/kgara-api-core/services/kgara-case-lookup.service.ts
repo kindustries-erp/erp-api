@@ -13,6 +13,7 @@ import { KgaraCaseService } from '../entities/kgara_case_service.entity';
 import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { KgaraClientService } from '../kgara-client.service';
+import { isKgaraApiEnabled } from '../helpers/kgara-availability.helper';
 import { extractNetPayableAmount } from '../utils/kgara-parser.util';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
@@ -63,7 +64,9 @@ export class KgaraCaseLookupService {
       throw new NotFoundException(`Case with code ${codeOrId} not found`);
     }
 
+    // KGara đã ngừng: phiếu chưa tải chi tiết vẫn mở bằng dữ liệu đang có.
     if (
+      isKgaraApiEnabled() &&
       !caseData.rawData?.ListPhieuDichVuChiTiet &&
       !caseData.rawData?.HoaDonChiTiet
     ) {
@@ -355,7 +358,12 @@ export class KgaraCaseLookupService {
         }
       }
 
-      if (!journalItems && !opts.skipRemote && caseData.branchExternalId) {
+      if (
+        !journalItems &&
+        !opts.skipRemote &&
+        isKgaraApiEnabled() &&
+        caseData.branchExternalId
+      ) {
         let fromStr = grossProfit?.reportFrom
           ? String(grossProfit.reportFrom).slice(0, 10)
           : null;

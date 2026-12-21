@@ -23,7 +23,7 @@ description: Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → 
 ## 4. Cập nhật 2026-11-12: lưu-và-nhập-kho và hoàn nhập có kiểm tra
 
 - `GarageProcurementProcessService.saveAndPost(save, payload, command)`: lưu phiếu rồi ghi sổ trong MỘT transaction. Thân ghi sổ tách thành `postReceiptIn(context, id)` để dùng chung cho post riêng và save-and-post.
-- `cancelReceipt` gọi `assertGoodsUnused` trước khi đảo: nếu sổ `garage_stock_transactions` có ISSUE/ADJUSTMENT cùng mã hàng và chi nhánh sau thời điểm ghi sổ phiếu thì chặn (400, `RECEIPT_RULE`) "Hàng đã xuất/điều chỉnh sau khi nhập kho, không thể hoàn nhập".
+- `cancelReceipt` gọi `assertGoodsUnused` trước khi đảo: nếu sổ `garage_stock_transactions` có ISSUE/ADJUSTMENT còn hiệu lực, cùng mã hàng, ngăn hóa đơn và chi nhánh, sau thời điểm ghi sổ phiếu thì chặn (chứng từ đã hủy, tổng nhập xuất bằng 0, không tính; KINDU-5603) (400, `RECEIPT_RULE`) "Hàng đã xuất/điều chỉnh sau khi nhập kho, không thể hoàn nhập".
 - Helper: `findReverseBlockedReason` (trả lý do hoặc null) và `assertGoodsUnused` trong `helpers/garage-receipt-process.helper.ts`.
 
 ## 5. Hợp đồng FlowResult (2026-12-18, KINDU-5248)

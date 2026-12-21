@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -59,6 +60,32 @@ export class CreateGarageItemDto {
   @Min(0)
   @Max(GARAGE_ITEM_MAX_UNIT_PRICE)
   unitPrice?: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Ghi đè tài khoản hàng tồn kho của nhóm hàng; `null` là theo nhóm',
+  })
+  @IsOptional()
+  @IsUUID()
+  inventoryAccountId?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Ghi đè tài khoản doanh thu của nhóm hàng; `null` là theo nhóm',
+  })
+  @IsOptional()
+  @IsUUID()
+  revenueAccountId?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Ghi đè tài khoản giá vốn của nhóm hàng; `null` là theo nhóm',
+  })
+  @IsOptional()
+  @IsUUID()
+  cogsAccountId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

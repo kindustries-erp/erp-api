@@ -11,6 +11,25 @@ export class ChartOfAccountResponseDto {
   @ApiProperty({ nullable: true }) parent: AccountRef | null;
   @ApiProperty({ nullable: true }) description: string | null;
   @ApiProperty() isActive: boolean;
+  @ApiProperty({ description: 'Đã bật tách theo chi nhánh và hóa đơn' })
+  isSplit: boolean;
+  @ApiProperty({
+    description: 'false: không hạch toán thẳng vào tài khoản này',
+  })
+  isPostable: boolean;
+  @ApiProperty({
+    nullable: true,
+    description: 'Tài khoản gốc của tài khoản con',
+  })
+  baseAccountId: string | null;
+  @ApiProperty({ nullable: true, description: 'Chi nhánh của tài khoản con' })
+  branchId: string | null;
+  @ApiProperty({
+    nullable: true,
+    enum: [0, 1],
+    description: '1 có hóa đơn, 0 không hóa đơn; null với tài khoản thường',
+  })
+  invoiceFlag: number | null;
   @ApiProperty({ type: 'object', additionalProperties: true })
   extraData: Record<string, unknown>;
   @ApiProperty() createdAt: Date;

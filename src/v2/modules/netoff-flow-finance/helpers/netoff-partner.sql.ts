@@ -4,7 +4,12 @@ import {
   type InvoicePartnerDirection,
 } from '@/common/utils/invoice-partner-key.util';
 
-import { INVOICE_INFO, INVOICE_REMAINING } from './netoff-flow.sql';
+import {
+  INVOICE_DEBT_LIST_JOIN,
+  INVOICE_INFO,
+  INVOICE_REMAINING,
+  NOT_PENDING_ADJUSTMENT,
+} from './netoff-flow.sql';
 import { pairNettedSql } from './netoff-ledger.sql';
 
 /** $1 id đối tác. */
@@ -31,11 +36,12 @@ SELECT i.id,${INVOICE_INFO},
        sum(${INVOICE_REMAINING}) OVER ()::float8 AS open_total,
        count(*) OVER ()::int AS open_count
   FROM finance_invoices i
+  ${INVOICE_DEBT_LIST_JOIN}
   JOIN finance_invoices inv ON inv.id = i.id
  WHERE i.is_deleted = false
    AND i.direction = '${direction}'
-   AND coalesce(i.tax_invoice_status, 0) NOT IN (3, 4, 6)
-   AND (${INVOICE_REMAINING}) > 0
+   AND ${INVOICE_REMAINING} > 0
+   AND ${NOT_PENDING_ADJUSTMENT}
    AND ${partnerMatch(direction, byTaxCode)}
  ORDER BY i.invoice_date, i.id
  LIMIT ${MAX_OPEN_INVOICES}`;

@@ -48,4 +48,16 @@ export class GarageItem extends BaseItemEntity {
 
   @Column({ type: 'jsonb', name: 'raw_data', nullable: true })
   rawData?: GarageItemRawData | null;
+
+  /** Ghi đè tài khoản hàng tồn kho của nhóm. Null là theo nhóm hàng. */
+  @Column({ type: 'uuid', name: 'inventory_account_id', nullable: true })
+  inventoryAccountId?: string | null;
+
+  /** Ghi đè tài khoản doanh thu của nhóm. Null là theo nhóm hàng. */
+  @Column({ type: 'uuid', name: 'revenue_account_id', nullable: true })
+  revenueAccountId?: string | null;
+
+  /** Ghi đè tài khoản giá vốn của nhóm. Null là theo nhóm hàng. */
+  @Column({ type: 'uuid', name: 'cogs_account_id', nullable: true })
+  cogsAccountId?: string | null;
 }

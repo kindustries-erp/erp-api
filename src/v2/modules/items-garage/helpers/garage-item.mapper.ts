@@ -2,11 +2,19 @@ import { normalizeVietnamese } from '@/v2/core/platform/base';
 import { GarageItem } from '../entities/garage-item.entity';
 import { CreateGarageItemDto } from '../dto/create-garage-item.dto';
 import { GarageItemResponseDto } from '../dto/garage-item-response.dto';
+import {
+  resolveGarageItemAccounts,
+  type GarageItemAccounts,
+} from './garage-item-account.resolver';
 import { normalizeItemCode } from './garage-item-code.helper';
 
-/** Chuyển entity sang response DTO. Hàm thuần, không gọi DB. */
+/**
+ * Chuyển entity sang response DTO. Hàm thuần, không gọi DB.
+ * `group`: nhóm hàng của mã (nếu có) để tính tài khoản hiệu lực.
+ */
 export function toGarageItemResponse(
   entity: GarageItem,
+  group?: (GarageItemAccounts & { isActive?: boolean }) | null,
 ): GarageItemResponseDto {
   return {
     id: entity.id,
@@ -17,6 +25,10 @@ export function toGarageItemResponse(
     itemType: entity.itemType ?? undefined,
     itemGroup: entity.itemGroup ?? null,
     unitPrice: toUnitPrice(entity.unitPrice),
+    inventoryAccountId: entity.inventoryAccountId ?? null,
+    revenueAccountId: entity.revenueAccountId ?? null,
+    cogsAccountId: entity.cogsAccountId ?? null,
+    effectiveAccounts: resolveGarageItemAccounts(entity, group),
     source: entity.source,
     isActive: entity.isActive,
     createdAt: entity.createdAt,
@@ -50,6 +62,17 @@ export function toGarageItemEntityFields(
         : dto.unitPrice === null
           ? null
           : dto.unitPrice.toFixed(2),
+    // `null` xóa ghi đè (về theo nhóm hàng); bỏ trống thì giữ nguyên.
+    inventoryAccountId:
+      dto.inventoryAccountId === undefined
+        ? undefined
+        : dto.inventoryAccountId || null,
+    revenueAccountId:
+      dto.revenueAccountId === undefined
+        ? undefined
+        : dto.revenueAccountId || null,
+    cogsAccountId:
+      dto.cogsAccountId === undefined ? undefined : dto.cogsAccountId || null,
     isActive: dto.isActive,
   });
 }

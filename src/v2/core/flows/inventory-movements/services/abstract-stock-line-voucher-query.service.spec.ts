@@ -60,4 +60,22 @@ describe('AbstractStockLineVoucherQueryService.findAll', () => {
     expect(arg.where.status).toBe('POSTED');
     expect(arg.where.voucherNo).toBeDefined();
   });
+
+  it('module con thêm điều kiện lọc riêng qua extraWhere', async () => {
+    class SourceQueryService extends TestQueryService {
+      protected override extraWhere(
+        query: Record<string, unknown>,
+      ): Record<string, unknown> {
+        return query.sourceId ? { sourceId: query.sourceId } : {};
+      }
+    }
+    const repo = { findAndCount: jest.fn(async () => [[], 0]) };
+    const ds: any = { getRepository: jest.fn(() => repo) };
+    const svc = new SourceQueryService(ds, {} as any);
+    await svc.findAll({ sourceId: 'case-1' } as never);
+    await svc.findAll({});
+    const calls = repo.findAndCount.mock.calls as any[][];
+    expect(calls[0][0].where.sourceId).toBe('case-1');
+    expect(calls[1][0].where).not.toHaveProperty('sourceId');
+  });
 });

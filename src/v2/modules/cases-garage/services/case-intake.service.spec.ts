@@ -51,13 +51,14 @@ describe('CaseIntakeService.createOrPromote', () => {
     const { service, cases, m } = make(null);
     const out = await service.createOrPromote(
       'b1',
-      { licensePlate: '51G-123.45' },
+      { licensePlate: '51G-123.45', branchId: 'b2' },
       'u1',
     );
     expect(out.promoted).toBe(false);
+    // Chi nhánh ghi lên phiếu là chi nhánh trên form, không phải chi nhánh đang lọc ('b1').
     expect(cases.create).toHaveBeenCalledWith(
-      'b1',
-      { licensePlate: '51G-123.45' },
+      'b2',
+      { licensePlate: '51G-123.45', branchId: 'b2' },
       'u1',
       m,
     );

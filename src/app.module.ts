@@ -68,6 +68,7 @@ import { SystemOperationsCoreModule } from './system-operations-core/system-oper
 import { AiHubCoreModule } from './ai-hub-core/ai-hub-core.module';
 import { FinanceInvoicesModule } from './v2/modules/invoices-finance/invoices-finance.module'; // api-v2-module:invoices-finance:app-imports
 import { EinvoiceSyncFinanceModule } from './v2/modules/einvoice-sync-finance/einvoice-sync-finance.module';
+import { InventoryMovementsGarageInvoiceLedgerModule } from './v2/modules/inventory-movements-garage-invoice-ledger/inventory-movements-garage-invoice-ledger.module';
 import { AdminDashboardModule } from './v2/modules/admin-dashboard/admin-dashboard.module';
 import { GarageGoodsReceiptsCoreModule } from './v2/modules/goods-receipts-garage/goods-receipts-garage-core.module'; // api-v2-module:goods-receipts-garage:app-imports
 import { ErpProcurementRequestsModule } from './v2/modules/procurement-requests-erp/procurement-requests-erp.module'; // procurement:pr-module
@@ -227,6 +228,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     AiHubCoreModule,
     FinanceInvoicesModule, // api-v2-module:invoices-finance:app-modules
     EinvoiceSyncFinanceModule,
+    InventoryMovementsGarageInvoiceLedgerModule,
     AdminDashboardModule,
     GarageGoodsReceiptsCoreModule, // api-v2-module:goods-receipts-garage:app-modules
     ErpProcurementRequestsModule, // procurement:pr-module-register

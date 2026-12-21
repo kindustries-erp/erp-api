@@ -10,6 +10,7 @@ export interface LoanSimulationInput {
   amortizationMethod: AmortizationMethod;
   startDate: string; // ISO date YYYY-MM-DD
   firstPaymentDate?: string; // Optional custom first payment date
+  customMonthlyPayment?: number; // Số tiền trả mỗi tháng tùy chỉnh
 }
 
 export interface LoanSchedulePeriod {

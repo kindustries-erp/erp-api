@@ -4,7 +4,13 @@ import type {
   PostingRuleLine,
   PostingSource,
 } from '../contracts/posting-flow-core.contract';
-import { buildPosting, fingerprintSource, isBalanced } from './posting.engine';
+import {
+  buildPosting,
+  fingerprintSource,
+  isBalanced,
+  touchesParentAccount,
+  touchesSplitAccount,
+} from './posting.engine';
 
 const defaults: PostingDefaults = {
   tempPurchaseId: 'T3',
@@ -179,5 +185,282 @@ describe('buildPosting', () => {
     expect(fingerprintSource(payment(0))).toBe(
       fingerprintSource({ ...payment(0), description: 'khác' }),
     );
+  });
+
+  describe('chiều chi nhánh và hóa đơn', () => {
+    const flags = (
+      lines: { accountId: string; invoiceFlag?: number | null }[],
+    ) => lines.map((l) => [l.accountId, l.invoiceFlag ?? null]);
+
+    it('hóa đơn: mọi dòng mang cờ hóa đơn của nguồn', () => {
+      const { lines } = buildPosting(
+        source({ invoiceFlag: 1 }),
+        [purchase],
+        defaults,
+      );
+      expect(flags(lines)).toEqual([
+        ['1561', 1],
+        ['1331', 1],
+        ['331', 1],
+      ]);
+    });
+
+    it('thu chi: phần cấn hóa đơn luôn Y = 1, phần còn lại theo chứng từ', () => {
+      const { lines } = buildPosting(
+        { ...payment(400), invoiceFlag: 0 },
+        [salary],
+        defaults,
+      );
+      expect(flags(lines)).toEqual([
+        ['331', 1],
+        ['6428', 0],
+        ['1121', 0],
+      ]);
+    });
+
+    it('chứng từ chưa xác định hóa đơn: dòng quy tắc để trống cờ', () => {
+      const { lines } = buildPosting(payment(400), [salary], defaults);
+      expect(flags(lines)).toEqual([
+        ['331', 1],
+        ['6428', null],
+        ['1121', null],
+      ]);
+    });
+
+    it('vân tay thường không đổi theo chi nhánh và cờ hóa đơn', () => {
+      expect(fingerprintSource(source())).toBe(
+        fingerprintSource(source({ branchIds: ['pq'], invoiceFlag: 0 })),
+      );
+    });
+
+    it('vân tay có chiều đổi khi đổi chi nhánh hoặc cờ hóa đơn, không phụ thuộc thứ tự chi nhánh', () => {
+      const base = source({ branchIds: ['pq', 'dt'], invoiceFlag: 1 });
+      const print = fingerprintSource(base, true);
+      expect(print).not.toBe(fingerprintSource(base));
+      expect(print).toBe(
+        fingerprintSource({ ...base, branchIds: ['dt', 'pq'] }, true),
+      );
+      expect(print).not.toBe(
+        fingerprintSource({ ...base, branchIds: ['pq'] }, true),
+      );
+      expect(print).not.toBe(
+        fingerprintSource({ ...base, invoiceFlag: 0 }, true),
+      );
+    });
+
+    it('nhận biết bút toán dính tài khoản đã tách', () => {
+      const lines = [{ accountId: '1561' }, { accountId: '331' }];
+      expect(touchesSplitAccount(lines, defaults)).toBe(false);
+      expect(
+        touchesSplitAccount(lines, { ...defaults, splitAccountIds: ['331'] }),
+      ).toBe(true);
+      expect(
+        touchesSplitAccount(lines, { ...defaults, splitAccountIds: ['156'] }),
+      ).toBe(false);
+    });
+  });
+});
+
+describe('buildPosting: dòng dựng sẵn (kho)', () => {
+  const stock = (patch: Partial<PostingSource> = {}): PostingSource =>
+    source({
+      sourceType: 'STOCK_ISSUE',
+      scope: 'STOCK',
+      direction: 'OUT',
+      classificationCode: null,
+      total: 500,
+      preVat: 500,
+      vat: 0,
+      description: 'GSI-1',
+      invoiceFlag: 0,
+      lines: [
+        { side: 'DEBIT', accountId: '632', amount: 500 },
+        { side: 'CREDIT', accountId: '1561', amount: 300 },
+        { side: 'CREDIT', accountId: '1562', amount: 200 },
+      ],
+      ...patch,
+    });
+
+  it('dùng thẳng dòng của adapter, không tra quy tắc, bút toán cân và mang cờ hóa đơn', () => {
+    const { lines, warnings } = buildPosting(stock(), [purchase], defaults);
+    expect(flat(lines)).toEqual([
+      ['632', 500, 0],
+      ['1561', 0, 300],
+      ['1562', 0, 200],
+    ]);
+    expect(warnings).toEqual([]);
+    expect(isBalanced(lines)).toBe(true);
+    expect(lines.every((l) => l.invoiceFlag === 0)).toBe(true);
+    expect(lines[0].description).toBe('GSI-1');
+  });
+
+  it('dòng thiếu tài khoản rơi vào tài khoản tạm, giữ cảnh báo của adapter', () => {
+    const { lines, warnings } = buildPosting(
+      stock({
+        lines: [
+          { side: 'DEBIT', accountId: null, amount: 500 },
+          { side: 'CREDIT', accountId: '1561', amount: 500 },
+        ],
+        warnings: ['ITEM_ACCOUNT_MISSING'],
+      }),
+      [],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['T3', 500, 0],
+      ['1561', 0, 500],
+    ]);
+    expect(warnings.sort()).toEqual(['ITEM_ACCOUNT_MISSING', 'TEMP_ACCOUNT']);
+    expect(warnings).not.toContain('NO_RULE');
+  });
+
+  it('bỏ dòng số tiền không dương', () => {
+    const { lines } = buildPosting(
+      stock({
+        lines: [
+          { side: 'DEBIT', accountId: '632', amount: 500 },
+          { side: 'CREDIT', accountId: '1561', amount: 500 },
+          { side: 'CREDIT', accountId: '1562', amount: 0 },
+        ],
+      }),
+      [],
+      defaults,
+    );
+    expect(lines).toHaveLength(2);
+  });
+
+  it('vân tay đổi khi tài khoản hoặc số tiền của dòng đổi; nguồn không có dòng giữ vân tay cũ', () => {
+    const base = fingerprintSource(stock());
+    const otherAccount = stock();
+    otherAccount.lines![1] = { side: 'CREDIT', accountId: '1563', amount: 300 };
+    expect(fingerprintSource(otherAccount)).not.toBe(base);
+    expect(fingerprintSource(stock())).toBe(base);
+    const plain = source();
+    expect(fingerprintSource({ ...plain, lines: undefined })).toBe(
+      fingerprintSource(plain),
+    );
+  });
+});
+
+describe('buildPosting: tách tiền hàng theo mã hàng', () => {
+  it('hóa đơn mua: phần đã ghép vào tài khoản của mã hàng, phần còn lại theo quy tắc, thuế giữ nguyên', () => {
+    const { lines, warnings } = buildPosting(
+      source({
+        itemLines: [
+          { accountId: '1563', amount: 300 },
+          { accountId: '1563', amount: 100 },
+        ],
+      }),
+      [purchase],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['1563', 400, 0],
+      ['1561', 600, 0],
+      ['1331', 100, 0],
+      ['331', 0, 1100],
+    ]);
+    expect(warnings).toEqual([]);
+    expect(isBalanced(lines)).toBe(true);
+  });
+
+  it('ghép hết, lệch làm tròn trong 1đ: không để lại dòng lẻ ở tài khoản quy tắc', () => {
+    const { lines } = buildPosting(
+      source({ itemLines: [{ accountId: '1563', amount: 999.5 }] }),
+      [purchase],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['1563', 1000, 0],
+      ['1331', 100, 0],
+      ['331', 0, 1100],
+    ]);
+  });
+
+  it('mã hàng chưa có tài khoản: phần đó theo quy tắc và có cảnh báo', () => {
+    const { lines, warnings } = buildPosting(
+      source({ itemLines: [{ accountId: null, amount: 1000 }] }),
+      [purchase],
+      defaults,
+    );
+    expect(flat(lines)[0]).toEqual(['1561', 1000, 0]);
+    expect(warnings).toContain('ITEM_ACCOUNT_MISSING');
+  });
+
+  it('hóa đơn bán tách ở vế Có, số ghép vượt tiền hàng thì bị chặn ở tiền hàng', () => {
+    const { lines } = buildPosting(
+      source({
+        direction: 'OUT',
+        classificationCode: null,
+        itemLines: [{ accountId: '5111', amount: 5000 }],
+      }),
+      [
+        {
+          id: 'r2',
+          direction: 'OUT',
+          classificationCode: '*',
+          lines: [
+            line('DEBIT', '131'),
+            line('CREDIT', '5113', 'PRE_VAT'),
+            line('CREDIT', '3331', 'VAT'),
+          ],
+        },
+      ],
+      defaults,
+    );
+    expect(flat(lines)).toEqual([
+      ['131', 1100, 0],
+      ['5111', 0, 1000],
+      ['3331', 0, 100],
+    ]);
+  });
+
+  it('giữ cảnh báo của adapter và đổi dấu vân tay khi ghép thêm dòng', () => {
+    const matched = source({
+      warnings: ['BRANCH_MISMATCH'],
+      itemLines: [{ accountId: '1563', amount: 300 }],
+    });
+    expect(buildPosting(matched, [purchase], defaults).warnings).toEqual([
+      'BRANCH_MISMATCH',
+    ]);
+    expect(fingerprintSource(matched)).not.toBe(fingerprintSource(source()));
+    expect(fingerprintSource(source({ itemLines: [] }))).toBe(
+      fingerprintSource(source()),
+    );
+  });
+});
+
+describe('buildPosting: cờ hóa đơn từng dòng và tài khoản tổng hợp', () => {
+  const stock = (flag: 0 | 1) =>
+    source({
+      scope: 'STOCK',
+      sourceType: 'STOCK_ISSUE',
+      lines: [
+        { side: 'DEBIT', accountId: '632', amount: 160, invoiceFlag: flag },
+        { side: 'CREDIT', accountId: '156', amount: 160, invoiceFlag: 0 },
+      ],
+    });
+
+  it('mua không hóa đơn, bán có hóa đơn: hai vế khác cờ', () => {
+    const { lines } = buildPosting(stock(1), [], defaults);
+    expect(lines.map((l) => [l.accountId, l.invoiceFlag])).toEqual([
+      ['632', 1],
+      ['156', 0],
+    ]);
+  });
+
+  it('đổi cờ của dòng chỉ đổi dấu vân tay có chiều', () => {
+    expect(fingerprintSource(stock(1))).toBe(fingerprintSource(stock(0)));
+    expect(fingerprintSource(stock(1), true)).not.toBe(
+      fingerprintSource(stock(0), true),
+    );
+  });
+
+  it('dòng ở tài khoản tổng hợp thì cảnh báo PARENT_ACCOUNT', () => {
+    const withParent = { ...defaults, parentAccountIds: ['156'] };
+    const { lines, warnings } = buildPosting(stock(0), [], withParent);
+    expect(warnings).toEqual(['PARENT_ACCOUNT']);
+    expect(touchesParentAccount(lines, withParent)).toBe(true);
+    expect(touchesParentAccount(lines, defaults)).toBe(false);
   });
 });

@@ -15,8 +15,14 @@ import type { FlowIdempotencyPort } from '@/v2/core/platform/flow-idempotency';
 import {
   buildPosting,
   fingerprintSource,
+  touchesParentAccount,
+  touchesSplitAccount,
   isBalanced,
 } from '../engines/posting.engine';
+import {
+  POSTING_LOAD_SOURCE_TYPE,
+  POSTING_SCOPE_OF_SOURCE,
+} from '../contracts/posting-flow-core.contract';
 import type {
   JournalStatus,
   PostingApproveResult,
@@ -137,7 +143,7 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
         const port = this.sourcePort(scope);
         const rules = await this.rules.rules(manager, scope);
         const defaults = await this.rules.defaults(manager);
-        const type = scope === 'INVOICE' ? 'INVOICE' : 'BANK';
+        const type = POSTING_LOAD_SOURCE_TYPE[scope];
         for (const id of new Set(ids)) {
           await this.step(context, { type, id, code: null }, async (tx) => {
             // Cổng dòng tiền nhận cả `BANK` lẫn `CASH` và trả đúng loại của dòng.
@@ -277,9 +283,14 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
     actorId: string | null,
     onlyExisting = false,
   ): Promise<{ outcome: SyncOutcome; draft: PostingDraft }> {
+    const built = buildPosting(source, rules, defaults);
+    const plain = fingerprintSource(source);
+    const dimensional = fingerprintSource(source, true);
     const draft: PostingDraft = {
-      ...buildPosting(source, rules, defaults),
-      fingerprint: fingerprintSource(source),
+      ...built,
+      fingerprint: touchesSplitAccount(built.lines, defaults)
+        ? dimensional
+        : plain,
     };
     const done = (outcome: SyncOutcome) => ({ outcome, draft });
     const latest = await this.journal.findLatest(
@@ -287,7 +298,11 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       source.sourceType,
       source.sourceId,
     );
-    const changed = !!latest && latest.fingerprint !== draft.fingerprint;
+    // Bật hoặc tắt tách tài khoản không làm chứng từ "đổi": chấp nhận cả hai dạng dấu vân tay.
+    const changed =
+      !!latest &&
+      latest.fingerprint !== plain &&
+      latest.fingerprint !== dimensional;
     const live = latest?.status === 'PENDING' || latest?.status === 'POSTED';
     if (onlyExisting && !live) return done('unchanged');
     if (!latest || latest.status === 'CANCELLED') {
@@ -344,8 +359,20 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
         'Còn tài khoản tạm, hãy chọn tài khoản trước khi duyệt.',
       );
     }
-    if (entry.sourceId && entry.sourceType !== 'MANUAL') {
-      const scope = entry.sourceType === 'INVOICE' ? 'INVOICE' : 'CASHFLOW';
+    if (touchesSplitAccount(entry.lines, defaults)) {
+      return refuse(
+        'CHILD_ACCOUNT_MISSING',
+        'Còn dòng ở tài khoản đã tách theo chi nhánh và hóa đơn, hãy bổ sung chi nhánh, lựa chọn hóa đơn hoặc sinh tài khoản con.',
+      );
+    }
+    if (touchesParentAccount(entry.lines, defaults)) {
+      return refuse(
+        'PARENT_ACCOUNT',
+        'Còn dòng ở tài khoản tổng hợp, hãy chọn tài khoản chi tiết trước khi duyệt.',
+      );
+    }
+    const scope = POSTING_SCOPE_OF_SOURCE[entry.sourceType];
+    if (entry.sourceId && scope) {
       const source = await this.sourcePort(scope).load(
         manager,
         entry.sourceType,
@@ -354,7 +381,10 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       if (!source) {
         return refuse('SOURCE_INACTIVE', 'Chứng từ nguồn không còn hiệu lực.');
       }
-      if (fingerprintSource(source) !== entry.fingerprint && !acceptStale) {
+      const sourceChanged =
+        fingerprintSource(source) !== entry.fingerprint &&
+        fingerprintSource(source, true) !== entry.fingerprint;
+      if (sourceChanged && !acceptStale) {
         await this.journal.setStale(manager, id, true);
         return refuse(
           'SOURCE_CHANGED',

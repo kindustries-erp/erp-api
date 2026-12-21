@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, IsNull, Repository } from 'typeorm';
 import { branchWhere } from '@/v2/core/platform/branches';
@@ -12,6 +13,10 @@ import { CaseGarage } from '../entities/case-garage.entity';
 import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { toCaseResponse } from '../helpers/case-response.mapper';
+import {
+  findCaseStockIssue,
+  type CaseStockIssueRef,
+} from '../helpers/case-stock-issue.notify';
 import { CaseConfigQueryService } from './case-config-query.service';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
@@ -20,6 +25,8 @@ export type CaseDetail = CaseListItem & {
   customAttributes: CaseCustomAttributes;
   /** Đầu phiếu báo giá từ KGara; null với phiếu nhập tay hoặc chưa có payload. */
   quoteDetail: CaseQuoteDetail | null;
+  /** Phiếu xuất kho sinh từ phiếu dịch vụ; null khi chưa có hoặc tính năng trừ kho chưa bật. */
+  stockIssue: CaseStockIssueRef | null;
 };
 
 /**
@@ -33,6 +40,7 @@ export class CaseDetailQueryService {
     private readonly cases: Repository<CaseGarage>,
     private readonly enrichment: CaseListEnrichmentService,
     private readonly config: CaseConfigQueryService,
+    private readonly moduleRef?: ModuleRef,
   ) {}
 
   findById(branchId: string | undefined, id: string): Promise<CaseDetail> {
@@ -82,6 +90,7 @@ export class CaseDetailQueryService {
       branches,
       customAttributes,
       vouchers,
+      stockIssue,
     ] = await Promise.all([
       this.enrichment.settlementSums([row.id]),
       this.enrichment.linkCounts([row.id]),
@@ -90,6 +99,7 @@ export class CaseDetailQueryService {
       this.enrichment.branchNames([row.branchId]),
       this.config.customAttributes(row.id),
       this.enrichment.voucherRows([row.id]),
+      findCaseStockIssue(this.moduleRef, row.id),
     ]);
     const item = toCaseListItem(row, {
       settlement: sums.get(row.id),
@@ -104,6 +114,7 @@ export class CaseDetailQueryService {
       services: toCaseResponse(row).services,
       customAttributes,
       quoteDetail: row.quoteDetail ?? null,
+      stockIssue,
     };
   }
 }

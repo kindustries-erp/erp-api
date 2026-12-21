@@ -26,6 +26,17 @@ export interface BaseChartOfAccountContract {
   isDeleted: boolean;
 }
 
+/** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
+export const INVOICE_FLAGS = [0, 1] as const;
+export type InvoiceFlag = (typeof INVOICE_FLAGS)[number];
+
+/** Chiều của một tài khoản con: tài khoản gốc + chi nhánh + cờ hóa đơn. */
+export interface AccountDimension {
+  baseAccountId: string;
+  branchId: string;
+  invoiceFlag: InvoiceFlag;
+}
+
 export interface AccountRef {
   id: string;
   code: string;

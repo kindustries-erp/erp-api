@@ -1,3 +1,7 @@
+import {
+  accountsOfRow,
+  type ItemAccountRow,
+} from './stock-ledger-lines.helper';
 import type {
   PostingDirection,
   PostingSettlement,
@@ -21,6 +25,11 @@ export interface InvoiceSourceRow {
   category_code: string | null;
 }
 
+export interface InvoiceItemRow extends ItemAccountRow {
+  invoice_id: string;
+  amount: string | number | null;
+}
+
 export interface CashflowSourceRow {
   id: string;
   source_type: 'BANK' | 'CASH';
@@ -39,6 +48,8 @@ export interface CashflowSourceRow {
   money_account_id: string | null;
   branch_ids: string[] | null;
   branch_id: string | null;
+  /** `null`: phiếu chưa chọn có hay không hóa đơn. */
+  has_invoice?: boolean | null;
 }
 
 const branchesOf = (row: {
@@ -57,8 +68,24 @@ export const invoiceRefOf = (row: {
 }): string =>
   row.serial_no ? `${row.invoice_no}-${row.serial_no}` : row.invoice_no;
 
-export function toInvoiceSource(row: InvoiceSourceRow): PostingSource {
+/**
+ * Hóa đơn → nguồn hạch toán. Có dòng đã ghép mã hàng garage (`items`): tiền hàng theo tài khoản của mã hàng
+ * (mua: hàng tồn kho, bán: doanh thu), chi nhánh trống thì lấy chi nhánh garage. Hóa đơn mua gắn chi nhánh
+ * khác thì giữ nguyên và cảnh báo để kế toán sửa trên hóa đơn.
+ */
+export function toInvoiceSource(
+  row: InvoiceSourceRow,
+  items: InvoiceItemRow[] = [],
+  garageBranchId: string | null = null,
+): PostingSource {
   const reference = invoiceRefOf(row);
+  const own = branchesOf(row);
+  const garage = items.length > 0 ? garageBranchId : null;
+  const mismatch =
+    row.direction === 'IN' &&
+    !!garage &&
+    own.length > 0 &&
+    !own.includes(garage);
   return {
     sourceType: 'INVOICE',
     sourceId: row.id,
@@ -77,7 +104,19 @@ export function toInvoiceSource(row: InvoiceSourceRow): PostingSource {
       (row.direction === 'IN' ? row.seller_name : row.buyer_name)?.trim() ||
       null,
     reference,
-    branchIds: branchesOf(row),
+    branchIds: own.length || !garage ? own : [garage],
+    ...(items.length > 0 && {
+      itemLines: items.map((item) => ({
+        accountId:
+          accountsOfRow(item)[
+            row.direction === 'IN' ? 'inventoryAccountId' : 'revenueAccountId'
+          ],
+        amount: Number(item.amount) || 0,
+      })),
+    }),
+    ...(mismatch && { warnings: ['BRANCH_MISMATCH' as const] }),
+    // Phân hệ hóa đơn: luôn là giao dịch có hóa đơn.
+    invoiceFlag: 1,
   };
 }
 
@@ -107,5 +146,6 @@ export function toCashflowSource(
     subjectName: row.correspondent_name || row.partner_name || null,
     reference: row.reference_number || row.voucher_code,
     branchIds: branchesOf(row),
+    invoiceFlag: row.has_invoice == null ? null : row.has_invoice ? 1 : 0,
   };
 }
