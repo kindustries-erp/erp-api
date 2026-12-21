@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { CaseOrigin } from '../entities/case-garage.enums';
+import { CaseOrigin, CaseSource } from '../entities/case-garage.enums';
 import { TableQueryDto } from '@/common/dto/table-query.dto';
 
 /**
@@ -25,4 +25,13 @@ export class QueryCasesGarageDto extends TableQueryDto {
   @IsOptional()
   @IsEnum(CaseOrigin)
   origin?: CaseOrigin;
+
+  @ApiPropertyOptional({
+    enum: CaseSource,
+    description:
+      'Nhóm phiếu theo tab: KGARA_OJ = phiếu đồng bộ từ TK2 KGara (GN-*), REGULAR = phiếu còn lại',
+  })
+  @IsOptional()
+  @IsEnum(CaseSource)
+  caseSource?: CaseSource;
 }

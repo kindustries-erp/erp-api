@@ -106,6 +106,14 @@ export class CaseQuoteInputDto {
   @Min(0)
   discountAmount?: number | null;
 
+  @ApiPropertyOptional({
+    description: 'Tên bên bảo hiểm (xe bảo hiểm); tắt xe bảo hiểm thì bị xóa',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  insurerName?: string | null;
+
   @ApiPropertyOptional({ description: 'Hoa hồng giám định viên' })
   @IsOptional()
   @IsNumber(money)

@@ -24,12 +24,19 @@ import { CaseColumnOptionsService } from '../services/case-column-options.servic
 import { CaseCustomerQueryService } from '../services/case-customer-query.service';
 import { CaseDetailQueryService } from '../services/case-detail-query.service';
 import { CaseProgressQueryService } from '../services/case-progress-query.service';
+import { CaseSource } from '../entities/case-garage.enums';
 import { CaseListQueryService } from '../services/case-list-query.service';
 import { CasePlateSuggestService } from '../services/case-plate-suggest.service';
 import { CaseServicesQueryService } from '../services/case-services-query.service';
 import { GrossProfitReportService } from '../services/gross-profit-report.service';
 
 const GARAGE_READ = { resource: ErpResource.GARAGE, action: ErpAction.READ };
+
+/** `caseSource` của query string thô; giá trị lạ bỏ qua (gợi ý mọi phiếu). */
+const toCaseSource = (value?: string): CaseSource | undefined =>
+  (Object.values(CaseSource) as string[]).includes(value ?? '')
+    ? (value as CaseSource)
+    : undefined;
 
 /** Tham số bảng chuẩn của danh sách vụ việc (không gồm chi nhánh). */
 const toListFilter = (q: QueryCasesGarageDto) => ({
@@ -39,6 +46,7 @@ const toListFilter = (q: QueryCasesGarageDto) => ({
   from: q.date_from,
   to: q.date_to,
   origin: q.origin,
+  caseSource: q.caseSource,
   column_filters: q.column_filters,
   column_search: q.column_search,
   column_operators: q.column_operators,
@@ -98,12 +106,14 @@ export class CasesGarageController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('filters') filters?: string,
+    @Query('caseSource') caseSource?: string,
   ) {
     return this.options.findOptions(branchId, column, {
       search,
       page: Number(page) || undefined,
       pageSize: Number(pageSize) || undefined,
       filters,
+      caseSource: toCaseSource(caseSource),
     });
   }
 

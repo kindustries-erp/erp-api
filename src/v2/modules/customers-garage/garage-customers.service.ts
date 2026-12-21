@@ -6,6 +6,7 @@ import {
   QueryGarageCustomerDto,
   UpdateGarageCustomerDto,
 } from './dto/garage-customer.dto';
+import type { GarageCustomerType } from './enums/garage-customer-type.enum';
 import { toGarageCustomerResponse } from './helpers/garage-customer.mapper';
 import { GarageCustomerCommandService } from './services/garage-customer-command.service';
 import { GarageCustomerQueryService } from './services/garage-customer-query.service';
@@ -49,8 +50,8 @@ export class GarageCustomersService {
     );
   }
 
-  async suggest(q: string, limit?: number) {
-    const rows = await this.query.suggest(q, limit);
+  async suggest(q: string, limit?: number, customerType?: GarageCustomerType) {
+    const rows = await this.query.suggest(q, limit, customerType);
     return { data: rows.map(toGarageCustomerResponse) };
   }
 

@@ -37,6 +37,24 @@ describe('mergeNativeQuote', () => {
     );
   });
 
+  it('insurerName: lưu khi là xe bảo hiểm (bỏ khoảng trắng), tắt xe bảo hiểm thì xóa', () => {
+    const insured = quoteOf({
+      isInsuranceVehicle: true,
+      insurerName: '  Bảo Việt  ',
+    });
+    expect(insured.insurerName).toBe('Bảo Việt');
+    expect(mergeNativeQuote(insured, { driverName: 'An' })?.insurerName).toBe(
+      'Bảo Việt',
+    );
+    expect(
+      mergeNativeQuote(insured, { isInsuranceVehicle: false })?.insurerName,
+    ).toBeNull();
+    expect(quoteOf({ insurerName: 'PVI' }).insurerName).toBeNull();
+    expect(
+      quoteOf({ isInsuranceVehicle: true, insurerName: '  ' }).insurerName,
+    ).toBeNull();
+  });
+
   it('field không gửi giữ nguyên, null là xóa, không nhận field tự tính', () => {
     const prev = quoteOf({ driverName: 'An', taxCode: '031' });
     const next = mergeNativeQuote(prev, {

@@ -16,7 +16,7 @@ import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.
 import type { CaseListItem, CaseListResponse } from '../dto/case-list.types';
 import type { CaseServiceResponse } from '../dto/case-response.types';
 import { CaseGarage } from '../entities/case-garage.entity';
-import type { CaseOrigin } from '../entities/case-garage.enums';
+import type { CaseOrigin, CaseSource } from '../entities/case-garage.enums';
 import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
 import {
   applyInvoiceNumberFilter,
@@ -24,6 +24,7 @@ import {
   INVOICE_NUMBER_SORT_DEF,
 } from '../helpers/case-invoice-filter.helper';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
+import { applyCaseSource } from '../helpers/case-source.filter';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { toCaseResponse } from '../helpers/case-response.mapper';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
@@ -44,6 +45,8 @@ export interface CaseListFilter {
   from?: string;
   to?: string;
   origin?: CaseOrigin;
+  /** Nhóm phiếu theo tab (TK2 KGara hay phiếu thường); bỏ trống là mọi phiếu. */
+  caseSource?: CaseSource;
   column_filters?: string;
   column_search?: string;
   column_operators?: string;
@@ -229,6 +232,7 @@ export class CaseListQueryService {
       | 'from'
       | 'to'
       | 'origin'
+      | 'caseSource'
       | 'search'
       | 'includeDeleted'
       | 'customerScope'
@@ -241,6 +245,7 @@ export class CaseListQueryService {
     applyBranchScope(qb, 'c', f.branchId);
     if (!f.includeDeleted) qb.andWhere('"c"."external_deleted_at" IS NULL');
     if (f.origin) qb.andWhere('"c"."origin" = :origin', { origin: f.origin });
+    applyCaseSource(qb, 'c', f.caseSource);
     if (f.customerScope) applyCustomerScope(qb, f.customerScope);
     if (f.from) {
       const v = vnDayBound(f.from, 'start');

@@ -83,6 +83,26 @@ describe('CaseListQueryService', () => {
     expect(cap.calls[0].params).toEqual(['b1', 'NATIVE']);
   });
 
+  it('caseSource=KGARA_OJ chỉ lấy phiếu đồng bộ TK2, REGULAR lấy phần còn lại, bỏ trống không đổi SQL', async () => {
+    await service.findPage({ branchId: 'b1', caseSource: 'KGARA_OJ' as never });
+    expect(cap.calls[0].sql).toContain(
+      '("c"."origin" = $2 AND "c"."account_key" = $3)',
+    );
+    expect(cap.calls[0].sql).not.toContain('NOT ("c"."origin"');
+    expect(cap.calls[0].params).toEqual(['b1', 'KGARA_SYNC', 'OJ']);
+
+    cap.calls.length = 0;
+    await service.findPage({ branchId: 'b1', caseSource: 'REGULAR' as never });
+    expect(cap.calls[0].sql).toContain(
+      'NOT ("c"."origin" = $2 AND "c"."account_key" = $3)',
+    );
+    expect(cap.calls[0].params).toEqual(['b1', 'KGARA_SYNC', 'OJ']);
+
+    cap.calls.length = 0;
+    await service.findPage({ branchId: 'b1' });
+    expect(cap.calls[0].sql).not.toContain('"c"."account_key" =');
+  });
+
   it('thứ tự có khóa phụ c.id; khoảng ngày và từ khóa thành tham số, không nối chuỗi', async () => {
     await service.findPage({
       branchId: 'b1',

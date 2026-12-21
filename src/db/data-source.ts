@@ -121,7 +121,7 @@ import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-garage/ent
 import { CashflowVoucherManagement } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
 import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-invoice-link.entity';
 import { NetoffAllocation } from '@/v2/modules/netoff-flow-finance/entities/netoff-allocation.entity';
-import { ReconciliationBatch } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch.entity';
+import { ReconciliationBatchFinance } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch-finance.entity';
 import { ReconciliationBatchGarage } from '@/v2/modules/cashflow-garage/reconciliation/entities/reconciliation-batch-garage.entity';
 import { EinvoiceSyncRunFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-finance.entity';
 import { EinvoiceSyncRunLineFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-line-finance.entity';
@@ -302,7 +302,7 @@ const entities = [
   CashflowVoucherManagement,
   CashflowInvoiceLink,
   NetoffAllocation,
-  ReconciliationBatch,
+  ReconciliationBatchFinance,
   ReconciliationBatchGarage,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,

@@ -46,3 +46,22 @@ describe('CreateGarageItemDto / UpdateGarageItemDto: unitPrice', () => {
     }
   });
 });
+
+describe('CreateGarageItemDto / UpdateGarageItemDto: purchasePrice', () => {
+  const base = { itemCode: 'PT-1', itemName: 'Lọc dầu' };
+
+  it('nhận giá mua không âm, tối đa 2 số lẻ; cập nhật nhận null để xóa', async () => {
+    await expect(create({ ...base, purchasePrice: 90000.5 })).resolves.toEqual(
+      expect.objectContaining({ purchasePrice: 90000.5 }),
+    );
+    await expect(update({ purchasePrice: null })).resolves.toEqual(
+      expect.objectContaining({ purchasePrice: null }),
+    );
+  });
+
+  it('từ chối giá mua âm, quá 2 số lẻ, quá trần hoặc không phải số', async () => {
+    for (const purchasePrice of [-1, 1.234, 1e13, '1000']) {
+      await expect(create({ ...base, purchasePrice })).rejects.toThrow();
+    }
+  });
+});

@@ -23,6 +23,9 @@ describe('StartCaseSyncDto', () => {
       }),
     ).resolves.toMatchObject({ scope: 'all' });
     await expect(check({ scope: 'gross-profit' })).resolves.toBeDefined();
+    await expect(
+      check({ scope: 'cases', accountKeys: ['OJ'] }),
+    ).resolves.toMatchObject({ accountKeys: ['OJ'] });
   });
 
   it.each([
@@ -32,6 +35,9 @@ describe('StartCaseSyncDto', () => {
     [{ scope: 'cases', to: '2026-13-01' }],
     [{ scope: 'cases', includeDetails: 'true' }],
     [{ scope: 'cases', branchId: 'b1' }],
+    [{ scope: 'cases', accountKeys: 'OJ' }],
+    [{ scope: 'cases', accountKeys: ['XYZ'] }],
+    [{ scope: 'cases', accountKeys: ['OJ', 'MAIN', 'OJ'] }],
   ])('từ chối %p', async (body) => {
     await expect(check(body)).rejects.toThrow();
   });

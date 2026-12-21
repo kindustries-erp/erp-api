@@ -12,6 +12,7 @@ import {
 } from '../helpers/case-invoice-filter.helper';
 import { CASE_COLUMNS } from '../helpers/case-query.columns';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
+import type { CaseSource } from '../entities/case-garage.enums';
 import { CaseListQueryService } from './case-list-query.service';
 
 /** Gợi ý giá trị cột của danh sách vụ việc (distinct, phân trang), áp bộ lọc các cột khác. */
@@ -27,6 +28,8 @@ export class CaseColumnOptionsService {
       page?: number;
       pageSize?: number;
       filters?: string;
+      /** Tab nguồn phiếu: gợi ý chỉ lấy từ đúng nhóm phiếu của tab. */
+      caseSource?: CaseSource;
     },
   ) {
     const page = Math.max(1, Math.floor(opts.page ?? 1) || 1);
@@ -35,7 +38,7 @@ export class CaseColumnOptionsService {
       Math.max(1, Math.floor(opts.pageSize ?? 20) || 20),
     );
     if (column === 'invoiceNumbers') {
-      const qb = this.list.baseQuery({ branchId });
+      const qb = this.list.baseQuery({ branchId, caseSource: opts.caseSource });
       const payload = parseListFilterPayload({ column_filters: opts.filters });
       applyTableFilters(qb, payload, CASE_COLUMNS, 'opt', column);
       applyCaseSpecialFilters(qb, payload.columnFilters);
@@ -43,7 +46,7 @@ export class CaseColumnOptionsService {
     }
     const def = resolveTableColumn(CASE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
-    const qb = this.list.baseQuery({ branchId });
+    const qb = this.list.baseQuery({ branchId, caseSource: opts.caseSource });
     const payload = parseListFilterPayload({ column_filters: opts.filters });
     applyTableFilters(qb, payload, CASE_COLUMNS, 'opt', column);
     applyInvoiceNumberFilter(qb, payload);

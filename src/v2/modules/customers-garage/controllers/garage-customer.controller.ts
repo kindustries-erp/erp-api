@@ -102,7 +102,7 @@ export class GarageCustomerController {
   @ApiOperation({ summary: 'Gợi ý khách theo phần SĐT hoặc tên (form phiếu)' })
   @Get('suggest')
   suggest(@Query() query: SuggestGarageCustomerDto) {
-    return this.service.suggest(query.q, query.limit);
+    return this.service.suggest(query.q, query.limit, query.customerType);
   }
 
   @RequireAnyPermissions(...lookupPerms)

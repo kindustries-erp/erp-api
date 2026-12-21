@@ -14,6 +14,7 @@ import { KgaraCaseSettlement } from '../entities/kgara_case_settlement.entity';
 import { KgaraGrossProfit } from '../entities/kgara_gross_profit.entity';
 import { KgaraClientService } from '../kgara-client.service';
 import { isKgaraApiEnabled } from '../helpers/kgara-availability.helper';
+import { KgaraAccountKey } from '../enums/kgara-account.enum';
 import { extractNetPayableAmount } from '../utils/kgara-parser.util';
 import { EntityCustomFieldsHelper } from '../../module-config/helpers/entity-custom-fields.helper';
 import { KgaraCostEnricherHelper } from '../helpers/kgara-cost-enricher.helper';
@@ -22,6 +23,12 @@ import { presentGrossProfitMoney } from '../helpers/kgara-case-money.presenter';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Tài khoản KGara của phiếu (mặc định MAIN) để gọi chi tiết đúng tài khoản. */
+const toKgaraAccountKey = (value?: string | null): KgaraAccountKey =>
+  String(value ?? '').toUpperCase() === String(KgaraAccountKey.OJ)
+    ? KgaraAccountKey.OJ
+    : KgaraAccountKey.MAIN;
 
 @Injectable()
 export class KgaraCaseLookupService {
@@ -66,13 +73,14 @@ export class KgaraCaseLookupService {
 
     // KGara đã ngừng: phiếu chưa tải chi tiết vẫn mở bằng dữ liệu đang có.
     if (
-      isKgaraApiEnabled() &&
+      isKgaraApiEnabled(caseData.accountKey) &&
       !caseData.rawData?.ListPhieuDichVuChiTiet &&
       !caseData.rawData?.HoaDonChiTiet
     ) {
       const freshData = await this.client.getCaseDetail(
         caseData.hdPhieuDichVuId,
         caseData.branchExternalId!,
+        toKgaraAccountKey(caseData.accountKey),
       );
       if (freshData) {
         const payload = freshData.data || freshData;
@@ -361,7 +369,7 @@ export class KgaraCaseLookupService {
       if (
         !journalItems &&
         !opts.skipRemote &&
-        isKgaraApiEnabled() &&
+        isKgaraApiEnabled(caseData.accountKey) &&
         caseData.branchExternalId
       ) {
         let fromStr = grossProfit?.reportFrom
@@ -390,6 +398,7 @@ export class KgaraCaseLookupService {
           fromStr,
           toStr,
           vuViecID,
+          toKgaraAccountKey(caseData.accountKey),
         );
 
         const vuViecs = journalRes?.results?.VuViecs || [];

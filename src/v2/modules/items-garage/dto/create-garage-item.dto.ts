@@ -14,7 +14,7 @@ import {
 import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import { GARAGE_ITEM_TYPES } from '../helpers/garage-item-code.helper';
 
-/** Trần của cột `unit_price` numeric(18,2), làm tròn xuống để còn chính xác với kiểu number. */
+/** Trần của cột giá `unit_price`/`purchase_price` numeric(18,2), làm tròn xuống để còn chính xác với kiểu number. */
 export const GARAGE_ITEM_MAX_UNIT_PRICE = 999_999_999_999;
 
 export class CreateGarageItemDto {
@@ -60,6 +60,17 @@ export class CreateGarageItemDto {
   @Min(0)
   @Max(GARAGE_ITEM_MAX_UNIT_PRICE)
   unitPrice?: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Giá mua (giá nhập), dùng làm giá vốn dòng báo giá; `null` là xóa giá',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(GARAGE_ITEM_MAX_UNIT_PRICE)
+  purchasePrice?: number | null;
 
   @ApiPropertyOptional({
     nullable: true,
