@@ -7,9 +7,12 @@ import {
 import type { RepairQuoteModel } from './repair-quote.model';
 
 /** Tên file `BaoGiaSuaChua_<số lệnh>.xlsx`, chỉ giữ ký tự an toàn cho `Content-Disposition`. */
-export function repairQuoteFileName(caseCode: string | null | undefined) {
+export function repairQuoteFileName(
+  caseCode: string | null | undefined,
+  invoiceLines = false,
+) {
   const code = (caseCode ?? '').replace(/[^a-zA-Z0-9_-]/g, '_') || 'phieu';
-  return `BaoGiaSuaChua_${code}.xlsx`;
+  return `BaoGiaSuaChua_${code}${invoiceLines ? '_HoaDon' : ''}.xlsx`;
 }
 
 /** Workbook một sheet "Báo giá sửa chữa"; có logo thì đặt ở góc phải trên. */

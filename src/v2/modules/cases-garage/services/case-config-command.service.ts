@@ -45,6 +45,7 @@ export interface CaseConfigInput extends CaseClassificationInput {
   excludeFromDebt?: boolean;
   internalNotes?: string | null;
   completionNote?: string | null;
+  separateInvoiceLines?: boolean;
   /** Khóa là id hoặc mã định nghĩa; giá trị rỗng là xóa; khóa không gửi giữ nguyên. */
   customAttributes?: Record<string, unknown>;
 }
@@ -168,6 +169,9 @@ export class CaseConfigCommandService {
     }
     if (input.completionNote !== undefined) {
       values.completionNote = normalizeCompletionNote(input.completionNote);
+    }
+    if (input.separateInvoiceLines != null) {
+      values.separateInvoiceLines = input.separateInvoiceLines;
     }
     const effective = classification
       ? classification.classification

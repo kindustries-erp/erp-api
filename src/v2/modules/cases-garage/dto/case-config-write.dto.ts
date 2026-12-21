@@ -61,6 +61,14 @@ export class UpdateCaseConfigDto {
 
   @ApiPropertyOptional({
     description:
+      'Bật chế độ xuất hóa đơn theo hạng mục riêng (dòng hóa đơn khác dòng thực làm, tổng phải bằng). Tắt thì giữ dòng đã nhập.',
+  })
+  @ValidateIf((_o, v) => v !== undefined)
+  @IsBoolean()
+  separateInvoiceLines?: boolean;
+
+  @ApiPropertyOptional({
+    description:
       'Khóa là id hoặc mã định nghĩa của GARAGE_CASE; giá trị rỗng là xóa',
   })
   @ValidateIf((_o, v) => v !== undefined)
