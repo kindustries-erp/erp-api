@@ -52,6 +52,8 @@ Vai module đọc từ tên:
 - `*-flow-*`: một nghiệp vụ, có sổ riêng (`netoff-flow-finance`, `posting-flow-finance`, `cashflow-links-flow-finance`). Không import module `-flow-` khác, trừ mảnh SQL chỉ đọc `helpers/*.sql.ts`. Muốn ghép thì đi qua process, muốn phản ứng thì nghe event.
 - Còn lại là module dữ liệu; được cài flow core cho sổ của chính nó (ví dụ `cashflow-garage` cài `flows/debts`).
 
+- Đối chiếu bằng file (2026-12-21, KINDU-5193): phần chung nằm ở `engines/reconciliation`. Module kế thừa `BaseReconciliationBatchEntity` cho bảng `reconciliation_batches_<biến thể>`, cùng các lớp `AbstractReconciliationBatchService` (lock, discard, discardSiblings, markApplied, markReverted, createRevert), `AbstractReconciliationFileService` (file qua `ReconciliationAttachmentPort`; adapter `ReconciliationAttachmentAdapter` ở `file-attachments-management`; module chỉ cài `buildResult`), `AbstractReconciliationQueryService` (lịch sử không select `changes`, đếm ở `change_count`/`applied_count`) và `BaseReconciliationFileOwnerPolicy` (2 file mỗi lô). Engine không được import `flows`, nên lệnh ghi (`AbstractFlow`, `FlowResult`) nằm ở service apply của module và truyền `manager` của transaction vào core. Mẫu: `netoff-flow-finance` (`ReconciliationFinance*`) và `cashflow-garage/reconciliation` (`ReconciliationGarage*`).
+
 `src/v2/v2-layer-boundary.spec.ts` kiểm các luật trên, không có allowlist. Dời hoặc đổi tên lõi hàng loạt: sửa bảng trong `scripts/move-v2-cores.lib.ts` rồi chạy `bun .agents/skills/erp-api-structure/scripts/move-v2-cores.ts --dry-run`, xem báo cáo, sau đó `--apply`.
 
 ## 0d. Hợp đồng lệnh ghi của flow (`FlowResult`, 2026-12-19)

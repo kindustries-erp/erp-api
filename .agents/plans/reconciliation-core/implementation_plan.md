@@ -98,10 +98,10 @@ flowchart TB
 **Migration:** chuyển `wip/20261218100000-standardize-reconciliation-batches{,.spec}.ts.wip` thành `src/migrations/<ts mới hơn 20261221100000>-standardize-reconciliation-batches{,.spec}.ts`, kiểm lại migration cuối lúc làm. Nội dung giữ nguyên (đã có up/down, `IF EXISTS`).
 
 **Bảo mật & đồng thời**
-- [ ] Giữ `@RequireAnyPermissions` hiện có. Discard của A dùng `any(ErpAction.UPDATE)` như apply, audit `NETOFF_RECONCILIATION_DISCARD`.
-- [ ] `variant` validate bằng DTO `@IsIn(['original','result'])`.
-- [ ] `lock` dùng `pessimistic_write` trong transaction của `AbstractFlow.run`.
-- [ ] Không thêm đường ghi nghiệp vụ mới. Upload giữ `RECON_MAX_FILE_BYTES`.
+- [x] Giữ `@RequireAnyPermissions` hiện có. Discard của A dùng `any(ErpAction.UPDATE)` như apply, audit `NETOFF_RECONCILIATION_DISCARD`.
+- [x] `variant` validate bằng DTO `@IsIn(['original','result'])`.
+- [x] `lock` dùng `pessimistic_write` trong transaction của `AbstractFlow.run`.
+- [x] Không thêm đường ghi nghiệp vụ mới. Upload giữ `RECON_MAX_FILE_BYTES`.
 
 **Rollback:** code thì revert commit hai repo. DB thì `migration:revert` (đổi lại tên bảng, xóa cột đếm và GIN). Cột đếm là dẫn xuất, không mất dữ liệu nghiệp vụ.
 
@@ -157,16 +157,16 @@ flowchart TB
 - [x] **3.1.4** *(mới)* Hai port gọi apply/revert/discard qua `flowRequest`, hiện lỗi `V2FlowIssues` trong panel. Verify: vitest port và `src/v2/core/reconciliation`.
 
 **Phase 4 — QC & giao hàng**
-- [ ] **4.1.1** (5207) Trên `erp_demo` (báo `current_database` trước): `migration:run`; smoke `netoff-reconciliation` thêm bỏ lô (tự và tay) và file kết quả; `garage-case-reconciliation` chạy đủ A–H.
-- [ ] **4.1.2** (5208) E2E `ai-test-*`: `cashflow-netoff-v2` thêm lịch sử "Đã bỏ", "x/y", tải `*-ket-qua.xlsx`, lỗi FlowResult; `garage-case-reconciliation` chạy lại.
-- [ ] **4.1.3** *(mới)* `HUONG-DAN-DOI-CHIEU-SO-QUY.md`: ảnh từ E2E đã PASS, theo `erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`.
-- [ ] **4.2.1** (5209) Tri thức:
+- [x] **4.1.1** (5207) Trên `erp_demo` (báo `current_database` trước): `migration:run`; smoke `netoff-reconciliation` thêm bỏ lô (tự và tay) và file kết quả; `garage-case-reconciliation` chạy đủ A–H.
+- [x] **4.1.2** (5208) E2E `ai-test-*`: `cashflow-netoff-v2` thêm lịch sử "Đã bỏ", "x/y", tải `*-ket-qua.xlsx`, lỗi FlowResult; `garage-case-reconciliation` chạy lại.
+- [x] **4.1.3** *(mới)* `HUONG-DAN-DOI-CHIEU-SO-QUY.md`: ảnh từ E2E đã PASS, theo `erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`.
+- [x] **4.2.1** (5209) Tri thức:
   - `v2-module.md` mục 0c nhắc `engines/reconciliation` và lớp cơ sở;
   - skill module `netoff-flow-finance`, `garage-cashflow` (API), `garage-cases`, `cashflow-vouchers-management` (web), `erp-e2e-*`;
   - `/sync-agents`, `validate-agent-system.sh`;
   - AFFiNE `[ERP] erp-structure-standards`;
   - cập nhật `overview.md` và `implementation_plan.md` trong thư mục plan.
-- [ ] **4.2.2** (5210) Commit → `pull --rebase` → push `erp-master` erp-api rồi erp-web, theo dõi CI xanh. Không sync downstream. Story → Done.
+- [x] **4.2.2** (5210) Commit → `pull --rebase` → push `erp-master` erp-api rồi erp-web, theo dõi CI xanh. Không sync downstream. Story → Done.
 
 ## Verification tổng
 - API: `bunx jest src/v2/core/engines/reconciliation src/v2/modules/netoff-flow-finance src/v2/modules/cashflow-garage src/v2/modules/file-attachments-management src/v2/v2-layer-boundary.spec.ts src/migrations/*standardize-reconciliation*`, tsc, eslint.
@@ -177,7 +177,7 @@ flowchart TB
 Consistency Check: đạt. AC-1…7 đều có task và verification. Core không import `flows` hay module (spec boundary chặn). Service dưới 500 dòng (B apply 347), controller dưới 300. Web theo 180/250 và folder-per-component. Thứ tự DB → API → UI → QC.
 
 ## ⏸️ Session Checkpoint (2026-12-21)
-- **Active Task**: 4.2.2 commit/push (KINDU-5210). Anh chốt: push trước, migration chạy qua stack demo khi CI deploy, rồi mới smoke 4.1.1 và E2E 4.1.2 trên demo.
+- **Active Task**: None. Story xong 2026-12-21: push `33077df8` (api), `2e967311` (web), CI xanh; migration chạy trên `erp_demo`; smoke A+B ALL PASS; E2E sao kê 32/32, garage 18/18; hướng dẫn `erp-web/e2e/.artifacts/doi-chieu-so-quy-guide/` (gitignore); tri thức 4.2.1 xong (skill, v2-module 0c, AFFiNE). Chưa sync greenway/klotus.
 - **Tiến độ API (Phase 1–2 xong)**:
   - 1.1.1 migration `20261221120000-standardize-reconciliation-batches`.
   - 2.1.3–2.1.6 core; adapter `reconciliation-attachment.adapter.ts`.
