@@ -19,7 +19,7 @@ import { RequirePermissions } from '@/auth/decorators/require-permissions.decora
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   exportProgressStream,
   sendReadyExportFile,
@@ -61,7 +61,7 @@ export class OperatingExpensesGarageExportController {
   @Post('background')
   start(
     @Body() dto: QueryOperatingExpenseGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Request() req: AuthedRequest,
   ) {
     return this.exporter.start(branchId, dto, this.userId(req));

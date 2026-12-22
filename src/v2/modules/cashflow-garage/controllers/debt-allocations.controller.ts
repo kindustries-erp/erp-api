@@ -18,7 +18,7 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
 import {
   IDEMPOTENCY_KEY_HEADER,
@@ -52,7 +52,7 @@ export class DebtAllocationsController {
   allocate(
     @Body() dto: AllocateDebtDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const { dryRun, note, ...input } = dto;
@@ -69,7 +69,7 @@ export class DebtAllocationsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: FlowCommandDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.flow.reverseAllocation(

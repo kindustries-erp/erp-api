@@ -29,7 +29,7 @@ import {
   ReceiveGoodsDto,
   ReplaceOrderLinesDto,
 } from '../dto/procurement-order.dto';
-import { ErpProcurementOrdersService } from '../procurement-orders-erp.service';
+import { ProcurementOrdersService } from '../procurement-orders-erp.service';
 
 interface RequestWithUser {
   user?: { sub?: string };
@@ -39,8 +39,8 @@ interface RequestWithUser {
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/procurement-orders-erp')
-export class ErpProcurementOrderController {
-  constructor(private readonly service: ErpProcurementOrdersService) {}
+export class ProcurementOrderController {
+  constructor(private readonly service: ProcurementOrdersService) {}
 
   @RequirePermissions({
     resource: ErpResource.PROCUREMENT_ORDERS,

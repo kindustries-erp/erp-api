@@ -4,7 +4,7 @@ import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
  * Khóa bật/tắt tính năng duyệt theo từng họ chứng từ (docType).
  * Không có dòng → coi như bật (hành vi cũ).
  */
-@Entity({ name: 'erp_approval_settings' })
+@Entity({ name: 'approval_settings_management' })
 export class ApprovalSetting {
   /** Ví dụ: GARAGE_PROCUREMENT_REQUEST, GARAGE_PROCUREMENT_ORDER. */
   @PrimaryColumn({ type: 'varchar', length: 64, name: 'doc_type' })

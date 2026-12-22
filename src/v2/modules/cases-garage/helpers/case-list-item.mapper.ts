@@ -19,6 +19,8 @@ import {
   type CaseVoucherRow,
   resolveVoucherWarnings,
 } from '../rules/case-voucher-warning.rules';
+import type { CaseLineSplit } from './case-line-amount.sql';
+import type { CasePayableSplit } from '../legacy-source/legacy-case-payable-breakdown.sql';
 import type { CaseLinkCounts } from './case-list.mapper';
 import { toCaseResponse } from './case-response.mapper';
 
@@ -37,12 +39,20 @@ export interface CaseListExtras {
   vouchers?: readonly CaseVoucherRow[];
   /** Id phiếu OJ đã gắn hóa đơn đầu ra còn hiệu lực. */
   ojInvoicedIds?: ReadonlySet<string>;
+  /** Tiền phụ tùng/dịch vụ của dòng còn hiệu lực; không có thì null. */
+  lineSplit?: CaseLineSplit | null;
+  /** Tách số phải trả theo bút toán KGara; không có bút toán thì null. */
+  payableSplit?: CasePayableSplit | null;
   /** Thời điểm tính tuổi nợ; mặc định là lúc gọi. */
   now?: Date;
 }
 
 const num = (v: number | string | null | undefined): number | null =>
   v == null || v === '' ? null : Number(v);
+
+/** Tiền chưa thuế sau chiết khấu, cùng công thức với `PRE_TAX_AMOUNT_SQL`. */
+const preTaxOf = (total: number | null, vat: number | null): number | null =>
+  total === null ? null : Math.round((total - (vat ?? 0)) * 100) / 100;
 
 /** Header v2 + số liệu dẫn xuất (cấn trừ, hóa đơn liên kết, biên lợi nhuận, cảnh báo) → dòng danh sách. */
 export function toCaseListItem(
@@ -119,6 +129,14 @@ export function toCaseListItem(
     vatAmount: num(c.vatAmount),
     customerReceivableAmount: customerReceivable,
     insurerReceivableAmount: insurerReceivable,
+    partsAmount: x.lineSplit?.parts ?? null,
+    serviceAmount: x.lineSplit?.service ?? null,
+    payablePartsAmount: x.payableSplit?.parts ?? null,
+    payableOutsourceAmount: x.payableSplit?.outsource ?? null,
+    payableCommissionAmount: x.payableSplit?.commission ?? null,
+    payableOtherAmount: x.payableSplit?.other ?? null,
+    discountAmount: num(c.quoteDetail?.discountAmount),
+    preTaxAmount: preTaxOf(base.totalAmountWithTax, num(c.vatAmount)),
     branchName: x.branchName ?? null,
     linkedInvoiceCount: x.links?.total ?? 0,
     linkedInvoiceOutCount: x.links?.outCount ?? 0,

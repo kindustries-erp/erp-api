@@ -21,7 +21,19 @@ import {
   REVENUE_SQL,
   WARNING_COUNT_SQL,
 } from './case-query.money';
+import {
+  DISCOUNT_AMOUNT_SQL,
+  PARTS_AMOUNT_SQL,
+  PRE_TAX_AMOUNT_SQL,
+  SERVICE_AMOUNT_SQL,
+} from './case-line-amount.sql';
 import { caseStatusNameSql } from './case-status-label.helper';
+import {
+  PAYABLE_COMMISSION_SQL,
+  PAYABLE_OTHER_SQL,
+  PAYABLE_OUTSOURCE_SQL,
+  PAYABLE_PARTS_SQL,
+} from '../legacy-source/legacy-case-payable-breakdown.sql';
 
 const t = (sql: string) => ({ sql, type: 'text' as const });
 const n = (sql: string) => ({ sql, type: 'number' as const });
@@ -91,11 +103,21 @@ export const CASE_COLUMNS: TableColumnMap = {
   cost: n(COST_SQL),
   /** Cột "Tổng phải trả" của web: chi phí trừ HH chung (tạm không vào công nợ). */
   costProgress: n(PAYABLE_SQL),
+  /** Tách "Tổng phải trả" theo bút toán KGara: TK 1541, 1542, 1543 và phần còn lại; cộng lại = phải trả. */
+  payablePartsAmount: n(PAYABLE_PARTS_SQL),
+  payableOutsourceAmount: n(PAYABLE_OUTSOURCE_SQL),
+  payableCommissionAmount: n(PAYABLE_COMMISSION_SQL),
+  payableOtherAmount: n(PAYABLE_OTHER_SQL),
   profit: n(PROFIT_SQL),
   margin: n(
     `CASE WHEN ${REVENUE_SQL} > 0 THEN ROUND((${PROFIT_SQL} / ${REVENUE_SQL} * 100)::numeric, 1) END`,
   ),
   vatAmount: n(col('vat_amount')),
+  /** Bộ cột tiền kiểu KGara: phụ tùng, dịch vụ (trước chiết khấu), chiết khấu, chưa thuế (sau chiết khấu). */
+  partsAmount: n(PARTS_AMOUNT_SQL),
+  serviceAmount: n(SERVICE_AMOUNT_SQL),
+  discountAmount: n(DISCOUNT_AMOUNT_SQL),
+  preTaxAmount: n(PRE_TAX_AMOUNT_SQL),
   customerReceivableAmount: n(col('customer_receivable_amount')),
   insurerReceivableAmount: n(col('insurer_receivable_amount')),
   customerPaidAmount: n(CUSTOMER_PAID_SQL),
@@ -121,10 +143,22 @@ export const CASE_SUMMARY_KEYS = [
   'paidAmount',
   'outstandingAmount',
   'remainingPayable',
-  // Cột KH/BH của web cộng theo còn thu (số chính của ô); util giới hạn 10 khóa.
+  // Còn thu từng bên (ô Còn phải thu tách KH/BH).
   'customerOutstandingAmount',
   'insurerOutstandingAmount',
+  // Cột Phải thu KH/BH của web chỉ hiện số phải thu nên dòng tổng cộng số phải thu.
+  'customerReceivableAmount',
+  'insurerReceivableAmount',
+  'partsAmount',
+  'serviceAmount',
+  'discountAmount',
+  'preTaxAmount',
+  'vatAmount',
+  // Bốn cột tách Tổng phải trả không có dòng tổng: SUM phải mở sổ KGara của mọi phiếu (list ~0,4s → ~3s).
 ];
+
+/** Số khóa summary tối đa của list vụ việc (bằng số cột có dòng tổng). */
+export const CASE_SUMMARY_KEYS_LIMIT = CASE_SUMMARY_KEYS.length;
 
 const s = (c: string) => `"s"."${c}"`;
 /** Cột của danh sách hạng mục: alias `s` = case_lines_garage, `c` = cases_garage. */

@@ -20,7 +20,7 @@ import { RequirePermissions } from '@/auth/decorators/require-permissions.decora
 import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKey,
@@ -64,7 +64,7 @@ export class CashflowVoucherCommandsController {
   create(
     @Body() dto: CreateCashflowVoucherGarageDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const { dryRun, ...input } = dto;
@@ -81,7 +81,7 @@ export class CashflowVoucherCommandsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCashflowVoucherGarageDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const { dryRun, ...input } = dto;
@@ -98,7 +98,7 @@ export class CashflowVoucherCommandsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ChangeVoucherStatusDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.flow.changeVoucherStatus(
@@ -118,7 +118,7 @@ export class CashflowVoucherCommandsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: FlowCommandDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.flow.changeVoucherStatus(

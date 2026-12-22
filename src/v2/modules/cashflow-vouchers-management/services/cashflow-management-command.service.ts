@@ -43,7 +43,7 @@ type ManagementCreateInput = CreateCashflowVoucherInput &
 
 const REF_CHECKS = {
   partner:
-    'SELECT id FROM erp_business_partners WHERE id = ANY($1) AND is_deleted = false',
+    'SELECT id FROM business_partners_management WHERE id = ANY($1) AND is_deleted = false',
   branch:
     'SELECT id FROM branches_management WHERE id = ANY($1) AND is_deleted = false',
   bankAccount:

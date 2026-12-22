@@ -10,8 +10,8 @@
   "module": "BusinessPartnersCoreModule",
   "moduleFile": "business-partners-core.module.ts",
   "baseClasses": {
-    "entity": "ErpBusinessPartner",
-    "createDto": "CreateErpBusinessPartnerDto",
+    "entity": "BusinessPartner",
+    "createDto": "CreateBusinessPartnerDto",
     "contract": "IBusinessPartner",
     "service": "BusinessPartnersCoreService"
   },

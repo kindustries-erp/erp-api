@@ -107,6 +107,47 @@ describe('CaseListEnrichmentService', () => {
     expect(cap.calls).toHaveLength(1);
     expect(set.has('c2')).toBe(true);
   });
+  it('lineAmountSplit: rỗng không truy vấn; một truy vấn GROUP BY dòng còn hiệu lực, tách PT', async () => {
+    expect((await service.lineAmountSplit([])).size).toBe(0);
+    expect(cap.calls).toHaveLength(0);
+    cap.respond(() => [{ caseId: 'c1', parts: '2250000', service: '3200000' }]);
+    const map = await service.lineAmountSplit(['c1', 'c2']);
+    expect(cap.calls).toHaveLength(1);
+    const { sql } = cap.calls[0];
+    expect(sql).toContain('case_lines_garage');
+    expect(sql).toContain('GROUP BY');
+    expect(sql).toContain("'PT'");
+    expect(sql).toContain('external_deleted_at');
+    expect(sql).toContain("'_deleted'");
+    expect(map.get('c1')).toEqual({ parts: 2250000, service: 3200000 });
+    expect(map.has('c2')).toBe(false);
+  });
+
+  it('payableSplit: rỗng không truy vấn; một truy vấn theo mảng id, đọc bút toán KGara, đổi số', async () => {
+    expect((await service.payableSplit([])).size).toBe(0);
+    expect(cap.calls).toHaveLength(0);
+    cap.respond(() => [
+      {
+        caseId: 'c1',
+        parts: '500',
+        outsource: '300',
+        commission: '200',
+        other: '170',
+      },
+    ]);
+    const map = await service.payableSplit(['c1', 'c2']);
+    expect(cap.calls).toHaveLength(1);
+    expect(cap.calls[0].sql).toContain('kgara_gross_profit');
+    expect(cap.calls[0].sql).toContain('ANY($1::uuid[])');
+    expect(map.get('c1')).toEqual({
+      parts: 500,
+      outsource: 300,
+      commission: 200,
+      other: 170,
+    });
+    expect(map.has('c2')).toBe(false);
+  });
+
   it('voucherRows: rỗng không truy vấn; một truy vấn theo mảng id, gộp theo vụ việc', async () => {
     expect((await service.voucherRows([])).size).toBe(0);
     expect(cap.calls).toHaveLength(0);

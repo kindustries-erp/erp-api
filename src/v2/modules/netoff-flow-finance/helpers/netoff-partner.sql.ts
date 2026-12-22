@@ -15,7 +15,7 @@ import { pairNettedSql } from './netoff-ledger.sql';
 /** $1 id đối tác. */
 export const PARTNER_SQL = `
 SELECT id, name, nullif(trim(tax_code), '') AS tax_code
-  FROM erp_business_partners
+  FROM business_partners_management
  WHERE id = $1::uuid AND is_deleted = false`;
 
 /** Số hóa đơn mở tối đa trả cho màn hình; tổng và số lượng vẫn tính trên toàn bộ. */

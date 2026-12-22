@@ -19,7 +19,7 @@ Module `src/v2/modules/procurement-orders-garage`. Dùng chung lõi `src/v2/core
 Giống họ thường: DRAFT, PENDING_APPROVAL, APPROVED, ISSUED, CLOSED, CANCELLED, cộng REJECTED (xem mục 9). Các quy tắc submit, approve (chốt `approved_total`), reject, recall, issue, cancel, close giữ nguyên. `fulfillment_status` suy ra từ dòng.
 
 - `approve`/`reject` cần `APPROVE`/`REJECT`, chặn tự duyệt.
-- Nhật ký `erp_approval_events` với `doc_type = GARAGE_PROCUREMENT_ORDER`.
+- Nhật ký `approval_events_management` với `doc_type = GARAGE_PROCUREMENT_ORDER`.
 - Số phiếu: tiền tố `GDMH`.
 
 ## 3. Giao nhận và nghiệm thu

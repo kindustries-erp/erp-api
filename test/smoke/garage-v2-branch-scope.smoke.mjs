@@ -136,7 +136,12 @@ if (OJ_BRANCH) {
   );
 }
 
-// 4. Tạo xe NATIVE không chi nhánh → branchId null; đưa lên board, lọc OJ.
+// 4. Tạo xe NATIVE không chọn chi nhánh → nhận chi nhánh mặc định của garage (PQ hoặc
+//    chi nhánh chọn ở Danh mục, từ 2026-12-20); đưa lên board, lọc OJ.
+const garageDefault = await call('GET', '/branches/garage-default');
+const DEFAULT_BRANCH = garageDefault.d?.id;
+check('đọc chi nhánh mặc định garage', !!DEFAULT_BRANCH, short(garageDefault));
+const OTHER_BRANCH = [BR_A, BR_B].find((b) => b !== DEFAULT_BRANCH);
 const createdIds = [];
 const created = await call('POST', '/cases-garage', {
   body: {
@@ -155,8 +160,8 @@ check(
   short(created),
 );
 check(
-  'xe không chi nhánh có branchId null',
-  created.d?.branchId === null,
+  'xe không chọn chi nhánh nhận chi nhánh mặc định',
+  !!DEFAULT_BRANCH && created.d?.branchId === DEFAULT_BRANCH,
   short(created.d?.branchId),
 );
 
@@ -167,8 +172,12 @@ if (id) {
   check('đưa xe vào bảng không header', ok(tr), short(tr));
   check('board không header thấy xe', await onBoard(id));
   check(
-    'board header chi nhánh A không thấy xe NULL chi nhánh',
-    !(await onBoard(id, '', BR_A)),
+    'board header chi nhánh mặc định thấy xe',
+    await onBoard(id, '', DEFAULT_BRANCH),
+  );
+  check(
+    'board header chi nhánh khác không thấy xe',
+    !(await onBoard(id, '', OTHER_BRANCH)),
   );
   check(
     'board classification=OJ chưa thấy xe (chưa phân loại)',

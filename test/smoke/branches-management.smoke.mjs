@@ -3,7 +3,7 @@
 //   E2E_API_URL        (mặc định suy từ PORT trong erp-api/.env, xem e2e-ports.mjs)
 //   E2E_TAO_EMAIL     (mặc định ai-test-tao@example.com; tài khoản người tạo)
 //   E2E_PASSWORD      (BẮT BUỘC, mật khẩu tài khoản ai-test-*)
-// Tạo chi nhánh `SMB<tag>` và nhân viên `SMBE<tag>`; cuối bài chi nhánh được xóa mềm, nhân viên xóa mềm.
+// Tạo chi nhánh `SMB<tag>` và nhân viên `Smoke Branch Employee <tag>` (mã do hệ thống cấp); cuối bài cả hai được xóa mềm.
 // Chỉ chạy trên staging/dev. KHÔNG chạy trên DB production.
 // Chạy: bun run test:smoke:branches
 import { resolveApiUrl } from './e2e-ports.mjs';
@@ -134,8 +134,8 @@ const emp = await call(
   T,
   'POST',
   '',
+  // Mã nhân viên do hệ thống cấp (80d44037), không gửi employeeCode.
   {
-    employeeCode: `SMBE${tag}`,
     fullName: `Smoke Branch Employee ${tag}`,
     branchIds: [id],
   },
@@ -181,5 +181,7 @@ const failed = results.filter((r) => !r.pass);
 console.log(
   `\nSmoke branches: ${results.length - failed.length}/${results.length} PASS`,
 );
-console.log(`Dữ liệu test đã xóa mềm: chi nhánh ${CODE}, nhân viên SMBE${tag}`);
+console.log(
+  `Dữ liệu test đã xóa mềm: chi nhánh ${CODE}, nhân viên Smoke Branch Employee ${tag}`,
+);
 process.exitCode = failed.length ? 1 : 0;

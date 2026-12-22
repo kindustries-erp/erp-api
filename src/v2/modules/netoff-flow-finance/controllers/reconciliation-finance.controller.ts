@@ -26,7 +26,7 @@ import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.dec
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import {
@@ -82,7 +82,7 @@ export class ReconciliationFinanceController {
   async export(
     @Body() dto: ExportReconciliationDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     const file = await this.facade.export(caller(req, branchId), dto);
@@ -99,7 +99,7 @@ export class ReconciliationFinanceController {
   preview(
     @UploadedFile() file: ReconUploadedFile | undefined,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.preview(caller(req, branchId), file);
   }
@@ -110,7 +110,7 @@ export class ReconciliationFinanceController {
   history(
     @Query() query: QueryReconciliationDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.history(caller(req, branchId), query);
   }
@@ -121,7 +121,7 @@ export class ReconciliationFinanceController {
   detail(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.detail(caller(req, branchId), batchId);
   }
@@ -135,7 +135,7 @@ export class ReconciliationFinanceController {
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Query() query: FileReconciliationDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     const file = await this.facade.file(
@@ -154,7 +154,7 @@ export class ReconciliationFinanceController {
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Body() dto: ApplyReconciliationDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.apply(caller(req, branchId), batchId, dto.changeIds);
   }
@@ -166,7 +166,7 @@ export class ReconciliationFinanceController {
   discard(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.discard(caller(req, branchId), batchId);
   }
@@ -179,7 +179,7 @@ export class ReconciliationFinanceController {
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Body() dto: RevertReconciliationDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.revert(
       caller(req, branchId),

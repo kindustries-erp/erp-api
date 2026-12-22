@@ -5,7 +5,7 @@ import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 import { GarageCustomerType } from '../enums/garage-customer-type.enum';
 
 /**
- * Khách garage (bảng `garage_customers`), tách khỏi `erp_business_partners`.
+ * Khách garage (bảng `garage_customers`), tách khỏi `business_partners_management`.
  * `phone` dạng Zalo OA (`84` + 9 số), duy nhất trong các khách chưa xóa; `null` khi chưa có SĐT
  * (khách nhập từ file đối tác thiếu SĐT, bổ sung sau trên màn hình quản lý hoặc khi lập phiếu).
  * `nameSearch` là tên bỏ dấu, chữ thường (service tự tính khi ghi).

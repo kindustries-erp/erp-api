@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AssignDebtPartyDto } from '../dto/assign-debt-party.dto';
 import { QueryDebtLedgerDto } from '../dto/query-debt-ledger.dto';
 import { DebtLedgerQueryService } from '../services/debt-ledger-query.service';
@@ -45,7 +45,7 @@ export class DebtsLedgerController {
   @Get()
   list(
     @Query() query: QueryDebtLedgerDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.ledger.findPage({
       ...query,
@@ -58,7 +58,7 @@ export class DebtsLedgerController {
   @Get(':debtId/allocations')
   allocations(
     @Param('debtId', ParseUUIDPipe) debtId: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.ledger.findAllocations(branchId, debtId);
   }
@@ -69,7 +69,7 @@ export class DebtsLedgerController {
   assignParty(
     @Param('debtId', ParseUUIDPipe) debtId: string,
     @Body() dto: AssignDebtPartyDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.parties.assignParty(branchId, debtId, dto);
   }

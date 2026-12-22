@@ -13,7 +13,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ReplaceCaseInvoiceLinesDto } from '../dto/case-invoice-line.dto';
 import { CaseInvoiceLineService } from '../services/case-invoice-line.service';
@@ -45,7 +45,7 @@ export class CasesGarageInvoiceLinesController {
   @Get(':id/invoice-lines/draft-from-actual')
   draft(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.invoiceLines.draftFromActual(branch, id);
   }
@@ -57,7 +57,7 @@ export class CasesGarageInvoiceLinesController {
   @Get(':id/invoice-lines')
   list(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.invoiceLines.list(branch, id);
   }
@@ -76,7 +76,7 @@ export class CasesGarageInvoiceLinesController {
   async replace(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: ReplaceCaseInvoiceLinesDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: AuditedRequest,
   ) {
     const { before, separateInvoiceLines, ...result } =

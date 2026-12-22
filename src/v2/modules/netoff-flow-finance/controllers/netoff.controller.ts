@@ -21,7 +21,7 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKey,
@@ -68,7 +68,7 @@ export class NetoffController {
   detail(
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.detail(this.caller(req, branchId), sourceId);
   }
@@ -80,7 +80,7 @@ export class NetoffController {
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Query() query: QueryNetoffSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.suggestions(this.caller(req, branchId), sourceId, query);
   }
@@ -93,7 +93,7 @@ export class NetoffController {
   partner(
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.partner(this.caller(req, branchId), sourceId);
   }
@@ -104,7 +104,7 @@ export class NetoffController {
   history(
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.history(this.caller(req, branchId), sourceId);
   }
@@ -115,7 +115,7 @@ export class NetoffController {
   targetAllocations(
     @Param('targetId', ParseUUIDPipe) targetId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.targetAllocations(this.caller(req, branchId), targetId);
   }
@@ -127,7 +127,7 @@ export class NetoffController {
     @Param('targetId', ParseUUIDPipe) targetId: string,
     @Query() query: QueryNetoffSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.targetSuggestions(
       this.caller(req, branchId),
@@ -148,7 +148,7 @@ export class NetoffController {
     @Body() dto: NetoffCommandDto,
     @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.allocate(
       this.caller(req, branchId),
@@ -167,7 +167,7 @@ export class NetoffController {
     @Body() dto: FlowCommandDto,
     @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.reverse(
       this.caller(req, branchId),

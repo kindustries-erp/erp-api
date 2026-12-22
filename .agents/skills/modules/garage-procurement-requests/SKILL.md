@@ -21,7 +21,7 @@ Module `src/v2/modules/procurement-requests-garage`. Dùng chung lõi `src/v2/co
 Giống hệt họ thường: `DRAFT → PENDING_APPROVAL → APPROVED → CLOSED / CANCELLED`, cộng `REJECTED` (từ chối, xem mục 9), `ordering_status` suy ra từ dòng, sửa dòng chỉ ở DRAFT.
 
 - `approve` cần `APPROVE`, `reject` cần `REJECT`, chặn tự duyệt, lý do bắt buộc khi reject/cancel/close.
-- Nhật ký `erp_approval_events` với `doc_type = GARAGE_PROCUREMENT_REQUEST`.
+- Nhật ký `approval_events_management` với `doc_type = GARAGE_PROCUREMENT_REQUEST`.
 - Số phiếu: tiền tố `GDNM`.
 
 ## 3. Chi nhánh
@@ -77,7 +77,7 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 
 ## 11. Khóa duyệt và chọn người duyệt (2026-11-06)
 
-- Khóa bật/tắt nằm ở BE, không có UI: bảng `erp_approval_settings`, `doc_type = GARAGE_PROCUREMENT_REQUEST`, mặc định **bật**. Đọc: `GET /api/v2/approval-config/garage-procurement-requests/setting` (đăng nhập là đọc được). Đổi: `PATCH` cùng path (quyền `admin_users:update`).
+- Khóa bật/tắt nằm ở BE, không có UI: bảng `approval_settings_management`, `doc_type = GARAGE_PROCUREMENT_REQUEST`, mặc định **bật**. Đọc: `GET /api/v2/approval-config/garage-procurement-requests/setting` (đăng nhập là đọc được). Đổi: `PATCH` cùng path (quyền `admin_users:update`).
 - Khóa **bật**: `POST /:id/submit` nhận body `{ approverId }` (bắt buộc). Người duyệt phải ACTIVE, có `APPROVE` và `REJECT` trên `garage_procurement_requests`, khác người gửi. Lưu `approver_id` (cột mới trên `proc_requests_garage`). Chỉ đúng người đó approve/reject được, người khác nhận 403. Recall về DRAFT xóa `approver_id`. Reject chuyển REJECTED (xem mục 9).
 - Khóa **tắt**: submit tự duyệt trong cùng transaction, ghi event `AUTO_APPROVED`, không cần người duyệt.
 - Danh sách người duyệt: `GET /api/v2/approval-config/garage-procurement-requests/approvers` (loại người đang gọi).

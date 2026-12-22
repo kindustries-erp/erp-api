@@ -15,10 +15,7 @@ import {
   issue,
 } from '@/v2/core/flows/base';
 import type { DebtFlowEvent } from '@/v2/core/flows/debts';
-import {
-  assertErpBranchExists,
-  branchWhere,
-} from '@/v2/core/platform/branches';
+import { assertBranchExists, branchWhere } from '@/v2/core/platform/branches';
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import {
   assertGarageVoucherRules,
@@ -194,7 +191,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       toRuleState({ ...input, caseId, status }),
     );
     const kase = await this.findCase(manager, branchId, caseId);
-    if (!kase) await assertErpBranchExists(manager, branchId);
+    if (!kase) await assertBranchExists(manager, branchId);
     await this.findOtherCases(manager, branchId, split.splits);
     // Tài khoản công ty (nếu chọn) ghi đè ngân hàng/số TK/tên TK bằng dữ liệu server.
     const qr = await resolveVoucherQrFields(manager, dto);

@@ -21,7 +21,7 @@ import {
   ErpResource,
   RbacAccessService,
 } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   CreateCaseProgressLogDto,
   QueryWorkshopBoardDto,
@@ -74,7 +74,7 @@ export class CasesGarageWorkshopController {
   @Get('workshop/board')
   board(
     @Query() q: QueryWorkshopBoardDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.query.board(branch, q);
   }
@@ -84,7 +84,7 @@ export class CasesGarageWorkshopController {
   @Get('workshop/workers')
   workers(
     @Query('search') search: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.workersService.list(branch, search);
   }
@@ -94,7 +94,7 @@ export class CasesGarageWorkshopController {
   @Get('workshop/candidates')
   async candidates(
     @Query() q: QueryWorkshopCandidatesDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return {
       items: await this.candidatesService.search(branch, q),
@@ -109,7 +109,7 @@ export class CasesGarageWorkshopController {
   @Post('workshop/track')
   async track(
     @Body() dto: TrackWorkshopCaseDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const userId = req.user?.sub ?? '';
@@ -135,7 +135,7 @@ export class CasesGarageWorkshopController {
   @Post('workshop/track-new')
   async trackNew(
     @Body() dto: TrackNewWorkshopCaseDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const userId = req.user?.sub ?? '';
@@ -160,7 +160,7 @@ export class CasesGarageWorkshopController {
   @Delete('workshop/track/:caseId')
   async untrack(
     @Param('caseId', new ParseUUIDPipe()) caseId: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     await this.tracker.untrack(branch, caseId);
     return { message: 'Đã bỏ xe khỏi bảng tiến độ' };
@@ -171,7 +171,7 @@ export class CasesGarageWorkshopController {
   @Get(':id/progress-logs')
   async timeline(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return { items: await this.query.timeline(branch, id) };
   }
@@ -182,7 +182,7 @@ export class CasesGarageWorkshopController {
   async createLog(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: CreateCaseProgressLogDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const data = await this.logs.create(branch, id, dto, req.user?.sub ?? '');
@@ -197,7 +197,7 @@ export class CasesGarageWorkshopController {
   async updateLog(
     @Param('logId', new ParseUUIDPipe()) logId: string,
     @Body() dto: UpdateCaseProgressLogDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     const data = await this.logs.update(
@@ -214,7 +214,7 @@ export class CasesGarageWorkshopController {
   @Delete('progress-logs/:logId')
   async removeLog(
     @Param('logId', new ParseUUIDPipe()) logId: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     await this.logs.remove(branch, logId, req.user?.sub ?? '');

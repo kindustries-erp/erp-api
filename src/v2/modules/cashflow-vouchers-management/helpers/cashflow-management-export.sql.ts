@@ -8,7 +8,7 @@ export const EXPORT_LOOKUP_SQL = `
     FROM cashflow_vouchers_management v
     LEFT JOIN finance_bank_accounts a ON a.id = v.bank_account_id
     LEFT JOIN finance_cash_books c ON c.id = v.cash_book_id
-    LEFT JOIN erp_business_partners p ON p.id = v.partner_id
+    LEFT JOIN business_partners_management p ON p.id = v.partner_id
    WHERE v.id = ANY($1::uuid[])
 `;
 

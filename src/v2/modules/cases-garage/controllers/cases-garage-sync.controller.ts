@@ -12,7 +12,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { StartCaseSyncDto } from '../dto/case-sync.dto';
 import { CaseSyncService } from '../services/case-sync.service';
@@ -59,7 +59,7 @@ export class CasesGarageSyncController {
   @Post(':id/sync')
   syncCase(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.sync.syncCase(branchId, id);
   }

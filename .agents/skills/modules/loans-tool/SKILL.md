@@ -40,7 +40,7 @@ Module `loans-tool` (nằm tại `src/v2/modules/loans-tool/` và kế thừa en
 ```text
 loans_finance (Hợp đồng vay)
   ├── 1:N ── loan_payments_finance (Lịch sử thanh toán từng kỳ)
-  └── N:1 ── erp_business_partners (Đối tác / Ngân hàng liên kết - Optional)
+  └── N:1 ── business_partners_management (Đối tác / Ngân hàng liên kết - Optional)
 ```
 
 ### 2.2. Chi tiết Bảng `loans_finance`
@@ -51,7 +51,7 @@ loans_finance (Hợp đồng vay)
 | `loan_code` | `varchar(64)` | Mã hợp đồng vay (Unique, Index) |
 | `title` | `varchar(255)` | Tên gói vay / Mục đích vay |
 | `lender_name` | `varchar(255)` | Tên ngân hàng / Đơn vị cho vay |
-| `partner_id` | `uuid` | Khóa ngoại trỏ sang `erp_business_partners` (nullable) |
+| `partner_id` | `uuid` | Khóa ngoại trỏ sang `business_partners_management` (nullable) |
 | `principal_amount` | `numeric(15,2)` | Số tiền vay ban đầu |
 | `annual_interest_rate` | `numeric(6,3)` | Lãi suất theo năm (%) |
 | `tenor_months` | `int` | Thời hạn vay (tháng) |

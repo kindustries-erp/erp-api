@@ -61,7 +61,7 @@ export abstract class BaseCashflowVoucherEntity extends CoreSoftDeletableEntity 
   })
   paymentMethod?: string | null;
 
-  /** Đối tác chuẩn V2 (`erp_business_partners`, module business-partners-management), FK ON DELETE SET NULL. */
+  /** Đối tác chuẩn V2 (`business_partners_management`, module business-partners-management), FK ON DELETE SET NULL. */
   @Index()
   @Column({ type: 'uuid', name: 'partner_id', nullable: true })
   partnerId?: string | null;

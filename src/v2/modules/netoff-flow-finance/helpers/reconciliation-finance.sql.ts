@@ -72,7 +72,7 @@ SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direct
 
 export const PARTNER_OPTIONS_SQL = `
 SELECT id, concat_ws(' · ', nullif(tax_code, ''), name) AS label
-  FROM erp_business_partners WHERE is_deleted = false
+  FROM business_partners_management WHERE is_deleted = false
  ORDER BY name, id`;
 
 export const BRANCH_OPTIONS_SQL = `

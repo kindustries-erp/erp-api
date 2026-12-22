@@ -12,7 +12,7 @@ import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
 import { ErpEmployee } from '../employees-core/entities/erp_employee.entity';
-import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpInventoryTransaction } from '../inventory-core/entities/erp_inventory_transaction.entity';
@@ -204,7 +204,7 @@ const entities = [
   ErpAiLog,
   ErpAiPromptTemplate,
   ErpEmployee,
-  ErpBusinessPartner,
+  BusinessPartner,
   EmployeeManagement,
   ErpOperatingExpense,
   ErpInventoryItem,

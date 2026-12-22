@@ -19,7 +19,7 @@ export const buildUnallocatedByTaxSql = (
            SUM(GREATEST(0, GREATEST(t.credit_amount, t.debit_amount)
                            - ${sourceNettedSql('t.id')})) AS unallocated
     FROM cashflow_vouchers_management t
-    JOIN erp_business_partners p ON p.id = t.partner_id AND p.is_deleted = false
+    JOIN business_partners_management p ON p.id = t.partner_id AND p.is_deleted = false
     WHERE t.is_deleted = false
       AND p.tax_code IS NOT NULL
       AND ${amountFilter}
