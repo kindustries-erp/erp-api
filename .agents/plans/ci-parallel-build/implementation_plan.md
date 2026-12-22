@@ -16,3 +16,7 @@ KINDU-5869, KINDU-5903 (Done): tạo Story mới, nối tiếp.
 
 ## Lưu ý
 Test đỏ thì image vẫn lên GHCR (tag SHA và `latest`) nhưng không được deploy; compose lấy image theo SHA.
+
+## Kết quả
+- Commit `fffc6e8c`, run 51114048092 xanh: 217s (mốc 398s). Deploy bắt đầu sau khi check, test, build đều xong.
+- Run này chỉ đổi workflow nên build ăn cache (api 87s, migrate 33s). Commit đổi code dự kiến khoảng 4–4,5 phút, chưa đo.
