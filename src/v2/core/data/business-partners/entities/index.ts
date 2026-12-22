@@ -1,1 +1,1 @@
-export * from './erp_business_partner.entity';
+export * from './business-partner.entity';

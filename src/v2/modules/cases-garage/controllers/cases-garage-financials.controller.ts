@@ -11,7 +11,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { CaseDocumentsQueryService } from '../services/case-documents-query.service';
 import { CaseFinancialsQueryService } from '../services/case-financials-query.service';
 
@@ -37,7 +37,7 @@ export class CasesGarageFinancialsController {
   @Get(':id/financial-summary')
   summary(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.financials.summary(branchId, id);
   }
@@ -47,7 +47,7 @@ export class CasesGarageFinancialsController {
   @Get(':id/settlements')
   settlements(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.financials.settlements(branchId, id);
   }
@@ -57,7 +57,7 @@ export class CasesGarageFinancialsController {
   @Get(':id/gross-profit')
   grossProfit(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.financials.grossProfit(branchId, id);
   }
@@ -67,7 +67,7 @@ export class CasesGarageFinancialsController {
   @Get(':id/linked-invoices')
   linkedInvoices(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.documents.linkedInvoices(branchId, id);
   }
@@ -77,7 +77,7 @@ export class CasesGarageFinancialsController {
   @Get(':id/traceability-graph')
   traceabilityGraph(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.documents.traceabilityGraph(branchId, id, req.user?.sub);

@@ -28,7 +28,7 @@ import {
   ReplaceRequestLinesDto,
   ReasonBodyDto,
 } from '../dto/procurement-request.dto';
-import { ErpProcurementRequestsService } from '../procurement-requests-erp.service';
+import { ProcurementRequestsService } from '../procurement-requests-erp.service';
 
 interface RequestWithUser {
   user?: { sub?: string };
@@ -38,8 +38,8 @@ interface RequestWithUser {
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/procurement-requests-erp')
-export class ErpProcurementRequestController {
-  constructor(private readonly service: ErpProcurementRequestsService) {}
+export class ProcurementRequestController {
+  constructor(private readonly service: ProcurementRequestsService) {}
 
   @RequirePermissions({
     resource: ErpResource.PROCUREMENT_REQUESTS,

@@ -28,7 +28,7 @@ Module `operating-expenses-core` chịu trách nhiệm quản lý, phân bổ v�
 | `id` | `uuid` | PK | Khóa chính (gen_random_uuid) |
 | `expense_no` | `varchar(255)` | NOT NULL | Mã định danh khoản chi (VD: `EXP-202608-001`) |
 | `branch_id` | `uuid` | NULL | Khóa ngoại trỏ đến chi nhánh (`erp_branches`) |
-| `supplier_id` | `uuid` | NULL | Khóa ngoại trỏ đến đối tác (`erp_business_partners`) |
+| `supplier_id` | `uuid` | NULL | Khóa ngoại trỏ đến đối tác (`business_partners_management`) |
 | `supplier_name_snapshot` | `varchar(255)` | NULL | Tên đối tác thời điểm lập |
 | `category_key` | `varchar(100)` | INDEX | Mã phân loại chuẩn (VD: `NHAN_SU_LUONG`, `THUE_MAT_BANG`,...) |
 | `expense_category` | `varchar(255)` | NULL | Tên hiển thị danh mục chi phí |

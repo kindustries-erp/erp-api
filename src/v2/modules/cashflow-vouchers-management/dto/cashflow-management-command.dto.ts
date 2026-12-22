@@ -29,7 +29,9 @@ class CashflowManagementLabelsDto {
   @MaxLength(2000)
   note?: string | null;
 
-  @ApiPropertyOptional({ description: 'Đối tác (erp_business_partners)' })
+  @ApiPropertyOptional({
+    description: 'Đối tác (business_partners_management)',
+  })
   @IsOptional()
   @IsUUID()
   partnerId?: string | null;

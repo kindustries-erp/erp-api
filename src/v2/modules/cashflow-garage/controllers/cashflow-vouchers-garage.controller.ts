@@ -15,7 +15,7 @@ import {
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { toV2OverviewResponse } from '@/v2/core/platform/base';
 import {
   CheckCashflowDuplicateGarageDto,
@@ -51,7 +51,7 @@ export class CashflowVouchersGarageController {
   @Get('vouchers')
   list(
     @Query() q: QueryCashflowVoucherGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.query.findPage({ ...q, branchId });
   }
@@ -61,7 +61,7 @@ export class CashflowVouchersGarageController {
   @Get('vouchers/column-options')
   columnOptions(
     @Query('column') column: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
@@ -77,7 +77,7 @@ export class CashflowVouchersGarageController {
   @ApiOperation({ summary: 'Số tổng thu chi của kỳ' })
   @Get('overview')
   async dashboard(
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
   ) {
@@ -103,7 +103,7 @@ export class CashflowVouchersGarageController {
   @ApiOperation({ summary: 'Số liệu tổng quan thu chi theo kỳ (chip tab)' })
   @Get('stats')
   stats(
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
   ) {
@@ -121,7 +121,7 @@ export class CashflowVouchersGarageController {
   @Get('vouchers/duplicate-check')
   duplicateCheck(
     @Query() q: CheckCashflowDuplicateGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.insight.findPotentialDuplicates(branchId, q);
   }
@@ -140,7 +140,7 @@ export class CashflowVouchersGarageController {
   @Get('vouchers/by-code/:code')
   byCode(
     @Param('code') code: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.query.findByCode(branchId, code);
   }
@@ -150,7 +150,7 @@ export class CashflowVouchersGarageController {
   @Get('vouchers/:id/allocations')
   allocationsOf(
     @Param('id', ParseUUIDPipe) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.allocations.findByVoucher(branchId, id);
   }
@@ -160,7 +160,7 @@ export class CashflowVouchersGarageController {
   @Get('vouchers/:id')
   detail(
     @Param('id', ParseUUIDPipe) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.query.findOne(branchId, id);
   }

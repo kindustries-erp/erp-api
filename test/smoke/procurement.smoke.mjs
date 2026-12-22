@@ -756,3 +756,4 @@ console.table(
 );
 const failed = results.filter((r) => !r.pass);
 console.log(`TOTAL ${results.length}, FAILED ${failed.length}`);
+process.exitCode = failed.length ? 1 : 0;

@@ -1,4 +1,4 @@
-// Smoke file đối chiếu cấn trừ: tải → sửa → upload → áp → hoàn tác. GHI DB và R2: chỉ chạy khi
+// Smoke file đối chiếu cấn trừ: tải → sửa → upload → bỏ lô → áp → file kết quả → hoàn tác. GHI DB và R2: chỉ chạy khi
 // NETOFF_SMOKE_WRITE=1, trên DB dev/demo. Cấn 1.000 vào một dòng thu rồi hoàn tác.
 // Env: E2E_API_URL, E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
 import ExcelJS from 'exceljs';
@@ -43,10 +43,18 @@ async function call(path, { method = 'GET', body, form } = {}) {
   const data = binary
     ? Buffer.from(await r.arrayBuffer())
     : await r.json().catch(() => null);
+  const payload = binary ? data : (data?.data ?? data);
+  // Lệnh ghi (apply/revert/discard) trả FlowResult: phần riêng nằm ở `data`, lỗi ở `issues`.
+  const flow =
+    payload &&
+    typeof payload === 'object' &&
+    'operation' in payload &&
+    'issues' in payload;
   return {
     status: r.status,
     ok: r.ok,
-    d: binary ? data : (data?.data ?? data),
+    d: flow ? payload.data : payload,
+    issues: flow ? payload.issues : (data?.issues ?? []),
     message: binary ? '' : JSON.stringify(data?.message ?? '').slice(0, 250),
   };
 }
@@ -145,14 +153,55 @@ check(
 );
 check('B xem trước không ghi', (await detail(row.id)).used === 0);
 
-const batchId = preview.d.batchId;
+const historyItem = async (id) =>
+  ((await call(`${RECON}/history?limit=20`)).d?.items ?? []).find(
+    (i) => i.id === id,
+  );
+// Upload lại cùng file xuất: lô chờ trước tự thành Đã bỏ, chỉ lô mới nhất áp được.
+const second = await call(`${RECON}/preview`, { method: 'POST', form: form() });
+check(
+  'F1 upload lại: lô chờ trước thành DISCARDED',
+  second.ok && (await historyItem(preview.d.batchId))?.status === 'DISCARDED',
+  `${second.status} ${second.message}`,
+);
+const third = await call(`${RECON}/preview`, { method: 'POST', form: form() });
+const discarded = await call(`${RECON}/${third.d?.batchId}/discard`, {
+  method: 'POST',
+  body: {},
+});
+const discardTwice = await call(`${RECON}/${third.d?.batchId}/discard`, {
+  method: 'POST',
+  body: {},
+});
+const applyDiscarded = await call(`${RECON}/${preview.d.batchId}/apply`, {
+  method: 'POST',
+  body: { changeIds: changes.map((c) => c.id) },
+});
+check(
+  'F2 bỏ lô tay: DISCARDED; bỏ lại hoặc áp lô đã bỏ thì 409',
+  discarded.ok &&
+    discarded.d?.status === 'DISCARDED' &&
+    discardTwice.status === 409 &&
+    applyDiscarded.status === 409,
+  `${discarded.status} ${discardTwice.status} ${applyDiscarded.status}`,
+);
+check('F2 bỏ lô không ghi', (await detail(row.id)).used === 0);
+// `second` bị `third` bỏ khi upload; upload lần cuối để có lô chờ áp được.
+const latest = await call(`${RECON}/preview`, { method: 'POST', form: form() });
+const latestChanges = latest.d?.changes ?? [];
+
+const batchId = latest.d.batchId;
 const apply = () =>
   call(`${RECON}/${batchId}/apply`, {
     method: 'POST',
-    body: { changeIds: changes.map((c) => c.id) },
+    body: { changeIds: latestChanges.map((c) => c.id) },
   });
 const applied = await apply();
-check('C áp dụng', applied.ok, `${applied.status} ${applied.message}`);
+check(
+  'C áp dụng (FlowResult, không issue)',
+  applied.ok && applied.d?.applied === 2 && applied.issues.length === 0,
+  `${applied.status} ${applied.message}`,
+);
 check('C đã cấn 1.000', (await detail(row.id)).used === 1000);
 const noteNow = async () =>
   (await call(`/api/v2/cashflow-vouchers-management/${row.id}`)).d.note ?? '';
@@ -166,6 +215,26 @@ check(
   history.ok &&
     history.d.items.some((i) => i.id === batchId && i.status === 'APPLIED'),
   `${history.status} ${history.message}`,
+);
+const item = await historyItem(batchId);
+check(
+  'D lịch sử: đã áp 2/2, có file kết quả',
+  item?.appliedCount === 2 && item?.changeCount === 2 && item?.hasResultFile,
+  JSON.stringify(item ?? null),
+);
+const result = await call(`${RECON}/${batchId}/file?variant=result`);
+let resultLabel = '';
+if (result.ok) {
+  const rwb = new ExcelJS.Workbook();
+  await rwb.xlsx.load(result.d);
+  const rs = rwb.getWorksheet('Đối chiếu');
+  const col = rs.getRow(1).values.indexOf('Kết quả');
+  resultLabel = col > 0 ? String(rs.getRow(target).getCell(col).value) : '';
+}
+check(
+  'D tải file kết quả: *-ket-qua.xlsx, dòng sửa ghi "Đã áp dụng"',
+  result.ok && resultLabel === 'Đã áp dụng',
+  `${result.status} ${result.message} label=${resultLabel}`,
 );
 const again = await call(`${RECON}/${batchId}/file`);
 check(

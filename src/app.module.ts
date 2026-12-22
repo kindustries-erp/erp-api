@@ -71,8 +71,8 @@ import { EinvoiceSyncFinanceModule } from './v2/modules/einvoice-sync-finance/ei
 import { InventoryMovementsGarageInvoiceLedgerModule } from './v2/modules/inventory-movements-garage-invoice-ledger/inventory-movements-garage-invoice-ledger.module';
 import { AdminDashboardModule } from './v2/modules/admin-dashboard/admin-dashboard.module';
 import { GarageGoodsReceiptsCoreModule } from './v2/modules/goods-receipts-garage/goods-receipts-garage-core.module'; // api-v2-module:goods-receipts-garage:app-imports
-import { ErpProcurementRequestsModule } from './v2/modules/procurement-requests-erp/procurement-requests-erp.module'; // procurement:pr-module
-import { ErpProcurementOrdersModule } from './v2/modules/procurement-orders-erp/procurement-orders-erp.module'; // procurement:po-module
+import { ProcurementRequestsModule } from './v2/modules/procurement-requests-erp/procurement-requests-erp.module'; // procurement:pr-module
+import { ProcurementOrdersModule } from './v2/modules/procurement-orders-erp/procurement-orders-erp.module'; // procurement:po-module
 import { GarageProcurementRequestsModule } from './v2/modules/procurement-requests-garage/procurement-requests-garage.module'; // procurement:garage-pr-module
 import { GarageProcurementOrdersModule } from './v2/modules/procurement-orders-garage/procurement-orders-garage.module'; // procurement:garage-po-module
 import { InventoryMovementsGarageReceiptsModule } from './v2/modules/inventory-movements-garage-receipts/inventory-movements-garage-receipts.module'; // api-v2-module:inventory-movements-garage-receipts:app-imports
@@ -85,7 +85,7 @@ import { ItemsGarageModule } from './v2/modules/items-garage/items-garage.module
 import { AiHubGatewayModule } from './v2/modules/ai-hub-gateway/ai-hub-gateway.module'; // api-v2-module:ai-hub-gateway:app-imports
 import { AiHubGarageModule } from './v2/modules/ai-hub-garage/ai-hub-garage.module'; // api-v2-module:ai-hub-garage:app-imports
 import { CashflowGarageModule } from './v2/modules/cashflow-garage/cashflow-garage.module'; // api-v2-module:cashflow-garage:app-imports
-import { GarageCaseReconciliationModule } from './v2/modules/cashflow-garage/reconciliation/garage-case-reconciliation.module';
+import { ReconciliationGarageModule } from './v2/modules/cashflow-garage/reconciliation/reconciliation-garage.module';
 import { CashflowVouchersManagementModule } from './v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module'; // api-v2-module:cashflow-vouchers-management:app-imports
 import { CashflowLinksFlowFinanceModule } from './v2/modules/cashflow-links-flow-finance/cashflow-links-flow-finance.module'; // api-v2-module:cashflow-links-flow-finance:app-imports
 import { NetoffFlowFinanceModule } from './v2/modules/netoff-flow-finance/netoff-flow-finance.module';
@@ -231,8 +231,8 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     InventoryMovementsGarageInvoiceLedgerModule,
     AdminDashboardModule,
     GarageGoodsReceiptsCoreModule, // api-v2-module:goods-receipts-garage:app-modules
-    ErpProcurementRequestsModule, // procurement:pr-module-register
-    ErpProcurementOrdersModule, // procurement:po-module-register
+    ProcurementRequestsModule, // procurement:pr-module-register
+    ProcurementOrdersModule, // procurement:po-module-register
     GarageProcurementRequestsModule, // procurement:garage-pr-module-register
     GarageProcurementOrdersModule, // procurement:garage-po-module-register
     InventoryMovementsGarageReceiptsModule, // api-v2-module:inventory-movements-garage-receipts:app-modules
@@ -245,7 +245,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     AiHubGatewayModule, // api-v2-module:ai-hub-gateway:app-modules
     AiHubGarageModule, // api-v2-module:ai-hub-garage:app-modules
     CashflowGarageModule, // api-v2-module:cashflow-garage:app-modules
-    GarageCaseReconciliationModule,
+    ReconciliationGarageModule,
     CashflowVouchersManagementModule, // api-v2-module:cashflow-vouchers-management:app-modules
     CashflowLinksFlowFinanceModule, // api-v2-module:cashflow-links-flow-finance:app-modules
     NetoffFlowFinanceModule,

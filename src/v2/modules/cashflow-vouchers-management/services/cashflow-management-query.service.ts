@@ -44,7 +44,7 @@ export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
 }
 
 const PARTNER_NAMES_SQL = `
-  SELECT id, name FROM erp_business_partners WHERE id = ANY($1::uuid[])
+  SELECT id, name FROM business_partners_management WHERE id = ANY($1::uuid[])
 `;
 
 const ACCOUNT_NAMES_SQL = `

@@ -93,4 +93,28 @@ describe('LegacyCaseSync', () => {
       process.env.KGARA_API_ENABLED = 'true';
     }
   });
+
+  it('chỉ bật TK2: OJ đồng bộ được, MAIN và lượt không chỉ tài khoản khi chưa bật gì vẫn 410', async () => {
+    delete process.env.KGARA_API_ENABLED;
+    process.env.KGARA_SYNC_ACCOUNTS = 'OJ';
+    const t = setup();
+    try {
+      expect(t.port.enabledAccounts()).toEqual(['OJ']);
+      expect(
+        t.port.startAll({ scope: 'cases', accountKeys: ['OJ'] as never }),
+      ).toEqual({ status: 'running' });
+      expect(() =>
+        t.port.startAll({ scope: 'cases', accountKeys: ['MAIN'] as never }),
+      ).toThrow('KGara đã ngừng');
+      await t.port.syncDetail('DV1', 'EXT1', 'OJ');
+      expect(t.sync.syncCaseDetail).toHaveBeenCalledWith('DV1', 'EXT1', 'OJ');
+      await expect(
+        t.port.syncDetail('DV1', 'EXT2', 'MAIN'),
+      ).rejects.toMatchObject({ status: 410 });
+      expect(t.bulk.start).toHaveBeenCalledTimes(1);
+    } finally {
+      delete process.env.KGARA_SYNC_ACCOUNTS;
+      process.env.KGARA_API_ENABLED = 'true';
+    }
+  });
 });

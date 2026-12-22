@@ -13,7 +13,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { CreateCaseLinkedInvoicesDto } from '../dto/case-linked-invoice.dto';
 import { CaseLinkedInvoiceCommandService } from '../services/case-linked-invoice-command.service';
@@ -43,7 +43,7 @@ export class CasesGarageLinkedInvoicesController {
   async link(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: CreateCaseLinkedInvoicesDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: AuditedRequest,
   ) {
     const result = await this.links.link(branch, id, dto);
@@ -66,7 +66,7 @@ export class CasesGarageLinkedInvoicesController {
   async unlink(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('linkedId', new ParseUUIDPipe()) linkedId: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: AuditedRequest,
   ) {
     const result = await this.links.unlink(branch, id, linkedId);

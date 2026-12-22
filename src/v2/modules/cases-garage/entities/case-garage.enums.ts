@@ -1,4 +1,14 @@
 /** Nguồn gốc vụ việc: nhập tay ở v2 hay chiếu từ KGara qua V1. */
+/**
+ * Nhóm phiếu theo tab trên màn Hoạt động garage (KINDU-5733):
+ * `KGARA_OJ` = phiếu đồng bộ từ TK2 KGara (`origin=KGARA_SYNC`, `account_key='OJ'`, mã GN-*);
+ * `REGULAR` = mọi phiếu còn lại (TK1, phiếu nhập tay kể cả OJ-PDV*).
+ */
+export enum CaseSource {
+  REGULAR = 'REGULAR',
+  KGARA_OJ = 'KGARA_OJ',
+}
+
 export enum CaseOrigin {
   /** Tạo ở v2, sửa được mọi field. */
   NATIVE = 'NATIVE',

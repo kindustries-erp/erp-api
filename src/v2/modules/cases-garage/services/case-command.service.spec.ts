@@ -838,3 +838,59 @@ describe('CaseCommandService: trừ kho theo phiếu dịch vụ (stock)', () =>
     expect(stock.syncCase).toHaveBeenCalledWith(manager, 'c1', null);
   });
 });
+
+describe('CaseCommandService: chế độ xuất hóa đơn theo hạng mục riêng', () => {
+  const setup = (
+    invoiceLines: Array<{ amountWithTax: string }>,
+    separateInvoiceLines = true,
+  ) => {
+    const header = {
+      ...owned(CaseOrigin.NATIVE, CaseStatus.IN_PROGRESS),
+      separateInvoiceLines,
+      totalAmountWithTax: '1080000.00',
+    };
+    const t = make(header);
+    t.manager.findOneOrFail.mockResolvedValue(header);
+    (t.manager as Record<string, unknown>).find = jest
+      .fn()
+      .mockResolvedValue(invoiceLines);
+    return t;
+  };
+
+  it('bật mà chưa có dòng hóa đơn thì không cho Hoàn thành', async () => {
+    const { svc } = setup([]);
+    await expect(
+      svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1'),
+    ).rejects.toThrow('chưa có dòng hóa đơn');
+  });
+
+  it('bật mà tổng dòng hóa đơn lệch tổng phiếu thì 400 kèm số chênh', async () => {
+    const { svc } = setup([{ amountWithTax: '1000000.00' }]);
+    await expect(
+      svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('bật và tổng khớp thì Hoàn thành bình thường', async () => {
+    const { svc, manager } = setup([
+      { amountWithTax: '1000000.00' },
+      { amountWithTax: '80000.00' },
+    ]);
+    await svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1');
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { id: 'c1' },
+      expect.objectContaining({ status: CaseStatus.COMPLETED }),
+    );
+  });
+
+  it('chế độ tắt hoặc chuyển trạng thái khác thì không kiểm dòng hóa đơn', async () => {
+    const off = setup([], false);
+    await off.svc.updateStatus('B1', 'c1', CaseStatus.COMPLETED, 'u1');
+    const other = setup([]);
+    await other.svc.updateStatus('B1', 'c1', CaseStatus.CANCELLED, 'u1');
+    expect(
+      (other.manager as unknown as { find: jest.Mock }).find,
+    ).not.toHaveBeenCalled();
+  });
+});

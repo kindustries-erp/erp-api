@@ -125,6 +125,8 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     GarageDebtLedgerProjector,
     DebtLedgerQueryService,
     GarageDebtsFlowService,
+    GarageDebtsFlowEventsService,
+    FlowIdempotencyStore,
     GarageDebtAllocationFlowService,
     GarageVoucherManagementLinkService,
     NativeCaseDebtSyncService,

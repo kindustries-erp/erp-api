@@ -46,6 +46,16 @@ export class GarageItem extends BaseItemEntity {
   })
   unitPrice?: string | null;
 
+  /** Giá mua (giá nhập); điền sẵn giá vốn dòng báo giá khi chọn mã. Null là chưa có giá. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'purchase_price',
+    nullable: true,
+  })
+  purchasePrice?: string | null;
+
   @Column({ type: 'jsonb', name: 'raw_data', nullable: true })
   rawData?: GarageItemRawData | null;
 

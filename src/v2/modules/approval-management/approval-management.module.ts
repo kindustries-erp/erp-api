@@ -9,8 +9,8 @@ import { ApprovalSettingsService } from './services/approval-settings.service';
 import { ApproverDirectoryService } from './services/approver-directory.service';
 
 /**
- * Cài đặt cụ thể của duyệt chứng từ: nhật ký (erp_approval_events), khóa duyệt
- * (erp_approval_settings), tra người thực hiện và danh sách người duyệt.
+ * Cài đặt cụ thể của duyệt chứng từ: nhật ký (approval_events_management), khóa duyệt
+ * (approval_settings_management), tra người thực hiện và danh sách người duyệt.
  * Module chứng từ (PR, PO, kho) import module này; controller cấu hình duyệt
  * của từng họ do chính module chứng từ tạo bằng createApprovalConfigController.
  */

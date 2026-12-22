@@ -1,6 +1,6 @@
 ---
 name: erp-suppliers
-description: Module tri thức Quản lý Đối Tác Kinh Doanh (Khách Hàng & Nhà Cung Cấp / Business Partners) trong erp-api (business-partners-core) và erp-web. Chứa toàn bộ database schema (erp_business_partners), DTOs, API endpoints, logic phân loại đối tác (partner_type = VENDOR / CUSTOMER), tìm kiếm đa từ khóa, lọc theo cột, bộ lọc distinct options và kiến trúc giao diện chuẩn hóa SpreadsheetPageTemplate.
+description: Module tri thức Quản lý Đối Tác Kinh Doanh (Khách Hàng & Nhà Cung Cấp / Business Partners) trong erp-api (business-partners-core) và erp-web. Chứa toàn bộ database schema (business_partners_management), DTOs, API endpoints, logic phân loại đối tác (partner_type = VENDOR / CUSTOMER), tìm kiếm đa từ khóa, lọc theo cột, bộ lọc distinct options và kiến trúc giao diện chuẩn hóa SpreadsheetPageTemplate.
 ---
 
 # 🏢 Module Tri Thức: Quản Lý Đối Tác Kinh Doanh (Khách Hàng & Nhà Cung Cấp - Business Partners)
@@ -28,7 +28,7 @@ Các nghiệp vụ trọng tâm:
 
 ## 2. Database Schema & Quan hệ Dữ liệu
 
-### Bảng `erp_business_partners` (Hồ Sơ Đối Tác Kinh Doanh)
+### Bảng `business_partners_management` (Hồ Sơ Đối Tác Kinh Doanh)
 | Cột | Kiểu dữ liệu | Nullable | Default | Mô tả / Ràng buộc |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | `gen_random_uuid()` | Khóa chính (PK) |
@@ -58,7 +58,7 @@ src/v2/core/data/business-partners/ (lõi) và src/v2/modules/business-partners-
 │   ├── create-business-partner.dto.ts   # DTO tạo mới đối tác
 │   └── update-business-partner.dto.ts   # DTO cập nhật thông tin đối tác
 ├── entities/
-│   └── erp_business_partner.entity.ts   # TypeORM Entity ánh xạ bảng erp_business_partners
+│   └── business-partner.entity.ts   # TypeORM Entity ánh xạ bảng business_partners_management
 ├── business-partners-core.controller.ts # Controller REST API /business-partners & /column-options
 ├── business-partners-core.service.ts    # Service CRUD, phân trang, lọc nâng cao, distinct options
 ├── business-partners-core.service.spec.ts # Unit tests cho service

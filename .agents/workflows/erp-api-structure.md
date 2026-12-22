@@ -542,7 +542,7 @@ Quy tắc bắt buộc:
 - **Kiểm phụ thuộc ở tầng service trước khi xóa.** Khóa ngoại từ chứng từ con tới chứng từ cha là `RESTRICT` (ví dụ đơn mua tới đề nghị, phiếu nhập tới đơn mua). Đếm bản ghi phụ thuộc trong cùng transaction, ghi lớp con ghi đè hook `assertNoDependent…`. Trả 409 có thông điệp rõ, không để DB báo lỗi thô.
 - **Đếm cả bản ghi đã xóa mềm.** Khóa ngoại không phụ thuộc cờ `isDeleted`.
 - **Dòng con xóa cùng transaction.** Khi quan hệ là `CASCADE` (dòng đề nghị, dòng và nghiệm thu đơn mua), vẫn xóa tường minh để không phụ thuộc cấu hình DB.
-- **Không xóa lịch sử duyệt** (`erp_approval_events`). Bảng này không có khóa ngoại, lưu theo `doc_id`, nên bản ghi cũ vẫn còn để kiểm toán.
+- **Không xóa lịch sử duyệt** (`approval_events_management`). Bảng này không có khóa ngoại, lưu theo `doc_id`, nên bản ghi cũ vẫn còn để kiểm toán.
 - **Quyền riêng:** xóa cứng dùng `ErpAction.PURGE`, không gộp vào `DELETE`. Action là chuỗi (`varchar`), không cần migration; vai trò có `*` hoặc `SUPER_ADMIN` tự khớp.
 - **Route riêng:** `:id/permanent` tách khỏi `:id` để không nhầm với xóa mềm. Spec RBAC kiểm cả hai route.
 - **UI:** thao tác xóa cứng và xóa mềm phải có modal xác nhận (theo `.agents/AGENTS.md`).

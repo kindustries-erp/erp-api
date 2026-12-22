@@ -28,6 +28,18 @@ Kiến trúc API V2 được tổ chức phân cấp tương tự Web V2 (`erp-w
 - Lõi không có bảng nên không dùng hậu tố `_core` cho bảng mới.
 - Dòng chứng từ: `<header>_lines` (hoặc `<header>_lines_<hậu tố>` khi header có hậu tố).
 - Bảng đang có (`erp_*`, `core_*`, `*_garage` cũ) giữ nguyên. Đổi tên là task migration riêng, cần lệnh của người dùng.
+- **Đã bỏ `erp_` cho bảng V2 (2026-12-22, KINDU-5269)**, migration `20261222100000-drop-erp-prefix-v2-tables`:
+
+  | Cũ | Mới |
+  | :--- | :--- |
+  | `erp_business_partners` | `business_partners_management` (+ view `erp_business_partners` cho SQL V1) |
+  | `erp_approval_events`, `erp_approval_settings` | `approval_events_management`, `approval_settings_management` |
+  | `erp_proc_orders`, `erp_proc_order_lines`, `erp_proc_order_acceptances` | `proc_orders_erp`, `proc_order_lines_erp`, `proc_order_acceptances_erp` |
+  | `erp_proc_requests`, `erp_proc_request_lines` | `proc_requests_erp`, `proc_request_lines_erp` |
+
+  - View `erp_business_partners` (`SELECT *`, ghi được) chỉ để SQL V1 chạy tiếp; code V2 dùng tên mới. View chặn `ALTER COLUMN TYPE` trên `business_partners_management`: migration đổi kiểu cột phải bỏ view rồi tạo lại. Bỏ hẳn view khi tắt V1.
+  - Bảng V1 mà V2 còn đọc (`erp_invoices`, `erp_bank_transactions`, `erp_attachments`, `erp_journal_entries`, `erp_chart_of_accounts`, `erp_module_*`...) giữ tên tới khi tắt V1.
+- **Tên ký hiệu V2 không có tiền tố `Erp`/`ERP_`** (file `erp-*`, class, hằng export). Ngoại lệ: enum quyền `ErpAction`, `ErpResource`; hậu tố biến thể `-erp`/`_erp`/`*ErpModule`; giá trị header `x-erp-branch-id`. Decorator chi nhánh là `@CurrentBranchId()` (`parseBranchHeader`, `BRANCH_HEADER`); không đặt `BranchId` vì V1 `kgara-api-core` đã có decorator cùng tên đọc header khác. `src/v2/v2-naming.spec.ts` chặn tái phạm (file, export, `@Entity('erp_*')`, 8 tên bảng cũ).
 - Generator truyền `tableNameInput` tường minh. Mặc định của plop là tên module, không có `_core`.
 - **Tên không lấy từ lõi**: lõi chỉ là base để kế thừa. Không dùng `base_`, `core_` hay tên lõi trong tên bảng, module, entity cụ thể; quan hệ kế thừa thể hiện bằng `extends` và ghi trong `SKILL.md` module.
 - **Quy ước tên**: code và response API camelCase; cột DB snake_case qua `@Column({ name })`.
@@ -51,6 +63,8 @@ Vai module đọc từ tên:
 - `*-process-*`: điều phối tổng, ghép nhiều module (ví dụ `procurement-process-garage`). Chỉ module giữ route HTTP được import. Process không import ngược module đó, trừ entity và type (`entities/`, `contracts/`, `*.types.ts`).
 - `*-flow-*`: một nghiệp vụ, có sổ riêng (`netoff-flow-finance`, `posting-flow-finance`, `cashflow-links-flow-finance`). Không import module `-flow-` khác, trừ mảnh SQL chỉ đọc `helpers/*.sql.ts`. Muốn ghép thì đi qua process, muốn phản ứng thì nghe event.
 - Còn lại là module dữ liệu; được cài flow core cho sổ của chính nó (ví dụ `cashflow-garage` cài `flows/debts`).
+
+- Đối chiếu bằng file (2026-12-21, KINDU-5193): phần chung nằm ở `engines/reconciliation`. Module kế thừa `BaseReconciliationBatchEntity` cho bảng `reconciliation_batches_<biến thể>`, cùng các lớp `AbstractReconciliationBatchService` (lock, discard, discardSiblings, markApplied, markReverted, createRevert), `AbstractReconciliationFileService` (file qua `ReconciliationAttachmentPort`; adapter `ReconciliationAttachmentAdapter` ở `file-attachments-management`; module chỉ cài `buildResult`), `AbstractReconciliationQueryService` (lịch sử không select `changes`, đếm ở `change_count`/`applied_count`) và `BaseReconciliationFileOwnerPolicy` (2 file mỗi lô). Engine không được import `flows`, nên lệnh ghi (`AbstractFlow`, `FlowResult`) nằm ở service apply của module và truyền `manager` của transaction vào core. Mẫu: `netoff-flow-finance` (`ReconciliationFinance*`) và `cashflow-garage/reconciliation` (`ReconciliationGarage*`).
 
 `src/v2/v2-layer-boundary.spec.ts` kiểm các luật trên, không có allowlist. Dời hoặc đổi tên lõi hàng loạt: sửa bảng trong `scripts/move-v2-cores.lib.ts` rồi chạy `bun .agents/skills/erp-api-structure/scripts/move-v2-cores.ts --dry-run`, xem báo cáo, sau đó `--apply`.
 

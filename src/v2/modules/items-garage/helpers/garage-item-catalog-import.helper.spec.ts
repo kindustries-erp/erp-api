@@ -109,6 +109,7 @@ describe('garage-item-catalog-import.helper', () => {
           itemType: 'VT',
           itemGroup: 'VTTH-SCC',
           unitPrice: 60000,
+          purchasePrice: 25000,
           rawData: { purchasePrice: 25000, salePrice: 60000 },
         },
       ]);
@@ -123,6 +124,7 @@ describe('garage-item-catalog-import.helper', () => {
         unit: null,
         itemType: 'DV',
         unitPrice: null,
+        purchasePrice: null,
         rawData: null,
       });
     });

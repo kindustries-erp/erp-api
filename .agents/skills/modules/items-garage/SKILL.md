@@ -40,6 +40,12 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 - Response có `itemGroup` và `unitPrice` (số hoặc `null`). List lọc/sắp xếp được theo `itemGroup`/`unitPrice`; tìm kiếm gồm `itemGroup`.
 - Nạp danh mục: `parseGarageCatalogRows` trả `unitPrice` = `GiaBan1` làm tròn 2 số lẻ (trống hoặc âm thì `null`).
 
+## 7a. Giá mua (migration `20261221130000`)
+
+- `items_garage.purchase_price` (numeric 18,2, nullable): giá mua (giá nhập), dùng làm giá vốn dòng báo giá khi chọn mã. Migration chép `raw_data.purchasePrice` (số ≥ 0) sang cho mã chưa có giá mua.
+- DTO create/update: `purchasePrice?: number | null` (cùng ràng buộc với `unitPrice`; `null` = xóa giá). Response có `purchasePrice`; list lọc/sắp xếp theo `purchasePrice`/`purchase_price`.
+- Nạp danh mục: `parseGarageCatalogRows` trả `purchasePrice` = `GiaNhap` làm tròn 2 số lẻ (trống hoặc âm thì `null`).
+
 ## Nhóm hàng và tài khoản kế toán (2026-12-20, KINDU-5375/5376)
 
 - Bảng `item_groups_garage` (`group_code` unique, `group_name`, `inventory_account_id`, `revenue_account_id`, `cogs_account_id`, `is_active`). `items_garage.item_group` lưu `group_code`; mã hàng có 3 cột `*_account_id` để ghi đè.

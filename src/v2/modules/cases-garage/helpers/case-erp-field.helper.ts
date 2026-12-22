@@ -19,7 +19,10 @@ export const CASE_ERP_FIELD_KEYS: ReadonlySet<string> = new Set([
  * Field chỉ V2 có, không nằm trong bảng ánh xạ KGara: ghi thẳng vào cột ở mọi nguồn phiếu,
  * không sinh snapshot hay sửa đè, sync KGara không đụng tới.
  */
-export const CASE_V2_ONLY_FIELD_KEYS: readonly string[] = ['completionNote'];
+export const CASE_V2_ONLY_FIELD_KEYS: readonly string[] = [
+  'completionNote',
+  'separateInvoiceLines',
+];
 
 /** Lấy các field chỉ V2 có từ `values` (bỏ khóa không gửi). */
 export function pickV2Only(

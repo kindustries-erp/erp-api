@@ -15,7 +15,7 @@ interface RequestWithUser {
 export interface ApprovalConfigOptions {
   /** Đường dẫn gốc, ví dụ `api/v2/approval-config/garage-procurement-requests`. */
   path: string;
-  /** Mã họ chứng từ lưu trong erp_approval_settings. */
+  /** Mã họ chứng từ lưu trong approval_settings_management. */
   docType: string;
   /** Resource quyền của chứng từ (dùng để liệt kê người duyệt). */
   resource: ErpResource;

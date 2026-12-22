@@ -11,7 +11,7 @@ Lõi: `src/v2/core/flows/netoff`, `src/v2/core/engines/reconciliation`. Plan: `.
 - `AbstractNetoffFlowService` kế thừa `AbstractFlow` (`core/flows/base`). `apply({lines, reversalIds}, meta)` (`netoff.apply`) và `reverse(ids, meta)` (`netoff.reverse`): một transaction, khóa dòng V2 → hóa đơn theo id; đảo; kiểm; ghi. Sự kiện phát sau commit. Không đọc hay ghi bảng V1.
 - Trả `FlowResult`: `data {created: [{id, source, target, amount}], reversedIds}`, `balances` (nguồn trước, đích sau, gồm cả chứng từ chỉ bị đảo), `issues` (`rowNumber` là thứ tự dòng trong lệnh, đếm từ 1).
 - `meta.dryRun`: đảo và kiểm rồi rollback, không chèn phân bổ mới nên `created` rỗng; lỗi nằm trong `issues`, HTTP 200. Chạy thật có lỗi thì 400 `{message, issues}`; không tìm thấy là 404, đã đảo hoặc khóa dùng cho lệnh khác là 409.
-- `applyWithin(context, command, meta, {batchId, maxLines})` dùng khi nằm trong lệnh lớn hơn (`ReconciliationApplyService` cũng kế thừa `AbstractFlow`).
+- `applyWithin(context, command, meta, {batchId, maxLines})` dùng khi nằm trong lệnh lớn hơn (`ReconciliationFinanceApplyService` cũng kế thừa `AbstractFlow`).
 - Khóa dòng trong sổ: `<Idempotency-Key>|<sourceId>|<targetId>`; khóa trên 80 ký tự được băm sha256 cho vừa `varchar(160)`.
 - Cổng: `NetoffSourcePort`, `NetoffTargetPort{targetType, pool, allOrNothing, lock}`, `NetoffLedgerPort`. Thêm loại đích = viết adapter rồi khai trong `targets`, không sửa lõi.
 - Hạn mức tách theo `pool`: cấn đủ hóa đơn vẫn gắn được phiếu garage.
@@ -32,18 +32,21 @@ Lõi: `src/v2/core/flows/netoff`, `src/v2/core/engines/reconciliation`. Plan: `.
 - `GET sources/:id/history`: mọi phân bổ kể cả đã đảo, người làm (tên, thiếu tên thì email), lý do, file đối chiếu.
 - "Để trên đối tượng" không có đường ghi riêng: chỉ cần dòng tiền đã gắn đối tượng và không cấn, số đó tự vào "chưa phân bổ" của trang công nợ. Nợ không có hóa đơn (số dư đầu kỳ) chưa hỗ trợ.
 - Đổi `partnerId` của dòng (sửa nhãn hoặc áp/hoàn tác file đối chiếu) không tạo hay sửa bút toán sổ cũ.
-- `POST reconciliation/export|preview` (preview nhận multipart `file`), `POST reconciliation/:id/apply|revert` (`dryRun`), `GET reconciliation/history|:id|:id/file`.
+- `POST reconciliation/export|preview` (preview nhận multipart `file`), `POST reconciliation/:id/apply|revert` (`dryRun`), `POST reconciliation/:id/discard` (UPDATE, audit `NETOFF_RECONCILIATION_DISCARD`), `GET reconciliation/history|:id`, `GET reconciliation/:id/file?variant=original|result` (`FileReconciliationDto`). Apply, discard, revert trả `FlowResult`.
 - Tìm hóa đơn ứng viên (`search` của gợi ý): `v2/core/data/invoices/helpers/invoice-search.sql.ts`, dùng chung với mục liên kết: số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (kèm số còn phải cấn); số tiền chỉ so khi từ khóa là số từ 3 chữ số, bỏ `.` `,`.
 - Dòng tiền bị chặn cấn: đã xóa, chưa phát sinh/đã hủy, hoặc là khoản vay vốn (`isBankLoanCounterparty`).
 - Quyền theo nguồn thật BANK/CASH (đọc: READ; ghi: UPDATE) cộng `INVOICES:READ`; ngoài chi nhánh đang chọn trả 404.
 
 ## 4. File đối chiếu
-- Ảnh chụp và bảng nhãn → id nằm ở `finance_reconciliation_batches` (không tin chữ trong file). Sheet ẩn `_ma_lo` chỉ giữ mã lô.
+- Ảnh chụp và bảng nhãn → id nằm ở `reconciliation_batches_finance` (không tin chữ trong file). Sheet ẩn `_ma_lo` chỉ giữ mã lô.
 - So ba chiều: chỉ áp ô người dùng đã đổi; hệ thống đổi đúng ô đó thì `conflict`, mặc định không chọn. Xóa cả dòng trong Excel bị bỏ qua; gỡ cấn = trống ô hóa đơn hoặc nhập 0.
-- Áp: số đã đổi sau khi xem trước thì 409. Cấn trừ đi qua lõi, nhãn qua `CashflowManagementCommandService.updateWithin`; một transaction.
+- Áp: số đã đổi sau khi xem trước thì issue `RECONCILIATION_STALE` (`ref {type: CASHFLOW, id, code}`, `rowNumber`), 400 `{message, issues}`, không ghi gì. Cấn trừ đi qua lõi, nhãn qua `CashflowManagementCommandService.updateWithin`; một transaction.
+- Bỏ lô (2026-12-21, KINDU-5193): upload mới hoặc áp một lô thì lô `UPLOAD`/`PREVIEWED` khác cùng file xuất thành `DISCARDED`; bỏ tay qua `POST :id/discard`. Lô không còn `PREVIEWED` mà áp hay bỏ lại thì 409 "Lô này đã được áp dụng, hoàn tác hoặc bỏ".
+- File kết quả: áp xong facade gọi `ReconciliationFinanceFileService.storeResult` (sau commit, lỗi chỉ log). `helpers/reconciliation-finance-result.helper.ts` (`reconResultLabels`, `buildReconResultWorkbook`) thêm cột "Kết quả" cuối sheet Đối chiếu: Đã áp dụng / Bỏ qua / Lỗi: … / Không đổi; tên `<tên>-ket-qua.xlsx`, ghi `snapshot.resultFile`. Chưa lưu thì `variant=result` dựng lại; lô chưa áp thì 400. Owner policy 2 file mỗi lô.
+- Dùng core `engines/reconciliation` (2026-12-21): entity `ReconciliationBatchFinance` (bảng `reconciliation_batches_finance`, đổi tên từ `finance_reconciliation_batches` ở migration `20261221120000`, thêm `change_count`/`applied_count`) kế thừa `BaseReconciliationBatchEntity`; `ReconciliationFinanceBatchService`, `ReconciliationFinanceFileService`, `ReconciliationFinanceQueryService`, `ReconciliationFinanceFileOwnerPolicy` kế thừa lớp của core. Facade `ReconciliationFinanceService`, controller `ReconciliationFinanceController`; file `reconciliation-finance-*`.
 - Hoàn tác chỉ trả mục còn đúng giá trị lô đã ghi; mục khác liệt kê trong `skipped`.
 - File lưu qua `file-attachments-management`, owner `NETOFF_RECONCILIATION`, không có đường xóa.
-- Cột và nhãn: `helpers/reconciliation-columns.ts`, `reconciliation-labels.ts` (spec so khớp chữ với web).
+- Cột và nhãn: `helpers/reconciliation-finance-columns.ts`, `reconciliation-finance-labels.ts` (spec so khớp chữ với web).
 
 ## 5. Lưu ý
 - Sau cấn trừ và sau khi áp hoặc hoàn tác file đối chiếu: phát `DOCUMENT_CHANGED` (`CASHFLOW`) trên `FlowEventBus`; `posting-flow-finance` nghe và dựng lại bút toán chờ duyệt. Bút toán sửa tay hoặc đã ghi sổ chỉ bị đánh dấu lệch nguồn. Không import `posting-flow-finance`.

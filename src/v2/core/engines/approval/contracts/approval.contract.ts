@@ -18,7 +18,7 @@ export interface ApproverOption {
   email: string;
 }
 
-/** Hình dạng tối thiểu của dòng khóa duyệt (erp_approval_settings) mà core cần đọc. */
+/** Hình dạng tối thiểu của dòng khóa duyệt (approval_settings_management) mà core cần đọc. */
 export interface ApprovalSettingLike {
   docType: string;
   approvalEnabled: boolean;

@@ -1,4 +1,7 @@
-import { applyCaseSpecialFilters } from './case-query.special';
+import {
+  applyCaseSpecialFilters,
+  paymentStatusSql,
+} from './case-query.special';
 
 const run = (values: string[]) => {
   const andWhere = jest.fn();
@@ -43,5 +46,36 @@ describe('applyCaseSpecialFilters: cảnh báo', () => {
 
   it('mã lạ (kể cả tên thuộc tính có sẵn) không vào SQL', () => {
     expect(run(["x' OR 1=1 --", 'toString'])).toHaveLength(0);
+  });
+});
+
+describe('applyCaseSpecialFilters: tình trạng thu/chi', () => {
+  const where = (filters: Record<string, string[]>) => {
+    const andWhere = jest.fn();
+    applyCaseSpecialFilters({ andWhere } as never, filters);
+    return andWhere.mock.calls.map(([sql]) => sql as string);
+  };
+
+  it('paymentStatusSql: bốn nhóm theo đã thu so với tổng, nối OR, bỏ giá trị lạ', () => {
+    expect(paymentStatusSql('p', 't', ['UNPAID'])).toBe('((p <= 0 AND t > 0))');
+    expect(paymentStatusSql('p', 't', ['PARTIAL', 'OVER'])).toBe(
+      '((p > 0 AND p < t) OR (p > t))',
+    );
+    expect(paymentStatusSql('p', 't', ['PAID'])).toBe('((t > 0 AND p = t))');
+    expect(paymentStatusSql('p', 't', ["x' OR 1=1", 'toString'])).toBeNull();
+  });
+
+  it('receivableStatus so đã thu với tổng phải thu', () => {
+    const [sql] = where({ receivableStatus: ['PARTIAL'] });
+    expect(sql).toContain('COALESCE("c"."total_amount_with_tax", 0)');
+    expect(sql).not.toContain('"c"."cost" IS NOT NULL');
+  });
+
+  it('payableStatus chỉ xét phiếu đã có chi phí; giá trị lạ không thêm điều kiện', () => {
+    const [sql] = where({ payableStatus: ['OVER'] });
+    expect(sql.startsWith('("c"."cost" IS NOT NULL AND ')).toBe(true);
+    expect(where({ payableStatus: ['NOPE'], receivableStatus: [] })).toEqual(
+      [],
+    );
   });
 });

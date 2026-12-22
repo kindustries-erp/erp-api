@@ -1,13 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
-import { CreateErpBranchDto } from '../dto/create-erp-branch.dto';
-import { UpdateErpBranchDto } from '../dto/update-erp-branch.dto';
+import { CreateBranchDto } from '../dto/create-branch.dto';
+import { UpdateBranchDto } from '../dto/update-branch.dto';
 import { ParseBranchBodyPipe } from './parse-branch-body.pipe';
 
 describe('ParseBranchBodyPipe', () => {
-  const createPipe = new ParseBranchBodyPipe(CreateErpBranchDto);
-  const updatePipe = new ParseBranchBodyPipe(UpdateErpBranchDto);
+  const createPipe = new ParseBranchBodyPipe(CreateBranchDto);
+  const updatePipe = new ParseBranchBodyPipe(UpdateBranchDto);
 
-  describe('POST (CreateErpBranchDto)', () => {
+  describe('POST (CreateBranchDto)', () => {
     it('passes the UI payload {code,name,is_active} unchanged', async () => {
       await expect(
         createPipe.transform({ code: 'HN', name: 'Ha Noi', is_active: false }),
@@ -50,7 +50,7 @@ describe('ParseBranchBodyPipe', () => {
     });
   });
 
-  describe('PATCH (UpdateErpBranchDto)', () => {
+  describe('PATCH (UpdateBranchDto)', () => {
     it('accepts an empty body and partial fields', async () => {
       await expect(updatePipe.transform({})).resolves.toEqual({});
       await expect(updatePipe.transform({ name: 'Moi' })).resolves.toEqual({

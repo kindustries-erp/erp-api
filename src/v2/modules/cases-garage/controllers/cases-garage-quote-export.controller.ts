@@ -3,6 +3,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -12,8 +13,9 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { RepairQuoteExportQueryDto } from '../dto/case-invoice-line.dto';
 import { CaseRepairQuoteExportService } from '../services/case-repair-quote-export.service';
 
 const XLSX_MIME =
@@ -37,10 +39,15 @@ export class CasesGarageQuoteExportController {
   @Get(':id/export/repair-quote')
   async repairQuote(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @Query() query: RepairQuoteExportQueryDto,
+    @CurrentBranchId() branchId: string | undefined,
     @Res() res: Response,
   ) {
-    const { buffer, fileName } = await this.quotes.export(branchId, id);
+    const { buffer, fileName } = await this.quotes.export(
+      branchId,
+      id,
+      query.lineSet,
+    );
     res.setHeader('Content-Type', XLSX_MIME);
     res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
     res.setHeader('Content-Length', buffer.length);

@@ -30,7 +30,7 @@ describe('buildUnallocatedByTaxSql (sổ V2)', () => {
   it('gom theo MST của đối tác còn hoạt động', () => {
     const sql = buildUnallocatedByTaxSql('IN');
     expect(sql).toContain(
-      'JOIN erp_business_partners p ON p.id = t.partner_id AND p.is_deleted = false',
+      'JOIN business_partners_management p ON p.id = t.partner_id AND p.is_deleted = false',
     );
     expect(sql).toContain('GROUP BY p.tax_code');
     expect(sql).toContain('t.is_deleted = false');

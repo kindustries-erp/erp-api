@@ -1,7 +1,7 @@
 /**
  * Hoa hồng theo đơn đã trả mà cấn trừ PAYMENT không chứa: phiếu chi 6.1, 6.2 đã chi và khoản trả ngoài
  * ghi nhận từ dữ liệu cũ. Đây là nơi tính DUY NHẤT của V2 (số trên dòng, lọc, sắp, tổng); kết quả phải
- * bằng bản V1, kiểm bằng `legacy-case-commission.parity.spec.ts`. Alias `c` = cases_garage.
+ * bằng bản V1 (cùng bộ ca `kgara-commission.cases.ts`; spec parity trên DB đã bỏ 2026-12-22 khi KGara ngừng). Alias `c` = cases_garage.
  *
  * Mỗi loại, chặn trên bằng phần còn lại sau khoản `WITHIN_PAID` (đã nằm trong tiền chi thường):
  * min(phiếu chi + `OUTSIDE`, hoa hồng − min(`WITHIN_PAID`, hoa hồng)). HH chung tạm không vào công nợ.

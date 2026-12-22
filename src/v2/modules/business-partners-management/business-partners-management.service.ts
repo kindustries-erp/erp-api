@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import {
   BusinessPartnersCoreService,
-  CreateErpBusinessPartnerDto,
-  QueryErpBusinessPartnerDto,
-  QueryErpBusinessPartnerOptionsDto,
-  UpdateErpBusinessPartnerDto,
+  CreateBusinessPartnerDto,
+  QueryBusinessPartnerDto,
+  QueryBusinessPartnerOptionsDto,
+  UpdateBusinessPartnerDto,
 } from '@/v2/core/data/business-partners';
 
 /**
@@ -23,7 +23,7 @@ export class BusinessPartnersManagementService {
     return this.core.ensurePartnerForInvoiceKey(ref);
   }
 
-  listOptions(dto: QueryErpBusinessPartnerOptionsDto) {
+  listOptions(dto: QueryBusinessPartnerOptionsDto) {
     return this.core.listOptions(dto);
   }
 
@@ -31,7 +31,7 @@ export class BusinessPartnersManagementService {
     return this.core.syncFromInvoices(dryRun);
   }
 
-  findAll(dto: QueryErpBusinessPartnerDto) {
+  findAll(dto: QueryBusinessPartnerDto) {
     return this.core.findAll(dto);
   }
 
@@ -61,11 +61,11 @@ export class BusinessPartnersManagementService {
     return this.core.findOne(id);
   }
 
-  create(dto: CreateErpBusinessPartnerDto) {
+  create(dto: CreateBusinessPartnerDto) {
     return this.core.create(dto);
   }
 
-  update(id: string, dto: UpdateErpBusinessPartnerDto) {
+  update(id: string, dto: UpdateBusinessPartnerDto) {
     return this.core.update(id, dto);
   }
 

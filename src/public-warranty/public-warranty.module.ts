@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpSerialLifecycle } from '../inventory-core/entities/erp_serial_lifecycle.entity';
-import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { PublicWarrantyController } from './public-warranty.controller';
 import { PublicWarrantyService } from './public-warranty.service';
 
@@ -13,7 +13,7 @@ import { PublicWarrantyService } from './public-warranty.service';
       ErpVehicle,
       ErpInventoryTrackingSerial,
       ErpSerialLifecycle,
-      ErpBusinessPartner,
+      BusinessPartner,
     ]),
   ],
   controllers: [PublicWarrantyController],

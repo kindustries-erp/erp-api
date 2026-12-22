@@ -5,7 +5,7 @@ description: Module công nợ garage v2 (api/v2/debts-garage) - phải thu, ph�
 
 # debts-garage (api/v2/debts-garage)
 
-Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhánh: header `x-erp-branch-id` (id `branches_management`, decorator `@ErpBranchId()` ở `@/v2/core/platform/branches`) KHÔNG bắt buộc: không gửi = mọi chi nhánh; gửi thì lọc `branch_id` của sổ nợ; sai UUID = 400. V1 `/greenway/...` chạy song song, không đổi. Web V2: `/garage-debts-v2` (skill `debts-garage` của erp-web).
+Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhánh: header `x-erp-branch-id` (id `branches_management`, decorator `@CurrentBranchId()` ở `@/v2/core/platform/branches`) KHÔNG bắt buộc: không gửi = mọi chi nhánh; gửi thì lọc `branch_id` của sổ nợ; sai UUID = 400. V1 `/greenway/...` chạy song song, không đổi. Web V2: `/garage-debts-v2` (skill `debts-garage` của erp-web).
 
 ## 1. Route (cập nhật 2026-12-04, KINDU-2858)
 - `GET customers`, `GET suppliers`: phải thu / phải trả gộp theo `groupBy` = `vehicle` (mặc định, biển số chuẩn hóa) | `customer` (`account_key` + mã khách; cùng mã khác MAIN/OJ là khách khác) | `party` (loại đối tượng + mã). Khoản không gắn được nhóm đứng riêng theo phiếu (`case:<id>`). `scope=outstanding` chỉ lấy nhóm còn nợ (`balance_amount > 0`); không gửi `scope` = tất cả.

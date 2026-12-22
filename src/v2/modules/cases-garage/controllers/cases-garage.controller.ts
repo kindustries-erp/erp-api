@@ -15,7 +15,7 @@ import {
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { GarageCustomerQueryService } from '@/v2/modules/customers-garage/services/garage-customer-query.service';
 import { QueryCaseProgressDto } from '../dto/case-progress.dto';
 import { CasePlateSuggestDto } from '../dto/case-plate-suggest.dto';
@@ -24,12 +24,19 @@ import { CaseColumnOptionsService } from '../services/case-column-options.servic
 import { CaseCustomerQueryService } from '../services/case-customer-query.service';
 import { CaseDetailQueryService } from '../services/case-detail-query.service';
 import { CaseProgressQueryService } from '../services/case-progress-query.service';
+import { CaseSource } from '../entities/case-garage.enums';
 import { CaseListQueryService } from '../services/case-list-query.service';
 import { CasePlateSuggestService } from '../services/case-plate-suggest.service';
 import { CaseServicesQueryService } from '../services/case-services-query.service';
 import { GrossProfitReportService } from '../services/gross-profit-report.service';
 
 const GARAGE_READ = { resource: ErpResource.GARAGE, action: ErpAction.READ };
+
+/** `caseSource` của query string thô; giá trị lạ bỏ qua (gợi ý mọi phiếu). */
+const toCaseSource = (value?: string): CaseSource | undefined =>
+  (Object.values(CaseSource) as string[]).includes(value ?? '')
+    ? (value as CaseSource)
+    : undefined;
 
 /** Tham số bảng chuẩn của danh sách vụ việc (không gồm chi nhánh). */
 const toListFilter = (q: QueryCasesGarageDto) => ({
@@ -39,6 +46,7 @@ const toListFilter = (q: QueryCasesGarageDto) => ({
   from: q.date_from,
   to: q.date_to,
   origin: q.origin,
+  caseSource: q.caseSource,
   column_filters: q.column_filters,
   column_search: q.column_search,
   column_operators: q.column_operators,
@@ -73,7 +81,7 @@ export class CasesGarageController {
   @Get()
   listCases(
     @Query() q: QueryCasesGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.list.findPage({ branchId, ...toListFilter(q) });
   }
@@ -83,7 +91,7 @@ export class CasesGarageController {
   @Get('progress')
   progressBoard(
     @Query() q: QueryCaseProgressDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.progress.findPage(branchId, q);
   }
@@ -93,17 +101,19 @@ export class CasesGarageController {
   @Get('column-options')
   columnOptions(
     @Query('column') column: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
     @Query('filters') filters?: string,
+    @Query('caseSource') caseSource?: string,
   ) {
     return this.options.findOptions(branchId, column, {
       search,
       page: Number(page) || undefined,
       pageSize: Number(pageSize) || undefined,
       filters,
+      caseSource: toCaseSource(caseSource),
     });
   }
 
@@ -112,7 +122,7 @@ export class CasesGarageController {
   @Get('services')
   listServices(
     @Query() q: QueryCasesGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.services.findPage({
       branchId,
@@ -137,7 +147,7 @@ export class CasesGarageController {
   @Get('gross-profit-report')
   grossProfitReport(
     @Query() q: QueryCasesGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.grossProfit.getReport({
       branchId,
@@ -155,7 +165,7 @@ export class CasesGarageController {
   @Get('plate-suggest')
   plateSuggest(
     @Query() q: CasePlateSuggestDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.plates.suggest(branchId, q.q, q.limit);
   }
@@ -165,7 +175,7 @@ export class CasesGarageController {
   @Get('by-code/:code')
   byCode(
     @Param('code') code: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.detail.findByCode(branchId, code);
   }
@@ -178,7 +188,7 @@ export class CasesGarageController {
   customerCases(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Query() q: QueryCasesGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.customer.findByCase(branchId, id, toListFilter(q));
   }
@@ -204,7 +214,7 @@ export class CasesGarageController {
   @Get(':id')
   byId(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.detail.findById(branchId, id);
   }

@@ -23,7 +23,7 @@ import { ProcurementOrderQueryService } from './services/procurement-order-query
 
 /** Facade: điều phối command, giao nhận, query và chuyển sang response DTO. */
 @Injectable()
-export class ErpProcurementOrdersService {
+export class ProcurementOrdersService {
   constructor(
     private readonly command: ProcurementOrderCommandService,
     private readonly fulfilment: ProcurementOrderFulfilmentService,

@@ -2,12 +2,12 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ApprovalManagementModule } from '@/v2/modules/approval-management/approval-management.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
-import { ErpProcurementRequestsModule } from '@/v2/modules/procurement-requests-erp/procurement-requests-erp.module';
+import { ProcurementRequestsModule } from '@/v2/modules/procurement-requests-erp/procurement-requests-erp.module';
 import { ProcurementOrder } from './entities/procurement-order.entity';
 import { ProcurementOrderLine } from './entities/procurement-order-line.entity';
 import { ProcurementOrderAcceptance } from './entities/procurement-order-acceptance.entity';
-import { ErpProcurementOrderController } from './controllers/procurement-order.controller';
-import { ErpProcurementOrdersService } from './procurement-orders-erp.service';
+import { ProcurementOrderController } from './controllers/procurement-order.controller';
+import { ProcurementOrdersService } from './procurement-orders-erp.service';
 import { ProcurementOrderCommandService } from './services/procurement-order-command.service';
 import { ProcurementOrderFulfilmentService } from './services/procurement-order-fulfilment.service';
 import { ProcurementOrderQueryService } from './services/procurement-order-query.service';
@@ -16,7 +16,7 @@ import {
   ProcurementRequestLinkAdapter,
 } from './services/procurement-request-link.adapter';
 
-/** Module đơn mua thường (bảng erp_proc_orders). Lõi nằm ở src/v2/core/procurement-orders. */
+/** Module đơn mua thường (bảng proc_orders_erp). Lõi nằm ở src/v2/core/procurement-orders. */
 @Module({
   imports: [
     TypeOrmModule.forFeature([
@@ -26,9 +26,9 @@ import {
       UsersManagement,
     ]),
     ApprovalManagementModule,
-    ErpProcurementRequestsModule,
+    ProcurementRequestsModule,
   ],
-  controllers: [ErpProcurementOrderController],
+  controllers: [ProcurementOrderController],
   providers: [
     ProcurementRequestLinkAdapter,
     {
@@ -38,8 +38,8 @@ import {
     ProcurementOrderCommandService,
     ProcurementOrderFulfilmentService,
     ProcurementOrderQueryService,
-    ErpProcurementOrdersService,
+    ProcurementOrdersService,
   ],
-  exports: [ErpProcurementOrdersService],
+  exports: [ProcurementOrdersService],
 })
-export class ErpProcurementOrdersModule {}
+export class ProcurementOrdersModule {}

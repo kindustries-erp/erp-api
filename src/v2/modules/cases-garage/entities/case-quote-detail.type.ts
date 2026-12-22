@@ -11,6 +11,8 @@ export interface CaseQuoteDetail {
   odometerKm: number | null;
   previousOdometerKm: number | null;
   isInsuranceVehicle: boolean;
+  /** Tên bên bảo hiểm, người dùng nhập ở ERP (gợi ý từ khách loại Bảo hiểm). Thiếu là chưa nhập. */
+  insurerName?: string | null;
   /** Đã tạo hóa đơn thuế bên KGara hoặc phiếu có tiền thuế. */
   hasVatInvoice: boolean;
   /** Khách muốn xuất hóa đơn, người dùng chọn ở ERP. Thiếu là chưa chọn; không suy từ `hasVatInvoice`. */

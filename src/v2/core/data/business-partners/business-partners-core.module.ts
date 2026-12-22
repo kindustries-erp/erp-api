@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ErpBusinessPartner } from './entities/erp_business_partner.entity';
+import { BusinessPartner } from './entities/business-partner.entity';
 import { BusinessPartnersCoreService } from './services/business-partners-core.service';
-import { ErpBusinessPartnerCommandService } from './services/erp-business-partner-command.service';
-import { ErpBusinessPartnerQueryService } from './services/erp-business-partner-query.service';
-import { ErpBusinessPartnerInvoiceSyncService } from './services/erp-business-partner-invoice-sync.service';
-import { ErpBusinessPartnerOptionsService } from './services/erp-business-partner-options.service';
+import { BusinessPartnerCommandService } from './services/business-partner-command.service';
+import { BusinessPartnerQueryService } from './services/business-partner-query.service';
+import { BusinessPartnerInvoiceSyncService } from './services/business-partner-invoice-sync.service';
+import { BusinessPartnerOptionsService } from './services/business-partner-options.service';
 
 /**
  * Module lõi của họ Business Partners V2.
@@ -14,21 +14,21 @@ import { ErpBusinessPartnerOptionsService } from './services/erp-business-partne
  * Không chứa REST Controller; HTTP presentation layer nằm ở module `business-partners-management`.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([ErpBusinessPartner])],
+  imports: [TypeOrmModule.forFeature([BusinessPartner])],
   providers: [
     BusinessPartnersCoreService,
-    ErpBusinessPartnerQueryService,
-    ErpBusinessPartnerCommandService,
-    ErpBusinessPartnerInvoiceSyncService,
-    ErpBusinessPartnerOptionsService,
+    BusinessPartnerQueryService,
+    BusinessPartnerCommandService,
+    BusinessPartnerInvoiceSyncService,
+    BusinessPartnerOptionsService,
   ],
   exports: [
     TypeOrmModule,
     BusinessPartnersCoreService,
-    ErpBusinessPartnerQueryService,
-    ErpBusinessPartnerCommandService,
-    ErpBusinessPartnerInvoiceSyncService,
-    ErpBusinessPartnerOptionsService,
+    BusinessPartnerQueryService,
+    BusinessPartnerCommandService,
+    BusinessPartnerInvoiceSyncService,
+    BusinessPartnerOptionsService,
   ],
 })
 export class BusinessPartnersCoreModule {}

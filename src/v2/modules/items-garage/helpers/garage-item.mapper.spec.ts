@@ -29,6 +29,7 @@ describe('GarageItem mapper', () => {
       itemType: undefined,
       itemGroup: null,
       unitPrice: null,
+      purchasePrice: null,
       inventoryAccountId: null,
       revenueAccountId: null,
       cogsAccountId: null,
@@ -70,6 +71,7 @@ describe('GarageItem mapper', () => {
       nameNormalized: 'thay dau',
       itemGroup: 'DV-S',
       unitPrice: '150000.50',
+      purchasePrice: '90000.00',
       source: 'SEED',
       isActive: true,
       createdAt,
@@ -79,6 +81,7 @@ describe('GarageItem mapper', () => {
     expect(toGarageItemResponse(entity)).toMatchObject({
       itemGroup: 'DV-S',
       unitPrice: 150000.5,
+      purchasePrice: 90000,
     });
   });
 
@@ -88,6 +91,15 @@ describe('GarageItem mapper', () => {
     });
     expect(toGarageItemEntityFields({ unitPrice: null })).toEqual({
       unitPrice: null,
+    });
+    expect(
+      toGarageItemEntityFields({
+        purchasePrice: 90000.5,
+        unitPrice: undefined,
+      }),
+    ).toEqual({ purchasePrice: '90000.50' });
+    expect(toGarageItemEntityFields({ purchasePrice: null })).toEqual({
+      purchasePrice: null,
     });
   });
 

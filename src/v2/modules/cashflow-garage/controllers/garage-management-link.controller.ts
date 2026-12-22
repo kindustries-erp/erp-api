@@ -20,7 +20,7 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKey,
@@ -61,7 +61,7 @@ export class GarageManagementLinkController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: LinkGarageManagementDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.links.link(
@@ -84,7 +84,7 @@ export class GarageManagementLinkController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: FlowCommandDto,
     @IdempotencyKey() key: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.links.unlink(branchId, id, toFlowMeta(dto, key, actorOf(req)));

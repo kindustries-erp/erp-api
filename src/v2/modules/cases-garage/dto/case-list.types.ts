@@ -35,6 +35,21 @@ export interface CaseListItem extends Omit<CaseResponse, 'services'> {
   vatAmount: number | null;
   customerReceivableAmount: number | null;
   insurerReceivableAmount: number | null;
+  /** Tiền phụ tùng / dịch vụ: tổng trước chiết khấu của dòng còn hiệu lực (PT / còn lại); null khi không có dòng. */
+  partsAmount: number | null;
+  serviceAmount: number | null;
+  /**
+   * Tách "Tổng phải trả" theo bút toán KGara: TK 1541 phụ tùng kho, 1542 mua ngoài, 1543 hoa hồng,
+   * còn lại (gồm chênh lệch so với sổ); cộng lại = số phải trả. Null khi chưa có chi phí hoặc không có bút toán.
+   */
+  payablePartsAmount: number | null;
+  payableOutsourceAmount: number | null;
+  payableCommissionAmount: number | null;
+  payableOtherAmount: number | null;
+  /** Chiết khấu phiếu (báo giá); null khi không có. */
+  discountAmount: number | null;
+  /** Tiền chưa thuế sau chiết khấu = tổng phải thu − thuế GTGT; null khi chưa có tổng. */
+  preTaxAmount: number | null;
   /** Đã thu từng bên (phiếu NATIVE theo sổ nợ V2, phiếu KGara theo bên trả trên cấn trừ). */
   customerPaidAmount: number;
   insurerPaidAmount: number;

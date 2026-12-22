@@ -1,7 +1,26 @@
 import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 import type { CaseDetail } from '../../services/case-detail-query.service';
 
-type CaseLine = NonNullable<CaseDetail['services']>[number];
+/** Trường dòng cần cho báo giá: chung cho dòng thực làm và dòng xuất hóa đơn. */
+type CaseLine = Pick<
+  NonNullable<CaseDetail['services']>[number],
+  | 'productCode'
+  | 'productName'
+  | 'description'
+  | 'productTypeCode'
+  | 'unitName'
+  | 'quantity'
+  | 'unitPrice'
+  | 'amountBeforeTax'
+  | 'lineDiscountAmount'
+  | 'taxRate'
+> & { lineDiscountRate?: number | null };
+
+/** Dòng xuất hóa đơn đưa vào báo giá (đã có thành tiền trước và sau thuế). */
+export type RepairQuoteInvoiceLine = CaseLine & {
+  lineNumber: number;
+  amountWithTax: number;
+};
 
 /** Nhóm "Nhân công - Dịch vụ" là dòng có loại hàng `DV`; còn lại là vật tư phụ tùng. */
 const SERVICE_TYPE_CODE = 'DV';
@@ -78,14 +97,46 @@ function toGroup(lines: CaseLine[]): RepairQuoteGroup {
 }
 
 /**
+ * Đưa dòng xuất hóa đơn về dạng dòng báo giá: `amountBeforeTax` của báo giá là thành tiền trước chiết
+ * khấu (SL × đơn giá), cột "sau chiết khấu" tự trừ chiết khấu.
+ */
+export function toQuoteInvoiceLines(
+  lines: ReadonlyArray<RepairQuoteInvoiceLine>,
+): RepairQuoteInvoiceLine[] {
+  return lines.map((l) => ({
+    ...l,
+    amountBeforeTax: r2(num(l.quantity ?? 1) * num(l.unitPrice)),
+  }));
+}
+
+const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+
+/** Tổng báo giá theo dòng hóa đơn: tổng = Σ có thuế; VAT = tổng − (tạm tính − chiết khấu). */
+function invoiceQuoteTotals(lines: ReadonlyArray<RepairQuoteInvoiceLine>) {
+  const subtotal = r2(
+    sum([...lines], (l) => num(l.quantity ?? 1) * num(l.unitPrice)),
+  );
+  const discount = r2(sum([...lines], (l) => num(l.lineDiscountAmount)));
+  const total = r2(lines.reduce((s, l) => s + l.amountWithTax, 0));
+  return { subtotal, discount, vat: r2(total - (subtotal - discount)), total };
+}
+
+/**
  * Dữ liệu "Báo giá sửa chữa" của một phiếu: thông tin khách/xe, hai nhóm hạng mục và tổng tiền. Cùng công
  * thức với bản in A4 phía web (`garageCasePrint.helper.ts`).
  */
-export function buildRepairQuoteModel(record: CaseDetail) {
+export function buildRepairQuoteModel(
+  record: CaseDetail,
+  invoiceLines?: ReadonlyArray<RepairQuoteInvoiceLine>,
+) {
   const quote = record.quoteDetail;
-  const active = (record.services ?? [])
-    .filter((line) => !line.externalDeletedAt)
-    .sort((a, b) => a.lineNumber - b.lineNumber);
+  const active: CaseLine[] = invoiceLines
+    ? toQuoteInvoiceLines(invoiceLines).sort(
+        (a, b) => a.lineNumber - b.lineNumber,
+      )
+    : (record.services ?? [])
+        .filter((line) => !line.externalDeletedAt)
+        .sort((a, b) => a.lineNumber - b.lineNumber);
   const isService = (line: CaseLine) =>
     line.productTypeCode === SERVICE_TYPE_CODE;
   const services = active.filter(isService);
@@ -93,11 +144,19 @@ export function buildRepairQuoteModel(record: CaseDetail) {
   const received = vnDateTimeParts(record.issuedAt ?? record.receivedAt);
   const expected = vnDateTimeParts(record.expectedCompletionAt);
 
-  const subtotal = quote?.preTaxAmount ?? sum(active, lineAmount);
+  // Dòng hóa đơn: tổng lấy từ chính các dòng (đã khớp tổng phiếu); dòng thực làm: theo đầu phiếu.
+  const invoiceTotals = invoiceLines ? invoiceQuoteTotals(invoiceLines) : null;
+  const subtotal =
+    invoiceTotals?.subtotal ?? quote?.preTaxAmount ?? sum(active, lineAmount);
   const discount =
-    quote?.discountAmount ?? sum(active, (l) => num(l.lineDiscountAmount));
-  const vat = num(record.vatAmount);
-  const total = record.totalAmountWithTax ?? subtotal - discount + vat;
+    invoiceTotals?.discount ??
+    quote?.discountAmount ??
+    sum(active, (l) => num(l.lineDiscountAmount));
+  const vat = invoiceTotals?.vat ?? num(record.vatAmount);
+  const total =
+    invoiceTotals?.total ??
+    record.totalAmountWithTax ??
+    subtotal - discount + vat;
   const paid = num(record.paidAmount);
 
   return {

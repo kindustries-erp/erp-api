@@ -140,6 +140,15 @@ export class SuggestGarageCustomerDto {
   @Min(1)
   @Max(20)
   limit?: number;
+
+  @ApiPropertyOptional({
+    enum: GarageCustomerType,
+    description:
+      'Chỉ gợi ý khách thuộc loại này (vd. INSURER cho ô Bên bảo hiểm)',
+  })
+  @IsOptional()
+  @IsEnum(GarageCustomerType)
+  customerType?: GarageCustomerType;
 }
 
 export class LookupGarageCustomerDto {

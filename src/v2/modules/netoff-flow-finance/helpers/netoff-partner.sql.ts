@@ -15,7 +15,7 @@ import { pairNettedSql } from './netoff-ledger.sql';
 /** $1 id đối tác. */
 export const PARTNER_SQL = `
 SELECT id, name, nullif(trim(tax_code), '') AS tax_code
-  FROM erp_business_partners
+  FROM business_partners_management
  WHERE id = $1::uuid AND is_deleted = false`;
 
 /** Số hóa đơn mở tối đa trả cho màn hình; tổng và số lượng vẫn tính trên toàn bộ. */
@@ -98,7 +98,7 @@ SELECT al.id, al.target_id, al.amount::float8 AS amount, al.origin, al.created_a
   LEFT JOIN finance_netoff_allocations undo ON undo.reversal_of_id = al.id
   LEFT JOIN users_management creator ON creator.id::text = al.actor_id::text
   LEFT JOIN users_management reverser ON reverser.id::text = undo.actor_id::text
-  LEFT JOIN finance_reconciliation_batches batch ON batch.id = al.batch_id
+  LEFT JOIN reconciliation_batches_finance batch ON batch.id = al.batch_id
  WHERE al.source_type = 'CASHFLOW' AND al.source_id = $1::uuid
    AND al.reversal_of_id IS NULL
  ORDER BY al.created_at DESC, al.id

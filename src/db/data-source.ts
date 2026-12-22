@@ -12,7 +12,7 @@ import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
 import { ErpEmployee } from '../employees-core/entities/erp_employee.entity';
-import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpInventoryTransaction } from '../inventory-core/entities/erp_inventory_transaction.entity';
@@ -113,6 +113,7 @@ import { DebtAllocationGarage } from '@/v2/modules/cashflow-garage/entities/debt
 import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
 import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
+import { CaseInvoiceLineGarage } from '@/v2/modules/cases-garage/entities/case-invoice-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-voucher-garage.entity';
 import { CashflowPartnerGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-partner-garage.entity';
@@ -120,7 +121,7 @@ import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-garage/ent
 import { CashflowVoucherManagement } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
 import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-invoice-link.entity';
 import { NetoffAllocation } from '@/v2/modules/netoff-flow-finance/entities/netoff-allocation.entity';
-import { ReconciliationBatch } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch.entity';
+import { ReconciliationBatchFinance } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch-finance.entity';
 import { ReconciliationBatchGarage } from '@/v2/modules/cashflow-garage/reconciliation/entities/reconciliation-batch-garage.entity';
 import { EinvoiceSyncRunFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-finance.entity';
 import { EinvoiceSyncRunLineFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-line-finance.entity';
@@ -203,7 +204,7 @@ const entities = [
   ErpAiLog,
   ErpAiPromptTemplate,
   ErpEmployee,
-  ErpBusinessPartner,
+  BusinessPartner,
   EmployeeManagement,
   ErpOperatingExpense,
   ErpInventoryItem,
@@ -301,7 +302,7 @@ const entities = [
   CashflowVoucherManagement,
   CashflowInvoiceLink,
   NetoffAllocation,
-  ReconciliationBatch,
+  ReconciliationBatchFinance,
   ReconciliationBatchGarage,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,
@@ -311,6 +312,7 @@ const entities = [
   CommissionSettlementGarage,
   CaseGarage,
   CaseInvoiceLinkGarage,
+  CaseInvoiceLineGarage,
   CaseLineGarage,
   CaseProgressLogGarage,
   GarageInventoryBalance,
