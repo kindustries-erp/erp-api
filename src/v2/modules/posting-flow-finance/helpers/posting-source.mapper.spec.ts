@@ -96,6 +96,62 @@ describe('posting source mappers', () => {
   });
 });
 
+describe('toCashflowSource: cờ hóa đơn phần chưa cấn theo trạng thái hóa đơn', () => {
+  it.each([
+    ['HAS', 0, 1],
+    ['PENDING', 0, 1],
+    ['NONE', 1, 0],
+    [null, 0, 0],
+    [null, 1, 1],
+  ])('invoice_status %s, Loại sổ Y=%s → Y=%s', (status, moneyFlag, flag) => {
+    const row = {
+      ...cashflow,
+      invoice_status: status,
+      money_branch_id: 'b-dt',
+      money_invoice_flag: moneyFlag,
+    };
+    expect(toCashflowSource(row, []).invoiceFlag).toBe(flag);
+  });
+
+  it('trạng thái hóa đơn ưu tiên hơn has_invoice cũ', () => {
+    expect(
+      toCashflowSource(
+        { ...cashflow, invoice_status: 'NONE', has_invoice: true },
+        [],
+      ).invoiceFlag,
+    ).toBe(0);
+  });
+});
+
+describe('toCashflowSource: ghim vế tiền theo danh mục', () => {
+  it('ghim TK tiền vào chi nhánh và Loại sổ của danh mục', () => {
+    expect(
+      toCashflowSource(
+        { ...cashflow, money_branch_id: 'b-dt', money_invoice_flag: 0 },
+        [],
+      ).pinnedDimensions,
+    ).toEqual([{ accountId: 'acc-112', branchId: 'b-dt', invoiceFlag: 0 }]);
+    expect(
+      toCashflowSource(
+        {
+          ...cashflow,
+          money_branch_id: 'b-dt',
+          money_invoice_flag: '1' as never,
+        },
+        [],
+      ).pinnedDimensions,
+    ).toEqual([{ accountId: 'acc-112', branchId: 'b-dt', invoiceFlag: 1 }]);
+  });
+
+  it('không gắn danh mục (TK tiền mặc định) thì không ghim', () => {
+    expect(toCashflowSource(cashflow, []).pinnedDimensions).toEqual([]);
+    expect(
+      toCashflowSource({ ...cashflow, money_branch_id: 'b-dt' }, [])
+        .pinnedDimensions,
+    ).toEqual([]);
+  });
+});
+
 describe('toInvoiceSource: dòng đã ghép mã hàng garage', () => {
   const item = {
     invoice_id: 'i1',

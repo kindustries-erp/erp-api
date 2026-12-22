@@ -31,6 +31,7 @@ export abstract class AbstractCompanyProfileCommandService<
 
       const updates = toCompanyProfileUpdateFields(dto);
       Object.assign(profile, updates);
+      this.applyUpdates(profile, dto);
 
       if (dto.extraData !== undefined) {
         profile.extraData = mergeExtraData(profile.extraData, dto.extraData);
@@ -41,6 +42,12 @@ export abstract class AbstractCompanyProfileCommandService<
       return saved;
     });
   }
+
+  /** Hook cho module con gán thêm các trường riêng của nó trước khi lưu. */
+  protected applyUpdates(
+    _profile: TEntity,
+    _dto: BaseUpdateCompanyProfileDto,
+  ): void {}
 
   /** Hook cho module con đồng bộ bổ sung trong cùng transaction (vd mirror legacy). */
   protected async afterSave(

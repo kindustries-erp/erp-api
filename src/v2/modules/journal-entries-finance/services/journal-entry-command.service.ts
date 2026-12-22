@@ -17,13 +17,19 @@ import {
   type PostingWarningCode,
 } from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
-import { UpdateJournalEntryDto } from '../dto/update-journal-entry.dto';
+import type {
+  ManualEntryInput,
+  UpdateJournalEntryDto,
+} from '../dto/update-journal-entry.dto';
 import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
 import {
   entryNoPrefix,
   linesSignature,
+  type BookDimensions,
+  booksOf,
   mergeLines,
+  withoutBookTransfers,
   splitLinesByBranch,
   totalDebit,
 } from '../helpers/journal-entry.helper';
@@ -70,7 +76,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
     const repo = manager.getRepository(JournalEntryEntity);
     const { lines, missing } = await this.dimensions.resolve(
       manager,
-      splitLinesByBranch(draft.lines, source.branchIds),
+      booksOf(draft.lines, source),
     );
     const entry = await repo.save(
       repo.create({
@@ -98,7 +104,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
     const entry = await this.lockPending(manager, id);
     const { lines, missing } = await this.dimensions.resolve(
       manager,
-      splitLinesByBranch(draft.lines, source.branchIds),
+      booksOf(draft.lines, source),
     );
     const current = await this.lines(manager, id);
     const header = this.header(source, draft, lines, missing);
@@ -233,6 +239,29 @@ export class JournalEntryCommandService implements PostingJournalPort {
     return this.createPending(manager, source, draft, actorId, 'MANUAL');
   }
 
+  /** Bút toán tay không gắn chứng từ (vd số dư đầu kỳ): vào chờ duyệt, duyệt như bút toán thường. */
+  createManual(input: ManualEntryInput, actorId: string | null) {
+    return this.dataSource.transaction(async (manager) => {
+      const lines = await this.cleanLines(manager, input.lines);
+      const repo = manager.getRepository(JournalEntryEntity);
+      const date = input.entryDate.slice(0, 10);
+      const entry = await repo.save(
+        repo.create({
+          ...{ sourceType: 'MANUAL', sourceId: null, status: 'PENDING' },
+          ...{ origin: 'MANUAL', manuallyEdited: true, isDeleted: false },
+          ...{ entryDate: date, documentDate: date, createdBy: actorId },
+          description: input.description,
+          totalAmount: totalDebit(lines).toFixed(2),
+          branchIds: [...new Set(lines.flatMap((l) => l.branchId ?? []))],
+          warnings: await this.remainingWarnings(manager, lines),
+          extraData: input.extraData ?? {},
+        }),
+      );
+      await this.writeLines(manager, entry.id, lines);
+      return entry.id;
+    });
+  }
+
   /** Gỡ hạch toán của một chứng từ: đã ghi sổ thì hủy, đang chờ duyệt thì bỏ. */
   async unpostSource(
     manager: EntityManager,
@@ -250,20 +279,25 @@ export class JournalEntryCommandService implements PostingJournalPort {
 
   /**
    * Chứng từ đổi chi nhánh: chia lại dòng của bút toán còn sống, không đổi số tiền.
-   * Dòng ở tài khoản đã tách được chọn lại tài khoản con theo chi nhánh mới.
+   * Dòng ở tài khoản đã tách được chọn lại tài khoản con theo chi nhánh mới; dòng của tài khoản ghim
+   * (vế tiền theo danh mục) giữ chi nhánh và cờ hóa đơn ghim, dòng chuyển giữa sổ được tính lại.
    */
   async reallocate(
     manager: EntityManager,
     sourceType: JournalSourceType,
     sourceId: string,
     branchIds: string[],
+    books: BookDimensions = {},
   ): Promise<void> {
     const latest = await this.findLatest(manager, sourceType, sourceId);
     if (!latest || !['PENDING', 'POSTED'].includes(latest.status)) return;
     const base = await this.dimensions.toBase(manager, latest.lines);
     const { lines, missing } = await this.dimensions.resolve(
       manager,
-      splitLinesByBranch(mergeLines(base), branchIds),
+      booksOf(
+        mergeLines(withoutBookTransfers(base, books.bookTransferAccountId)),
+        { branchIds, ...books },
+      ),
     );
     await this.writeLines(manager, latest.id, lines);
     const repo = manager.getRepository(JournalEntryEntity);

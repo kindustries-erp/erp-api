@@ -17,3 +17,8 @@ description: Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn v
 ## Tài khoản tách (2026-12-20, KINDU-5375/5376)
 
 - Dòng quy tắc tiếp tục trỏ tài khoản gốc; tài khoản con do luồng hạch toán chọn. `PostingRuleReaderService` trả thêm `splitAccountIds` (tài khoản gốc đã đóng) để flow chặn duyệt khi còn dòng nằm ở gốc.
+
+## Chuyển giữa sổ và mục đích B03 (2026-12-22, KINDU-5930/5931)
+
+- `PostingDefaults.bookTransferId` = TK `1388` (không bắt buộc; thiếu thì không cân sổ). Migration `20261222200000` tạo `138`/`1388` nếu chưa có và bật tách.
+- Migration `20261222202000-cashflow-purpose-b03`: đổi rule `OPERATING:TAX` → `OPERATING:TAX_VAT`, seed rule cho `INTEREST_EXPENSE` 635, `TAX_CIT` 3334, `TAX_OTHER` 3338, `LENDING` 1283, `INVESTMENT` 228, `CAPITAL` 4111, `DIVIDEND_PAID` 3388 (chỉ khi TK có trong danh mục).

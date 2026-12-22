@@ -79,3 +79,12 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 
 - `cashflow_vouchers_management.has_invoice boolean null`: `true` có hóa đơn, `false` không có hóa đơn (không phải "chưa có"), `null` chưa xác định. Nhận ở PATCH nhãn và POST nhập tay (`hasInvoice`), trả ở response.
 - Phiếu `null` mà dính tài khoản tách thì bút toán báo `CHILD_ACCOUNT_MISSING` cho tới khi kế toán chọn.
+
+## Trạng thái hóa đơn, Loại sổ và B03 (2026-12-22, KINDU-5930/5931)
+
+- `invoice_status` (`HAS` Có HĐ = Y1, `NONE` Không HĐ = Y0, `PENDING` Chưa có HĐ = Y1, trả trước 331/131, không dùng 335; `null` theo Y vế tiền). `has_invoice` vẫn ghi song song để tương thích. Cấn hết hóa đơn thì tự `HAS`. Stats có `invoiceStatusCount`.
+- `finance_bank_accounts.book_type` / `finance_cash_books.book_type`: `FINANCIAL` (Y1, mặc định) | `MANAGEMENT` (Y0). Danh mục lưu TK gốc (`1111`, `11211`…); `assertLinks` đưa TK con về gốc, chặn con sai chi nhánh hoặc sai Y. PATCH danh mục bắt buộc gửi `accountingAccountId`.
+- Mục đích là trường duy nhất người dùng chọn: `CASHFLOW_PURPOSE_CATALOG` (`constants/cashflow-attributes.constants.ts`) quyết định nhóm và mã B03 theo chiều. Command tự gán `cashflowClassification`, chặn mục đích sai chiều (400). TAX cũ → `TAX_VAT`; thêm `INTEREST_EXPENSE`, `TAX_CIT`, `TAX_OTHER`, `LENDING`, `DIVIDEND_PAID`.
+- B03 nhận `regime?` (trống thì theo hồ sơ công ty, mặc định TT133) và trả `form` `B03-DN` (TT200) hoặc `B03-DNN` (TT133); cùng mã chỉ tiêu (KINDU-5972).
+- `GET reports/b03?year=&branchId=` (`CashflowB03ReportService`, `helpers/cashflow-b03.sql.ts`, `helpers/cashflow-b03-report.helper.ts`): chỉ tiêu × 12 tháng, tổng 20/30/40/50, 60 = số dư đầu năm từ `masterBalancesSql`, 70 = 60 + 50 + chưa phân loại; `INTERNAL_TRANSFER` tách dòng riêng.
+- Smoke: `test/smoke/cashflow-money-books.smoke.mjs` (CÓ GHI DB, cần `CASHFLOW_BOOKS_SMOKE_WRITE=1`; trả lại dữ liệu cuối bài). 15/15 PASS ngày 2026-12-22 trên `erp_demo`.

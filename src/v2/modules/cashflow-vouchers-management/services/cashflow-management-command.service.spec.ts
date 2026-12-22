@@ -136,6 +136,20 @@ describe('CashflowManagementCommandService.createManual', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('tạo tay: nhóm theo mục đích; mục đích sai chiều bị chặn trước khi ghi', async () => {
+    const ok = setup();
+    await ok.svc.createManual(
+      manual({ direction: 'OUT', cashflowPurpose: 'DIVIDEND_PAID' }),
+      'u',
+    );
+    expect(ok.saved[0]).toMatchObject({ cashflowClassification: 'FINANCING' });
+    const bad = setup();
+    await expect(
+      bad.svc.createManual(manual({ cashflowPurpose: 'SALARY' }), 'u'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(bad.saved).toHaveLength(0);
+  });
+
   it('chặn đối tác không tồn tại trước khi ghi', async () => {
     const { svc, saved } = setup({ missing: [PARTNER] });
     await expect(svc.createManual(manual())).rejects.toThrow(PARTNER);
@@ -201,12 +215,35 @@ describe('CashflowManagementCommandService.update', () => {
     });
   });
 
-  it('chặn mục đích không thuộc phân loại hiện có', async () => {
+  it('nhóm suy ra từ mục đích, bỏ qua nhóm client gửi', async () => {
     const { svc, saved } = setup({ existing: existing() });
+    await svc.update('row-1', {
+      cashflowClassification: 'OPERATING',
+      cashflowPurpose: 'CAPITAL',
+    });
+    expect(saved[0]).toMatchObject({
+      cashflowClassification: 'FINANCING',
+      cashflowPurpose: 'CAPITAL',
+    });
+  });
+
+  it('chặn mục đích sai chiều: dòng thu không chọn được Trả lãi vay', async () => {
+    const { svc, saved } = setup({
+      existing: { ...existing(), voucherType: 'RECEIPT' },
+    });
     await expect(
-      svc.update('row-1', { cashflowPurpose: 'CAPITAL' }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+      svc.update('row-1', { cashflowPurpose: 'INTEREST_EXPENSE' }),
+    ).rejects.toThrow('không dùng cho dòng thu');
     expect(saved).toHaveLength(0);
+  });
+
+  it('không đổi mục đích thì không kiểm lại; chỉ gửi nhóm thì nhóm theo mục đích đang có', async () => {
+    const { svc, saved } = setup({ existing: existing() });
+    await svc.update('row-1', { cashflowClassification: 'FINANCING' });
+    expect(saved[0]).toMatchObject({
+      cashflowClassification: 'OPERATING',
+      cashflowPurpose: 'CUSTOMER_PAYMENT',
+    });
   });
 
   it('không có dòng (hoặc khác chi nhánh) thì 404', async () => {
@@ -214,5 +251,67 @@ describe('CashflowManagementCommandService.update', () => {
     await expect(svc.update('x', { note: 'a' }, BRANCH)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+});
+
+describe('CashflowManagementCommandService trạng thái hóa đơn', () => {
+  const existing = () => ({
+    id: 'row-1',
+    branchIds: [],
+    cashflowClassification: 'OPERATING',
+    cashflowPurpose: 'SUPPLIER_PAYMENT',
+    invoiceStatus: null,
+    hasInvoice: null,
+  });
+
+  it('Chưa có HĐ: lưu PENDING, has_invoice cũ = true (Y=1)', async () => {
+    const { svc, saved } = setup({ existing: existing() });
+    await svc.update('row-1', { invoiceStatus: 'PENDING' });
+    expect(saved[0]).toMatchObject({
+      invoiceStatus: 'PENDING',
+      hasInvoice: true,
+    });
+  });
+
+  it('client cũ chỉ gửi hasInvoice=false thì thành NONE', async () => {
+    const { svc, saved } = setup({ existing: existing() });
+    await svc.update('row-1', { hasInvoice: false });
+    expect(saved[0]).toMatchObject({
+      invoiceStatus: 'NONE',
+      hasInvoice: false,
+    });
+  });
+
+  it('invoiceStatus ưu tiên hơn hasInvoice; null xóa cả hai; bỏ trống giữ nguyên', async () => {
+    const a = setup({ existing: existing() });
+    await a.svc.update('row-1', { invoiceStatus: 'NONE', hasInvoice: true });
+    expect(a.saved[0]).toMatchObject({
+      invoiceStatus: 'NONE',
+      hasInvoice: false,
+    });
+
+    const b = setup({
+      existing: { ...existing(), invoiceStatus: 'HAS', hasInvoice: true },
+    });
+    await b.svc.update('row-1', { invoiceStatus: null });
+    expect(b.saved[0]).toMatchObject({ invoiceStatus: null, hasInvoice: null });
+
+    const c = setup({
+      existing: { ...existing(), invoiceStatus: 'HAS', hasInvoice: true },
+    });
+    await c.svc.update('row-1', { note: 'x' });
+    expect(c.saved[0]).toMatchObject({
+      invoiceStatus: 'HAS',
+      hasInvoice: true,
+    });
+  });
+
+  it('tạo tay nhận trạng thái hóa đơn', async () => {
+    const { svc, saved } = setup();
+    await svc.createManual(manual({ invoiceStatus: 'PENDING' }), 'u');
+    expect(saved[0]).toMatchObject({
+      invoiceStatus: 'PENDING',
+      hasInvoice: true,
+    });
   });
 });

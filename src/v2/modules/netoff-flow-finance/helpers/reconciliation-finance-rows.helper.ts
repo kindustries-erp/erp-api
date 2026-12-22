@@ -1,4 +1,7 @@
-import { isPurposeAllowed } from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
+import {
+  classificationOf,
+  isPurposeAllowed,
+} from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
 import { parseImportNumber } from '@/v2/core/engines/xlsx';
 import type {
   ReconFields,
@@ -100,7 +103,9 @@ function readFields(ctx: FieldContext): ReconFields | string {
     }
     fields[field] = value;
   }
-  // "Khác" trùng nhãn giữa các phân loại: mã mục đích hợp lệ theo phân loại của dòng.
+  // Nhóm suy ra từ mục đích (B03): cột Phân loại chỉ còn để xem.
+  const derived = classificationOf(fields.purpose);
+  if (derived) fields.classification = derived;
   if (
     fields.purpose &&
     !isPurposeAllowed(

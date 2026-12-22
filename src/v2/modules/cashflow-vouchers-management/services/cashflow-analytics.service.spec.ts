@@ -111,6 +111,12 @@ describe('CashflowAnalyticsService', () => {
 
   it('stats: trả V2StatsResponse chuẩn và tách riêng từng tài khoản NH / sổ quỹ', async () => {
     cap.respond((sql) => {
+      if (sql.includes('"invoiceStatus"')) {
+        return [
+          { invoiceStatus: 'PENDING', count: '2' },
+          { invoiceStatus: null, count: '5' },
+        ];
+      }
       if (sql.includes('"sourceType"')) {
         return [
           { sourceType: 'BANK', cashIn: '300', cashOut: '100', count: '5' },
@@ -149,6 +155,7 @@ describe('CashflowAnalyticsService', () => {
         cashBookCount: { 'Quỹ tiền mặt': 2 },
         cashBookCashIn: { 'Quỹ tiền mặt': 50 },
         cashBookCashOut: { 'Quỹ tiền mặt': 20 },
+        invoiceStatusCount: { PENDING: 2, __BLANK__: 5 },
       },
       metrics: {
         totalCashIn: 350,
