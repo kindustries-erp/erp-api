@@ -46,6 +46,7 @@ Chỉ dùng trong repo `erp/erp-api`. Skill này chỉ giữ ngữ cảnh ngắn
   - Build: `bun run build`
   - Build & push image
   - Deploy qua Komodo
+- CI downstream (greenway/klotus): không check/test; image `api`/`migrate` build song song, cùng path filter.
 - Chi tiết luồng commit, pull, push: skill `erp-git-workflow`.
 - Chỉ commit/push khi user yêu cầu.
 
