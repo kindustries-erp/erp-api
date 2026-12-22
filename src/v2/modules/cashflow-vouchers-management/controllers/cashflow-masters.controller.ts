@@ -15,7 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { QueryCashflowMasterDto } from '../dto/cashflow-master-query.dto';
@@ -52,7 +52,7 @@ export class CashflowMastersController {
   @Get('bank-accounts')
   listBankAccounts(
     @Query() q: QueryCashflowMasterDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.masters.list('BANK', {
       ...q,
@@ -86,7 +86,7 @@ export class CashflowMastersController {
   @Get('cash-books')
   listCashBooks(
     @Query() q: QueryCashflowMasterDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.masters.list('CASH', {
       ...q,

@@ -60,5 +60,5 @@ export const PURCHASE_REQUEST_ACTIONS_REQUIRING_REASON: readonly PurchaseRequest
 export const PURCHASE_REQUEST_ACTIONS_REQUIRING_APPROVER: readonly PurchaseRequestAction[] =
   ['approve', 'reject'];
 
-/** Mã loại chứng từ ghi trong nhật ký duyệt (erp_approval_events.doc_type). */
+/** Mã loại chứng từ ghi trong nhật ký duyệt (approval_events_management.doc_type). */
 export const PURCHASE_REQUEST_DOC_TYPE = 'PROCUREMENT_REQUEST';

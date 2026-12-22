@@ -24,7 +24,7 @@ export function branchWhere(branchId?: string | null): { branchId?: string } {
  * Trước khi ghi `branch_id` lấy từ header: chi nhánh phải tồn tại và chưa xóa, nếu không trả 400
  * (thay vì lỗi FK 500). Không có `branchId` thì bỏ qua.
  */
-export async function assertErpBranchExists(
+export async function assertBranchExists(
   m: Pick<EntityManager, 'query'>,
   branchId?: string | null,
 ): Promise<void> {

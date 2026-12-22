@@ -13,7 +13,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { RepairQuoteExportQueryDto } from '../dto/case-invoice-line.dto';
 import { CaseRepairQuoteExportService } from '../services/case-repair-quote-export.service';
@@ -40,7 +40,7 @@ export class CasesGarageQuoteExportController {
   async repairQuote(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Query() query: RepairQuoteExportQueryDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Res() res: Response,
   ) {
     const { buffer, fileName } = await this.quotes.export(

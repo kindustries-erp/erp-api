@@ -1,29 +1,29 @@
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ErpBusinessPartner } from '../entities/erp_business_partner.entity';
-import { CreateErpBusinessPartnerDto } from '../dto/create-erp-business-partner.dto';
-import { QueryErpBusinessPartnerDto } from '../dto/query-erp-business-partner.dto';
-import { UpdateErpBusinessPartnerDto } from '../dto/update-erp-business-partner.dto';
-import { toErpBusinessPartnerResponse } from '../helpers/erp-business-partner.mapper';
+import { BusinessPartner } from '../entities/business-partner.entity';
+import { CreateBusinessPartnerDto } from '../dto/create-business-partner.dto';
+import { QueryBusinessPartnerDto } from '../dto/query-business-partner.dto';
+import { UpdateBusinessPartnerDto } from '../dto/update-business-partner.dto';
+import { toBusinessPartnerResponse } from '../helpers/business-partner.mapper';
 import {
   nextPartnerCode,
   normalizePartnerCode,
-} from '../helpers/erp-business-partner-code.helper';
-import { ErpBusinessPartnerCommandService } from './erp-business-partner-command.service';
-import { ErpBusinessPartnerQueryService } from './erp-business-partner-query.service';
-import { ErpBusinessPartnerInvoiceSyncService } from './erp-business-partner-invoice-sync.service';
-import { ErpBusinessPartnerOptionsService } from './erp-business-partner-options.service';
-import { QueryErpBusinessPartnerOptionsDto } from '../dto/query-erp-business-partner-options.dto';
+} from '../helpers/business-partner-code.helper';
+import { BusinessPartnerCommandService } from './business-partner-command.service';
+import { BusinessPartnerQueryService } from './business-partner-query.service';
+import { BusinessPartnerInvoiceSyncService } from './business-partner-invoice-sync.service';
+import { BusinessPartnerOptionsService } from './business-partner-options.service';
+import { QueryBusinessPartnerOptionsDto } from '../dto/query-business-partner-options.dto';
 import { normalizeTaxCode } from '@/common/utils/invoice-partner-key.util';
 
 /** Facade của module: điều phối query/command, sinh mã và luôn trả response DTO, không lộ entity. */
 @Injectable()
 export class BusinessPartnersCoreService {
   constructor(
-    private readonly query: ErpBusinessPartnerQueryService,
-    private readonly command: ErpBusinessPartnerCommandService,
-    private readonly invoiceSync: ErpBusinessPartnerInvoiceSyncService,
-    private readonly options: ErpBusinessPartnerOptionsService,
+    private readonly query: BusinessPartnerQueryService,
+    private readonly command: BusinessPartnerCommandService,
+    private readonly invoiceSync: BusinessPartnerInvoiceSyncService,
+    private readonly options: BusinessPartnerOptionsService,
   ) {}
 
   /** Tìm hoặc tạo đối tác từ người mua/bán hóa đơn, trả về id (dùng khi gán Đối tượng sao kê). */
@@ -36,7 +36,7 @@ export class BusinessPartnersCoreService {
   }
 
   /** Danh sách chọn Đối tượng cho sao kê (danh mục + người mua/bán từ hóa đơn). */
-  listOptions(dto: QueryErpBusinessPartnerOptionsDto) {
+  listOptions(dto: QueryBusinessPartnerOptionsDto) {
     return this.options.listOptions(dto);
   }
 
@@ -60,10 +60,10 @@ export class BusinessPartnersCoreService {
     };
   }
 
-  async findAll(dto: QueryErpBusinessPartnerDto) {
+  async findAll(dto: QueryBusinessPartnerDto) {
     const page = await this.query.findAll(dto);
     return toPaginatedResult(
-      page.items.map((item) => toErpBusinessPartnerResponse(item)),
+      page.items.map((item) => toBusinessPartnerResponse(item)),
       page.page,
       page.pageSize,
       page.total,
@@ -98,11 +98,11 @@ export class BusinessPartnersCoreService {
     const entity = await this.requireById(id);
     return {
       message: 'Lấy thông tin thành công',
-      data: toErpBusinessPartnerResponse(entity),
+      data: toBusinessPartnerResponse(entity),
     };
   }
 
-  async create(dto: CreateErpBusinessPartnerDto) {
+  async create(dto: CreateBusinessPartnerDto) {
     // Không nhập mã thì tự sinh theo loại; nhập thì chuẩn hóa và kiểm tra trùng
     const code = dto.code?.trim()
       ? normalizePartnerCode(dto.code)
@@ -118,11 +118,11 @@ export class BusinessPartnersCoreService {
     });
     return {
       message: 'Tạo thành công',
-      data: toErpBusinessPartnerResponse(entity),
+      data: toBusinessPartnerResponse(entity),
     };
   }
 
-  async update(id: string, dto: UpdateErpBusinessPartnerDto) {
+  async update(id: string, dto: UpdateBusinessPartnerDto) {
     const entity = await this.requireById(id);
 
     // Mã rỗng hoặc bỏ trống thì giữ mã cũ
@@ -138,7 +138,7 @@ export class BusinessPartnersCoreService {
     });
     return {
       message: 'Cập nhật thành công',
-      data: toErpBusinessPartnerResponse(saved),
+      data: toBusinessPartnerResponse(saved),
     };
   }
 
@@ -147,7 +147,7 @@ export class BusinessPartnersCoreService {
     const saved = await this.command.softDelete(entity);
     return {
       message: 'Xóa thành công',
-      data: toErpBusinessPartnerResponse(saved),
+      data: toBusinessPartnerResponse(saved),
     };
   }
 
@@ -156,11 +156,11 @@ export class BusinessPartnersCoreService {
     return nextPartnerCode(codes, partnerType);
   }
 
-  private async requireById(id: string): Promise<ErpBusinessPartner> {
+  private async requireById(id: string): Promise<BusinessPartner> {
     const entity = await this.query.findById(id);
     if (!entity) {
       throw new NotFoundException(
-        `Không tìm thấy ErpBusinessPartner với id ${id}`,
+        `Không tìm thấy BusinessPartner với id ${id}`,
       );
     }
     return entity;

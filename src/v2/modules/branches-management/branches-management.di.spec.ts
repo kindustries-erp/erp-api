@@ -6,7 +6,7 @@ import { DataSource, getMetadataArgsStorage } from 'typeorm';
 import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { BranchesManagementModule } from './branches-management.module';
 import { BranchesManagementService } from './branches-management.service';
-import { ErpBranchController } from './controllers/erp-branch.controller';
+import { BranchController } from './controllers/branch.controller';
 import { BranchManagement } from './entities/branch-management.entity';
 import { BranchManagementExternalLink } from './entities/branch-management-external-link.entity';
 
@@ -49,7 +49,7 @@ describe('branches v2 DI and entity identity', () => {
         MODULE_METADATA.CONTROLLERS,
         BranchesManagementModule,
       ),
-    ).toEqual([ErpBranchController]);
+    ).toEqual([BranchController]);
   });
 
   it('resolve facade HTTP qua service của module và repository mock', async () => {

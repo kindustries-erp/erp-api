@@ -6,7 +6,7 @@ import type { ApprovalSettingLike } from './contracts/approval.contract';
 const APPROVAL_SETTING_ENTITY = 'ApprovalSetting';
 
 /**
- * Chế độ duyệt của một họ chứng từ, suy ra từ khóa trong erp_approval_settings:
+ * Chế độ duyệt của một họ chứng từ, suy ra từ khóa trong approval_settings_management:
  * - LEGACY: chưa có dòng khóa (họ thường). Hành vi cũ: duyệt theo quyền, người duyệt tùy chọn.
  * - REQUIRED: khóa bật. Bắt buộc chọn người duyệt khi gửi, chỉ người đó duyệt/từ chối được.
  * - AUTO: khóa tắt. Gửi duyệt là tự duyệt (DRAFT → APPROVED).

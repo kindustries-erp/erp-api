@@ -27,7 +27,7 @@ import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.dec
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   XLSX_CONTENT_TYPE,
@@ -100,7 +100,7 @@ export class CashflowImportController {
   async template(
     @Query() dto: CashflowImportTargetDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     return asDownload(
@@ -117,7 +117,7 @@ export class CashflowImportController {
   findGaps(
     @Query() dto: CashflowImportTargetDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.findGaps(callerOf(req, branchId), dto);
   }
@@ -128,7 +128,7 @@ export class CashflowImportController {
   listBatches(
     @Query() dto: QueryCashflowImportBatchesDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.listBatches(callerOf(req, branchId), dto);
   }
@@ -140,7 +140,7 @@ export class CashflowImportController {
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Param('fileId', ParseUUIDPipe) fileId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     return asDownload(
@@ -159,7 +159,7 @@ export class CashflowImportController {
     @UploadedFiles() files: Express.Multer.File[],
     @Body() dto: PreviewCashflowStatementDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.preview(callerOf(req, branchId), files ?? [], dto);
   }
@@ -176,7 +176,7 @@ export class CashflowImportController {
     @UploadedFiles() files: Express.Multer.File[],
     @Body() dto: ImportCashflowStatementDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.import(callerOf(req, branchId), files ?? [], dto);
   }
@@ -188,7 +188,7 @@ export class CashflowImportController {
   rollbackBatch(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.rollbackBatch(callerOf(req, branchId), batchId);
   }

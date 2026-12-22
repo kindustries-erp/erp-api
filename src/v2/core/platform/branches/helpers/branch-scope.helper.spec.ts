@@ -3,7 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   applyBranchScope,
   assertBranchIdsExist,
-  assertErpBranchExists,
+  assertBranchExists,
   branchWhere,
   findBranchSummaries,
 } from './branch-scope.helper';
@@ -46,19 +46,19 @@ describe('branchWhere', () => {
   });
 });
 
-describe('assertErpBranchExists', () => {
+describe('assertBranchExists', () => {
   it('không có branchId thì không truy vấn', async () => {
     const m = { query: jest.fn() };
-    await assertErpBranchExists(m, undefined);
+    await assertBranchExists(m, undefined);
     expect(m.query).not.toHaveBeenCalled();
   });
 
   it('chi nhánh có thì qua, không có thì 400', async () => {
     const m = { query: jest.fn().mockResolvedValueOnce([{ '?column?': 1 }]) };
-    await expect(assertErpBranchExists(m, 'b1')).resolves.toBeUndefined();
+    await expect(assertBranchExists(m, 'b1')).resolves.toBeUndefined();
     expect(m.query.mock.calls[0][1]).toEqual(['b1']);
     m.query.mockResolvedValueOnce([]);
-    await expect(assertErpBranchExists(m, 'b-x')).rejects.toBeInstanceOf(
+    await expect(assertBranchExists(m, 'b-x')).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });

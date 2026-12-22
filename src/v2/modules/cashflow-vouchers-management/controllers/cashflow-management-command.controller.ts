@@ -15,7 +15,7 @@ import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.dec
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import type { CashflowManagementCaller } from '../cashflow-vouchers-management.facade';
@@ -61,7 +61,7 @@ export class CashflowManagementCommandController {
   createManual(
     @Body() dto: CreateManualCashflowDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.createManual(this.caller(req, branchId), dto);
   }
@@ -76,7 +76,7 @@ export class CashflowManagementCommandController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCashflowManagementDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.update(this.caller(req, branchId), id, dto);
   }
@@ -87,7 +87,7 @@ export class CashflowManagementCommandController {
   getPosting(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.getPosting(this.caller(req, branchId), id);
   }
@@ -102,7 +102,7 @@ export class CashflowManagementCommandController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PostCashflowManagementDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.post(this.caller(req, branchId), id, dto);
   }
@@ -114,7 +114,7 @@ export class CashflowManagementCommandController {
   unpost(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.unpost(this.caller(req, branchId), id);
   }

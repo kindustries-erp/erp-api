@@ -117,9 +117,9 @@ describe('CashflowManagementQueryService', () => {
       sort: 'partnerName',
     });
     const { sql, params } = cap.calls[0];
-    expect(whereOf(sql)).toContain('erp_business_partners');
+    expect(whereOf(sql)).toContain('business_partners_management');
     expect(sql.slice(sql.indexOf(' ORDER BY '))).toContain(
-      'erp_business_partners',
+      'business_partners_management',
     );
     expect(sql).not.toContain('Bosch');
     expect(params.join(' ').toLowerCase()).toContain('bosch');

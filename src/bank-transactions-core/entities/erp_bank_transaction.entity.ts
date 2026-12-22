@@ -15,7 +15,7 @@ import { ErpCashBook } from './erp_cash_book.entity';
 import { ErpInvoiceVoucherNetOff } from '../../erp-invoices-core/entities/erp_invoice_voucher_netoff.entity';
 import { ErpChartOfAccount } from '../../accounting-core/entities/erp_chart_of_account.entity';
 import { ErpModuleCategory } from '../../module-config/entities/erp_module_category.entity';
-import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import type {
   CashflowClassification,
   CashflowPurpose,
@@ -72,9 +72,9 @@ export class ErpBankTransaction {
   @Column({ type: 'uuid', name: 'partner_id', nullable: true })
   partnerId: string | null;
 
-  @ManyToOne(() => ErpBusinessPartner, { nullable: true, onDelete: 'SET NULL' })
+  @ManyToOne(() => BusinessPartner, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'partner_id' })
-  partner: ErpBusinessPartner | null;
+  partner: BusinessPartner | null;
 
   @Column({ type: 'uuid', name: 'branch_id', nullable: true })
   branchId: string | null;

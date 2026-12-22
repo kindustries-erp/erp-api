@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ErpBranchController } from './controllers/erp-branch.controller';
+import { BranchController } from './controllers/branch.controller';
 import { BranchManagement } from './entities/branch-management.entity';
 import { BranchManagementExternalLink } from './entities/branch-management-external-link.entity';
 import { BranchesManagementService } from './branches-management.service';
@@ -13,7 +13,7 @@ import { BranchReferenceService } from './services/branch-reference.service';
   imports: [
     TypeOrmModule.forFeature([BranchManagement, BranchManagementExternalLink]),
   ],
-  controllers: [ErpBranchController],
+  controllers: [BranchController],
   providers: [
     BranchReferenceService,
     BranchManagementQueryService,

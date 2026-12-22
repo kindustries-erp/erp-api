@@ -46,7 +46,7 @@ Phân hệ Sau Bán Hàng (`after-sales`, tích hợp giữa `inventory-core`, `
 | `serial_id` | `uuid` | NO | | FK duy nhất tham chiếu `erp_inventory_tracking_serials.id` (Unique Index) |
 | `sales_order_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_sales_orders.id` |
 | `goods_issue_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_goods_issues.id` |
-| `dealer_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_business_partners.id` (Đại lý giao xe) |
+| `dealer_id` | `uuid` | YES | `NULL` | FK tham chiếu `business_partners_management.id` (Đại lý giao xe) |
 | `delivery_date` | `date` | YES | `NULL` | Ngày thực tế bàn giao xe cho khách |
 | `customer_name` | `varchar(255)` | YES | `NULL` | Họ tên khách hàng sở hữu |
 | `customer_phone` | `varchar(255)` | YES | `NULL` | SĐT khách hàng |

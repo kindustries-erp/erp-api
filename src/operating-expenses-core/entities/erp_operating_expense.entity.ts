@@ -10,7 +10,7 @@ import {
 } from 'typeorm';
 
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
-import { ErpBusinessPartner } from '@/v2/core/data/business-partners';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 
 @Entity({ name: 'erp_operating_expenses' })
 export class ErpOperatingExpense {
@@ -31,9 +31,9 @@ export class ErpOperatingExpense {
   @Column({ type: 'uuid', name: 'supplier_id', nullable: true })
   supplierId: string | null;
 
-  @ManyToOne(() => ErpBusinessPartner)
+  @ManyToOne(() => BusinessPartner)
   @JoinColumn({ name: 'supplier_id' })
-  supplier?: ErpBusinessPartner;
+  supplier?: BusinessPartner;
 
   @Column({
     type: 'varchar',

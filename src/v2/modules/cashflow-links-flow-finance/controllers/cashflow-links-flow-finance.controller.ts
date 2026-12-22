@@ -22,7 +22,7 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   IDEMPOTENCY_KEY_HEADER,
   IdempotencyKey,
@@ -75,7 +75,7 @@ export class CashflowLinksFlowFinanceController {
     @Param('voucherId', ParseUUIDPipe) voucherId: string,
     @Query() query: QueryInvoiceSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.suggest(
       this.caller(req, branchId),
@@ -95,7 +95,7 @@ export class CashflowLinksFlowFinanceController {
     @Body() dto: LinkInvoicesToVoucherDto,
     @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.linkInvoicesToVoucher(
       this.caller(req, branchId),
@@ -116,7 +116,7 @@ export class CashflowLinksFlowFinanceController {
     @Body() dto: FlowCommandDto,
     @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.unlink(
       this.caller(req, branchId),
@@ -132,7 +132,7 @@ export class CashflowLinksFlowFinanceController {
   invoiceLinks(
     @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.invoiceLinks(this.caller(req, branchId), invoiceId);
   }
@@ -144,7 +144,7 @@ export class CashflowLinksFlowFinanceController {
     @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
     @Query() query: QueryInvoiceSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.voucherSuggestions(
       this.caller(req, branchId),
@@ -164,7 +164,7 @@ export class CashflowLinksFlowFinanceController {
     @Body() dto: LinkVouchersToInvoiceDto,
     @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.linkVouchersToInvoice(
       this.caller(req, branchId),

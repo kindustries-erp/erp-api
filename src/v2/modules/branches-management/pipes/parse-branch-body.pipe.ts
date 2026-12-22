@@ -5,7 +5,7 @@ import { getMetadataStorage, validate, ValidationError } from 'class-validator';
 /**
  * Validate body theo kiểu nhưng bỏ qua field thừa (không trả 400 như forbidNonWhitelisted).
  *
- * Gắn ở tham số: @Body(new ParseBranchBodyPipe(CreateErpBranchDto)).
+ * Gắn ở tham số: @Body(new ParseBranchBodyPipe(CreateBranchDto)).
  * Tham số có metatype Object nên ValidationPipe toàn cục bỏ qua, pipe này chạy sau đó.
  */
 export class ParseBranchBodyPipe implements PipeTransform {

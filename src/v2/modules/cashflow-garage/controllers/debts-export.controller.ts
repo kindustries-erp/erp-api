@@ -22,7 +22,7 @@ import {
   exportProgressStream,
   sendReadyExportFile,
 } from '@/v2/core/engines/export-jobs';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
 import {
   DEBTS_EXPORT_KINDS,
@@ -66,7 +66,7 @@ export class DebtsExportController {
   start(
     @Param('kind', KIND_PIPE) kind: DebtExportKind,
     @Body() dto: QueryGarageDebtDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Request() req: AuthedRequest,
   ) {
     return this.jobs.start(kind, dto, branchId, this.userId(req));

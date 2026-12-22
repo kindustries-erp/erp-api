@@ -114,7 +114,7 @@ erp_bank_transactions (Sổ giao dịch dòng tiền)
 ---
 
 ### 2.x Đối tượng sao kê (`partner_id`)
-- Cột `erp_bank_transactions.partner_id` (uuid, NULL, FK → `erp_business_partners.id`, `ON DELETE SET NULL`, index `IDX_erp_bank_txn_partner_id`). Migration `20261027100000-AddPartnerIdToBankTransactions` (đã chạy trên `erp_greenway_production` ngày 2026-10-26). Entity: `partnerId` + `partner` (ManyToOne `ErpBusinessPartner`).
+- Cột `erp_bank_transactions.partner_id` (uuid, NULL, FK → `business_partners_management.id`, `ON DELETE SET NULL`, index `IDX_erp_bank_txn_partner_id`). Migration `20261027100000-AddPartnerIdToBankTransactions` (đã chạy trên `erp_greenway_production` ngày 2026-10-26). Entity: `partnerId` + `partner` (ManyToOne `BusinessPartner`).
 - Ghi qua `PATCH /transactions/:id`: `partnerId` (uuid, `null` để bỏ) hoặc `invoicePartner: { taxCode, name, partnerType }` (backend tìm/tạo đối tác theo MST, không có MST thì theo tên, rồi gán). Lọc/tìm/sắp xếp/column-options khóa `partner` **giữ nguyên là tên đối tác đối ứng** (`correspondentName`); khóa đối tượng mới là `businessPartner` (`bizPartner.name`).
 - Hạch toán (`refreshJournalEntriesForBankTransaction`): phần tiền chưa cấn trừ của dòng **có** đối tượng vào 131 (thu) / 331 (chi); không có đối tượng giữ T0001. `correspondentAccountingAccountId` do người dùng chọn vẫn ưu tiên cao nhất.
 - Cấn trừ không tự gán đối tượng (chỉ backfill mới làm).

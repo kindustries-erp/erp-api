@@ -41,7 +41,7 @@ SELECT ${NETOFF_INVOICE_COLUMNS},
   FROM finance_invoices i
   ${INVOICE_DEBT_JOIN}
   LEFT JOIN LATERAL (
-    SELECT bp.id FROM erp_business_partners bp
+    SELECT bp.id FROM business_partners_management bp
      WHERE bp.is_deleted = false
        AND bp.tax_code = CASE i.direction WHEN 'OUT' THEN i.buyer_tax_code ELSE i.seller_tax_code END
      LIMIT 1

@@ -1,11 +1,11 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { BusinessPartnersCoreService } from './business-partners-core.service';
-import { CreateErpBusinessPartnerDto } from '../dto/create-erp-business-partner.dto';
-import { ErpBusinessPartnerCommandService } from './erp-business-partner-command.service';
-import { ErpBusinessPartnerQueryService } from './erp-business-partner-query.service';
-import { ErpBusinessPartnerInvoiceSyncService } from './erp-business-partner-invoice-sync.service';
-import { ErpBusinessPartnerOptionsService } from './erp-business-partner-options.service';
-import { toErpBusinessPartnerResponse } from '../helpers/erp-business-partner.mapper';
+import { CreateBusinessPartnerDto } from '../dto/create-business-partner.dto';
+import { BusinessPartnerCommandService } from './business-partner-command.service';
+import { BusinessPartnerQueryService } from './business-partner-query.service';
+import { BusinessPartnerInvoiceSyncService } from './business-partner-invoice-sync.service';
+import { BusinessPartnerOptionsService } from './business-partner-options.service';
+import { toBusinessPartnerResponse } from '../helpers/business-partner.mapper';
 
 describe('BusinessPartnersCoreService', () => {
   const createdAt = new Date('2026-01-01T00:00:00.000Z');
@@ -65,10 +65,10 @@ describe('BusinessPartnersCoreService', () => {
     };
     options = { listOptions: jest.fn().mockResolvedValue({ items: [] }) };
     service = new BusinessPartnersCoreService(
-      query as unknown as ErpBusinessPartnerQueryService,
-      command as unknown as ErpBusinessPartnerCommandService,
-      invoiceSync as unknown as ErpBusinessPartnerInvoiceSyncService,
-      options as unknown as ErpBusinessPartnerOptionsService,
+      query as unknown as BusinessPartnerQueryService,
+      command as unknown as BusinessPartnerCommandService,
+      invoiceSync as unknown as BusinessPartnerInvoiceSyncService,
+      options as unknown as BusinessPartnerOptionsService,
     );
   });
 
@@ -101,7 +101,7 @@ describe('BusinessPartnersCoreService', () => {
         code: '   ',
         name: 'NCC Mới',
         partnerType: 'VENDOR',
-      } as CreateErpBusinessPartnerDto);
+      } as CreateBusinessPartnerDto);
 
       expect(command.assertCodeAvailable).toHaveBeenCalledWith('NCC-005');
       expect(command.create).toHaveBeenCalledWith(
@@ -116,7 +116,7 @@ describe('BusinessPartnersCoreService', () => {
         code: '  kh-010 ',
         name: 'A',
         partnerType: 'CUSTOMER',
-      } as CreateErpBusinessPartnerDto);
+      } as CreateBusinessPartnerDto);
 
       expect(command.assertCodeAvailable).toHaveBeenCalledWith('KH-010');
       expect(command.create).toHaveBeenCalledWith(
@@ -134,7 +134,7 @@ describe('BusinessPartnersCoreService', () => {
           code: 'KH-001',
           name: 'A',
           partnerType: 'CUSTOMER',
-        } as CreateErpBusinessPartnerDto),
+        } as CreateBusinessPartnerDto),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(command.create).not.toHaveBeenCalled();
     });
@@ -226,7 +226,7 @@ describe('BusinessPartnersCoreService', () => {
           'updatedAt',
         ].sort(),
       );
-      expect(toErpBusinessPartnerResponse(row)).not.toHaveProperty('isDeleted');
+      expect(toBusinessPartnerResponse(row)).not.toHaveProperty('isDeleted');
     });
   });
 
@@ -236,7 +236,7 @@ describe('BusinessPartnersCoreService', () => {
         name: 'ABC',
         partnerType: 'CUSTOMER',
         taxCode: '  0100  ',
-      } as CreateErpBusinessPartnerDto);
+      } as CreateBusinessPartnerDto);
 
       expect(command.assertTaxCodeAvailable).toHaveBeenCalledWith('0100');
       expect(command.create).toHaveBeenCalledWith(
@@ -248,7 +248,7 @@ describe('BusinessPartnersCoreService', () => {
       await service.create({
         name: 'ABC',
         partnerType: 'CUSTOMER',
-      } as CreateErpBusinessPartnerDto);
+      } as CreateBusinessPartnerDto);
 
       expect(command.assertTaxCodeAvailable).not.toHaveBeenCalled();
     });
@@ -263,7 +263,7 @@ describe('BusinessPartnersCoreService', () => {
           name: 'ABC',
           partnerType: 'CUSTOMER',
           taxCode: '0100',
-        } as CreateErpBusinessPartnerDto),
+        } as CreateBusinessPartnerDto),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(command.create).not.toHaveBeenCalled();
     });

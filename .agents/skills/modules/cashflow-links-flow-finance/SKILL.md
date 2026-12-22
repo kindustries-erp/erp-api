@@ -23,7 +23,7 @@ Lõi: `src/v2/core/flows/cashflow-links` (orchestrator sinh bằng plop). Plan: 
 ## 3. Quy tắc
 - Chỉ ghi `cashflow_invoice_links`. Không ghi sổ cấn trừ, không trừ công nợ HĐ, không sinh bút toán (integration spec `cashflow-links-flow-finance.integration.spec.ts` chứng minh).
 - Chiều: HĐ đầu ra ↔ dòng thu, HĐ đầu vào ↔ dòng chi. Chặn HĐ trạng thái thuế 4 (bị thay thế) và 6 (hủy) qua `NETOFF_BLOCKED_TAX_STATUSES` (`@/erp-invoices-core/helpers/invoice-tax-status.helper`).
-- Đối tác HĐ suy từ MST nối `erp_business_partners.tax_code` (bên mua cho HĐ ra, bên bán cho HĐ vào).
+- Đối tác HĐ suy từ MST nối `business_partners_management.tax_code` (bên mua cho HĐ ra, bên bán cho HĐ vào).
 - Gợi ý (`helpers/cashflow-invoice-link-scorer.helper.ts`): ứng viên trong cửa sổ -60/+30 ngày, cùng đối tác hoặc lệch tiền ≤ 5% hoặc số HĐ nằm trong diễn giải; loại HĐ đã link hoặc đã cấn trừ với dòng này. Điểm: tiền khớp 50 / gần (≤ max(1.000đ, 1%)) 30 / ≤ 5% 15; đối tác 30; số HĐ trong diễn giải 40; ngày ≤ 3 ngày 15, ≤ 15 ngày 8. Mức HIGH ≥ 80, MEDIUM ≥ 50.
 - Truy vết chứng từ: cạnh `CASHFLOW_LINK` "Hóa đơn liên kết (không cấn trừ)" (`src/common/services/document-traceability-cashflow-link.reader.ts`), bỏ khi đã có cạnh NET_OFF cùng cặp. erp-web phải thêm `CASHFLOW_LINK` vào union `TraceabilityRelationType`.
 
