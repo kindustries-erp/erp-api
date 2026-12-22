@@ -46,8 +46,7 @@ Chỉ dùng trong repo `erp/erp-api`. Skill này chỉ giữ ngữ cảnh ngắn
   - Build: `bun run build`
   - Build & push image
   - Deploy qua Komodo
-- Khi push `erp-master`: check, test và build image chạy song song; deploy chờ cả ba (KINDU-5983).
-- CI downstream (greenway/klotus): không check/test; image `api`/`migrate` build song song, cùng path filter.
+- CI: `erp-master` check/test/build song song, deploy chờ đủ; downstream không test.
 - Chi tiết luồng commit, pull, push: skill `erp-git-workflow`.
 - Chỉ commit/push khi user yêu cầu.
 
