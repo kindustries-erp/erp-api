@@ -183,10 +183,12 @@ Giữ nguyên: bảng V1 mà V2 đọc (`erp_invoices`, `erp_invoice_items`, `er
 
 - [x] **3.1.1 Kiểm tĩnh**: `bunx tsc --noEmit`, eslint các file đổi, `bunx jest src/v2 src/migrations` (một lần ở QC).
   - Kết quả (22/12): `bun run check:ci` PASS (tsc, eslint, prettier toàn repo); `bunx jest --forceExit` 1272 suite / 8399 test PASS (2 suite, 59 test skip sẵn); `bun run build` PASS, có `dist/main.js`, không có `dist/src/main.js`; migration có trong `dist/migrations`. Code V1 build ra chỉ còn `erp_business_partners` (21 chỗ, chạy qua view), không còn tên bảng mua hàng/duyệt cũ.
-- [ ] **3.1.2 Smoke trên `erp_demo`** (API local, tài khoản `ai-test-*`): `test:smoke:procurement`, `clone-procurement`, `link-override-procurement-requests`, `test:smoke:branches`, `garage-v2-branch-scope`; gọi API V1 công nợ hóa đơn và danh mục đối tác (đọc qua view); E2E web `invoice-partner-insights-v2`, `invoice-partner-lines-v2`.
+- [x] **3.1.2 Smoke trên `erp_demo`** (API local, tài khoản `ai-test-*`): `test:smoke:procurement`, `clone-procurement`, `link-override-procurement-requests`, `test:smoke:branches`, `garage-v2-branch-scope`; gọi API V1 công nợ hóa đơn và danh mục đối tác (đọc qua view); E2E web `invoice-partner-insights-v2`, `invoice-partner-lines-v2`.
+  - Kết quả (22/12, `erp_demo`, API local restart từ code `ce1bf0d4`): procurement 73/73, link-override 24/24, probe API V1/V2 đọc đối tác (debts V1 qua view, purchase/sales-orders, business-partners, procurement-*-erp, cashflow-vouchers-management) 10/10, E2E web invoice-partner-insights-v2 và invoice-partner-lines-v2 PASS. Smoke cũ chưa cập nhật, không phải lỗi đổi tên: clone 50/55 (luật người duyệt 445dabed), branches 18/24 (`employeeCode` tự cấp 80d44037), garage-v2-branch-scope 23/25 (chi nhánh garage mặc định PQ). Dữ liệu smoke đã tự xóa mềm.
 - [x] **3.2.1 Tri thức**: `erp-api-structure/references/v2-module.md` mục 0b (đã đổi 8 bảng, danh sách ngoại lệ, view `erp_business_partners` chờ bỏ khi tắt V1); module skill đối tác, chi nhánh, mua hàng ERP, duyệt; AFFiNE `pNIpahgZS4`, `f9Lz1ALMQm`; `/sync-agents`; `validate-agent-system.sh`.
   - Kết quả (22/12): `v2-module.md` mục 0b thêm bảng 8 tên đổi, view, ngoại lệ, `@CurrentBranchId`, `v2-naming.spec.ts`; 26 file `.agents` (module skill, `erp-e2e-api-smoke`, workflow `erp-api-structure`) đổi tên bảng/class/file; giữ cố ý `ErpBranch` (sơ đồ entity V1 journal-entry) và `ErpBusinessPartnersPage` (web); skill `business-partners-core` thêm ghi chú view. `sync-agents` OK, `validate-agent-system.sh` PASS. AFFiNE `pNIpahgZS4` thêm mục KINDU-5269, trỏ mục 0b; `f9Lz1ALMQm` không có tên cũ, không sửa.
-- [ ] **3.2.2 Final Gate**: commit → `git pull --rebase github-industries erp-master` → push → CI xanh → demo chạy bản mới (đi kèm 1.1.3). Story 5269 Done.
+- [x] **3.2.2 Final Gate**: commit → `git pull --rebase github-industries erp-master` → push → CI xanh → demo chạy bản mới (đi kèm 1.1.3). Story 5269 Done.
+  - Kết quả (22/12): `/erp-local-changes-audit` PASS (2 file V1 CRIT tồn đọng chỉ đổi import; route, quyền, header, constructor không đổi). Commit `ce1bf0d4`, rebase trên 4 commit mới (tsc, naming, boundary, migration spec PASS lại), push `erp-master`. CI run 50936323166 xanh cả 5 job. `erp_demo` sau deploy: 8 bảng tên mới, số dòng giữ nguyên, view `erp_business_partners` có, migration đã ghi.
 
 ## Rollback
 - DB: `migration:revert` (bỏ view, đổi tên ngược). Code: revert các commit Phase 2. Không mất dữ liệu vì chỉ đổi tên.
@@ -195,6 +197,6 @@ Giữ nguyên: bảng V1 mà V2 đọc (`erp_invoices`, `erp_invoice_items`, `er
 - erp-web (tên `Erp*` ở web), staging/production và sync `erp-greenway-*`/`erp-klotus-*`, sửa 11 file SQL V1, Backlog Plane.
 
 ## ⏸️ Session Checkpoint
-- **Active Task**: None
+- **Active Task**: None (xong)
 - **Tiến độ**: 21/12 đã OK plan, tạo xong Plane (15 item Todo).
-- **Hành động tiếp theo khi Resume**: Mọi task trừ 3.1.2, 3.2.2 xong (chưa commit). `erp_demo` ở tên cũ, migration pending để CI chạy khi push. Tiếp theo 3.2.2 commit/push khi anh yêu cầu, rồi 3.1.2 smoke trên demo.
+- **Hành động tiếp theo khi Resume**: Story KINDU-5269 Done (22/12). Việc mở ngoài phạm vi: cập nhật 3 smoke cũ (clone, branches, garage-v2-branch-scope); staging/production chạy migration khi sync downstream.
