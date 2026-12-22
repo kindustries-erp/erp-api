@@ -30,7 +30,7 @@ import {
   findBranchSummaries,
 } from '@/v2/core/platform/branches';
 import { BankSummaryRow, findBankSummaries } from '@/v2/core/data/banks';
-import { parseStrictJsonParam } from '../helpers/strict-json.helper';
+import { parseStrictJsonParam } from '@/v2/core/platform/users';
 
 /** Cột lọc, sắp xếp (whitelist). Không có `nationalId`: CCCD không đưa vào lọc/tìm kiếm. */
 const TABLE_COLUMNS: TableColumnMap = {
