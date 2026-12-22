@@ -408,8 +408,9 @@ await call(
   {},
   [200, 201],
 );
+// Người duyệt chỉ được duyệt/từ chối (restrictApproverToDecision, 445dabed): người tạo hủy.
 await call(
-  duyet,
+  tao,
   'POST',
   `/procurement-requests-garage/${p3Id}/cancel`,
   { reason: 'Không cần nữa' },

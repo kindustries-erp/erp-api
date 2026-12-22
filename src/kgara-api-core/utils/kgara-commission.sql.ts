@@ -1,6 +1,6 @@
 /**
  * Mảnh SQL của quy tắc hoa hồng V1, cùng quy tắc với `kgara-commission.util.ts`
- * (sửa một bên phải sửa bên kia, kiểm bằng `kgara-commission.parity.spec.ts`).
+ * (sửa một bên phải sửa bên kia; bộ ca chung ở `kgara-commission.cases.ts`).
  *
  * `alias` là alias bảng `kgara_cases` trong truy vấn (`c` hoặc `case`), chỉ nhận chuỗi cố định
  * trong code. Các biểu thức truyền vào cũng cố định trong code, không nhận input.
