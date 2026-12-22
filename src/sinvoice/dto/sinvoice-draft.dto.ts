@@ -4,6 +4,8 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Matches,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -120,9 +122,17 @@ export class SaveSinvoiceConfigDto {
   @IsString()
   password?: string;
 
+  /** `X-API-KEY` (xác thực bằng API key). Rỗng = giữ key cũ. */
   @IsOptional()
   @IsString()
+  @MaxLength(255)
   appKey?: string;
+
+  /** `APP-KID` (xác thực bằng API key); `X-KID` là `username`. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  appKid?: string;
 
   @IsOptional()
   @IsString()
@@ -131,4 +141,25 @@ export class SaveSinvoiceConfigDto {
   @IsOptional()
   @IsString()
   environment?: string;
+
+  /** Ký hiệu mẫu hóa đơn, ví dụ `1/001`. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  templateCode?: string;
+
+  /** Ký hiệu hóa đơn, ví dụ `C26TBV`. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(25)
+  @Matches(/^[a-zA-Z0-9/]*$/, {
+    message: 'Ký hiệu hóa đơn chỉ gồm chữ, số và /',
+  })
+  invoiceSeries?: string;
+
+  /** Loại hóa đơn TT78, `1` = GTGT. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  invoiceType?: string;
 }

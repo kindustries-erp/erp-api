@@ -87,6 +87,7 @@ import { AiHubGarageModule } from './v2/modules/ai-hub-garage/ai-hub-garage.modu
 import { CashflowGarageModule } from './v2/modules/cashflow-garage/cashflow-garage.module'; // api-v2-module:cashflow-garage:app-imports
 import { ReconciliationGarageModule } from './v2/modules/cashflow-garage/reconciliation/reconciliation-garage.module';
 import { CashflowVouchersManagementModule } from './v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module'; // api-v2-module:cashflow-vouchers-management:app-imports
+import { EinvoiceDraftsFinanceModule } from './v2/modules/einvoice-drafts-finance/einvoice-drafts-finance.module'; // api-v2-module:einvoice-drafts-finance:app-imports
 import { CashflowLinksFlowFinanceModule } from './v2/modules/cashflow-links-flow-finance/cashflow-links-flow-finance.module'; // api-v2-module:cashflow-links-flow-finance:app-imports
 import { NetoffFlowFinanceModule } from './v2/modules/netoff-flow-finance/netoff-flow-finance.module';
 import { CasesGarageModule } from './v2/modules/cases-garage/cases-garage.module'; // api-v2-module:cases-garage:app-imports
@@ -247,6 +248,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     CashflowGarageModule, // api-v2-module:cashflow-garage:app-modules
     ReconciliationGarageModule,
     CashflowVouchersManagementModule, // api-v2-module:cashflow-vouchers-management:app-modules
+    EinvoiceDraftsFinanceModule, // api-v2-module:einvoice-drafts-finance:app-modules
     CashflowLinksFlowFinanceModule, // api-v2-module:cashflow-links-flow-finance:app-modules
     NetoffFlowFinanceModule,
     CasesGarageModule, // api-v2-module:cases-garage:app-modules
