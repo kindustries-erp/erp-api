@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { CompanyProfileManagement } from '@/v2/modules/company-profile-management/entities/company-profile-management.entity';
 import {
   readSinvoiceCredentials,
   sinvoiceEnvCredentials,
@@ -15,8 +16,13 @@ const cfg = {
   invoiceSeries: 'C26TAA',
   invoiceType: null,
 };
-const manager = (row: unknown) =>
-  ({ findOne: jest.fn().mockResolvedValue(row) }) as never;
+const COMPANY_TAX_CODE = '0318334886-003';
+const manager = (row: unknown, taxCode: string | null = COMPANY_TAX_CODE) =>
+  ({
+    findOne: jest.fn((entity: unknown) =>
+      Promise.resolve(entity === CompanyProfileManagement ? { taxCode } : row),
+    ),
+  }) as never;
 
 describe('sinvoiceEnvCredentials', () => {
   const base = {
@@ -40,13 +46,26 @@ describe('sinvoiceEnvCredentials', () => {
     });
   });
 
-  it('chỉ đặt SINVOICE_USERNAME: MST = tài khoản', () => {
+  it('chỉ đặt SINVOICE_USERNAME: MST lấy từ Thông tin công ty; thiếu MST công ty thì 400', () => {
     const { SINVOICE_SUPPLIER_TAX_CODE: _, ...rest } = base;
-    expect(
-      sinvoiceEnvCredentials({ ...rest, SINVOICE_USERNAME: '0100109106-509' }),
-    ).toMatchObject({
+    const env = { ...rest, SINVOICE_USERNAME: 'tk-greenway' };
+    expect(sinvoiceEnvCredentials(env, COMPANY_TAX_CODE)).toMatchObject({
+      supplierTaxCode: COMPANY_TAX_CODE,
+      apiKey: { kid: 'tk-greenway' },
+    });
+    expect(() => sinvoiceEnvCredentials(env)).toThrow('Thông tin công ty');
+  });
+
+  it('tài khoản test mà không ghi đè MST: 400; có ghi đè thì ưu tiên hơn MST công ty', () => {
+    const { SINVOICE_SUPPLIER_TAX_CODE: _, ...rest } = base;
+    expect(() =>
+      sinvoiceEnvCredentials(
+        { ...rest, SINVOICE_USERNAME: '0100109106-509' },
+        COMPANY_TAX_CODE,
+      ),
+    ).toThrow('SINVOICE_SUPPLIER_TAX_CODE=0100109106-509');
+    expect(sinvoiceEnvCredentials(base, COMPANY_TAX_CODE)).toMatchObject({
       supplierTaxCode: '0100109106-509',
-      apiKey: { kid: '0100109106-509' },
     });
   });
 
@@ -93,6 +112,17 @@ describe('readSinvoiceCredentials', () => {
       invoiceType: '1',
       apiUrl: expect.stringContaining('api-vinvoice.viettel.vn'),
     });
+  });
+
+  it('MST theo Thông tin công ty, thiếu thì theo cấu hình; tài khoản giữ theo cấu hình', async () => {
+    const row = { ...cfg, supplierTaxCode: 'MST-CU', username: 'tk' };
+    await expect(readSinvoiceCredentials(manager(row))).resolves.toMatchObject({
+      supplierTaxCode: COMPANY_TAX_CODE,
+      username: 'tk',
+    });
+    await expect(
+      readSinvoiceCredentials(manager(row, null)),
+    ).resolves.toMatchObject({ supplierTaxCode: 'MST-CU' });
   });
 
   it('không key, không mật khẩu: 400; thiếu mẫu/ký hiệu: 400', async () => {

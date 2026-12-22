@@ -160,6 +160,53 @@ describe('SinvoiceClient', () => {
     ).resolves.toEqual([]);
   });
 
+  describe('findInvoiceId', () => {
+    const q = {
+      transactionUuid: 'GR-1-BH1-abc',
+      date: '2026-12-22',
+      invoiceSeries: 'C26TBV',
+    };
+
+    it('lọc theo ngày, ký hiệu và khớp đúng mã giao dịch', async () => {
+      const f = fakeFetch(200, {
+        errorCode: null,
+        invoices: [
+          { invoiceId: 1, transactionUuid: 'GR-1-BH1-khac' },
+          { invoiceId: 1037317291, transactionUuid: 'GR-1-BH1-abc' },
+        ],
+      });
+      await expect(
+        new SinvoiceClient(creds, f.impl).findInvoiceId(q),
+      ).resolves.toBe('1037317291');
+      expect(f.calls[0].url).toBe(
+        'https://api.test/api/InvoiceAPI/InvoiceUtilsWS/getInvoices/0100109106-899',
+      );
+      expect(JSON.parse(f.calls[0].init.body)).toEqual({
+        startDate: '2026-12-22',
+        endDate: '2026-12-22',
+        invoiceSeri: 'C26TBV',
+        rowPerPage: 1000,
+        pageNum: 1,
+      });
+    });
+
+    it('không khớp mã hoặc NOT_FOUND_DATA: null; lỗi khác vẫn ném', async () => {
+      const run = (status: number, body: unknown) =>
+        new SinvoiceClient(creds, fakeFetch(status, body).impl).findInvoiceId(
+          q,
+        );
+      await expect(
+        run(200, { invoices: [{ invoiceId: 1, transactionUuid: null }] }),
+      ).resolves.toBeNull();
+      await expect(
+        run(400, { code: 400, message: 'NOT_FOUND_DATA' }),
+      ).resolves.toBeNull();
+      await expect(run(500, { message: 'GENERAL' })).rejects.toBeInstanceOf(
+        SinvoiceApiError,
+      );
+    });
+  });
+
   it('hết thời gian chờ: timeout = true', async () => {
     const hang: FetchLike = (_u, init) =>
       new Promise((_r, reject) =>

@@ -3,18 +3,19 @@
   "layer": "api",
   "tier": "engines",
   "family": "engines/sinvoice",
-  "entity": null,
+  "entity": "EinvoiceDraft",
   "style": "engine",
   "barrel": "src/v2/core/engines/sinvoice/index.ts",
   "module": null,
   "moduleFile": null,
   "baseClasses": {
-    "entity": null,
+    "entity": "BaseEinvoiceDraftEntity",
     "createDto": null,
-    "contract": null,
-    "service": null
+    "contract": "EinvoiceDraftSource",
+    "service": "AbstractEinvoiceDraftService"
   },
-  "serviceFile": null,
+  "serviceFile": "services/abstract-einvoice-draft.service.ts",
   "permissionPattern": null,
-  "requiredModuleFiles": []
+  "requiredModuleFiles": ["entities", "services"],
+  "serviceKind": "abstract-services"
 }

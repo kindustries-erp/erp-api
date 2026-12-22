@@ -2,7 +2,7 @@ import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.deco
 import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CasesGarageModule } from '../cases-garage.module';
-import { EinvoiceBuyerRole } from '../entities/case-einvoice-draft-garage.entity';
+import { EinvoiceBuyerRole } from '../entities/case-einvoice.enums';
 import { CasesGarageController } from './cases-garage.controller';
 import { CasesGarageEinvoiceDraftsController } from './cases-garage-einvoice-drafts.controller';
 
@@ -16,6 +16,7 @@ function setup(created: boolean) {
     create: jest.fn().mockResolvedValue({ created, draft }),
     pdf: jest.fn().mockResolvedValue({ fileName: 'a.pdf', base64: 'x' }),
     refresh: jest.fn().mockResolvedValue(draft),
+    replace: jest.fn().mockResolvedValue({ created, draft }),
   };
   return {
     service,
@@ -30,6 +31,7 @@ describe('CasesGarageEinvoiceDraftsController', () => {
     ['pdf', ErpAction.READ],
     ['create', ErpAction.UPDATE],
     ['refresh', ErpAction.UPDATE],
+    ['replace', ErpAction.UPDATE],
   ] as const)('%s: quyền GARAGE %s', (method, action) => {
     expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[method])).toEqual([
       { resource: ErpResource.GARAGE, action },
@@ -75,6 +77,20 @@ describe('CasesGarageEinvoiceDraftsController', () => {
     expect(service.preview).toHaveBeenCalledWith('b1', 'c1', 'CUSTOMER');
     expect(service.pdf).toHaveBeenCalledWith('b1', 'c1', 'd1');
     expect(service.refresh).toHaveBeenCalledWith('b1', 'c1', 'd1');
+  });
+
+  it('thay nháp: audit REPLACE_EINVOICE_DRAFT, ghi nháp cũ và nháp mới', async () => {
+    expect(Reflect.getMetadata(AUDIT_LOG_META_KEY, proto.replace)).toEqual({
+      module: 'cases-garage',
+      actionType: 'REPLACE_EINVOICE_DRAFT',
+      entityType: 'GARAGE_CASE',
+    });
+    const { ctrl, service } = setup(true);
+    const req: Record<string, unknown> = { user: { sub: 'u1' } };
+    await ctrl.replace('c1', 'd0', 'b1', req);
+    expect(service.replace).toHaveBeenCalledWith('b1', 'c1', 'd0', 'u1');
+    expect(req.beforeSnapshot).toEqual({ einvoiceDraftId: 'd0' });
+    expect(req.afterSnapshot).toEqual({ einvoiceDraft: draft });
   });
 
   it('đăng ký trước controller có `GET :id`', () => {

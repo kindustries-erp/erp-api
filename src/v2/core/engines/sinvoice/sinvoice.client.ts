@@ -1,12 +1,17 @@
 import type {
   SinvoiceCredentials,
   SinvoiceInvoicePayload,
+  SinvoiceListItem,
   SinvoiceLookupItem,
   SinvoicePdfFile,
 } from './sinvoice.types';
 
 /** Tài liệu khuyến nghị 60–90 giây; không gửi lại cùng `transactionUuid` trước khi hết thời gian này. */
 export const SINVOICE_TIMEOUT_MS = 90_000;
+
+/** Tra id chỉ để mở link nhanh, không bắt người dùng chờ như khi lập hóa đơn. */
+const FIND_ID_TIMEOUT_MS = 15_000;
+const FIND_ID_PAGE_SIZE = 1000;
 
 export type FetchLike = (
   url: string,
@@ -141,6 +146,43 @@ export class SinvoiceClient {
       : [];
   }
 
+  /**
+   * Id nội bộ của hóa đơn/nháp. `createDraft` và `searchByTransactionUuid` không trả id, còn `getInvoices`
+   * có trả nhưng không lọc được theo mã giao dịch, nên lọc theo ngày lập (`yyyy-MM-dd`) và ký hiệu rồi tự khớp.
+   */
+  async findInvoiceId(q: {
+    transactionUuid: string;
+    date: string;
+    invoiceSeries: string;
+  }): Promise<string | null> {
+    let body: Body;
+    try {
+      body = await this.post(
+        `InvoiceAPI/InvoiceUtilsWS/getInvoices/${this.taxCode()}`,
+        'json',
+        {
+          startDate: q.date,
+          endDate: q.date,
+          invoiceSeri: q.invoiceSeries,
+          rowPerPage: FIND_ID_PAGE_SIZE,
+          pageNum: 1,
+        },
+        Math.min(this.timeoutMs, FIND_ID_TIMEOUT_MS),
+      );
+    } catch (e) {
+      if (e instanceof SinvoiceApiError && e.code === 'NOT_FOUND_DATA')
+        return null;
+      throw e;
+    }
+    const items = Array.isArray(body.invoices)
+      ? (body.invoices as SinvoiceListItem[])
+      : [];
+    const id = items.find(
+      (i) => i.transactionUuid === q.transactionUuid,
+    )?.invoiceId;
+    return id ? String(id) : null;
+  }
+
   private taxCode() {
     return encodeURIComponent(this.creds.supplierTaxCode);
   }
@@ -160,10 +202,11 @@ export class SinvoiceClient {
     path: string,
     kind: 'json' | 'form',
     data: object,
+    timeoutMs = this.timeoutMs,
   ): Promise<Body> {
     const base = this.creds.apiUrl.replace(/\/+$/, '');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res: Awaited<ReturnType<FetchLike>>;
     try {
       res = await this.fetchImpl(`${base}/${path}`, {

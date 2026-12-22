@@ -53,7 +53,7 @@ const msg = (r) => String(r.data?.message ?? r.d?.message ?? '');
 
 const caseIds = [];
 const customerIds = new Set();
-async function createCase(suffix, quote) {
+async function createCase(suffix, quote, taxRate = 8) {
   const r = await api('POST', '', {
     licensePlate: `EIV-${suffix}-${tag % 10000}`,
     customerName: 'Smoke HĐ nháp',
@@ -69,14 +69,21 @@ async function createCase(suffix, quote) {
         productName: 'Công sơn cản',
         quantity: 1,
         unitPrice: 1000000,
-        taxRate: 8,
+        taxRate,
       },
       {
         productTypeCode: 'PT',
         productName: 'Đèn pha',
         quantity: 2,
         unitPrice: 1500000,
-        taxRate: 10,
+        taxRate,
+      },
+      {
+        productTypeCode: 'DV',
+        productName: 'Kiểm tra miễn phí',
+        quantity: 1,
+        unitPrice: 0,
+        taxRate,
       },
     ],
     quote,
@@ -121,6 +128,7 @@ const ins = await createCase('B', {
   wantsInvoice: true,
   isInsuranceVehicle: true,
   deductibleAmount: 500000,
+  discountRate: 10,
 });
 const id = ins.d?.id;
 check(
@@ -157,6 +165,105 @@ check(
   short(roles.d?.extraData?.availableRoles) === short(['CUSTOMER', 'INSURER']),
   short(roles.data),
 );
+
+// 3. Xe bảo hiểm tắt "Tính thuế phần BH/khách trả": không tạo được, list trả lý do.
+const noTax = await createCase('T', {
+  wantsInvoice: true,
+  isInsuranceVehicle: true,
+  insuranceSplitWithTax: false,
+  deductibleAmount: 500000,
+});
+for (const status of ['IN_PROGRESS', 'COMPLETED'])
+  await api('PATCH', `/${noTax.d?.id}/status`, { status });
+const noTaxList = await api('GET', `/${noTax.d?.id}/einvoice-drafts`);
+const noTaxCreate = await api('POST', `/${noTax.d?.id}/einvoice-drafts`, {
+  buyerRole: 'INSURER',
+});
+check(
+  'tắt tính thuế phần BH: không vai trò, có blockedReason, tạo nháp 400',
+  noTaxList.d?.extraData?.availableRoles?.length === 0 &&
+    String(noTaxList.d?.extraData?.blockedReason).includes('Tính thuế') &&
+    noTaxCreate.status === 400,
+  `${short(noTaxList.data)} ${noTaxCreate.status} ${msg(noTaxCreate)}`,
+);
+
+// 3b. Phiếu ERP chưa nhập thuế suất: list nêu tên hạng mục thiếu, xem trước và tạo nháp đều 400 (chưa gọi Viettel).
+const noRate = await createCase('R', { wantsInvoice: true }, null);
+for (const status of ['IN_PROGRESS', 'COMPLETED'])
+  await api('PATCH', `/${noRate.d?.id}/status`, { status });
+const noRateList = await api('GET', `/${noRate.d?.id}/einvoice-drafts`);
+const noRateBlocked = String(
+  noRateList.d?.extraData?.proposals?.[0]?.error,
+).includes('chưa có thuế suất: Công sơn cản, Đèn pha.');
+check(
+  'hạng mục chưa có thuế suất: list trả lý do',
+  noRateBlocked,
+  short(noRateList.data),
+);
+// Chỉ gọi khi đã chắc bị chặn: phiếu lọt qua thì lệnh tạo sẽ gửi nháp thật sang Viettel.
+if (noRateBlocked)
+  for (const path of ['einvoice-drafts/preview', 'einvoice-drafts']) {
+    const r = await api('POST', `/${noRate.d?.id}/${path}`, {
+      buyerRole: 'CUSTOMER',
+    });
+    check(
+      `hạng mục chưa có thuế suất: POST ${path} 400`,
+      r.status === 400 && msg(r).includes('chưa có thuế suất'),
+      `${r.status} ${msg(r)}`,
+    );
+  }
+
+// 4. Danh sách phiếu: hóa đơn Viettel đã xuất (nháp, đã phát hành) và bộ lọc `einvoices`. Chỉ đọc.
+const byEinvoice = async (values) => {
+  const q = new URLSearchParams({
+    pageSize: '50',
+    column_filters: JSON.stringify({ einvoices: values }),
+  });
+  const r = await api('GET', `?${q}`);
+  return {
+    status: r.status,
+    items: r.d?.items ?? [],
+    total: r.d?.pagination?.total,
+  };
+};
+const allCases = await api('GET', '?pageSize=1');
+const exported = {};
+for (const role of ['CUSTOMER', 'INSURER']) {
+  exported[role] = await byEinvoice([role]);
+  check(
+    `lọc đã xuất cho ${role} (${exported[role].total} phiếu): mọi dòng có hóa đơn của bên đó, có link SInvoice`,
+    exported[role].status === 200 &&
+      exported[role].items.every((c) =>
+        c.einvoices?.some(
+          (e) =>
+            e.buyerRole === role &&
+            ['SENT', 'ISSUED'].includes(e.status) &&
+            e.url.startsWith('https://vinvoice.viettel.vn/'),
+        ),
+      ),
+    short(exported[role].items[0]?.einvoices),
+  );
+}
+const either = await byEinvoice(['CUSTOMER', 'INSURER']);
+const none = await byEinvoice(['NONE']);
+check(
+  'lọc chưa xuất: không dòng nào có hóa đơn; chưa xuất + đã xuất = tất cả',
+  none.items.every((c) => c.einvoices?.length === 0) &&
+    none.total + either.total === allCases.d?.pagination?.total,
+  `${none.total} + ${either.total} != ${allCases.d?.pagination?.total}`,
+);
+for (const sort of ['einvoices', '-einvoices']) {
+  const r = await api('GET', `?pageSize=50&sort=${sort}`);
+  const flags = (r.d?.items ?? []).map((c) => c.einvoices?.length > 0);
+  const expected = Math.min(50, either.total);
+  check(
+    `sắp ${sort}: phiếu đã xuất đứng đầu, chưa xuất xếp cuối`,
+    r.status === 200 &&
+      flags.slice(0, expected).every(Boolean) &&
+      !flags.slice(expected).some(Boolean),
+    `${r.status} ${short(flags.slice(0, 5))}`,
+  );
+}
 
 if (!LIVE) {
   console.log(
@@ -223,6 +330,13 @@ if (!LIVE) {
 
   const after = await api('GET', `/${id}/einvoice-drafts`);
   check('list: 2 nháp', after.d?.items?.length === 2, short(after.data));
+  check(
+    'mỗi nháp có link mở thẳng màn hình sửa trên SInvoice',
+    after.d?.items?.every((d) =>
+      /\/invoice-management\/\d+\/invoice-draft-update$/.test(d.editUrl ?? ''),
+    ),
+    short(after.d?.items?.map((d) => d.editUrl)),
+  );
 }
 
 // Dọn: xóa mềm phiếu và khách thử.

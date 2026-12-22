@@ -33,6 +33,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
 | `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), ana… |
 | `document-graph-finance` | Bộ đọc sơ đồ "Chứng từ liên kết" V2 (src/v2/modules/document-graph-finance) dùng chung cho phiếu dịch vụ, hóa đơn và dòng tiền, chỉ đọc bảng… |
+| `einvoice-drafts-finance` | Module v2 hóa đơn nháp Viettel SInvoice dùng chung (api/v2/einvoice-drafts-finance) - bảng einvoice_drafts_finance theo loại chứng từ + ID,… |
 | `einvoice-sync-finance` | Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction… |
 | `employees-core` | Module tri thức Nhân viên V2 trong erp-api gồm lõi base-only src/v2/core/data/employees (BaseEmployeeEntity, EmployeeRef) và module src/v2/m… |
 | `erp-inventory-adjustments` | Module tri thức Quản lý Kiểm kê & Điều chỉnh Kho trong ERP |

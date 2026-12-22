@@ -14,7 +14,7 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
-import { ErpBranchId } from '@/v2/core/platform/branches';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { CaseEinvoiceDraftRoleDto } from '../dto/case-einvoice-draft.dto';
 import { CaseEinvoiceDraftService } from '../services/case-einvoice-draft.service';
@@ -45,7 +45,7 @@ export class CasesGarageEinvoiceDraftsController {
   @Get(':id/einvoice-drafts')
   list(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.drafts.list(branch, id);
   }
@@ -59,7 +59,7 @@ export class CasesGarageEinvoiceDraftsController {
   preview(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: CaseEinvoiceDraftRoleDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.drafts.preview(branch, id, dto.buyerRole);
   }
@@ -78,7 +78,7 @@ export class CasesGarageEinvoiceDraftsController {
   async create(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: CaseEinvoiceDraftRoleDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: AuditedRequest,
   ) {
     const result = await this.drafts.create(
@@ -98,7 +98,7 @@ export class CasesGarageEinvoiceDraftsController {
   pdf(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('draftId', new ParseUUIDPipe()) draftId: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.drafts.pdf(branch, id, draftId);
   }
@@ -112,8 +112,36 @@ export class CasesGarageEinvoiceDraftsController {
   refresh(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('draftId', new ParseUUIDPipe()) draftId: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.drafts.refresh(branch, id, draftId);
+  }
+
+  @RequirePermissions(perm(ErpAction.UPDATE))
+  @AuditLog({
+    module: 'cases-garage',
+    actionType: 'REPLACE_EINVOICE_DRAFT',
+    entityType: 'GARAGE_CASE',
+  })
+  @ApiOperation({
+    summary:
+      'Thay nháp theo phiếu hiện tại; phải xóa nháp cũ trên SInvoice trước, chưa xóa thì 409',
+  })
+  @Post(':id/einvoice-drafts/:draftId/replace')
+  async replace(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('draftId', new ParseUUIDPipe()) draftId: string,
+    @CurrentBranchId() branch: string | undefined,
+    @Req() req: AuditedRequest,
+  ) {
+    const result = await this.drafts.replace(
+      branch,
+      id,
+      draftId,
+      req.user?.sub ?? '',
+    );
+    req.beforeSnapshot = { einvoiceDraftId: draftId };
+    req.afterSnapshot = result.created ? { einvoiceDraft: result.draft } : null;
+    return result;
   }
 }

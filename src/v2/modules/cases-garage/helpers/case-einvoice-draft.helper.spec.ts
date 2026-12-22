@@ -1,17 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
-import { EinvoiceBuyerRole } from '../entities/case-einvoice-draft-garage.entity';
-import { CaseStatus } from '../entities/case-garage.enums';
+import { EinvoiceBuyerRole } from '../entities/case-einvoice.enums';
+import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
 import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
 import {
   assertEinvoiceRoleAllowed,
   einvoiceAvailableRoles,
+  einvoiceBlockedReason,
   einvoiceBuyer,
-  einvoiceNote,
   einvoiceTargetAmount,
-  einvoiceTransactionUuid,
   pickEinvoiceSourceLines,
-  readEinvoiceLookup,
-  toEinvoiceLines,
   type EinvoiceCaseHeader,
   type EinvoiceSourceLine,
 } from './case-einvoice-draft.helper';
@@ -23,6 +20,7 @@ const header = (
   q: Partial<CaseQuoteDetail> = {},
 ): EinvoiceCaseHeader => ({
   caseCode: 'GR-PDV-0123',
+  origin: CaseOrigin.NATIVE,
   status: CaseStatus.COMPLETED,
   licensePlate: '51A-12345',
   customerName: 'Nguyễn Văn A',
@@ -33,6 +31,7 @@ const header = (
   insurerTaxCode: '0100110768',
   insurerAddress: 'Hà Nội',
   totalAmountWithTax: '10800000.00',
+  vatAmount: '800000.00',
   customerReceivableAmount: '1080000.00',
   insurerReceivableAmount: '9720000.00',
   separateInvoiceLines: false,
@@ -54,6 +53,7 @@ const src = (o: Partial<EinvoiceSourceLine>): EinvoiceSourceLine => ({
   unitName: 'Lần',
   quantity: '1.0000',
   taxRate: '8.00',
+  amountBeforeTax: '1000000.00',
   amountWithTax: '1080000.00',
   ...o,
 });
@@ -86,6 +86,20 @@ describe('einvoiceTargetAmount / einvoiceAvailableRoles', () => {
     expect(() => assertEinvoiceRoleAllowed(h, CUSTOMER)).toThrow(
       'phiếu dịch vụ đã kết thúc',
     );
+  });
+
+  it('xe bảo hiểm tắt tính thuế phần BH/khách trả: chặn; xe thường không xét nút này', () => {
+    const h = header({}, { insuranceSplitWithTax: false });
+    expect(einvoiceBlockedReason(h)).toContain('Tính thuế phần BH/khách trả');
+    expect(einvoiceAvailableRoles(h)).toEqual([]);
+    expect(() => assertEinvoiceRoleAllowed(h, INSURER)).toThrow('Hãy bật lên');
+    expect(
+      einvoiceBlockedReason(
+        header({}, { insuranceSplitWithTax: false, isInsuranceVehicle: false }),
+      ),
+    ).toBeNull();
+    // Chưa chọn thì theo "Khách muốn xuất hóa đơn" nên coi là bật.
+    expect(einvoiceBlockedReason(header())).toBeNull();
   });
 
   it('BH trả toàn bộ: khách 0 thì không tạo được nháp khách', () => {
@@ -130,40 +144,6 @@ describe('pickEinvoiceSourceLines', () => {
     expect(() => pickEinvoiceSourceLines(header(), [], [])).toThrow(
       'chưa có hạng mục',
     );
-  });
-});
-
-describe('toEinvoiceLines', () => {
-  it('chia số tiền BH theo tỷ lệ, chiết khấu nằm trong đơn giá, tổng đúng đồng', () => {
-    const lines = toEinvoiceLines(
-      [
-        src({
-          lineNumber: 2,
-          productName: 'Đèn pha',
-          quantity: '2',
-          taxRate: '10.00',
-          amountWithTax: '3300000.00',
-        }),
-        src({ lineNumber: 1 }),
-        src({
-          lineNumber: 3,
-          productName: null,
-          description: 'Công tháo lắp',
-          taxRate: null,
-          amountWithTax: '500000.00',
-        }),
-      ],
-      9_720_000,
-    );
-    expect(lines.map((l) => l.itemName)).toEqual([
-      'Sơn cản',
-      'Đèn pha',
-      'Công tháo lắp',
-    ]);
-    expect(lines.reduce((s, l) => s + l.amountWithTax, 0)).toBe(9_720_000);
-    expect(lines[1]).toMatchObject({ quantity: 2, taxRate: 10 });
-    expect(lines[2].taxRate).toBeNull();
-    expect(lines[2].amountBeforeTax).toBe(lines[2].amountWithTax);
   });
 });
 
@@ -235,61 +215,5 @@ describe('einvoiceBuyer – địa chỉ khi có MST', () => {
       einvoiceBuyer(header({}, { customerAddress: null }), CUSTOMER, null)
         .buyerAddressLine,
     ).toBeNull();
-  });
-});
-
-describe('einvoiceTransactionUuid / einvoiceNote', () => {
-  it('≤ 36 ký tự, có vai trò, lần thử, đuôi ngẫu nhiên', () => {
-    expect(einvoiceTransactionUuid('GR-PDV-0123', INSURER, 2, 'ab12cd34')).toBe(
-      'GR-PDV-0123-BH2-ab12cd',
-    );
-    const long = einvoiceTransactionUuid('X'.repeat(60), CUSTOMER, 1, 'z9');
-    expect(long.length).toBe(36);
-    expect(long.endsWith('-KH1-z9')).toBe(true);
-  });
-
-  it('ghi chú gồm mã phiếu và biển số', () => {
-    expect(einvoiceNote(header())).toBe(
-      'Phiếu dịch vụ GR-PDV-0123, biển số 51A-12345',
-    );
-  });
-});
-
-describe('readEinvoiceLookup', () => {
-  it('rỗng = MISSING, nháp = DRAFT, có số = ISSUED', () => {
-    expect(readEinvoiceLookup([], 'C26TBV')).toEqual({ kind: 'MISSING' });
-    expect(
-      readEinvoiceLookup(
-        [
-          {
-            supplierTaxCode: 'x',
-            invoiceNo: 'C26TBV',
-            reservationCode: null,
-            issueDate: 1,
-            status: 'Hóa đơn gốc nháp',
-          },
-        ],
-        'C26TBV',
-      ),
-    ).toEqual({ kind: 'DRAFT' });
-    expect(
-      readEinvoiceLookup(
-        [
-          {
-            supplierTaxCode: 'x',
-            invoiceNo: 'C26TBV12',
-            reservationCode: 'OKM',
-            issueDate: 1797826257000,
-            status: 'Hóa đơn gốc',
-          },
-        ],
-        'C26TBV',
-      ),
-    ).toEqual({
-      kind: 'ISSUED',
-      invoiceNo: 'C26TBV12',
-      reservationCode: 'OKM',
-      issuedAt: new Date(1797826257000),
-    });
   });
 });

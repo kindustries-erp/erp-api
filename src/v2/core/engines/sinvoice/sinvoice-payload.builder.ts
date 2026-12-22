@@ -4,6 +4,7 @@ import type {
   SinvoiceInvoicePayload,
   SinvoiceItemInfo,
   SinvoiceLineInput,
+  SinvoiceNoteItem,
   SinvoiceTaxBreakdown,
 } from './sinvoice.types';
 
@@ -17,47 +18,28 @@ const cut = (v: string | null | undefined, max: number) => {
   return t ? t.slice(0, max) : undefined;
 };
 
-export interface AllocatableLine {
-  /** Trọng số chia: thành tiền có thuế hiện tại của dòng. */
-  weight: number;
-  taxRate: number | null;
-  quantity: number;
-}
-
-export interface AllocatedAmounts {
-  amountBeforeTax: number;
-  amountWithTax: number;
-}
-
 /**
- * Chia `targetWithTax` (đồng) cho các dòng theo tỷ lệ trọng số, mỗi dòng ra số nguyên đồng; phần làm tròn
- * dồn vào dòng lớn nhất. Trước thuế = làm tròn(có thuế / (1 + VAT)), nên tiền thuế lệch ≤ 1đ so với
- * Viettel tự tính. Tổng trọng số bằng 0 thì chia đều.
+ * Chia `target` (đồng) theo tỷ lệ trọng số, mỗi phần là số nguyên đồng; phần làm tròn dồn vào phần lớn
+ * nhất. Tổng trọng số bằng 0 thì chia đều.
  */
 export function allocateToTotal(
-  lines: ReadonlyArray<AllocatableLine>,
-  targetWithTax: number,
-): AllocatedAmounts[] {
-  if (!lines.length) return [];
-  const target = Math.round(targetWithTax);
-  const sum = lines.reduce((s, l) => s + Math.max(0, l.weight), 0);
-  const shares = lines.map((l) =>
-    sum > 0
-      ? Math.round((Math.max(0, l.weight) * target) / sum)
-      : Math.round(target / lines.length),
+  weights: ReadonlyArray<number>,
+  target: number,
+): number[] {
+  if (!weights.length) return [];
+  const total = Math.round(target);
+  const sum = weights.reduce((s, w) => s + Math.max(0, w), 0);
+  const shares = weights.map((w) =>
+    Math.round(
+      sum > 0 ? (Math.max(0, w) * total) / sum : total / weights.length,
+    ),
   );
-  const residual = target - shares.reduce((s, v) => s + v, 0);
+  const residual = total - shares.reduce((s, v) => s + v, 0);
   if (residual !== 0) {
     const big = shares.reduce((b, v, i) => (v > shares[b] ? i : b), 0);
     shares[big] += residual;
   }
-  return shares.map((withTax, i) => {
-    const rate = lines[i].taxRate ?? 0;
-    return {
-      amountWithTax: withTax,
-      amountBeforeTax: Math.round(withTax / (1 + rate / 100)),
-    };
-  });
+  return shares;
 }
 
 /** Thuế suất gửi Viettel: null là không chịu thuế. Mức lạ thì báo lỗi để người dùng sửa dòng. */
@@ -71,16 +53,20 @@ export function toSinvoiceTaxRate(rate: number | null): number {
   return v;
 }
 
-function toItem(line: SinvoiceLineInput, index: number): SinvoiceItemInfo {
+function toItem(
+  line: SinvoiceLineInput,
+  lineNumber: number,
+  selection: 1 | 3 = 1,
+): SinvoiceItemInfo {
   const qty = line.quantity > 0 ? line.quantity : 1;
   const rate = toSinvoiceTaxRate(line.taxRate);
   const before = Math.round(line.amountBeforeTax);
   const withTax = Math.round(line.amountWithTax);
   return {
-    lineNumber: index + 1,
-    selection: 1,
+    lineNumber,
+    selection,
     itemCode: cut(line.itemCode, 50),
-    itemName: cut(line.itemName, 500) ?? `Hạng mục ${index + 1}`,
+    itemName: cut(line.itemName, 500) ?? `Hạng mục ${lineNumber}`,
     unitName: cut(line.unitName, 300),
     quantity: qty,
     // Chiết khấu đã trừ vào thành tiền nên đơn giá = trước thuế / SL; Viettel cho lệch 5 đơn vị.
@@ -90,8 +76,12 @@ function toItem(line: SinvoiceLineInput, index: number): SinvoiceItemInfo {
     taxAmount: rate > 0 ? withTax - before : 0,
     itemTotalAmountWithTax: rate > 0 ? withTax : before,
     discount: 0,
+    ...(selection === 3 ? { isIncreaseItem: false as const } : {}),
   };
 }
+
+/** Dòng giảm trừ mang số dương nhưng trừ khỏi tổng. */
+const signOf = (it: SinvoiceItemInfo) => (it.selection === 3 ? -1 : 1);
 
 function breakdowns(items: SinvoiceItemInfo[]): SinvoiceTaxBreakdown[] {
   const map = new Map<number, SinvoiceTaxBreakdown>();
@@ -101,8 +91,8 @@ function breakdowns(items: SinvoiceItemInfo[]): SinvoiceTaxBreakdown[] {
       taxableAmount: 0,
       taxAmount: 0,
     };
-    b.taxableAmount += it.itemTotalAmountWithoutTax;
-    b.taxAmount += it.taxAmount;
+    b.taxableAmount += signOf(it) * it.itemTotalAmountWithoutTax;
+    b.taxAmount += signOf(it) * it.taxAmount;
     map.set(it.taxPercentage, b);
   }
   return [...map.values()].sort((a, b) => a.taxPercentage - b.taxPercentage);
@@ -110,7 +100,7 @@ function breakdowns(items: SinvoiceItemInfo[]): SinvoiceTaxBreakdown[] {
 
 /**
  * Dựng payload `createOrUpdateInvoiceDraft` / `createInvoiceDraftPreview` (TT78, VND, chưa thanh toán,
- * hình thức TM/CK). Số tiền làm tròn đồng, tổng cộng từ dòng.
+ * hình thức TM/CK). Thứ tự dòng: ghi chú, hàng hóa, giảm trừ. Số tiền làm tròn đồng, tổng cộng từ dòng.
  */
 export function buildSinvoiceDraftPayload(
   creds: Pick<
@@ -121,12 +111,20 @@ export function buildSinvoiceDraftPayload(
 ): SinvoiceInvoicePayload {
   if (!input.lines.length)
     throw new Error('Hóa đơn nháp cần ít nhất một dòng hàng.');
-  const items = input.lines.map(toItem);
+  const noteName = cut(input.noteLine, 500);
+  const note: SinvoiceNoteItem[] = noteName
+    ? [{ lineNumber: 1, selection: 2, itemName: noteName }]
+    : [];
+  const items = input.lines.map((l, i) => toItem(l, note.length + i + 1));
+  if (input.discountLine)
+    items.push(toItem(input.discountLine, note.length + items.length + 1, 3));
   const totalWithoutTax = items.reduce(
-    (s, i) => s + i.itemTotalAmountWithoutTax,
+    (s, i) => s + signOf(i) * i.itemTotalAmountWithoutTax,
     0,
   );
-  const totalTax = items.reduce((s, i) => s + i.taxAmount, 0);
+  const totalTax = items.reduce((s, i) => s + signOf(i) * i.taxAmount, 0);
+  if (totalWithoutTax < 0 || totalTax < 0)
+    throw new Error('Khoản giảm trừ lớn hơn tiền hàng của hóa đơn.');
   const b = input.buyer;
   const buyerInfo: Record<string, unknown> = {
     buyerName: cut(b.buyerName, 100),
@@ -153,27 +151,29 @@ export function buildSinvoiceDraftPayload(
       paymentStatus: false,
       cusGetInvoiceRight: true,
       transactionUuid: input.transactionUuid,
-      ...(cut(input.invoiceNote, 500)
-        ? { invoiceNote: cut(input.invoiceNote, 500) }
-        : {}),
     },
     buyerInfo: Object.fromEntries(
       Object.entries(buyerInfo).filter(([, v]) => v !== undefined),
     ),
     payments: [{ paymentMethodName: 'TM/CK' }],
-    itemInfo: items.map(
-      (i) =>
-        Object.fromEntries(
-          Object.entries(i).filter(([, v]) => v !== undefined),
-        ) as unknown as SinvoiceItemInfo,
-    ),
+    itemInfo: [
+      ...note,
+      ...items.map(
+        (i) =>
+          Object.fromEntries(
+            Object.entries(i).filter(([, v]) => v !== undefined),
+          ) as unknown as SinvoiceItemInfo,
+      ),
+    ],
     taxBreakdowns: breakdowns(items),
     summarizeInfo: {
       totalAmountWithoutTax: totalWithoutTax,
       totalTaxAmount: totalTax,
       totalAmountWithTax: totalWithoutTax + totalTax,
       totalAmountAfterDiscount: totalWithoutTax,
-      discountAmount: 0,
+      discountAmount: input.discountLine
+        ? Math.round(input.discountLine.amountBeforeTax)
+        : 0,
     },
   };
 }

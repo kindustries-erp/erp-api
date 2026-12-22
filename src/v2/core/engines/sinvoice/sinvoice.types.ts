@@ -56,13 +56,24 @@ export interface SinvoiceBuyerInput {
 export interface SinvoiceDraftInput {
   transactionUuid: string;
   buyer: SinvoiceBuyerInput;
+  /** Dòng ghi chú đầu bảng hàng (tính chất 2: không STT, không cộng tiền). */
+  noteLine: string | null;
   lines: SinvoiceLineInput[];
-  invoiceNote: string | null;
+  /** Dòng giảm trừ cuối bảng (tính chất 3: không STT, trừ khỏi tổng); số tiền là số dương. */
+  discountLine: SinvoiceLineInput | null;
+}
+
+/** Dòng ghi chú chỉ có tên. */
+export interface SinvoiceNoteItem {
+  lineNumber: number;
+  selection: 2;
+  itemName: string;
 }
 
 export interface SinvoiceItemInfo {
   lineNumber: number;
-  selection: 1;
+  /** 1 = hàng hóa/dịch vụ, 3 = chiết khấu (kèm `isIncreaseItem: false`). */
+  selection: 1 | 3;
   itemCode?: string;
   itemName: string;
   unitName?: string;
@@ -73,6 +84,7 @@ export interface SinvoiceItemInfo {
   taxAmount: number;
   itemTotalAmountWithTax: number;
   discount: 0;
+  isIncreaseItem?: false;
 }
 
 export interface SinvoiceTaxBreakdown {
@@ -85,14 +97,15 @@ export interface SinvoiceInvoicePayload {
   generalInvoiceInfo: Record<string, unknown>;
   buyerInfo: Record<string, unknown>;
   payments: Array<{ paymentMethodName: string }>;
-  itemInfo: SinvoiceItemInfo[];
+  itemInfo: Array<SinvoiceItemInfo | SinvoiceNoteItem>;
   taxBreakdowns: SinvoiceTaxBreakdown[];
   summarizeInfo: {
     totalAmountWithoutTax: number;
     totalTaxAmount: number;
     totalAmountWithTax: number;
     totalAmountAfterDiscount: number;
-    discountAmount: 0;
+    /** Tiền trước thuế của dòng giảm trừ. */
+    discountAmount: number;
   };
 }
 
@@ -104,6 +117,13 @@ export interface SinvoiceLookupItem {
   issueDate: number | null;
   status: string | null;
   codeOfTax?: string | null;
+}
+
+/** Các trường ERP dùng trong một dòng kết quả `getInvoices`. */
+export interface SinvoiceListItem {
+  /** Id nội bộ của SInvoice, dùng trong link mở hóa đơn trên web. */
+  invoiceId: number | null;
+  transactionUuid: string | null;
 }
 
 export interface SinvoicePdfFile {

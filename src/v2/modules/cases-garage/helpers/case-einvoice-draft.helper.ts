@@ -1,13 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import {
-  allocateToTotal,
-  type SinvoiceBuyerInput,
-  type SinvoiceLineInput,
-  type SinvoiceLookupItem,
-} from '@/v2/core/engines/sinvoice';
-import { EinvoiceBuyerRole } from '../entities/case-einvoice-draft-garage.entity';
+import type { SinvoiceBuyerInput } from '@/v2/core/engines/sinvoice';
+import { EinvoiceBuyerRole } from '../entities/case-einvoice.enums';
 import { CaseStatus } from '../entities/case-garage.enums';
 import type { CaseGarage } from '../entities/case-garage.entity';
+import { resolveInsuranceSplitWithTax } from './case-native-quote.helper';
 import {
   summarizeInvoiceLines,
   invoiceMismatchMessage,
@@ -20,6 +16,7 @@ const text = (v: string | null | undefined) => v?.trim() || null;
 export type EinvoiceCaseHeader = Pick<
   CaseGarage,
   | 'caseCode'
+  | 'origin'
   | 'status'
   | 'licensePlate'
   | 'customerName'
@@ -30,6 +27,7 @@ export type EinvoiceCaseHeader = Pick<
   | 'insurerTaxCode'
   | 'insurerAddress'
   | 'totalAmountWithTax'
+  | 'vatAmount'
   | 'customerReceivableAmount'
   | 'insurerReceivableAmount'
   | 'separateInvoiceLines'
@@ -45,6 +43,8 @@ export interface EinvoiceSourceLine {
   unitName: string | null;
   quantity: number | string | null;
   taxRate: number | string | null;
+  /** Thành tiền trước thuế, đã trừ chiết khấu dòng. */
+  amountBeforeTax: number | string | null;
   amountWithTax: number | string | null;
 }
 
@@ -57,7 +57,8 @@ export interface EinvoiceCustomerInfo {
   code: string | null;
 }
 
-const insurerAmount = (h: EinvoiceCaseHeader) =>
+/** Phần bảo hiểm trả (có thuế); 0 khi không phải xe bảo hiểm. */
+export const einvoiceInsurerAmount = (h: EinvoiceCaseHeader) =>
   h.quoteDetail?.isInsuranceVehicle ? n(h.insurerReceivableAmount) : 0;
 
 /**
@@ -68,20 +69,37 @@ export function einvoiceTargetAmount(
   h: EinvoiceCaseHeader,
   role: EinvoiceBuyerRole,
 ): number {
-  const insurer = insurerAmount(h);
+  const insurer = einvoiceInsurerAmount(h);
   if (role === EinvoiceBuyerRole.INSURER) return insurer;
   return insurer > 0 ? n(h.customerReceivableAmount) : n(h.totalAmountWithTax);
 }
 
-/** Phiếu tạo được hóa đơn nháp: đã kết thúc và chọn "Khách muốn xuất hóa đơn". */
-export const einvoiceCaseEligible = (h: EinvoiceCaseHeader): boolean =>
-  h.status === CaseStatus.COMPLETED && h.quoteDetail?.wantsInvoice === true;
+/**
+ * Lý do cả phiếu chưa tạo được hóa đơn nháp, `null` là tạo được: phải kết thúc, chọn "Khách muốn xuất hóa
+ * đơn", và xe bảo hiểm phải bật "Tính thuế phần BH/khách trả" (tắt thì tiền trên phiếu không có thuế).
+ */
+export function einvoiceBlockedReason(h: EinvoiceCaseHeader): string | null {
+  const q = h.quoteDetail;
+  if (h.status !== CaseStatus.COMPLETED)
+    return 'Chỉ tạo hóa đơn nháp cho phiếu dịch vụ đã kết thúc.';
+  if (q?.wantsInvoice !== true)
+    return 'Phiếu chưa chọn "Khách muốn xuất hóa đơn" nên không tạo được hóa đơn nháp.';
+  if (
+    q.isInsuranceVehicle &&
+    !resolveInsuranceSplitWithTax({
+      insuranceSplitWithTax: q.insuranceSplitWithTax ?? null,
+      wantsInvoice: true,
+    })
+  )
+    return 'Phiếu đang tắt "Tính thuế phần BH/khách trả". Hãy bật lên rồi mới xuất hóa đơn.';
+  return null;
+}
 
-/** Người mua tạo được nháp: phiếu đã kết thúc, chọn "Khách muốn xuất hóa đơn" và phần tiền của bên đó > 0. */
+/** Người mua tạo được nháp: phiếu không bị chặn và phần tiền của bên đó > 0. */
 export function einvoiceAvailableRoles(
   h: EinvoiceCaseHeader,
 ): EinvoiceBuyerRole[] {
-  if (!einvoiceCaseEligible(h)) return [];
+  if (einvoiceBlockedReason(h)) return [];
   return [EinvoiceBuyerRole.CUSTOMER, EinvoiceBuyerRole.INSURER].filter(
     (r) => einvoiceTargetAmount(h, r) > 0,
   );
@@ -91,14 +109,8 @@ export function assertEinvoiceRoleAllowed(
   h: EinvoiceCaseHeader,
   role: EinvoiceBuyerRole,
 ): void {
-  if (h.status !== CaseStatus.COMPLETED)
-    throw new BadRequestException(
-      'Chỉ tạo hóa đơn nháp cho phiếu dịch vụ đã kết thúc.',
-    );
-  if (h.quoteDetail?.wantsInvoice !== true)
-    throw new BadRequestException(
-      'Phiếu chưa chọn "Khách muốn xuất hóa đơn" nên không tạo được hóa đơn nháp.',
-    );
+  const blocked = einvoiceBlockedReason(h);
+  if (blocked) throw new BadRequestException(blocked);
   if (einvoiceTargetAmount(h, role) <= 0)
     throw new BadRequestException(
       role === EinvoiceBuyerRole.INSURER
@@ -135,38 +147,6 @@ export function pickEinvoiceSourceLines(
   if (!actualLines.length)
     throw new BadRequestException('Phiếu chưa có hạng mục để xuất hóa đơn.');
   return actualLines;
-}
-
-/**
- * Chia số tiền của người mua cho các dòng theo tỷ lệ thành tiền có thuế; chiết khấu dòng và chiết khấu
- * cả phiếu nằm sẵn trong tỷ lệ này nên được trừ thẳng vào đơn giá.
- */
-export function toEinvoiceLines(
-  source: ReadonlyArray<EinvoiceSourceLine>,
-  targetWithTax: number,
-): SinvoiceLineInput[] {
-  const lines = [...source].sort((a, b) => a.lineNumber - b.lineNumber);
-  const qty = (l: EinvoiceSourceLine) =>
-    n(l.quantity) > 0 ? n(l.quantity) : 1;
-  const rate = (l: EinvoiceSourceLine) =>
-    l.taxRate == null || l.taxRate === '' ? null : n(l.taxRate);
-  const amounts = allocateToTotal(
-    lines.map((l) => ({
-      weight: n(l.amountWithTax),
-      taxRate: rate(l),
-      quantity: qty(l),
-    })),
-    targetWithTax,
-  );
-  return lines.map((l, i) => ({
-    itemCode: text(l.productCode),
-    itemName: text(l.productName) ?? text(l.description) ?? `Hạng mục ${i + 1}`,
-    unitName: text(l.unitName),
-    quantity: qty(l),
-    amountBeforeTax: amounts[i].amountBeforeTax,
-    amountWithTax: amounts[i].amountWithTax,
-    taxRate: rate(l),
-  }));
 }
 
 /** Viettel từ chối (`BUYER_ADDRESS_REQUIRED_WHEN_TAXCODE`) khi có MST người mua mà thiếu địa chỉ. */
@@ -233,60 +213,5 @@ function customerBuyer(
       ? null
       : (text(h.customerIdentityNumber) ?? text(customer?.identityNumber)),
     buyerCode: text(customer?.code),
-  };
-}
-
-export function einvoiceNote(h: EinvoiceCaseHeader): string {
-  const plate = text(h.licensePlate);
-  return `Phiếu dịch vụ ${h.caseCode}${plate ? `, biển số ${plate}` : ''}`;
-}
-
-/**
- * Mã giao dịch gửi Viettel (≤ 36 ký tự, ≥ 10): mã phiếu + vai trò + lần thử + đuôi ngẫu nhiên, vì Viettel
- * không cho dùng lại mã và nhiều DB (staging, production) có thể cùng một tài khoản SInvoice.
- */
-export function einvoiceTransactionUuid(
-  caseCode: string,
-  role: EinvoiceBuyerRole,
-  attempt: number,
-  random: string,
-): string {
-  const tail = `-${role === EinvoiceBuyerRole.INSURER ? 'BH' : 'KH'}${attempt}-${random
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .slice(0, 6)}`;
-  const head = caseCode
-    .replace(/[^a-zA-Z0-9-]/g, '')
-    .slice(0, 36 - tail.length);
-  return `${head}${tail}`.padEnd(10, '0');
-}
-
-export type EinvoiceLookupState =
-  | { kind: 'MISSING' }
-  | { kind: 'DRAFT' }
-  | {
-      kind: 'ISSUED';
-      invoiceNo: string;
-      reservationCode: string | null;
-      issuedAt: Date | null;
-    };
-
-/**
- * Đọc kết quả tra theo mã giao dịch. Rỗng = nháp không còn trên SInvoice (đã xóa). Nháp có `status` chứa
- * "nháp" và `invoiceNo` chỉ là ký hiệu; đã phát hành thì `invoiceNo` = ký hiệu + số.
- */
-export function readEinvoiceLookup(
-  items: ReadonlyArray<SinvoiceLookupItem>,
-  invoiceSeries: string,
-): EinvoiceLookupState {
-  const it = items[0];
-  if (!it) return { kind: 'MISSING' };
-  const no = text(it.invoiceNo);
-  const isDraft = /nháp/i.test(it.status ?? '');
-  if (isDraft || !no || no === invoiceSeries) return { kind: 'DRAFT' };
-  return {
-    kind: 'ISSUED',
-    invoiceNo: no,
-    reservationCode: text(it.reservationCode),
-    issuedAt: it.issueDate ? new Date(it.issueDate) : null,
   };
 }

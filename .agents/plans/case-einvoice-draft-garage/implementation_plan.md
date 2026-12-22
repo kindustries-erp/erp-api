@@ -74,3 +74,34 @@ RequestFeedback: false (đã OK 2026-12-21)
 - [x] Bằng chứng: API `tsc` PASS, jest `cases-garage` 1306 pass; smoke không gọi Viettel 13/13. Web `type:check` PASS, vitest core + module cases-garage 190 file / 896 test PASS, eslint sạch; E2E `garage-case-einvoice` 10/10 PASS (staging, API 10009, web 5179).
 - [ ] Smoke gọi Viettel thật với env `.env` (cần thêm `SINVOICE_TEMPLATE_CODE`, `SINVOICE_INVOICE_SERIES`).
 - [ ] Commit/push hai repo khi anh đồng ý.
+
+### 2026-12-22: nội dung hóa đơn theo mẫu 2314/2315 (thay cách chia tỷ lệ ở AC-2, AC-3)
+
+- [x] Dòng ghi chú, dòng giảm trừ bảo hiểm, HĐ khách một dòng khấu trừ; bỏ dòng 0 đồng; đơn giá theo thành tiền trước thuế đã giảm; chiết khấu tiền chia theo tỷ lệ.
+- [x] Xe bảo hiểm phải bật "Tính thuế phần BH/khách trả"; hóa đơn luôn có VAT; MST lấy từ Thông tin công ty. Chi tiết: skill `cases-garage` mục 2d.
+- [x] Bằng chứng 2026-12-22: `tsc`, eslint sạch; jest `cases-garage` 1350 pass; smoke gọi Viettel test 22/22 trên `erp_greenway_staging`; đối chiếu phiếu Hoàn thành trên staging: 89/89 hóa đơn bảo hiểm khớp số trên phiếu, 11 hóa đơn khách bị chặn do phần khách trả của KGara lệch khấu trừ.
+- [ ] Commit/push hai repo khi user đồng ý.
+- [x] 2026-12-22 UI: list trả `proposals` và `summary`; thẻ từng bên hiện người mua, MST, địa chỉ, trước thuế, thuế, tổng, cảnh báo cao hơn phiếu, lý do lỗi trước khi bấm. E2E `garage-case-einvoice` PASS (kèm ca xe bảo hiểm).
+
+### 2026-12-22: nút "Cập nhật nháp" (user chốt: bắt buộc xóa tay trên SInvoice trước)
+
+- [x] API: `POST :id/einvoice-drafts/:draftId/replace`, `hasChanges`, `portalUrl` lọc sẵn theo ngày tạo và MST, chặn tra cứu khác MST.
+- [x] Web: cảnh báo phiếu đã đổi, `GarageCaseEinvoiceReplaceModal`, "Cập nhật trạng thái" đổi thành "Kiểm tra trạng thái".
+- [x] "Mở SInvoice" mở thẳng màn hình sửa nháp (`editUrl`), id lấy từ `getInvoices`, không migration.
+- [ ] Kiểm trên TK test 509: xóa nháp trên web SInvoice rồi tra uuid phải ra `NOT_FOUND_DATA`; link lọc mở đúng khi không có `supplierId`.
+- [ ] E2E, hướng dẫn sử dụng có hình, commit/push hai repo khi user đồng ý.
+
+### 2026-12-22: cột "HĐ Viettel" trên danh sách phiếu (user chốt: đã xuất = nháp + đã phát hành; không cần Plane)
+
+- [x] API: `einvoices` ở mỗi dòng, lọc `CUSTOMER` / `INSURER` / `NONE`, sắp xếp; không migration riêng (cần `20261222140000` của `einvoice_drafts_finance`).
+- [x] Web: cột "HĐ Viettel" cạnh "Số hóa đơn", bấm nhãn mở SInvoice ở tab mới, lọc ở tiêu đề cột, ẩn ở tab OJ.
+- [x] Smoke (không gọi Viettel) 20/20 và E2E `garage-case-einvoice` trên `erp_greenway_staging`; hướng dẫn có hình ở `erp-web/e2e/.artifacts/case-einvoice-list-guide/` (không commit).
+- [ ] Commit/push hai repo khi user đồng ý.
+
+### 2026-12-22: bật "Xuất hóa đơn" bắt buộc nhập thuế suất (user duyệt; chỉ phiếu ERP, thuế > 0%)
+
+- [x] API: thiếu thuế suất thì xem trước và tạo nháp 400, list trả lý do; bỏ tự cộng 8% cho phiếu ERP, giữ cho phiếu KGara. Không migration.
+- [x] Web: hộp nhập thuế suất khi bật Xuất hóa đơn hoặc Xe bảo hiểm, áp mọi dòng, chặn lưu khi còn dòng thiếu. Bật "hạng mục riêng" không tự điền dòng nữa.
+- [x] Smoke 24/24 và E2E `garage-case-einvoice` trên `erp_greenway_staging`; hướng dẫn ở `erp-web/e2e/.artifacts/case-invoice-tax-guide/` (không commit).
+- [ ] Chờ user chốt: tắt "Xuất hóa đơn" có xóa thuế suất các dòng hay không (hiện giữ nguyên, tổng phiếu vẫn gồm thuế).
+- [ ] Commit/push hai repo khi user đồng ý.

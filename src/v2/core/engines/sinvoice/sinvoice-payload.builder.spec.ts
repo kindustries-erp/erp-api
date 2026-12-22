@@ -3,7 +3,11 @@ import {
   buildSinvoiceDraftPayload,
   toSinvoiceTaxRate,
 } from './sinvoice-payload.builder';
-import type { SinvoiceBuyerInput, SinvoiceLineInput } from './sinvoice.types';
+import type {
+  SinvoiceBuyerInput,
+  SinvoiceItemInfo,
+  SinvoiceLineInput,
+} from './sinvoice.types';
 
 const creds = {
   templateCode: '1/001',
@@ -32,36 +36,16 @@ const line = (o: Partial<SinvoiceLineInput>): SinvoiceLineInput => ({
 });
 
 describe('allocateToTotal', () => {
-  it('chia theo tỷ lệ, số nguyên đồng, tổng đúng mục tiêu', () => {
-    const r = allocateToTotal(
-      [
-        { weight: 1_080_000, taxRate: 8, quantity: 1 },
-        { weight: 3_300_000, taxRate: 10, quantity: 2 },
-      ],
-      3_000_001,
-    );
-    expect(r.reduce((s, a) => s + a.amountWithTax, 0)).toBe(3_000_001);
-    r.forEach((a) => expect(Number.isInteger(a.amountBeforeTax)).toBe(true));
-    // Dòng 2 lớn hơn nhận phần dư làm tròn.
-    expect(r[0].amountWithTax).toBe(
-      Math.round((1_080_000 * 3_000_001) / 4_380_000),
-    );
-    expect(r[0].amountBeforeTax).toBe(Math.round(r[0].amountWithTax / 1.08));
+  it('chia theo tỷ lệ, số nguyên đồng, phần dư dồn dòng lớn nhất', () => {
+    expect(allocateToTotal([1_000_000, 100_000], 800_000)).toEqual([
+      727_273, 72_727,
+    ]);
+    const r = allocateToTotal([1, 1, 1], 100);
+    expect(r).toEqual([34, 33, 33]);
   });
 
-  it('tổng trọng số 0 thì chia đều', () => {
-    const r = allocateToTotal(
-      [
-        { weight: 0, taxRate: null, quantity: 1 },
-        { weight: 0, taxRate: null, quantity: 1 },
-      ],
-      101,
-    );
-    expect(r.map((a) => a.amountWithTax).sort()).toEqual([50, 51]);
-    expect(r[0].amountBeforeTax).toBe(r[0].amountWithTax);
-  });
-
-  it('không có dòng thì rỗng', () => {
+  it('tổng trọng số 0 thì chia đều; không có dòng thì rỗng', () => {
+    expect(allocateToTotal([0, 0], 101).sort()).toEqual([50, 51]);
     expect(allocateToTotal([], 100)).toEqual([]);
   });
 });
@@ -79,7 +63,8 @@ describe('buildSinvoiceDraftPayload', () => {
     const p = buildSinvoiceDraftPayload(creds, {
       transactionUuid: 'GR-PDV-1-CUS-1',
       buyer,
-      invoiceNote: 'Phiếu GR-PDV-1, xe 51A-12345',
+      noteLine: null,
+      discountLine: null,
       lines: [
         line({}),
         line({
@@ -104,7 +89,6 @@ describe('buildSinvoiceDraftPayload', () => {
       currencyCode: 'VND',
       paymentStatus: false,
       transactionUuid: 'GR-PDV-1-CUS-1',
-      invoiceNote: 'Phiếu GR-PDV-1, xe 51A-12345',
     });
     expect(p.payments).toEqual([{ paymentMethodName: 'TM/CK' }]);
     expect(p.buyerInfo).toMatchObject({
@@ -136,22 +120,67 @@ describe('buildSinvoiceDraftPayload', () => {
     const p = buildSinvoiceDraftPayload(creds, {
       transactionUuid: 'u',
       buyer,
-      invoiceNote: null,
+      noteLine: null,
+      discountLine: null,
       lines: [line({ quantity: 3 })],
     });
-    const it = p.itemInfo[0];
+    const it = p.itemInfo[0] as SinvoiceItemInfo;
     expect(it.unitPrice).toBe(333_333.33);
     expect(
       Math.abs(it.quantity * it.unitPrice - it.itemTotalAmountWithoutTax),
     ).toBeLessThan(5);
-    expect(p.generalInvoiceInfo).not.toHaveProperty('invoiceNote');
+  });
+
+  it('ghi chú đầu bảng, giảm trừ cuối bảng trừ khỏi tổng; giảm trừ quá tiền hàng thì lỗi', () => {
+    const input = {
+      transactionUuid: 'u',
+      buyer,
+      noteLine: 'Sửa chữa xe 51A',
+      lines: [line({})],
+      discountLine: line({
+        itemName: 'Giảm trừ',
+        amountBeforeTax: 300_000,
+        amountWithTax: 324_000,
+      }),
+    };
+    const p = buildSinvoiceDraftPayload(creds, input);
+    expect(p.itemInfo[0]).toEqual({
+      lineNumber: 1,
+      selection: 2,
+      itemName: 'Sửa chữa xe 51A',
+    });
+    expect(p.itemInfo[1]).not.toHaveProperty('isIncreaseItem');
+    expect(p.itemInfo[2]).toMatchObject({
+      lineNumber: 3,
+      selection: 3,
+      isIncreaseItem: false,
+      unitPrice: 300_000,
+      taxAmount: 24_000,
+    });
+    expect(p.taxBreakdowns).toEqual([
+      { taxPercentage: 8, taxableAmount: 700_000, taxAmount: 56_000 },
+    ]);
+    expect(p.summarizeInfo).toEqual({
+      totalAmountWithoutTax: 700_000,
+      totalTaxAmount: 56_000,
+      totalAmountWithTax: 756_000,
+      totalAmountAfterDiscount: 700_000,
+      discountAmount: 300_000,
+    });
+    expect(() =>
+      buildSinvoiceDraftPayload(creds, {
+        ...input,
+        discountLine: line({ amountBeforeTax: 2_000_000 }),
+      }),
+    ).toThrow('lớn hơn tiền hàng');
   });
 
   it('dòng không thuế gửi -2, tiền thuế 0', () => {
     const p = buildSinvoiceDraftPayload(creds, {
       transactionUuid: 'u',
       buyer,
-      invoiceNote: null,
+      noteLine: null,
+      discountLine: null,
       lines: [line({ taxRate: null, amountWithTax: 1_000_000 })],
     });
     expect(p.itemInfo[0]).toMatchObject({ taxPercentage: -2, taxAmount: 0 });
@@ -170,7 +199,8 @@ describe('buildSinvoiceDraftPayload', () => {
         buyerTaxCode: '0100110768',
         buyerIdNo: null,
       },
-      invoiceNote: null,
+      noteLine: null,
+      discountLine: null,
       lines: [line({})],
     });
     expect(p.buyerInfo).toMatchObject({
@@ -182,7 +212,8 @@ describe('buildSinvoiceDraftPayload', () => {
       buildSinvoiceDraftPayload(creds, {
         transactionUuid: 'u',
         buyer,
-        invoiceNote: null,
+        noteLine: null,
+        discountLine: null,
         lines: [],
       }),
     ).toThrow('ít nhất một dòng');

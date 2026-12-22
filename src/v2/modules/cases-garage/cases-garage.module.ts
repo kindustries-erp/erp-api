@@ -12,7 +12,7 @@ import { CaseLineGarage } from './entities/case-line-garage.entity';
 import { CaseInvoiceLineGarage } from './entities/case-invoice-line-garage.entity';
 import { CasesGarageInvoiceLinesController } from './controllers/cases-garage-invoice-lines.controller';
 import { CaseInvoiceLineService } from './services/case-invoice-line.service';
-import { CaseEinvoiceDraftGarage } from './entities/case-einvoice-draft-garage.entity';
+import { EinvoiceDraftsFinanceModule } from '@/v2/modules/einvoice-drafts-finance/einvoice-drafts-finance.module';
 import { CasesGarageEinvoiceDraftsController } from './controllers/cases-garage-einvoice-drafts.controller';
 import { CaseEinvoiceDraftService } from './services/case-einvoice-draft.service';
 import { CaseProgressLogGarage } from './entities/case-progress-log-garage.entity';
@@ -109,13 +109,13 @@ import { FilesModule } from '@/files/files.module';
       CaseInvoiceLinkGarage,
       CaseLineGarage,
       CaseInvoiceLineGarage,
-      CaseEinvoiceDraftGarage,
       CaseProgressLogGarage,
       VehicleReceptionGarage,
       VehicleReceptionCheckGarage,
       VehicleReceptionPhotoGarage,
     ]),
     GarageCustomersModule,
+    EinvoiceDraftsFinanceModule,
     DocumentGraphFinanceModule,
     VehicleCheckTemplatesGarageModule,
     FileAttachmentsModule,

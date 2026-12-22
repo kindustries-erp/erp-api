@@ -1,19 +1,5 @@
-import {
-  Column,
-  Entity,
-  Index,
-  JoinColumn,
-  ManyToOne,
-  type Relation,
-} from 'typeorm';
-import { CoreAuditedEntity } from '@/v2/core/platform/base/entities/core-audited.entity';
-import type { CaseGarage } from './case-garage.entity';
-
-/** Người mua trên hóa đơn nháp: khách hàng hoặc công ty bảo hiểm. */
-export enum EinvoiceBuyerRole {
-  CUSTOMER = 'CUSTOMER',
-  INSURER = 'INSURER',
-}
+import { Column, Index } from 'typeorm';
+import { CoreAuditedEntity } from '@/v2/core/platform/base';
 
 /**
  * - `PENDING`: đã ghi, đang gọi Viettel.
@@ -28,23 +14,52 @@ export enum EinvoiceDraftStatus {
   FAILED = 'FAILED',
 }
 
+/** "Đã xuất hóa đơn" gồm cả nháp Viettel đã nhận và hóa đơn đã phát hành. */
+export const EINVOICE_EXPORTED_STATUSES = [
+  EinvoiceDraftStatus.SENT,
+  EinvoiceDraftStatus.ISSUED,
+] as const;
+
 /**
- * Hóa đơn nháp Viettel SInvoice tạo từ phiếu dịch vụ garage, mỗi người mua tối đa một nháp còn hiệu lực
- * (unique một phần theo `case_id, buyer_role` khi chưa xóa và chưa `FAILED`). `transaction_uuid` là mã
- * kiểm trùng gửi Viettel, không dùng lại được nên lần thử sau tăng `attempt`.
+ * Khung một lần gửi hóa đơn nháp Viettel SInvoice, không gắn với loại chứng từ nào. Bảng cụ thể phải có
+ * unique một phần `(document_type, document_id, buyer_role)` khi chưa xóa và chưa `FAILED`.
+ * `transaction_uuid` là mã kiểm trùng gửi Viettel, không dùng lại được nên lần thử sau tăng `attempt`.
  */
-@Entity('case_einvoice_drafts_garage')
-export class CaseEinvoiceDraftGarage extends CoreAuditedEntity {
+export abstract class BaseEinvoiceDraftEntity extends CoreAuditedEntity {
+  /** Loại chứng từ nguồn, theo `EinvoiceDraftSource.documentType`. */
+  @Column({ type: 'varchar', length: 40, name: 'document_type' })
+  documentType: string;
+
   @Index()
-  @Column({ type: 'uuid', name: 'case_id' })
-  caseId: string;
+  @Column({ type: 'uuid', name: 'document_id' })
+  documentId: string;
 
-  @ManyToOne('CaseGarage', { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'case_id' })
-  case?: Relation<CaseGarage>;
+  /** Mã chứng từ lúc tạo nháp, để hiện trong danh sách chung. */
+  @Column({
+    type: 'varchar',
+    length: 100,
+    name: 'document_code',
+    nullable: true,
+  })
+  documentCode: string | null;
 
+  @Column({ type: 'uuid', name: 'branch_id', nullable: true })
+  branchId: string | null;
+
+  /** Bên mua trong một chứng từ (ví dụ khách và bảo hiểm); mỗi bên một nháp còn hiệu lực. */
   @Column({ type: 'varchar', length: 20, name: 'buyer_role' })
-  buyerRole: EinvoiceBuyerRole;
+  buyerRole: string;
+
+  @Column({ type: 'varchar', length: 400, name: 'buyer_name', nullable: true })
+  buyerName: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    name: 'buyer_tax_code',
+    nullable: true,
+  })
+  buyerTaxCode: string | null;
 
   @Column({ type: 'int', default: 1 })
   attempt: number;
