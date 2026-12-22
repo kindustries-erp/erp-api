@@ -33,6 +33,10 @@ export interface CaseServiceResponse {
   totalCost: number | null;
   /** `WAREHOUSE_ISSUE` hoặc `MANUAL_ERP`. */
   costAllocationType: string | null;
+  /** Dịch vụ gia công ngoài (GCN): đánh dấu trên ERP hoặc có bút toán TK 1542 của KGara. */
+  isOutsourced: boolean;
+  /** Tiền GCN của dòng; `null` khi không phải GCN hoặc chưa có giá vốn. Chỉ tính đủ ở chi tiết phiếu. */
+  outsourceCost: number | null;
   externalDeletedAt: string | null;
   extraData: Record<string, unknown>;
   /** Khóa field đã sửa đè ở v2 (khác giá trị sync từ KGara). */

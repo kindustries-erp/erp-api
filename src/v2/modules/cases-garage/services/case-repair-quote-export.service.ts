@@ -11,9 +11,11 @@ import {
   type QuoteLogoImage,
 } from '../export/repair-quote/repair-quote-logo';
 import {
+  buildInsuranceSettlementWorkbook,
   buildRepairQuoteWorkbook,
   repairQuoteFileName,
 } from '../export/repair-quote/repair-quote-workbook.builder';
+import { buildRepairQuoteInsurance } from '../export/repair-quote/repair-quote-insurance.model';
 import { buildRepairQuoteModel } from '../export/repair-quote/repair-quote.model';
 import { CaseDetailQueryService } from './case-detail-query.service';
 import { CaseInvoiceLineService } from './case-invoice-line.service';
@@ -27,7 +29,7 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
 }
 
 /**
- * Xuất Excel "Báo giá sửa chữa" của một phiếu (cùng bố cục bản in A4 phía web). Đầu công ty lấy từ Hồ sơ
+ * Xuất Excel "Báo giá sửa chữa" và "Quyết toán lệnh" của một phiếu (cùng bố cục bản in A4 phía web). Đầu công ty lấy từ Hồ sơ
  * công ty; logo đọc thẳng file đã upload, không đọc được (thiếu, lỗi, WEBP/SVG) thì dùng logo dự phòng.
  */
 @Injectable()
@@ -46,16 +48,13 @@ export class CaseRepairQuoteExportService {
     id: string,
     lineSet?: CaseLineSet,
   ): Promise<{ buffer: Buffer; fileName: string }> {
-    const record = await this.detail.findById(branchId, id);
-    const useInvoice = this.resolveLineSet(record, lineSet);
-    const invoiceItems = useInvoice
-      ? (await this.invoiceLines.list(branchId, id)).items
-      : undefined;
-    const profile = await this.companyProfile.getProfile().catch(() => null);
-    const logo =
-      (await this.loadLogo(profile?.logo ?? null)) ?? fallbackQuoteLogo();
+    const { record, model, profile, logo, useInvoice } = await this.prepare(
+      branchId,
+      id,
+      lineSet,
+    );
     const buffer = await buildRepairQuoteWorkbook(
-      buildRepairQuoteModel(record, invoiceItems),
+      model,
       profile
         ? {
             companyName: profile.companyName,
@@ -69,6 +68,49 @@ export class CaseRepairQuoteExportService {
       buffer,
       fileName: repairQuoteFileName(record.caseCode, useInvoice),
     };
+  }
+
+  /** Excel "Quyết toán lệnh", cùng bố cục bản in A4; xe thường thì phần bảo hiểm bằng 0. */
+  async exportSettlement(
+    branchId: string | undefined,
+    id: string,
+    lineSet?: CaseLineSet,
+  ): Promise<{ buffer: Buffer; fileName: string }> {
+    const { record, model, logo, useInvoice } = await this.prepare(
+      branchId,
+      id,
+      lineSet,
+    );
+    return {
+      buffer: await buildInsuranceSettlementWorkbook(
+        model.party,
+        model.insurance ?? buildRepairQuoteInsurance(record, model),
+        logo,
+      ),
+      fileName: repairQuoteFileName(
+        record.caseCode,
+        useInvoice,
+        'QuyetToanLenh',
+      ),
+    };
+  }
+
+  /** Phiếu, bộ dòng đã chọn, hồ sơ công ty và logo: phần chung của hai file. */
+  private async prepare(
+    branchId: string | undefined,
+    id: string,
+    lineSet: CaseLineSet | undefined,
+  ) {
+    const record = await this.detail.findById(branchId, id);
+    const useInvoice = this.resolveLineSet(record, lineSet);
+    const invoiceItems = useInvoice
+      ? (await this.invoiceLines.list(branchId, id)).items
+      : undefined;
+    const profile = await this.companyProfile.getProfile().catch(() => null);
+    const logo =
+      (await this.loadLogo(profile?.logo ?? null)) ?? fallbackQuoteLogo();
+    const model = buildRepairQuoteModel(record, invoiceItems);
+    return { record, model, profile, logo, useInvoice };
   }
 
   /**
@@ -94,7 +136,7 @@ export class CaseRepairQuoteExportService {
     if (lineSet === 'ACTUAL') return false;
     assertInvoiceLinesMatched(
       summary,
-      'Không xuất được báo giá theo dòng hóa đơn: ',
+      'Không xuất được file theo dòng hóa đơn: ',
     );
     return true;
   }

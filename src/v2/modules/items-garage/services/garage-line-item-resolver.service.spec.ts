@@ -82,7 +82,7 @@ describe('GarageLineItemResolver', () => {
     ];
     const lines = await resolver.resolveLines(manager, input);
     expect(lines[0].itemCode).toBe('PT-90915');
-    expect(lines[1].itemCode).toBe('PT-000001');
+    expect(lines[1].itemCode).toBe('HH-000001');
   });
 
   it('create=false: chuẩn hóa mã đã có, không tạo mã mới', async () => {

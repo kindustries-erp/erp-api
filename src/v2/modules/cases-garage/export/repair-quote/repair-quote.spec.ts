@@ -191,6 +191,9 @@ describe('buildRepairQuoteWorkbook', () => {
     const oilRow = sheet.getColumn(3).values.findIndex((v) => v === 'Dầu nhớt');
     expect(sheet.getCell(oilRow, 7).value).toBe(2_112_000);
     expect(sheet.getCell(oilRow, 7).numFmt).toBe('#,##0');
+    // Chữ canh trái trong ô có viền chừa lề qua định dạng; đầu công ty không viền thì giữ nguyên.
+    expect(sheet.getCell(oilRow, 3).numFmt).toBe('_.@');
+    expect(sheet.getCell('A1').numFmt).not.toBe('_.@');
     expect(sheet.getImages()).toHaveLength(1);
   });
 

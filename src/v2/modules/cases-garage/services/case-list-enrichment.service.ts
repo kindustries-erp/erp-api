@@ -31,6 +31,11 @@ export class CaseListEnrichmentService {
     private readonly einvoiceDrafts: EinvoiceDraftsFinanceService,
   ) {}
 
+  /** Bút toán lãi gộp KGara của một vụ việc; không có thì null. */
+  journalItems(id: string): Promise<unknown> {
+    return this.legacy.journalItems(id);
+  }
+
   /** Danh mục phân loại theo id (v2 không khai báo quan hệ chéo module). */
   async categoryRefs(
     ids: Array<string | null>,
