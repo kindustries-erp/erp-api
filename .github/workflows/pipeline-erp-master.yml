@@ -33,14 +33,20 @@ env:
   MIGRATE_IMAGE_NAME: ghcr.io/kindustries-erp/erp-api-migrate
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+# PR: run mới hủy cả run cũ cùng nhánh. Push: mỗi run một group (không chờ nhau ở cấp run);
+# job check/test/image có concurrency riêng nên push mới hủy các job đó của run cũ.
+# Deploy (migration + deploy) chỉ xếp hàng, không bao giờ bị hủy giữa chừng.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: Type, Lint & Format
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-check
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -77,6 +83,9 @@ jobs:
   test:
     name: Unit tests
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-test
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -137,6 +146,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [check, test]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-image-${{ matrix.image.name }}
+      cancel-in-progress: true
     permissions:
       contents: read
       packages: write
@@ -178,6 +190,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-and-push
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-deploy-${{ matrix.target.host }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

@@ -470,3 +470,4 @@ console.log(
   'IDS',
   JSON.stringify({ p1Id, po1Id, poCloneId, p2Id, p2cId, p3Id }),
 );
+process.exitCode = failed.length ? 1 : 0;
