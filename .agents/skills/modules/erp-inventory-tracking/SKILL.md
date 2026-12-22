@@ -70,7 +70,7 @@ Phân hệ `erp-inventory-tracking` (thuộc `inventory-core`) đóng vai trò l
 | `serial_id` | `uuid` | NO | | FK duy nhất $\to$ `erp_inventory_tracking_serials.id` (Unique Index) |
 | `sales_order_id` | `uuid` | YES | `NULL` | FK $\to$ `erp_sales_orders.id` |
 | `goods_issue_id` | `uuid` | YES | `NULL` | FK $\to$ `erp_goods_issues.id` |
-| `dealer_id` | `uuid` | YES | `NULL` | FK $\to$ `erp_business_partners.id` (Đại lý giao xe) |
+| `dealer_id` | `uuid` | YES | `NULL` | FK $\to$ `business_partners_management.id` (Đại lý giao xe) |
 | `delivery_date` | `date` | YES | `NULL` | Ngày bàn giao xe |
 | `customer_name` | `varchar(255)` | YES | `NULL` | Họ tên khách hàng sở hữu |
 | `customer_phone` | `varchar(255)` | YES | `NULL` | SĐT khách hàng |

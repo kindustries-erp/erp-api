@@ -4,6 +4,14 @@ import { In, Repository } from 'typeorm';
 import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.entity';
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import type { CaseCategoryRef } from '../helpers/case-list-item.mapper';
+import {
+  CASE_LINE_SPLIT_ROWS_SQL,
+  type CaseLineSplit,
+} from '../helpers/case-line-amount.sql';
+import {
+  CASE_PAYABLE_SPLIT_ROWS_SQL,
+  type CasePayableSplit,
+} from '../legacy-source/legacy-case-payable-breakdown.sql';
 import { CASE_VOUCHER_ROWS_SQL } from '../helpers/case-voucher-warning.sql';
 import type { CaseVoucherRow } from '../rules/case-voucher-warning.rules';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
@@ -58,6 +66,37 @@ export class CaseListEnrichmentService {
       map.set(caseId, [...(map.get(caseId) ?? []), v]);
     }
     return map;
+  }
+
+  /** Tiền phụ tùng/dịch vụ theo id vụ việc, một truy vấn GROUP BY cho cả trang. */
+  async lineAmountSplit(ids: string[]): Promise<Map<string, CaseLineSplit>> {
+    if (!ids.length) return new Map();
+    const rows: Array<CaseLineSplit & { caseId: string }> =
+      await this.categories.manager.query(CASE_LINE_SPLIT_ROWS_SQL, [ids]);
+    return new Map(
+      rows.map((r) => [
+        r.caseId,
+        { parts: Number(r.parts), service: Number(r.service) },
+      ]),
+    );
+  }
+
+  /** Tách số phải trả theo bút toán KGara của cả trang; phiếu không tách được không có trong map. */
+  async payableSplit(ids: string[]): Promise<Map<string, CasePayableSplit>> {
+    if (!ids.length) return new Map();
+    const rows: Array<CasePayableSplit & { caseId: string }> =
+      await this.categories.manager.query(CASE_PAYABLE_SPLIT_ROWS_SQL, [ids]);
+    return new Map(
+      rows.map((r) => [
+        r.caseId,
+        {
+          parts: Number(r.parts),
+          outsource: Number(r.outsource),
+          commission: Number(r.commission),
+          other: Number(r.other),
+        },
+      ]),
+    );
   }
 
   settlementSums(ids: string[]) {

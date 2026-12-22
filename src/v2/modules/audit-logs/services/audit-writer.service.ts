@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
-import { AbstractAuditWriterService, AuditLogRow } from '@/v2/core/audit-core';
+import {
+  AbstractAuditWriterService,
+  AuditLogRow,
+} from '@/v2/core/platform/audit';
 import { AuditLog } from '../entities/audit-log.entity';
 import { isAuditLogEnabled } from '../helpers/audit-enabled';
 

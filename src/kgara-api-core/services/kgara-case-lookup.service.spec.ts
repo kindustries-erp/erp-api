@@ -8,6 +8,15 @@ jest.mock('../hub/case-projector.port', () => ({
 }));
 
 describe('KgaraCaseLookupService', () => {
+  const originalKgaraFlag = process.env.KGARA_API_ENABLED;
+  beforeAll(() => {
+    process.env.KGARA_API_ENABLED = 'true';
+  });
+  afterAll(() => {
+    if (originalKgaraFlag === undefined) delete process.env.KGARA_API_ENABLED;
+    else process.env.KGARA_API_ENABLED = originalKgaraFlag;
+  });
+
   let service: KgaraCaseLookupService;
   let caseRepoMock: any;
   let settlementRepoMock: any;
@@ -56,6 +65,62 @@ describe('KgaraCaseLookupService', () => {
   });
 
   describe('findCaseByCodeOrId', () => {
+    it('KGara tắt: phiếu thiếu chi tiết vẫn mở được, không gọi KGara', async () => {
+      delete process.env.KGARA_API_ENABLED;
+      try {
+        caseRepoMock.findOne.mockResolvedValue({
+          id: 'c1',
+          soChungTu: 'PDV-1',
+          hdPhieuDichVuId: 'x1',
+          branchExternalId: 'b1',
+          rawData: {},
+        });
+        const result = await service.findCaseByCodeOrId('PDV-1');
+        expect(result.soChungTu).toBe('PDV-1');
+        expect(clientMock.getCaseDetail).not.toHaveBeenCalled();
+        expect(clientMock.getGrossProfitJournal).not.toHaveBeenCalled();
+        expect(caseRepoMock.save).not.toHaveBeenCalled();
+      } finally {
+        process.env.KGARA_API_ENABLED = 'true';
+      }
+    });
+
+    it('chỉ bật TK2 (OJ): phiếu OJ tải chi tiết bằng tài khoản OJ, phiếu MAIN không gọi KGara', async () => {
+      delete process.env.KGARA_API_ENABLED;
+      process.env.KGARA_SYNC_ACCOUNTS = 'OJ';
+      try {
+        clientMock.getCaseDetail.mockResolvedValue(null);
+        caseRepoMock.findOne.mockResolvedValueOnce({
+          id: 'c-main',
+          soChungTu: 'GR-1',
+          hdPhieuDichVuId: 'x-main',
+          branchExternalId: 'b1',
+          accountKey: 'MAIN',
+          rawData: {},
+        });
+        await service.findCaseByCodeOrId('GR-1');
+        expect(clientMock.getCaseDetail).not.toHaveBeenCalled();
+
+        caseRepoMock.findOne.mockResolvedValueOnce({
+          id: 'c-oj',
+          soChungTu: 'GN-1',
+          hdPhieuDichVuId: 'x-oj',
+          branchExternalId: 'b2',
+          accountKey: 'OJ',
+          rawData: {},
+        });
+        await service.findCaseByCodeOrId('GN-1');
+        expect(clientMock.getCaseDetail).toHaveBeenCalledWith(
+          'x-oj',
+          'b2',
+          'OJ',
+        );
+      } finally {
+        delete process.env.KGARA_SYNC_ACCOUNTS;
+        process.env.KGARA_API_ENABLED = 'true';
+      }
+    });
+
     it('should find case by UUID using multi-condition where clause', async () => {
       const uuid = '4fab3f01-4fb6-4852-a891-d805d18675de';
       const mockCase = {

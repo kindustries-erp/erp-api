@@ -76,6 +76,10 @@ Soạn `implementation_plan.md`. Khung thiết kế do phụ lục repo quy đ�
 - Contract rõ ràng giữa các lớp (DB, API, UI) và với Backend hoặc Frontend.
 - Chiến lược rollback khi có thay đổi dữ liệu hoặc schema.
 - Checklist bảo mật và đồng thời do phụ lục repo quy định.
+- **Giải thích dễ hiểu** (mục `💡` của mẫu plan), viết cho người duyệt không đọc code:
+  - Hiện tại đang thế nào, sau khi làm thì khác gì.
+  - Một ví dụ có số hoặc tên cụ thể, đi từ đầu tới cuối luồng. Thuật ngữ, biến cấu hình, mã trạng thái phải được giải nghĩa ở lần nhắc đầu.
+  - Task chạm giao diện: kèm hình minh họa. Ưu tiên ảnh màn hình hiện tại đã có trong `erp/erp-web/e2e/.artifacts/`; chưa có thì vẽ khung ASCII vị trí ô, nút mới. Không chạy E2E để lấy ảnh ở giai đoạn plan.
 
 ---
 
@@ -170,6 +174,7 @@ Khi user gõ `tiếp tục`, `continue` hoặc gửi prompt mới:
 
 ### 4. Final Gate, Knowledge-Sync & Walkthrough
 - **E2E (khi task chạm luồng nhiều bước)**: chạy skill E2E của repo trên môi trường đang chạy, trước khi báo hoàn tất. erp-api: `erp-e2e-api-smoke`. erp-web: `erp-e2e-playwright`. Ghi PASS hoặc FAIL theo lần chạy hiện tại.
+- **Hướng dẫn sử dụng có hình**: task thêm hoặc đổi thao tác của người dùng thì phase QC có một task riêng cho tài liệu này. Ảnh chụp từng bước từ E2E đã PASS, lời giải thích chi tiết kèm ví dụ xuyên suốt. Làm theo `erp/erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`. Không đổi thao tác thì ghi `Hướng dẫn: N/A (lý do)` trong plan.
 - **Nạp `E2E_PASSWORD`**: nếu shell chưa có biến này, đọc dòng `E2E_PASSWORD=` trong `erp/erp-api/.env` và nạp vào tiến trình chạy script. Không in giá trị ra log, không ghi vào repo, không hỏi lại user nếu `.env` đã có. Trước khi ghi DB, chạy `SELECT current_database();` và báo tên DB. Không chạy E2E trên DB production.
 - **Final Gate**: phụ lục repo quy định lệnh và thứ tự (thường: commit → `git pull --rebase` → push → xác nhận CI xanh trên commit cuối).
 - **Knowledge & Skill Sync**: cập nhật Module Skill tương ứng liền sau khi xong task. Nếu là module mới thì tạo skill và gắn vào `*-truth` của repo. Không để tri thức chỉ nằm trong commit.
@@ -189,6 +194,7 @@ Tóm tắt mục tiêu và giá trị.
 Track: [T1 / T2 / N/A]
 Structure: [/erp-ui-structure | /erp-api-structure | N/A (lý do)]
 Consistency Check: [đạt / chỗ lệch và cách xử lý]
+Hướng dẫn: [tên tài liệu / N/A (lý do)]
 Plane: [KINDU-xx / không theo dõi]
 
 ## 🔎 Tiền lệ trên Plane
@@ -202,6 +208,11 @@ Plane: [KINDU-xx / không theo dõi]
 | AC | Task | Verification |
 | :--- | :--- | :--- |
 | `AC-1` | `1.1.1` | ... |
+
+## 💡 Giải thích dễ hiểu
+- **Hiện tại / Sau khi làm**: ...
+- **Ví dụ**: một tình huống có số cụ thể, đi hết luồng.
+- **Hình minh họa**: ảnh màn hình hiện tại hoặc khung ASCII (khi chạm giao diện).
 
 ## ⚠️ User Review Required
 > - Quyết định cần user xác nhận, Breaking changes nếu có.
@@ -232,6 +243,9 @@ Plane: [KINDU-xx / không theo dõi]
 
 ## 🧪 Bằng chứng xác thực
 - [Lệnh] ➔ `PASS (...)`
+
+## 📖 Hướng dẫn sử dụng
+- Link `HUONG-DAN-<CHU-DE>.md` kèm ảnh từng bước (hoặc: N/A, lý do).
 
 ## 🧠 Tri thức & Skill đồng bộ
 - **Module Skill**: đã cập nhật `[path]` (hoặc: không có thay đổi contract/component).

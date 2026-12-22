@@ -1,4 +1,4 @@
-import type { ItemLookupLine, ItemMatch } from '@/v2/core/items-core';
+import type { ItemLookupLine, ItemMatch } from '@/v2/core/data/items';
 import type { GarageItem } from '../entities/garage-item.entity';
 import type { GarageItemType } from './garage-item-code.helper';
 

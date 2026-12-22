@@ -1,5 +1,5 @@
 import type { EntityManager, Repository } from 'typeorm';
-import type { ResolvableLine } from '@/v2/core/items-core';
+import type { ResolvableLine } from '@/v2/core/data/items';
 import { GarageItem } from '../entities/garage-item.entity';
 import { GarageItemMatchService } from './garage-item-match.service';
 import { GarageLineItemResolver } from './garage-line-item-resolver.service';

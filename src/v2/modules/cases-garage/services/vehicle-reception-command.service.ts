@@ -10,7 +10,7 @@ import { nextDocumentNo } from '@/common/numbering/document-numbering';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
 import { trackCaseOnWorkshopBoard } from '@/v2/modules/cases-garage/helpers/case-workshop-board.helper';
 import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
 import { VehicleCheckTemplatesGarageService } from '@/v2/modules/vehicle-check-templates-garage/vehicle-check-templates-garage.service';

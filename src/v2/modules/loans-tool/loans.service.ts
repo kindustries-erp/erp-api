@@ -17,7 +17,7 @@ import {
 import {
   LoanAmortizationEngine,
   LoanSimulationResult,
-} from '@/v2/core/loans-core';
+} from '@/v2/core/data/loans';
 
 @Injectable()
 export class LoansService {

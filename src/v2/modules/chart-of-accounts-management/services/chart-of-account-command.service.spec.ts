@@ -147,4 +147,141 @@ describe('ChartOfAccountCommandService', () => {
       NotFoundException,
     );
   });
+
+  describe('tách theo chi nhánh và hóa đơn', () => {
+    const child = {
+      id: 'c1',
+      accountCode: '1561011',
+      accountType: 'ASSET',
+      parentId: '1561',
+      baseAccountId: '1561',
+      branchId: 'pq',
+      invoiceFlag: 1,
+      isActive: true,
+      isSplit: false,
+      isPostable: true,
+      isDeleted: false,
+    };
+
+    it('bật isSplit chỉ đặt cờ trên tài khoản được chọn', async () => {
+      accounts.findOne.mockResolvedValueOnce({ ...row, isSplit: false });
+      await service.update('a', { isSplit: true });
+      expect(accounts.save).toHaveBeenCalledTimes(1);
+      expect(accounts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'a', isSplit: true }),
+      );
+    });
+
+    it('không sửa tay mã, cha, loại và không tách tiếp tài khoản con', async () => {
+      for (const dto of [
+        { accountCode: '999' },
+        { parentId: 'other' },
+        { accountType: 'EXPENSE' },
+        { isSplit: true },
+      ]) {
+        accounts.findOne.mockResolvedValueOnce({ ...child });
+        await expect(service.update('c1', dto)).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+      }
+      expect(accounts.save).not.toHaveBeenCalled();
+
+      accounts.findOne.mockResolvedValueOnce({ ...child });
+      await service.update('c1', {
+        accountCode: '1561011',
+        parentId: '1561',
+        accountName: 'Tên mới',
+      });
+      expect(accounts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ accountName: 'Tên mới' }),
+      );
+    });
+
+    it('không thêm con thủ công dưới tài khoản đã tách', async () => {
+      accounts.find.mockResolvedValue([
+        { id: '1561', parentId: null, isDeleted: false, isPostable: false },
+      ]);
+      await expect(
+        service.create({
+          accountCode: '15611',
+          accountName: 'x',
+          parentId: '1561',
+        }),
+      ).rejects.toThrow('đã tách theo chi nhánh');
+    });
+
+    it('tắt isSplit: ngừng tài khoản con, mở lại lá gốc', async () => {
+      accounts.findOne.mockResolvedValueOnce({
+        ...row,
+        id: '156',
+        isSplit: true,
+      });
+      accounts.find.mockResolvedValue([
+        { id: '156', accountCode: '156', parentId: null, baseAccountId: null },
+        {
+          id: '1561',
+          accountCode: '1561',
+          parentId: '156',
+          baseAccountId: null,
+          isSplit: true,
+          isPostable: false,
+        },
+        { ...child },
+      ]);
+      manager.query.mockResolvedValue([{ count: '0' }]);
+
+      await service.update('156', { isSplit: false });
+
+      expect(accounts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'c1', isActive: false }),
+      );
+      expect(accounts.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: '1561',
+          isSplit: false,
+          isPostable: true,
+        }),
+      );
+      expect(accounts.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: '156', isSplit: false }),
+      );
+    });
+
+    it('không tắt isSplit khi tài khoản con đã có bút toán duyệt', async () => {
+      accounts.findOne.mockResolvedValueOnce({
+        ...row,
+        id: '1561',
+        isSplit: true,
+      });
+      accounts.find.mockResolvedValue([
+        {
+          id: '1561',
+          accountCode: '1561',
+          parentId: null,
+          baseAccountId: null,
+        },
+        { ...child },
+      ]);
+      manager.query.mockImplementation((sql: string) =>
+        Promise.resolve(
+          sql.includes('journal_entry_lines_finance') ? [{ count: '3' }] : [],
+        ),
+      );
+
+      await expect(
+        service.update('1561', { isSplit: false }),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(accounts.save).not.toHaveBeenCalled();
+      manager.query.mockReset();
+    });
+
+    it('không xóa tài khoản con khi tài khoản gốc còn bật tách', async () => {
+      accounts.findOne
+        .mockResolvedValueOnce({ ...child })
+        .mockResolvedValueOnce({ id: '1561', isSplit: true });
+      await expect(service.softDelete('c1')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
+  });
 });

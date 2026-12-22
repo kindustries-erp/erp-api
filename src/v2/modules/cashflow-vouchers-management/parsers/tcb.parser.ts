@@ -1,6 +1,7 @@
 import { parse } from 'csv-parse/sync';
 import type { ParsedBankTransaction } from './parsed-bank-transaction.type';
 import * as ExcelJS from 'exceljs';
+import type { ReportIssue } from '../import/statement.types';
 import { parseVNLocalDate } from './date-parser';
 
 export function parseTcbCsv(
@@ -9,6 +10,7 @@ export function parseTcbCsv(
   bankAccountId?: string,
   cashBookId?: string,
   expectedAccountNumber?: string,
+  report?: ReportIssue,
 ): ParsedBankTransaction[] {
   // Convert buffer to string, TCB CSV might have different encodings, assuming utf-8 for now
   const fileContent = buffer.toString('utf-8');
@@ -23,7 +25,9 @@ export function parseTcbCsv(
   let startParsing = false;
   let stopParsing = false;
 
+  let rowNumber = 0;
   for (const record of records) {
+    rowNumber += 1;
     if (stopParsing) break;
     if (!startParsing) {
       // Check for header row
@@ -96,24 +100,32 @@ export function parseTcbCsv(
 
     if (!transDateRaw) continue;
 
-    let transDate = parseVNLocalDate(transDateRaw);
-    let efdDate = parseVNLocalDate(efdDateRaw);
+    const transDate = parseVNLocalDate(transDateRaw);
+    const efdDate = parseVNLocalDate(efdDateRaw);
+    const transactedAt = efdDate ?? transDate;
+    if (!transactedAt) {
+      if (debitAmount > 0 || creditAmount > 0) {
+        report?.({
+          row: rowNumber,
+          message: 'Ngày giao dịch không đọc được',
+          severity: 'warning',
+        });
+      }
+      continue;
+    }
 
     transactions.push({
+      rowNumber,
       sourceType: bankAccountId ? 'BANK' : 'CASH',
       branchId,
       bankAccountId,
       cashBookId,
-      transDate: efdDate
-        ? efdDate.toISOString()
-        : transDate
-          ? transDate.toISOString()
-          : new Date().toISOString(),
+      transDate: transactedAt.toISOString(),
       efdDate: transDate ? transDate.toISOString() : undefined,
       referenceNumber,
       debitAmount,
       creditAmount,
-      balance: isNaN(balance) ? undefined : balance,
+      balance: record[11]?.trim() ? balance : undefined,
       description,
       correspondentAccount,
       correspondentName,
@@ -134,6 +146,7 @@ export async function parseTcbXlsx(
   bankAccountId?: string,
   cashBookId?: string,
   expectedAccountNumber?: string,
+  report?: ReportIssue,
 ): Promise<ParsedBankTransaction[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
@@ -228,19 +241,27 @@ export async function parseTcbXlsx(
     if (!transDateRaw) return;
     if (String(transDateRaw).includes('TỔNG PHÁT SINH')) return;
 
-    let transDate = parseVNLocalDate(transDateRaw);
-    let efdDate = parseVNLocalDate(efdDateRaw);
+    const transDate = parseVNLocalDate(transDateRaw);
+    const efdDate = parseVNLocalDate(efdDateRaw);
+    const transactedAt = efdDate ?? transDate;
+    if (!transactedAt) {
+      if (debitAmount > 0 || creditAmount > 0) {
+        report?.({
+          row: rowNumber,
+          message: 'Ngày giao dịch không đọc được',
+          severity: 'warning',
+        });
+      }
+      return;
+    }
 
     transactions.push({
+      rowNumber,
       sourceType: bankAccountId ? 'BANK' : 'CASH',
       branchId,
       bankAccountId,
       cashBookId,
-      transDate: efdDate
-        ? efdDate.toISOString()
-        : transDate
-          ? transDate.toISOString()
-          : new Date().toISOString(),
+      transDate: transactedAt.toISOString(),
       efdDate: transDate ? transDate.toISOString() : undefined,
       referenceNumber,
       debitAmount,

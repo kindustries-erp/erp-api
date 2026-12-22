@@ -1,6 +1,5 @@
 import {
   toNetoffAllocationDto,
-  toNetoffOutcomeResponse,
   toNetoffSourceSuggestions,
   toNetoffSuggestions,
 } from './netoff-flow.mapper';
@@ -31,27 +30,6 @@ describe('netoff-flow.mapper', () => {
         created_at: '2026-01-02T00:00:00Z',
       }),
     ).toMatchObject({ code: 'i1', amount: 400, invoiceRemaining: 5 });
-  });
-
-  it('kết quả lệnh không trả trường nội bộ', () => {
-    const response = toNetoffOutcomeResponse({
-      created: [
-        {
-          id: 'a1',
-          sourceId: 'v1',
-          targetType: 'INVOICE',
-          targetId: 'i1',
-          amount: 1,
-          idempotencyKey: 'k',
-        },
-      ],
-      reversedIds: [],
-      replayed: false,
-      errors: [],
-      sources: [],
-      targets: [],
-    } as never);
-    expect(response.created[0]).not.toHaveProperty('idempotencyKey');
   });
 
   it('đang tìm thì giữ cả hóa đơn không có dấu hiệu, xếp sau', () => {

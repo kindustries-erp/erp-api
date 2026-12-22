@@ -1,18 +1,53 @@
 ---
 name: posting-flow-finance
-description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy. API /api/v2/posting-flow-finance trên v2/core/posting-flow-core.
+description: Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy. API /api/v2/posting-flow-finance trên v2/core/flows/posting.
 ---
 
 # Điều phối hạch toán (API)
 
-- Lõi `src/v2/core/posting-flow-core/`: hợp đồng, engine thuần, `AbstractPostingFlowService`. Không có bảng.
+- Lõi `src/v2/core/flows/posting/`: hợp đồng, engine thuần, `AbstractPostingFlowService`. Không có bảng.
 - Module `src/v2/modules/posting-flow-finance/`: adapter nguồn và controller.
-- `POST sync {sourceType: INVOICE|CASHFLOW, dateFrom, dateTo, ids?}`: idempotent, tối đa 500 chứng từ.
-- `POST approve {ids, acceptStale?}` trả kết quả từng dòng; `POST reject/:id`, `POST cancel/:id` (cancel dùng quyền approve).
+- Mọi lệnh ghi bắt buộc header `Idempotency-Key`, nhận thêm `dryRun?`, `note?` và trả `FlowResult` (`core/flows/base`); lỗi là 400 `{message, issues}`.
+- `POST sync {scope: INVOICE|CASHFLOW|STOCK, dateFrom, dateTo, ids?}`: chạy lại không nhân đôi, tối đa 500 chứng từ; `data` là số đếm.
+- `POST approve {ids, acceptStale?}`: `data` là `[{id, ok, entryNo}]`; `POST reject/:id`, `POST cancel/:id` (`note` là lý do, cancel dùng quyền approve): `data` là `{id, status}`.
+- Lệnh cả lô chạy một transaction, mỗi chứng từ một savepoint: chứng từ lỗi thành `issues` mức `warning` (mã ở `PostingIssueCode`), chứng từ khác vẫn ghi.
 - Nguồn đổi: bút toán chờ duyệt chưa sửa tay thì dựng lại; đã sửa tay hoặc đã ghi sổ thì chỉ đánh dấu `isStale`.
 - Thiếu quy tắc vẫn tạo bút toán bằng tài khoản tạm `T000x`; còn tài khoản tạm thì không duyệt được.
 - Thêm nguồn mới (kho): viết adapter theo hợp đồng nguồn, đăng ký vào service, không đổi engine.
 - Tự hạch toán sau này: gọi `sync` từ sự kiện sau commit hoặc job.
+- Nghe `DOCUMENT_CHANGED` trên `FlowEventBus` rồi gọi `refreshQuietly`; module khác phát sự kiện, không gọi thẳng `PostingFlowService`.
 - `refresh(scope, ids)`: dựng lại bút toán chờ duyệt khi chứng từ đổi phân loại, chiều hoặc số tiền; không tạo mới, lỗi không làm hỏng lệnh lưu.
 - Sổ cũ `erp_journal_entries` không nhận thêm hay sửa bút toán (chốt 2026-12-14); chỉ xem và gỡ. Bút toán mới nằm ở sổ V2 (`posting-flow-finance`). Cửa ghi cũ trả 409 qua `accounting-core/helpers/legacy-posting.helper.ts`; `legacy-posting-boundary.spec.ts` chặn code ghi lại.
 - Dòng tiền: `settlements` (hóa đơn đã cấn của dòng) đọc từ sổ cấn trừ V2 `finance_netoff_allocations`, mỗi cặp dòng tiền ↔ hóa đơn một dòng (`CashflowPostingSourceAdapter`). Không đọc bảng cấn trừ V1.
+
+## Chiều chi nhánh và hóa đơn (2026-12-20, KINDU-5375/5376)
+
+- Nguồn mang `invoiceFlag`: hóa đơn luôn 1; phiếu thu chi theo `has_invoice` (`null` giữ `null`). Dòng cấn công nợ vào hóa đơn luôn 1, dòng theo quy tắc lấy cờ của nguồn.
+- Sau `splitLinesByBranch`, `JournalDimensionLookupService.resolve` đổi tài khoản gốc đã tách sang con theo `(gốc, chi nhánh, cờ)`. Thiếu con, thiếu chi nhánh hoặc thiếu cờ: giữ tài khoản gốc, thêm cảnh báo `CHILD_ACCOUNT_MISSING`, flow từ chối duyệt.
+- Fingerprint chỉ thêm chi nhánh và cờ khi bút toán dính tài khoản tách (`touchesSplitAccount`); chứng từ khác giữ fingerprint cũ. Quy tắc hạch toán vẫn trỏ tài khoản gốc.
+
+## Bút toán giá vốn từ phiếu xuất kho (2026-12-20, module Plane `garage-stock-flow`, KINDU-5459)
+
+- Scope `STOCK`, loại nguồn `STOCK_ISSUE` (CHECK `source_type` của `journal_entries_finance` mở rộng ở migration `20261220121000`). Ánh xạ scope ↔ loại nguồn nằm ở bảng tra trong `posting-flow-core.contract.ts` (`POSTING_SCOPE_OF_SOURCE`, `POSTING_LOAD_SOURCE_TYPE`), không còn hard-code trong `abstract-posting-flow.service.ts`.
+- `PostingSource.lines?` là dòng dựng sẵn (tài khoản, bên, số tiền); có `lines` thì engine dùng thẳng, không tra quy tắc, và fingerprint tính cả dòng. `PostingSource.warnings?` đi kèm bút toán. Nguồn không có `lines` cho kết quả như trước.
+- (Đã thay bằng `StockPostingSourceAdapter`, xem mục cuối) phiếu xuất `POSTED` có `source_type = 'GARAGE_CASE'`; Nợ giá vốn / Có hàng tồn, gộp theo tài khoản qua `resolveGarageItemAccounts`; số tiền là `amount` của dòng phiếu xuất (giá vốn bình quân lúc ghi sổ). `branchIds` theo phiếu dịch vụ; `invoiceFlag` = 1 khi phiếu có liên kết hóa đơn bán ra (`case_invoice_links_garage.link_type = 'OUT'`), ngược lại 0.
+- Mã hàng thiếu tài khoản: dòng rơi vào tài khoản tạm, kèm cảnh báo `ITEM_ACCOUNT_MISSING` nên không duyệt được.
+- Khác hóa đơn và dòng tiền: bút toán kho chờ duyệt tự sinh khi có `DOCUMENT_CHANGED` scope `STOCK` (`syncStockQuietly` gọi `sync('STOCK', { ids })`), không cần bấm đồng bộ. Phiếu xuất bị hủy: bút toán `PENDING` bị từ chối kèm lý do, bút toán `POSTED` thành stale. Bút toán đã duyệt không bị viết lại.
+- Quy tắc hạch toán không có scope `STOCK`: DTO quy tắc chỉ nhận `POSTING_RULE_SCOPES` (`INVOICE`, `CASHFLOW`).
+
+## Bút toán garage theo chi nhánh và hóa đơn (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapters/stock/`, gom qua `StockPostingSourceAdapter`:
+
+| Nguồn | Nợ | Có |
+| :--- | :--- | :--- |
+| `GOODS_RECEIPT`, chỉ các dòng `has_invoice = false` | Hàng tồn (Y0) | 331 (Y0) |
+| `STOCK_ISSUE` | Giá vốn (Y theo hóa đơn bán) | Hàng tồn (Y theo ngăn đã lấy) |
+| `SERVICE_CASE`, phiếu hoàn thành không có hóa đơn bán | 131 (Y0) | Doanh thu (Y0), toàn bộ phải thu, không tách thuế |
+| `STOCK_RECEIPT`, `STOCK_ADJUSTMENT` | Hàng tồn (Y0) hoặc tài khoản tạm | Tài khoản tạm hoặc hàng tồn |
+
+- Phiếu nhập không có dòng "Không" thì không sinh bút toán: phần có hóa đơn chờ hóa đơn mua, nhờ vậy không ghi trùng.
+- Y đặt theo từng dòng (`PostingSourceLine.invoiceFlag`); dòng không có thì lấy của chứng từ.
+- Hóa đơn bán còn hiệu lực dùng chung SQL `helpers/case-out-invoice.sql.ts`. Hóa đơn đổi (gắn, gỡ, hủy, xóa, thay thế) thì `syncInvoiceCases` dựng lại giá vốn và doanh thu của phiếu dịch vụ. Bút toán `SERVICE_CASE` chờ duyệt được gỡ hẳn (không từ chối) để sinh lại được khi bỏ hóa đơn; bút toán đã ghi sổ chỉ bị đánh dấu lệch, kế toán phải hủy trước.
+- Hóa đơn: dòng đã ghép mã hàng garage dùng tài khoản của mã hàng, dòng khác theo quy tắc. Hóa đơn trống chi nhánh mà có dòng garage thì lấy chi nhánh garage mặc định; khác chi nhánh mặc định thì giữ nguyên và cảnh báo `BRANCH_MISMATCH`. Bút toán hóa đơn vẫn phải bấm tạo.
+- Không duyệt được khi còn dòng ở tài khoản tổng hợp có tài khoản chi tiết (`PARENT_ACCOUNT`); quy tắc hạch toán cũng không nhận tài khoản tổng hợp. Tài khoản đã bật tách thì vẫn chọn tài khoản gốc.

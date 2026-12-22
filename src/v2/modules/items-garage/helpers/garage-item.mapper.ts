@@ -1,12 +1,20 @@
-import { normalizeVietnamese } from '@/v2/core/base-core';
+import { normalizeVietnamese } from '@/v2/core/platform/base';
 import { GarageItem } from '../entities/garage-item.entity';
 import { CreateGarageItemDto } from '../dto/create-garage-item.dto';
 import { GarageItemResponseDto } from '../dto/garage-item-response.dto';
+import {
+  resolveGarageItemAccounts,
+  type GarageItemAccounts,
+} from './garage-item-account.resolver';
 import { normalizeItemCode } from './garage-item-code.helper';
 
-/** Chuyển entity sang response DTO. Hàm thuần, không gọi DB. */
+/**
+ * Chuyển entity sang response DTO. Hàm thuần, không gọi DB.
+ * `group`: nhóm hàng của mã (nếu có) để tính tài khoản hiệu lực.
+ */
 export function toGarageItemResponse(
   entity: GarageItem,
+  group?: (GarageItemAccounts & { isActive?: boolean }) | null,
 ): GarageItemResponseDto {
   return {
     id: entity.id,
@@ -17,6 +25,11 @@ export function toGarageItemResponse(
     itemType: entity.itemType ?? undefined,
     itemGroup: entity.itemGroup ?? null,
     unitPrice: toUnitPrice(entity.unitPrice),
+    purchasePrice: toUnitPrice(entity.purchasePrice),
+    inventoryAccountId: entity.inventoryAccountId ?? null,
+    revenueAccountId: entity.revenueAccountId ?? null,
+    cogsAccountId: entity.cogsAccountId ?? null,
+    effectiveAccounts: resolveGarageItemAccounts(entity, group),
     source: entity.source,
     isActive: entity.isActive,
     createdAt: entity.createdAt,
@@ -44,14 +57,29 @@ export function toGarageItemEntityFields(
       dto.itemGroup === undefined
         ? undefined
         : dto.itemGroup?.trim().toUpperCase() || null,
-    unitPrice:
-      dto.unitPrice === undefined
+    unitPrice: toPriceField(dto.unitPrice),
+    purchasePrice: toPriceField(dto.purchasePrice),
+    // `null` xóa ghi đè (về theo nhóm hàng); bỏ trống thì giữ nguyên.
+    inventoryAccountId:
+      dto.inventoryAccountId === undefined
         ? undefined
-        : dto.unitPrice === null
-          ? null
-          : dto.unitPrice.toFixed(2),
+        : dto.inventoryAccountId || null,
+    revenueAccountId:
+      dto.revenueAccountId === undefined
+        ? undefined
+        : dto.revenueAccountId || null,
+    cogsAccountId:
+      dto.cogsAccountId === undefined ? undefined : dto.cogsAccountId || null,
     isActive: dto.isActive,
   });
+}
+
+/** Giá từ DTO sang cột numeric: `undefined` giữ nguyên, `null` xóa giá. */
+function toPriceField(
+  value: number | null | undefined,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  return value === null ? null : value.toFixed(2);
 }
 
 /** Chuỗi numeric của Postgres sang số; trống hoặc không hợp lệ thì `null`. */

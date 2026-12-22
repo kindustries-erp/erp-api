@@ -5,7 +5,7 @@ import type {
   NetoffAllocationRecord,
   NetoffLedgerPort,
   NetoffNewAllocation,
-} from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/netoff';
 
 import { NetoffAllocation } from '../entities/netoff-allocation.entity';
 
@@ -114,7 +114,7 @@ export class NetoffLedgerAdapter implements NetoffLedgerPort {
   async reverse(
     manager: EntityManager,
     ids: string[],
-    meta: { actorId: string | null; reason: string | null },
+    meta: { actorId: string | null; note: string | null },
   ): Promise<void> {
     if (!ids.length) return;
     const originals = await manager.find(NetoffAllocation, {
@@ -124,7 +124,7 @@ export class NetoffLedgerAdapter implements NetoffLedgerPort {
     await manager.update(
       NetoffAllocation,
       { id: In(ids) },
-      { reversedAt: now, reverseReason: meta.reason },
+      { reversedAt: now, reverseReason: meta.note },
     );
     await manager.save(
       NetoffAllocation,
@@ -138,7 +138,7 @@ export class NetoffLedgerAdapter implements NetoffLedgerPort {
           amount: row.amount,
           idempotencyKey: `reverse:${row.id}`,
           reversalOfId: row.id,
-          reverseReason: meta.reason,
+          reverseReason: meta.note,
           origin: row.origin,
           actorId: meta.actorId,
         }),

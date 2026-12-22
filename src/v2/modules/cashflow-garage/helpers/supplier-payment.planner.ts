@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 
 /** Dòng phải trả NCC tối thiểu cần cho việc chia tiền chi. */
 export interface SupplierLine {

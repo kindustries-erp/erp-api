@@ -4,6 +4,7 @@
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc).
 // Dùng phiếu dịch vụ MAIN (không đổi cờ công nợ OJ); cuối bài hủy phiếu thu và gỡ hóa đơn đã gắn.
 // KHÔNG chạy trên DB production. Chạy: bun run test:smoke:garage-v2-standalone
+import { randomUUID } from 'node:crypto';
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -39,6 +40,7 @@ async function call(path, method = 'GET', body) {
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      'Idempotency-Key': randomUUID(),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

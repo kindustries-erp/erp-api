@@ -4,13 +4,13 @@ import { buildApiThinData } from './apiThinData.mjs';
 import { toSnake } from './apiV2Data.mjs';
 
 /** Chỉ họ kiểu này (có vòng đời trạng thái) mới dùng được cho `api-workflow-module`. */
-export const WORKFLOW_STYLE = 'abstract-services';
+export const WORKFLOW_KIND = 'abstract-services';
 
 /** Ném lỗi nếu họ không phải kiểu workflow. Họ CRUD dùng `api-thin-module`. */
 export function assertWorkflowFamily(manifest) {
-  if (manifest.style !== WORKFLOW_STYLE) {
+  if (manifest.serviceKind !== WORKFLOW_KIND) {
     throw new Error(
-      `Họ "${manifest.family}" có style "${manifest.style}", không phải "${WORKFLOW_STYLE}". Dùng api-thin-module cho họ CRUD.`,
+      `Họ "${manifest.family}" có serviceKind "${manifest.serviceKind}", không phải "${WORKFLOW_KIND}". Dùng api-thin-module cho họ CRUD.`,
     );
   }
 }

@@ -16,6 +16,7 @@ export const NATIVE_QUOTE_INPUT_KEYS = [
   'odometerKm',
   'previousOdometerKm',
   'isInsuranceVehicle',
+  'insurerName',
   'wantsInvoice',
   'insuranceSplitWithTax',
   'insurerReceivableAmount',
@@ -46,6 +47,7 @@ const EMPTY_QUOTE: NativeQuote = {
   odometerKm: null,
   previousOdometerKm: null,
   isInsuranceVehicle: false,
+  insurerName: null,
   hasVatInvoice: false,
   goodsTotalAmount: null,
   preTaxAmount: null,
@@ -80,6 +82,10 @@ export function mergeNativeQuote(
     if (input[key] !== undefined) next[key] = input[key];
   }
   next.isInsuranceVehicle = next.isInsuranceVehicle === true;
+  // Tên bên bảo hiểm chỉ có nghĩa với xe bảo hiểm; chuỗi rỗng coi như chưa nhập.
+  const insurer =
+    typeof next.insurerName === 'string' ? next.insurerName.trim() : '';
+  next.insurerName = next.isInsuranceVehicle && insurer ? insurer : null;
   return next as unknown as NativeQuote;
 }
 

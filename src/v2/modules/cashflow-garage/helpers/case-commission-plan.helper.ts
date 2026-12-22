@@ -5,7 +5,7 @@
  * - Phiếu chi 6.1/6.2 đã chi rồi tới `OUTSIDE`: cộng thêm, tối đa phần còn lại sau `WITHIN_PAID`.
  * Chưa có dòng hoa hồng riêng thì phần cộng thêm vào dòng NCC và không chuyển gì. 6.3 không trừ dòng nào.
  */
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import {
   CASE_PAYABLE_COMMISSIONS,
   type CaseCommissions,

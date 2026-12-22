@@ -4,7 +4,7 @@ import type { CaseGarage } from '../entities/case-garage.entity';
 import { CaseDetailQueryService } from './case-detail-query.service';
 import type { CaseListEnrichmentService } from './case-list-enrichment.service';
 
-function makeService(row: unknown) {
+function makeService(row: unknown, moduleRef?: unknown) {
   const repo = {
     findOne: jest.fn().mockResolvedValue(row),
     count: jest.fn().mockResolvedValue(1),
@@ -24,6 +24,7 @@ function makeService(row: unknown) {
     repo as unknown as Repository<CaseGarage>,
     enrichment as unknown as CaseListEnrichmentService,
     config as never,
+    moduleRef as never,
   );
   return { service, repo, enrichment, config };
 }
@@ -152,5 +153,39 @@ describe('CaseDetailQueryService', () => {
     await expect(
       empty.service.findById(undefined, 'c1'),
     ).resolves.toMatchObject({ quoteDetail: null });
+  });
+
+  it('stock: chi tiết phiếu kèm phiếu xuất kho liên kết khi tính năng bật', async () => {
+    const issue = {
+      id: 'i1',
+      voucherNo: 'GSI-20261222-001',
+      status: 'DRAFT',
+      pendingReason: 'INSUFFICIENT_STOCK',
+      pendingItemCodes: ['PT-000001'],
+    };
+    const port = {
+      enabledFrom: () => new Date('2026-12-01'),
+      syncCase: jest.fn(),
+      findByCase: jest.fn().mockResolvedValue(issue),
+    };
+    const { service } = makeService(
+      { id: 'c1', caseCode: 'PS1', services: [] },
+      { get: () => port },
+    );
+    const detail = await service.findById(undefined, 'c1');
+    expect(detail.stockIssue).toEqual(issue);
+    expect(port.findByCase).toHaveBeenCalledWith('c1', undefined);
+  });
+
+  it('stock: tính năng tắt hoặc không có module kho thì stockIssue = null', async () => {
+    const off = makeService(
+      { id: 'c1', caseCode: 'PS1', services: [] },
+      { get: () => ({ enabledFrom: () => null, findByCase: jest.fn() }) },
+    );
+    expect((await off.service.findById(undefined, 'c1')).stockIssue).toBeNull();
+    const none = makeService({ id: 'c1', caseCode: 'PS1', services: [] });
+    expect(
+      (await none.service.findById(undefined, 'c1')).stockIssue,
+    ).toBeNull();
   });
 });

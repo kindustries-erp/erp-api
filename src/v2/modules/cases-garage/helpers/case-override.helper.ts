@@ -5,7 +5,7 @@
 import {
   applyProjection as applyLinkProjection,
   type SnapshotSkipKeys,
-} from '@/v2/core/link-override-core';
+} from '@/v2/core/engines/link-override';
 
 export {
   OVERRIDE_DELETED,
@@ -18,7 +18,7 @@ export {
   sameValue,
   sourceValues,
   toSnapshotValue,
-} from '@/v2/core/link-override-core';
+} from '@/v2/core/engines/link-override';
 
 /** Không đưa vào snapshot (định danh, khóa nối, mốc hệ thống). */
 export const CASE_SNAPSHOT_SKIP: SnapshotSkipKeys = new Set([

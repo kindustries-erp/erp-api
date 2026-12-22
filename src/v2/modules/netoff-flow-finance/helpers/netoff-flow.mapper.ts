@@ -3,8 +3,7 @@ import {
   scoreInvoiceSuggestion,
   type SuggestionCandidate,
   type SuggestionVoucher,
-} from '@/v2/core/cashflow-links-flow-core';
-import type { NetoffOutcome } from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/cashflow-links';
 
 import type {
   NetoffAllocationDto,
@@ -57,24 +56,6 @@ export function toNetoffAllocationDto(
     origin: row.origin,
     note: row.note,
     createdAt: new Date(row.created_at).toISOString(),
-  };
-}
-
-/** Kết quả lệnh cấn trừ trả cho client: bỏ khóa idempotent và trường nội bộ. */
-export function toNetoffOutcomeResponse(outcome: NetoffOutcome) {
-  return {
-    created: outcome.created.map((r) => ({
-      id: r.id,
-      sourceId: r.sourceId,
-      targetType: r.targetType,
-      targetId: r.targetId,
-      amount: r.amount,
-    })),
-    reversedIds: outcome.reversedIds,
-    replayed: outcome.replayed,
-    errors: outcome.errors,
-    sources: outcome.sources,
-    targets: outcome.targets,
   };
 }
 

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 import { SessionTokenService } from '../services/session-token.service';
 
 export const AUTH_SESSION_CLEANUP_JOB_NAME = 'auth-sessions-cleanup';

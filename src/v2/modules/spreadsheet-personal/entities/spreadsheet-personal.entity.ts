@@ -1,6 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 
-import { BaseSpreadsheetEntity } from '@/v2/core/spreadsheet-core';
+import { BaseSpreadsheetEntity } from '@/v2/core/engines/spreadsheet';
 
 @Entity({ name: 'spreadsheet_personal' })
 export class SpreadsheetPersonalEntity extends BaseSpreadsheetEntity {

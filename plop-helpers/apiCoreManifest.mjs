@@ -7,9 +7,11 @@ export function buildCoreManifest(data) {
   return {
     schemaVersion: 1,
     layer: 'api',
+    tier: data.tier,
     family: data.family,
     entity: data.entity,
     style: data.style,
+    serviceKind: data.kind,
     barrel: `${data.coreDir}/index.ts`,
     module: data.moduleClass ?? null,
     moduleFile: data.moduleFile ? `${data.moduleFile}.ts` : null,
@@ -23,7 +25,7 @@ export function buildCoreManifest(data) {
           service: data.serviceClass,
         },
     serviceFile: `${data.serviceFile}.ts`,
-    permissionPattern: data.family,
+    permissionPattern: data.name,
     requiredModuleFiles: data.orchestrator
       ? ['services']
       : ['contracts', 'controllers', 'dto', 'entities', 'services'],

@@ -1,6 +1,6 @@
 ---
 name: ai-hub-v2
-description: Tri thức AI Hub v2 trong erp-api (lõi v2/core/ai-hub-core, module ai-hub-gateway gọi 9router theo tier, items-core + items-garage là danh mục mã hàng garage dùng chung, ai-hub-garage đọc ảnh/PDF hóa đơn và tạo đề nghị mua nháp). Đọc trước khi sửa các thư mục này hoặc thêm tính năng AI mới theo chuẩn v2.
+description: Tri thức AI Hub v2 trong erp-api (lõi v2/core/engines/ai-hub, module ai-hub-gateway gọi 9router theo tier, items-core + items-garage là danh mục mã hàng garage dùng chung, ai-hub-garage đọc ảnh/PDF hóa đơn và tạo đề nghị mua nháp). Đọc trước khi sửa các thư mục này hoặc thêm tính năng AI mới theo chuẩn v2.
 ---
 
 # AI Hub v2 (erp-api)
@@ -15,12 +15,12 @@ description: Tri thức AI Hub v2 trong erp-api (lõi v2/core/ai-hub-core, modul
 
 | Thư mục | Vai trò |
 | :--- | :--- |
-| `src/v2/core/ai-hub-core/` | Lõi, không gọi mạng, không bảng. Contract (`AiTier`, `AiGatewayPort`, `AiCompletionRequest`, `AiDocumentFile`), helper thuần (`parseTierModels`, `resolveTier`, `buildVisionMessages`, `parseAiJson`, `toAiNumber`, `toAiText`), `AbstractAiDocumentAgentService<T>` |
+| `src/v2/core/engines/ai-hub/` | Lõi, không gọi mạng, không bảng. Contract (`AiTier`, `AiGatewayPort` + token DI `AI_GATEWAY_PORT` cho service lõi, `AiCompletionRequest`, `AiDocumentFile`), helper thuần (`parseTierModels`, `resolveTier`, `buildVisionMessages`, `parseAiJson`, `toAiNumber`, `toAiText`), `AbstractAiDocumentAgentService<T>` |
 | `src/v2/modules/ai-hub-gateway/` | `AiGatewayClient` (implements `AiGatewayPort`), `AiUsageLogService`, `AiGatewayHealthService`; bảng `ai_hub_usage_logs` |
-| `src/v2/core/items-core/` | Lõi danh mục mã hàng (xem skill `items-core`): `BaseItemEntity`, hàm mã/khớp thuần, `AbstractItemMatchService`, cổng `ItemCatalogPort` |
+| `src/v2/core/data/items/` | Lõi danh mục mã hàng (xem skill `items-core`): `BaseItemEntity`, hàm mã/khớp thuần, `AbstractItemMatchService`, cổng `ItemCatalogPort` |
 | `src/v2/modules/items-garage/` | Danh mục mã hàng garage, bảng `items_garage`; `GarageItemMatchService` kế thừa lõi, export token `GARAGE_ITEM_CATALOG` (xem skill `items-garage`) |
 | `src/v2/modules/ai-hub-garage/` | Trợ lý hóa đơn garage: xem trước và tạo đề nghị mua |
-| `src/v2/core/base-core/helpers/text-normalize.util.ts` | `normalizeVietnamese` (bỏ dấu, chữ thường) dùng chung v2 |
+| `src/v2/core/platform/base/helpers/text-normalize.util.ts` | `normalizeVietnamese` (bỏ dấu, chữ thường) dùng chung v2 |
 
 ## 3. Env
 
@@ -31,6 +31,7 @@ description: Tri thức AI Hub v2 trong erp-api (lõi v2/core/ai-hub-core, modul
 | `NINE_ROUTER_TIMEOUT_MS` (30000), `NINE_ROUTER_MAX_RETRIES` (2) | Timeout mặc định mỗi lần gọi, số lần thử lại lỗi tức thời (429, 502, lỗi mạng) |
 | `AI_HUB_GARAGE_INVOICE_TIMEOUT_MS` (120000) | Timeout riêng cho đọc hóa đơn. Proxy trước 9router tự cắt ở khoảng 90 giây (trả 504) |
 | `AI_HUB_GARAGE_INVOICE_TIER` | Tier đọc hóa đơn garage. Mặc định `low`; giá trị không phải tên tier thì quay về `low` |
+| `AI_HUB_EINVOICE_CAPTCHA_TIER` | Tier giải captcha cổng NCC hóa đơn (einvoice-gdt). Mặc định `low`, cùng cách quay về như trên |
 
 ## 4. API
 
@@ -74,6 +75,7 @@ description: Tri thức AI Hub v2 trong erp-api (lõi v2/core/ai-hub-core, modul
 - Đọc một PDF nhỏ ở tier `low` mất khoảng 56 giây; "ping" mất 3 đến 4 giây. PDF gửi được dạng data URL trong `image_url`.
 - Nhà cung cấp chập chờn: có lúc trả `503 No capacity available` sau khoảng 40 giây, có lúc treo tới khi proxy trả 504 ở giây 90.
 - Không thử lại cùng model sau timeout, 503, 500, 504 (đã chờ lâu hoặc không tự hết). Chỉ thử lại 429, 502 và lỗi mạng.
+- 9router trả 401/403 (key bị từ chối): gateway ném 503 như lỗi cấu hình (giống khi tắt gateway hoặc thiếu tier); các lỗi HTTP khác vẫn 502, timeout/mạng 504.
 - Lỗi do model/nhà cung cấp (5xx, 429, timeout, mạng) thì chuyển sang model kế của tier nếu có. Lỗi 4xx khác (sai key, sai request) dừng ngay.
 - Thông báo lỗi trả về gồm tier, model và lý do gốc đã rút gọn; usage log ghi model cuối đã thử.
 

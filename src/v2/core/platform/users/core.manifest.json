@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/users",
+  "entity": "BaseUserEntity",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/users/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseUserEntity",
+    "createDto": null,
+    "contract": null,
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

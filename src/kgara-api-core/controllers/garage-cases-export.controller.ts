@@ -16,13 +16,13 @@ import type { Response } from 'express';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '../../auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { GarageCasesExportDto } from '../dto/garage-export.dto';
 import { GarageExportJobsService } from '../services/garage-export-jobs.service';
 import {
   exportProgressStream,
   sendReadyExportFile,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 
 /** Xuất Excel nền bảng kê phiếu dịch vụ (cases): job, lịch sử, tải file, SSE. */
 @ApiTags('greenway_cases_export')

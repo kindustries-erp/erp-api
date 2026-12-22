@@ -13,7 +13,7 @@ description: Module backend thông báo theo user (v2) tại /api/v2/notificatio
   - `PATCH /:id/read`
   - `DELETE /all` (xóa mềm tất cả)
   - `DELETE /:id` (xóa mềm một dòng)
-- **Lõi base** (chỉ base, không có entity cụ thể, controller hay job): `src/v2/core/notifications-core/`
+- **Lõi base** (chỉ base, không có entity cụ thể, controller hay job): `src/v2/core/platform/notifications/`
   - `BaseNotificationEntity` (abstract): các cột thông báo, kế thừa `CoreSoftDeletableEntity`.
   - `AbstractNotificationQueryService<T>` và `AbstractNotificationCommandService<T>`: logic lọc theo user, xóa mềm, xóa cứng theo lô. Nhận `Repository<T>` qua constructor.
   - `NOTIFICATION_TYPES` và các type payload.
@@ -89,7 +89,7 @@ await this.notificationsPublisher.createForUsers(userIds, {
 - Đổi tên bảng đã chạy trên staging chỉ sau khi có lệnh riêng. Tiến trình API đang chạy phải khởi động lại sau khi migrate.
 
 ## 6. Co-located tests
-- Lõi: `src/v2/core/notifications-core/` (chỉ base, không có spec riêng).
+- Lõi: `src/v2/core/platform/notifications/` (chỉ base, không có spec riêng).
 - Module `src/v2/modules/notifications-inbox/`:
   - `services/notification-inbox-query.service` — truy vấn theo user (spec `notification-inbox-query.service.spec.ts`)
   - `services/notification-inbox-command.service.spec.ts` — ghi, đọc, xóa mềm, cô lập theo user

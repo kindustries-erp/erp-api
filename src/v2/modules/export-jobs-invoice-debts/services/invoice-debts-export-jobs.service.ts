@@ -4,7 +4,7 @@ import {
   AbstractExportJobService,
   type ExportJobStartInput,
   type ExportStartResult,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 
 export const INVOICE_DEBTS_EXPORT_PROCESS_ID = 'invoice-debts-xlsx-export';
 

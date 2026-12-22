@@ -1,6 +1,6 @@
 import type { DataSource } from 'typeorm';
 
-import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
+import type { SuggestionVoucher } from '@/v2/core/flows/cashflow-links';
 
 import { PARTNER_SQL, SOURCE_HISTORY_SQL } from '../helpers/netoff-partner.sql';
 import type { NetoffFlowQueryService } from './netoff-flow-query.service';

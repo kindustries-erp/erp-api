@@ -14,7 +14,7 @@ import {
   type FileCategory,
   type FileOwnerType,
   type StoragePolicyProvider,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 import { Inject } from '@nestjs/common';
 import type { FileAttachmentResponseDto } from './dto/file-attachment-response.dto';
 import type { QueryFileAttachmentDto } from './dto/query-file-attachment.dto';

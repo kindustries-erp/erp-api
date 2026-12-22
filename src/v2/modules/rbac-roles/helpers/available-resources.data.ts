@@ -1,4 +1,4 @@
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 export interface AvailableRbacResource {
   resource: string;
@@ -57,6 +57,10 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
   {
     resource: ErpResource.GARAGE_STOCK_LEDGER,
     label: 'Tồn kho Garage (số dư và thẻ kho)',
+  },
+  {
+    resource: ErpResource.GARAGE_INVOICE_STOCK,
+    label: 'Kho hóa đơn Garage (danh mục xuất hóa đơn, ghép dòng hóa đơn)',
   },
   {
     resource: 'accounting_configs',

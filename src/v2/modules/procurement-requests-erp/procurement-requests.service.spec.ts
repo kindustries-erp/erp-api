@@ -1,6 +1,6 @@
-import { ErpProcurementRequestsService } from './procurement-requests-erp.service';
+import { ProcurementRequestsService } from './procurement-requests-erp.service';
 
-describe('ErpProcurementRequestsService (facade)', () => {
+describe('ProcurementRequestsService (facade)', () => {
   it('lấy role người thực hiện từ RBAC khi duyệt để ghi nhật ký', async () => {
     const command = {
       transition: jest.fn().mockResolvedValue({}),
@@ -33,7 +33,7 @@ describe('ErpProcurementRequestsService (facade)', () => {
       getUserRoleNames: jest.fn().mockResolvedValue(['GIAM_DOC']),
     };
 
-    const svc = new ErpProcurementRequestsService(
+    const svc = new ProcurementRequestsService(
       command as never,
       query as never,
       rbac as never,

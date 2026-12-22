@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { NotificationPayload } from '@/v2/core/notifications-core';
+import type { NotificationPayload } from '@/v2/core/platform/notifications';
 import { NotificationInboxCommandService } from './notification-inbox-command.service';
 
 /**

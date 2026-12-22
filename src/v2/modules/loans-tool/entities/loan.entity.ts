@@ -1,5 +1,5 @@
 import { Entity, OneToMany, type Relation } from 'typeorm';
-import { BaseLoanEntity } from '@/v2/core/loans-core/entities/base-loan.entity';
+import { BaseLoanEntity } from '@/v2/core/data/loans/entities/base-loan.entity';
 import type { LoanPaymentEntity } from './loan-payment.entity';
 
 @Entity({ name: 'loans_finance' })

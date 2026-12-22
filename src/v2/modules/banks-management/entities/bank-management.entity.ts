@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseBankEntity } from '@/v2/core/banks-core';
+import { BaseBankEntity } from '@/v2/core/data/banks';
 
 /**
  * Danh mục ngân hàng toàn hệ thống (V2).

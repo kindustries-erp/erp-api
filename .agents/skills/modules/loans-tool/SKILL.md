@@ -1,13 +1,13 @@
 ---
 name: loans-tool
-description: Module tri thức Quản lý Khoản Vay & Dự báo Dòng Tiền Tương Lai (Loans & Cashflow Simulator V2) trong erp-api (v2/core/loans-core và v2/modules/loans). Chứa toàn bộ database schema, entities, TypeORM migration, pure math engine, DTOs, API endpoints (public & RBAC), và quy trình ghi nhận trả nợ an toàn bằng Pessimistic Lock transaction.
+description: Module tri thức Quản lý Khoản Vay & Dự báo Dòng Tiền Tương Lai (Loans & Cashflow Simulator V2) trong erp-api (v2/core/data/loans và v2/modules/loans). Chứa toàn bộ database schema, entities, TypeORM migration, pure math engine, DTOs, API endpoints (public & RBAC), và quy trình ghi nhận trả nợ an toàn bằng Pessimistic Lock transaction.
 ---
 
 # 📦 Module Tri Thức: Quản Lý Khoản Vay & Dòng Tiền (`loans`) - Backend (`erp-api`)
 
 ## 1. Tổng quan Nghiệp vụ
 
-Module `loans-tool` (nằm tại `src/v2/modules/loans-tool/` và kế thừa engine từ `src/v2/core/loans-core/`) cung cấp giải pháp quản trị nợ vay ngân hàng, tính toán lãi suất, lịch khấu hao dòng tiền và dự báo áp lực thanh toán tương lai cho toàn doanh nghiệp.
+Module `loans-tool` (nằm tại `src/v2/modules/loans-tool/` và kế thừa engine từ `src/v2/core/data/loans/`) cung cấp giải pháp quản trị nợ vay ngân hàng, tính toán lãi suất, lịch khấu hao dòng tiền và dự báo áp lực thanh toán tương lai cho toàn doanh nghiệp.
 
 ### 1.1. Các tính năng cốt lõi:
 - **Chế độ Kép (Dual Mode)**:
@@ -24,6 +24,7 @@ Module `loans-tool` (nằm tại `src/v2/modules/loans-tool/` và kế thừa en
   - `EQUAL_PRINCIPAL` (Dư nợ giảm dần / gốc đều): Gốc cố định $P/n$, lãi giảm dần theo dư nợ thực tế.
   - `BULLET` (Cuối kỳ): Hàng kỳ chỉ trả lãi, toàn bộ nợ gốc thanh toán tại kỳ cuối.
   - `FLAT` (Lãi phẳng): Lãi tính cố định theo dư nợ gốc ban đầu.
+  - `OVERDRAFT` (Vay thấu chi): Hạn mức ngắn hạn (thường 12 tháng), trả lãi hàng tháng theo dư nợ thực tế, tất toán gốc cuối kỳ.
 - **Ghi Nhận Thanh Toán An Toàn (ACID Transaction)**:
   - Sử dụng TypeORM `QueryRunner` với Pessimistic Write Lock (`setLock('pessimistic_write')`) để đảm bảo không bị race condition khi cập nhật `total_paid_principal`, `total_paid_interest` và `remaining_principal`.
   - Tự động chuyển trạng thái khoản vay sang `COMPLETED` khi dư nợ gốc về 0.
@@ -39,7 +40,7 @@ Module `loans-tool` (nằm tại `src/v2/modules/loans-tool/` và kế thừa en
 ```text
 loans_finance (Hợp đồng vay)
   ├── 1:N ── loan_payments_finance (Lịch sử thanh toán từng kỳ)
-  └── N:1 ── erp_business_partners (Đối tác / Ngân hàng liên kết - Optional)
+  └── N:1 ── business_partners_management (Đối tác / Ngân hàng liên kết - Optional)
 ```
 
 ### 2.2. Chi tiết Bảng `loans_finance`
@@ -50,7 +51,7 @@ loans_finance (Hợp đồng vay)
 | `loan_code` | `varchar(64)` | Mã hợp đồng vay (Unique, Index) |
 | `title` | `varchar(255)` | Tên gói vay / Mục đích vay |
 | `lender_name` | `varchar(255)` | Tên ngân hàng / Đơn vị cho vay |
-| `partner_id` | `uuid` | Khóa ngoại trỏ sang `erp_business_partners` (nullable) |
+| `partner_id` | `uuid` | Khóa ngoại trỏ sang `business_partners_management` (nullable) |
 | `principal_amount` | `numeric(15,2)` | Số tiền vay ban đầu |
 | `annual_interest_rate` | `numeric(6,3)` | Lãi suất theo năm (%) |
 | `tenor_months` | `int` | Thời hạn vay (tháng) |
@@ -87,7 +88,7 @@ loans_finance (Hợp đồng vay)
 ## 3. Kiến Trúc V2 Module (`erp-api`)
 
 Tuân thủ 100% quy chuẩn `/erp-api-structure`:
-- **`src/v2/core/loans-core/`**:
+- **`src/v2/core/data/loans/`**:
   - `engines/loan-amortization.engine.ts`: Pure TypeScript class không phụ thuộc TypeORM hay NestJS context. 100% co-located unit test.
   - `entities/base-loan.entity.ts`: Kế thừa `CoreSoftDeletableEntity`.
   - `enums/loan-amortization.enum.ts`: `AmortizationMethod`, `LoanStatus`.
@@ -131,7 +132,7 @@ Tuân thủ 100% quy chuẩn `/erp-api-structure`:
 cd erp/erp-api && bunx tsc --noEmit
 
 # Chạy trọn bộ unit test Jest cho loans
-cd erp/erp-api && bunx jest src/v2/core/loans-core src/v2/modules/loans-tool --forceExit
+cd erp/erp-api && bunx jest src/v2/core/data/loans src/v2/modules/loans-tool --forceExit
 
 # Quét kiểm tra Clean DI và LoC (< 300 dòng Controller, < 500 dòng Service)
 bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --path=src/v2/modules/loans-tool --strict

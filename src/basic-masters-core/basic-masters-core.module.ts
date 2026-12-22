@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpUom } from '../inventory-core/entities/erp_uom.entity';
 import { ErpItemType } from '../inventory-core/entities/erp_item_type.entity';
@@ -13,7 +13,7 @@ import { BasicMastersCoreService } from './basic-masters-core.service';
 @Module({
   imports: [
     TypeOrmModule.forFeature([
-      ErpBusinessPartner,
+      BusinessPartner,
       ErpInventoryItem,
       ErpUom,
       ErpItemType,

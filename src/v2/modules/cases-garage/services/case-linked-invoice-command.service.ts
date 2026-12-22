@@ -12,6 +12,7 @@ import {
   insertCaseInvoiceLinks,
   lockCaseInvoiceLink,
 } from '../helpers/case-invoice-link.writer';
+import { notifyCaseStockChanged } from '../helpers/case-stock-issue.notify';
 import { refreshCaseDebts } from '../ports/case-debts-refresher.port';
 import { nextOjExcludeFromDebt } from '../rules/case-oj-debt.rules';
 import { CaseCommandService } from './case-command.service';
@@ -105,7 +106,10 @@ export class CaseLinkedInvoiceCommandService {
     });
   }
 
-  /** Sau commit: cờ công nợ OJ đổi thì dựng lại sổ nợ của phiếu. */
+  /**
+   * Sau commit: cờ công nợ OJ đổi thì dựng lại sổ nợ của phiếu. Có hay không hóa đơn bán ra quyết định
+   * tài khoản con của bút toán giá vốn, nên bút toán kho của phiếu cũng được dựng lại.
+   */
   async afterCommit(
     caseId: string,
     result: { excludeFromDebt: boolean | null },
@@ -113,6 +117,7 @@ export class CaseLinkedInvoiceCommandService {
     if (result.excludeFromDebt !== null) {
       await refreshCaseDebts(this.moduleRef, this.logger, caseId);
     }
+    await notifyCaseStockChanged(this.moduleRef, caseId);
   }
 
   private async run<T extends { excludeFromDebt: boolean | null }>(

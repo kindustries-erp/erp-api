@@ -142,7 +142,7 @@ describe('CaseWorkshopTrackService', () => {
       },
     );
     expect(cases.create).toHaveBeenCalledWith(
-      'B1',
+      undefined,
       expect.objectContaining({
         licensePlate: '30A-999.99',
         customerName: 'Anh Ba',
@@ -169,7 +169,7 @@ describe('CaseWorkshopTrackService', () => {
       { id: 'u1', canChangeStatus: true },
     );
     expect(cases.updateStatus).toHaveBeenCalledWith(
-      'B1',
+      undefined,
       'n1',
       CaseStatus.IN_PROGRESS,
       'u1',

@@ -1,6 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core/entities/core-soft-deletable.entity';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base/entities/core-soft-deletable.entity';
 
 /** Nguồn tạo link: người dùng chọn tay, chấp nhận gợi ý, hoặc script. */
 export type CashflowInvoiceLinkSource = 'MANUAL' | 'SUGGESTION' | 'SCRIPT';

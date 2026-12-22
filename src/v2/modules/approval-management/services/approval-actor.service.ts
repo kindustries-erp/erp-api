@@ -6,7 +6,7 @@ import { UsersManagement } from '@/v2/modules/users-management/entities/users-ma
 import type {
   ApprovalActorInfo,
   ApprovalActorResolver,
-} from '@/v2/core/approval-core/contracts/approval.contract';
+} from '@/v2/core/engines/approval/contracts/approval.contract';
 
 /**
  * Tra tên và email của người thực hiện bước duyệt từ actorId (UUID).

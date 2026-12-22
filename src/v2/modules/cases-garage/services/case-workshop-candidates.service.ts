@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Brackets, DataSource } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import type {
   CaseWorkshopCandidate,
   QueryWorkshopCandidatesDto,

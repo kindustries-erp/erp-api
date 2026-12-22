@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/document-graph",
+  "entity": "DocumentGraph",
+  "style": "engine",
+  "barrel": "src/v2/core/engines/document-graph/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "DocumentGraphReader",
+    "service": "DocumentGraphService"
+  },
+  "serviceFile": "document-graph.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": ["services"]
+}

@@ -1,0 +1,68 @@
+import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+import type {
+  JournalSourceType,
+  PostingSource,
+  PostingSourcePort,
+  PostingSyncRange,
+} from '@/v2/core/flows/posting';
+import { GoodsReceiptPostingAdapter } from './stock/goods-receipt-posting.adapter';
+import { ServiceCasePostingAdapter } from './stock/service-case-posting.adapter';
+import type { StockDocumentPostingBase } from './stock/stock-document-posting.base';
+import { StockIssuePostingAdapter } from './stock/stock-issue-posting.adapter';
+import {
+  StockAdjustmentPostingAdapter,
+  StockReceiptPostingAdapter,
+} from './stock/stock-voucher-posting.adapters';
+
+/**
+ * Cổng nguồn của nhóm `STOCK`: phiếu xuất, phiếu nhập hàng mua, nhập khác, điều chỉnh và phiếu dịch vụ
+ * không hóa đơn. Id là uuid nên truyền id của loại nào cũng chỉ đúng một nguồn trả kết quả.
+ */
+@Injectable()
+export class StockPostingSourceAdapter implements PostingSourcePort {
+  readonly scope = 'STOCK' as const;
+  private readonly adapters: StockDocumentPostingBase<never>[];
+
+  constructor(
+    issues: StockIssuePostingAdapter,
+    goodsReceipts: GoodsReceiptPostingAdapter,
+    receipts: StockReceiptPostingAdapter,
+    adjustments: StockAdjustmentPostingAdapter,
+    cases: ServiceCasePostingAdapter,
+  ) {
+    this.adapters = [
+      issues,
+      goodsReceipts,
+      receipts,
+      adjustments,
+      cases,
+    ] as unknown as StockDocumentPostingBase<never>[];
+  }
+
+  get sourceTypes(): JournalSourceType[] {
+    return this.adapters.map((adapter) => adapter.sourceType);
+  }
+
+  async find(
+    manager: EntityManager,
+    range: PostingSyncRange,
+    limit: number,
+  ): Promise<PostingSource[]> {
+    const found: PostingSource[] = [];
+    for (const adapter of this.adapters) {
+      if (found.length >= limit) break;
+      found.push(...(await adapter.find(manager, range, limit - found.length)));
+    }
+    return found;
+  }
+
+  async load(
+    manager: EntityManager,
+    sourceType: JournalSourceType,
+    sourceId: string,
+  ): Promise<PostingSource | null> {
+    const adapter = this.adapters.find((a) => a.sourceType === sourceType);
+    return adapter ? adapter.load(manager, sourceId) : null;
+  }
+}

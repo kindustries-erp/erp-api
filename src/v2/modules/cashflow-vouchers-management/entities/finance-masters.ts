@@ -3,6 +3,7 @@ export { FinanceBankAccount } from './finance-bank-account.entity';
 export { FinanceCashBook } from './finance-cash-book.entity';
 export { FinanceBankAccountBalance } from './finance-bank-account-balance.entity';
 export { FinanceCashBookBalance } from './finance-cash-book-balance.entity';
+export { FinanceImportBatch } from './finance-import-batch.entity';
 export { FinanceStatementFile } from './finance-statement-file.entity';
 export {
   CreateBankAccountDto,

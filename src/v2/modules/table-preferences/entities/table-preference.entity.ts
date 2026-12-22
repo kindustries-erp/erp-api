@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseTablePreferenceEntity } from '@/v2/core/table-preferences-core';
+import { BaseTablePreferenceEntity } from '@/v2/core/platform/table-preferences';
 
 /** Cấu hình V2 của một bảng dữ liệu cho một user: cột hiển thị và chế độ xem */
 @Entity({ name: 'table_preferences' })

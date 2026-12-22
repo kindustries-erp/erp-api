@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { LoanCommandService } from './loan-command.service';
 import { LoanEntity, LoanPaymentEntity } from '../entities';
-import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
+import { AmortizationMethod, LoanStatus } from '@/v2/core/data/loans';
 
 describe('LoanCommandService', () => {
   let service: LoanCommandService;

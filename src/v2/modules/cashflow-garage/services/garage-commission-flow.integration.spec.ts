@@ -1,9 +1,13 @@
-import { ConflictException } from '@nestjs/common';
+import { internalFlowMeta } from '@/v2/core/flows/base';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { CommissionSettlementGarage } from '../entities/commission-settlement-garage.entity';
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
+import {
+  memoryIdempotency,
+  voucherCommands,
+} from '../testing/voucher-flow.testing';
 import {
   createInMemoryLedger,
   type Row,
@@ -39,9 +43,10 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
   const partners = {
     upsertFromVoucher: jest.fn().mockResolvedValue(undefined),
   };
-  const flow = new GarageDebtsFlowService(
+  const service = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     alloc,
     sync,
@@ -49,9 +54,11 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     partners as never,
     new GarageVoucherCaseSplitService(),
   );
+  const flow = voucherCommands(service);
   const manual = new GarageDebtAllocationFlowService(
     db.dataSource,
     events as never,
+    memoryIdempotency(),
     vouchers,
     settlement,
   );
@@ -231,15 +238,18 @@ describe('hoa hồng theo đơn trên sổ nợ garage (integration, DB giả)',
   it('không phân bổ tay vào dòng hoa hồng, và không phân bổ tay phiếu 6.x', async () => {
     const { manual, pay, broker, supplier } = setup();
     await expect(
-      manual.allocate('B1', { debtId: broker!.id, amount: 5 }, 'k-1', 'u1'),
-    ).rejects.toThrow(ConflictException);
+      manual.allocate(
+        'B1',
+        { debtId: broker!.id, amount: 5 },
+        internalFlowMeta('u1'),
+      ),
+    ).rejects.toThrow('hoa hồng chỉ trừ bằng phiếu chi');
     const voucher = await pay(5, GENERAL);
     await expect(
       manual.allocate(
         'B1',
         { debtId: supplier.id, amount: 5, voucherId: voucher.id },
-        'k-2',
-        'u1',
+        internalFlowMeta('u1'),
       ),
     ).rejects.toThrow('không phân bổ tay');
   });

@@ -4,12 +4,12 @@ import type { EntityManager } from 'typeorm';
 import {
   NETOFF_BLOCKED_TAX_STATUSES,
   TAX_INVOICE_STATUS,
-} from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
+} from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import type {
   CashflowLinkDirection,
   CashflowLinkTarget,
   CashflowLinkTargetPort,
-} from '@/v2/core/cashflow-links-flow-core';
+} from '@/v2/core/flows/cashflow-links';
 
 import { LOCK_FINANCE_INVOICES_SQL } from '../helpers/finance-invoice-link.sql';
 

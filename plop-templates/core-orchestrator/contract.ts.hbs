@@ -1,6 +1,9 @@
+import type { FlowEventPort } from '@/v2/core/flows/base';
+
 /**
- * Hợp đồng lõi orchestrator {{family}}: các cổng mà module con ghép vào.
+ * Hợp đồng lõi {{family}}: sự kiện và các cổng mà module con ghép vào.
  * Lõi không biết service cụ thể: module con khai báo cổng rồi nối vào service của nó.
+ * Kết quả, số dư, lỗi và thông tin lệnh dùng hợp đồng chung ở `flows/base`, không khai lại ở đây.
  */
 
 /** Một sự kiện nghiệp vụ phát SAU khi transaction đã commit. */
@@ -9,11 +12,8 @@ export interface {{entity}}Event {
   type: string;
   documentType: string;
   documentId: string;
-  actorId?: string | null;
-  payload?: Record<string, unknown>;
+  actorId: string | null;
 }
 
-/** Cổng phát sự kiện. Lỗi phát chỉ được ghi log, không làm hỏng transaction đã commit. */
-export interface {{baseContract}} {
-  publish(event: {{entity}}Event): Promise<void>;
-}
+/** Cổng phát sự kiện, nhận cả lô của một lệnh. Chưa có ai nghe thì module con dùng `NO_FLOW_EVENTS`. */
+export type {{baseContract}} = FlowEventPort<{{entity}}Event>;

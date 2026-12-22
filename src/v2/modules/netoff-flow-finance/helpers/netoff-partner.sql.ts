@@ -4,13 +4,18 @@ import {
   type InvoicePartnerDirection,
 } from '@/common/utils/invoice-partner-key.util';
 
-import { INVOICE_INFO, INVOICE_REMAINING } from './netoff-flow.sql';
+import {
+  INVOICE_DEBT_LIST_JOIN,
+  INVOICE_INFO,
+  INVOICE_REMAINING,
+  NOT_PENDING_ADJUSTMENT,
+} from './netoff-flow.sql';
 import { pairNettedSql } from './netoff-ledger.sql';
 
 /** $1 id đối tác. */
 export const PARTNER_SQL = `
 SELECT id, name, nullif(trim(tax_code), '') AS tax_code
-  FROM erp_business_partners
+  FROM business_partners_management
  WHERE id = $1::uuid AND is_deleted = false`;
 
 /** Số hóa đơn mở tối đa trả cho màn hình; tổng và số lượng vẫn tính trên toàn bộ. */
@@ -31,11 +36,12 @@ SELECT i.id,${INVOICE_INFO},
        sum(${INVOICE_REMAINING}) OVER ()::float8 AS open_total,
        count(*) OVER ()::int AS open_count
   FROM finance_invoices i
+  ${INVOICE_DEBT_LIST_JOIN}
   JOIN finance_invoices inv ON inv.id = i.id
  WHERE i.is_deleted = false
    AND i.direction = '${direction}'
-   AND coalesce(i.tax_invoice_status, 0) NOT IN (3, 4, 6)
-   AND (${INVOICE_REMAINING}) > 0
+   AND ${INVOICE_REMAINING} > 0
+   AND ${NOT_PENDING_ADJUSTMENT}
    AND ${partnerMatch(direction, byTaxCode)}
  ORDER BY i.invoice_date, i.id
  LIMIT ${MAX_OPEN_INVOICES}`;
@@ -92,7 +98,7 @@ SELECT al.id, al.target_id, al.amount::float8 AS amount, al.origin, al.created_a
   LEFT JOIN finance_netoff_allocations undo ON undo.reversal_of_id = al.id
   LEFT JOIN users_management creator ON creator.id::text = al.actor_id::text
   LEFT JOIN users_management reverser ON reverser.id::text = undo.actor_id::text
-  LEFT JOIN finance_reconciliation_batches batch ON batch.id = al.batch_id
+  LEFT JOIN reconciliation_batches_finance batch ON batch.id = al.batch_id
  WHERE al.source_type = 'CASHFLOW' AND al.source_id = $1::uuid
    AND al.reversal_of_id IS NULL
  ORDER BY al.created_at DESC, al.id

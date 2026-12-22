@@ -1,4 +1,4 @@
-import { AiJsonParseError } from '@/v2/core/ai-hub-core';
+import { AiJsonParseError } from '@/v2/core/engines/ai-hub';
 import {
   lineTypeOf,
   normalizeGarageInvoice,

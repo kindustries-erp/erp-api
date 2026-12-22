@@ -9,7 +9,7 @@ description: Module v2 điều phối job định kỳ (cron) với một cổng
 - **Module**: `SchedulerJobsModule` (`src/v2/modules/scheduler-jobs/`). Import một lần trong `AppModule`. Không có entity, controller hay endpoint.
 - **Thành phần**:
   - `SchedulerJobsService`: khi khởi động, dùng `DiscoveryService` tìm mọi provider là `ScheduledJob` và đăng ký. Có `register(def)`, `getStatus()`, `onApplicationBootstrap`, `onModuleDestroy`.
-- **Lớp nền** (lõi, chỉ base): `src/v2/core/scheduler-core/`
+- **Lớp nền** (lõi, chỉ base): `src/v2/core/platform/scheduler/`
   - `ScheduledJob` (abstract, `jobs/scheduled-job.ts`): khai báo `jobName`, `cron`, `timeZone` (mặc định `Asia/Ho_Chi_Minh`) và `run()`.
   - `types/scheduler.types.ts`: `ScheduledJobDefinition`, `JobStatus`, `DEFAULT_JOB_TIMEZONE`.
 - **Tái dùng**: `isCronEnabled()` và `runSafeCronJob()` từ `src/common/utils/cron.util.ts`. `SchedulerRegistry` từ `ScheduleModule.forRoot()` (global).
@@ -17,7 +17,7 @@ description: Module v2 điều phối job định kỳ (cron) với một cổng
 ## 2. Hợp đồng để viết job mới
 ```ts
 import { Injectable } from '@nestjs/common';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 
 @Injectable()
 export class TenJobPurge extends ScheduledJob {
@@ -50,8 +50,9 @@ export class TenJobPurge extends ScheduledJob {
 | Job | Module | Lịch | Biến môi trường |
 | :--- | :--- | :--- | :--- |
 | `notifications-purge` | `notifications-inbox` | `0 30 2 * * *` (Asia/Ho_Chi_Minh) | `NOTIFICATION_PURGE_RETENTION_DAYS` (mặc định 90) |
+| `einvoice-gdt-sync` | `einvoice-sync-finance` | `0 15 9-21 * * *` (Asia/Ho_Chi_Minh) | `ENABLE_INVOICE_CRON` (tắt khi `false`), `GDT_CRON_LOOKBACK_DAYS` (mặc định 35), `GDT_QUERY_WINDOW_DAYS` |
 
-**Chưa chuyển sang scheduler-jobs** (vẫn dùng cơ chế cũ, đang chạy theo cổng riêng): `auth.service` (`@Cron` dọn refresh token, không có cổng), `audit-retention.scheduler` (`@Cron` 02:00, cổng `ENABLE_AUDIT_LOG`), `erp-invoices-cron.service`, `sinvoice-cron.service`, `goods-receipts-cron.service`. Chuyển là task riêng, cần lệnh của người dùng. `kgara-sync.scheduler` đã gỡ hẳn 2026-12-17 (KINDU-4991), KGara chỉ đồng bộ tay.
+**Chưa chuyển sang scheduler-jobs** (vẫn dùng cơ chế cũ, đang chạy theo cổng riêng): `auth.service` (`@Cron` dọn refresh token, không có cổng), `audit-retention.scheduler` (`@Cron` 02:00, cổng `ENABLE_AUDIT_LOG`), `sinvoice-cron.service`, `goods-receipts-cron.service`. Chuyển là task riêng, cần lệnh của người dùng. Cron GDT của `erp-invoices-cron.service` đã chuyển sang `einvoice-gdt-sync` (plan `invoice-gdt-sync-v2`, KINDU-5050/5051). `kgara-sync.scheduler` đã gỡ hẳn 2026-12-17 (KINDU-4991), KGara chỉ đồng bộ tay.
 
 ## 6. Co-located tests
 - `src/v2/modules/scheduler-jobs/services/scheduler-jobs.service.spec.ts` (gồm test tự phát hiện `ScheduledJob`, trùng `jobName`)

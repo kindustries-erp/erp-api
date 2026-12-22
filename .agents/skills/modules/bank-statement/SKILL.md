@@ -114,7 +114,7 @@ erp_bank_transactions (Sổ giao dịch dòng tiền)
 ---
 
 ### 2.x Đối tượng sao kê (`partner_id`)
-- Cột `erp_bank_transactions.partner_id` (uuid, NULL, FK → `erp_business_partners.id`, `ON DELETE SET NULL`, index `IDX_erp_bank_txn_partner_id`). Migration `20261027100000-AddPartnerIdToBankTransactions` (đã chạy trên `erp_greenway_production` ngày 2026-10-26). Entity: `partnerId` + `partner` (ManyToOne `ErpBusinessPartner`).
+- Cột `erp_bank_transactions.partner_id` (uuid, NULL, FK → `business_partners_management.id`, `ON DELETE SET NULL`, index `IDX_erp_bank_txn_partner_id`). Migration `20261027100000-AddPartnerIdToBankTransactions` (đã chạy trên `erp_greenway_production` ngày 2026-10-26). Entity: `partnerId` + `partner` (ManyToOne `BusinessPartner`).
 - Ghi qua `PATCH /transactions/:id`: `partnerId` (uuid, `null` để bỏ) hoặc `invoicePartner: { taxCode, name, partnerType }` (backend tìm/tạo đối tác theo MST, không có MST thì theo tên, rồi gán). Lọc/tìm/sắp xếp/column-options khóa `partner` **giữ nguyên là tên đối tác đối ứng** (`correspondentName`); khóa đối tượng mới là `businessPartner` (`bizPartner.name`).
 - Hạch toán (`refreshJournalEntriesForBankTransaction`): phần tiền chưa cấn trừ của dòng **có** đối tượng vào 131 (thu) / 331 (chi); không có đối tượng giữ T0001. `correspondentAccountingAccountId` do người dùng chọn vẫn ưu tiên cao nhất.
 - Cấn trừ không tự gán đối tượng (chỉ backfill mới làm).
@@ -508,7 +508,7 @@ src/modules/bank-statements/components/BankStatementsTab/
 - Form web đã sửa cùng quy ước (`receiptAmount` → `creditAmount`, `paymentAmount` → `debitAmount`).
 
 ## Job nền xuất Excel trên lõi V2 `export-jobs-core`
-- Mặc định (cờ `EXPORT_JOBS_V2` bật) BankStatementExportBackgroundService chạy trên module `export-jobs-bank-statements` (lõi `src/v2/core/export-jobs-core`, `AbstractExportJobService` + `ExportJobRunner`). Tắt cờ (`false/0/off/no`) và restart thì quay về cơ chế cũ nằm dưới nhánh delegation trong service nền.
+- Mặc định (cờ `EXPORT_JOBS_V2` bật) BankStatementExportBackgroundService chạy trên module `export-jobs-bank-statements` (lõi `src/v2/core/engines/export-jobs`, `AbstractExportJobService` + `ExportJobRunner`). Tắt cờ (`false/0/off/no`) và restart thì quay về cơ chế cũ nằm dưới nhánh delegation trong service nền.
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `bank-statement-export-background.v2.spec.ts`.

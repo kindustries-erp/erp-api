@@ -1,15 +1,15 @@
 ---
 name: cashflow-vouchers-core
-description: Lõi phiếu thu chi dùng chung v2 (src/v2/core/cashflow-vouchers-core) - entity base BaseCashflowVoucherEntity đa ngành (branch_id + branch_ids, partner_id), lệnh/truy vấn abstract, helper lọc đa chi nhánh. Đọc trước khi dựng module thu chi (cashflow-vouchers-garage, cashflow-vouchers-management) hoặc đổi trạng thái phiếu.
+description: Lõi phiếu thu chi dùng chung v2 (src/v2/core/data/cashflow-vouchers) - entity base BaseCashflowVoucherEntity đa ngành (branch_id + branch_ids, partner_id), lệnh/truy vấn abstract, helper lọc đa chi nhánh. Đọc trước khi dựng module thu chi (cashflow-vouchers-garage, cashflow-vouchers-management) hoặc đổi trạng thái phiếu.
 ---
 
 # cashflow-vouchers-core (lõi đa ngành)
 
-Vị trí: `src/v2/core/cashflow-vouchers-core`. Không phụ thuộc garage; module con kế thừa và đặt tên bảng.
+Vị trí: `src/v2/core/data/cashflow-vouchers`. Không phụ thuộc garage; module con kế thừa và đặt tên bảng.
 
 ## 1. Thành phần
 - `entities/base-cashflow-voucher.entity.ts`: `BaseCashflowVoucherEntity` (abstract, KHÔNG `@Entity`), kế thừa `CoreSoftDeletableEntity` (`id`, `extra_data`, timestamps, `is_deleted`). Kiểu `CashflowVoucherType` (RECEIPT/PAYMENT) và `CashflowVoucherStatus` (EXPECTED/PENDING/APPROVED/PAID/CANCELLED).
-- Cột lõi (2026-12-10, KINDU-4040): `branch_id`, `branch_ids uuid[]` (GIN), `partner_id` (FK `erp_business_partners`, danh mục của module V2 `business-partners-management`), `voucher_code` (unique), `voucher_type`, `status` (mặc định PENDING), `trans_date`, `amount numeric(18,2)`, `source`, `payment_method`, `partner_name`, `note`, `created_by`.
+- Cột lõi (2026-12-10, KINDU-4040): `branch_id`, `branch_ids uuid[]` (GIN), `partner_id` (FK `business_partners_management`, danh mục của module V2 `business-partners-management`), `voucher_code` (unique), `voucher_type`, `status` (mặc định PENDING), `trans_date`, `amount numeric(18,2)`, `source`, `payment_method`, `partner_name`, `note`, `created_by`.
 - Cột riêng garage (`branch_external_id`, `case_id`, `license_plate`, `payment_content`, `payer_type`, `is_auto_*`, `pnl_*`) đã dời xuống `CashflowVoucherGarage`; tên cột DB giữ nguyên. Hai cột id V1 (`erp_bank_transaction_id`, `erp_cash_voucher_id`) đã gỡ (migration `20261215101000`); phiếu chỉ gắn dòng tiền qua `cashflow_management_id`.
 
 ## 2. Quy tắc

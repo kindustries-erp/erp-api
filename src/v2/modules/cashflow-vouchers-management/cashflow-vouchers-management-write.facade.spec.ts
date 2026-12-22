@@ -1,10 +1,9 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { ErpAction } from '@/v2/core/rbac-core';
-import type { PostingFlowService } from '@/v2/modules/posting-flow-finance/services/posting-flow.service';
+import type { FlowEventBus } from '@/v2/core/platform/flow-events';
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
-import type { CashflowImportService } from './services/cashflow-import.service';
 import type { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import type { CashflowManagementQueryService } from './services/cashflow-management-query.service';
 import type { CashflowPostingService } from './services/cashflow-posting.service';
@@ -28,12 +27,6 @@ function setup(allowed = true) {
     createManual: jest.fn().mockResolvedValue(ROW),
     update: jest.fn().mockResolvedValue(ROW),
   };
-  const imports = {
-    import: jest.fn().mockResolvedValue({ count: 1 }),
-    rollbackBatch: jest
-      .fn()
-      .mockResolvedValue({ success: true, rolledBackCount: 3 }),
-  };
   const posting = {
     getPosting: jest.fn().mockResolvedValue('p'),
     post: jest.fn().mockResolvedValue('posted'),
@@ -41,23 +34,21 @@ function setup(allowed = true) {
   };
   const query = {
     sourceTypeOf: jest.fn().mockResolvedValue('CASH'),
-    sourceTypeOfBatch: jest.fn().mockResolvedValue('BANK'),
   };
   const access = {
     assertSource: jest.fn(() =>
       allowed ? Promise.resolve() : Promise.reject(new ForbiddenException()),
     ),
   };
-  const postingFlow = { refreshQuietly: jest.fn() };
+  const bus = { publish: jest.fn() };
   const facade = new CashflowVouchersManagementWriteFacade(
     commands as unknown as CashflowManagementCommandService,
-    imports as unknown as CashflowImportService,
     posting as unknown as CashflowPostingService,
     query as unknown as CashflowManagementQueryService,
     access as unknown as CashflowSourceAccessService,
-    postingFlow as unknown as PostingFlowService,
+    bus as unknown as FlowEventBus,
   );
-  return { facade, commands, imports, posting, query, access, postingFlow };
+  return { facade, commands, posting, query, access, bus };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
@@ -124,41 +115,16 @@ describe('CashflowVouchersManagementWriteFacade', () => {
     expect(commands.createManual).not.toHaveBeenCalled();
   });
 
-  it('import: nguồn theo cashBookId/bankAccountId, chi nhánh mặc định lấy header', async () => {
-    const { facade, access, imports } = setup();
-    await facade.import(caller, [], { cashBookId: 'cb' });
-    expect(access.assertSource).toHaveBeenCalledWith(
-      'u1',
-      'CASH',
-      ErpAction.CREATE,
-    );
-    expect(imports.import).toHaveBeenCalledWith(
-      [],
-      { cashBookId: 'cb', branchId: 'b1' },
-      'u1',
-    );
-  });
-
-  it('rollback lô: kiểm DELETE theo nguồn của lô, rollback trong phạm vi chi nhánh', async () => {
-    const { facade, access, imports } = setup();
-    await expect(facade.rollbackBatch(caller, 'batch')).resolves.toMatchObject({
-      rolledBackCount: 3,
-    });
-    expect(access.assertSource).toHaveBeenCalledWith(
-      'u1',
-      'BANK',
-      ErpAction.DELETE,
-    );
-    expect(imports.rollbackBatch).toHaveBeenCalledWith('batch', 'b1');
-  });
-
-  it('sửa dòng tiền thì dựng lại bút toán chờ duyệt', async () => {
-    const { facade, postingFlow } = setup();
+  it('sửa dòng tiền thì báo chứng từ đã đổi', async () => {
+    const { facade, bus } = setup();
     await facade.update(caller, 'r1', { cashflowPurpose: 'TAX' });
-    expect(postingFlow.refreshQuietly).toHaveBeenCalledWith(
-      'CASHFLOW',
-      ['r1'],
-      'u1',
-    );
+    expect(bus.publish).toHaveBeenCalledWith([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'CASHFLOW',
+        ids: ['r1'],
+        actorId: 'u1',
+      },
+    ]);
   });
 });

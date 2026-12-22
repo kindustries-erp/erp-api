@@ -1,0 +1,188 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+
+import { toPaginatedResult } from '@/common/utils/paginated-result';
+import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
+import {
+  applyDateBounds,
+  applyListSummaries,
+  applyTableFilters,
+  applyTableSort,
+  emptyOptionsPage,
+  findTableColumnOptions,
+  parseListFilterPayload,
+  parseOptionsFilterPayload,
+  parseSummaryKeys,
+  resolveTableColumn,
+  type TableOptionsPage,
+} from '@/common/utils/table-query';
+
+import {
+  ColumnOptionsInvoiceLinesDto,
+  QueryInvoiceLinesDto,
+} from '../dto/query-invoice-lines.dto';
+import { toInvoiceLineListItem } from '../helpers/invoice-line.mapper';
+import {
+  INVOICE_LINE_COLUMNS,
+  INVOICE_LINE_SEARCH_COLUMNS,
+  INVOICE_LINE_SUMMARY_COLUMNS,
+} from '../helpers/invoice-line-columns';
+import {
+  invoiceLineSourceParams,
+  invoiceLineSourceSql,
+  type InvoiceLineRow,
+} from '../helpers/invoice-line-source.sql';
+
+const toPage = (value: number | undefined): number =>
+  Math.max(1, Number(value) || 1);
+const toPageSize = (value: number | undefined): number =>
+  Math.max(1, Math.min(200, Number(value) || 20));
+
+/** Bảng kê dòng hàng của nhiều hóa đơn: lọc, sắp xếp, phân trang và tổng trên số hiển thị. */
+@Injectable()
+export class InvoiceLinesQueryService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async findAll(query: QueryInvoiceLinesDto) {
+    const page = toPage(query.page);
+    const pageSize = toPageSize(query.pageSize);
+    const qb = this.filteredQuery(query);
+    const meta = this.countLines(qb);
+
+    this.applySort(qb, query.sort);
+
+    const [rows, summaries, counts] = await Promise.all([
+      qb
+        .clone()
+        .offset((page - 1) * pageSize)
+        .limit(pageSize)
+        .getRawMany<InvoiceLineRow>(),
+      applyListSummaries(qb, {
+        columns: INVOICE_LINE_SUMMARY_COLUMNS,
+        keys: parseSummaryKeys(query.summary_keys),
+        page,
+        pageSize,
+        tieBreaker: 'l.id',
+      }),
+      meta,
+    ]);
+    const { total, ...extraData } = counts;
+    return toPaginatedResult(
+      rows.map(toInvoiceLineListItem),
+      page,
+      pageSize,
+      total,
+      summaries,
+      extraData,
+    );
+  }
+
+  /** Gợi ý giá trị của một cột, áp dụng bộ lọc của các cột khác. */
+  async findColumnOptions(
+    query: ColumnOptionsInvoiceLinesDto,
+  ): Promise<TableOptionsPage> {
+    const page = toPage(query.page);
+    const pageSize = toPageSize(query.pageSize);
+    const column = resolveTableColumn(INVOICE_LINE_COLUMNS, query.column);
+    if (!column) return emptyOptionsPage(page, pageSize);
+
+    const qb = this.baseQuery(query);
+    applyTableFilters(
+      qb,
+      parseOptionsFilterPayload(query.filters),
+      INVOICE_LINE_COLUMNS,
+      'col_opt',
+      query.column,
+    );
+    return findTableColumnOptions(qb, column, query.search, page, pageSize);
+  }
+
+  /** Dòng hàng sau tìm kiếm và bộ lọc, chưa sắp xếp; dùng chung cho danh sách và file Excel. */
+  filteredQuery(
+    query: QueryInvoiceLinesDto,
+  ): SelectQueryBuilder<ObjectLiteral> {
+    const qb = this.baseQuery(query);
+    const keyword = query.search?.trim();
+    if (keyword) {
+      applyMultiKeywordMultiFieldFilter(
+        qb,
+        INVOICE_LINE_SEARCH_COLUMNS,
+        keyword,
+        'line_search',
+      );
+    }
+    applyTableFilters(
+      qb,
+      parseListFilterPayload(query),
+      INVOICE_LINE_COLUMNS,
+      'line',
+    );
+    applyDateBounds(
+      qb,
+      'l.invoice_date',
+      query.date_from,
+      query.date_to,
+      'line_date',
+    );
+    return qb;
+  }
+
+  /** Sắp xếp ổn định: mặc định hóa đơn mới trước, trong hóa đơn theo thứ tự dòng. */
+  applySort(qb: SelectQueryBuilder<ObjectLiteral>, sort?: string): void {
+    applyTableSort(
+      qb,
+      sort,
+      INVOICE_LINE_COLUMNS,
+      { sql: 'l.invoice_date', direction: 'DESC' },
+      'l.invoice_id',
+      { nullsLast: true },
+    );
+    qb.addOrderBy('l.line_no', 'ASC', 'NULLS LAST').addOrderBy('l.id', 'ASC');
+  }
+
+  /** Nguồn dòng hàng theo chiều và MST đối tác. */
+  baseQuery(query: {
+    direction?: string;
+    partner_tax_code?: string;
+  }): SelectQueryBuilder<ObjectLiteral> {
+    const scope = {
+      direction: query.direction,
+      partnerTaxCode: query.partner_tax_code?.trim(),
+    };
+    return this.dataSource
+      .createQueryBuilder()
+      .select('l.*')
+      .from(invoiceLineSourceSql(scope), 'l')
+      .setParameters(invoiceLineSourceParams(scope));
+  }
+
+  /** Một query cho tổng số dòng, phần đã loại khỏi tổng và số hóa đơn có tổng dòng lệch. */
+  private async countLines(qb: SelectQueryBuilder<ObjectLiteral>) {
+    const row = await qb
+      .clone()
+      .select('COUNT(*)', 'total')
+      .addSelect('COUNT(*) FILTER (WHERE NOT l.is_counted)', 'lines')
+      .addSelect(
+        'COUNT(DISTINCT l.invoice_id) FILTER (WHERE NOT l.is_counted)',
+        'invoices',
+      )
+      .addSelect(
+        'COALESCE(SUM(l.total_amount) FILTER (WHERE NOT l.is_counted), 0)',
+        'amount',
+      )
+      .addSelect(
+        'COUNT(DISTINCT l.invoice_id) FILTER (WHERE l.invoice_unmatched)',
+        'unmatched',
+      )
+      .getRawOne<Record<string, string>>();
+    return {
+      total: Number(row?.total ?? 0),
+      excludedLines: {
+        count: Number(row?.lines ?? 0),
+        invoiceCount: Number(row?.invoices ?? 0),
+        totalAmount: Number(row?.amount ?? 0),
+      },
+      unmatchedInvoices: Number(row?.unmatched ?? 0),
+    };
+  }
+}

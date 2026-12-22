@@ -12,8 +12,10 @@ import {
   MaxLength,
 } from 'class-validator';
 
+import { FlowCommandDto } from '@/v2/core/flows/base';
+
 /** Phân bổ thủ công vào một khoản nợ (ngoài luồng phiếu thu chi). Header `Idempotency-Key` bắt buộc. */
-export class AllocateDebtDto {
+export class AllocateDebtDto extends FlowCommandDto {
   @ApiProperty()
   @IsUUID()
   debtId: string;
@@ -56,7 +58,7 @@ export class AllocateDebtDto {
   transDate?: string;
 
   @ApiPropertyOptional({
-    description: 'Cho phép thu dư vượt số dư (mặc định từ chối 409)',
+    description: 'Cho phép thu dư vượt số dư (mặc định từ chối 400)',
   })
   @IsOptional()
   @IsBoolean()
@@ -64,7 +66,7 @@ export class AllocateDebtDto {
 }
 
 /** Đổi trạng thái phiếu: duyệt hoặc thu chi. Hủy dùng route riêng `:id/cancel`. */
-export class ChangeVoucherStatusDto {
+export class ChangeVoucherStatusDto extends FlowCommandDto {
   @ApiProperty({ enum: ['APPROVED', 'PAID'] })
   @IsIn(['APPROVED', 'PAID'])
   status: 'APPROVED' | 'PAID';

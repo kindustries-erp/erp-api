@@ -1,6 +1,6 @@
 /**
  * Quy tắc 3 loại hoa hồng KGara của V1. Hàm thuần; bản SQL cùng quy tắc ở `kgara-commission.sql.ts`
- * (sửa một bên phải sửa bên kia, kiểm bằng `kgara-commission.parity.spec.ts`).
+ * (sửa một bên phải sửa bên kia; bộ ca chung ở `kgara-commission.cases.ts`).
  *
  * V1 tính lúc đọc: cột `kgara_*` giữ số KGara ghi nhận. Chỉ phiếu hoàn thành có hoa hồng.
  * - HH chung (`TienFeedback`) CHƯA nằm trong chi phí KGara ghi nhận: cộng vào chi phí, trừ khỏi lãi.

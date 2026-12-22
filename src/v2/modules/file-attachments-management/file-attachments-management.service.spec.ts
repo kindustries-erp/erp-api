@@ -8,7 +8,7 @@ import {
 import {
   FileOwnerRegistry,
   type FileOwnerPolicyPort,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 import { FileAttachmentsService } from './file-attachments-management.service';
 
 const row = {

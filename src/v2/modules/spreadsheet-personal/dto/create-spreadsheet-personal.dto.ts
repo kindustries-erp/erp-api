@@ -10,14 +10,14 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { ExtraDataField } from '@/v2/core/base-core';
+import { ExtraDataField } from '@/v2/core/platform/base';
 import {
   MaxJsonPayloadBytes,
   SPREADSHEET_MAX_PAYLOAD_BYTES,
   SPREADSHEET_MAX_SHEETS,
   SpreadsheetSheetDto,
   type SpreadsheetSheetData,
-} from '@/v2/core/spreadsheet-core';
+} from '@/v2/core/engines/spreadsheet';
 
 export class CreateSpreadsheetPersonalDto {
   @ApiProperty({ example: 'Bảng tính dự toán chi phí' })

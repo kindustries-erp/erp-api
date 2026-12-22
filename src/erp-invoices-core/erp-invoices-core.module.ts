@@ -63,24 +63,15 @@ import { ErpJournalEntry } from '../accounting-core/entities/erp_journal_entry.e
 import { ErpJournalEntryLine } from '../accounting-core/entities/erp_journal_entry_line.entity';
 import { AiHubCoreModule } from '../ai-hub-core/ai-hub-core.module';
 import { InvoiceCategoryAutopostService } from './services/sub-services/invoice-category-autopost.service';
-import { InvoicePortalDetailApplier } from './services/sub-services/invoice-portal-detail-applier.service';
+import { InvoiceSyncHooksRegistrar } from './services/invoice-sync-hooks.registrar';
+import { EinvoiceSyncFinanceModule } from '@/v2/modules/einvoice-sync-finance';
 import { InvoiceCategoryMemoryService } from './services/sub-services/invoice-category-memory.service';
 import { InvoiceItemCodeResolverService } from './services/sub-services/invoice-item-code-resolver.service';
 import { InvoiceAdjustmentService } from './services/sub-services/invoice-adjustment.service';
 
 import { InvoiceOriginalPdfController } from './controllers/invoice-original-pdf.controller';
 import { InvoiceOriginalPdfFacade } from './services/original-pdf/invoice-original-pdf.facade';
-import { InvoiceProviderDetectorService } from './services/original-pdf/invoice-provider-detector.service';
-import { InvoiceCaptchaSolverService } from './services/original-pdf/invoice-captcha-solver.service';
-import { InvoicePdfDownloadWorkerService } from './services/original-pdf/invoice-pdf-download-worker.service';
-import { ProviderAdapterRegistry } from './services/adapters/provider-adapter.registry';
-import { VinfastInvoiceAdapter } from './services/adapters/vinfast-invoice.adapter';
-import { EasyInvoiceAdapter } from './services/adapters/easy-invoice.adapter';
-import { MisaInvoiceAdapter } from './services/adapters/misa-invoice.adapter';
-import { ViettelInvoiceAdapter } from './services/adapters/viettel-invoice.adapter';
-import { HiloInvoiceAdapter } from './services/adapters/hilo-invoice.adapter';
-import { CyberbillInvoiceAdapter } from './services/adapters/cyberbill-invoice.adapter';
-import { XmlDownloadLinkAdapter } from './services/adapters/xml-download-link.adapter';
+import { OriginalPdfProvidersModule } from '@/v2/modules/einvoice-sync-finance/original-pdf/original-pdf-providers.module';
 
 @Module({
   imports: [
@@ -111,6 +102,8 @@ import { XmlDownloadLinkAdapter } from './services/adapters/xml-download-link.ad
     ErpAttachmentsCoreModule,
     FileAttachmentsModule,
     VinfastPartsModule,
+    EinvoiceSyncFinanceModule,
+    OriginalPdfProvidersModule,
   ],
   controllers: [
     InvoiceDebtsController,
@@ -123,7 +116,7 @@ import { XmlDownloadLinkAdapter } from './services/adapters/xml-download-link.ad
     InvoiceLifecycleService,
     InvoiceBranchService,
     InvoicePortalService,
-    InvoicePortalDetailApplier,
+    InvoiceSyncHooksRegistrar,
     InvoiceImportService,
     InvoiceFilesService,
     InvoiceBulkDownloadService,
@@ -150,17 +143,6 @@ import { XmlDownloadLinkAdapter } from './services/adapters/xml-download-link.ad
     InvoiceCategoryMemoryService,
     InvoiceItemCodeResolverService,
     InvoiceAdjustmentService,
-    InvoiceProviderDetectorService,
-    InvoiceCaptchaSolverService,
-    ProviderAdapterRegistry,
-    VinfastInvoiceAdapter,
-    EasyInvoiceAdapter,
-    MisaInvoiceAdapter,
-    ViettelInvoiceAdapter,
-    HiloInvoiceAdapter,
-    CyberbillInvoiceAdapter,
-    XmlDownloadLinkAdapter,
-    InvoicePdfDownloadWorkerService,
     InvoiceOriginalPdfFacade,
     ErpInvoicesCoreService,
     InvoiceDashboardService,
@@ -178,7 +160,7 @@ import { XmlDownloadLinkAdapter } from './services/adapters/xml-download-link.ad
     InvoiceItemCodeResolverService,
     InvoiceAdjustmentService,
     InvoiceOriginalPdfFacade,
-    InvoiceProviderDetectorService,
+    OriginalPdfProvidersModule,
   ],
 })
 export class ErpInvoicesCoreModule {}

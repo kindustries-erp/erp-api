@@ -5,7 +5,7 @@ import {
   QueryStockVoucherUnionDto,
   QueryStockVoucherUnionOptionsDto,
   StockVoucherUnionQueryService,
-} from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
 import { GARAGE_STOCK_VOUCHER_SOURCES } from './config/inventory-movements-garage-vouchers.config';
 
 /** Facade danh sách chứng từ kho Garage gộp 4 loại phiếu. Chỉ đọc. */

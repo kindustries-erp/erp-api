@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/branches",
+  "entity": "BaseBranchEntity",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/branches/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseBranchEntity",
+    "createDto": null,
+    "contract": "BranchReferencePort",
+    "service": "AbstractBranchCommandService"
+  },
+  "serviceFile": "services/abstract-branch-command.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": ["entities", "services"]
+}

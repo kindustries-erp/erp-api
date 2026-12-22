@@ -17,9 +17,9 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { CasesGarageService } from '../cases-garage.service';
 import { UpdateCaseConfigDto } from '../dto/case-config-write.dto';
 import {
@@ -70,7 +70,7 @@ export class CasesGarageCommandsController {
   @Post()
   create(
     @Body() dto: CreateCaseDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.service.create(branch, dto, req.user?.sub ?? '');
@@ -86,7 +86,7 @@ export class CasesGarageCommandsController {
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCaseDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: AuditedRequest,
   ) {
     // Chỉ gắn ảnh chụp trước; ảnh sau để interceptor lấy cả body.
@@ -109,7 +109,7 @@ export class CasesGarageCommandsController {
   updateConfig(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCaseConfigDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: AuditedRequest,
   ) {
     return this.service.updateConfig(branch, id, dto, (change) => {
@@ -127,7 +127,7 @@ export class CasesGarageCommandsController {
   progress(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCaseProgressDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.service.updateProgress(branch, id, dto, req.user?.sub ?? '');
@@ -141,7 +141,7 @@ export class CasesGarageCommandsController {
   revert(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: RevertFieldsDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.service.revertCase(branch, id, dto.fields, req.user?.sub ?? '');
@@ -157,7 +157,7 @@ export class CasesGarageCommandsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
     @Body() dto: RevertFieldsDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.service.revertLine(branch, id, lineId, dto.fields);
   }
@@ -168,7 +168,7 @@ export class CasesGarageCommandsController {
   status(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateCaseStatusDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: RequestWithUser,
   ) {
     return this.service.updateStatus(
@@ -185,7 +185,7 @@ export class CasesGarageCommandsController {
   @Delete(':id')
   remove(
     @Param('id', new ParseUUIDPipe()) id: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.service.remove(branch, id);
   }
@@ -196,7 +196,7 @@ export class CasesGarageCommandsController {
   addLine(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: CaseServiceLineDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.service.addLine(branch, id, dto);
   }
@@ -208,7 +208,7 @@ export class CasesGarageCommandsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
     @Body() dto: CaseServiceLineDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.service.replaceLine(branch, id, lineId, dto);
   }
@@ -220,7 +220,7 @@ export class CasesGarageCommandsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
     @Body() dto: UpdateServicePartsCostDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.service.updatePartsCost(branch, id, lineId, dto.partsCost);
   }
@@ -231,7 +231,7 @@ export class CasesGarageCommandsController {
   removeLine(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('lineId', new ParseUUIDPipe()) lineId: string,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
   ) {
     return this.service.removeLine(branch, id, lineId);
   }

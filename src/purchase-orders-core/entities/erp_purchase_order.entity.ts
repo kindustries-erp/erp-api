@@ -10,7 +10,7 @@ import {
   OneToMany,
 } from 'typeorm';
 
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpPurchaseOrderLine } from './erp_purchase_order_line.entity';
 
 @Entity({ name: 'erp_purchase_orders' })
@@ -25,9 +25,9 @@ export class ErpPurchaseOrder {
   @Column({ type: 'uuid', name: 'supplier_id', nullable: true })
   supplierId: string | null;
 
-  @ManyToOne(() => ErpBusinessPartner)
+  @ManyToOne(() => BusinessPartner)
   @JoinColumn({ name: 'supplier_id' })
-  supplier?: ErpBusinessPartner;
+  supplier?: BusinessPartner;
 
   @Column({ type: 'timestamptz', name: 'order_date' })
   orderDate: string;

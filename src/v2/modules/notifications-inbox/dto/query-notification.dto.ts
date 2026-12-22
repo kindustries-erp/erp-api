@@ -4,7 +4,7 @@ import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import {
   NOTIFICATION_TYPES,
   type NotificationType,
-} from '@/v2/core/notifications-core';
+} from '@/v2/core/platform/notifications';
 
 export class QueryNotificationDto {
   @ApiPropertyOptional({ default: 1, minimum: 1 })

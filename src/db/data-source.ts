@@ -12,7 +12,7 @@ import { RbacRole } from '@/v2/modules/rbac-roles/entities/rbac-role.entity';
 import { RbacPermission } from '@/v2/modules/rbac-roles/entities/rbac-permission.entity';
 import { RbacUserRole } from '@/v2/modules/rbac-roles/entities/rbac-user-role.entity';
 import { ErpEmployee } from '../employees-core/entities/erp_employee.entity';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpInventoryTransaction } from '../inventory-core/entities/erp_inventory_transaction.entity';
@@ -61,6 +61,7 @@ import {
   FinanceBankAccountBalance,
   FinanceCashBook,
   FinanceCashBookBalance,
+  FinanceImportBatch,
   FinanceStatementFile,
 } from '../v2/modules/cashflow-vouchers-management/entities/finance-masters';
 import { ErpBankAccount } from '../bank-transactions-core/entities/erp_bank_account.entity';
@@ -112,6 +113,7 @@ import { DebtAllocationGarage } from '@/v2/modules/cashflow-garage/entities/debt
 import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
 import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from '@/v2/modules/cases-garage/entities/case-line-garage.entity';
+import { CaseInvoiceLineGarage } from '@/v2/modules/cases-garage/entities/case-invoice-line-garage.entity';
 import { CaseProgressLogGarage } from '@/v2/modules/cases-garage/entities/case-progress-log-garage.entity';
 import { CashflowVoucherGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-voucher-garage.entity';
 import { CashflowPartnerGarage } from '@/v2/modules/cashflow-garage/entities/cashflow-partner-garage.entity';
@@ -119,8 +121,10 @@ import { CashflowVoucherCaseSplitGarage } from '@/v2/modules/cashflow-garage/ent
 import { CashflowVoucherManagement } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-voucher-management.entity';
 import { CashflowInvoiceLink } from '@/v2/modules/cashflow-vouchers-management/entities/cashflow-invoice-link.entity';
 import { NetoffAllocation } from '@/v2/modules/netoff-flow-finance/entities/netoff-allocation.entity';
-import { ReconciliationBatch } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch.entity';
+import { ReconciliationBatchFinance } from '@/v2/modules/netoff-flow-finance/entities/reconciliation-batch-finance.entity';
 import { ReconciliationBatchGarage } from '@/v2/modules/cashflow-garage/reconciliation/entities/reconciliation-batch-garage.entity';
+import { EinvoiceSyncRunFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-finance.entity';
+import { EinvoiceSyncRunLineFinance } from '@/v2/modules/einvoice-sync-finance/entities/einvoice-sync-run-line-finance.entity';
 import { OperatingExpenseGarage } from '@/v2/modules/operating-expenses-garage/entities/operating-expense-garage.entity';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';
 import { VehicleReceptionGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception.entity';
@@ -145,6 +149,11 @@ import { InventoryMovementsGarageAdjustmentLine } from '@/v2/modules/inventory-m
 import { InventoryMovementsGarageBalance } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-balance.entity';
 import { InventoryMovementsGarageTransaction } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-transaction.entity';
 import { InventoryMovementsGarageCostLayer } from '@/v2/modules/inventory-movements-garage-ledger/entities/inventory-movements-garage-cost-layer.entity';
+import { GarageInvoiceStockBalance } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/garage-invoice-stock-balance.entity';
+import { GarageInvoiceStockTransaction } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/garage-invoice-stock-transaction.entity';
+import { GarageInvoiceStockCostLayer } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/garage-invoice-stock-cost-layer.entity';
+import { InvoiceItemLinkGarage } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/invoice-item-link-garage.entity';
+import { ItemInvoiceAliasGarage } from '@/v2/modules/inventory-movements-garage-invoice-ledger/entities/item-invoice-alias-garage.entity';
 import { InventoryMovementsGarageReceipt } from '@/v2/modules/inventory-movements-garage-receipts/entities/inventory-movements-garage-receipt.entity'; // api-v2-module:inventory-movements-garage-receipts:entity-imports
 import { InventoryMovementsGarageIssue } from '@/v2/modules/inventory-movements-garage-issues/entities/inventory-movements-garage-issue.entity'; // api-v2-module:inventory-movements-garage-issues:entity-imports
 import { InventoryMovementsGarageAdjustment } from '@/v2/modules/inventory-movements-garage-adjustments/entities/inventory-movements-garage-adjustment.entity'; // api-v2-module:inventory-movements-garage-adjustments:entity-imports
@@ -153,6 +162,7 @@ import {
   LoanPaymentEntity,
 } from '@/v2/modules/loans-tool/entities'; // api-v2-module:loans:entity-imports
 import { GarageItem } from '@/v2/modules/items-garage/entities/garage-item.entity'; // api-v2-module:items-garage:entity-imports
+import { GarageItemGroup } from '@/v2/modules/items-garage/entities/garage-item-group.entity';
 import { AiHubUsageLog } from '@/v2/modules/ai-hub-gateway/entities/ai-hub-usage-log.entity'; // api-v2-module:ai-hub-gateway:entity-imports
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity'; // api-v2-module:users-management:entity-imports
 import { AuthSession } from '@/v2/modules/auth-sessions/entities/auth-session.entity'; // api-v2-module:auth-sessions:entity-imports
@@ -194,7 +204,7 @@ const entities = [
   ErpAiLog,
   ErpAiPromptTemplate,
   ErpEmployee,
-  ErpBusinessPartner,
+  BusinessPartner,
   EmployeeManagement,
   ErpOperatingExpense,
   ErpInventoryItem,
@@ -280,6 +290,7 @@ const entities = [
   FinanceCashBook,
   FinanceBankAccountBalance,
   FinanceCashBookBalance,
+  FinanceImportBatch,
   FinanceStatementFile,
   GarageGoodsReceipt, // api-v2-module:goods-receipts-garage:entities
   GarageGoodsReceiptLine,
@@ -291,7 +302,7 @@ const entities = [
   CashflowVoucherManagement,
   CashflowInvoiceLink,
   NetoffAllocation,
-  ReconciliationBatch,
+  ReconciliationBatchFinance,
   ReconciliationBatchGarage,
   OperatingExpenseGarage,
   VehicleCheckTemplateGarage,
@@ -301,6 +312,7 @@ const entities = [
   CommissionSettlementGarage,
   CaseGarage,
   CaseInvoiceLinkGarage,
+  CaseInvoiceLineGarage,
   CaseLineGarage,
   CaseProgressLogGarage,
   GarageInventoryBalance,
@@ -310,12 +322,18 @@ const entities = [
   InventoryMovementsGarageBalance,
   InventoryMovementsGarageTransaction,
   InventoryMovementsGarageCostLayer,
+  GarageInvoiceStockBalance,
+  GarageInvoiceStockTransaction,
+  GarageInvoiceStockCostLayer,
+  InvoiceItemLinkGarage,
+  ItemInvoiceAliasGarage,
   InventoryMovementsGarageReceipt, // api-v2-module:inventory-movements-garage-receipts:entities
   InventoryMovementsGarageIssue, // api-v2-module:inventory-movements-garage-issues:entities
   InventoryMovementsGarageAdjustment, // api-v2-module:inventory-movements-garage-adjustments:entities
   LoanEntity, // api-v2-module:loans:entities
   LoanPaymentEntity,
   GarageItem, // api-v2-module:items-garage:entities
+  GarageItemGroup,
   AiHubUsageLog, // api-v2-module:ai-hub-gateway:entities
   UsersManagement, // api-v2-module:users-management:entities
   AuthSession, // api-v2-module:auth-sessions:entities
@@ -331,6 +349,8 @@ const entities = [
   PostingRuleLineEntity,
   JournalEntryEntity,
   JournalEntryLineEntity,
+  EinvoiceSyncRunFinance,
+  EinvoiceSyncRunLineFinance,
   // plop:api-v2-entities
 ];
 

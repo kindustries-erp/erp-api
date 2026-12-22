@@ -21,7 +21,7 @@ export const SIGNED_AMOUNT_SQL = '(v.credit_amount - v.debit_amount)';
 
 /** Tên đối tác đúng như màn hình hiện: danh mục theo `partner_id`, rồi tên chép từ sao kê, rồi tên đối ứng. */
 export const PARTNER_DISPLAY_SQL = `COALESCE(
-  (SELECT NULLIF(bp.name, '') FROM erp_business_partners bp WHERE bp.id = v.partner_id),
+  (SELECT NULLIF(bp.name, '') FROM business_partners_management bp WHERE bp.id = v.partner_id),
   NULLIF(v.partner_name, ''), v.correspondent_name)`;
 
 /**

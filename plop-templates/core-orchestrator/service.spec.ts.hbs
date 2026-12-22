@@ -1,60 +1,79 @@
-import { DataSource, EntityManager } from 'typeorm';
-import type { {{entity}}Event, {{baseContract}} } from '../contracts/{{family}}.contract';
+import type { DataSource, EntityManager } from 'typeorm';
+
+import { type FlowCommandMeta, FlowRejectedException, issue } from '@/v2/core/flows/base';
+
+import type { {{entity}}Event } from '../contracts/{{name}}.contract';
 import { {{serviceClass}} } from './{{serviceFile}}';
 
-class TestFlow extends {{serviceClass}} {
-  constructor(
-    protected readonly dataSource: DataSource,
-    protected readonly events: {{baseContract}},
-  ) {
-    super();
+const event: {{entity}}Event = {
+  type: 'DONE',
+  documentType: 'DOC',
+  documentId: 'd1',
+  actorId: 'u1',
+};
+
+const meta = (over: Partial<FlowCommandMeta> = {}): FlowCommandMeta => ({
+  actorId: 'u1',
+  idempotencyKey: 'k1',
+  dryRun: false,
+  note: null,
+  ...over,
+});
+
+function setup(saved: unknown = null) {
+  const publish = jest.fn().mockResolvedValue(undefined);
+  const work = jest.fn();
+
+  class TestFlow extends {{serviceClass}} {
+    protected readonly dataSource = {
+      transaction: (cb: (m: EntityManager) => Promise<unknown>) => cb({} as EntityManager),
+    } as unknown as DataSource;
+    protected readonly events = { publish };
+    protected readonly idempotency = {
+      claim: jest.fn().mockResolvedValue(saved),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+
+    apply(over: Partial<FlowCommandMeta> = {}, error?: string) {
+      return this.run({ operation: '{{name}}.apply', meta: meta(over), payload: {} }, ({ emit, issues }) => {
+        work();
+        emit(event);
+        if (error) issues.push(issue('RULE', error));
+        return Promise.resolve({ data: 'ok' });
+      });
+    }
   }
-
-  run<T>(work: (manager: EntityManager, emit: (e: {{entity}}Event) => void) => Promise<T>) {
-    return this.runInTransaction(work);
-  }
-}
-
-const event: {{entity}}Event = { type: 'DONE', documentType: 'DOC', documentId: 'd1' };
-
-function setup(publish = jest.fn().mockResolvedValue(undefined)) {
-  const manager = {} as EntityManager;
-  const dataSource = {
-    transaction: jest.fn((cb: (m: EntityManager) => Promise<unknown>) => cb(manager)),
-  } as unknown as DataSource;
-  return { flow: new TestFlow(dataSource, { publish }), publish, dataSource };
+  return { flow: new TestFlow(), publish, work };
 }
 
 describe('{{serviceClass}}', () => {
-  it('phát sự kiện sau khi commit', async () => {
+  it('ghi xong thì trả FlowResult và phát sự kiện', async () => {
     const { flow, publish } = setup();
-    const out = await flow.run(async (_m, emit) => {
-      emit(event);
-      expect(publish).not.toHaveBeenCalled();
-      return 'ok';
+    await expect(flow.apply()).resolves.toMatchObject({
+      operation: '{{name}}.apply',
+      dryRun: false,
+      replayed: false,
+      data: 'ok',
     });
-    expect(out).toBe('ok');
-    expect(publish).toHaveBeenCalledWith(event);
+    expect(publish).toHaveBeenCalledWith([event]);
   });
 
-  it('rollback thì không phát sự kiện nào', async () => {
-    const { flow, publish } = setup();
-    await expect(
-      flow.run(async (_m, emit) => {
-        emit(event);
-        throw new Error('lỗi bước giữa');
-      }),
-    ).rejects.toThrow('lỗi bước giữa');
+  it('cùng khóa thì trả kết quả đã lưu, không chạy lại', async () => {
+    const { flow, publish, work } = setup({ data: 'đã lưu' });
+    await expect(flow.apply()).resolves.toMatchObject({ replayed: true, data: 'đã lưu' });
+    expect(work).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('lỗi phát sự kiện chỉ ghi log, kết quả đã commit vẫn trả về', async () => {
-    const { flow } = setup(jest.fn().mockRejectedValue(new Error('hết hạn')));
-    await expect(
-      flow.run(async (_m, emit) => {
-        emit(event);
-        return 'ok';
-      }),
-    ).resolves.toBe('ok');
+  it('chạy thử thì không phát sự kiện', async () => {
+    const { flow, publish } = setup();
+    await expect(flow.apply({ dryRun: true })).resolves.toMatchObject({ dryRun: true });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('có lỗi nghiệp vụ thì từ chối và không phát sự kiện', async () => {
+    const { flow, publish } = setup();
+    await expect(flow.apply({}, 'sai luật')).rejects.toBeInstanceOf(FlowRejectedException);
+    expect(publish).not.toHaveBeenCalled();
   });
 });

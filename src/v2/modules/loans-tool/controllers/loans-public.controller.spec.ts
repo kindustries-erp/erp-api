@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { LoansPublicController } from './loans-public.controller';
 import { LoansService } from '../loans.service';
-import { AmortizationMethod } from '@/v2/core/loans-core';
+import { AmortizationMethod } from '@/v2/core/data/loans';
 
 describe('LoansPublicController', () => {
   let controller: LoansPublicController;

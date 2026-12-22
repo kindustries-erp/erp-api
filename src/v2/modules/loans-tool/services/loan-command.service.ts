@@ -14,7 +14,7 @@ import {
 } from '../dto';
 import { LoanResponseDto } from '../dto/loan-response.dto';
 import { LoanMapper } from '../helpers/loan.mapper';
-import { LoanStatus } from '@/v2/core/loans-core';
+import { LoanStatus } from '@/v2/core/data/loans';
 import {
   assertLoanOwnership,
   generateLoanCode,

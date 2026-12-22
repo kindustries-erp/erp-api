@@ -11,8 +11,8 @@ import {
   FileOwnerRegistry,
   FileOwnerType,
   type FileOwnerPolicyPort,
-} from '@/v2/core/file-attachments-core';
-import { PURCHASE_REQUEST_STATUS } from '@/v2/core/procurement-requests-core/contracts/procurement-requests.contract';
+} from '@/v2/core/platform/file-attachments';
+import { PURCHASE_REQUEST_STATUS } from '@/v2/core/data/procurement-requests/contracts/procurement-requests.contract';
 import { GarageProcurementRequest } from '../entities/procurement-request.entity';
 
 /** Số tệp còn hiệu lực tối đa trên một đề nghị mua garage. */

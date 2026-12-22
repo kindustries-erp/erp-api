@@ -20,6 +20,7 @@ describe('toCashflowVoucherRow', () => {
     } as unknown as CashflowVoucherGarage);
     expect(row).toMatchObject({
       amount: 1500000.5,
+      direction: 'IN',
       caseId: null,
       note: null,
       createdAt: '2026-11-17T01:00:00.000Z',
@@ -51,6 +52,7 @@ describe('toCashflowVoucherRow', () => {
       qrAccountNumber: '0123456789',
       qrTransferContent: 'PC-1',
     });
+    expect(withQr.direction).toBe('OUT');
     const empty = toCashflowVoucherRow(
       base as unknown as CashflowVoucherGarage,
     );

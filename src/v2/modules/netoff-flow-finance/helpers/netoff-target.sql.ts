@@ -1,5 +1,6 @@
 import { cashflowSearchCondition } from '@/v2/modules/cashflow-vouchers-management/helpers/cashflow-search.sql';
 
+import { INVOICE_DEBT_JOIN, NETOFF_INVOICE_COLUMNS } from './netoff-flow.sql';
 import {
   invoiceNettedSql,
   pairNettedSql,
@@ -33,19 +34,14 @@ SELECT al.id, al.source_id, al.amount::float8 AS amount, al.origin,
 
 /** Một hóa đơn đích để đọc (không khóa): cùng cột với bản khóa, thêm số đã cấn và đối tác. $1 id. */
 export const TARGET_INVOICE_SQL = `
-SELECT i.id,
-       concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code,
+SELECT ${NETOFF_INVOICE_COLUMNS},
        i.invoice_no, to_char(i.invoice_date, 'YYYY-MM-DD') AS issue_date,
-       CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
-       coalesce(i.total_amount, 0)::float8 AS total_amount,
-       i.tax_invoice_status, i.is_deleted,
-       coalesce((SELECT sum(a.offset_amount) FROM finance_invoice_adjustments a
-                  WHERE a.original_invoice_id = i.id), 0)::float8 AS offset_amount,
        ${invoiceNettedSql('i.id')}::float8 AS used_amount,
        p.id AS partner_id
   FROM finance_invoices i
+  ${INVOICE_DEBT_JOIN}
   LEFT JOIN LATERAL (
-    SELECT bp.id FROM erp_business_partners bp
+    SELECT bp.id FROM business_partners_management bp
      WHERE bp.is_deleted = false
        AND bp.tax_code = CASE i.direction WHEN 'OUT' THEN i.buyer_tax_code ELSE i.seller_tax_code END
      LIMIT 1

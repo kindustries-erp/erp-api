@@ -14,7 +14,7 @@ import {
   applyAmountColumnFilter,
   applyAmountColumnSearch,
 } from './engines/garage-cashflow-query.engine';
-import type { ExportProgressReporter } from '@/v2/core/export-jobs-core';
+import type { ExportProgressReporter } from '@/v2/core/engines/export-jobs';
 
 @Injectable()
 export class GarageCashflowExportService {

@@ -1,23 +1,28 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildApiV2Data } from './apiV2Data.mjs';
-import { API_CORE_STYLES, ORCHESTRATOR_STYLE } from './apiCoreData.mjs';
+import { API_CORE_KINDS, CORE_TIERS, ORCHESTRATOR_KIND, TIER_STYLE } from './apiCoreData.mjs';
 
 // `module`/`moduleFile` không bắt buộc: lõi base mới không có module Nest.
-const MANIFEST_FIELDS = ['family', 'style', 'barrel'];
+const MANIFEST_FIELDS = ['tier', 'family', 'style', 'serviceKind', 'barrel'];
 const MANIFEST_CLASSES = ['entity', 'createDto', 'contract', 'service'];
 // Lõi orchestrator không có entity và DTO
 const ORCHESTRATOR_CLASSES = ['contract', 'service'];
 
-/** Đọc `core.manifest.json` của các họ trong `src/v2/core/` (chỉ họ có manifest hợp lệ). */
+/**
+ * Họ lõi dùng được cho plop: `<tầng>/<tên>` trong `src/v2/core/`, chỉ họ có manifest hợp lệ và có `serviceKind`
+ * (lõi nền như platform/base, xlsx không có kiểu service nên không ghép module mỏng được).
+ */
 export function listCoreFamilies(baseDir) {
   const coreRoot = join(baseDir, 'src/v2/core');
   if (!existsSync(coreRoot)) return [];
-  return readdirSync(coreRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
+  return CORE_TIERS.filter((tier) => existsSync(join(coreRoot, tier)))
+    .flatMap((tier) =>
+      readdirSync(join(coreRoot, tier), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => `${tier}/${entry.name}`),
+    )
     .filter((family) => {
-      if (!family.endsWith('-core')) return false;
       try {
         readCoreManifest(baseDir, family);
         return true;
@@ -39,12 +44,15 @@ export function readCoreManifest(baseDir, family) {
   for (const key of MANIFEST_FIELDS) {
     if (!manifest[key]) throw new Error(`Manifest của họ "${family}" thiếu trường "${key}"`);
   }
-  const classKeys = manifest.style === ORCHESTRATOR_STYLE ? ORCHESTRATOR_CLASSES : MANIFEST_CLASSES;
+  if (TIER_STYLE[manifest.tier] !== manifest.style || !family.startsWith(`${manifest.tier}/`)) {
+    throw new Error(`Manifest của họ "${family}" có tier/style không khớp thư mục`);
+  }
+  const classKeys = manifest.serviceKind === ORCHESTRATOR_KIND ? ORCHESTRATOR_CLASSES : MANIFEST_CLASSES;
   for (const key of classKeys) {
     if (!manifest.baseClasses?.[key]) throw new Error(`Manifest của họ "${family}" thiếu baseClasses.${key}`);
   }
-  if (!API_CORE_STYLES.includes(manifest.style)) {
-    throw new Error(`Style "${manifest.style}" của họ "${family}" không hợp lệ`);
+  if (!API_CORE_KINDS.includes(manifest.serviceKind)) {
+    throw new Error(`serviceKind "${manifest.serviceKind}" của họ "${family}" không hợp lệ`);
   }
   return manifest;
 }
@@ -76,7 +84,7 @@ export function coreFieldNames(baseDir, family) {
  * `coreFields`: tên trường lõi đã có (từ `coreFieldNames`); trùng tên thì ném lỗi trước khi ghi file.
  */
 export function buildApiThinData(answers, manifest, coreFields = []) {
-  if (manifest.style === ORCHESTRATOR_STYLE) {
+  if (manifest.serviceKind === ORCHESTRATOR_KIND) {
     throw new Error(
       `Họ "${manifest.family}" là lõi orchestrator (không có entity). Module mỏng cần họ engine hoặc abstract-services.`,
     );
@@ -102,7 +110,7 @@ export function buildApiThinData(answers, manifest, coreFields = []) {
     wire: Boolean(answers.wireInput),
     modulePath: `src/v2/modules/${v2.moduleName}`,
     family: manifest.family,
-    style: manifest.style,
+    kind: manifest.serviceKind,
     coreBarrel: `@/v2/core/${manifest.family}`,
     coreModule: manifest.module ?? '',
     baseEntity: manifest.baseClasses.entity,

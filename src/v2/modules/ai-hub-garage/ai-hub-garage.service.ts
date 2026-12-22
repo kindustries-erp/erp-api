@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AiDocumentFile } from '@/v2/core/ai-hub-core';
+import { AiDocumentFile } from '@/v2/core/engines/ai-hub';
 import { GARAGE_ITEM_CATALOG } from '@/v2/modules/items-garage/items-garage.tokens';
 import type { GarageItemCatalog } from '@/v2/modules/items-garage/items-garage.tokens';
 import { CreatePrFromInvoiceDto } from './dto/create-pr-from-invoice.dto';

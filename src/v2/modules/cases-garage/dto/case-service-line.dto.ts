@@ -8,7 +8,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 
 /** Một dòng hạng mục khi tạo/sửa vụ việc. Tên field theo từ điển V1 → V2 (camelCase EN). */
 export class CaseServiceLineDto {

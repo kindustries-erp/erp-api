@@ -1,4 +1,4 @@
-import { formatExportTimestamp } from '@/v2/core/export-jobs-core';
+import { formatExportTimestamp } from '@/v2/core/engines/export-jobs';
 import type { ExportCasesDto } from '../dto/case-export.dto';
 
 const PREFIX = 'Bang_ke_phieu_dich_vu';

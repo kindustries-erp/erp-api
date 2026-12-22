@@ -21,7 +21,7 @@ import { ErpInventoryTrackingSerial } from '../entities/erp_inventory_tracking_s
 import { ErpVehicle } from '../../erp-mfg-core/entities/erp_vehicle.entity';
 import { ErpInventoryItem } from '../entities/erp_inventory_item.entity';
 import { ErpSerialLifecycle } from '../entities/erp_serial_lifecycle.entity';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 
 const j: any = jest;
 
@@ -250,7 +250,7 @@ describe('Inventory voucher posting chain integration', () => {
       [ErpInventoryTrackingSerial, { findOneBy: jest.fn(), save: jest.fn() }],
       [ErpVehicle, { findOneBy: jest.fn(), save: jest.fn() }],
       [ErpInventoryItem, itemRepo],
-      [ErpBusinessPartner, { findOneBy: jest.fn() }],
+      [BusinessPartner, { findOneBy: jest.fn() }],
     ]);
 
     const manager = makeManager(repoMap);
@@ -495,7 +495,7 @@ describe('Inventory voucher posting chain integration', () => {
       [ErpVehicle, vehicleRepo],
       [ErpInventoryItem, itemRepo],
       [ErpSerialLifecycle, lifecycleRepo],
-      [ErpBusinessPartner, { findOneBy: jest.fn(), save: jest.fn() }],
+      [BusinessPartner, { findOneBy: jest.fn(), save: jest.fn() }],
     ]);
 
     const manager = makeManager(repoMap);

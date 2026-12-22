@@ -17,7 +17,7 @@ import {
   RequireAnyPermissions,
   RequirePermissions,
 } from '../../auth/decorators/require-permissions.decorator';
-import { ErpResource, ErpAction } from '@/v2/core/rbac-core';
+import { ErpResource, ErpAction } from '@/v2/core/platform/rbac';
 import { rejectLegacyNetoff } from '../../accounting-core/helpers/legacy-netoff.helper';
 import { InvoiceDebtsService } from '../services/invoice-debts.service';
 import { InvoiceDebtsExportBackgroundService } from '../services/invoice-debts-export-background.service';

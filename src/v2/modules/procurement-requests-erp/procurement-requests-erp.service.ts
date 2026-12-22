@@ -1,21 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { RbacAccessService } from '@/v2/core/rbac-core';
-import { toPurchaseRequestResponse } from '@/v2/core/procurement-requests-core/helpers/procurement-request.mapper';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
+import { toPurchaseRequestResponse } from '@/v2/core/data/procurement-requests/helpers/procurement-request.mapper';
 import {
   PurchaseRequestAction,
   PurchaseRequestStatus,
-} from '@/v2/core/procurement-requests-core/contracts/procurement-requests.contract';
+} from '@/v2/core/data/procurement-requests/contracts/procurement-requests.contract';
 import {
   PurchaseRequestPoDraftDto,
   PurchaseRequestResponseDto,
-} from '@/v2/core/procurement-requests-core/dto/procurement-request-response.dto';
-import { PurchaseRequestListResponseDto } from '@/v2/core/procurement-requests-core/dto/procurement-request-list-response.dto';
+} from '@/v2/core/data/procurement-requests/dto/procurement-request-response.dto';
+import { PurchaseRequestListResponseDto } from '@/v2/core/data/procurement-requests/dto/procurement-request-list-response.dto';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
-import { resolveApprovalEmails } from '@/v2/core/approval-core/helpers/approval-people';
-import { remainingPoDraftLinesOf } from '@/v2/core/procurement-requests-core/services/procurement-request-engine.service';
-import { toApprovalEventResponse } from '@/v2/core/approval-core/helpers/approval-event.mapper';
+import { resolveApprovalEmails } from '@/v2/core/engines/approval/helpers/approval-people';
+import { remainingPoDraftLinesOf } from '@/v2/core/data/procurement-requests/services/procurement-request-engine.service';
+import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
-import { ApprovalEventResponseDto } from '@/v2/core/approval-core/dto/approval-event-response.dto';
+import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
 import {
   CreateProcurementRequestDto,
   ListProcurementRequestsDto,
@@ -26,7 +26,7 @@ import { ProcurementRequestQueryService } from './services/procurement-request-q
 
 /** Facade: điều phối giữa command, query và chuyển sang response DTO. */
 @Injectable()
-export class ErpProcurementRequestsService {
+export class ProcurementRequestsService {
   constructor(
     private readonly command: ProcurementRequestCommandService,
     private readonly query: ProcurementRequestQueryService,

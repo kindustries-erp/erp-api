@@ -3,9 +3,14 @@ import type { DataSource, EntityManager } from 'typeorm';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
+import { JournalDimensionLookupService } from './journal-dimension-lookup.service';
 import { JournalEntryCommandService } from './journal-entry-command.service';
 
-function setup(entry: Partial<JournalEntryEntity> | null, accounts = 2) {
+function setup(
+  entry: Partial<JournalEntryEntity> | null,
+  accounts = 2,
+  dimensionRows: object[] = [],
+) {
   const entries = {
     findOne: jest.fn().mockResolvedValue(entry),
     update: jest.fn(),
@@ -17,7 +22,10 @@ function setup(entry: Partial<JournalEntryEntity> | null, accounts = 2) {
     delete: jest.fn(),
     insert: jest.fn(),
   };
-  const chart = { count: jest.fn().mockResolvedValue(accounts) };
+  const chart = {
+    count: jest.fn().mockResolvedValue(accounts),
+    find: jest.fn().mockResolvedValue(dimensionRows),
+  };
   const query = jest.fn((sql: string) =>
     Promise.resolve(sql.includes('max(') ? [{ last: 7 }] : []),
   );
@@ -36,7 +44,10 @@ function setup(entry: Partial<JournalEntryEntity> | null, accounts = 2) {
     transaction: <T>(run: (m: EntityManager) => Promise<T>) => run(manager),
   } as unknown as DataSource;
   return {
-    service: new JournalEntryCommandService(dataSource),
+    service: new JournalEntryCommandService(
+      dataSource,
+      new JournalDimensionLookupService(),
+    ),
     manager,
     entries,
     lines,
@@ -93,5 +104,185 @@ describe('JournalEntryCommandService', () => {
         'u1',
       ),
     ).rejects.toThrow(ConflictException);
+  });
+
+  describe('tài khoản tách theo chi nhánh và hóa đơn', () => {
+    const split = [
+      { id: '331', accountCode: '331', baseAccountId: null, isPostable: false },
+      {
+        id: '331-pq-1',
+        accountCode: '331011',
+        baseAccountId: '331',
+        branchId: 'pq',
+        invoiceFlag: 1,
+        isActive: true,
+      },
+      {
+        id: '331-dt-1',
+        accountCode: '331021',
+        baseAccountId: '331',
+        branchId: 'dt',
+        invoiceFlag: 1,
+        isActive: true,
+      },
+    ];
+    const source = (branchIds: string[]) =>
+      ({
+        sourceType: 'INVOICE',
+        sourceId: 's1',
+        date: '2026-12-01',
+        documentDate: null,
+        description: 'HD1',
+        subjectName: null,
+        reference: null,
+        branchIds,
+      }) as never;
+    const draft = (invoiceFlag: number | null) => ({
+      lines: [
+        {
+          accountId: '1561',
+          debit: 100,
+          credit: 0,
+          description: 'HD1',
+          invoiceFlag,
+        },
+        {
+          accountId: '331',
+          debit: 0,
+          credit: 100,
+          description: 'HD1',
+          invoiceFlag,
+        },
+      ],
+      warnings: [],
+      fingerprint: 'fp',
+    });
+
+    it('tạo bút toán: dòng vào tài khoản con của chi nhánh và lưu cờ hóa đơn', async () => {
+      const { service, manager, lines, entries } = setup(null, 2, split);
+      await service.createPending(manager, source(['pq']), draft(1), 'u1');
+      expect(lines.insert).toHaveBeenCalledWith([
+        expect.objectContaining({
+          accountId: '1561',
+          branchId: 'pq',
+          invoiceFlag: 1,
+        }),
+        expect.objectContaining({
+          accountId: '331-pq-1',
+          branchId: 'pq',
+          invoiceFlag: 1,
+        }),
+      ]);
+      expect(entries.create).toHaveBeenCalledWith(
+        expect.objectContaining({ warnings: [] }),
+      );
+    });
+
+    it('chứng từ hai chi nhánh: mỗi phần vào tài khoản con của chi nhánh đó', async () => {
+      const { service, manager, lines } = setup(null, 2, split);
+      await service.createPending(
+        manager,
+        source(['pq', 'dt']),
+        draft(1),
+        'u1',
+      );
+      const written = (
+        lines.insert.mock.calls[0][0] as { accountId: string; credit: string }[]
+      ).filter((l) => Number(l.credit) > 0);
+      expect(written.map((l) => [l.accountId, l.credit])).toEqual([
+        ['331-pq-1', '50.00'],
+        ['331-dt-1', '50.00'],
+      ]);
+    });
+
+    it.each([
+      ['thiếu chi nhánh', [] as string[], 1],
+      ['chưa chọn có hay không hóa đơn', ['pq'], null],
+      ['chưa sinh tài khoản con', ['lvl'], 1],
+    ])('%s: giữ tài khoản gốc và gắn cảnh báo', async (_, branchIds, flag) => {
+      const { service, manager, lines, entries } = setup(null, 2, split);
+      await service.createPending(
+        manager,
+        source(branchIds),
+        draft(flag),
+        'u1',
+      );
+      expect(lines.insert).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ accountId: '331' })]),
+      );
+      expect(entries.create).toHaveBeenCalledWith(
+        expect.objectContaining({ warnings: ['CHILD_ACCOUNT_MISSING'] }),
+      );
+    });
+
+    it('sửa tay từ chối tài khoản đã tách', async () => {
+      const { service } = setup(pending, 2, split);
+      await expect(
+        service.update('e1', {
+          lines: [
+            { accountId: '1561', debit: 10, credit: 0 },
+            { accountId: '331', debit: 0, credit: 10 },
+          ],
+        }),
+      ).rejects.toThrow('hãy chọn tài khoản con');
+    });
+
+    it('sửa tay chọn tài khoản con: dòng nhận chi nhánh và cờ của tài khoản con', async () => {
+      const { service, lines } = setup(pending, 2, split);
+      await service.update('e1', {
+        lines: [
+          { accountId: '1561', debit: 10, credit: 0 },
+          { accountId: '331-dt-1', debit: 0, credit: 10 },
+        ],
+      });
+      expect(lines.insert).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            accountId: '331-dt-1',
+            branchId: 'dt',
+            invoiceFlag: 1,
+          }),
+        ]),
+      );
+    });
+
+    it('đổi chi nhánh chứng từ: chọn lại tài khoản con theo chi nhánh mới', async () => {
+      const { service, manager, lines, entries } = setup(
+        { ...pending, warnings: ['CHILD_ACCOUNT_MISSING'] },
+        2,
+        split,
+      );
+      lines.find.mockResolvedValue([
+        {
+          accountId: '1561',
+          debit: '100',
+          credit: '0',
+          branchId: 'pq',
+          invoiceFlag: 1,
+          description: 'HD1',
+        },
+        {
+          accountId: '331-pq-1',
+          debit: '0',
+          credit: '100',
+          branchId: 'pq',
+          invoiceFlag: 1,
+          description: 'HD1',
+        },
+      ]);
+      await service.reallocate(manager, 'INVOICE', 's1', ['dt']);
+      expect(lines.insert).toHaveBeenCalledWith([
+        expect.objectContaining({ accountId: '1561', branchId: 'dt' }),
+        expect.objectContaining({
+          accountId: '331-dt-1',
+          branchId: 'dt',
+          invoiceFlag: 1,
+        }),
+      ]);
+      expect(entries.update).toHaveBeenCalledWith('e1', {
+        branchIds: ['dt'],
+        warnings: [],
+      });
+    });
   });
 });

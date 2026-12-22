@@ -28,8 +28,8 @@ import {
   FileCategory,
   FileOwnerType,
   STORAGE_HARD_LIMITS,
-} from '@/v2/core/file-attachments-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+} from '@/v2/core/platform/file-attachments';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   DEFAULT_STORAGE_POLICY,
   FileAttachmentsService,

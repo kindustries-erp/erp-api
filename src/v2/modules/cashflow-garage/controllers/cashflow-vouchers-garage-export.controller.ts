@@ -18,13 +18,13 @@ import type { Response } from 'express';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   exportProgressStream,
   sendReadyExportFile,
-} from '@/v2/core/export-jobs-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+} from '@/v2/core/engines/export-jobs';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { QueryCashflowVoucherGarageDto } from '../dto/query-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarageExportService } from '../services/cashflow-voucher-garage-export.service';
 
@@ -61,7 +61,7 @@ export class CashflowVouchersGarageExportController {
   @Post('background')
   start(
     @Body() dto: QueryCashflowVoucherGarageDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Request() req: AuthedRequest,
   ) {
     return this.exporter.start(branchId, dto, this.userId(req));

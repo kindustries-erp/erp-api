@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { invoiceSearchTerms } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
-import type { NetoffDirection } from '@/v2/core/netoff-flow-core';
+import { invoiceSearchTerms } from '@/v2/core/data/invoices/helpers/invoice-search.sql';
+import type { NetoffDirection } from '@/v2/core/flows/netoff';
 
 import {
   type NetoffInvoiceRow,

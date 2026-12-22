@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
-import { USER_STATUSES } from '@/v2/core/users-core';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
+import { USER_STATUSES } from '@/v2/core/platform/users';
 
 /** Cập nhật tài khoản. Email và mật khẩu không đổi qua đây (có endpoint riêng cho mật khẩu). */
 export class UpdateUserDto {

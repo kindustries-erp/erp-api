@@ -16,7 +16,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import { OpexRecurrenceType } from '../entities/operating-expense-garage.enums';
 
 /** numeric(18,2): tối đa 16 chữ số phần nguyên, 2 chữ số thập phân, cho phép âm (điều chỉnh giảm). */

@@ -63,4 +63,19 @@ describe('toExportListFilter', () => {
     expect(f.column_filters).toBe('{}');
     expect(f.date_ranges).toBeUndefined();
   });
+
+  it('caseSource đi theo cả hai chế độ để file khớp tab đang mở', () => {
+    expect(
+      toExportListFilter('B1', {
+        mode: 'by-current-filter',
+        caseSource: 'KGARA_OJ' as never,
+      }).caseSource,
+    ).toBe('KGARA_OJ');
+    expect(
+      toExportListFilter('B1', {
+        mode: 'by-period',
+        caseSource: 'REGULAR' as never,
+      }).caseSource,
+    ).toBe('REGULAR');
+  });
 });

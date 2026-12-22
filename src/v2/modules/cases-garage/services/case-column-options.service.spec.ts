@@ -50,6 +50,20 @@ describe('CaseColumnOptionsService', () => {
     }
   });
 
+  it('caseSource=KGARA_OJ: gợi ý chỉ lấy từ phiếu đồng bộ TK2', async () => {
+    cap.respond((sql) =>
+      sql.includes('COUNT(DISTINCT') ? [{ total: '0' }] : [],
+    );
+    await service.findOptions('b1', 'licensePlate', {
+      caseSource: 'KGARA_OJ' as never,
+    });
+    expect(cap.calls.length).toBeGreaterThan(0);
+    for (const { sql } of cap.calls) {
+      expect(sql).toContain('"c"."account_key" =');
+      expect(sql).not.toContain('NOT ("c"."origin"');
+    }
+  });
+
   it('invoiceNumbers: trả danh sách số hóa đơn distinct trong phạm vi đã lọc', async () => {
     cap.respond((sql) =>
       sql.includes('COUNT(*)')

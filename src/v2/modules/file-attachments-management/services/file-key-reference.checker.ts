@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   FILE_KEY_REFERENCE_SOURCES,
   type FileKeyReferenceSource,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 
 export interface KeyReferenceReport {
   total: number;

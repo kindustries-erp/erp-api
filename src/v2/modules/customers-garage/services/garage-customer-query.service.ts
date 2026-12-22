@@ -16,6 +16,7 @@ import {
 } from '@/common/utils/table-query';
 import { QueryGarageCustomerDto } from '../dto/garage-customer.dto';
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import type { GarageCustomerType } from '../enums/garage-customer-type.enum';
 import {
   GARAGE_CUSTOMER_SEARCH_COLUMNS,
   GARAGE_CUSTOMER_TABLE_COLUMNS,
@@ -89,18 +90,28 @@ export class GarageCustomerQueryService {
 
   /**
    * Gợi ý khi gõ: chuỗi chỉ gồm số (từ 3 chữ số) thì tìm SĐT theo phần đầu số thuê bao (`0912`, `912` → `84912%`);
-   * có chữ thì tìm tên bỏ dấu (từ 2 ký tự).
+   * có chữ thì tìm tên bỏ dấu (từ 2 ký tự). Có `customerType` thì chỉ gợi ý khách loại đó, và chưa gõ
+   * đủ ký tự thì trả các khách đầu tiên của loại đó (dropdown chọn bên bảo hiểm).
    */
-  suggest(q: string, limit = 8): Promise<GarageCustomer[]> {
+  suggest(
+    q: string,
+    limit = 8,
+    customerType?: GarageCustomerType,
+  ): Promise<GarageCustomer[]> {
     const isPhone = /^[\d\s+().-]+$/.test(q);
     const local = phoneLocalDigits(q);
     const name = toNameSearch(q);
-    if (isPhone ? local.length < 3 : name.length < 2)
-      return Promise.resolve([]);
+    const tooShort = isPhone ? local.length < 3 : name.length < 2;
+    // Có loại khách (dropdown): chưa gõ đủ thì trả danh sách theo tên của loại đó.
+    if (tooShort && !customerType) return Promise.resolve([]);
 
     const qb = this.baseQuery().take(limit);
-    if (isPhone) qb.andWhere('c.phone LIKE :phone', { phone: `84${local}%` });
-    else qb.andWhere('c.nameSearch LIKE :name', { name: `%${name}%` });
+    if (!tooShort && isPhone)
+      qb.andWhere('c.phone LIKE :phone', { phone: `84${local}%` });
+    else if (!tooShort)
+      qb.andWhere('c.nameSearch LIKE :name', { name: `%${name}%` });
+    if (customerType)
+      qb.andWhere('c.customerType = :customerType', { customerType });
     return qb.orderBy('c.name', 'ASC').addOrderBy('c.id', 'ASC').getMany();
   }
 

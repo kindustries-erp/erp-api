@@ -5,7 +5,7 @@ description: Module tri thức Nhật ký Kiểm toán Hệ thống (Audit Logs 
 
 # 🛡️ Module Tri Thức: Audit Core & System Activity Tracking - Backend (`erp-api`)
 
-> **Trạng thái v2 (2026-11-15)**: ghi + đọc đã chuyển sang `src/v2/core/audit-core/` (base: types, sanitizer, `buildAuditDiff`, `AbstractAuditWriterService`) và `src/v2/modules/audit-logs/` (route `/api/v2/audit-logs`, bảng **`audit_logs`**). V1 `src/audit-core` chỉ còn lớp ủy quyền mỏng giữ chữ ký/route cũ (`/api/v1/audit-logs-core`), dùng **một** bộ đệm ghi duy nhất của v2. Web `auditCoreApi` gọi `/api/v2/audit-logs` (client `erp-web/src/v2/modules/audit-logs/api/auditLogsV2Api.ts`). Bảng cũ `erp_audit_logs` giữ nguyên làm bản lưu, không còn được ghi. Các mục 2-5 bên dưới mô tả v1 gốc; **mục 8 là hiện trạng v2 và có hiệu lực khi mâu thuẫn**.
+> **Trạng thái v2 (2026-11-15)**: ghi + đọc đã chuyển sang `src/v2/core/platform/audit/` (base: types, sanitizer, `buildAuditDiff`, `AbstractAuditWriterService`) và `src/v2/modules/audit-logs/` (route `/api/v2/audit-logs`, bảng **`audit_logs`**). V1 `src/audit-core` chỉ còn lớp ủy quyền mỏng giữ chữ ký/route cũ (`/api/v1/audit-logs-core`), dùng **một** bộ đệm ghi duy nhất của v2. Web `auditCoreApi` gọi `/api/v2/audit-logs` (client `erp-web/src/v2/modules/audit-logs/api/auditLogsV2Api.ts`). Bảng cũ `erp_audit_logs` giữ nguyên làm bản lưu, không còn được ghi. Các mục 2-5 bên dưới mô tả v1 gốc; **mục 8 là hiện trạng v2 và có hiệu lực khi mâu thuẫn**.
 
 ## 1. Tổng quan Nghiệp vụ
 
@@ -176,7 +176,7 @@ Khi chỉnh sửa module `audit-core`:
 
 **Cấu trúc**
 ```text
-src/v2/core/audit-core/            # base-only: types, sanitizer(+spec), buildAuditDiff, AbstractAuditWriterService, manifest
+src/v2/core/platform/audit/            # base-only: types, sanitizer(+spec), buildAuditDiff, AbstractAuditWriterService, manifest
 src/v2/modules/audit-logs/
 ├── entities/audit-log.entity.ts   # @Entity('audit_logs'), cột như erp_audit_logs, 4 index IDX_audit_logs_*
 ├── dto/ helpers/                  # DTO query/response, mapper, bộ lọc column_filters/column_search/sorts (giữ ngữ nghĩa V1)
@@ -191,7 +191,7 @@ src/v2/modules/audit-logs/
 
 **Tách V1 / V2 (không dùng chung, không import chéo)**
 - V1 (`src/audit-core`, `src/audit-logs`): writer, query, interceptor, scheduler, entity `ErpAuditLog` riêng, bảng `erp_audit_logs`, route `/api/v1/audit-logs-core`. Chỉ ghi route ngoài `/api/v2`.
-- V2 (`src/v2/core/audit-core`, `src/v2/modules/audit-logs`): bảng `audit_logs`, route `/api/v2/audit-logs`. Interceptor V2 chỉ ghi route `/api/v2/*`. Caller V2 (`users-management`, `auth-sessions`) dùng `AuditWriterService` của V2, không dùng `AuditCoreService`.
+- V2 (`src/v2/core/platform/audit`, `src/v2/modules/audit-logs`): bảng `audit_logs`, route `/api/v2/audit-logs`. Interceptor V2 chỉ ghi route `/api/v2/*`. Caller V2 (`users-management`, `auth-sessions`) dùng `AuditWriterService` của V2, không dùng `AuditCoreService`.
 - Hai interceptor toàn cục cùng đăng ký ở `app.module.ts`, mỗi bên có `isV2Route` riêng để phân vùng. Hai bên không thấy log của nhau.
 - Guard: `src/audit-core/audit-v1-v2-isolation.spec.ts` quét import (đường dẫn phân giải thật) và fail nếu V1 import audit v2 hoặc V2 import `audit-core`/`audit-logs` của V1.
 
@@ -204,4 +204,4 @@ src/v2/modules/audit-logs/
 - **Retention phụ thuộc `ENABLE_CRON`**: v1 dùng `@Cron` chạy ở mọi môi trường (dọn `erp_audit_logs`); v2 là `ScheduledJob` nên chỉ chạy khi `ENABLE_CRON=true` (dọn `audit_logs`). Môi trường không đặt biến này sẽ không xóa log V2 cũ.
 - Một request đăng nhập sinh 2 dòng (`LOGIN_*` do auth service + `POST` do interceptor): hành vi từ trước, không phải ghi trùng.
 - Caller V1 (`auth`, `users-admin`, `garage-cashflow`...) gọi `AuditCoreService.recordAction` và ghi vào `erp_audit_logs`; caller V2 gọi `AuditWriterService` và ghi vào `audit_logs`.
-- Test: `bunx jest src/v2/core/audit-core src/v2/modules/audit-logs src/audit-core src/audit-logs --forceExit`.
+- Test: `bunx jest src/v2/core/platform/audit src/v2/modules/audit-logs src/audit-core src/audit-logs --forceExit`.

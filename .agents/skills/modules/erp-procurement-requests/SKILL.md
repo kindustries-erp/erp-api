@@ -1,19 +1,19 @@
 ---
 name: erp-procurement-requests
-description: Module tri thức Đề nghị mua (Purchase Request) họ ERP thường trong erp-api. Chứa bảng erp_proc_requests / erp_proc_request_lines, vòng đời duyệt (DRAFT → PENDING_APPROVAL → APPROVED → CLOSED/CANCELLED), trục đặt hàng ordering_status, endpoint, RBAC approve/reject và cách PO lấy số lượng còn lại.
+description: Module tri thức Đề nghị mua (Purchase Request) họ ERP thường trong erp-api. Chứa bảng proc_requests_erp / proc_request_lines_erp, vòng đời duyệt (DRAFT → PENDING_APPROVAL → APPROVED → CLOSED/CANCELLED), trục đặt hàng ordering_status, endpoint, RBAC approve/reject và cách PO lấy số lượng còn lại.
 ---
 
 # Module Tri Thức: Đề nghị mua (ERP thường)
 
-Module `src/v2/modules/procurement-requests-erp`. Lõi nghiệp vụ dùng chung ở `src/v2/core/procurement-requests-core` (contract, engine thuần, lớp abstract command/ordering). Module chỉ gắn bảng, quyền, route và facade.
+Module `src/v2/modules/procurement-requests-erp`. Lõi nghiệp vụ dùng chung ở `src/v2/core/data/procurement-requests` (contract, engine thuần, lớp abstract command/ordering). Module chỉ gắn bảng, quyền, route và facade.
 
 ## 1. Database
 
-Bảng `erp_proc_requests` (header) và `erp_proc_request_lines` (dòng, FK `request_id` ON DELETE CASCADE). Migration: `20261105100500-CreateProcurementTables.ts`.
+Bảng `proc_requests_erp` (header) và `proc_request_lines_erp` (dòng, FK `request_id` ON DELETE CASCADE). Migration: `20261105100500-CreateProcurementTables.ts`.
 
-**Header `erp_proc_requests`**: `id`, `request_no` (unique), `request_date`, `needed_date`, `title`, `requester_employee_id`, `status`, `ordering_status`, `estimated_total`, `remarks`, `submitted_by/at`, `approved_by/at`, `rejected_by/at`, `reject_reason`, `cancelled_by/at`, `cancel_reason`, `closed_at`, `close_reason`, `created_by`, `is_deleted`, `created_at`, `updated_at`.
+**Header `proc_requests_erp`**: `id`, `request_no` (unique), `request_date`, `needed_date`, `title`, `requester_employee_id`, `status`, `ordering_status`, `estimated_total`, `remarks`, `submitted_by/at`, `approved_by/at`, `rejected_by/at`, `reject_reason`, `cancelled_by/at`, `cancel_reason`, `closed_at`, `close_reason`, `created_by`, `is_deleted`, `created_at`, `updated_at`.
 
-**Dòng `erp_proc_request_lines`**: `line_no`, `line_type` (`GOODS` | `SERVICE`), `item_id`, `item_code`, `item_name`, `description`, `qty_requested`, `qty_ordered`, `est_unit_price`, `est_amount`, `notes`.
+**Dòng `proc_request_lines_erp`**: `line_no`, `line_type` (`GOODS` | `SERVICE`), `item_id`, `item_code`, `item_name`, `description`, `qty_requested`, `qty_ordered`, `est_unit_price`, `est_amount`, `notes`.
 
 Ràng buộc CHECK: `line_type IN ('GOODS','SERVICE')`; `0 <= qty_ordered <= qty_requested`.
 
@@ -29,10 +29,10 @@ Ràng buộc CHECK: `line_type IN ('GOODS','SERVICE')`; `0 <= qty_ordered <= qty
 
 - `approve` cần quyền `APPROVE`, `reject` cần quyền `REJECT` (`ErpAction`). Không seed sẵn cho role nào; anh gán trong màn hình RBAC.
 - Chặn tự duyệt: người duyệt phải khác `created_by` (`assertNotSelfApproval`).
-- Mọi bước ghi một dòng vào `erp_approval_events` (`doc_type = PROCUREMENT_REQUEST`) trong cùng transaction, kèm tên role của người thao tác.
+- Mọi bước ghi một dòng vào `approval_events_management` (`doc_type = PROCUREMENT_REQUEST`) trong cùng transaction, kèm tên role của người thao tác.
 - Người thao tác lấy từ JWT (`req.user.sub`), không nhận từ body.
 - Khóa: `pessimistic_write` trên header trước khi kiểm tra trạng thái.
-- Lõi dùng chung `approval-core` (2026-11-06): không có dòng trong `erp_approval_settings` thì giữ hành vi cũ (LEGACY, `approverId` tùy chọn). Module họ thường không seed khóa.
+- Lõi dùng chung `approval-core` (2026-11-06): không có dòng trong `approval_settings_management` thì giữ hành vi cũ (LEGACY, `approverId` tùy chọn). Module họ thường không seed khóa.
 
 ## 4. Endpoint (`/api/v2/procurement-requests-erp`)
 
@@ -56,13 +56,13 @@ PO không import module này. Cổng `RequestLinkPort` do `ProcurementRequestLin
 
 ## 6. Tests
 
-`procurement-request.controller.spec.ts` (RBAC metadata), `procurement-requests.service.spec.ts` (facade dùng `getUserRoleNames`). Lõi có spec riêng ở `src/v2/core/procurement-requests-core/`.
+`procurement-request.controller.spec.ts` (RBAC metadata), `procurement-requests.service.spec.ts` (facade dùng `getUserRoleNames`). Lõi có spec riêng ở `src/v2/core/data/procurement-requests/`.
 
 ## Liên quan
 
 - Module Garage tương ứng: [`garage-procurement-requests`](../garage-procurement-requests/SKILL.md)
 - PO thường: [`erp-procurement-orders`](../erp-procurement-orders/SKILL.md)
-- Nhật ký duyệt dùng chung: lõi `src/v2/core/approval-core/` (base) và cài đặt `src/v2/modules/approval-management/`
+- Nhật ký duyệt dùng chung: lõi `src/v2/core/engines/approval/` (base) và cài đặt `src/v2/modules/approval-management/`
 
 ## 9. Cập nhật 2026-11-05: PR không tự đóng
 
@@ -81,7 +81,7 @@ PO không import module này. Cổng `RequestLinkPort` do `ProcurementRequestLin
 
 ## extraData (JSON tùy biến, 2026-11-08)
 
-- **DB**: cột `extra_data jsonb NOT NULL DEFAULT '{}'` (CHECK: object) trên: `erp_proc_requests`, `erp_proc_request_lines`. Migration `20261108120000-add-extra-data-to-v2-tables.ts`. Dữ liệu cũ là `{}`.
+- **DB**: cột `extra_data jsonb NOT NULL DEFAULT '{}'` (CHECK: object) trên: `proc_requests_erp`, `proc_request_lines_erp`. Migration `20261108120000-add-extra-data-to-v2-tables.ts`. Dữ liệu cũ là `{}`.
 - **DTO**: field `extraData?: Record<string, unknown>` (`@ExtraDataField()`, base-core). Không gửi thì không đổi.
 - **Ghi**: tạo mặc định `{}`. Sửa header merge cấp 1 (`null` xóa key). Dòng chứng từ ghi theo payload, không merge.
 - **Giới hạn**: 16 KB, sâu 5 cấp, key ≤ 64 ký tự, cấm `__proto__`/`constructor`/`prototype` (400 qua `RejectUnsafeExtraDataPipe` và service).

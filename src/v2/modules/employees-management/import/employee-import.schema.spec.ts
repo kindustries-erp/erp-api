@@ -1,6 +1,6 @@
 import * as ExcelJS from 'exceljs';
 
-import { ImportErrorCode, parseImportRows } from '@/v2/core/xlsx-core';
+import { ImportErrorCode, parseImportRows } from '@/v2/core/engines/xlsx';
 
 import { EMPLOYEE_IMPORT_SCHEMA } from './employee-import.schema';
 

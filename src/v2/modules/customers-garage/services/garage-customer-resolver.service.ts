@@ -9,6 +9,9 @@ import {
 
 export const GARAGE_CUSTOMER_CODE_PREFIX = 'KHG-';
 
+/** Khách do resolver trả về luôn có SĐT (tìm theo SĐT, tạo mới hoặc vừa nhận SĐT). */
+export type GarageCustomerWithPhone = GarageCustomer & { phone: string };
+
 export interface ResolveGarageCustomerInput {
   phone: string | null | undefined;
   /** Tên trên phiếu: dùng khi phải tạo khách mới. */
@@ -39,6 +42,7 @@ export async function nextGarageCustomerCode(
 
 /**
  * Tìm khách garage theo SĐT, chưa có thì tạo. Gọi trong transaction của phiếu.
+ * Khách đã chọn (`expectedId`) chưa có SĐT thì nhận SĐT của phiếu.
  * Hai request cùng SĐT: `ON CONFLICT DO NOTHING` trên unique index một phần, bên đến sau đọc lại khách đã có.
  */
 @Injectable()
@@ -46,7 +50,7 @@ export class GarageCustomerResolverService {
   async resolve(
     m: EntityManager,
     input: ResolveGarageCustomerInput,
-  ): Promise<GarageCustomer> {
+  ): Promise<GarageCustomerWithPhone> {
     const phone = normalizeVnPhone(input.phone);
     if (!phone) {
       throw new BadRequestException(
@@ -55,6 +59,10 @@ export class GarageCustomerResolverService {
     }
     const existing = await this.findByPhone(m, phone);
     if (input.expectedId && existing?.id !== input.expectedId) {
+      const claimed = existing
+        ? null
+        : await this.claimPhone(m, input.expectedId, phone, input.actorId);
+      if (claimed) return claimed;
       throw new BadRequestException(
         'Số điện thoại không khớp khách hàng đã chọn',
       );
@@ -75,8 +83,35 @@ export class GarageCustomerResolverService {
     return saved;
   }
 
-  findByPhone(m: EntityManager, phone: string): Promise<GarageCustomer | null> {
-    return m.findOne(GarageCustomer, { where: { phone, isDeleted: false } });
+  /**
+   * Khách đã chọn chưa có SĐT (nhập từ file đối tác) và SĐT trên phiếu chưa thuộc ai: gán SĐT cho khách đó.
+   * Khách đã có SĐT khác thì trả `null` (caller báo không khớp).
+   */
+  private async claimPhone(
+    m: EntityManager,
+    customerId: string,
+    phone: string,
+    actorId?: string | null,
+  ): Promise<GarageCustomerWithPhone | null> {
+    const updated = (await m.query(
+      `UPDATE "garage_customers" SET "phone" = $2, "updated_by" = $3, "updated_at" = now()
+        WHERE "id" = $1 AND "is_deleted" = false AND "phone" IS NULL
+        RETURNING "id"`,
+      [customerId, phone, actorId ?? null],
+    )) as unknown[];
+    if (!updated.length) return null;
+    return m.findOne(GarageCustomer, {
+      where: { id: customerId, isDeleted: false },
+    }) as Promise<GarageCustomerWithPhone | null>;
+  }
+
+  findByPhone(
+    m: EntityManager,
+    phone: string,
+  ): Promise<GarageCustomerWithPhone | null> {
+    return m.findOne(GarageCustomer, {
+      where: { phone, isDeleted: false },
+    }) as Promise<GarageCustomerWithPhone | null>;
   }
 
   /**

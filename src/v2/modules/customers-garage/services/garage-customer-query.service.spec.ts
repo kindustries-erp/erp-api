@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { GarageCustomerType } from '../enums/garage-customer-type.enum';
 import { GarageCustomerQueryService } from './garage-customer-query.service';
 
 const makeRepo = () => {
@@ -42,6 +43,44 @@ describe('GarageCustomerQueryService', () => {
     expect(qb.andWhere).toHaveBeenCalledWith('c.nameSearch LIKE :name', {
       name: '%nguyen an%',
     });
+  });
+
+  it('suggest có customerType thì chỉ lấy khách loại đó', async () => {
+    const { repo, qb } = makeRepo();
+    await new GarageCustomerQueryService(repo).suggest(
+      'Bảo Việt',
+      8,
+      GarageCustomerType.INSURER,
+    );
+
+    expect(qb.andWhere).toHaveBeenCalledWith('c.customerType = :customerType', {
+      customerType: GarageCustomerType.INSURER,
+    });
+  });
+
+  it('suggest có customerType mà chưa gõ thì liệt kê khách loại đó, không lọc chữ', async () => {
+    const { repo, qb } = makeRepo();
+    await new GarageCustomerQueryService(repo).suggest(
+      '',
+      20,
+      GarageCustomerType.INSURER,
+    );
+
+    expect(qb.andWhere).toHaveBeenCalledTimes(1);
+    expect(qb.andWhere).toHaveBeenCalledWith('c.customerType = :customerType', {
+      customerType: GarageCustomerType.INSURER,
+    });
+    expect(qb.take).toHaveBeenCalledWith(20);
+  });
+
+  it('suggest không có customerType thì không lọc loại', async () => {
+    const { repo, qb } = makeRepo();
+    await new GarageCustomerQueryService(repo).suggest('Bảo Việt');
+
+    expect(qb.andWhere).not.toHaveBeenCalledWith(
+      'c.customerType = :customerType',
+      expect.anything(),
+    );
   });
 
   it('suggest quá ngắn thì trả rỗng, không query', async () => {

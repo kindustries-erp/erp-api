@@ -5,7 +5,7 @@ description: Module tri thức Đơn mua (Procurement Order, PO) họ Garage tro
 
 # Module Tri Thức: Đơn mua (Garage)
 
-Module `src/v2/modules/procurement-orders-garage`. Dùng chung lõi `src/v2/core/procurement-orders-core` với họ thường. Khác biệt: bảng, quyền, tiền tố `GDMH`, chi nhánh, route, và cổng liên kết PR Garage.
+Module `src/v2/modules/procurement-orders-garage`. Dùng chung lõi `src/v2/core/data/procurement-orders` với họ thường. Khác biệt: bảng, quyền, tiền tố `GDMH`, chi nhánh, route, và cổng liên kết PR Garage.
 
 ## 1. Database
 
@@ -19,7 +19,7 @@ Module `src/v2/modules/procurement-orders-garage`. Dùng chung lõi `src/v2/core
 Giống họ thường: DRAFT, PENDING_APPROVAL, APPROVED, ISSUED, CLOSED, CANCELLED, cộng REJECTED (xem mục 9). Các quy tắc submit, approve (chốt `approved_total`), reject, recall, issue, cancel, close giữ nguyên. `fulfillment_status` suy ra từ dòng.
 
 - `approve`/`reject` cần `APPROVE`/`REJECT`, chặn tự duyệt.
-- Nhật ký `erp_approval_events` với `doc_type = GARAGE_PROCUREMENT_ORDER`.
+- Nhật ký `approval_events_management` với `doc_type = GARAGE_PROCUREMENT_ORDER`.
 - Số phiếu: tiền tố `GDMH`.
 
 ## 3. Giao nhận và nghiệm thu
@@ -124,7 +124,7 @@ Quyền resource: `garage_procurement_orders`. Seed từ `garage_purchase_orders
 ## Cập nhật 2026-11-11: thu hồi và nhận hàng
 
 - Thu hồi (`recall`) chỉ người tạo (`created_by`), áp ở lõi `procurement-orders-core`; người duyệt hoặc người khác nhận 403 "Chỉ người tạo mới được thu hồi". Web ẩn nút qua `applyApprovalGate`.
-- Nhận hàng (GR post/cancel) đi qua orchestrator `procurement-flow-garage` (xem skill của module đó): tăng/hoàn `qty_fulfilled` và ghi sổ `garage_stock_*` cùng transaction. Người tạo PO nhận thông báo sau commit (đích `PROCUREMENT_ORDER_GARAGE`, web chưa có deep link).
+- Nhận hàng (GR post/cancel) đi qua orchestrator `procurement-process-garage` (xem skill của module đó): tăng/hoàn `qty_fulfilled` và ghi sổ `garage_stock_*` cùng transaction. Người tạo PO nhận thông báo sau commit (đích `PROCUREMENT_ORDER_GARAGE`, web chưa có deep link).
 
 ## 13. Cập nhật 2026-11-12: tạo/cập nhật và ghi nhận một bước (save-and-confirm)
 
@@ -163,3 +163,7 @@ Quyền resource: `garage_procurement_orders`. Seed từ `garage_purchase_orders
 ## 18. Cập nhật 2026-12-08: thống kê tab
 
 - `GET /stats` (READ, khai báo trước `:id`): `total`, `byStatus`, `byFulfillmentStatus`, `byPaymentStatus`, `totalAmount`. Chỉ tính đơn chưa xóa; tổng tiền bỏ `CANCELLED`/`REJECTED`.
+
+## Chi nhánh mặc định (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Tạo mới không gửi `branchId` (hoặc gửi `null`) thì server điền chi nhánh garage mặc định và `branchName` (`resolveGarageBranch`, skill `branches-core`). Vẫn sửa được khi còn nháp.

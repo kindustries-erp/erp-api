@@ -7,7 +7,7 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 
 ## 1. Ranh giới
 
-- **Lõi** `src/v2/core/inventory-movements-core/`: không có controller, không biết nghiệp vụ hay tên bảng cụ thể.
+- **Lõi** `src/v2/core/flows/inventory-movements/`: không có controller, không biết nghiệp vụ hay tên bảng cụ thể.
   - `entities/ledger/`: `BaseStockBalanceEntity`, `BaseStockTransactionEntity`, `BaseStockCostLayerEntity` (cột nền, không gắn bảng). Bảng cụ thể do module khai báo và truyền qua `StockLedgerConfig.tables`. Đặt trong thư mục con để generator `api-workflow-module` không đọc nhầm thành trường nền của header.
   - `entities/base-stock-voucher.entity.ts`: nền header chứng từ (id, status, createdBy, timestamps, isDeleted).
   - `entities/lines/base-stock-voucher-line.entity.ts`: nền dòng chứng từ (itemCode, qty, unitCost, amount, direction). Đặt trong `lines/` vì cùng lý do trên.
@@ -38,7 +38,7 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 - Mọi cộng/trừ tồn chạy trong transaction của chứng từ, sau khi đã khóa header.
 - Phương pháp giá vốn khai báo ở cấu hình ledger (`INVENTORY_MOVEMENTS_GARAGE_LEDGER`: `WEIGHTED_AVG`), không đổi theo request. Đổi phương pháp khi đã có số dư là sai số tồn cũ.
 - Đảo phiếu (`cancel`) không xóa bút toán gốc; chỉ ghi thêm `*_CANCEL`.
-- Bảng mới không có tiền tố `erp_`. Bảng nhập garage (module `goods-receipts-garage`) đã đổi tên sang `goods_receipts_garage`, `goods_receipt_lines_garage`, `inventory_balances_garage` (migration `20261108100000`), đã hợp nhất từ 2026-11-11: phiếu nhập garage ghi thẳng sổ `garage_stock_*` (`documentType GOODS_RECEIPT_GARAGE`) qua `procurement-flow-garage`; `inventory_balances_garage` không còn được ghi.
+- Bảng mới không có tiền tố `erp_`. Bảng nhập garage (module `goods-receipts-garage`) đã đổi tên sang `goods_receipts_garage`, `goods_receipt_lines_garage`, `inventory_balances_garage` (migration `20261108100000`), đã hợp nhất từ 2026-11-11: phiếu nhập garage ghi thẳng sổ `garage_stock_*` (`documentType GOODS_RECEIPT_GARAGE`) qua `procurement-process-garage`; `inventory_balances_garage` không còn được ghi.
 - Tên bảng, `docType` (`GARAGE_STOCK_*`) và giá trị resource RBAC (`garage_stock_*`) đã lưu dữ liệu, không đổi theo tên module.
 
 ## 3. Thứ tự đọc khi sửa
@@ -76,6 +76,33 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 - Lõi: `AbstractStockLineVoucherQueryService.findAll` trả `PagedList<H>` qua `toPagedList`.
 - Chưa có `column-options`, `summaries`, `extraData` cho list (thêm khi có màn hình web).
 
+## Số liệu chip tab tồn kho (2026-12-19)
+- `GET /api/v2/inventory-movements-garage-ledger/stats` (RBAC `garage_stock_ledger:read`, không nhận bộ lọc) trả `{ total, groups: { stockState: { ALL, IN_STOCK, OUT_OF_STOCK, NEGATIVE } }, metrics: { qtyOnHand, inventoryValue } }`. Lõi: `StockLedgerQueryService.getBalanceStats()` + `helpers/stock-balance-stats.helper.ts`, một truy vấn trên cùng nguồn dòng với `balances`.
+
 ## Bảng tồn lấy dòng từ danh mục mã hàng (`itemCatalog`, 2026-12-05)
 - `StockLedgerConfig.itemCatalog?: { entity, groupField? }` (entity extends `BaseItemEntity`). Khai báo thì `StockLedgerQueryService` chuyển list, column-options, tab sang `StockCatalogBalanceQuery` (`services/stock-catalog-balance-query.ts`): dòng = mã trong danh mục chưa xóa mềm và `isActive`, số dư nối theo mã (mã chưa có phiếu tồn 0); thêm cột `itemType`, `itemGroup` (từ `groupField`). Không khai báo thì giữ bảng số dư như cũ.
 - Đang dùng: `inventory-movements-garage-ledger` (`itemCatalog: { entity: GarageItem, groupField: 'itemGroup' }`). Web: cột Loại hàng, Nhóm sản phẩm, chi nhánh trên `StockBalanceTable`.
+
+## Phiếu xuất sinh từ phiếu dịch vụ (2026-12-20, module Plane `garage-stock-flow`, KINDU-5459)
+
+- `garage_stock_issues` có `source_type`, `source_id` (migration `20261220120000`); unique partial một phiếu sống mỗi nguồn (chưa xóa, khác `CANCELLED`). Phiếu từ phiếu dịch vụ: `source_type = 'GARAGE_CASE'`, `source_id = cases_garage.id`.
+- Bật bằng env `GARAGE_CASE_STOCK_ISSUE_FROM` (ngày ISO). Chưa đặt thì tắt; phiếu dịch vụ tạo trước ngày này không trừ kho. Bỏ biến là tắt ngay.
+- `GarageCaseStockIssueService.syncCase(manager, caseId, actorId)` chạy trong transaction của lệnh phiếu dịch vụ, idempotent. Quyết định do hàm thuần `helpers/case-stock-issue.planner.ts` (`NONE`/`CREATE`/`REPLACE`/`RETRY`/`CANCEL`): trừ kho khi phiếu `IN_PROGRESS` hoặc `COMPLETED`; dòng gộp theo mã; bỏ dòng `DV`, `CK`, không mã, số lượng ≤ 0. Dòng đổi khi phiếu xuất đã ghi sổ thì hủy (đảo sổ) rồi tạo phiếu mới; hủy phiếu cũ TRƯỚC khi kiểm tồn cho bộ dòng mới, vì hàng phiếu cũ đang giữ là của chính phiếu dịch vụ này. Dòng không đổi mà phiếu xuất còn `DRAFT` thì `RETRY`: kiểm tồn lại và thử ghi sổ ở mỗi lần phiếu dịch vụ đổi. Phiếu dịch vụ `COMPLETED` có phiếu xuất `POSTED` thì giữ nguyên hoàn toàn (kể cả khi dòng đổi hoặc bị xóa hết). Phiếu dịch vụ bị hủy hoặc xóa thì phiếu xuất bị hủy, kho hoàn.
+- Thiếu tồn hoặc mã chưa có trong danh mục: phiếu dịch vụ vẫn đổi trạng thái, phiếu xuất ở `DRAFT` với `extraData.pending = { reason, itemCodes }` (`INSUFFICIENT_STOCK`, `ITEM_NOT_IN_CATALOG`). Không tự tạo mã hàng. Thủ kho nhập hàng rồi `POST :id/post`, hoặc phiếu tự ghi sổ ở lần khớp kế tiếp (`RETRY`).
+- Số phiếu lấy theo max + 1 nên có thể trùng khi hai lệnh chạy cùng lúc: `createDraft` chạy trong savepoint, gặp lỗi unique của `voucher_no` (mã `23505`) thì lấy số lại, tối đa 3 lần; lỗi unique khác ném ra.
+- Phiếu xuất ghi kho theo chi nhánh của phiếu dịch vụ (trống thì chi nhánh garage mặc định), cùng quy ước phiếu nhập. Người thao tác: người gọi lệnh, không có thì người tạo phiếu xuất, rồi người tạo phiếu dịch vụ; không có ai thì chỉ tạo nháp.
+- API phiếu xuất: list và `GET :id` trả thêm `sourceType`, `sourceId`, `sourceCode` (số phiếu dịch vụ), `pendingReason`, `pendingItemCodes`; lọc `?sourceId=`. Client không ghi được nguồn. Phiếu có nguồn không sửa, hủy hay xóa tay: `PATCH`, `POST :id/cancel`, `DELETE` trả 400 (`assertManual` ở facade), vì lần khớp sau của phiếu dịch vụ sẽ sinh lại và trừ kho lần nữa; muốn hoàn kho thì sửa phụ tùng hoặc hủy ở phiếu dịch vụ. `POST :id/post` vẫn dùng được.
+- Sau commit, facade phiếu xuất (post, cancel) và `publishChanged` phát `DOCUMENT_CHANGED` scope `STOCK` để luồng hạch toán dựng bút toán giá vốn (xem skill `posting-flow-finance`).
+- Lõi nhận thêm: `nextVoucherNo(date, manager?)`, tham số `outer?` (transaction ngoài) ở command service, hook `extraWhere(query)` ở query service.
+- Smoke: `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-stock-flow` (27 kiểm tra).
+
+## Kho hóa đơn garage (2026-12-20, `garage-stock-flow` Chặng B, KINDU-5460)
+
+Sổ thứ hai của garage (scope `GARAGE_INVOICE`, bảng `garage_invoice_stock_*`) dùng lại engine và `StockLedgerQueryService` của lõi, không sửa lõi. Tăng theo hóa đơn mua, giảm theo hóa đơn bán, không sinh bút toán. Chi tiết: skill `inventory-movements-garage-invoice-ledger`.
+
+## Ngăn tồn có và không hóa đơn (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Hai sổ kho garage có `invoice_flag smallint not null default 0` trên bảng tồn, giao dịch, lớp giá (migration `20261220190000`). Số dư khóa theo `(sổ, chi nhánh, mã hàng, invoice_flag)`; mỗi ngăn có giá bình quân riêng.
+- Nhập theo cờ của dòng. Xuất lấy ngăn 0 trước, hết mới lấy ngăn 1; kiểm thiếu tồn trên tổng hai ngăn. Đảo chứng từ trả đúng ngăn đã lấy.
+- Danh mục tồn gộp các ngăn theo mã hàng. Kho hóa đơn luôn ghi ngăn 1 và `branchId` null (chỉ theo dõi số lượng toàn garage).
+- `ON CONFLICT` bám unique index mới: code cũ chạy trên DB đã migrate sẽ lỗi khi ghi sổ, nên deploy code cùng lúc với migration.

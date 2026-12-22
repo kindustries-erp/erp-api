@@ -10,14 +10,24 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKey,
+} from '@/v2/core/platform/flow-idempotency';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import {
   CashflowLinksFlowFinanceFacade,
@@ -42,6 +52,7 @@ const any = (action: ErpAction) => [
 /**
  * Liên kết dòng tiền V2 (sao kê/sổ quỹ) ↔ hóa đơn, CHỈ để tra cứu: không cấn trừ, không trừ công nợ,
  * không sinh bút toán. Cấn trừ vẫn làm ở luồng công nợ hiện có.
+ * Lệnh ghi trả `FlowResult`, bắt buộc header `Idempotency-Key`; lỗi là 400 `{ message, issues }`.
  */
 @ApiTags('cashflow-links-flow-finance')
 @ApiBearerAuth()
@@ -64,7 +75,7 @@ export class CashflowLinksFlowFinanceController {
     @Param('voucherId', ParseUUIDPipe) voucherId: string,
     @Query() query: QueryInvoiceSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.suggest(
       this.caller(req, branchId),
@@ -76,32 +87,43 @@ export class CashflowLinksFlowFinanceController {
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Liên kết một dòng tiền với nhiều hóa đơn' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @AuditLog({ actionType: 'INVOICE_LINK' })
   @Post('vouchers/:voucherId/invoice-links')
   linkInvoices(
     @Param('voucherId', ParseUUIDPipe) voucherId: string,
     @Body() dto: LinkInvoicesToVoucherDto,
+    @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.linkInvoicesToVoucher(
       this.caller(req, branchId),
       voucherId,
       dto,
+      toFlowMeta(dto, key, req.user?.sub),
     );
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Gỡ liên kết dòng tiền ↔ hóa đơn (xóa mềm)' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @AuditLog({ actionType: 'INVOICE_UNLINK' })
   @Delete('vouchers/:voucherId/invoice-links/:invoiceId')
   unlink(
     @Param('voucherId', ParseUUIDPipe) voucherId: string,
     @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
+    @Body() dto: FlowCommandDto,
+    @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
-    return this.facade.unlink(this.caller(req, branchId), voucherId, invoiceId);
+    return this.facade.unlink(
+      this.caller(req, branchId),
+      voucherId,
+      invoiceId,
+      toFlowMeta(dto, key, req.user?.sub),
+    );
   }
 
   @RequireAnyPermissions(...any(ErpAction.READ))
@@ -110,7 +132,7 @@ export class CashflowLinksFlowFinanceController {
   invoiceLinks(
     @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.invoiceLinks(this.caller(req, branchId), invoiceId);
   }
@@ -122,7 +144,7 @@ export class CashflowLinksFlowFinanceController {
     @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
     @Query() query: QueryInvoiceSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.voucherSuggestions(
       this.caller(req, branchId),
@@ -134,18 +156,21 @@ export class CashflowLinksFlowFinanceController {
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
   @ApiOperation({ summary: 'Liên kết một hóa đơn với nhiều dòng tiền' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @AuditLog({ actionType: 'INVOICE_LINK' })
   @Post('invoices/:invoiceId/voucher-links')
   linkVouchers(
     @Param('invoiceId', ParseUUIDPipe) invoiceId: string,
     @Body() dto: LinkVouchersToInvoiceDto,
+    @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.linkVouchersToInvoice(
       this.caller(req, branchId),
       invoiceId,
       dto,
+      toFlowMeta(dto, key, req.user?.sub),
     );
   }
 }

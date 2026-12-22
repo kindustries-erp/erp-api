@@ -1,12 +1,12 @@
 import * as ExcelJS from 'exceljs';
 
-import { writeDataTable } from '@/v2/core/xlsx-core';
+import { writeDataTable } from '@/v2/core/engines/xlsx';
 import {
   CHART_PALETTE,
   CHART_TINT,
   LABEL_MONEY_FMT,
   type XlsxChartSpec,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 import {
   BUCKET_UNIT_LABEL,
   buildCashflowSeries,

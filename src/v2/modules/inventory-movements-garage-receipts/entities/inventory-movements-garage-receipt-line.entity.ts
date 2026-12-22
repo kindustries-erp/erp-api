@@ -6,7 +6,7 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { BaseStockVoucherLineEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockVoucherLineEntity } from '@/v2/core/flows/inventory-movements';
 import type { InventoryMovementsGarageReceipt } from './inventory-movements-garage-receipt.entity';
 
 @Entity('garage_stock_receipt_lines')

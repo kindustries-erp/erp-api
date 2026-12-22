@@ -1,13 +1,13 @@
 import * as ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 
-import { injectCharts } from '@/v2/core/xlsx-core';
+import { injectCharts } from '@/v2/core/engines/xlsx';
 import {
   PNL_SHEET,
   buildPnlSheet,
   buildPnlTableRows,
 } from './garage-period-pnl.builder';
-import { LABEL_MONEY_FMT, LABEL_PERCENT_FMT } from '@/v2/core/xlsx-core';
+import { LABEL_MONEY_FMT, LABEL_PERCENT_FMT } from '@/v2/core/engines/xlsx';
 import type { PnlMonthRow } from './garage-pnl-month.helper';
 
 const month = (

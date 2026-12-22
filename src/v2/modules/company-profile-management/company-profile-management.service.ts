@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { toCompanyProfileResponse } from '@/v2/core/company-profile-core';
+import { toCompanyProfileResponse } from '@/v2/core/data/company-profile';
 import type { CompanyProfileResponseDto } from './dto/company-profile-response.dto';
 import type { UpdateCompanyProfileDto } from './dto/update-company-profile.dto';
 import { CompanyProfileCommandService } from './services/company-profile-command.service';

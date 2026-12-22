@@ -1,4 +1,4 @@
-import { ImportErrorCode, ImportRowError } from '@/v2/core/xlsx-core';
+import { ImportErrorCode, ImportRowError } from '@/v2/core/engines/xlsx';
 
 import type { EmployeeManagement } from '../entities/employee-management.entity';
 import {

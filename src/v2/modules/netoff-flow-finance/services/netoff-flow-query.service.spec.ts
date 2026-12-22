@@ -1,6 +1,6 @@
 import type { DataSource } from 'typeorm';
 
-import type { SuggestionVoucher } from '@/v2/core/cashflow-links-flow-core';
+import type { SuggestionVoucher } from '@/v2/core/flows/cashflow-links';
 
 import type { CashflowNetoffSourceAdapter } from '../adapters/cashflow-netoff-source.adapter';
 import type { NetoffLedgerAdapter } from '../adapters/netoff-ledger.adapter';

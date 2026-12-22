@@ -3,18 +3,25 @@ import { MODULE_METADATA } from '@nestjs/common/constants';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, getMetadataArgsStorage } from 'typeorm';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { BranchesManagementModule } from './branches-management.module';
 import { BranchesManagementService } from './branches-management.service';
-import { ErpBranchController } from './controllers/erp-branch.controller';
+import { BranchController } from './controllers/branch.controller';
 import { BranchManagement } from './entities/branch-management.entity';
 import { BranchManagementExternalLink } from './entities/branch-management-external-link.entity';
 
-/** DataSource do TypeOrmCoreModule (global) cung cấp ở app thật; test dựng bản giả toàn cục. */
+/** DataSource và RbacAccessService do module global cung cấp ở app thật; test dựng bản giả toàn cục. */
 function dataSourceStub(query: jest.Mock) {
   @Global()
   @Module({
-    providers: [{ provide: DataSource, useValue: { query } }],
-    exports: [DataSource],
+    providers: [
+      { provide: DataSource, useValue: { query } },
+      {
+        provide: RbacAccessService,
+        useValue: { hasAllPermissions: jest.fn() },
+      },
+    ],
+    exports: [DataSource, RbacAccessService],
   })
   class DataSourceStubModule {}
   return DataSourceStubModule;
@@ -42,7 +49,7 @@ describe('branches v2 DI and entity identity', () => {
         MODULE_METADATA.CONTROLLERS,
         BranchesManagementModule,
       ),
-    ).toEqual([ErpBranchController]);
+    ).toEqual([BranchController]);
   });
 
   it('resolve facade HTTP qua service của module và repository mock', async () => {

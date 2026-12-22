@@ -22,14 +22,17 @@ describe('NetoffTargetQueryService', () => {
     issue_date: '2026-11-01',
     cash_direction: 'OUT',
     total_amount: 1000,
-    offset_amount: 100,
+    adjustment_amount: -100,
+    linked_cash: 0,
+    original_code: null,
+    original_found: false,
     used_amount: 250.5,
     tax_invoice_status: 1,
     is_deleted: false,
     partner_id: 'p1',
   };
 
-  it('số còn phải cấn = tổng trừ HĐ điều chỉnh trừ đã cấn', async () => {
+  it('số còn phải cấn = tổng cộng HĐ điều chỉnh trừ đã cấn', async () => {
     const invoice = await setup([row]).service.invoice('i1');
     expect(invoice).toMatchObject({
       total: 900,

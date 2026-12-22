@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { invoiceSearchTerms } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+import { invoiceSearchTerms } from '@/v2/core/data/invoices/helpers/invoice-search.sql';
 
 import {
   INVOICE_VOUCHER_CANDIDATES_SQL,

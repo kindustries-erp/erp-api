@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsDateString,
   IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
 } from 'class-validator';
 
 export class SyncAdvancedInvoiceDto {
@@ -26,7 +28,8 @@ export class SyncAdvancedInvoiceDto {
 
   @ApiPropertyOptional({
     description:
-      'Hình thức hóa đơn: query (hóa đơn thường), sco-query (máy tính tiền), all',
+      'Không còn tác dụng, giữ cho client cũ. Server chọn hóa đơn theo chiều và kỳ.',
+    deprecated: true,
     enum: ['query', 'sco-query', 'all'],
     default: 'all',
   })
@@ -49,4 +52,21 @@ export class SyncAdvancedInvoiceDto {
   @IsNotEmpty()
   @IsDateString()
   toDate: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Thử lại cả hóa đơn đã tải lỗi trước đó (pdf_source = failed). Mặc định true.',
+    default: true,
+  })
+  @IsOptional()
+  @IsBoolean()
+  includeFailed?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'runId do client sinh để theo dõi tiến trình qua SSE portal/progress',
+  })
+  @IsOptional()
+  @IsUUID()
+  runId?: string;
 }

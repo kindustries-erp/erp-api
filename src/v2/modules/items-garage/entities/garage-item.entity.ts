@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { BaseItemEntity } from '@/v2/core/items-core';
+import { BaseItemEntity } from '@/v2/core/data/items';
 
 /** Dữ liệu gốc lưu kèm khi nạp danh mục từ file (chỉ chứa trường có giá trị). */
 export interface GarageItemRawData {
@@ -46,6 +46,28 @@ export class GarageItem extends BaseItemEntity {
   })
   unitPrice?: string | null;
 
+  /** Giá mua (giá nhập); điền sẵn giá vốn dòng báo giá khi chọn mã. Null là chưa có giá. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 2,
+    name: 'purchase_price',
+    nullable: true,
+  })
+  purchasePrice?: string | null;
+
   @Column({ type: 'jsonb', name: 'raw_data', nullable: true })
   rawData?: GarageItemRawData | null;
+
+  /** Ghi đè tài khoản hàng tồn kho của nhóm. Null là theo nhóm hàng. */
+  @Column({ type: 'uuid', name: 'inventory_account_id', nullable: true })
+  inventoryAccountId?: string | null;
+
+  /** Ghi đè tài khoản doanh thu của nhóm. Null là theo nhóm hàng. */
+  @Column({ type: 'uuid', name: 'revenue_account_id', nullable: true })
+  revenueAccountId?: string | null;
+
+  /** Ghi đè tài khoản giá vốn của nhóm. Null là theo nhóm hàng. */
+  @Column({ type: 'uuid', name: 'cogs_account_id', nullable: true })
+  cogsAccountId?: string | null;
 }

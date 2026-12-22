@@ -1,9 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import type { NetoffCommand } from '@/v2/core/netoff-flow-core';
+import type { FlowCommandMeta } from '@/v2/core/flows/base';
+import type { NetoffCommand } from '@/v2/core/flows/netoff';
 import { buildPagination } from '@/common/utils/paginated-result';
-import { ErpAction } from '@/v2/core/rbac-core';
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import { CASHFLOW_SOURCE_TYPE } from './adapters/cashflow-netoff-source.adapter';
 import { NetoffLedgerAdapter } from './adapters/netoff-ledger.adapter';
@@ -12,10 +13,7 @@ import type {
   QueryNetoffSuggestionsDto,
 } from './dto/netoff.dto';
 import type { NetoffTargetAllocationDto } from './dto/netoff-response.dto';
-import {
-  toNetoffOutcomeResponse,
-  toNetoffSourceSuggestions,
-} from './helpers/netoff-flow.mapper';
+import { toNetoffSourceSuggestions } from './helpers/netoff-flow.mapper';
 import {
   NetoffAccessService,
   type NetoffCaller,
@@ -79,9 +77,7 @@ export class NetoffFlowFinanceService {
       }
       items.push({
         id: row.id,
-        sourceId: row.source_id,
-        sourceType: row.source_type,
-        code: row.code,
+        source: { type: row.source_type, id: row.source_id, code: row.code },
         transDate: row.trans_date,
         description: row.description,
         amount: row.amount,
@@ -167,38 +163,24 @@ export class NetoffFlowFinanceService {
     return this.partners.history(sourceId);
   }
 
-  async preview(caller: NetoffCaller, dto: NetoffCommandDto) {
-    const command = toCommand(dto);
-    await this.guardCommand(caller, command);
-    return toNetoffOutcomeResponse(await this.flow.preview(command));
-  }
-
   async allocate(
     caller: NetoffCaller,
     dto: NetoffCommandDto,
-    idempotencyKey: string,
+    meta: FlowCommandMeta,
   ) {
     const command = toCommand(dto);
     await this.guardCommand(caller, command);
-    return toNetoffOutcomeResponse(
-      await this.flow.execute(command, {
-        actorId: caller.userId || null,
-        idempotencyKey,
-        note: dto.note ?? null,
-        reason: dto.note ?? null,
-      }),
-    );
+    return this.flow.apply(command, meta);
   }
 
-  async reverse(caller: NetoffCaller, allocationId: string, reason?: string) {
-    const command = { lines: [], reversalIds: [allocationId] };
-    await this.guardCommand(caller, command);
-    return toNetoffOutcomeResponse(
-      await this.flow.execute(command, {
-        actorId: caller.userId || null,
-        reason: reason ?? null,
-      }),
-    );
+  async reverse(
+    caller: NetoffCaller,
+    allocationId: string,
+    meta: FlowCommandMeta,
+  ) {
+    const reversalIds = [allocationId];
+    await this.guardCommand(caller, { lines: [], reversalIds });
+    return this.flow.reverse(reversalIds, meta);
   }
 
   /** Nguồn của cả dòng thêm lẫn dòng đảo đều phải trong quyền của người gọi. */

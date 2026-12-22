@@ -22,7 +22,7 @@ import {
   JOURNAL_STATUSES,
   type JournalSourceType,
   type JournalStatus,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
 import { QueryJournalEntryDto } from '../dto/query-journal-entry.dto';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
 import { toJournalEntryResponse } from '../helpers/journal-entry.mapper';

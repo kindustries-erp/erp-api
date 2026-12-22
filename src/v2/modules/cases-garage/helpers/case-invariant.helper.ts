@@ -4,7 +4,7 @@
  */
 import { CaseStatus } from '../entities/case-garage.enums';
 import { differs, toAmount } from '../rules/case-money.rules';
-import { toVnWall } from '@/v2/core/base-core/helpers/vn-time.util';
+import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 
 const zero = (v: unknown): number => toAmount(v) ?? 0;
 

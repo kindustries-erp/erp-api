@@ -9,6 +9,9 @@ import { ErpModuleAttributeDef } from '@/module-config/entities/erp_module_attri
 import { CaseGarage } from './entities/case-garage.entity';
 import { CaseInvoiceLinkGarage } from './entities/case-invoice-link-garage.entity';
 import { CaseLineGarage } from './entities/case-line-garage.entity';
+import { CaseInvoiceLineGarage } from './entities/case-invoice-line-garage.entity';
+import { CasesGarageInvoiceLinesController } from './controllers/cases-garage-invoice-lines.controller';
+import { CaseInvoiceLineService } from './services/case-invoice-line.service';
 import { CaseProgressLogGarage } from './entities/case-progress-log-garage.entity';
 import { GARAGE_CASE_PROJECTOR } from '@/kgara-api-core/hub/case-projector.port';
 import { CasesGarageService } from './cases-garage.service';
@@ -28,12 +31,14 @@ import { CaseConfigCommandService } from './services/case-config-command.service
 import { CaseLinkedInvoiceCommandService } from './services/case-linked-invoice-command.service';
 import { CaseConfigQueryService } from './services/case-config-query.service';
 import { CaseDocumentsQueryService } from './services/case-documents-query.service';
+import { DocumentGraphFinanceModule } from '@/v2/modules/document-graph-finance/document-graph-finance.module';
 import { CaseFinancialsQueryService } from './services/case-financials-query.service';
 import { CasesGarageWorkshopController } from './controllers/cases-garage-workshop.controller';
 import { CaseProgressLogCommandService } from './services/case-progress-log-command.service';
 import { CaseWorkshopQueryService } from './services/case-workshop-query.service';
 import { CaseWorkshopCandidatesService } from './services/case-workshop-candidates.service';
 import { CaseWorkshopTrackService } from './services/case-workshop-track.service';
+import { CaseIntakeService } from './services/case-intake.service';
 import { CaseWorkshopWorkersService } from './services/case-workshop-workers.service';
 import { CaseCommandService } from './services/case-command.service';
 import { CaseProgressCommandService } from './services/case-progress-command.service';
@@ -87,7 +92,7 @@ import { FilesModule } from '@/files/files.module';
 /**
  * Vụ việc garage v2: CRUD trên `cases_garage` + `case_lines_garage` (xe nhập tay `NATIVE`) và bản chiếu
  * xe KGARA_SYNC từ V1 qua `CaseProjectorService` (sửa đè ở v2 bằng `overrides`, không ghi ngược KGara). Route `api/v2/cases-garage`, quyền `GARAGE`
- * (READ/CREATE/UPDATE/DELETE). Số liệu cấn trừ/hóa đơn liên kết/lãi gộp vẫn đọc từ `kgara_*` (cùng UUID).
+ * (READ/CREATE/UPDATE/DELETE). Lãi gộp vẫn đọc từ `kgara_*` (cùng UUID); sơ đồ chứng từ liên kết chỉ đọc bảng V2 qua module `document-graph-finance`.
  */
 @Module({
   imports: [
@@ -100,12 +105,14 @@ import { FilesModule } from '@/files/files.module';
       CaseGarage,
       CaseInvoiceLinkGarage,
       CaseLineGarage,
+      CaseInvoiceLineGarage,
       CaseProgressLogGarage,
       VehicleReceptionGarage,
       VehicleReceptionCheckGarage,
       VehicleReceptionPhotoGarage,
     ]),
     GarageCustomersModule,
+    DocumentGraphFinanceModule,
     VehicleCheckTemplatesGarageModule,
     FileAttachmentsModule,
     CustomerCareGarageModule,
@@ -122,6 +129,7 @@ import { FilesModule } from '@/files/files.module';
     CasesGarageCommandsController,
     CasesGarageFinancialsController,
     CasesGarageLinkedInvoicesController,
+    CasesGarageInvoiceLinesController,
     CasesGarageConfigController,
     CasesGarageSyncController,
     CasesGarageExportController,
@@ -142,6 +150,7 @@ import { FilesModule } from '@/files/files.module';
     CaseColumnOptionsService,
     CaseConfigCommandService,
     CaseLinkedInvoiceCommandService,
+    CaseInvoiceLineService,
     CaseConfigQueryService,
     CaseDetailQueryService,
     CaseCustomerQueryService,
@@ -160,6 +169,7 @@ import { FilesModule } from '@/files/files.module';
     CaseWorkshopWorkersService,
     CaseWorkshopCandidatesService,
     CaseWorkshopTrackService,
+    CaseIntakeService,
     CaseProgressQueryService,
     CaseProjectorService,
     { provide: GARAGE_CASE_PROJECTOR, useExisting: CaseProjectorService },

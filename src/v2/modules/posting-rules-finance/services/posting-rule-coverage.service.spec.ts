@@ -1,5 +1,5 @@
 import type { DataSource } from 'typeorm';
-import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
+import { NETOFF_BLOCKED_TAX_STATUSES } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import { PostingRuleCoverageService } from './posting-rule-coverage.service';
 
 describe('PostingRuleCoverageService', () => {

@@ -1,31 +1,157 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import {
   AbstractPostingFlowService,
+  type JournalSourceType,
   type PostingScope,
   type PostingSourcePort,
-} from '@/v2/core/posting-flow-core';
+} from '@/v2/core/flows/posting';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
 import { CashflowPostingSourceAdapter } from '../adapters/cashflow-posting-source.adapter';
 import { InvoicePostingSourceAdapter } from '../adapters/invoice-posting-source.adapter';
+import { StockPostingSourceAdapter } from '../adapters/stock-posting-source.adapter';
 
-/** Ghép nguồn hóa đơn và dòng tiền vào lõi điều phối hạch toán. Kho nối thêm một adapter ở đây. */
+/** Khoảng ngày mở khi đồng bộ theo id: `sync` bắt buộc có khoảng ngày. */
+const STOCK_SYNC_FROM = '1900-01-01';
+const STOCK_SYNC_TO = '2999-12-31';
+
+/**
+ * Ghép nguồn hóa đơn, dòng tiền và nhóm kho garage vào lõi điều phối hạch toán.
+ * Nghe `DOCUMENT_CHANGED` để dựng lại bút toán của chứng từ vừa đổi.
+ */
 @Injectable()
-export class PostingFlowService extends AbstractPostingFlowService {
+export class PostingFlowService
+  extends AbstractPostingFlowService
+  implements OnModuleInit
+{
   protected readonly sources: PostingSourcePort[];
-  private readonly logger = new Logger(PostingFlowService.name);
 
   constructor(
     @InjectDataSource() dataSource: DataSource,
+    idempotency: FlowIdempotencyStore,
     rules: PostingRuleReaderService,
-    journal: JournalEntryCommandService,
+    private readonly journals: JournalEntryCommandService,
     invoices: InvoicePostingSourceAdapter,
     cashflow: CashflowPostingSourceAdapter,
+    private readonly bus: FlowEventBus,
+    private readonly stock: StockPostingSourceAdapter,
   ) {
-    super(dataSource, rules, journal);
-    this.sources = [invoices, cashflow];
+    super(dataSource, idempotency, rules, journals);
+    this.sources = [invoices, cashflow, stock];
+  }
+
+  onModuleInit(): void {
+    this.bus.subscribe('DOCUMENT_CHANGED', 'posting-flow-finance', (event) =>
+      this.onDocumentChanged(event.scope, event.ids, event.actorId),
+    );
+  }
+
+  private async onDocumentChanged(
+    scope: PostingScope,
+    ids: string[],
+    actorId: string | null,
+  ): Promise<void> {
+    if (scope === 'STOCK') return this.syncStockQuietly(ids, actorId);
+    await this.refreshQuietly(scope, ids, actorId);
+    if (scope === 'INVOICE') await this.syncInvoiceCases(ids, actorId);
+  }
+
+  /**
+   * Hóa đơn bán ra đổi hiệu lực (hủy, xóa, thay thế) làm phiếu dịch vụ gắn nó thành có hoặc không có hóa đơn:
+   * dựng lại bút toán doanh thu và giá vốn của các phiếu đó.
+   */
+  private async syncInvoiceCases(
+    invoiceIds: string[],
+    actorId: string | null,
+  ): Promise<void> {
+    if (!invoiceIds.length) return;
+    try {
+      const rows: { id: string }[] = await this.dataSource.query(
+        `WITH linked AS (SELECT DISTINCT case_id FROM case_invoice_links_garage
+                          WHERE link_type = 'OUT' AND invoice_id = ANY($1::uuid[]))
+         SELECT case_id AS id FROM linked
+         UNION ALL
+         SELECT v.id FROM garage_stock_issues v JOIN linked ON linked.case_id = v.source_id
+          WHERE v.source_type = 'GARAGE_CASE' AND v.is_deleted = false`,
+        [invoiceIds],
+      );
+      await this.syncStockQuietly(
+        rows.map((row) => row.id),
+        actorId,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không dựng lại được bút toán phiếu dịch vụ theo hóa đơn: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * Chứng từ nhóm kho vừa ghi sổ, hủy, hoặc phiếu dịch vụ vừa hoàn thành hay đổi liên kết hóa đơn. Khác hóa đơn
+   * và dòng tiền, bút toán chờ duyệt của nhóm này tự sinh. Nguồn không còn hiệu lực thì bút toán chờ duyệt
+   * được gỡ, bút toán đã ghi sổ chỉ bị đánh dấu lệch nguồn: kế toán phải hủy trước, hệ thống không tự sửa sổ.
+   * Không bao giờ ném lỗi.
+   */
+  async syncStockQuietly(
+    ids: string[],
+    actorId: string | null = null,
+  ): Promise<void> {
+    if (!ids.length) return;
+    try {
+      const meta = { actorId, idempotencyKey: null, dryRun: false, note: null };
+      const { issues } = await this.sync(
+        'STOCK',
+        { dateFrom: STOCK_SYNC_FROM, dateTo: STOCK_SYNC_TO, ids },
+        meta,
+      );
+      if (issues.length) {
+        this.logger.warn(
+          `Không dựng được ${issues.length} bút toán STOCK: ${issues[0].message}`,
+        );
+      }
+      await this.dataSource.transaction(async (manager) => {
+        for (const id of new Set(ids)) {
+          for (const type of this.stock.sourceTypes) {
+            await this.retireInactive(manager, type, id, actorId);
+          }
+        }
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Không dựng lại được bút toán STOCK: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async retireInactive(
+    manager: EntityManager,
+    type: JournalSourceType,
+    id: string,
+    actorId: string | null,
+  ): Promise<void> {
+    const latest = await this.journal.findLatest(manager, type, id);
+    if (latest?.status !== 'PENDING' && latest?.status !== 'POSTED') return;
+    if (await this.stock.load(manager, type, id)) return;
+    if (latest.status === 'POSTED') {
+      if (!latest.isStale)
+        await this.journal.setStale(manager, latest.id, true);
+      return;
+    }
+    if (type === 'SERVICE_CASE') {
+      // Gỡ hẳn thay vì từ chối: bỏ hóa đơn khỏi phiếu thì bút toán phải sinh lại được.
+      await this.journals.unpostSource(manager, type, id, actorId);
+      return;
+    }
+    await this.journal.reject(
+      manager,
+      latest.id,
+      actorId,
+      'Chứng từ kho đã hủy hoặc không còn giá trị.',
+    );
   }
 
   /**
@@ -39,10 +165,10 @@ export class PostingFlowService extends AbstractPostingFlowService {
   ): Promise<void> {
     if (!ids.length) return;
     try {
-      const errors = await this.refresh(scope, ids, actorId);
-      if (errors.length) {
+      const { issues } = await this.refresh(scope, ids, actorId);
+      if (issues.length) {
         this.logger.warn(
-          `Không dựng lại được ${errors.length} bút toán ${scope}: ${errors[0].message}`,
+          `Không dựng lại được ${issues.length} bút toán ${scope}: ${issues[0].message}`,
         );
       }
     } catch (error) {

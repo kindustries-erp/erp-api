@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 
 /** Một dòng cấn trừ: phiếu dịch vụ + số tiền. */
 export interface CaseSplitInput {

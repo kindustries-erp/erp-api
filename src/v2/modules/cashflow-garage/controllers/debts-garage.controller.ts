@@ -10,9 +10,9 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { toV2OverviewResponse } from '@/v2/core/base-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import { toV2OverviewResponse } from '@/v2/core/platform/base';
 import {
   QueryDebtGroupAllocationsDto,
   QueryDebtGroupCasesDto,
@@ -83,7 +83,7 @@ export class DebtsGarageController {
   @Get('customers')
   customersList(
     @Query() query: QueryGarageDebtDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.customers.findPage({
       ...query,
@@ -101,7 +101,7 @@ export class DebtsGarageController {
   @Get('customers/cases')
   customerCases(
     @Query() query: QueryDebtGroupCasesDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.groupCases('RECEIVABLE', query, branchId);
   }
@@ -113,7 +113,7 @@ export class DebtsGarageController {
   @Get('customers/allocations')
   customerAllocations(
     @Query() query: QueryDebtGroupAllocationsDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.groupAllocations('RECEIVABLE', query, branchId);
   }
@@ -123,7 +123,7 @@ export class DebtsGarageController {
   @Get('customers/column-options')
   customersColumnOptions(
     @Query('column') column: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
@@ -145,7 +145,7 @@ export class DebtsGarageController {
   @Get('suppliers')
   suppliersList(
     @Query() query: QueryGarageDebtDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.suppliers.findPage({
       ...query,
@@ -163,7 +163,7 @@ export class DebtsGarageController {
   @Get('suppliers/cases')
   supplierCases(
     @Query() query: QueryDebtGroupCasesDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.groupCases('PAYABLE', query, branchId);
   }
@@ -175,7 +175,7 @@ export class DebtsGarageController {
   @Get('suppliers/allocations')
   supplierAllocations(
     @Query() query: QueryDebtGroupAllocationsDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.groupAllocations('PAYABLE', query, branchId);
   }
@@ -185,7 +185,7 @@ export class DebtsGarageController {
   @Get('suppliers/column-options')
   suppliersColumnOptions(
     @Query('column') column: string,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('search') search?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
@@ -205,7 +205,7 @@ export class DebtsGarageController {
     summary: 'Số liệu tổng quan công nợ phải thu/phải trả (chip tab)',
   })
   @Get('stats')
-  stats(@ErpBranchId() branchId: string | undefined) {
+  stats(@CurrentBranchId() branchId: string | undefined) {
     return this.analytics.getStats(branchId);
   }
 
@@ -213,7 +213,7 @@ export class DebtsGarageController {
   @ApiOperation({ summary: 'Tổng quan phân tích công nợ phải thu và phải trả' })
   @Get('overview')
   async analyticsOverview(
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
     @Query('groupBy') groupBy?: string,
@@ -247,7 +247,7 @@ export class DebtsGarageController {
   horizonCases(
     @Param('horizon') horizon: string,
     @Query() query: QueryTimeHorizonCasesDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     if (!(TIME_HORIZONS as readonly string[]).includes(horizon)) {
       throw new BadRequestException('Mốc thời gian không hợp lệ.');

@@ -18,7 +18,7 @@ import {
   EMPLOYEE_DEPARTMENT_CODES,
   EMPLOYMENT_TYPE_CODES,
 } from '../helpers/employee-org.catalog';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import {
   BANK_ACCOUNT_NUMBER_PATTERN,
   normalizeBankAccountNumber,

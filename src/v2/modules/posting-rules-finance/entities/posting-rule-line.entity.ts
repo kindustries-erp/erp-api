@@ -6,12 +6,12 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { CoreBaseEntity } from '@/v2/core/base-core';
+import { CoreBaseEntity } from '@/v2/core/platform/base';
 import type {
   AccountSource,
   AmountBase,
   RuleSide,
-} from '@/v2/core/posting-flow-core/contracts/posting-flow-core.contract';
+} from '@/v2/core/flows/posting/contracts/posting-flow-core.contract';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { PostingRuleEntity } from './posting-rule.entity';
 

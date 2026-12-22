@@ -1,5 +1,5 @@
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
-import { toVnWall } from '@/v2/core/base-core/helpers/vn-time.util';
+import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 import { GARAGE_DEBT_BASELINE_DATE } from '../../cashflow-garage/helpers/garage-debt-sql.helper';
 import {
   PERIOD_DEBT_GROUP_KEYS,

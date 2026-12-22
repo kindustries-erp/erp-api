@@ -8,8 +8,8 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
-import { normalizeEmail } from '@/v2/core/users-core';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
+import { normalizeEmail } from '@/v2/core/platform/users';
 
 /** bcrypt chỉ dùng 72 byte đầu của mật khẩu, nên chặn dài hơn để tránh hiểu nhầm. */
 export const PASSWORD_MIN_LENGTH = 8;
