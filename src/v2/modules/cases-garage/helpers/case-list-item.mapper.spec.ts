@@ -25,6 +25,53 @@ const header = (over: Record<string, unknown> = {}) =>
   }) as unknown as CaseGarage;
 
 describe('toCaseListItem', () => {
+  it('bộ cột tiền kiểu KGara: phụ tùng/dịch vụ từ dòng, chiết khấu từ báo giá, chưa thuế = tổng − thuế', () => {
+    const item = toCaseListItem(
+      header({
+        totalAmountWithTax: '5297400.00',
+        vatAmount: '392400.00',
+        quoteDetail: { discountAmount: 545000 },
+      }),
+      { lineSplit: { parts: 2250000, service: 3200000 } },
+    );
+    expect(item).toMatchObject({
+      partsAmount: 2250000,
+      serviceAmount: 3200000,
+      discountAmount: 545000,
+      preTaxAmount: 4905000,
+      vatAmount: 392400,
+    });
+    expect(item.partsAmount! + item.serviceAmount! - item.discountAmount!).toBe(
+      item.preTaxAmount,
+    );
+  });
+
+  it('tách phải trả lấy từ bút toán; không có thì null cả bốn', () => {
+    const split = { parts: 500, outsource: 300, commission: 200, other: 170 };
+    expect(toCaseListItem(header(), { payableSplit: split })).toMatchObject({
+      payablePartsAmount: 500,
+      payableOutsourceAmount: 300,
+      payableCommissionAmount: 200,
+      payableOtherAmount: 170,
+    });
+    expect(toCaseListItem(header())).toMatchObject({
+      payablePartsAmount: null,
+      payableOutsourceAmount: null,
+      payableCommissionAmount: null,
+      payableOtherAmount: null,
+    });
+  });
+
+  it('thiếu dòng, báo giá hoặc tổng thì các cột tiền mới là null; thiếu thuế coi như 0', () => {
+    expect(toCaseListItem(header({ totalAmountWithTax: null }))).toMatchObject({
+      partsAmount: null,
+      serviceAmount: null,
+      discountAmount: null,
+      preTaxAmount: null,
+    });
+    expect(toCaseListItem(header()).preTaxAmount).toBe(1000);
+  });
+
   it('ojHasInvoice: true/false cho phiếu OJ, null cho phiếu khác', () => {
     const invoiced = { ojInvoicedIds: new Set(['c1']) };
     expect(

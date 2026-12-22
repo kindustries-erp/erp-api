@@ -4,8 +4,11 @@ import { LEGACY_HAS_LINKED_INVOICE_SQL as LINKED } from '../legacy-source/legacy
 import { CaseDataWarning } from '../rules/case-warnings.rules';
 import {
   COMPUTED_WARNING_SQL,
+  COST_SQL,
   OUTSTANDING_SQL,
+  PAID_OUT_SQL,
   PAID_SQL,
+  PAYABLE_SQL,
   WARNING_COUNT_SQL,
 } from './case-query.money';
 
@@ -37,6 +40,29 @@ function applyWarningFilter(qb: Qb, values: string[]): void {
   if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`, params);
 }
 
+const RECEIVABLE_TOTAL_SQL = 'COALESCE("c"."total_amount_with_tax", 0)';
+
+/**
+ * Tình trạng thu/chi so số đã thu (đã trả) với tổng, mọi trạng thái phiếu: `UNPAID` chưa thu và tổng > 0,
+ * `PARTIAL` 0 < đã thu < tổng, `PAID` đã thu bằng tổng (> 0), `OVER` đã thu vượt tổng. Giá trị lạ bị bỏ qua.
+ */
+export function paymentStatusSql(
+  paid: string,
+  total: string,
+  values: string[],
+): string | null {
+  const conds: Record<string, string> = {
+    UNPAID: `(${paid} <= 0 AND ${total} > 0)`,
+    PARTIAL: `(${paid} > 0 AND ${paid} < ${total})`,
+    PAID: `(${total} > 0 AND ${paid} = ${total})`,
+    OVER: `(${paid} > ${total})`,
+  };
+  const cond = [...new Set(values)]
+    .filter((v) => Object.hasOwn(conds, v))
+    .map((v) => conds[v]);
+  return cond.length ? `(${cond.join(' OR ')})` : null;
+}
+
 /** Bộ lọc đặc thù của danh sách vụ việc không phải cột đơn (tab trạng thái, tiến độ thu, loại trừ, HĐ liên kết, cảnh báo). */
 export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
   if (!filters) return;
@@ -58,6 +84,15 @@ export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
     if (progress.includes('UNPAID')) cond.push(`(${paid} <= 0 AND ${out} > 0)`);
     if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`);
   }
+  const receivable = filters.receivableStatus?.length
+    ? paymentStatusSql(PAID_SQL, RECEIVABLE_TOTAL_SQL, filters.receivableStatus)
+    : null;
+  if (receivable) qb.andWhere(receivable);
+  // Chi: chỉ phiếu đã ghi nhận chi phí (cùng điều kiện với Còn phải trả).
+  const payable = filters.payableStatus?.length
+    ? paymentStatusSql(PAID_OUT_SQL, PAYABLE_SQL, filters.payableStatus)
+    : null;
+  if (payable) qb.andWhere(`(${COST_SQL} IS NOT NULL AND ${payable})`);
   const rules = filters.exclusionRules;
   if (rules?.length) {
     const cond: string[] = [];

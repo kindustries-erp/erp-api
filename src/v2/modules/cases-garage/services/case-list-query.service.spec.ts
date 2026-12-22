@@ -5,7 +5,10 @@ import {
 import appDataSource from '@/db/data-source';
 import { parseSummaryKeys } from '@/common/utils/table-query';
 import { CaseGarage } from '../entities/case-garage.entity';
-import { CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
+import {
+  CASE_SUMMARY_KEYS,
+  CASE_SUMMARY_KEYS_LIMIT,
+} from '../helpers/case-query.columns';
 import { CaseListQueryService } from './case-list-query.service';
 
 describe('CaseListQueryService', () => {
@@ -18,6 +21,8 @@ describe('CaseListQueryService', () => {
     ojInvoicedCaseIds: jest.fn().mockResolvedValue(new Set()),
     branchNames: jest.fn().mockResolvedValue(new Map([['erp-1', 'CN 1']])),
     voucherRows: jest.fn().mockResolvedValue(new Map()),
+    lineAmountSplit: jest.fn().mockResolvedValue(new Map()),
+    payableSplit: jest.fn().mockResolvedValue(new Map()),
   };
 
   beforeEach(async () => {
@@ -167,9 +172,27 @@ describe('CaseListQueryService', () => {
   });
 
   it('mọi cột tổng nằm trong giới hạn số khóa của util (không bị cắt âm thầm)', () => {
-    expect(parseSummaryKeys(CASE_SUMMARY_KEYS.join(','))).toEqual(
-      CASE_SUMMARY_KEYS,
-    );
+    expect(
+      parseSummaryKeys(CASE_SUMMARY_KEYS.join(','), CASE_SUMMARY_KEYS_LIMIT),
+    ).toEqual(CASE_SUMMARY_KEYS);
+  });
+
+  it('nhận đủ summary của mọi cột tổng (quá 10 khóa mặc định)', async () => {
+    expect(CASE_SUMMARY_KEYS.length).toBeGreaterThan(10);
+    const res = await service.findPage({
+      summaryKeys: CASE_SUMMARY_KEYS.join(','),
+    });
+    for (const key of CASE_SUMMARY_KEYS) {
+      expect(res.summaries[key]).not.toBeNull();
+    }
+  });
+
+  it('sắp theo tiền phụ tùng bằng SQL cố định, ô trống xếp cuối', async () => {
+    await service.findPage({ sort: '-partsAmount' });
+    const sql = cap.calls.map((c) => c.sql).join('\n');
+    expect(sql).toContain('case_lines_garage');
+    expect(sql).toContain(`"l"."product_type_code" = 'PT'`);
+    expect(sql).toContain('DESC NULLS LAST');
   });
 
   it('đã thu/còn thu/còn trả lọc và sắp theo cấn trừ, giống số hiển thị', async () => {

@@ -17,7 +17,11 @@ import type { CaseListItem, CaseListResponse } from '../dto/case-list.types';
 import type { CaseServiceResponse } from '../dto/case-response.types';
 import { CaseGarage } from '../entities/case-garage.entity';
 import type { CaseOrigin, CaseSource } from '../entities/case-garage.enums';
-import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
+import {
+  CASE_COLUMNS,
+  CASE_SUMMARY_KEYS,
+  CASE_SUMMARY_KEYS_LIMIT,
+} from '../helpers/case-query.columns';
 import {
   applyInvoiceNumberFilter,
   INVOICE_NUMBER_EXISTS_SQL,
@@ -115,7 +119,7 @@ export class CaseListQueryService {
         key,
         sql: `COALESCE(${CASE_COLUMNS[key].sql}, 0)`,
       })),
-      keys: parseSummaryKeys(f.summaryKeys),
+      keys: parseSummaryKeys(f.summaryKeys, CASE_SUMMARY_KEYS_LIMIT),
       page,
       pageSize,
       tieBreaker: '"c"."id"',
@@ -194,15 +198,25 @@ export class CaseListQueryService {
       .map((id) => byId.get(id))
       .filter((r): r is CaseGarage => !!r);
 
-    const [sums, links, cats, ojInvoicedIds, branches, vouchers] =
-      await Promise.all([
-        this.enrichment.settlementSums(ids),
-        this.enrichment.linkCounts(ids),
-        this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
-        this.enrichment.ojInvoicedCaseIds(ordered),
-        this.enrichment.branchNames(ordered.map((r) => r.branchId)),
-        this.enrichment.voucherRows(ids),
-      ]);
+    const [
+      sums,
+      links,
+      cats,
+      ojInvoicedIds,
+      branches,
+      vouchers,
+      splits,
+      payables,
+    ] = await Promise.all([
+      this.enrichment.settlementSums(ids),
+      this.enrichment.linkCounts(ids),
+      this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
+      this.enrichment.ojInvoicedCaseIds(ordered),
+      this.enrichment.branchNames(ordered.map((r) => r.branchId)),
+      this.enrichment.voucherRows(ids),
+      this.enrichment.lineAmountSplit(ids),
+      this.enrichment.payableSplit(ids),
+    ]);
     const lines = new Map<string, CaseServiceResponse[]>();
     if (withLines) {
       for (const r of ordered) {
@@ -218,6 +232,8 @@ export class CaseListQueryService {
           ojInvoicedIds,
           branchName: r.branchId ? branches.get(r.branchId) : null,
           vouchers: vouchers.get(r.id),
+          lineSplit: splits.get(r.id) ?? null,
+          payableSplit: payables.get(r.id) ?? null,
         }),
       ),
       lines,
