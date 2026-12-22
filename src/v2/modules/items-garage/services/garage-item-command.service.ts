@@ -12,7 +12,8 @@ import { toGarageItemEntityFields } from '../helpers/garage-item.mapper';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
+import { GarageItemGroupService } from './garage-item-group.service';
 
 /** Ghi dữ liệu: tạo, cập nhật, xóa mềm. Việc kiểm tra tồn tại do Facade đảm nhiệm. */
 @Injectable()
@@ -20,12 +21,14 @@ export class GarageItemCommandService {
   constructor(
     @InjectRepository(GarageItem)
     private readonly repo: Repository<GarageItem>,
+    private readonly groups: GarageItemGroupService,
   ) {}
 
   async create(dto: CreateGarageItemDto): Promise<GarageItem> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     const fields = toGarageItemEntityFields(dto);
     await this.assertCodeAvailable(fields.itemCode);
+    await this.groups.assertAccounts(fields);
     const entity = this.repo.create({
       ...fields,
       source: 'MANUAL',
@@ -45,6 +48,7 @@ export class GarageItemCommandService {
     if (fields.itemCode !== undefined && fields.itemCode !== entity.itemCode) {
       await this.assertCodeAvailable(fields.itemCode, entity.id);
     }
+    await this.groups.assertAccounts(fields);
     Object.assign(entity, fields);
     if (dto.extraData !== undefined) {
       entity.extraData = mergeExtraData(entity.extraData, dto.extraData);

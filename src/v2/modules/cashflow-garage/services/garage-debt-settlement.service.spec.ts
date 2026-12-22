@@ -1,7 +1,7 @@
 import {
   AbstractDebtOriginService,
   AbstractDebtSettlementService,
-} from '@/v2/core/debts-core';
+} from '@/v2/core/flows/debts';
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../entities/debt-garage.entity';
 import { GarageDebtOriginService } from './garage-debt-origin.service';

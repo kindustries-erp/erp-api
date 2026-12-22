@@ -10,12 +10,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { QueryJournalEntryDto } from '../dto/query-journal-entry.dto';
 import { UpdateJournalEntryDto } from '../dto/update-journal-entry.dto';
 import { JournalEntryCommandService } from '../services/journal-entry-command.service';
@@ -42,7 +42,7 @@ export class JournalEntryController {
   @Get()
   findAll(
     @Query() query: QueryJournalEntryDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.query.findAll(query, branchId);
   }
@@ -51,7 +51,7 @@ export class JournalEntryController {
   @RequirePermissions(can(ErpAction.READ))
   @Get('column-options')
   columnOptions(
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Query('column') column: string,
     @Query('search') search?: string,
     @Query('page') page = '1',

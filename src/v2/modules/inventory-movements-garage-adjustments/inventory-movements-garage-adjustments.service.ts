@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { StockVoucherActor } from '@/v2/core/inventory-movements-core';
-import { StockVoucherResponseDto } from '@/v2/core/inventory-movements-core';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
+import { StockVoucherActor } from '@/v2/core/flows/inventory-movements';
+import { StockVoucherResponseDto } from '@/v2/core/flows/inventory-movements';
 import {
   QueryStockVoucherDto,
   StockVoucherListResponseDto,
   toVoucherSummaryResponse,
-} from '@/v2/core/inventory-movements-core';
-import { toVoucherResponse } from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
+import { toVoucherResponse } from '@/v2/core/flows/inventory-movements';
 import { CreateInventoryMovementsGarageAdjustmentDto } from './dto/create-inventory-movements-garage-adjustment.dto';
 import { UpdateInventoryMovementsGarageAdjustmentDto } from './dto/update-inventory-movements-garage-adjustment.dto';
 import { InventoryMovementsGarageAdjustmentCommandService } from './services/inventory-movements-garage-adjustment-command.service';
@@ -18,7 +19,20 @@ export class InventoryMovementsGarageAdjustmentsService {
   constructor(
     private readonly query: InventoryMovementsGarageAdjustmentQueryService,
     private readonly command: InventoryMovementsGarageAdjustmentCommandService,
+    private readonly bus: FlowEventBus,
   ) {}
+
+  /** Sau commit: báo hạch toán dựng hoặc gỡ bút toán của phiếu. */
+  private changed(id: string, actor: StockVoucherActor): Promise<void> {
+    return this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'STOCK',
+        ids: [id],
+        actorId: actor.id ?? null,
+      },
+    ]);
+  }
 
   async list(
     params: QueryStockVoucherDto,
@@ -60,6 +74,7 @@ export class InventoryMovementsGarageAdjustmentsService {
 
   async post(id: string, actor: StockVoucherActor) {
     await this.command.transition(id, 'post', actor);
+    await this.changed(id, actor);
     return {
       message: 'Ghi sổ phiếu điều chỉnh kho thành công',
       data: await this.findOne(id),
@@ -68,6 +83,7 @@ export class InventoryMovementsGarageAdjustmentsService {
 
   async cancel(id: string, actor: StockVoucherActor, reason?: string | null) {
     await this.command.transition(id, 'cancel', actor, reason ?? null);
+    await this.changed(id, actor);
     return {
       message: 'Hủy phiếu điều chỉnh kho thành công',
       data: await this.findOne(id),

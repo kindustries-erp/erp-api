@@ -21,7 +21,7 @@ import { ErpSalesOrderLine } from '../sales-orders-core/entities/erp_sales_order
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpProductionOrder } from '../production-core/entities/erp_production_order.entity';
 import { ErpProductionOrderMaterial } from '../production-core/entities/erp_production_order_material.entity';
 import { ErpSerialLifecycle } from '../inventory-core/entities/erp_serial_lifecycle.entity';
@@ -238,7 +238,7 @@ export class GoodsIssuesCoreService {
     ] as string[];
     let customerMap = new Map<string, string>();
     if (customerIds.length > 0) {
-      const bpRepo = this.dataSource.getRepository(ErpBusinessPartner);
+      const bpRepo = this.dataSource.getRepository(BusinessPartner);
       const customers = await bpRepo.findBy({ id: In(customerIds) });
       customerMap = new Map(customers.map((c) => [c.id, c.name]));
     }
@@ -269,7 +269,7 @@ export class GoodsIssuesCoreService {
     const data = await this.getIssueOrThrow(this.repository, id);
     let customerName: string | null = null;
     if (data.customerId) {
-      const bpRepo = this.dataSource.getRepository(ErpBusinessPartner);
+      const bpRepo = this.dataSource.getRepository(BusinessPartner);
       const customer = await bpRepo.findOneBy({ id: data.customerId });
       customerName = customer?.name || null;
     }
@@ -628,7 +628,7 @@ export class GoodsIssuesCoreService {
               serial.vinId = vehicle.id;
             }
             if (line.salesOrderLineId && dealerId) {
-              const bpRepo = manager.getRepository(ErpBusinessPartner);
+              const bpRepo = manager.getRepository(BusinessPartner);
               const dealer = await bpRepo.findOneBy({ id: dealerId });
               if (dealer) {
                 serial.attributes = {

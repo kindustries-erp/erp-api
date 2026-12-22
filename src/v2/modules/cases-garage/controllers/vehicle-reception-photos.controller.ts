@@ -27,12 +27,12 @@ import type { Response } from 'express';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import {
   STORAGE_HARD_LIMITS,
   extensionOf,
-} from '@/v2/core/file-attachments-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+} from '@/v2/core/platform/file-attachments';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { UploadReceptionPhotosBodyDto } from '../dto/vehicle-reception-checks.dto';
 import { VehicleReceptionPhotoService } from '../services/vehicle-reception-photo.service';
 

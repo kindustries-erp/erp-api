@@ -2,9 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
-import type { ApproverOption } from '@/v2/core/approval-core/contracts/approval.contract';
-import { ErpAction } from '@/v2/core/rbac-core/enums';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import type { ApproverOption } from '@/v2/core/engines/approval/contracts/approval.contract';
+import { ErpAction } from '@/v2/core/platform/rbac/enums';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 
 /**
  * Danh sách người duyệt hợp lệ cho một resource: user đang ACTIVE và có đủ

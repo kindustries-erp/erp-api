@@ -1,23 +1,22 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-links-flow-finance/adapters/management-voucher-link.adapter';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
+import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
-import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
-import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/posting-flow-finance.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
 import { CashflowNetoffSourceAdapter } from './adapters/cashflow-netoff-source.adapter';
 import { InvoiceNetoffTargetAdapter } from './adapters/invoice-netoff-target.adapter';
 import { NetoffLedgerAdapter } from './adapters/netoff-ledger.adapter';
 import { NetoffController } from './controllers/netoff.controller';
-import { ReconciliationController } from './controllers/reconciliation.controller';
+import { ReconciliationFinanceController } from './controllers/reconciliation-finance.controller';
 import { NetoffAllocation } from './entities/netoff-allocation.entity';
-import { ReconciliationBatch } from './entities/reconciliation-batch.entity';
-import { ReconciliationFileOwnerPolicy } from './helpers/reconciliation-file-owner.policy';
+import { ReconciliationBatchFinance } from './entities/reconciliation-batch-finance.entity';
+import { ReconciliationFinanceFileOwnerPolicy } from './helpers/reconciliation-finance-file-owner.policy';
 import { NetoffFlowFinanceService } from './netoff-flow-finance.service';
-import { NetoffReconciliationService } from './netoff-reconciliation.service';
+import { ReconciliationFinanceService } from './reconciliation-finance.service';
 import { NetoffAccessService } from './services/netoff-access.service';
 import { NetoffInvoiceBranchService } from './services/netoff-invoice-branch.service';
 import { NetoffAfterCommitService } from './services/netoff-after-commit.service';
@@ -25,12 +24,13 @@ import { NetoffFlowCommandService } from './services/netoff-flow-command.service
 import { NetoffFlowQueryService } from './services/netoff-flow-query.service';
 import { NetoffPartnerService } from './services/netoff-partner.service';
 import { NetoffTargetQueryService } from './services/netoff-target-query.service';
-import { ReconciliationApplyService } from './services/reconciliation-apply.service';
-import { ReconciliationDataService } from './services/reconciliation-data.service';
-import { ReconciliationExportService } from './services/reconciliation-export.service';
-import { ReconciliationFileService } from './services/reconciliation-file.service';
-import { ReconciliationQueryService } from './services/reconciliation-query.service';
-import { ReconciliationUploadService } from './services/reconciliation-upload.service';
+import { ReconciliationFinanceApplyService } from './services/reconciliation-finance-apply.service';
+import { ReconciliationFinanceBatchService } from './services/reconciliation-finance-batch.service';
+import { ReconciliationFinanceDataService } from './services/reconciliation-finance-data.service';
+import { ReconciliationFinanceExportService } from './services/reconciliation-finance-export.service';
+import { ReconciliationFinanceFileService } from './services/reconciliation-finance-file.service';
+import { ReconciliationFinanceQueryService } from './services/reconciliation-finance-query.service';
+import { ReconciliationFinanceUploadService } from './services/reconciliation-finance-upload.service';
 
 /**
  * Cấn trừ dòng tiền V2 ↔ hóa đơn, kế thừa `netoff-flow-core`.
@@ -40,26 +40,26 @@ import { ReconciliationUploadService } from './services/reconciliation-upload.se
   imports: [
     TypeOrmModule.forFeature([
       NetoffAllocation,
-      ReconciliationBatch,
-      FileAttachment,
+      ReconciliationBatchFinance,
       UsersManagement,
     ]),
     FileAttachmentsModule,
     CashflowVouchersManagementModule,
-    PostingFlowFinanceModule,
   ],
-  controllers: [NetoffController, ReconciliationController],
+  controllers: [NetoffController, ReconciliationFinanceController],
   providers: [
     NetoffFlowFinanceService,
-    NetoffReconciliationService,
+    ReconciliationFinanceService,
     NetoffAccessService,
-    ReconciliationDataService,
-    ReconciliationExportService,
-    ReconciliationUploadService,
-    ReconciliationApplyService,
-    ReconciliationQueryService,
-    ReconciliationFileService,
-    ReconciliationFileOwnerPolicy,
+    ReconciliationFinanceDataService,
+    ReconciliationFinanceExportService,
+    ReconciliationFinanceUploadService,
+    ReconciliationFinanceApplyService,
+    ReconciliationFinanceBatchService,
+    ReconciliationFinanceQueryService,
+    ReconciliationFinanceFileService,
+    ReconciliationFinanceFileOwnerPolicy,
+    FlowIdempotencyStore,
     NetoffFlowCommandService,
     NetoffFlowQueryService,
     NetoffPartnerService,

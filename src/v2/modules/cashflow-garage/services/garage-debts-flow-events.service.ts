@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { DebtFlowEvent, DebtFlowEventPort } from '@/v2/core/debts-core';
+import type { FlowEventPort } from '@/v2/core/flows/base';
+import type { DebtFlowEvent } from '@/v2/core/flows/debts';
 
 export const GARAGE_DEBTS_FLOW_EVENTS = {
   voucherChanged: 'GARAGE_VOUCHER_CHANGED',
@@ -11,8 +12,8 @@ export const GARAGE_DEBTS_FLOW_EVENTS = {
  * đã nằm trong transaction của phiếu, và v2 không gọi sang V1.
  */
 @Injectable()
-export class GarageDebtsFlowEventsService implements DebtFlowEventPort {
-  publish(_event: DebtFlowEvent): Promise<void> {
+export class GarageDebtsFlowEventsService implements FlowEventPort<DebtFlowEvent> {
+  publish(_events: DebtFlowEvent[]): Promise<void> {
     return Promise.resolve();
   }
 }

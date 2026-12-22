@@ -11,8 +11,9 @@
  *     --target=greenway-production [--apply --confirm=erp_greenway_production]
  *
  * Trước khi ghi, ghi file revert `backups/garage-debts-cleanup/revert-cancel-<giờ>.json` (id, mã, trạng thái cũ).
- * Khôi phục: `changeVoucherStatus(undefined, id, <trạng thái cũ>, null)` cho từng dòng.
+ * Khôi phục: `changeVoucherStatus(undefined, id, <trạng thái cũ>, internalFlowMeta(null))` cho từng dòng.
  */
+import { type FlowCommandMeta, internalFlowMeta } from '@/v2/core/flows/base';
 import { mkdirSync, writeFileSync } from 'fs';
 import type { DataSource } from 'typeorm';
 import { join } from 'path';
@@ -169,7 +170,7 @@ async function main(): Promise<void> {
         branchId: string | undefined,
         id: string,
         next: string,
-        actorId: string | null,
+        meta: FlowCommandMeta,
       ) => Promise<unknown>;
     };
     for (const p of todo) {
@@ -177,7 +178,7 @@ async function main(): Promise<void> {
         undefined,
         p.voucher!.id,
         'CANCELLED',
-        null,
+        internalFlowMeta(null),
       );
       console.log(`[OK] hủy ${p.voucher!.voucherCode}`);
     }

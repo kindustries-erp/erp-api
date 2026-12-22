@@ -12,14 +12,19 @@ import {
   receiptFieldsFromOrder,
   stripOrderOwnedFields,
 } from '../helpers/garage-receipt-order.helper';
-import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
-import { BaseVoucherEngineService } from '@/v2/core/goods-receipts-core/services/base-voucher-engine.service';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
+import { fillGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
+import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
-import { GarageProcurementFlowService } from '@/v2/modules/procurement-flow-garage/services/garage-procurement-flow.service';
+import type { FlowResult } from '@/v2/core/flows/base';
+import {
+  GarageProcurementProcessService,
+  type ReceiptCommand,
+} from '@/v2/modules/procurement-process-garage/services/garage-procurement-process.service';
 
 @Injectable()
 export class GarageGoodsReceiptCommandService {
@@ -28,7 +33,7 @@ export class GarageGoodsReceiptCommandService {
     @InjectRepository(GarageGoodsReceipt)
     private readonly repo: Repository<GarageGoodsReceipt>,
     private readonly voucherEngine: BaseVoucherEngineService,
-    private readonly flow: GarageProcurementFlowService,
+    private readonly flow: GarageProcurementProcessService,
     private readonly itemResolver: GarageLineItemResolver,
   ) {}
 
@@ -98,6 +103,7 @@ export class GarageGoodsReceiptCommandService {
             amount: String(amount),
             notes: l.notes ?? undefined,
             procurementOrderLineId: l.procurementOrderLineId ?? null,
+            hasInvoice: l.hasInvoice ?? true,
             extraData: l.extraData ?? {},
           });
           lineEntities.push(line);
@@ -115,6 +121,8 @@ export class GarageGoodsReceiptCommandService {
 
         const receipt = receiptRepo.create({
           ...entityFields,
+          // Đơn cũ chưa có chi nhánh thì phiếu vẫn vào chi nhánh mặc định của garage.
+          ...(await fillGarageBranch(manager, entityFields)),
           isDeleted: false,
           extraData: dto.extraData ?? {},
         });
@@ -183,7 +191,15 @@ export class GarageGoodsReceiptCommandService {
           rawHeader.garageProcurementOrderId,
         );
         const entityFields = toGarageGoodsReceiptEntityFields(headerDto);
+        const branchChanged =
+          entityFields.branchId !== undefined &&
+          entityFields.branchId !== receipt.branchId;
         Object.assign(receipt, entityFields);
+        // Đổi chi nhánh mà không gửi tên: bỏ tên cũ để lấy lại theo chi nhánh mới.
+        if (branchChanged && !entityFields.branchName) {
+          receipt.branchName = undefined;
+        }
+        Object.assign(receipt, await fillGarageBranch(manager, receipt));
         if (extraData !== undefined) {
           receipt.extraData = mergeExtraData(receipt.extraData, extraData);
         }
@@ -212,6 +228,7 @@ export class GarageGoodsReceiptCommandService {
               amount: String(amount),
               notes: l.notes ?? undefined,
               procurementOrderLineId: l.procurementOrderLineId ?? null,
+              hasInvoice: l.hasInvoice ?? true,
               extraData: l.extraData ?? {},
             });
             lineEntities.push(await lineRepo.save(line));
@@ -231,29 +248,35 @@ export class GarageGoodsReceiptCommandService {
   }
 
   /** Ghi sổ qua orchestrator: đơn mua, sổ garage_stock_*, thông báo sau commit. */
-  async post(entity: GarageGoodsReceipt): Promise<GarageGoodsReceipt> {
-    return this.flow.postReceipt(entity.id);
+  post<T>(
+    id: string,
+    command: ReceiptCommand<T>,
+  ): Promise<FlowResult<T | null>> {
+    return this.flow.postReceipt(id, command);
   }
 
   /**
    * Lưu nháp (tạo mới khi `id` null, sửa khi có id) rồi ghi sổ nhập kho trong MỘT transaction.
    * Lỗi ghi sổ (vd. lệch đơn mua) rollback cả phiếu vừa lưu, không để nháp mồ côi.
    */
-  saveAndPost(
+  saveAndPost<T>(
     id: string | null,
     dto: CreateGarageGoodsReceiptDto | UpdateGarageGoodsReceiptDto,
-  ): Promise<GarageGoodsReceipt> {
-    return this.flow.saveAndPost(async (manager) => {
-      const saved = id
-        ? await this.update({ id } as GarageGoodsReceipt, dto, manager)
-        : await this.create(dto as CreateGarageGoodsReceiptDto, manager);
-      return { id: saved.id };
-    });
+    command: ReceiptCommand<T>,
+  ): Promise<FlowResult<T | null>> {
+    const save = (manager: EntityManager) =>
+      id
+        ? this.update({ id } as GarageGoodsReceipt, dto, manager)
+        : this.create(dto as CreateGarageGoodsReceiptDto, manager);
+    return this.flow.saveAndPost(save, { id, dto }, command);
   }
 
   /** Hủy qua orchestrator: đã post thì hoàn số nhận trên đơn và đảo sổ tồn. */
-  async cancel(entity: GarageGoodsReceipt): Promise<GarageGoodsReceipt> {
-    return this.flow.cancelReceipt(entity.id);
+  cancel<T>(
+    id: string,
+    command: ReceiptCommand<T>,
+  ): Promise<FlowResult<T | null>> {
+    return this.flow.cancelReceipt(id, command);
   }
 
   /** Kiểm `extraData` của phiếu và các dòng trước khi mở transaction. */
@@ -273,7 +296,7 @@ export class GarageGoodsReceiptCommandService {
     id: string,
   ): Promise<GarageGoodsReceipt> {
     const receipt = await manager.findOne(GarageGoodsReceipt, {
-      where: { id },
+      where: { id, isDeleted: false },
       lock: { mode: 'pessimistic_write' },
     });
     if (!receipt) throw new NotFoundException('Không tìm thấy phiếu nhập kho');

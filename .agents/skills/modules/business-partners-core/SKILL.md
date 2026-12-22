@@ -1,13 +1,13 @@
 ---
 name: business-partners-core
-description: Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phía API erp-api (src/v2/core/business-partners-core & src/v2/modules/business-partners-management). Bảng erp_business_partners, hợp đồng API v2 (envelope, lọc/sắp xếp/subtotal qua table-query), quy tắc sinh mã NCC-/KH-/DT-, kiểm tra trùng mã, RBAC business_partners và các module phụ thuộc entity.
+description: Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phía API erp-api (src/v2/core/data/business-partners & src/v2/modules/business-partners-management). Bảng business_partners_management, hợp đồng API v2 (envelope, lọc/sắp xếp/subtotal qua table-query), quy tắc sinh mã NCC-/KH-/DT-, kiểm tra trùng mã, RBAC business_partners và các module phụ thuộc entity.
 ---
 
 # 📦 Module Tri Thức: Business Partners (API V2)
 
 ## 1. Phạm vi
 
-- Route chính: `/api/v2/business-partners`; đã bỏ alias `/api/v1/business-partners` (web V1 và V2 cùng gọi `/api/v2`, spec `erp-business-partner.routes.spec.ts`). Quyền: `ErpResource.BUSINESS_PARTNERS` (`business_partners`) với READ, CREATE, UPDATE, DELETE.
+- Route chính: `/api/v2/business-partners`; đã bỏ alias `/api/v1/business-partners` (web V1 và V2 cùng gọi `/api/v2`, spec `business-partner.routes.spec.ts`). Quyền: `ErpResource.BUSINESS_PARTNERS` (`business_partners`) với READ, CREATE, UPDATE, DELETE.
 - Phân loại bằng `partnerType`: `CUSTOMER` (khách hàng) hoặc `VENDOR` (nhà cung cấp). Loại khác được chấp nhận và sinh mã tiền tố `DT-`.
 - Xóa là xóa mềm (`isDeleted`). Không có audit log, không có khóa bi quan (không có số dư).
 - Web tiêu thụ: V1 `src/modules/business-partners-core`, `src/modules/partners`, PO drawers; V2 `src/v2/modules/business-partners-customers` và `business-partners-suppliers` (xem skill `business-partners` của erp-web).
@@ -18,37 +18,38 @@ description: Module tri thức Đối tác (Khách hàng & Nhà cung cấp) phí
 src/v2/
 ├── core/business-partners-core/
 │   ├── core.manifest.json                     # Khai báo họ core (listCoreFamilies nhận diện)
-│   ├── index.ts                               # Barrel export cho alias @/v2/core/business-partners-core
+│   ├── index.ts                               # Barrel export cho alias @/v2/core/data/business-partners
 │   ├── business-partners-core.module.ts       # Module lõi xuất TypeOrmModule & Core services
 │   ├── contracts/
 │   │   └── business-partner.contract.ts       # IBusinessPartner, PartnerType
 │   ├── entities/
-│   │   ├── erp_business_partner.entity.ts     # Entity ErpBusinessPartner dùng chung toàn hệ thống
+│   │   ├── business-partner.entity.ts     # Entity BusinessPartner dùng chung toàn hệ thống
 │   │   └── index.ts
 │   ├── dto/                                   # create/update/query/response DTOs
 │   ├── helpers/
-│   │   ├── erp-business-partner.mapper.ts (+ .spec)       # entity <-> response DTO
-│   │   └── erp-business-partner-code.helper.ts (+ .spec)  # sinh mã, chuẩn hóa mã (hàm thuần)
+│   │   ├── business-partner.mapper.ts (+ .spec)       # entity <-> response DTO
+│   │   └── business-partner-code.helper.ts (+ .spec)  # sinh mã, chuẩn hóa mã (hàm thuần)
 │   └── services/
-│       ├── erp-business-partner-query.service.ts (+ .spec) # lọc, sắp xếp, tổng, column-options, mã đã dùng
-│       ├── erp-business-partner-command.service.ts (+ .spec) # kiểm tra trùng mã và MST, create/update/softDelete
-│       ├── erp-business-partner-invoice-sync.service.ts (+ .spec) # đồng bộ đối tác từ hóa đơn, ensureFromInvoiceKey
-│       ├── erp-business-partner-options.service.ts (+ .spec) # danh sách chọn đối tượng cho sao kê
+│       ├── business-partner-query.service.ts (+ .spec) # lọc, sắp xếp, tổng, column-options, mã đã dùng
+│       ├── business-partner-command.service.ts (+ .spec) # kiểm tra trùng mã và MST, create/update/softDelete
+│       ├── business-partner-invoice-sync.service.ts (+ .spec) # đồng bộ đối tác từ hóa đơn, ensureFromInvoiceKey
+│       ├── business-partner-options.service.ts (+ .spec) # danh sách chọn đối tượng cho sao kê
 │       └── business-partners-core.service.ts (+ .spec) # Facade lõi cho các service/module khác
 └── modules/business-partners-management/
     ├── index.ts                               # Barrel export cho module
     ├── business-partners-management.module.ts  # Đăng ký Controller và Facade, import BusinessPartnersCoreModule
     ├── business-partners-management.service.ts # Facade Service của module HTTP (+ .spec)
     └── controllers/
-        ├── erp-business-partner.controller.ts (+ .spec) # Phục vụ ['api/v2/business-partners', 'business-partners']
-        └── erp-business-partner.routes.spec.ts          # Test đảm bảo cả route V1 và V2 đều pass
+        ├── business-partner.controller.ts (+ .spec) # Phục vụ ['api/v2/business-partners', 'business-partners']
+        └── business-partner.routes.spec.ts          # Test đảm bảo cả route V1 và V2 đều pass
 ```
 
 Helper khóa dùng chung (ngoài module): `src/common/utils/invoice-partner-key.util.ts` (MST/CCCD, biểu thức SQL tên/MST từ hóa đơn; công nợ và đồng bộ dùng chung).
 
 ## 3. Schema (đã xác minh đối chiếu với DB, chỉ đọc)
 
-Bảng `erp_business_partners`: `id uuid` (PK), `code varchar(255) NOT NULL` (unique index toàn cục), `name` (bắt buộc), `display_name`, `partner_type` (bắt buộc), `tax_code`, `phone`, `email`, `address text`, `contact_name`, `status varchar(255) NOT NULL` (mặc định `ACTIVE`), `notes text`, `is_deleted boolean NOT NULL`, `created_at`, `updated_at` (timestamp không múi giờ).
+Bảng `business_partners_management`: `id uuid` (PK), `code varchar(255) NOT NULL` (unique index toàn cục), `name` (bắt buộc), `display_name`, `partner_type` (bắt buộc), `tax_code`, `phone`, `email`, `address text`, `contact_name`, `status varchar(255) NOT NULL` (mặc định `ACTIVE`), `notes text`, `is_deleted boolean NOT NULL`, `created_at`, `updated_at` (timestamp không múi giờ).
+- Tên bảng đổi từ `erp_business_partners` ngày 2026-12-22 (KINDU-5269, migration `20261222100000-drop-erp-prefix-v2-tables`). View `erp_business_partners` (`SELECT *`, ghi được) giữ cho SQL V1; code V2 dùng tên mới. Đổi kiểu cột phải bỏ view trước, xem `erp-api-structure/references/v2-module.md` mục 0b.
 
 Index unique trên `code` chỉ áp dụng cho bản ghi chưa xóa mềm (partial, sau migration `20261018160000`). Trước migration, index DB là unique toàn bảng.
 
@@ -86,29 +87,29 @@ Index unique trên `code` chỉ áp dụng cho bản ghi chưa xóa mềm (parti
 
 ### 4.3 Quy tắc MST
 
-- MST (`taxCode`) sau khi trim là khóa gom đối tác từ hóa đơn: một MST chỉ thuộc một đối tác chưa xóa mềm. Tạo/sửa trùng MST trả 400 `MST "X" đã thuộc đối tác "CODE"` (kiểm ở `ErpBusinessPartnerCommandService.assertTaxCodeAvailable`, không có ràng buộc DB).
-- Index `IDX_erp_business_partners_tax_code` (partial, `is_deleted = false`) để tra cứu khi đồng bộ.
+- MST (`taxCode`) sau khi trim là khóa gom đối tác từ hóa đơn: một MST chỉ thuộc một đối tác chưa xóa mềm. Tạo/sửa trùng MST trả 400 `MST "X" đã thuộc đối tác "CODE"` (kiểm ở `BusinessPartnerCommandService.assertTaxCodeAvailable`, không có ràng buộc DB).
+- Index `IDX_business_partners_management_tax_code` (partial, `is_deleted = false`) để tra cứu khi đồng bộ.
 - Khóa tìm-hoặc-tạo từ hóa đơn (`ensureFromInvoiceKey`): có MST thì theo MST; không có MST thì theo tên (không phân biệt hoa thường, chỉ đối tác không MST).
 
 ## 5. Phụ thuộc từ module khác
 
-Entity `ErpBusinessPartner` được export từ `@/v2/core/business-partners-core` và được import bởi: `sales-orders-core`, `goods-issues-core`, `goods-receipts-core`, `purchase-orders-core` (ManyToOne `supplier`), `operating-expenses-core` (ManyToOne `supplier`), `public-warranty`, `basic-masters-core`, `bank-transactions-core` (ManyToOne `partner` trên `erp_bank_transactions.partner_id`, `ON DELETE SET NULL`), `db/data-source.ts`, và các script seed.
+Entity `BusinessPartner` được export từ `@/v2/core/data/business-partners` và được import bởi: `sales-orders-core`, `goods-issues-core`, `goods-receipts-core`, `purchase-orders-core` (ManyToOne `supplier`), `operating-expenses-core` (ManyToOne `supplier`), `public-warranty`, `basic-masters-core`, `bank-transactions-core` (ManyToOne `partner` trên `erp_bank_transactions.partner_id`, `ON DELETE SET NULL`), `db/data-source.ts`, và các script seed.
 
-Module nhận `BusinessPartnersCoreService` (export từ `BusinessPartnersCoreModule` qua `@/v2/core/business-partners-core`): `bank-transactions-core` (gọi `ensurePartnerForInvoiceKey` khi gán đối tượng từ hóa đơn, và `listOptions` cho danh sách chọn).
+Module nhận `BusinessPartnersCoreService` (export từ `BusinessPartnersCoreModule` qua `@/v2/core/data/business-partners`): `bank-transactions-core` (gọi `ensurePartnerForInvoiceKey` khi gán đối tượng từ hóa đơn, và `listOptions` cho danh sách chọn).
 
 ## 6. Kiểm thử
 
 ```bash
 cd erp/erp-api
 bun run type:check
-bunx jest src/v2/core/business-partners-core src/v2/modules/business-partners-management --forceExit
-bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --path=src/v2/core/business-partners-core
+bunx jest src/v2/core/data/business-partners src/v2/modules/business-partners-management --forceExit
+bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --path=src/v2/core/data/business-partners
 bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --path=src/v2/modules/business-partners-management
 ```
 
 ## 7. Hạn chế đã biết (giữ hành vi V1, chưa sửa)
 
-- **Trùng với mã đã xóa mềm gây 500 (đã sửa trong code, chưa chạy trên DB).** Entity khai báo partial unique index `UQ_erp_business_partners_code_active` (`WHERE is_deleted = false`). Migration `20261018160000-PartialUniqueBusinessPartnerCode.ts` thay index cũ `IDX_41e4debe2f4b2b1b011a6c6a9f`. Trước khi chạy, kiểm tra không có mã trùng giữa các bản ghi chưa xóa.
+- **Trùng với mã đã xóa mềm gây 500 (đã sửa trong code, chưa chạy trên DB).** Entity khai báo partial unique index `UQ_business_partners_management_code_active` (`WHERE is_deleted = false`). Migration `20261018160000-PartialUniqueBusinessPartnerCode.ts` thay index cũ `IDX_41e4debe2f4b2b1b011a6c6a9f`. Trước khi chạy, kiểm tra không có mã trùng giữa các bản ghi chưa xóa.
 - Thay đổi có chủ đích so với V1: `GET`, `PATCH`, `DELETE` trên bản ghi đã xóa mềm trả 404. V1 `remove` không kiểm tra `isDeleted` nên xóa lại được và ghi đè bản ghi.
 - `PATCH :id` và `DELETE :id` dùng `ParseUUIDPipe`, id sai định dạng trả 400 (V1 không có).
 
@@ -119,7 +120,7 @@ bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --
 
 ## extraData (JSON tùy biến, 2026-11-08)
 
-- **DB**: cột `extra_data jsonb NOT NULL DEFAULT '{}'` (CHECK: object) trên: `erp_business_partners`. Migration `20261108120000-add-extra-data-to-v2-tables.ts`. Dữ liệu cũ là `{}`.
+- **DB**: cột `extra_data jsonb NOT NULL DEFAULT '{}'` (CHECK: object) trên: `business_partners_management`. Migration `20261108120000-add-extra-data-to-v2-tables.ts`. Dữ liệu cũ là `{}`.
 - **DTO**: field `extraData?: Record<string, unknown>` (`@ExtraDataField()`, base-core). Không gửi thì không đổi.
 - **Ghi**: tạo mặc định `{}`. Sửa header merge cấp 1 (`null` xóa key). Dòng chứng từ ghi theo payload, không merge.
 - **Giới hạn**: 16 KB, sâu 5 cấp, key ≤ 64 ký tự, cấm `__proto__`/`constructor`/`prototype` (400 qua `RejectUnsafeExtraDataPipe` và service).

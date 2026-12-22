@@ -1,6 +1,6 @@
 import { Column, Entity, Index } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core';
+import { CoreAuditedEntity } from '@/v2/core/platform/base';
 import { CheckResult } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.enums';
 import { ReceptionStage } from './vehicle-reception.enums';
 

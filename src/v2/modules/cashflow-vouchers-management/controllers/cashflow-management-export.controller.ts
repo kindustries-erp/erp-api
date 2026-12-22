@@ -17,9 +17,9 @@ import type { Response } from 'express';
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { sendReadyExportFile } from '@/v2/core/export-jobs-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import { sendReadyExportFile } from '@/v2/core/engines/export-jobs';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import {
   type CashflowManagementCaller,
@@ -60,7 +60,7 @@ export class CashflowManagementExportController {
   start(
     @Body() dto: ExportCashflowManagementDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.startExport(this.caller(req, branchId), dto);
   }

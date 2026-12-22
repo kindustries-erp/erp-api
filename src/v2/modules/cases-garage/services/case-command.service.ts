@@ -6,15 +6,16 @@ import {
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager, IsNull } from 'typeorm';
-import { assertErpBranchExists, branchWhere } from '@/v2/core/branches-core';
+import { branchWhere } from '@/v2/core/platform/branches';
+import { resolveGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import {
   assertOjClassificationEdit,
   findOjCategoryId,
   isOjAccount,
 } from '../helpers/case-oj-classification.helper';
 import { GarageCustomerResolverService } from '@/v2/modules/customers-garage/services/garage-customer-resolver.service';
-import { assertValidExtraData } from '@/v2/core/base-core/helpers/extra-data.util';
-import { runInOptionalTransaction } from '@/v2/core/base-core/helpers/run-in-optional-transaction.util';
+import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import type { CreateCaseDto, UpdateCaseDto } from '../dto/case-write.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import {
@@ -34,10 +35,13 @@ import { syncStageOnStatusChange } from '../helpers/case-progress-stage.closer';
 import { canTransition, statusToKgaraCode } from '../helpers/kgara-status.map';
 import { resolveCaseCustomer } from '../helpers/case-customer.sync';
 import { mergeNativeQuote } from '../helpers/case-native-quote.helper';
+import { syncCaseStockIssue } from '../helpers/case-stock-issue.notify';
 import {
   assertNativeQuoteEditable,
   syncNativeCaseDebt,
 } from '../helpers/native-case-debt.notify';
+import { assertInvoiceLinesMatched } from '../helpers/case-invoice-lines.helper';
+import { loadInvoiceLinesSummary } from '../helpers/case-invoice-lines.store';
 import { CaseLineWriter } from './case-line-writer.service';
 import { CaseProjectorService } from './case-projector.service';
 
@@ -118,6 +122,8 @@ export class CaseCommandService {
   /**
    * Tạo phiếu NATIVE. Mặc định bắt đầu ở Báo giá; Tiến độ xưởng ("thêm xe mới") truyền `INTAKE`
    * để giữ luồng tiếp nhận rồi mới chuyển trạng thái.
+   * `branchId` là chi nhánh ghi trên phiếu do form chọn, trống thì chi nhánh mặc định của garage;
+   * KHÔNG phải chi nhánh đang chọn để lọc trên thanh trên cùng.
    */
   async create(
     branchId: string | undefined,
@@ -128,7 +134,7 @@ export class CaseCommandService {
   ): Promise<CaseGarage> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
     return runInOptionalTransaction(this.dataSource, outer, async (m) => {
-      await assertErpBranchExists(m, branchId);
+      const branch = await resolveGarageBranch(m, branchId);
       // Mã chuẩn KGara: GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX), nhân bản cũng lấy số kế tiếp.
       const caseCode =
         dto.caseCode?.trim() ||
@@ -148,7 +154,7 @@ export class CaseCommandService {
         // khi sắp theo ngày phiếu (NULLS LAST) và không lọc được theo khoảng ngày.
         issuedAt: fields.issuedAt ?? new Date(),
         caseCode,
-        branchId: branchId ?? null,
+        branchId: branch.branchId,
         branchExternalId: null,
         accountKey: DEFAULT_CASE_ACCOUNT_KEY,
         origin: CaseOrigin.NATIVE,
@@ -239,6 +245,9 @@ export class CaseCommandService {
       if (customer) await this.customers.linkCase(m, id, customer.customer);
       if (current.status === CaseStatus.COMPLETED)
         await syncNativeCaseDebt(this.moduleRef, m, current);
+      // Dòng phụ tùng đổi: phiếu xuất kho khớp lại theo dòng mới.
+      if (dto.services !== undefined)
+        await syncCaseStockIssue(this.moduleRef, m, id);
       return this.reload(m, id);
     });
   }
@@ -292,10 +301,20 @@ export class CaseCommandService {
         } as never);
       }
       await this.refreshAmounts(m, current);
+      // Bật xuất hóa đơn riêng: chỉ Hoàn thành khi dòng hóa đơn khớp tổng phiếu (tổng đọc sau khi tính lại).
+      if (status === CaseStatus.COMPLETED && current.separateInvoiceLines) {
+        const fresh = await m.findOneOrFail(CaseGarage, { where: { id } });
+        assertInvoiceLinesMatched(
+          await loadInvoiceLinesSummary(m, fresh),
+          'Chưa hoàn thành được phiếu. ',
+        );
+      }
       // Status nhỏ thuộc status cũ: đóng công đoạn đang mở, bỏ mã không còn hợp lệ.
       await syncStageOnStatusChange(m, current, status, actorId);
       if ([current.status, status].includes(CaseStatus.COMPLETED))
         await syncNativeCaseDebt(this.moduleRef, m, current, actorId);
+      // Vào Đang sửa thì trừ kho, hủy phiếu thì hoàn kho (tắt khi chưa đặt ngày bật).
+      await syncCaseStockIssue(this.moduleRef, m, id, actorId);
       return this.reload(m, id);
     });
   }
@@ -305,6 +324,7 @@ export class CaseCommandService {
       const current = await this.findOwned(m, branchId, id, true);
       await m.update(CaseGarage, { id }, { isDeleted: true } as never);
       await syncNativeCaseDebt(this.moduleRef, m, current);
+      await syncCaseStockIssue(this.moduleRef, m, id);
     });
   }
 

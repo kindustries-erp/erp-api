@@ -1,4 +1,4 @@
-import { normalizeVietnamese } from '@/v2/core/base-core/helpers/text-normalize.util';
+import { normalizeVietnamese } from '@/v2/core/platform/base/helpers/text-normalize.util';
 
 const LABOR_PREFIX = /^cong(\s|$)/;
 const LABOR_HOUR = /\bgio cong\b/;

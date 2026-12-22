@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
@@ -15,7 +20,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 import {
   GARAGE_PHONE_MESSAGE,
   toGaragePhone,
@@ -26,8 +31,16 @@ import { CaseQuoteInputDto } from './case-quote-input.dto';
 import { COMPLETION_NOTE_MAX } from './case-config-write.dto';
 import { CaseServiceLineDto } from './case-service-line.dto';
 
-/** Tạo vụ việc nhập tay (origin NATIVE). Chi nhánh ERP lấy từ header `x-erp-branch-id`, không gửi thì để trống. */
+/** Tạo vụ việc nhập tay (origin NATIVE). Chi nhánh lấy từ `branchId`, không theo header chi nhánh đang chọn. */
 export class CreateCaseDto {
+  @ApiPropertyOptional({
+    description:
+      'Chi nhánh ERP của phiếu. Bỏ trống thì lấy chi nhánh mặc định của garage (PQ)',
+  })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
+
   @ApiPropertyOptional({
     description:
       'Bỏ trống thì hệ thống tự sinh GR-PDVYYMM-XXXX (xe ngoài OJ: OJ-PDVYYMM-XXXX)',
@@ -190,7 +203,9 @@ export class CreateCaseDto {
  * Sửa header vụ việc. Xe NATIVE sửa mọi field; xe KGARA_SYNC sửa đè được mọi field có nguồn KGara
  * (giá trị lưu ở v2, không ghi ngược KGara), trừ định danh/nguồn và tiền công nợ (400 ở `case-origin.guard`).
  */
-export class UpdateCaseDto extends PartialType(CreateCaseDto) {
+export class UpdateCaseDto extends PartialType(
+  OmitType(CreateCaseDto, ['branchId'] as const),
+) {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()

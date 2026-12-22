@@ -1,4 +1,4 @@
-import type { PostingRuleLine } from '@/v2/core/posting-flow-core';
+import type { PostingRuleLine } from '@/v2/core/flows/posting';
 import { findRuleLinesError } from './posting-rule.helper';
 
 const line = (

@@ -1,6 +1,6 @@
 import type { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { agingSumColumns } from './garage-debt-sql.helper';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import { LEDGER_COUNTED_PAID_SQL } from './garage-debt-sql.helper';
 
 /*

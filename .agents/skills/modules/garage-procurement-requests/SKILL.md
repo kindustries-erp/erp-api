@@ -5,7 +5,7 @@ description: Module tri thức Đề nghị mua (Purchase Request) họ Garage t
 
 # Module Tri Thức: Đề nghị mua (Garage)
 
-Module `src/v2/modules/procurement-requests-garage`. Dùng chung lõi `src/v2/core/procurement-requests-core` với họ thường. Khác biệt chỉ nằm ở bảng, quyền, tiền tố số, chi nhánh và route.
+Module `src/v2/modules/procurement-requests-garage`. Dùng chung lõi `src/v2/core/data/procurement-requests` với họ thường. Khác biệt chỉ nằm ở bảng, quyền, tiền tố số, chi nhánh và route.
 
 ## 1. Database
 
@@ -21,7 +21,7 @@ Module `src/v2/modules/procurement-requests-garage`. Dùng chung lõi `src/v2/co
 Giống hệt họ thường: `DRAFT → PENDING_APPROVAL → APPROVED → CLOSED / CANCELLED`, cộng `REJECTED` (từ chối, xem mục 9), `ordering_status` suy ra từ dòng, sửa dòng chỉ ở DRAFT.
 
 - `approve` cần `APPROVE`, `reject` cần `REJECT`, chặn tự duyệt, lý do bắt buộc khi reject/cancel/close.
-- Nhật ký `erp_approval_events` với `doc_type = GARAGE_PROCUREMENT_REQUEST`.
+- Nhật ký `approval_events_management` với `doc_type = GARAGE_PROCUREMENT_REQUEST`.
 - Số phiếu: tiền tố `GDNM`.
 
 ## 3. Chi nhánh
@@ -77,11 +77,11 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 
 ## 11. Khóa duyệt và chọn người duyệt (2026-11-06)
 
-- Khóa bật/tắt nằm ở BE, không có UI: bảng `erp_approval_settings`, `doc_type = GARAGE_PROCUREMENT_REQUEST`, mặc định **bật**. Đọc: `GET /api/v2/approval-config/garage-procurement-requests/setting` (đăng nhập là đọc được). Đổi: `PATCH` cùng path (quyền `admin_users:update`).
+- Khóa bật/tắt nằm ở BE, không có UI: bảng `approval_settings_management`, `doc_type = GARAGE_PROCUREMENT_REQUEST`, mặc định **bật**. Đọc: `GET /api/v2/approval-config/garage-procurement-requests/setting` (đăng nhập là đọc được). Đổi: `PATCH` cùng path (quyền `admin_users:update`).
 - Khóa **bật**: `POST /:id/submit` nhận body `{ approverId }` (bắt buộc). Người duyệt phải ACTIVE, có `APPROVE` và `REJECT` trên `garage_procurement_requests`, khác người gửi. Lưu `approver_id` (cột mới trên `proc_requests_garage`). Chỉ đúng người đó approve/reject được, người khác nhận 403. Recall về DRAFT xóa `approver_id`. Reject chuyển REJECTED (xem mục 9).
 - Khóa **tắt**: submit tự duyệt trong cùng transaction, ghi event `AUTO_APPROVED`, không cần người duyệt.
 - Danh sách người duyệt: `GET /api/v2/approval-config/garage-procurement-requests/approvers` (loại người đang gọi).
-- Logic thuần dùng chung ở `src/v2/core/approval-core` (`approval.engine.ts`, `approval-gate.helper.ts`); service cụ thể (`approval-settings.service.ts`, `approver-directory.service.ts`) và factory `createApprovalConfigController` ở `src/v2/modules/approval-management`; module chỉ khai báo `docType` và resource.
+- Logic thuần dùng chung ở `src/v2/core/engines/approval` (`approval.engine.ts`, `approval-gate.helper.ts`); service cụ thể (`approval-settings.service.ts`, `approver-directory.service.ts`) và factory `createApprovalConfigController` ở `src/v2/modules/approval-management`; module chỉ khai báo `docType` và resource.
 - Migration: `20261106110000-AddApprovalSettingsAndApprover.ts`.
 - Thông báo (2026-11-09): `services/procurement-request-notifier.service.ts` gọi sau transition thành công (facade `procurement-requests-garage.service.ts`). Gửi duyệt có người duyệt → báo `approverId` (`target.action = APPROVE`). Duyệt / từ chối → báo người tạo (`target.action = VIEW`, từ chối kèm lý do). Khóa tắt (AUTO), không có người duyệt, hoặc người thao tác trùng người nhận → không gửi. Đích: `PROCUREMENT_REQUEST_GARAGE`. Lỗi gửi chỉ log, không làm hỏng transition.
 
@@ -129,7 +129,7 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 ## 13. Cập nhật 2026-11-12: lưu và gửi duyệt một bước (save-and-submit)
 
 - Endpoint mới: `POST /api/v2/procurement-requests-garage/save-and-submit` (tạo) và `PATCH /api/v2/procurement-requests-garage/:id/save-and-submit` (sửa nháp, kèm dòng). Body là DTO tạo/sửa + `approverId?` (bắt buộc khi khóa duyệt bật).
-- Điều phối qua `GarageProcurementRequestFlowService.saveAndSubmit` (lõi `AbstractTransactionalFlow`): lưu rồi gửi duyệt trong MỘT transaction, lỗi gửi duyệt rollback cả phần lưu, không để lại nháp mồ côi. Thông báo gửi sau commit.
+- Điều phối qua `GarageProcurementRequestFlowService.saveAndSubmit` (kế thừa `AbstractFlow`, response giữ nguyên): lưu rồi gửi duyệt trong MỘT transaction, lỗi gửi duyệt rollback cả phần lưu, không để lại nháp mồ côi. Thông báo gửi sau commit.
 - Quyền: tạo cần CREATE + UPDATE; sửa cần UPDATE (AND semantics).
 - Command lõi nhận `manager?` tùy chọn (không truyền thì giữ hành vi cũ).
 - Endpoint cũ `POST /` và `POST /:id/submit` giữ nguyên.
@@ -187,3 +187,7 @@ Quyền resource: `garage_procurement_requests`. Seed từ `garage_purchase_orde
 
 - `GET /` trả thêm `attachmentCount`, `lineCount` mỗi dòng (truy vấn gộp theo id của trang). Cột `approvedAt` lọc và sắp xếp được.
 - `GET /stats` (READ): `total`, `byStatus`, `byOrderingStatus`, `awaitingMyApproval`, `estimatedTotal`. Chỉ tính phiếu chưa xóa; tổng tiền bỏ `CANCELLED`/`REJECTED`. Helper `common/utils/count-by.ts`.
+
+## Chi nhánh mặc định (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
+
+- Tạo mới không gửi `branchId` (hoặc gửi `null`) thì server điền chi nhánh garage mặc định và `branchName` (`resolveGarageBranch`, skill `branches-core`). Vẫn sửa được khi còn nháp.

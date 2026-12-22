@@ -25,8 +25,11 @@ import {
   applyBranchIdsFilter,
   NO_BRANCH_FILTER,
 } from '@/common/utils/branch-ids-filter.util';
-import { BranchSummaryRow, findBranchSummaries } from '@/v2/core/branches-core';
-import { BankSummaryRow, findBankSummaries } from '@/v2/core/banks-core';
+import {
+  BranchSummaryRow,
+  findBranchSummaries,
+} from '@/v2/core/platform/branches';
+import { BankSummaryRow, findBankSummaries } from '@/v2/core/data/banks';
 import { parseStrictJsonParam } from '../helpers/strict-json.helper';
 
 /** Cột lọc, sắp xếp (whitelist). Không có `nationalId`: CCCD không đưa vào lọc/tìm kiếm. */

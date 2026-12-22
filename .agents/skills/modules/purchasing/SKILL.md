@@ -27,7 +27,7 @@ Các nghiệp vụ trọng tâm:
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | `gen_random_uuid()` | Khóa chính (PK) |
 | `po_no` | `varchar(255)` | NO | — | Mã đơn mua hàng (Unique Index, định dạng `PO-YYYYMMDD-xxx`, xem 5.1) |
-| `supplier_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_business_partners.id` |
+| `supplier_id` | `uuid` | YES | `NULL` | FK tham chiếu `business_partners_management.id` |
 | `order_date` | `timestamptz` | NO | — | Ngày lập đơn mua hàng |
 | `expected_date` | `timestamptz` | YES | `NULL` | Ngày dự kiến nhận hàng |
 | `status` | `varchar(255)` | NO | Entity v1: `'ACTIVE'` (xác minh default thực tế bằng `\d erp_purchase_orders`) | Trạng thái thực tế: `DRAFT` → `APPROVED` / `CONFIRMED` (có thể `DRAFT` → `CONFIRMED` trực tiếp) → `PARTIAL_RECEIVED` ⇄ `RECEIVED`; `CANCELLED` từ các trạng thái đã duyệt chưa nhận đủ. `FULLY_RECEIVED` và `ACTIVE` chỉ là giá trị đọc được từ dữ liệu cũ |
@@ -195,7 +195,7 @@ Guards: `@UseGuards(JwtAuthGuard, CoreRbacGuard)`
 
 ## 6. Tích hợp Liên Module
 
-- **`business-partners-core`**: Cung cấp thông tin Nhà cung cấp (`supplierId` -> `erp_business_partners`).
+- **`business-partners-core`**: Cung cấp thông tin Nhà cung cấp (`supplierId` -> `business_partners_management`).
 - **`inventory-core` & `inventory-stock-core`**: Định danh vật tư (`itemId` -> `erp_inventory_items`).
 - **`goods-receipts-core`**: Khi nhập kho từ PO, hệ thống cập nhật tăng `qty_received` trên các dòng `erp_purchase_order_lines` và chuyển trạng thái PO sang `PARTIAL_RECEIVED` hoặc `RECEIVED`.
 - **`erp-invoices-core`**: Cho phép đính kèm các hóa đơn điện tử (`erp_invoices`) vào PO phục vụ đối soát thanh toán.

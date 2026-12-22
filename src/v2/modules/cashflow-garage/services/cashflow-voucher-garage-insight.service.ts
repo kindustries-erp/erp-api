@@ -2,12 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import {
   normalizePlate,
   normalizedPlateSql,
 } from '@/common/utils/license-plate';
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import type {
   CashflowDashboardGarage,
   CashflowDuplicateGroup,

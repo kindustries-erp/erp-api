@@ -5,6 +5,10 @@ import { KgaraBranch } from '../entities/kgara_branch.entity';
 import { findSyncableBranches } from '../helpers/syncable-branches.helper';
 import { KgaraSyncService } from '../kgara-sync.service';
 import { KgaraAuthService } from '../kgara-auth.service';
+import {
+  assertKgaraApiEnabled,
+  enabledKgaraAccounts,
+} from '../helpers/kgara-availability.helper';
 import { KgaraAccountKey } from '../enums/kgara-account.enum';
 import {
   splitMonthlyRanges,
@@ -23,6 +27,23 @@ export interface KgaraBulkSyncOptions {
   to?: string;
   includeDetails?: boolean;
   forceDetails?: boolean;
+  /** Chỉ đồng bộ các tài khoản này; bỏ trống là mọi tài khoản đang bật (`KGARA_SYNC_ACCOUNTS`). */
+  accountKeys?: KgaraAccountKey[];
+}
+
+/**
+ * Tài khoản của một lượt: tài khoản yêu cầu (hoặc mọi tài khoản đang bật). Không còn tài khoản nào,
+ * hay có tài khoản chưa bật, thì ném 410 trước khi chạm DB hoặc gọi KGara.
+ */
+export function resolveBulkSyncAccounts(
+  requested?: KgaraAccountKey[],
+): KgaraAccountKey[] {
+  const accounts = requested?.length
+    ? [...new Set(requested)]
+    : enabledKgaraAccounts();
+  if (!accounts.length) assertKgaraApiEnabled();
+  accounts.forEach((accountKey) => assertKgaraApiEnabled(accountKey));
+  return accounts;
 }
 
 export interface KgaraBulkSyncBranchResult {
@@ -79,6 +100,10 @@ const idleState = (): KgaraBulkSyncState => ({
  * Có `from`/`to` thì tách theo tháng dương lịch (tháng mới trước), mỗi tháng quét đúng khoảng của nó;
  * tháng lỗi được ghi lại và job chạy tiếp. Trạng thái và khóa nằm trong bộ nhớ (một instance), cùng khóa dùng với cron.
  */
+/**
+ * @deprecated KGara đã ngừng (2026-12-20, KINDU-5634): `start` ném 410 khi cờ tắt.
+ * Từ KINDU-5733 chạy được riêng các tài khoản bật trong `KGARA_SYNC_ACCOUNTS` (TK2 = OJ).
+ */
 @Injectable()
 export class KgaraBulkSyncService {
   private readonly logger = new Logger(KgaraBulkSyncService.name);
@@ -116,6 +141,7 @@ export class KgaraBulkSyncService {
 
   /** Khởi động job nền và trả trạng thái ngay; ném 409 nếu đang có lượt chạy. */
   start(options: KgaraBulkSyncOptions): KgaraBulkSyncState {
+    const accountKeys = resolveBulkSyncAccounts(options.accountKeys);
     if (!this.tryLock()) {
       throw new ConflictException(
         'Đồng bộ đang chạy (thủ công hoặc tự động), vui lòng đợi lượt hiện tại kết thúc.',
@@ -129,7 +155,7 @@ export class KgaraBulkSyncService {
       startedAt: new Date().toISOString(),
     };
 
-    this.runJob(options).catch((error: any) => {
+    this.runJob({ ...options, accountKeys }).catch((error: any) => {
       this.logger.error(`Bulk sync job crashed: ${error?.message}`);
     });
 
@@ -138,7 +164,10 @@ export class KgaraBulkSyncService {
 
   private async runJob(options: KgaraBulkSyncOptions): Promise<void> {
     try {
-      const accountKeys = this.authService.getConfiguredAccounts();
+      const allowed = new Set(options.accountKeys ?? []);
+      const accountKeys = this.authService
+        .getConfiguredAccounts()
+        .filter((accountKey) => allowed.has(accountKey));
 
       // Làm mới danh sách chi nhánh trước để chi nhánh mới (ví dụ OJ) xuất hiện trong lượt này
       const branchSync =

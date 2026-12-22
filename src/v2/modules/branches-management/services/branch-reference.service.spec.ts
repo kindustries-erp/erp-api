@@ -12,7 +12,7 @@ describe('BranchReferenceService', () => {
   it('trả rỗng khi không bảng nào tham chiếu', async () => {
     dataSource.query.mockResolvedValue([{ count: '0' }]);
     expect(await service.findReferences('b1')).toEqual([]);
-    expect(dataSource.query).toHaveBeenCalledTimes(9);
+    expect(dataSource.query).toHaveBeenCalledTimes(10);
   });
 
   it('chỉ trả các bảng còn tham chiếu kèm số dòng, id đi qua tham số', async () => {
@@ -77,5 +77,16 @@ describe('BranchReferenceService', () => {
       expect(sql).toContain('(branch_id = $1 OR $1 = ANY(branch_ids))');
       expect(sql).toContain('is_deleted = false');
     }
+  });
+
+  it('khóa đổi mã số khi chi nhánh đã có tài khoản con', async () => {
+    dataSource.query.mockResolvedValueOnce([{ count: '6' }]);
+    expect(await service.isBranchNoLocked('b1')).toBe(true);
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('chart_of_accounts_management'),
+      ['b1'],
+    );
+    dataSource.query.mockResolvedValueOnce([{ count: '0' }]);
+    expect(await service.isBranchNoLocked('b1')).toBe(false);
   });
 });

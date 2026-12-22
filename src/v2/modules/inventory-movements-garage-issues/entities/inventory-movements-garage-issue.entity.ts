@@ -1,10 +1,22 @@
 import { Column, Entity, Index, OneToMany, type Relation } from 'typeorm';
-import { BaseStockVoucherEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockVoucherEntity } from '@/v2/core/flows/inventory-movements';
 import type { InventoryMovementsGarageIssueLine } from './inventory-movements-garage-issue-line.entity';
 
 /** Phiếu xuất kho Garage. Số dư bị trừ khỏi sổ tồn GARAGE khi ghi sổ. */
 @Entity('garage_stock_issues')
+@Index('ux_garage_stock_issues_source', ['sourceType', 'sourceId'], {
+  unique: true,
+  where: `"is_deleted" = false AND "status" <> 'CANCELLED' AND "source_id" IS NOT NULL`,
+})
 export class InventoryMovementsGarageIssue extends BaseStockVoucherEntity {
+  /** Loại chứng từ nguồn sinh ra phiếu (ví dụ `GARAGE_CASE`); null là phiếu tạo tay. */
+  @Column({ type: 'varchar', length: 32, name: 'source_type', nullable: true })
+  sourceType: string | null;
+
+  /** Id chứng từ nguồn. Mỗi nguồn chỉ có một phiếu xuất còn hiệu lực. */
+  @Column({ type: 'uuid', name: 'source_id', nullable: true })
+  sourceId: string | null;
+
   @Index('ux_garage_stock_issues_voucher_no', { unique: true })
   @Column({ type: 'varchar', length: 64, name: 'voucher_no' })
   voucherNo: string;

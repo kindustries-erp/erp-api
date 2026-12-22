@@ -96,7 +96,7 @@ describe('planGarageCustomerImport', () => {
     expect(plan.skipped).toHaveLength(0);
   });
 
-  it('bỏ qua SĐT trống hoặc sai định dạng', () => {
+  it('SĐT trống hoặc sai định dạng vẫn thêm với phone null, giữ SĐT gốc trong rawPhone', () => {
     const plan = planGarageCustomerImport(
       [
         row({ code: 'A', phone: '' }),
@@ -106,10 +106,25 @@ describe('planGarageCustomerImport', () => {
       ],
       none(),
     );
-    expect(plan.inserts).toHaveLength(0);
-    expect(plan.skipped.map((s) => s.reason)).toEqual(
-      Array(4).fill('SĐT_SAI_HOẶC_TRỐNG'),
+    expect(plan.skipped).toHaveLength(0);
+    expect(plan.withoutPhone).toBe(4);
+    expect(
+      plan.inserts.map((i) => [i.code, i.phone, i.extraData.rawPhone]),
+    ).toEqual([
+      ['A', null, undefined],
+      ['B', null, '-Chưa cập nhật'],
+      ['C', null, '09390215244'],
+      ['D', null, '036295795'],
+    ]);
+    expect(plan.inserts[0].extraData).not.toHaveProperty('rawPhone');
+  });
+
+  it('nhiều khách không có SĐT không bị tính là trùng SĐT', () => {
+    const plan = planGarageCustomerImport(
+      [row({ code: 'A', phone: '' }), row({ code: 'B', phone: '' })],
+      none(),
     );
+    expect(plan.inserts.map((i) => i.code)).toEqual(['A', 'B']);
   });
 
   it('bỏ qua trùng mã/SĐT/MST với khách đã có và trong file', () => {

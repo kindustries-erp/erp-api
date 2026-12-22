@@ -17,8 +17,9 @@ import {
   RequireAnyPermissions,
   RequirePermissions,
 } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ChartOfAccountsManagementService } from '../chart-of-accounts-management.service';
+import { GenerateChildAccountsDto } from '../dto/generate-child-accounts.dto';
 import { CreateChartOfAccountDto } from '../dto/create-chart-of-account.dto';
 import { QueryChartOfAccountDto } from '../dto/query-chart-of-account.dto';
 import { UpdateChartOfAccountDto } from '../dto/update-chart-of-account.dto';
@@ -77,8 +78,11 @@ export class ChartOfAccountController {
   @RequireAnyPermissions(...OPTION_READERS)
   @ApiOperation({ summary: 'Toàn bộ tài khoản (rút gọn) cho ô chọn' })
   @Get('options')
-  options(@Query('isActive') isActive?: string) {
-    return this.service.findOptions(isActive);
+  options(
+    @Query('isActive') isActive?: string,
+    @Query('postableOnly') postableOnly?: string,
+  ) {
+    return this.service.findOptions(isActive, postableOnly);
   }
 
   @RequirePermissions({
@@ -112,6 +116,22 @@ export class ChartOfAccountController {
     @Body() dto: UpdateChartOfAccountDto,
   ) {
     return this.service.update(id, dto);
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.ACCOUNTING_CONFIGS,
+    action: ErpAction.UPDATE,
+  })
+  @ApiOperation({
+    summary:
+      'Sinh tài khoản con theo chi nhánh và hóa đơn cho tài khoản đã bật tách',
+  })
+  @Post(':id/generate-children')
+  generateChildren(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: GenerateChildAccountsDto,
+  ) {
+    return this.service.generateChildren(id, dto);
   }
 
   @RequirePermissions({

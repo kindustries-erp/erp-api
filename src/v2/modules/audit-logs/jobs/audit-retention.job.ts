@@ -2,7 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { ScheduledJob } from '@/v2/core/scheduler-core';
+import { ScheduledJob } from '@/v2/core/platform/scheduler';
 import { AuditLog } from '../entities/audit-log.entity';
 import { isAuditLogEnabled } from '../helpers/audit-enabled';
 

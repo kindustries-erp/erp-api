@@ -7,4 +7,10 @@ export class QueryChartOfAccountDto extends TableQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   isActive?: string;
+
+  /** `true`: chỉ lấy tài khoản hạch toán được (bỏ tài khoản mẹ đã tách). */
+  @ApiPropertyOptional({ enum: ['true', 'false'] })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  postableOnly?: string;
 }

@@ -1,4 +1,4 @@
-import { AbstractCashflowVoucherCommandService } from '@/v2/core/cashflow-vouchers-core';
+import { AbstractCashflowVoucherCommandService } from '@/v2/core/data/cashflow-vouchers';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { CashflowVoucherGarageCommandService } from './cashflow-voucher-garage-command.service';
 

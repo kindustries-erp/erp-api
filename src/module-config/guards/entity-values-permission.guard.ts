@@ -4,7 +4,11 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { RbacAccessService, ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import {
+  RbacAccessService,
+  ErpAction,
+  ErpResource,
+} from '@/v2/core/platform/rbac';
 
 /** entityType (EAV) → resource RBAC của module sở hữu thực thể. */
 export const ENTITY_TYPE_RESOURCE: Readonly<Record<string, ErpResource>> = {

@@ -17,13 +17,13 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import {
   exportProgressStream,
   sendReadyExportFile,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 import { ExportPeriodReportDto } from '../dto/period-report-export.dto';
 import { PeriodReportJobsService } from '../services/period-report-jobs.service';
 
@@ -60,7 +60,7 @@ export class CasesDashboardGarageExportController {
   @Post('background')
   start(
     @Body() dto: ExportPeriodReportDto,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
     @Request() req: AuthedRequest,
   ) {
     return this.jobs.start(branchId, dto, this.userId(req));

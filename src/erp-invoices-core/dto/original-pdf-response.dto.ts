@@ -89,4 +89,7 @@ export class SyncAdvancedResponseDto {
 
   @ApiProperty({ description: 'Trạng thái phiên đồng bộ' })
   status: string;
+
+  @ApiProperty({ description: 'runId để theo dõi tiến trình qua SSE' })
+  runId: string;
 }

@@ -1,6 +1,6 @@
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ErpProcurementOrderController } from './controllers/procurement-order.controller';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { ProcurementOrderController } from './controllers/procurement-order.controller';
 
 const perm = (fn: (...args: never[]) => unknown) =>
   Reflect.getMetadata(RBAC_PERMISSIONS_KEY, fn) as Array<{
@@ -8,8 +8,8 @@ const perm = (fn: (...args: never[]) => unknown) =>
     action: string;
   }>;
 
-describe('ErpProcurementOrderController RBAC', () => {
-  const c = ErpProcurementOrderController.prototype;
+describe('ProcurementOrderController RBAC', () => {
+  const c = ProcurementOrderController.prototype;
 
   it('duyệt và từ chối dùng quyền riêng, không gộp vào UPDATE', () => {
     expect(perm(c.approve as never)).toEqual([

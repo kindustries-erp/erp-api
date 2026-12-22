@@ -1,4 +1,4 @@
-import { stripVietnamese } from '@/v2/core/xlsx-core';
+import { stripVietnamese } from '@/v2/core/engines/xlsx';
 
 /**
  * Danh mục cố định trong code: phòng ban và hình thức làm việc của nhân viên.

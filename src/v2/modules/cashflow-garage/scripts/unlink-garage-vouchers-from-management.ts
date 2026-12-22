@@ -12,8 +12,8 @@
  *     --target=greenway-production [--apply --confirm=erp_greenway_production]
  *
  * Trước khi ghi, ghi file revert `backups/garage-debts-cleanup/revert-unlink-<giờ>.json` (id phiếu, dòng đã gắn).
- * Khôi phục: `GarageVoucherManagementLinkService.link(undefined, id, managementId)`; riêng phiếu chi gắn
- * dòng tiền về thì `link` sẽ từ chối (chỉ gắn đúng loại), khi đó khôi phục bằng SQL từ file revert.
+ * Khôi phục: `GarageVoucherManagementLinkService.link(undefined, id, managementId, internalFlowMeta(null))`;
+ * riêng phiếu chi gắn dòng tiền về thì `link` sẽ từ chối (chỉ gắn đúng loại), khi đó khôi phục bằng SQL từ file revert.
  */
 import { mkdirSync, writeFileSync } from 'fs';
 import type { DataSource } from 'typeorm';
@@ -23,6 +23,10 @@ import {
   getWriteGuard,
   resolveScriptEnv,
 } from '../../../../common/scripts/load-script-env';
+import {
+  type FlowCommandMeta,
+  internalFlowMeta,
+} from '../../../core/flows/base';
 import {
   planUnlinks,
   type UnlinkPlanItem,
@@ -160,10 +164,11 @@ async function main(): Promise<void> {
       unlink: (
         branchId: string | undefined,
         voucherId: string,
+        meta: FlowCommandMeta,
       ) => Promise<unknown>;
     };
     for (const p of todo) {
-      await link.unlink(undefined, p.voucher!.id);
+      await link.unlink(undefined, p.voucher!.id, internalFlowMeta(null));
       console.log(`[OK] gỡ liên kết ${p.voucher!.voucherCode}`);
     }
 

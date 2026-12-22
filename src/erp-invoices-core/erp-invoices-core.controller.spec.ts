@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { RBAC_ANY_PERMISSIONS_KEY } from '../auth/decorators/require-permissions.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ErpInvoicesCoreController } from './erp-invoices-core.controller';
 
 describe('ErpInvoicesCoreController', () => {
@@ -138,4 +140,18 @@ describe('ErpInvoicesCoreController', () => {
     expect(service.getBulkNetOffs).toHaveBeenCalledWith(['inv-1']);
     expect(result).toEqual(mockBulkNetOffs);
   });
+
+  it.each(['bulkImportBuyer', 'bulkImportSeller'] as const)(
+    '%s yêu cầu quyền sửa hoặc tạo hóa đơn',
+    (method) => {
+      const perms = Reflect.getMetadata(
+        RBAC_ANY_PERMISSIONS_KEY,
+        ErpInvoicesCoreController.prototype[method],
+      );
+      expect(perms).toEqual([
+        { resource: ErpResource.INVOICES, action: ErpAction.UPDATE },
+        { resource: ErpResource.INVOICES, action: ErpAction.CREATE },
+      ]);
+    },
+  );
 });

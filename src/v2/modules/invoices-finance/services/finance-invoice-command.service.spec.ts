@@ -6,6 +6,7 @@ import { CreateInvoiceDto } from '../dto/create-invoice.dto';
 import { UpdateInvoiceDto } from '../dto/update-invoice.dto';
 import { INVOICE_MESSAGES } from '../invoice-messages';
 import { InvoiceCommandService } from './finance-invoice-command.service';
+import { MATCHES_OF_INVOICES_SQL } from '../helpers/invoice-adjustment-match.sql';
 
 describe('InvoiceCommandService', () => {
   let repo: { find: jest.Mock; update: jest.Mock };
@@ -14,6 +15,7 @@ describe('InvoiceCommandService', () => {
     save: jest.Mock;
     find: jest.Mock;
     delete: jest.Mock;
+    query: jest.Mock;
   };
   let service: InvoiceCommandService;
   let journal: {
@@ -31,6 +33,7 @@ describe('InvoiceCommandService', () => {
       ),
       find: jest.fn().mockResolvedValue([]),
       delete: jest.fn(),
+      query: jest.fn().mockResolvedValue([]),
     };
     Object.assign(manager, { getRepository: () => repo });
     journal = {
@@ -158,6 +161,25 @@ describe('InvoiceCommandService', () => {
       journal.findLatest.mockResolvedValueOnce({ status: 'PENDING' });
       await service.softDelete(posted());
       expect(journal.unpostSource).toHaveBeenCalled();
+    });
+
+    it('đang ghép điều chỉnh: chặn xóa và đổi số tiền, trạng thái; sửa trường khác vẫn được', async () => {
+      manager.query.mockImplementation(async (sql: string) =>
+        sql === MATCHES_OF_INVOICES_SQL ? [{ matchId: 'm1' }] : [],
+      );
+      const matched = () => posted({ totalAmount: '100', taxInvoiceStatus: 5 });
+      await expect(service.softDelete(matched())).rejects.toThrow('bỏ ghép');
+      for (const dto of [{ totalAmount: 90 }, { taxInvoiceStatus: 4 }])
+        await expect(
+          service.update(matched(), dto as UpdateInvoiceDto),
+        ).rejects.toThrow('bỏ ghép');
+      expect(manager.save).not.toHaveBeenCalled();
+
+      await service.update(matched(), {
+        totalAmount: 100,
+        notes: 'x',
+      } as UpdateInvoiceDto);
+      expect(savedInvoice().notes).toBe('x');
     });
 
     it('allows a POSTED invoice to keep the same branches', async () => {

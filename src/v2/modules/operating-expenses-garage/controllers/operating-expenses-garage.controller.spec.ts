@@ -2,8 +2,8 @@ import { PATH_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { RequestMethod } from '@nestjs/common';
 
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { AUDIT_LOG_META_KEY } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { OperatingExpensesGarageService } from '../operating-expenses-garage.service';
 import {
   OperatingExpensesGarageController,

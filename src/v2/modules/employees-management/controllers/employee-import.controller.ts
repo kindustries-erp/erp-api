@@ -24,13 +24,13 @@ import type { Response } from 'express';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   ImportOverridesError,
   XLSX_CONTENT_TYPE,
   parseImportOverrides,
   xlsxImportUploadOptions,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import {
   ImportEmployeesBodyDto,

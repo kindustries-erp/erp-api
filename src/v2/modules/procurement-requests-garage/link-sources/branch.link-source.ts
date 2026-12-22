@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import type {
   LinkSourcePort,
   LinkSourceValues,
-} from '@/v2/core/link-override-core';
+} from '@/v2/core/engines/link-override';
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 
 /**

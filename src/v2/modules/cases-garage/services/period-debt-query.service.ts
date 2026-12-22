@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
-import { toMoney } from '@/v2/core/debts-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
+import { toMoney } from '@/v2/core/flows/debts';
 import { GARAGE_DEBT_BASELINE_DATE } from '../../cashflow-garage/helpers/garage-debt-sql.helper';
 import {
   buildCustomerLedgerQuery,

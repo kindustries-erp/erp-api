@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
-import type { UpsertDebtOriginCommand } from '@/v2/core/debts-core';
+import type { UpsertDebtOriginCommand } from '@/v2/core/flows/debts';
 import {
   resolveLegacyCasePayable,
   type StoredCaseCost,

@@ -293,8 +293,9 @@ export class ErpInvoicesCoreService {
     token: string | undefined,
     cookies: string | undefined,
     direction: 'IN' | 'OUT',
+    runId?: string,
   ) {
-    return this.portalService.bulkDownloadXml(token, cookies, direction);
+    return this.portalService.bulkDownloadXml(token, cookies, direction, runId);
   }
 
   syncDetailFromPortal(id: string, token?: string, cookies?: string) {
@@ -316,8 +317,9 @@ export class ErpInvoicesCoreService {
   bulkImportMixed(
     files: Array<{ filename: string; buffer: Buffer; mimetype: string }>,
     direction: 'IN' | 'OUT',
+    options?: { runId?: string; userId?: string | null },
   ) {
-    return this.importService.bulkImportMixed(files, direction);
+    return this.importService.bulkImportMixed(files, direction, options);
   }
 
   previewPdfMatch(filenames: string[], direction: 'IN' | 'OUT') {

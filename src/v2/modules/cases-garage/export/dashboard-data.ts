@@ -1,5 +1,5 @@
 import { vehicleKey } from '@/common/utils/vehicle-count-sql';
-import { toVnWall } from '@/v2/core/base-core/helpers/vn-time.util';
+import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 import type { CaseExportMeta, CaseExportRow } from './case-export.types';
 import { classificationLabel, text } from './case-export.format';
 

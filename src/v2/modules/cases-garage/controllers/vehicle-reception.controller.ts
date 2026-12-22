@@ -24,9 +24,9 @@ import { RequirePermissions } from '@/auth/decorators/require-permissions.decora
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CreateCaseDto } from '@/v2/modules/cases-garage/dto/case-write.dto';
 import { SaveReceptionChecksDto } from '../dto/vehicle-reception-checks.dto';
 import { VehicleReceptionListResponseDto } from '../dto/vehicle-reception-response.dto';
@@ -198,7 +198,7 @@ export class VehicleReceptionController {
   createCase(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: CreateCaseDto,
-    @ErpBranchId() branch: string | undefined,
+    @CurrentBranchId() branch: string | undefined,
     @Req() req: ReceptionRequest,
   ) {
     return this.service.createCase(id, branch, dto, actorOf(req));

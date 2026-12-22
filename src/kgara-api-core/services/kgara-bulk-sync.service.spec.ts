@@ -14,6 +14,15 @@ async function waitUntilDone(service: KgaraBulkSyncService) {
 }
 
 describe('KgaraBulkSyncService', () => {
+  const originalKgaraFlag = process.env.KGARA_API_ENABLED;
+  beforeAll(() => {
+    process.env.KGARA_API_ENABLED = 'true';
+  });
+  afterAll(() => {
+    if (originalKgaraFlag === undefined) delete process.env.KGARA_API_ENABLED;
+    else process.env.KGARA_API_ENABLED = originalKgaraFlag;
+  });
+
   let service: KgaraBulkSyncService;
   let syncService: any;
   let authService: any;
@@ -279,5 +288,56 @@ describe('KgaraBulkSyncService', () => {
     service.unlock();
     expect(service.tryLock()).toBe(true);
     service.unlock();
+  });
+
+  describe('chỉ bật TK2 (KGARA_SYNC_ACCOUNTS=OJ)', () => {
+    beforeEach(() => {
+      delete process.env.KGARA_API_ENABLED;
+      process.env.KGARA_SYNC_ACCOUNTS = 'OJ';
+    });
+    afterEach(() => {
+      delete process.env.KGARA_SYNC_ACCOUNTS;
+      process.env.KGARA_API_ENABLED = 'true';
+    });
+
+    it('không chỉ tài khoản: chỉ quét chi nhánh OJ', async () => {
+      service.start({ scope: 'cases' });
+      await waitUntilDone(service);
+      expect(syncService.syncBranchesForAccounts).toHaveBeenCalledWith([
+        KgaraAccountKey.OJ,
+      ]);
+      expect(syncService.syncCasesForBranch).toHaveBeenCalledTimes(1);
+      expect(syncService.syncCasesForBranch.mock.calls[0][0]).toBe('b-oj');
+      expect(service.getStatus().totalBranches).toBe(1);
+    });
+
+    it('yêu cầu accountKeys=[OJ] chạy được', async () => {
+      service.start({ scope: 'cases', accountKeys: [KgaraAccountKey.OJ] });
+      await waitUntilDone(service);
+      expect(service.getStatus().status).toBe('completed');
+      expect(syncService.syncCasesForBranch.mock.calls[0][4]).toBe(
+        KgaraAccountKey.OJ,
+      );
+    });
+
+    it('yêu cầu MAIN: ném 410, không tạo job', () => {
+      expect(() =>
+        service.start({ scope: 'cases', accountKeys: [KgaraAccountKey.MAIN] }),
+      ).toThrow('KGara đã ngừng');
+      expect(service.getStatus().status).toBe('idle');
+      expect(service.tryLock()).toBe(true);
+      service.unlock();
+    });
+  });
+
+  it('KGara tắt: start ném 410 và không tạo job', () => {
+    delete process.env.KGARA_API_ENABLED;
+    try {
+      expect(() => service.start({ scope: 'cases' })).toThrow('KGara đã ngừng');
+      expect(service.getStatus().status).toBe('idle');
+      expect(syncService.syncBranchesForAccounts).not.toHaveBeenCalled();
+    } finally {
+      process.env.KGARA_API_ENABLED = 'true';
+    }
   });
 });

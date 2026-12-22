@@ -16,7 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { ExtraDataField } from '@/v2/core/base-core/dto/extra-data.decorator';
+import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 
 export class GarageProcurementOrderLineDto {
   @ApiProperty({ enum: ['GOODS', 'SERVICE'] })

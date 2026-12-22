@@ -42,7 +42,7 @@ Module `sales-orders-core` chịu trách nhiệm quản lý toàn bộ vòng đ�
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | `gen_random_uuid()` | Khóa chính (PK) |
 | `so_no` | `varchar(255)` | NO | | Mã đơn bán hàng (Unique Index, vd: `SO-202608-001`) |
-| `customer_id` | `uuid` | YES | `NULL` | FK tham chiếu `erp_business_partners.id` |
+| `customer_id` | `uuid` | YES | `NULL` | FK tham chiếu `business_partners_management.id` |
 | `order_date` | `date` | NO | | Ngày đặt hàng |
 | `expected_delivery_date` | `date` | YES | `NULL` | Ngày dự kiến giao hàng |
 | `status` | `varchar(255)` | NO | `'ACTIVE'` / `'DRAFT'` | Trạng thái vòng đời SO |

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "flows",
+  "family": "flows/posting",
+  "entity": "PostingFlow",
+  "style": "flow",
+  "serviceKind": "orchestrator",
+  "barrel": "src/v2/core/flows/posting/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "contract": "PostingJournalPort",
+    "service": "AbstractPostingFlowService"
+  },
+  "serviceFile": "abstract-posting-flow.service.ts",
+  "permissionPattern": "posting-flow-core",
+  "requiredModuleFiles": ["services"]
+}

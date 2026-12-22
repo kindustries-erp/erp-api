@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import type {
   CashflowVoucherCodePort,
   CashflowVoucherType,
-} from '@/v2/core/cashflow-vouchers-core';
+} from '@/v2/core/data/cashflow-vouchers';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import {
   formatVoucherCode,

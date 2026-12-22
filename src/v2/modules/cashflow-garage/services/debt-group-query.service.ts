@@ -3,7 +3,7 @@ import type { TableColumnMap } from '@/common/utils/table-query';
 import {
   AbstractDebtQueryService,
   type DebtListQuery,
-} from '@/v2/core/debts-core';
+} from '@/v2/core/flows/debts';
 import type { DebtGroupRow } from '../dto/debt-group-row.dto';
 import { buildDebtGroupQuery } from '../helpers/debt-group-ledger.helper';
 import { toDebtGroupRow } from '../helpers/debt-group-row.mapper';

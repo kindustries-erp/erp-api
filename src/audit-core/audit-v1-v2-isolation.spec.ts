@@ -11,7 +11,7 @@ const SRC = join(__dirname, '..');
 const V1_DIRS = [join(SRC, 'audit-core'), join(SRC, 'audit-logs')];
 const V2_AUDIT_DIRS = [
   join(SRC, 'v2', 'modules', 'audit-logs'),
-  join(SRC, 'v2', 'core', 'audit-core'),
+  join(SRC, 'v2', 'core', 'platform', 'audit'),
 ];
 
 function listTs(dir: string): string[] {

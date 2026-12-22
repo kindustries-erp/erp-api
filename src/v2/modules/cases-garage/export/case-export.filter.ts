@@ -16,6 +16,7 @@ export function toExportListFilter(
   if (dto.mode === 'by-current-filter') {
     return {
       branchId,
+      caseSource: dto.caseSource,
       from: dto.date_from,
       to: dto.date_to,
       origin: dto.origin,
@@ -39,6 +40,7 @@ export function toExportListFilter(
   const range = { from: dto.date_from, to: dto.date_to };
   return {
     branchId,
+    caseSource: dto.caseSource,
     sort: PERIOD_SORT,
     column_filters: JSON.stringify(columns),
     date_ranges:

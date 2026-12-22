@@ -4,6 +4,7 @@ import { parseBidvXlsx } from '../parsers/bidv.parser';
 import { parseCashXlsx } from '../parsers/cash.parser';
 import { parseTcbCsv, parseTcbXlsx } from '../parsers/tcb.parser';
 
+import { parseStatementTemplate } from '../import/statement-template.parser';
 import { parseStatementFiles } from './statement-parsers';
 
 jest.mock('../parsers/bidv.parser', () => ({
@@ -15,6 +16,9 @@ jest.mock('../parsers/cash.parser', () => ({
 jest.mock('../parsers/tcb.parser', () => ({
   parseTcbCsv: jest.fn(),
   parseTcbXlsx: jest.fn(),
+}));
+jest.mock('../import/statement-template.parser', () => ({
+  parseStatementTemplate: jest.fn(),
 }));
 
 const v1Row = {
@@ -38,14 +42,16 @@ describe('parseStatementFiles', () => {
       (fn as jest.Mock).mockResolvedValue([v1Row]);
     }
     (parseTcbCsv as jest.Mock).mockReturnValue([v1Row]);
+    (parseStatementTemplate as jest.Mock).mockResolvedValue(null);
   });
 
   it('chuẩn hóa dòng V1 sang ParsedStatementRow', async () => {
-    const [r] = await parseStatementFiles([f('a.xlsx')], {
+    const [file] = await parseStatementFiles([f('a.xlsx')], {
       bankAccountId: 'acc',
       bankCode: 'BIDV',
     });
-    expect(r).toEqual({
+    expect(file).toMatchObject({ fileName: 'a.xlsx', format: 'BIDV' });
+    expect(file.rows[0]).toEqual({
       transactedAt: new Date('2026-12-01T03:00:00.000Z'),
       efdDate: null,
       referenceNumber: 'FT1',
@@ -69,6 +75,7 @@ describe('parseStatementFiles', () => {
       undefined,
       undefined,
       'cb',
+      expect.any(Function),
     );
     await parseStatementFiles([f('x.xlsx')], {
       bankAccountId: 'acc',
@@ -105,5 +112,54 @@ describe('parseStatementFiles', () => {
     await expect(
       parseStatementFiles([f('a.xlsx')], { bankAccountId: 'acc' }),
     ).rejects.toThrow(new BadRequestException('a.xlsx: Sai số tài khoản'));
+  });
+
+  it('file mẫu được dùng cho mọi tài khoản, trước parser của ngân hàng', async () => {
+    (parseStatementTemplate as jest.Mock).mockResolvedValue({
+      rows: [],
+      issues: [],
+    });
+    for (const ctx of [
+      { bankAccountId: 'acc', bankCode: 'TCB' },
+      { bankAccountId: 'acc', bankCode: 'VCB' },
+      { cashBookId: 'cb' },
+    ]) {
+      const [file] = await parseStatementFiles([f('mau.xlsx')], ctx);
+      expect(file.format).toBe('TEMPLATE');
+    }
+    expect(parseBidvXlsx).not.toHaveBeenCalled();
+    expect(parseCashXlsx).not.toHaveBeenCalled();
+  });
+
+  it('file gốc của ngân hàng chưa hỗ trợ: hướng dẫn dùng file mẫu', async () => {
+    (parseBidvXlsx as jest.Mock).mockRejectedValue(
+      new Error('không phải BIDV'),
+    );
+    await expect(
+      parseStatementFiles([f('vcb.xlsx')], {
+        bankAccountId: 'acc',
+        bankCode: 'VCB',
+      }),
+    ).rejects.toThrow('chưa đọc được file gốc của ngân hàng VCB');
+  });
+
+  it('trả dòng và cảnh báo theo từng file', async () => {
+    (parseBidvXlsx as jest.Mock).mockImplementation((...args: unknown[]) => {
+      (args[5] as (i: unknown) => void)({
+        row: 9,
+        message: 'Số tiền không đọc được',
+        severity: 'warning',
+      });
+      return Promise.resolve([v1Row]);
+    });
+    const out = await parseStatementFiles([f('a.xlsx'), f('b.xlsx')], {
+      bankAccountId: 'acc',
+    });
+    expect(
+      out.map((x) => [x.fileName, x.rows.length, x.issues[0].row]),
+    ).toEqual([
+      ['a.xlsx', 1, 9],
+      ['b.xlsx', 1, 9],
+    ]);
   });
 });

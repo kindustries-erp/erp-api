@@ -7,6 +7,8 @@ description: Module tri thức Quản lý Vụ việc Dịch vụ Garage & Sửa
 
 > Bản đọc v2 (2026-11): `cases-garage` (cases, services, gross-profit-report) và `debts-garage` (công nợ) chạy song song V1; xem `modules/cases-garage`, `modules/debts-garage`, `modules/debts-core`.
 
+> **KGara đã ngừng, đồng bộ bị khóa (2026-12-21, KINDU-5634).** Code còn giữ, gắn `@deprecated`. Mọi mô tả "Đồng bộ KGara" bên dưới chỉ là lịch sử. Khóa ba lớp: UI `KGARA_SYNC_UI_ENABLED=false` (`erp-web/src/v2/shared/constants/kgaraSync.ts`); API cờ `KGARA_API_ENABLED` mặc định tắt, 10 `POST /greenway/sync/*` và cổng V2 trả 410 "KGara đã ngừng, không còn đồng bộ." (`kgara-api-core/helpers/kgara-availability.helper.ts`); `KgaraClientService` không gửi request. Đọc bảng `kgara_*`, lịch sử, nhãn nguồn và "Xuất Excel" vẫn dùng được. Bật lại: `KGARA_API_ENABLED=true` và restart API, đổi cờ web rồi deploy.
+
 ## 1. Tổng quan Nghiệp vụ
 
 Phân hệ Quản lý Vụ việc Garage (`kgara-api-core`) chịu trách nhiệm tiếp nhận, lưu trữ, xử lý và đồng bộ toàn bộ dữ liệu hoạt động sửa chữa, bảo dưỡng xe và phân tích lợi nhuận tại xưởng dịch vụ từ hệ thống KGara (Greenway).
@@ -1087,5 +1089,5 @@ Nhằm tinh gọn tối đa thanh công cụ (Toolbar) và đồng bộ trải n
   - Phải thu giữ số KH/BH của KGara; HH chung "chưa phân bên" (`unassignedGeneralCommissionSql`). **Tạm**: HH chung không vào công nợ phải trả (`PAYABLE_COMMISSION_KINDS` chỉ có môi giới, giám định viên).
   - Đã chi từng loại: phiếu chi `6.1`/`6.2`/`6.3` đã chi gắn phiếu dịch vụ + khoản `commission_settlements_garage` (`OUTSIDE`), chặn trên bằng số hoa hồng (`allocateCommissionPaid`, `commissionPaidSql`). Chi vượt phần NCC (D15): `supplierExcessSql`.
 - **Chặn sót**: `utils/kgara-commission.scan.spec.ts` quét mọi file đọc chi phí/lãi ghi nhận; file mới phải import quy tắc, hoặc nằm trong `RECORDED_ON_PURPOSE`. Danh sách `PENDING` phải rỗng.
-- **Đổi quy tắc**: sửa cả util và SQL, rồi chạy `KGARA_PARITY_DATABASE_URL=<DB test> bunx jest kgara-commission.parity` (bộ ca ở `kgara-commission.cases.ts`, V2 dùng chung bộ ca).
+- **Đổi quy tắc**: sửa cả util và SQL, rồi chạy `bunx jest kgara-commission case-commission` (bộ ca ở `kgara-commission.cases.ts`, V2 dùng chung). Spec parity trên DB đã bỏ 2026-12-22 (KINDU-5873) vì KGara ngừng.
 - Drawer, danh sách, dashboard, công nợ, Excel và P&L đều đi qua quy tắc này; bản đồ điểm đọc ở `erp-web/.agents/plans/garage-kgara-commission/sites.md`.

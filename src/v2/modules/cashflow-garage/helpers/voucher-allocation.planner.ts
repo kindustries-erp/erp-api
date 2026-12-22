@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 
 /** Khoản nợ ứng viên của vụ việc (đã loại VOID). */
 export interface AllocationCandidate {

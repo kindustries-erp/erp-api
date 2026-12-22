@@ -4,14 +4,17 @@ import type { EntityManager } from 'typeorm';
 import {
   NETOFF_BLOCKED_TAX_STATUSES,
   TAX_INVOICE_STATUS,
-} from '@/v2/core/invoices-core/helpers/invoice-tax-status.helper';
+} from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import type {
   NetoffDirection,
   NetoffTarget,
   NetoffTargetPort,
-} from '@/v2/core/netoff-flow-core';
+} from '@/v2/core/flows/netoff';
 
-import { LOCK_NETOFF_INVOICES_SQL } from '../helpers/netoff-flow.sql';
+import {
+  LOCK_NETOFF_INVOICES_SQL,
+  NETOFF_INVOICES_SQL,
+} from '../helpers/netoff-flow.sql';
 
 export const INVOICE_TARGET_TYPE = 'INVOICE';
 
@@ -22,7 +25,14 @@ export interface NetoffInvoiceRow {
   total_amount: number | string;
   tax_invoice_status: number | null;
   is_deleted: boolean;
-  offset_amount: number | string;
+  /** Tổng có dấu của các hóa đơn điều chỉnh đã ghép. */
+  adjustment_amount: number | string;
+  /** Tiền cấn vào hóa đơn điều chỉnh từ trước khi ghép, đã tính cho hóa đơn này. */
+  linked_cash: number | string;
+  /** Mã hóa đơn gốc nếu chính hóa đơn này là hóa đơn điều chỉnh đã ghép. */
+  original_code: string | null;
+  /** Hóa đơn gốc mà hóa đơn này nhắc tới có trong hệ thống. */
+  original_found: boolean;
 }
 
 export function invoiceNetoffBlockedReason(
@@ -35,19 +45,24 @@ export function invoiceNetoffBlockedReason(
       ? 'Hóa đơn đã bị thay thế, hãy cấn trừ vào hóa đơn thay thế'
       : 'Hóa đơn đã bị hủy';
   }
+  if (row.original_code) {
+    return `Hóa đơn điều chỉnh đã tính vào ${row.original_code}, hãy cấn trừ vào hóa đơn gốc đó`;
+  }
+  // Điều chỉnh tăng mà hóa đơn gốc không có trong hệ thống thì không còn chỗ nào khác để cấn.
   if (
-    status === TAX_INVOICE_STATUS.ADJUSTMENT ||
-    Number(row.total_amount) < 0
+    Number(row.total_amount) < 0 ||
+    (status === TAX_INVOICE_STATUS.ADJUSTMENT && row.original_found)
   ) {
-    return 'Hóa đơn điều chỉnh/âm không cấn trừ';
+    return 'Hóa đơn điều chỉnh chưa ghép, hãy ghép vào hóa đơn gốc rồi cấn trừ vào hóa đơn gốc';
   }
   return null;
 }
 
 export function toInvoiceNetoffTarget(row: NetoffInvoiceRow): NetoffTarget {
   const payableCents =
-    Math.round(Number(row.total_amount) * 100) -
-    Math.round(Number(row.offset_amount) * 100);
+    Math.round(Number(row.total_amount) * 100) +
+    Math.round(Number(row.adjustment_amount) * 100) -
+    Math.round(Number(row.linked_cash) * 100);
   return {
     id: row.id,
     code: row.code || row.id,
@@ -66,7 +81,8 @@ export class InvoiceNetoffTargetAdapter implements NetoffTargetPort {
 
   async lock(manager: EntityManager, ids: string[]): Promise<NetoffTarget[]> {
     if (!ids.length) return [];
-    const rows = (await manager.query(LOCK_NETOFF_INVOICES_SQL, [
+    await manager.query(LOCK_NETOFF_INVOICES_SQL, [ids]);
+    const rows = (await manager.query(NETOFF_INVOICES_SQL, [
       ids,
     ])) as NetoffInvoiceRow[];
     return rows.map(toInvoiceNetoffTarget);

@@ -1,4 +1,4 @@
-import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileOwnerType } from '@/v2/core/platform/file-attachments';
 import {
   LEGACY_REGISTRAR_ENV,
   LegacyFileRegistrarService,

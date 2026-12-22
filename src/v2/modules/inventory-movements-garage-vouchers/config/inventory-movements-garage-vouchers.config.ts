@@ -1,7 +1,7 @@
 import type {
   StockVoucherUnionColumns,
   StockVoucherUnionSource,
-} from '@/v2/core/inventory-movements-core';
+} from '@/v2/core/flows/inventory-movements';
 
 const STOCK_VOUCHER_COLUMNS: StockVoucherUnionColumns = {
   id: 'id',

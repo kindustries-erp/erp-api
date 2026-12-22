@@ -1,5 +1,5 @@
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { GarageProcurementRequestController } from './controllers/procurement-request.controller';
 
 const perm = (fn: (...args: never[]) => unknown) =>

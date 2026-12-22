@@ -3,8 +3,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core/enums';
-import { UpdateApprovalSettingDto } from '@/v2/core/approval-core/dto/approval-action.dto';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac/enums';
+import { UpdateApprovalSettingDto } from '@/v2/core/engines/approval/dto/approval-action.dto';
 import { ApprovalSettingsService } from '../services/approval-settings.service';
 import { ApproverDirectoryService } from '../services/approver-directory.service';
 
@@ -15,7 +15,7 @@ interface RequestWithUser {
 export interface ApprovalConfigOptions {
   /** Đường dẫn gốc, ví dụ `api/v2/approval-config/garage-procurement-requests`. */
   path: string;
-  /** Mã họ chứng từ lưu trong erp_approval_settings. */
+  /** Mã họ chứng từ lưu trong approval_settings_management. */
   docType: string;
   /** Resource quyền của chứng từ (dùng để liệt kê người duyệt). */
   resource: ErpResource;

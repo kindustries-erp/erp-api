@@ -6,7 +6,7 @@ import { LoansService } from '../loans.service';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { PersonalScopeGuard } from '@/auth/guards/personal-scope.guard';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
-import { AUDIT_LOG_META_KEY } from '@/v2/core/audit-core';
+import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit';
 
 describe('LoansController', () => {
   let controller: LoansController;

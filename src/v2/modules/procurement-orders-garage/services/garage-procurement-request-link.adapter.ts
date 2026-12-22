@@ -4,7 +4,7 @@ import { GarageProcurementRequestOrderingService } from '@/v2/modules/procuremen
 import {
   RequestLinkPort,
   RequestLineItem,
-} from '@/v2/core/procurement-orders-core/services/request-link.port';
+} from '@/v2/core/data/procurement-orders/services/request-link.port';
 
 export const GARAGE_PROCUREMENT_REQUEST_LINK = Symbol(
   'GARAGE_PROCUREMENT_REQUEST_LINK',

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TablePreference } from '../entities/table-preference.entity';
-import { escapeLikePattern } from '@/v2/core/table-preferences-core';
+import { escapeLikePattern } from '@/v2/core/platform/table-preferences';
 
 @Injectable()
 export class TablePreferenceQueryService {

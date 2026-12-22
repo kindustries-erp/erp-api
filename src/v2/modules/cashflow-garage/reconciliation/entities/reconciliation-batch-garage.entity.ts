@@ -1,31 +1,25 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core/entities/core-audited.entity';
+import {
+  BaseReconciliationBatchEntity,
+  type ReconciliationBatchKind,
+  type ReconciliationBatchStatus,
+} from '@/v2/core/engines/reconciliation';
 
-export type GarageReconBatchKind = 'EXPORT' | 'UPLOAD' | 'REVERT';
-export type GarageReconBatchStatus =
-  | 'EXPORTED'
-  | 'PREVIEWED'
-  | 'APPLIED'
-  | 'REVERTED';
+/** Kiểu lô dùng chung của core; giữ tên cũ cho code garage đang dùng. */
+export type ReconciliationGarageBatchKind = ReconciliationBatchKind;
+export type ReconciliationGarageBatchStatus = ReconciliationBatchStatus;
 
 /**
- * Một lần tải, upload hoặc hoàn tác file đối chiếu thu chi phiếu dịch vụ. Không xóa, chỉ đổi trạng thái;
- * ngoại lệ: lô vừa tạo mà lưu file lỗi thì bị xóa ngay (bù trừ, chưa từng trả về người dùng).
+ * Một lần tải, upload hoặc hoàn tác file đối chiếu thu chi phiếu dịch vụ. Cột vòng đời lô nằm ở
+ * `BaseReconciliationBatchEntity`; ở đây chỉ có cột phạm vi riêng (chi nhánh, kỳ, PDV).
+ * Không xóa, chỉ đổi trạng thái; ngoại lệ: lô vừa tạo mà lưu file lỗi thì bị xóa ngay.
+ * Index GIN `IDX_reconciliation_batches_garage_case_ids` do migration tạo (TypeORM không khai được GIN).
  */
 @Entity('reconciliation_batches_garage')
 @Index('IDX_reconciliation_batches_garage_created', ['createdAt'])
 @Index('IDX_reconciliation_batches_garage_parent', ['parentId'])
-export class ReconciliationBatchGarage extends CoreAuditedEntity {
-  @Column({ type: 'varchar', length: 10 })
-  kind: GarageReconBatchKind;
-
-  @Column({ type: 'varchar', length: 10 })
-  status: GarageReconBatchStatus;
-
-  @Column({ type: 'uuid', name: 'parent_id', nullable: true })
-  parentId: string | null;
-
+export class ReconciliationBatchGarage extends BaseReconciliationBatchEntity {
   @ManyToOne(() => ReconciliationBatchGarage, { nullable: true })
   @JoinColumn({
     name: 'parent_id',
@@ -47,24 +41,4 @@ export class ReconciliationBatchGarage extends CoreAuditedEntity {
   /** Các PDV nằm trong file. */
   @Column({ type: 'jsonb', name: 'case_ids', default: () => "'[]'" })
   caseIds: string[];
-
-  @Column({ type: 'varchar', length: 255, name: 'file_name', nullable: true })
-  fileName: string | null;
-
-  @Column({ type: 'uuid', name: 'file_attachment_id', nullable: true })
-  fileAttachmentId: string | null;
-
-  /** EXPORT: ảnh chụp phiếu theo PDV. UPLOAD: các dòng đọc được. */
-  @Column({ type: 'jsonb', default: () => "'{}'" })
-  snapshot: Record<string, unknown>;
-
-  /** Danh sách thay đổi; dòng tạo phiếu ghi thêm `voucherId` sau khi áp dụng. */
-  @Column({ type: 'jsonb', default: () => "'[]'" })
-  changes: unknown[];
-
-  @Column({ type: 'varchar', length: 64, name: 'actor_id', nullable: true })
-  actorId: string | null;
-
-  @Column({ type: 'timestamptz', name: 'applied_at', nullable: true })
-  appliedAt: Date | null;
 }

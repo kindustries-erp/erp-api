@@ -61,7 +61,7 @@ Khi có sao kê chuyển về thì gắn và cấn trừ sau.
 ## 6. Gắn sao kê và cấn trừ hóa đơn (V2)
 
 - Phiếu gắn sao kê bằng `cashflow_vouchers_garage.cashflow_management_id` → `cashflow_vouchers_management`. Cột `erp_bank_transaction_id` đã bị xóa. Dịch vụ: `GarageVoucherManagementLinkService.link`.
-- Cấn trừ HĐ: `NetoffFlowCommandService.execute`, ghi `finance_netoff_allocations`. Không ghi `erp_invoice_voucher_netoff`, nên trang V1 không thấy.
+- Cấn trừ HĐ: `NetoffFlowCommandService.apply`, ghi `finance_netoff_allocations`. Không ghi `erp_invoice_voucher_netoff`, nên trang V1 không thấy.
 - Từ bản production `4ebe1ebd` (2026-12-17) netoff đọc hóa đơn ở `finance_invoices`. Kiểm bảng này trước: greenway production đang 0 dòng nên chưa cấn trừ được; không ghi vòng vào bảng cũ, báo anh.
 - Ghi chú phiếu dịch vụ là `cases_garage.internal_notes`; chép ghi chú từ phiếu thu sang qua `CaseConfigCommandService`.
 - Nhập sao kê V2: `CashflowImportService` (tự bỏ dòng trùng, chỉ ghi V2).

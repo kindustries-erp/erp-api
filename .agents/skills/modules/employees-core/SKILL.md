@@ -1,13 +1,13 @@
 ---
 name: employees-core
-description: Module tri thức Nhân viên V2 trong erp-api gồm lõi base-only src/v2/core/employees-core (BaseEmployeeEntity, EmployeeRef) và module src/v2/modules/employees-management (entity, DTO, service, controller; route /api/v2/employees, bảng employees_management). Chứa schema, contract API, quy tắc xóa/CCCD/ngày, liên kết tài khoản với users-management và quan hệ với V1 erp_employees đã đóng băng.
+description: Module tri thức Nhân viên V2 trong erp-api gồm lõi base-only src/v2/core/data/employees (BaseEmployeeEntity, EmployeeRef) và module src/v2/modules/employees-management (entity, DTO, service, controller; route /api/v2/employees, bảng employees_management). Chứa schema, contract API, quy tắc xóa/CCCD/ngày, liên kết tài khoản với users-management và quan hệ với V1 erp_employees đã đóng băng.
 ---
 
 # Module Tri Thức: Employees V2 - Backend (`erp-api`)
 
 ## 1. Phạm vi
 
-- Lõi `src/v2/core/employees-core` chỉ là base (không `@Entity`, không bảng, không Nest module): `BaseEmployeeEntity` (cột dùng chung mọi ngành) và contract `EmployeeRef`; manifest style `v2-core`. Module `src/v2/modules/employees-management` giữ `EmployeeManagement extends BaseEmployeeEntity` (`@Entity`, 3 `@Index` unique một phần cấp class, quan hệ chuỗi `@ManyToOne('BranchManagement')`), DTO, helpers, `EmployeeQueryService`/`EmployeeCommandService`, facade `EmployeesManagementService`, controller và `EmployeesManagementModule` (export `TypeOrmModule`), route `api/v2/employees`. Refactor 2026-11-22 (plan `employees-core-base-only`): không đổi DB hay route; không có service trừu tượng ở lõi vì chỉ có một họ nhân viên.
+- Lõi `src/v2/core/data/employees` chỉ là base (không `@Entity`, không bảng, không Nest module): `BaseEmployeeEntity` (cột dùng chung mọi ngành) và contract `EmployeeRef`; manifest style `v2-core`. Module `src/v2/modules/employees-management` giữ `EmployeeManagement extends BaseEmployeeEntity` (`@Entity`, 3 `@Index` unique một phần cấp class, quan hệ chuỗi `@ManyToOne('BranchManagement')`), DTO, helpers, `EmployeeQueryService`/`EmployeeCommandService`, facade `EmployeesManagementService`, controller và `EmployeesManagementModule` (export `TypeOrmModule`), route `api/v2/employees`. Refactor 2026-11-22 (plan `employees-core-base-only`): không đổi DB hay route; không có service trừu tượng ở lõi vì chỉ có một họ nhân viên.
 - Bảng `employees_management` (migration `20261115130000-create-employees-management`). Bảng bắt đầu rỗng, không backfill từ `erp_employees`.
 - V1 (`src/employees-core`, `/api/v1/employees`, bảng `erp_employees`) vẫn chạy nhưng bị đóng băng, không đồng bộ sang bảng mới. Không xóa V1 khi chưa có lệnh.
 - Quyền: `ErpResource.EMPLOYEES` với READ/CREATE/UPDATE/DELETE (guard không coi `manage` là tập cha).

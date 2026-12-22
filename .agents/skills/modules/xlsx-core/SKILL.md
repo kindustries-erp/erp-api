@@ -1,11 +1,11 @@
 ---
 name: xlsx-core
-description: Lõi base-only src/v2/core/xlsx-core cho Excel - helper chart/dashboard khi export và bộ import dùng chung (schema cột, dò header, ép kiểu VN, gom lỗi theo dòng, dry-run, template, upload an toàn, AbstractXlsxImportService)
+description: Lõi base-only src/v2/core/engines/xlsx cho Excel - helper chart/dashboard khi export và bộ import dùng chung (schema cột, dò header, ép kiểu VN, gom lỗi theo dòng, dry-run, template, upload an toàn, AbstractXlsxImportService)
 ---
 
 # xlsx-core (erp-api)
 
-Lõi `src/v2/core/xlsx-core/`, barrel `@/v2/core/xlsx-core`. Chỉ chứa type, helper thuần và service trừu tượng: không entity, controller, bảng DB, không truy cập DB.
+Lõi `src/v2/core/engines/xlsx/`, barrel `@/v2/core/engines/xlsx`. Chỉ chứa type, helper thuần và service trừu tượng: không entity, controller, bảng DB, không truy cập DB.
 
 - `charts/`: chèn chart, dựng sheet Dashboard cho export (dùng ở cases-garage, kgara-api-core).
 - `import/`: lõi import Excel/CSV, thêm ngày 2026-12-01. Plan: `.agents/plans/xlsx-import-core/implementation_plan.md`.
@@ -97,4 +97,4 @@ Trong đó `ImportQueryDto` là DTO của module (`@IsOptional() @IsBoolean() @T
   - `bank-transactions-core`: `POST transactions/import`, parser TCB/BIDV/Cash. Upload chưa có `limits`.
   - `bank-transactions-core/utils/cash-sheet-reader.ts`: dùng cho script.
 - Chỉ chuyển một module sang lõi khi user ra lệnh riêng. Lúc đó cần chốt lại shape lỗi 400 với Web.
-- Test: `bunx jest src/v2/core/xlsx-core`.
+- Test: `bunx jest src/v2/core/engines/xlsx`.

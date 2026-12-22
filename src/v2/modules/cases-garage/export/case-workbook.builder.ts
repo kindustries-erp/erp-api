@@ -1,5 +1,5 @@
 import * as ExcelJS from 'exceljs';
-import { createDashboardSheet, injectCharts } from '@/v2/core/xlsx-core';
+import { createDashboardSheet, injectCharts } from '@/v2/core/engines/xlsx';
 import type { CaseExportMeta, CaseExportRow } from './case-export.types';
 import { buildCasesSheet } from './cases-sheet.builder';
 import {

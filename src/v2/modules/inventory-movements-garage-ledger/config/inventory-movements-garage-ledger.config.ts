@@ -1,4 +1,4 @@
-import type { StockLedgerConfig } from '@/v2/core/inventory-movements-core';
+import type { StockLedgerConfig } from '@/v2/core/flows/inventory-movements';
 import { GarageItem } from '@/v2/modules/items-garage/entities/garage-item.entity';
 import { InventoryMovementsGarageBalance } from '../entities/inventory-movements-garage-balance.entity';
 import { InventoryMovementsGarageCostLayer } from '../entities/inventory-movements-garage-cost-layer.entity';
@@ -17,5 +17,7 @@ export const INVENTORY_MOVEMENTS_GARAGE_LEDGER: StockLedgerConfig = {
     transaction: InventoryMovementsGarageTransaction,
     costLayer: InventoryMovementsGarageCostLayer,
   },
+  // Xuất hàng không hóa đơn trước, hết mới lấy hàng có hóa đơn.
+  invoiceBuckets: [0, 1],
   itemCatalog: { entity: GarageItem, groupField: 'itemGroup' },
 };

@@ -1,5 +1,5 @@
 import { Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
-import { BaseBranchExternalLinkEntity } from '@/v2/core/branches-core';
+import { BaseBranchExternalLinkEntity } from '@/v2/core/platform/branches';
 import type { BranchManagement } from './branch-management.entity';
 
 /**

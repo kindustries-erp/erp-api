@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { assertValidExtraData, mergeExtraData } from '@/v2/core/base-core';
+import { assertValidExtraData, mergeExtraData } from '@/v2/core/platform/base';
 import { SpreadsheetPersonalEntity } from '../entities';
 import type {
   CreateSpreadsheetPersonalDto,

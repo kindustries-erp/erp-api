@@ -24,6 +24,8 @@ export interface BalancedJournalLine {
   debit: number;
   credit: number;
   description?: string;
+  /** Cờ hóa đơn của dòng (V2); giữ nguyên khi chia. */
+  invoiceFlag?: number | null;
 }
 
 /**
@@ -54,12 +56,18 @@ export function splitBalancedLinesByBranch(
           debit: part,
           credit: 0,
           description: d.description,
+          ...(d.invoiceFlag !== undefined
+            ? { invoiceFlag: d.invoiceFlag }
+            : {}),
         });
         buckets[k].push({
           accountId: c.accountId,
           debit: 0,
           credit: part,
           description: c.description,
+          ...(c.invoiceFlag !== undefined
+            ? { invoiceFlag: c.invoiceFlag }
+            : {}),
         });
       });
     }

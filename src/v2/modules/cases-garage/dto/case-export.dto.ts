@@ -9,7 +9,7 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { CaseOrigin } from '../entities/case-garage.enums';
+import { CaseOrigin, CaseSource } from '../entities/case-garage.enums';
 import { CASE_SHEET_COLUMN_KEYS } from '../export/cases-sheet.columns';
 
 export const CASE_EXPORT_MODES = ['by-period', 'by-current-filter'] as const;
@@ -95,6 +95,15 @@ export class ExportCasesDto {
   @IsOptional()
   @IsEnum(CaseOrigin)
   origin?: CaseOrigin;
+
+  @ApiPropertyOptional({
+    enum: CaseSource,
+    description:
+      'Tab nguồn phiếu (áp cho cả hai mode): KGARA_OJ = TK2 KGara, REGULAR = phiếu còn lại',
+  })
+  @IsOptional()
+  @IsEnum(CaseSource)
+  caseSource?: CaseSource;
 
   @ApiPropertyOptional({
     type: [String],

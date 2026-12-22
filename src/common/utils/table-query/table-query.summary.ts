@@ -15,14 +15,17 @@ export interface SummaryMetric {
 
 export const SUMMARY_KEYS_LIMIT = 10;
 
-/** Tách `summary_keys` dạng CSV: bỏ khoảng trắng, bỏ trống, bỏ trùng, tối đa 10 key. */
-export const parseSummaryKeys = (raw: unknown): string[] => {
+/** Tách `summary_keys` dạng CSV: bỏ khoảng trắng, bỏ trống, bỏ trùng, tối đa `limit` key (mặc định 10). */
+export const parseSummaryKeys = (
+  raw: unknown,
+  limit: number = SUMMARY_KEYS_LIMIT,
+): string[] => {
   if (typeof raw !== 'string') return [];
   const keys = raw
     .split(',')
     .map((key) => key.trim())
     .filter(Boolean);
-  return [...new Set(keys)].slice(0, SUMMARY_KEYS_LIMIT);
+  return [...new Set(keys)].slice(0, limit);
 };
 
 export interface ApplyListSummariesOptions {

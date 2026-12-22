@@ -30,7 +30,7 @@ import {
   QueryLoanDto,
 } from '../dto';
 import { LoanMapper } from '../helpers/loan.mapper';
-import { LoanAmortizationEngine, LoanStatus } from '@/v2/core/loans-core';
+import { LoanAmortizationEngine, LoanStatus } from '@/v2/core/data/loans';
 import {
   assertLoanOwnership,
   requireAuthenticatedUserId,

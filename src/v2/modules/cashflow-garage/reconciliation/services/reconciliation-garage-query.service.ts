@@ -1,0 +1,59 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+
+import { AbstractReconciliationQueryService } from '@/v2/core/engines/reconciliation';
+import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
+
+import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
+
+export interface ReconciliationGarageHistoryQuery {
+  page: number;
+  limit: number;
+  /** Chỉ lô có PDV này (mở từ drawer một PDV). */
+  caseId: string | null;
+}
+
+/** Đọc lô đối chiếu PDV và lịch sử (lịch sử không đọc `changes`). */
+@Injectable()
+export class ReconciliationGarageQueryService extends AbstractReconciliationQueryService<ReconciliationBatchGarage> {
+  constructor(
+    @InjectRepository(ReconciliationBatchGarage)
+    batches: Repository<ReconciliationBatchGarage>,
+    @InjectRepository(UsersManagement)
+    private readonly users: Repository<UsersManagement>,
+  ) {
+    super(batches);
+  }
+
+  protected toItem(
+    batch: ReconciliationBatchGarage,
+    names: Map<string, string>,
+  ) {
+    return {
+      ...super.toItem(batch, names),
+      branchId: batch.branchId,
+      dateFrom: batch.dateFrom,
+      dateTo: batch.dateTo,
+      caseCount: batch.caseIds?.length ?? 0,
+    };
+  }
+
+  history(query: ReconciliationGarageHistoryQuery) {
+    const qb = this.batches.createQueryBuilder('b');
+    if (query.caseId) {
+      qb.andWhere('b.caseIds @> CAST(:caseIds AS jsonb)', {
+        caseIds: JSON.stringify([query.caseId]),
+      });
+    }
+    return this.page(qb, query, ['branchId', 'dateFrom', 'dateTo', 'caseIds']);
+  }
+
+  protected async actorNames(ids: string[]): Promise<Map<string, string>> {
+    const users = await this.users.find({
+      where: { id: In(ids) },
+      select: { id: true, fullName: true, email: true },
+    });
+    return new Map(users.map((u) => [u.id, u.fullName || u.email]));
+  }
+}

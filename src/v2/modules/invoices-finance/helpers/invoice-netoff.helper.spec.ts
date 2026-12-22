@@ -1,36 +1,40 @@
 import {
   applyNetOffJoin,
-  NET_OFF_SUM_SQL,
-  REMAINING_AMOUNT_SQL,
+  INVOICE_AMOUNT,
+  INVOICE_AMOUNT_FIELDS,
+  readInvoiceAmounts,
 } from './invoice-netoff.helper';
 
 describe('invoice-netoff.helper', () => {
-  it('unifies voucher and adjustment netoff rows into one sum per invoice', () => {
+  it('JOIN bảng gộp công nợ, một dòng mỗi hóa đơn', () => {
     const qb = { leftJoin: jest.fn().mockReturnThis() };
-
     applyNetOffJoin(qb as never);
 
     const [subquery, alias, condition] = qb.leftJoin.mock.calls[0];
-    expect(subquery).toContain('finance_netoff_allocations');
-    expect(subquery).toContain('finance_invoice_adjustments');
-    expect(subquery).toContain('GROUP BY invoice_id');
+    expect(subquery).toMatch(/^\(/);
+    expect(subquery).toMatch(/GROUP BY invoice_id\)$/);
     expect(alias).toBe('netoff_agg');
     expect(condition).toBe('netoff_agg.invoice_id = e.id');
   });
 
-  it('defaults the netoff sum to zero when an invoice has none', () => {
-    expect(NET_OFF_SUM_SQL).toBe('COALESCE(netoff_agg.net_off_sum, 0)');
+  it('dùng thuộc tính entity để TypeORM đổi sang tên cột', () => {
+    expect(INVOICE_AMOUNT.effective).toContain('e.totalAmount');
+    expect(INVOICE_AMOUNT.effective).toContain('e.taxInvoiceStatus');
   });
 
-  it('uses the adjustment branch for status 3 or negative totals', () => {
-    expect(REMAINING_AMOUNT_SQL).toContain('e.taxInvoiceStatus = 3');
-    expect(REMAINING_AMOUNT_SQL).toContain('e.totalAmount < 0');
-    expect(REMAINING_AMOUNT_SQL).toContain('ABS(e.totalAmount)');
-  });
-
-  it('floors the normal remaining amount at zero', () => {
-    expect(REMAINING_AMOUNT_SQL).toContain(
-      'GREATEST(0, e.totalAmount - COALESCE(netoff_agg.net_off_sum, 0))',
+  it('đổi chuỗi số từ DB, thiếu thì là 0', () => {
+    expect(
+      readInvoiceAmounts({ adjustmentAmount: '-30.50', effectiveAmount: '70' }),
+    ).toEqual({
+      adjustmentAmount: -30.5,
+      adjustmentCount: 0,
+      effectiveAmount: 70,
+      netOffAmount: 0,
+      remainingAmount: 0,
+      overpaidAmount: 0,
+    });
+    expect(Object.keys(readInvoiceAmounts(undefined))).toHaveLength(
+      INVOICE_AMOUNT_FIELDS.length,
     );
   });
 });

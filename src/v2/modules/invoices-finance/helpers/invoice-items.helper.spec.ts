@@ -30,6 +30,17 @@ describe('buildInvoiceItems', () => {
     expect(row.totalAmount).toBe('110000');
   });
 
+  it('đánh số thứ tự dòng từ 1 theo thứ tự gửi lên', () => {
+    const rows = buildInvoiceItems(
+      [{ description: 'B' }, { description: 'A' }],
+      ctx,
+    );
+    expect(rows.map((r) => [r.lineNo, r.description])).toEqual([
+      [1, 'B'],
+      [2, 'A'],
+    ]);
+  });
+
   it('applies the v1 prefix rule to the preserved code on update', () => {
     const [row] = buildInvoiceItems([{ description: '  Lọc gió ' }], ctx, [
       { description: 'Lọc gió', itemCode: 'MA-OLD' },

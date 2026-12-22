@@ -1,5 +1,5 @@
 import { {{#each typeormImports}}{{this}}{{#unless @last}}, {{/unless}}{{/each}} } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base';
 
 @Entity('{{tableName}}')
 export class {{entityName}} extends CoreSoftDeletableEntity {

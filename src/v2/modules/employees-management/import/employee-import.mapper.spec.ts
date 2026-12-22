@@ -1,4 +1,4 @@
-import { ImportParsedRow, ImportPreview } from '@/v2/core/xlsx-core';
+import { ImportParsedRow, ImportPreview } from '@/v2/core/engines/xlsx';
 
 import {
   buildImportExtraData,

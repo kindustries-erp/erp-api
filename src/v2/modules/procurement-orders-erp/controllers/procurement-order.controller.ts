@@ -16,12 +16,12 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { ProcurementOrderListResponseDto } from '@/v2/core/procurement-orders-core/dto/procurement-order-list-response.dto';
+import { ProcurementOrderListResponseDto } from '@/v2/core/data/procurement-orders/dto/procurement-order-list-response.dto';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-import { ReasonDto } from '@/v2/core/approval-core/reason.dto';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { ReasonDto } from '@/v2/core/engines/approval/reason.dto';
 import {
   AcceptServicesDto,
   CreateProcurementOrderDto,
@@ -29,7 +29,7 @@ import {
   ReceiveGoodsDto,
   ReplaceOrderLinesDto,
 } from '../dto/procurement-order.dto';
-import { ErpProcurementOrdersService } from '../procurement-orders-erp.service';
+import { ProcurementOrdersService } from '../procurement-orders-erp.service';
 
 interface RequestWithUser {
   user?: { sub?: string };
@@ -39,8 +39,8 @@ interface RequestWithUser {
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/procurement-orders-erp')
-export class ErpProcurementOrderController {
-  constructor(private readonly service: ErpProcurementOrdersService) {}
+export class ProcurementOrderController {
+  constructor(private readonly service: ProcurementOrdersService) {}
 
   @RequirePermissions({
     resource: ErpResource.PROCUREMENT_ORDERS,

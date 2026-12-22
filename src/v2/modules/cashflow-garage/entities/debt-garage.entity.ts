@@ -1,5 +1,5 @@
 import { Entity, Index, OneToMany, Unique, type Relation } from 'typeorm';
-import { BaseDebtEntity } from '@/v2/core/debts-core/entities/base-debt.entity';
+import { BaseDebtEntity } from '@/v2/core/flows/debts/entities/base-debt.entity';
 import type { DebtAllocationGarage } from './debt-allocation-garage.entity';
 
 /** Sổ công nợ garage: một dòng cho mỗi (nguồn phát sinh, chiều, đối tượng nợ, khóa đối tượng). */

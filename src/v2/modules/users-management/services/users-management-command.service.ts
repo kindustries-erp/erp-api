@@ -11,14 +11,14 @@ import { EmployeeManagement } from '@/v2/modules/employees-management/entities/e
 import {
   assertValidExtraData,
   mergeExtraData,
-} from '@/v2/core/base-core/helpers/extra-data.util';
+} from '@/v2/core/platform/base/helpers/extra-data.util';
 import {
   hashPassword,
   normalizeEmail,
   USER_STATUS_ACTIVE,
   USER_STATUS_INACTIVE,
   userStatusCache,
-} from '@/v2/core/users-core';
+} from '@/v2/core/platform/users';
 import { CreateUserDto } from '../dto/create-user.dto';
 import { ResetPasswordDto } from '../dto/reset-password.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';

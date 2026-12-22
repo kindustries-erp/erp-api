@@ -2,10 +2,14 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
 import { CreateCaseDto } from '@/v2/modules/cases-garage/dto/case-write.dto';
-import { CaseStatus } from '@/v2/modules/cases-garage/entities/case-garage.enums';
-import { CaseCommandService } from '@/v2/modules/cases-garage/services/case-command.service';
+import { CaseGarage } from '@/v2/modules/cases-garage/entities/case-garage.entity';
+import {
+  CaseOrigin,
+  CaseStatus,
+} from '@/v2/modules/cases-garage/entities/case-garage.enums';
 import { VehicleReceptionGarage } from '../entities/vehicle-reception.entity';
 import { ReceptionStatus } from '../entities/vehicle-reception.enums';
+import type { CaseIntakeService } from './case-intake.service';
 import { VehicleReceptionCaseService } from './vehicle-reception-case.service';
 
 const reception = (over: Partial<VehicleReceptionGarage> = {}) =>
@@ -38,12 +42,24 @@ const formBody = (over: Partial<CreateCaseDto> = {}): CreateCaseDto => ({
   ...over,
 });
 
+const linkedCase = (over: Partial<CaseGarage> = {}) =>
+  ({
+    id: 'k0',
+    caseCode: 'GR-PDV2612-0009',
+    origin: CaseOrigin.NATIVE,
+    status: CaseStatus.INTAKE,
+    ...over,
+  }) as CaseGarage;
+
 const setup = (
   row: VehicleReceptionGarage | null,
   createImpl?: () => Promise<unknown>,
+  linked: CaseGarage | null = null,
 ) => {
   const m = {
-    findOne: jest.fn(() => Promise.resolve(row)),
+    findOne: jest.fn((entity: unknown) =>
+      Promise.resolve(entity === CaseGarage ? linked : row),
+    ),
     save: jest.fn((_t: unknown, e: unknown) => Promise.resolve(e)),
     query: jest.fn(() => Promise.resolve([])),
   } as unknown as EntityManager;
@@ -51,17 +67,24 @@ const setup = (
     manager: m,
     transaction: jest.fn((fn: (m: EntityManager) => unknown) => fn(m)),
   } as unknown as DataSource;
+  // `create` ở đây là lối tạo RO mới (createOrPromote); tham số giống `CaseCommandService.create`.
   const create = jest.fn(
     createImpl ??
       (() => Promise.resolve({ id: 'k1', caseCode: 'VV-2612-0001' })),
   );
-  const updateStatus = jest.fn(() => Promise.resolve({}));
-  const cases = { create, updateStatus } as unknown as CaseCommandService;
+  const createOrPromote = jest.fn(async (...args: unknown[]) => ({
+    case: await (create as (...a: unknown[]) => Promise<unknown>)(...args),
+    promoted: false,
+  }));
+  const promote = jest.fn((_m: unknown, _b: unknown, c: CaseGarage) =>
+    Promise.resolve({ ...c, status: CaseStatus.QUOTED }),
+  );
+  const intake = { createOrPromote, promote } as unknown as CaseIntakeService;
   return {
-    service: new VehicleReceptionCaseService(ds, cases),
+    service: new VehicleReceptionCaseService(ds, intake),
     m,
     create,
-    updateStatus,
+    promote,
   };
 };
 
@@ -81,7 +104,11 @@ describe('VehicleReceptionCaseService.draft', () => {
 
   it('đã gắn RO thì 409, không có phiếu thì 404', async () => {
     await expect(
-      setup(reception({ caseId: 'k0' })).service.draft('r1'),
+      setup(
+        reception({ caseId: 'k0' }),
+        undefined,
+        linkedCase({ status: CaseStatus.QUOTED }),
+      ).service.draft('r1'),
     ).rejects.toBeInstanceOf(ConflictException);
     await expect(setup(null).service.draft('r1')).rejects.toBeInstanceOf(
       NotFoundException,
@@ -117,15 +144,35 @@ describe('VehicleReceptionCaseService.createCase', () => {
     );
   });
 
-  it('RO tạo từ phiếu tiếp nhận vào Báo giá và lên bảng tiến độ xưởng, cùng transaction', async () => {
-    const { service, m, create, updateStatus } = setup(reception());
+  it('RO tạo mới lên bảng tiến độ xưởng, cùng transaction', async () => {
+    const { service, m } = setup(reception());
     await service.createCase('r1', 'b1', formBody(), 'u1');
-    expect((create.mock.calls[0] as unknown[])[4]).toBe(CaseStatus.QUOTED);
-    // Tạo thẳng ở Báo giá; gọi đổi trạng thái sau sẽ bị chặn QUOTED → QUOTED.
-    expect(updateStatus).not.toHaveBeenCalled();
-    const [sql, params] = (m.query as jest.Mock).mock.calls[0];
-    expect(sql).toContain('workshop_tracked_at IS NULL');
-    expect(params).toEqual(['k1', 'u1']);
+    const track = (m.query as jest.Mock).mock.calls.find(([sql]) =>
+      String(sql).includes('workshop_tracked_at IS NULL'),
+    );
+    expect(track?.[1]).toEqual(['k1', 'u1']);
+  });
+
+  it('phiếu đang gắn phiếu Tiếp nhận: ghi form lên phiếu đó và chuyển Báo giá, không tạo mới', async () => {
+    const { service, m, create, promote } = setup(
+      reception({ caseId: 'k0' }),
+      undefined,
+      linkedCase(),
+    );
+    const out = await service.createCase('r1', 'b1', formBody(), 'u1');
+    expect(out).toEqual({ caseId: 'k0', caseCode: 'GR-PDV2612-0009' });
+    expect(create).not.toHaveBeenCalled();
+    const [manager, branch, current, dto, actor] = promote.mock
+      .calls[0] as unknown[];
+    expect(manager).toBe(m);
+    expect(branch).toBe('b1');
+    expect(current).toMatchObject({ id: 'k0' });
+    expect(actor).toBe('u1');
+    expect(dto).toMatchObject({
+      services: [{ productName: 'Dầu máy', quantity: 4 }],
+      extraData: { reception: { id: 'r1' } },
+    });
+    expect(m.save).not.toHaveBeenCalled();
   });
 
   it('extraData.reception luôn theo phiếu, không lấy từ body', async () => {
@@ -158,12 +205,20 @@ describe('VehicleReceptionCaseService.createCase', () => {
     ).resolves.toMatchObject({ caseId: 'k1' });
   });
 
-  it('đã gắn RO thì 409, không tạo RO', async () => {
-    const { service, create } = setup(reception({ caseId: 'k0' }));
+  it.each([
+    ['đã qua Báo giá', linkedCase({ status: CaseStatus.QUOTED })],
+    ['từ KGara', linkedCase({ origin: CaseOrigin.KGARA_SYNC })],
+  ])('đã gắn RO %s thì 409, không tạo RO', async (_l, linked) => {
+    const { service, create, promote } = setup(
+      reception({ caseId: 'k0' }),
+      undefined,
+      linked,
+    );
     await expect(
       service.createCase('r1', 'b1', formBody(), 'u1'),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(create).not.toHaveBeenCalled();
+    expect(promote).not.toHaveBeenCalled();
   });
 
   it.each([ReceptionStatus.DELIVERED, ReceptionStatus.CANCELLED])(

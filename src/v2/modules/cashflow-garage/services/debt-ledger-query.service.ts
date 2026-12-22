@@ -5,7 +5,7 @@ import type { TableColumnMap } from '@/common/utils/table-query';
 import {
   AbstractDebtQueryService,
   type DebtListQuery,
-} from '@/v2/core/debts-core';
+} from '@/v2/core/flows/debts';
 import type {
   DebtAllocationRow,
   DebtLedgerRow,
@@ -16,7 +16,7 @@ import {
   toDebtAllocationRow,
   toDebtLedgerRow,
 } from '../helpers/debt-ledger-row.mapper';
-import { applyBranchScope, branchWhere } from '@/v2/core/branches-core';
+import { applyBranchScope, branchWhere } from '@/v2/core/platform/branches';
 
 export interface DebtLedgerListQuery extends DebtListQuery {
   /** Chi nhánh ERP (không bắt buộc); không có thì mọi chi nhánh. */

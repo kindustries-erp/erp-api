@@ -3,7 +3,7 @@ import type { DataSource } from 'typeorm';
 import { CoreRefreshToken } from '@/auth/entities/core-refresh-token.entity';
 import { EmployeeManagement } from '@/v2/modules/employees-management/entities/employee-management.entity';
 import { CoreUser } from '@/users/entities/core-user.entity';
-import { hashPassword } from '@/v2/core/users-core';
+import { hashPassword } from '@/v2/core/platform/users';
 import { UsersManagement } from '../entities/users-management.entity';
 import { UsersAuthService } from './users-auth.service';
 

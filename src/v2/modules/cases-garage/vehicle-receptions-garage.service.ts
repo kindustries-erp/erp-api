@@ -32,14 +32,14 @@ export class VehicleReceptionsGarageService {
 
   async findAll(dto: QueryVehicleReceptionDto) {
     const page = await this.query.findAll(dto);
-    const caseCodes = await this.query.findCaseCodes(
+    const linked = await this.query.findLinkedCases(
       page.items.map((r) => r.caseId),
     );
     return toPaginatedResult(
       page.items.map((r) =>
         toReceptionListItem(
           r,
-          r.caseId ? (caseCodes.get(r.caseId) ?? null) : null,
+          r.caseId ? (linked.get(r.caseId) ?? null) : null,
         ),
       ),
       page.page,
@@ -140,15 +140,15 @@ export class VehicleReceptionsGarageService {
 
   private async detail(id: string) {
     const row = await this.requireById(id);
-    const [checks, photos, caseCodes] = await Promise.all([
+    const [checks, photos, linked] = await Promise.all([
       this.query.findChecks(id),
       this.query.findPhotos(id),
-      this.query.findCaseCodes([row.caseId]),
+      this.query.findLinkedCases([row.caseId]),
     ]);
     const files = await this.query.findFileMeta(photos.map((p) => p.fileId));
     return toReceptionDetail(
       row,
-      row.caseId ? (caseCodes.get(row.caseId) ?? null) : null,
+      row.caseId ? (linked.get(row.caseId) ?? null) : null,
       checks,
       photos,
       files,

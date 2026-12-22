@@ -1,8 +1,8 @@
 import {
   OrderHeaderLike,
   toProcurementOrderResponse,
-} from '@/v2/core/procurement-orders-core/helpers/procurement-order.mapper';
-import { ApprovalEmailLookup } from '@/v2/core/approval-core/helpers/approval-summary.mapper';
+} from '@/v2/core/data/procurement-orders/helpers/procurement-order.mapper';
+import { ApprovalEmailLookup } from '@/v2/core/engines/approval/helpers/approval-summary.mapper';
 import {
   GarageProcurementOrderAcceptanceDto,
   GarageProcurementOrderResponseDto,

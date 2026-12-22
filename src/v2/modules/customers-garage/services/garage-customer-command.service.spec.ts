@@ -47,6 +47,30 @@ describe('GarageCustomerCommandService', () => {
     });
   });
 
+  it('create không có SĐT thì lưu phone null, không kiểm trùng SĐT', async () => {
+    const { service, findOne } = makeService({});
+    const saved = await service.create({ name: 'Bảo hiểm PVI' });
+
+    expect(saved).toMatchObject({ name: 'Bảo hiểm PVI', phone: null });
+    expect(findOne).not.toHaveBeenCalled();
+  });
+
+  it('update bổ sung SĐT cho khách chưa có thì kiểm trùng; xóa SĐT thì để null', async () => {
+    const { service, findOne } = makeService({
+      findOne: [{ id: 'g1', phone: null }, null],
+    });
+    const saved = await service.update('g1', { phone: '84912345678' });
+    expect(saved.phone).toBe('84912345678');
+    expect(findOne).toHaveBeenCalledTimes(2);
+
+    const cleared = makeService({
+      findOne: [{ id: 'g1', phone: '84912345678' }],
+    });
+    const out = await cleared.service.update('g1', { phone: null });
+    expect(out.phone).toBeNull();
+    expect(cleared.findOne).toHaveBeenCalledTimes(1);
+  });
+
   it('create với SĐT đã có khách thì 409 kèm mã khách', async () => {
     const { service } = makeService({
       findOne: [{ code: 'KHG-0001', name: 'An' }],

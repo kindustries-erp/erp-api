@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { BusinessPartnersCoreModule } from '@/v2/core/business-partners-core';
-import { ErpBusinessPartnerController } from './controllers/erp-business-partner.controller';
+import { BusinessPartnersCoreModule } from '@/v2/core/data/business-partners';
+import { BusinessPartnerController } from './controllers/business-partner.controller';
 import { BusinessPartnersManagementService } from './business-partners-management.service';
 
 /**
@@ -9,7 +9,7 @@ import { BusinessPartnersManagementService } from './business-partners-managemen
  */
 @Module({
   imports: [BusinessPartnersCoreModule],
-  controllers: [ErpBusinessPartnerController],
+  controllers: [BusinessPartnerController],
   providers: [BusinessPartnersManagementService],
   exports: [BusinessPartnersManagementService, BusinessPartnersCoreModule],
 })

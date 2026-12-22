@@ -17,7 +17,7 @@ import { ErpInventoryTransaction } from '../inventory-core/entities/erp_inventor
 import { ErpInventoryBalance } from '../inventory-core/entities/erp_inventory_balance.entity';
 import { ErpPurchaseOrder } from '../purchase-orders-core/entities/erp_purchase_order.entity';
 import { ErpPurchaseOrderLine } from '../purchase-orders-core/entities/erp_purchase_order_line.entity';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpProductionOrder } from '../production-core/entities/erp_production_order.entity';
 import { ErpProductionOrderMaterial } from '../production-core/entities/erp_production_order_material.entity';
 import { DocumentDependenciesCoreService } from '../document-dependencies-core/document-dependencies-core.service';
@@ -330,7 +330,7 @@ export class GoodsReceiptsCoreService {
     ] as string[];
     let supplierMap = new Map<string, string>();
     if (supplierIds.length > 0) {
-      const bpRepo = this.dataSource.getRepository(ErpBusinessPartner);
+      const bpRepo = this.dataSource.getRepository(BusinessPartner);
       const suppliers = await bpRepo.findBy({ id: In(supplierIds) });
       supplierMap = new Map(suppliers.map((s) => [s.id, s.name]));
     }
@@ -361,7 +361,7 @@ export class GoodsReceiptsCoreService {
     const data = await this.getReceiptOrThrow(this.repository, id);
     let supplierName: string | null = null;
     if (data.supplierId) {
-      const bpRepo = this.dataSource.getRepository(ErpBusinessPartner);
+      const bpRepo = this.dataSource.getRepository(BusinessPartner);
       const supplier = await bpRepo.findOneBy({ id: data.supplierId });
       supplierName = supplier?.name || null;
     }

@@ -6,7 +6,7 @@ import {
   AbstractDebtQueryService,
   type DebtListQuery,
   type DebtListResult,
-} from '@/v2/core/debts-core';
+} from '@/v2/core/flows/debts';
 import type {
   DebtGroupBreakdownRow,
   DebtGroupCaseRow,

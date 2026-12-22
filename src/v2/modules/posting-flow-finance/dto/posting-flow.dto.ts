@@ -6,19 +6,18 @@ import {
   IsBoolean,
   IsIn,
   IsOptional,
-  IsString,
   IsUUID,
   Matches,
-  MaxLength,
 } from 'class-validator';
-import { POSTING_SCOPES, type PostingScope } from '@/v2/core/posting-flow-core';
+import { FlowCommandDto } from '@/v2/core/flows/base';
+import { POSTING_SCOPES, type PostingScope } from '@/v2/core/flows/posting';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export class SyncPostingDto {
+export class SyncPostingDto extends FlowCommandDto {
   @ApiProperty({ enum: POSTING_SCOPES })
   @IsIn(POSTING_SCOPES)
-  sourceType: PostingScope;
+  scope: PostingScope;
 
   @ApiProperty({ example: '2026-12-01' })
   @Matches(DATE)
@@ -36,7 +35,7 @@ export class SyncPostingDto {
   ids?: string[];
 }
 
-export class ApprovePostingDto {
+export class ApprovePostingDto extends FlowCommandDto {
   @ApiProperty({ type: [String] })
   @IsArray()
   @ArrayMinSize(1)
@@ -50,12 +49,4 @@ export class ApprovePostingDto {
   @IsOptional()
   @IsBoolean()
   acceptStale?: boolean;
-}
-
-export class PostingReasonDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  reason?: string;
 }

@@ -68,24 +68,3 @@ export class QueryStatementFilesDto {
   @IsUUID()
   cashBookId?: string;
 }
-
-/** Trường form kèm file khi `POST import` (multipart). */
-export class ImportCashflowStatementDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  bankAccountId?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUUID()
-  cashBookId?: string;
-
-  @ApiPropertyOptional({
-    description:
-      'Chi nhánh gán cho dòng mới; bỏ trống thì lấy chi nhánh đang chọn',
-  })
-  @IsOptional()
-  @IsUUID()
-  branchId?: string;
-}

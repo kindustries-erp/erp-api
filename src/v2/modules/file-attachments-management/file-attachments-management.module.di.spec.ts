@@ -6,7 +6,7 @@ import {
   FILE_KEY_REFERENCE_SOURCES,
   FileOwnerRegistry,
   STORAGE_POLICY_PROVIDER,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 import { AuditWriterService } from '@/v2/modules/audit-logs/services/audit-writer.service';
 import { FileAttachmentSettings } from './entities/file-attachment-settings.entity';
 import { FileAttachment } from './entities/file-attachment.entity';

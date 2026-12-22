@@ -29,7 +29,7 @@ Dữ liệu báo cáo được tính toán tổng hợp trực tiếp từ các 
 | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | Khóa chính (PK) |
 | `po_no` | `varchar(255)` | NO | Mã đơn mua hàng (Unique index, ví dụ: `PO-202602-001`) |
-| `supplier_id` | `uuid` | YES | FK tham chiếu đến `erp_business_partners.id` |
+| `supplier_id` | `uuid` | YES | FK tham chiếu đến `business_partners_management.id` |
 | `order_date` | `timestamptz` | NO | Ngày đặt mua hàng (Trường lọc thời gian chính) |
 | `expected_date` | `timestamptz` | YES | Ngày dự kiến giao hàng |
 | `status` | `varchar(255)` | NO | Trạng thái đơn mua (Default: `'ACTIVE'` / `'DRAFT'`) |
@@ -50,7 +50,7 @@ Dữ liệu báo cáo được tính toán tổng hợp trực tiếp từ các 
 | `unit_price` | `numeric(18,3)` | YES | Đơn giá mua chưa VAT |
 | `amount` | `numeric(18,3)` | YES | Thành tiền dòng mua |
 
-### Bảng `erp_business_partners` (Nhà Cung Cấp)
+### Bảng `business_partners_management` (Nhà Cung Cấp)
 | Cột | Kiểu dữ liệu | Nullable | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | Khóa chính (PK) |

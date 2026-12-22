@@ -18,7 +18,10 @@ import {
   TableFilterPayload,
   TableOptionsPage,
 } from '@/common/utils/table-query';
-import { BranchSummaryRow, findBranchSummaries } from '@/v2/core/branches-core';
+import {
+  BranchSummaryRow,
+  findBranchSummaries,
+} from '@/v2/core/platform/branches';
 import { QueryOperatingExpenseGarageDto } from '../dto/query-operating-expense-garage.dto';
 import { OperatingExpenseGarage } from '../entities/operating-expense-garage.entity';
 import {

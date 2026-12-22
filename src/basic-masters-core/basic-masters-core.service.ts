@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, Repository, ArrayContains } from 'typeorm';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import { ErpInventoryItem } from '../inventory-core/entities/erp_inventory_item.entity';
 import { ErpUom } from '../inventory-core/entities/erp_uom.entity';
 import { ErpItemType } from '../inventory-core/entities/erp_item_type.entity';
@@ -19,8 +19,8 @@ export interface BasicMastersQueryDto {
 @Injectable()
 export class BasicMastersCoreService {
   constructor(
-    @InjectRepository(ErpBusinessPartner)
-    private readonly businessPartnerRepository: Repository<ErpBusinessPartner>,
+    @InjectRepository(BusinessPartner)
+    private readonly businessPartnerRepository: Repository<BusinessPartner>,
     @InjectRepository(ErpInventoryItem)
     private readonly inventoryItemRepository: Repository<ErpInventoryItem>,
     @InjectRepository(ErpUom)

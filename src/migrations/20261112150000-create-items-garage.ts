@@ -1,5 +1,5 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
-import { normalizeVietnamese } from '../v2/core/base-core/helpers/text-normalize.util';
+import { normalizeVietnamese } from '../v2/core/platform/base/helpers/text-normalize.util';
 import {
   itemTypeOfCode,
   normalizeItemCode,

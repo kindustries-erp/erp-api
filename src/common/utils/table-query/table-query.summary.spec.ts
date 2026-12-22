@@ -44,6 +44,11 @@ describe('parseSummaryKeys', () => {
     expect(parseSummaryKeys(raw)).toHaveLength(SUMMARY_KEYS_LIMIT);
   });
 
+  it('accepts a larger per-list limit', () => {
+    const raw = Array.from({ length: 20 }, (_, i) => `k${i}`).join(',');
+    expect(parseSummaryKeys(raw, 16)).toHaveLength(16);
+  });
+
   it('returns an empty list for missing or non-string input', () => {
     expect(parseSummaryKeys(undefined)).toEqual([]);
     expect(parseSummaryKeys(['a', 'b'])).toEqual([]);

@@ -1,4 +1,4 @@
-import { toMoney } from '@/v2/core/debts-core';
+import { toMoney } from '@/v2/core/flows/debts';
 import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
 import type { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 
@@ -11,6 +11,7 @@ export function toCashflowVoucherRow(
     branchExternalId: v.branchExternalId,
     voucherCode: v.voucherCode,
     voucherType: v.voucherType,
+    direction: v.voucherType === 'RECEIPT' ? 'IN' : 'OUT',
     status: v.status,
     transDate: v.transDate,
     amount: toMoney(v.amount),

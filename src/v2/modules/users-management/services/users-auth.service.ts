@@ -8,7 +8,7 @@ import {
   normalizeEmail,
   USER_STATUS_ACTIVE,
   verifyPassword,
-} from '@/v2/core/users-core';
+} from '@/v2/core/platform/users';
 import { UsersManagement } from '../entities/users-management.entity';
 import { applyUserProfileOverride } from '../helpers/user-profile-override.helper';
 import {

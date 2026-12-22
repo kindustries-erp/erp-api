@@ -23,10 +23,21 @@ const FORBIDDEN = [
 /** Script migrate garage V1 → V2 một lần (KINDU-4961) đọc cột liên kết sao kê của phiếu V1. */
 const EXCEPTIONS = [
   'modules/cashflow-garage/migration/v1-migration.source.ts: erp_bank_transaction_id',
+  // Script sửa ngày giờ sao kê V2 theo dữ liệu gốc V1, chạy một lần (KINDU-5369); V1 chỉ đọc.
+  'modules/cashflow-vouchers-management/scripts/statement-v1-repair.sql.ts: erp_invoice_voucher_netoff',
+  'modules/cashflow-vouchers-management/scripts/statement-v1-repair.sql.ts: erp_bank_transactions',
+  // Đồng bộ GDT trên V2 mirror hóa đơn về bảng V1 (cùng id) cho các chỗ V1 còn đọc (invoice-gdt-sync-v2).
+  'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoices',
+  'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoice_items',
 ];
 
 /** Module V1 mà code V2 không được import. */
-const FORBIDDEN_IMPORTS = ['@/erp-invoices-core', '@/bank-transactions-core'];
+const FORBIDDEN_IMPORTS = [
+  '@/erp-invoices-core',
+  '@/bank-transactions-core',
+  // Service sơ đồ chứng từ dùng chung đọc bảng V1; V2 dùng `core/engines/document-graph`.
+  'document-traceability.service',
+];
 
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -48,7 +59,7 @@ describe('ranh giới V2 ↔ bảng V1', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('code V2 không import module hóa đơn/sao kê của V1', () => {
+  it('code V2 không import module hóa đơn/sao kê và service sơ đồ của V1', () => {
     const offenders = sources(V2).flatMap((file) => {
       const text = readFileSync(file, 'utf8');
       return text

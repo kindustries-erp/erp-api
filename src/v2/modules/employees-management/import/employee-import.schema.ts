@@ -2,7 +2,7 @@ import {
   ImportColumnDef,
   ImportSchema,
   XLSX_IMPORT_MAX_ROWS,
-} from '@/v2/core/xlsx-core';
+} from '@/v2/core/engines/xlsx';
 
 import { NATIONAL_ID_PATTERN } from '../dto/create-employee-management.dto';
 import {

@@ -1,8 +1,8 @@
-import { overriddenFields } from '@/v2/core/link-override-core';
-import { toPurchaseRequestResponse } from '@/v2/core/procurement-requests-core/helpers/procurement-request.mapper';
-import type { RequestLineLike } from '@/v2/core/procurement-requests-core/helpers/procurement-request.mapper';
-import type { RelatedOrderDto } from '@/v2/core/procurement-requests-core/dto/procurement-request-response.dto';
-import type { ApprovalEmailLookup } from '@/v2/core/approval-core/helpers/approval-summary.mapper';
+import { overriddenFields } from '@/v2/core/engines/link-override';
+import { toPurchaseRequestResponse } from '@/v2/core/data/procurement-requests/helpers/procurement-request.mapper';
+import type { RequestLineLike } from '@/v2/core/data/procurement-requests/helpers/procurement-request.mapper';
+import type { RelatedOrderDto } from '@/v2/core/data/procurement-requests/dto/procurement-request-response.dto';
+import type { ApprovalEmailLookup } from '@/v2/core/engines/approval/helpers/approval-summary.mapper';
 import type { GarageProcurementRequest } from '../entities/procurement-request.entity';
 import type { GarageProcurementRequestResponseDto } from '../dto/garage-procurement-request-response.dto';
 

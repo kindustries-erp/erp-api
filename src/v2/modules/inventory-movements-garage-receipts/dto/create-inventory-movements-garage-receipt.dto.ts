@@ -8,8 +8,8 @@ import {
   IsUUID,
   ValidateNested,
 } from 'class-validator';
-import { BaseCreateStockVoucherDto } from '@/v2/core/inventory-movements-core';
-import { BaseCreateStockVoucherLineDto } from '@/v2/core/inventory-movements-core';
+import { BaseCreateStockVoucherDto } from '@/v2/core/flows/inventory-movements';
+import { BaseCreateStockVoucherLineDto } from '@/v2/core/flows/inventory-movements';
 
 export class CreateInventoryMovementsGarageReceiptLineDto extends BaseCreateStockVoucherLineDto {}
 

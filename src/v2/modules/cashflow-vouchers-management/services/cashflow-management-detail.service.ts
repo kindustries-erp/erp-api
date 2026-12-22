@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 
-import { applyVoucherBranchScope } from '@/v2/core/cashflow-vouchers-core';
+import { applyVoucherBranchScope } from '@/v2/core/data/cashflow-vouchers';
 import type { CashflowManagementDetail } from '../dto/cashflow-management-response.dto';
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import {

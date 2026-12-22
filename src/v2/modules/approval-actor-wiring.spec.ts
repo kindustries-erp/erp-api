@@ -5,8 +5,8 @@ import { ApprovalManagementModule } from '@/v2/modules/approval-management/appro
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 import { GarageProcurementRequestsModule } from './procurement-requests-garage/procurement-requests-garage.module';
 import { GarageProcurementOrdersModule } from './procurement-orders-garage/procurement-orders-garage.module';
-import { ErpProcurementRequestsModule } from './procurement-requests-erp/procurement-requests-erp.module';
-import { ErpProcurementOrdersModule } from './procurement-orders-erp/procurement-orders-erp.module';
+import { ProcurementRequestsModule } from './procurement-requests-erp/procurement-requests-erp.module';
+import { ProcurementOrdersModule } from './procurement-orders-erp/procurement-orders-erp.module';
 
 type ModuleRef = { provide?: unknown; module?: unknown; providers?: unknown[] };
 
@@ -26,8 +26,8 @@ function ownRepositoryTokens(mod: object): Set<unknown> {
 const MODULES: Array<[string, object]> = [
   ['procurement-requests-garage', GarageProcurementRequestsModule],
   ['procurement-orders-garage', GarageProcurementOrdersModule],
-  ['procurement-requests-erp', ErpProcurementRequestsModule],
-  ['procurement-orders-erp', ErpProcurementOrdersModule],
+  ['procurement-requests-erp', ProcurementRequestsModule],
+  ['procurement-orders-erp', ProcurementOrdersModule],
 ];
 
 describe('Đăng ký ApprovalActorService qua ApprovalManagementModule', () => {

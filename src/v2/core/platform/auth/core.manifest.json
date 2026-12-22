@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "platform",
+  "family": "platform/auth",
+  "entity": "BaseAuthSessionEntity",
+  "style": "platform",
+  "barrel": "src/v2/core/platform/auth/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": "BaseAuthSessionEntity",
+    "createDto": null,
+    "contract": null,
+    "service": "AbstractAuthSessionService"
+  },
+  "serviceFile": "services/abstract-auth-session.service.ts",
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

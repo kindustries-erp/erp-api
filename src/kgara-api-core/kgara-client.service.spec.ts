@@ -13,7 +13,14 @@ describe('KgaraClientService (Multi-Account Routing)', () => {
   let authService: any;
   let configService: any;
 
+  const original = process.env.KGARA_API_ENABLED;
+  afterAll(() => {
+    if (original === undefined) delete process.env.KGARA_API_ENABLED;
+    else process.env.KGARA_API_ENABLED = original;
+  });
+
   beforeEach(async () => {
+    process.env.KGARA_API_ENABLED = 'true';
     authService = {
       getValidToken: jest.fn().mockImplementation((acc) => {
         if (acc === KgaraAccountKey.OJ) return Promise.resolve('token-oj');
@@ -67,6 +74,35 @@ describe('KgaraClientService (Multi-Account Routing)', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('KGara tắt: ném 410, không lấy token và không gọi ra ngoài', async () => {
+    delete process.env.KGARA_API_ENABLED;
+    await expect(service.getBranches()).rejects.toMatchObject({ status: 410 });
+    expect(authService.getValidToken).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('KGARA_SYNC_ACCOUNTS=OJ: MAIN vẫn 410 không lấy token, OJ gọi được', async () => {
+    const prevAccounts = process.env.KGARA_SYNC_ACCOUNTS;
+    delete process.env.KGARA_API_ENABLED;
+    process.env.KGARA_SYNC_ACCOUNTS = 'OJ';
+    try {
+      await expect(service.getBranches()).rejects.toMatchObject({
+        status: 410,
+      });
+      expect(authService.getValidToken).not.toHaveBeenCalled();
+      expect(global.fetch).not.toHaveBeenCalled();
+
+      await service.getBranches(KgaraAccountKey.OJ);
+      expect(authService.getValidToken).toHaveBeenCalledWith(
+        KgaraAccountKey.OJ,
+      );
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      if (prevAccounts === undefined) delete process.env.KGARA_SYNC_ACCOUNTS;
+      else process.env.KGARA_SYNC_ACCOUNTS = prevAccounts;
+    }
   });
 
   it('requests with MAIN account by default', async () => {

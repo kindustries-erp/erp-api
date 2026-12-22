@@ -3,8 +3,8 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { AbstractPurchaseRequestCommandService } from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
-import type { LinkSourceValues } from '@/v2/core/link-override-core';
+import { AbstractPurchaseRequestCommandService } from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
+import type { LinkSourceValues } from '@/v2/core/engines/link-override';
 import { ProcurementRequestBranchLinkSource } from '../link-sources/branch.link-source';
 import { ProcurementRequestLinkEngine } from './procurement-request-link.engine';
 import { GarageProcurementRequestCommandService } from './procurement-request-command.service';
@@ -12,6 +12,7 @@ import { GarageProcurementRequestCommandService } from './procurement-request-co
 const BRANCHES: Record<string, LinkSourceValues> = {
   b1: { branchName: 'Chi nhánh 1' },
   b2: { branchName: 'Chi nhánh 2' },
+  pq: { branchName: 'Phổ Quang' },
 };
 
 type Row = {
@@ -32,6 +33,9 @@ function makeService(current: Partial<Row>, orderCount: number) {
     ...current,
   };
   const dataSource = {
+    manager: {
+      query: jest.fn().mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]),
+    },
     getRepository: jest.fn((entity: { name: string }) => {
       if (entity.name === 'GarageProcurementRequest') {
         return { findOne: jest.fn().mockResolvedValue(row) };
@@ -114,16 +118,16 @@ describe('GarageProcurementRequestCommandService.updateHeader - chi nhánh liên
     expect(parentUpdate).not.toHaveBeenCalled();
   });
 
-  it('bỏ liên kết chi nhánh: xóa snapshot và override, giữ tên tự do', async () => {
+  it('bỏ chọn chi nhánh: về chi nhánh mặc định, tên khác nguồn là override', async () => {
     const { svc } = makeService({}, 0);
     await svc.updateHeader('r1', { branchId: null, branchName: 'Tự nhập' });
     expect(parentUpdate).toHaveBeenCalledWith(
       'r1',
       {
-        branchId: null,
+        branchId: 'pq',
         branchName: 'Tự nhập',
-        sourceSnapshot: {},
-        overrides: {},
+        sourceSnapshot: { branchName: 'Phổ Quang' },
+        overrides: { branchName: true },
       },
       undefined,
     );
@@ -324,12 +328,19 @@ describe('GarageProcurementRequestCommandService.createDraft - chi nhánh liên 
     );
   });
 
-  it('không có branchId: giữ nguyên input, không đọc nguồn', async () => {
-    const { svc, findValues } = makeService({}, 0);
-    const input = { requestDate: '2026-11-23', branchName: 'Tự nhập' };
-    await svc.createDraft(actor, input, lines);
-    expect(parentCreate).toHaveBeenCalledWith(actor, input, lines, undefined);
-    expect(findValues).not.toHaveBeenCalled();
+  it('không có branchId: lấy chi nhánh mặc định của garage', async () => {
+    const { svc } = makeService({}, 0);
+    await svc.createDraft(actor, { requestDate: '2026-11-23' }, lines);
+    expect(parentCreate).toHaveBeenCalledWith(
+      actor,
+      expect.objectContaining({
+        branchId: 'pq',
+        branchName: 'Phổ Quang',
+        overrides: {},
+      }),
+      lines,
+      undefined,
+    );
   });
 });
 

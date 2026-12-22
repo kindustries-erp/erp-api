@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsNumber,
@@ -28,7 +29,9 @@ class CashflowManagementLabelsDto {
   @MaxLength(2000)
   note?: string | null;
 
-  @ApiPropertyOptional({ description: 'Đối tác (erp_business_partners)' })
+  @ApiPropertyOptional({
+    description: 'Đối tác (business_partners_management)',
+  })
   @IsOptional()
   @IsUUID()
   partnerId?: string | null;
@@ -47,6 +50,15 @@ class CashflowManagementLabelsDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Phần tiền chưa cấn vào hóa đơn có hóa đơn (true) hay không (false). Null là chưa chọn.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  hasInvoice?: boolean | null;
 
   @ApiPropertyOptional({ enum: CASHFLOW_CLASSIFICATIONS })
   @IsOptional()

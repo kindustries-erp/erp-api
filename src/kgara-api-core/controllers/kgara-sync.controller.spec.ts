@@ -1,5 +1,12 @@
 import { KgaraSyncController } from './kgara-sync.controller';
 import { KgaraAccountKey } from '../enums/kgara-account.enum';
+import { RequestMethod } from '@nestjs/common';
+import {
+  GUARDS_METADATA,
+  METHOD_METADATA,
+  PATH_METADATA,
+} from '@nestjs/common/constants';
+import { KgaraApiEnabledGuard } from '../helpers/kgara-api-enabled.guard';
 
 const CN2 = '0b4d6d3a-55df-492b-abaf-377d84b61d05';
 const CN1 = 'cn1-only';
@@ -137,5 +144,46 @@ describe('KgaraSyncController account routing', () => {
     );
     const lastOptions = syncService.syncCaseDetailsBatch.mock.calls.at(-1)[1];
     expect(lastOptions.accountKey).toBeUndefined();
+  });
+});
+
+describe('KgaraSyncController: KGara đã ngừng', () => {
+  const proto = KgaraSyncController.prototype as unknown as Record<
+    string,
+    object
+  >;
+  const routes = Object.getOwnPropertyNames(proto)
+    .filter((name) => name !== 'constructor')
+    .map((name) => ({
+      name,
+      handler: proto[name],
+      path: Reflect.getMetadata(PATH_METADATA, proto[name]) as string,
+      method: Reflect.getMetadata(
+        METHOD_METADATA,
+        proto[name],
+      ) as RequestMethod,
+    }))
+    .filter((r) => r.method === RequestMethod.POST);
+
+  it('mọi POST sync/* đều bị chặn bằng KgaraApiEnabledGuard', () => {
+    expect(routes).toHaveLength(10);
+    for (const route of routes) {
+      expect(route.path.startsWith('sync/')).toBe(true);
+      expect(Reflect.getMetadata(GUARDS_METADATA, route.handler)).toEqual([
+        KgaraApiEnabledGuard,
+      ]);
+    }
+  });
+
+  it('guard ném 410 khi cờ tắt', () => {
+    const original = process.env.KGARA_API_ENABLED;
+    delete process.env.KGARA_API_ENABLED;
+    try {
+      expect(() => new KgaraApiEnabledGuard().canActivate()).toThrow(
+        'KGara đã ngừng',
+      );
+    } finally {
+      if (original !== undefined) process.env.KGARA_API_ENABLED = original;
+    }
   });
 });

@@ -95,6 +95,8 @@ export interface CaseResponse {
   internalNotes: string | null;
   /** Ghi chú sửa chữa khi hoàn thành, in ở báo giá. */
   completionNote: string | null;
+  /** Chế độ xuất hóa đơn theo hạng mục riêng (dòng hóa đơn ở `GET :id/invoice-lines`). */
+  separateInvoiceLines: boolean;
   requestDescription: string | null;
   diagnosis: string | null;
   advisorCode: string | null;
@@ -118,4 +120,6 @@ export interface CaseResponse {
 export interface CaseMutationResponse {
   message: string;
   data: CaseResponse;
+  /** Tạo phiếu: `true` khi dùng lại phiếu Tiếp nhận cùng biển số thay vì tạo phiếu mới. */
+  promoted?: boolean;
 }

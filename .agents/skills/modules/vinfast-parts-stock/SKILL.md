@@ -225,7 +225,7 @@ Khi chỉnh sửa `vinfast-parts`:
 - Hai luồng SSE (`sync/progress`, `stock/export/excel/progress/stream`) đặt `X-Accel-Buffering: no`, `Cache-Control: no-cache, no-transform`, nhịp ping 10 giây (`helpers/sse-headers.helper.ts`).
 
 ## Job nền xuất Excel trên lõi V2 `export-jobs-core`
-- Mặc định (cờ `EXPORT_JOBS_V2` bật) VinfastPartsStockExportBackgroundService (và báo cáo tracking ở reports-core) chạy trên module `export-jobs-vinfast-parts` (lõi `src/v2/core/export-jobs-core`, `AbstractExportJobService` + `ExportJobRunner`). Tắt cờ (`false/0/off/no`) và restart thì quay về cơ chế cũ nằm dưới nhánh delegation trong service nền.
+- Mặc định (cờ `EXPORT_JOBS_V2` bật) VinfastPartsStockExportBackgroundService (và báo cáo tracking ở reports-core) chạy trên module `export-jobs-vinfast-parts` (lõi `src/v2/core/engines/export-jobs`, `AbstractExportJobService` + `ExportJobRunner`). Tắt cờ (`false/0/off/no`) và restart thì quay về cơ chế cũ nằm dưới nhánh delegation trong service nền.
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `src/v2/modules/export-jobs-vinfast-parts/export-jobs-vinfast-parts.spec.ts`.

@@ -1,5 +1,5 @@
 import { Entity, Index } from 'typeorm';
-import { BaseStockCostLayerEntity } from '@/v2/core/inventory-movements-core';
+import { BaseStockCostLayerEntity } from '@/v2/core/flows/inventory-movements';
 
 /** Lớp giá FIFO của tồn Garage (dùng khi cấu hình ledger là FIFO). */
 @Entity('garage_stock_cost_layers')

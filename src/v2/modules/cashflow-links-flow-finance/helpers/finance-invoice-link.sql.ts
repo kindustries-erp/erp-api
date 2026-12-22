@@ -1,4 +1,4 @@
-import { invoiceSearchCondition } from '@/v2/core/invoices-core/helpers/invoice-search.sql';
+import { invoiceSearchCondition } from '@/v2/core/data/invoices/helpers/invoice-search.sql';
 import { cashflowSearchCondition } from '@/v2/modules/cashflow-vouchers-management/helpers/cashflow-search.sql';
 import { pairNettedSql } from '@/v2/modules/netoff-flow-finance/helpers/netoff-ledger.sql';
 
@@ -19,7 +19,7 @@ SELECT i.id,
        p.id AS partner_id
   FROM finance_invoices i
   LEFT JOIN LATERAL (
-    SELECT bp.id FROM erp_business_partners bp
+    SELECT bp.id FROM business_partners_management bp
      WHERE bp.is_deleted = false
        AND bp.tax_code = CASE i.direction WHEN 'OUT' THEN i.buyer_tax_code ELSE i.seller_tax_code END
      LIMIT 1
@@ -71,25 +71,6 @@ export const INVOICE_LINK_SEARCH_SQL = `${INVOICE_TARGET_SELECT}
           i.invoice_date DESC, i.id
  LIMIT $5::int`;
 
-/**
- * Dòng tiền V2 (sao kê/sổ quỹ) trong phạm vi chi nhánh: $1 uuid[] id, $2 chi nhánh header (null = mọi chi nhánh).
- * Bản khóa dùng `FOR UPDATE` (link/gỡ link), bản đọc dùng cho gợi ý và kiểm quyền nguồn.
- */
-const MANAGEMENT_VOUCHER_SELECT = `
-SELECT v.id, v.voucher_code, v.source_type, v.description,
-       CASE v.voucher_type WHEN 'RECEIPT' THEN 'IN' ELSE 'OUT' END AS direction,
-       coalesce(v.amount, 0)::float8 AS amount,
-       to_char(v.trans_date, 'YYYY-MM-DD') AS trans_date,
-       v.partner_id, coalesce(v.branch_ids, '{}') AS branch_ids
-  FROM cashflow_vouchers_management v
- WHERE v.id = ANY($1::uuid[]) AND v.is_deleted = false
-   AND ($2::uuid IS NULL OR v.branch_id = $2::uuid OR $2::uuid = ANY(v.branch_ids))
- ORDER BY v.id`;
-
-export const READ_MANAGEMENT_VOUCHERS_SQL = MANAGEMENT_VOUCHER_SELECT;
-export const LOCK_MANAGEMENT_VOUCHERS_SQL = `${MANAGEMENT_VOUCHER_SELECT}
-   FOR UPDATE OF v`;
-
 /** Cặp đã có link còn hiệu lực. $1 uuid[] dòng tiền, $2 uuid[] hóa đơn (cùng độ dài). */
 export const ACTIVE_INVOICE_LINKS_SQL = `
 SELECT l.cashflow_voucher_id AS voucher_id, l.invoice_id AS target_id
@@ -105,12 +86,13 @@ SELECT x.voucher_id, x.invoice_id, $3::varchar, $4::text, $5::varchar
   FROM unnest($1::uuid[], $2::uuid[]) AS x(voucher_id, invoice_id)
     ON CONFLICT (cashflow_voucher_id, invoice_id) WHERE is_deleted = false DO NOTHING`;
 
-/** Xóa mềm link còn hiệu lực, ghi người gỡ vào extra_data. $1 dòng tiền, $2 hóa đơn, $3 người gỡ. */
+/** Xóa mềm link còn hiệu lực, ghi người gỡ vào extra_data. $1 dòng tiền, $2 hóa đơn, $3 người gỡ, $4 ghi chú. */
 export const REMOVE_INVOICE_LINK_SQL = `
 UPDATE cashflow_invoice_links
    SET is_deleted = true, updated_at = now(),
        extra_data = coalesce(extra_data, '{}'::jsonb)
-                    || jsonb_build_object('removedBy', $3::text, 'removedAt', now())
+                    || jsonb_build_object('removedBy', $3::text, 'removedAt', now(),
+                                          'removeNote', $4::text)
  WHERE cashflow_voucher_id = $1::uuid AND invoice_id = $2::uuid AND is_deleted = false
 RETURNING id`;
 

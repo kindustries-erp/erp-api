@@ -7,7 +7,10 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager } from 'typeorm';
 
-import { FileCategory, FileOwnerType } from '@/v2/core/file-attachments-core';
+import {
+  FileCategory,
+  FileOwnerType,
+} from '@/v2/core/platform/file-attachments';
 import { FileAttachmentsService } from '@/v2/modules/file-attachments-management';
 import type { UploadedFileInput } from '@/v2/modules/file-attachments-management/services/file-attachment-command.service';
 import { VehicleCheckTemplateGarage } from '@/v2/modules/vehicle-check-templates-garage/entities/vehicle-check-template.entity';

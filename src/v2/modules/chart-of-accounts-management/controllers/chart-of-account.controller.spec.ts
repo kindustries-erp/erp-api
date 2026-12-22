@@ -58,11 +58,22 @@ describe('ChartOfAccountController', () => {
   it('delegates dropdown options', async () => {
     Object.assign(service, { findOptions: jest.fn() });
 
-    await controller.options('true');
+    await controller.options('true', 'true');
 
     expect(
       (service as unknown as { findOptions: jest.Mock }).findOptions,
-    ).toHaveBeenCalledWith('true');
+    ).toHaveBeenCalledWith('true', 'true');
+  });
+
+  it('delegates generate-children with the id and body', async () => {
+    const generateChildren = jest.fn();
+    Object.assign(service, { generateChildren });
+
+    await controller.generateChildren('id-1', { branchIds: ['b1'] });
+
+    expect(generateChildren).toHaveBeenCalledWith('id-1', {
+      branchIds: ['b1'],
+    });
   });
 
   it('delegates detail, create, update and remove with the id and DTO', async () => {

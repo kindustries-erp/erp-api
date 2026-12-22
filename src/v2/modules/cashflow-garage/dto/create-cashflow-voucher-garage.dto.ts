@@ -9,6 +9,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsNumber,
@@ -52,6 +53,13 @@ export class CashflowVoucherCaseSplitDto {
  * Thông tin chuyển khoản `qr*` dùng chung kiểm tra với phiếu V1 (`GarageCashflowQrFieldsDto`).
  */
 export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
+  @ApiPropertyOptional({
+    description: 'true: chạy thử, trả kết quả và lỗi nhưng không ghi gì',
+  })
+  @IsOptional()
+  @IsBoolean()
+  dryRun?: boolean;
+
   @ApiProperty({ enum: GARAGE_VOUCHER_TYPES })
   @IsIn(GARAGE_VOUCHER_TYPES)
   voucherType: 'RECEIPT' | 'PAYMENT';
@@ -129,7 +137,7 @@ export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
   @IsIn(GARAGE_PAYER_TYPES)
   payerType?: 'KH' | 'BH';
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Ghi chú của phiếu' })
   @IsOptional()
   @IsString()
   @MaxLength(2000)

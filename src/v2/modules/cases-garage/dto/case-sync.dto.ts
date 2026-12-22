@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsOptional, Matches } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  Matches,
+} from 'class-validator';
+import { KgaraAccountKey } from '@/kgara-api-core/enums/kgara-account.enum';
 
 export const CASE_SYNC_SCOPES = [
   'all',
@@ -35,4 +43,16 @@ export class StartCaseSyncDto {
   @IsOptional()
   @IsBoolean()
   forceDetails?: boolean;
+
+  /** Chỉ đồng bộ các tài khoản KGara này (ví dụ `['OJ']` là TK2); bỏ trống là mọi tài khoản đang bật. */
+  @ApiPropertyOptional({
+    enum: KgaraAccountKey,
+    isArray: true,
+    example: ['OJ'],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(Object.values(KgaraAccountKey).length)
+  @IsIn(Object.values(KgaraAccountKey), { each: true })
+  accountKeys?: KgaraAccountKey[];
 }

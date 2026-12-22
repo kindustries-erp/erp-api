@@ -104,7 +104,7 @@ export enum UserLoadingVariant {
 export class UiConfigsDto {
   @ApiPropertyOptional({
     description:
-      'Cỡ chữ toàn ứng dụng (xs: 11px .. xxxl: 17px, 4xl: 18px, 5xl: 19px, 6xl: 20px)',
+      'Cỡ chữ toàn ứng dụng (xs: 12px .. xxxl: 18px, 4xl: 19px, 5xl: 20px, 6xl: 21px)',
     enum: UserFontSizePreset,
     example: UserFontSizePreset.MD,
   })

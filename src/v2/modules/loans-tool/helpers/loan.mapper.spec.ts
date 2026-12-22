@@ -1,6 +1,6 @@
 import { LoanMapper } from './loan.mapper';
 import { LoanEntity } from '../entities/loan.entity';
-import { AmortizationMethod, LoanStatus } from '@/v2/core/loans-core';
+import { AmortizationMethod, LoanStatus } from '@/v2/core/data/loans';
 
 describe('LoanMapper', () => {
   it('should map LoanEntity to LoanResponseDto correctly', () => {

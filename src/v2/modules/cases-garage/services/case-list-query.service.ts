@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { vnDayBound } from '@/v2/core/base-core/helpers/vn-time.util';
+import { vnDayBound } from '@/v2/core/platform/base/helpers/vn-time.util';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
-import { applyBranchScope } from '@/v2/core/branches-core';
+import { applyBranchScope } from '@/v2/core/platform/branches';
 import { buildPagination } from '@/common/utils/paginated-result';
 import {
   applyListSummaries,
@@ -16,14 +16,19 @@ import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.
 import type { CaseListItem, CaseListResponse } from '../dto/case-list.types';
 import type { CaseServiceResponse } from '../dto/case-response.types';
 import { CaseGarage } from '../entities/case-garage.entity';
-import type { CaseOrigin } from '../entities/case-garage.enums';
-import { CASE_COLUMNS, CASE_SUMMARY_KEYS } from '../helpers/case-query.columns';
+import type { CaseOrigin, CaseSource } from '../entities/case-garage.enums';
+import {
+  CASE_COLUMNS,
+  CASE_SUMMARY_KEYS,
+  CASE_SUMMARY_KEYS_LIMIT,
+} from '../helpers/case-query.columns';
 import {
   applyInvoiceNumberFilter,
   INVOICE_NUMBER_EXISTS_SQL,
   INVOICE_NUMBER_SORT_DEF,
 } from '../helpers/case-invoice-filter.helper';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
+import { applyCaseSource } from '../helpers/case-source.filter';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { toCaseResponse } from '../helpers/case-response.mapper';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
@@ -44,6 +49,8 @@ export interface CaseListFilter {
   from?: string;
   to?: string;
   origin?: CaseOrigin;
+  /** Nhóm phiếu theo tab (TK2 KGara hay phiếu thường); bỏ trống là mọi phiếu. */
+  caseSource?: CaseSource;
   column_filters?: string;
   column_search?: string;
   column_operators?: string;
@@ -112,7 +119,7 @@ export class CaseListQueryService {
         key,
         sql: `COALESCE(${CASE_COLUMNS[key].sql}, 0)`,
       })),
-      keys: parseSummaryKeys(f.summaryKeys),
+      keys: parseSummaryKeys(f.summaryKeys, CASE_SUMMARY_KEYS_LIMIT),
       page,
       pageSize,
       tieBreaker: '"c"."id"',
@@ -191,15 +198,25 @@ export class CaseListQueryService {
       .map((id) => byId.get(id))
       .filter((r): r is CaseGarage => !!r);
 
-    const [sums, links, cats, ojInvoicedIds, branches, vouchers] =
-      await Promise.all([
-        this.enrichment.settlementSums(ids),
-        this.enrichment.linkCounts(ids),
-        this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
-        this.enrichment.ojInvoicedCaseIds(ordered),
-        this.enrichment.branchNames(ordered.map((r) => r.branchId)),
-        this.enrichment.voucherRows(ids),
-      ]);
+    const [
+      sums,
+      links,
+      cats,
+      ojInvoicedIds,
+      branches,
+      vouchers,
+      splits,
+      payables,
+    ] = await Promise.all([
+      this.enrichment.settlementSums(ids),
+      this.enrichment.linkCounts(ids),
+      this.enrichment.categoryRefs(ordered.map((r) => r.categoryId)),
+      this.enrichment.ojInvoicedCaseIds(ordered),
+      this.enrichment.branchNames(ordered.map((r) => r.branchId)),
+      this.enrichment.voucherRows(ids),
+      this.enrichment.lineAmountSplit(ids),
+      this.enrichment.payableSplit(ids),
+    ]);
     const lines = new Map<string, CaseServiceResponse[]>();
     if (withLines) {
       for (const r of ordered) {
@@ -215,6 +232,8 @@ export class CaseListQueryService {
           ojInvoicedIds,
           branchName: r.branchId ? branches.get(r.branchId) : null,
           vouchers: vouchers.get(r.id),
+          lineSplit: splits.get(r.id) ?? null,
+          payableSplit: payables.get(r.id) ?? null,
         }),
       ),
       lines,
@@ -229,6 +248,7 @@ export class CaseListQueryService {
       | 'from'
       | 'to'
       | 'origin'
+      | 'caseSource'
       | 'search'
       | 'includeDeleted'
       | 'customerScope'
@@ -241,6 +261,7 @@ export class CaseListQueryService {
     applyBranchScope(qb, 'c', f.branchId);
     if (!f.includeDeleted) qb.andWhere('"c"."external_deleted_at" IS NULL');
     if (f.origin) qb.andWhere('"c"."origin" = :origin', { origin: f.origin });
+    applyCaseSource(qb, 'c', f.caseSource);
     if (f.customerScope) applyCustomerScope(qb, f.customerScope);
     if (f.from) {
       const v = vnDayBound(f.from, 'start');

@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import type { CaseLineSet } from '../dto/case-invoice-line.dto';
+import { assertInvoiceLinesMatched } from '../helpers/case-invoice-lines.helper';
 import { FilesService } from '@/files/files.service';
 import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import {
@@ -14,6 +16,7 @@ import {
 } from '../export/repair-quote/repair-quote-workbook.builder';
 import { buildRepairQuoteModel } from '../export/repair-quote/repair-quote.model';
 import { CaseDetailQueryService } from './case-detail-query.service';
+import { CaseInvoiceLineService } from './case-invoice-line.service';
 
 async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -35,18 +38,24 @@ export class CaseRepairQuoteExportService {
     private readonly detail: CaseDetailQueryService,
     private readonly companyProfile: CompanyProfileManagementService,
     private readonly files: FilesService,
+    private readonly invoiceLines: CaseInvoiceLineService,
   ) {}
 
   async export(
     branchId: string | undefined,
     id: string,
+    lineSet?: CaseLineSet,
   ): Promise<{ buffer: Buffer; fileName: string }> {
     const record = await this.detail.findById(branchId, id);
+    const useInvoice = this.resolveLineSet(record, lineSet);
+    const invoiceItems = useInvoice
+      ? (await this.invoiceLines.list(branchId, id)).items
+      : undefined;
     const profile = await this.companyProfile.getProfile().catch(() => null);
     const logo =
       (await this.loadLogo(profile?.logo ?? null)) ?? fallbackQuoteLogo();
     const buffer = await buildRepairQuoteWorkbook(
-      buildRepairQuoteModel(record),
+      buildRepairQuoteModel(record, invoiceItems),
       profile
         ? {
             companyName: profile.companyName,
@@ -56,7 +65,38 @@ export class CaseRepairQuoteExportService {
         : undefined,
       logo,
     );
-    return { buffer, fileName: repairQuoteFileName(record.caseCode) };
+    return {
+      buffer,
+      fileName: repairQuoteFileName(record.caseCode, useInvoice),
+    };
+  }
+
+  /**
+   * Phiếu bật dòng hóa đơn riêng: bắt buộc chọn bộ dòng (web hỏi người dùng); chọn dòng hóa đơn thì
+   * tổng phải khớp tổng phiếu. Phiếu chưa bật chỉ xuất dòng thực làm.
+   */
+  private resolveLineSet(
+    record: Awaited<ReturnType<CaseDetailQueryService['findById']>>,
+    lineSet: CaseLineSet | undefined,
+  ): boolean {
+    const summary = record.invoiceLinesSummary;
+    if (!summary.enabled) {
+      if (lineSet === 'INVOICE')
+        throw new BadRequestException(
+          'Phiếu chưa bật chế độ xuất hóa đơn theo hạng mục riêng.',
+        );
+      return false;
+    }
+    if (!lineSet)
+      throw new BadRequestException(
+        'Phiếu có hai loại dịch vụ: cần chọn xuất dịch vụ thực làm hay dịch vụ xuất hóa đơn.',
+      );
+    if (lineSet === 'ACTUAL') return false;
+    assertInvoiceLinesMatched(
+      summary,
+      'Không xuất được báo giá theo dòng hóa đơn: ',
+    );
+    return true;
   }
 
   private async loadLogo(logo: string | null): Promise<QuoteLogoImage | null> {

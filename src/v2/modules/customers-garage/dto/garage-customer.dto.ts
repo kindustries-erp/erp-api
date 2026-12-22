@@ -29,6 +29,9 @@ const trim = ({ value }: { value: unknown }) =>
 /** Chuẩn hóa SĐT về `84xxxxxxxxx`; sai định dạng thì giữ nguyên để `@Matches` báo lỗi. */
 export const toGaragePhone = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? (normalizeVnPhone(value) ?? value.trim()) : value;
+/** Như `toGaragePhone`, nhưng chuỗi rỗng thành `null` (khách chưa có SĐT). */
+export const toOptionalGaragePhone = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && !value.trim() ? null : toGaragePhone({ value });
 export const BIRTH_DATE_PATTERN =
   /^$|^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 export const GARAGE_PHONE_MESSAGE =
@@ -42,14 +45,16 @@ export class CreateGarageCustomerDto {
   @MaxLength(255)
   name: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     example: '84912345678',
-    description: 'Nhận 0912…, +84…; lưu dạng 84 + 9 số',
+    description:
+      'Nhận 0912…, +84…; lưu dạng 84 + 9 số. Bỏ trống, "" hoặc null: khách chưa có SĐT',
   })
-  @Transform(toGaragePhone)
+  @Transform(toOptionalGaragePhone)
+  @IsOptional()
   @IsString()
   @Matches(GARAGE_PHONE_PATTERN, { message: GARAGE_PHONE_MESSAGE })
-  phone: string;
+  phone?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -135,6 +140,15 @@ export class SuggestGarageCustomerDto {
   @Min(1)
   @Max(20)
   limit?: number;
+
+  @ApiPropertyOptional({
+    enum: GarageCustomerType,
+    description:
+      'Chỉ gợi ý khách thuộc loại này (vd. INSURER cho ô Bên bảo hiểm)',
+  })
+  @IsOptional()
+  @IsEnum(GarageCustomerType)
+  customerType?: GarageCustomerType;
 }
 
 export class LookupGarageCustomerDto {

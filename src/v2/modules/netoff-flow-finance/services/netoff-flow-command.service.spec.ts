@@ -7,6 +7,7 @@ describe('NetoffFlowCommandService', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
       invoices as never,
       {} as never,
     );

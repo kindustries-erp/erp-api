@@ -69,9 +69,9 @@ erDiagram
 ## 3. Cấu trúc Source Code
 
 ### 3.1. Backend (kiến trúc v2)
-Lõi kiểm quyền và module quản trị tách riêng. Enums nằm tại `src/v2/core/rbac-core/enums/` và được export trực tiếp qua `@/v2/core/rbac-core`. Thư mục cũ `src/rbac-core` đã được xóa bỏ hoàn toàn. Nơi cần kiểm quyền inject `RbacAccessService` (từ `@/v2/core/rbac-core`); `RbacCoreService`/`RbacCoreModule` đã bị xóa.
+Lõi kiểm quyền và module quản trị tách riêng. Enums nằm tại `src/v2/core/platform/rbac/enums/` và được export trực tiếp qua `@/v2/core/platform/rbac`. Thư mục cũ `src/rbac-core` đã được xóa bỏ hoàn toàn. Nơi cần kiểm quyền inject `RbacAccessService` (từ `@/v2/core/platform/rbac`); `RbacCoreService`/`RbacCoreModule` đã bị xóa.
 ```text
-erp-api/src/v2/core/rbac-core/                       # Lõi họ rbac (base-only, style orchestrator, không @Entity/@Module/provider)
+erp-api/src/v2/core/platform/rbac/                       # Lõi họ rbac (base-only, style orchestrator, không @Entity/@Module/provider)
 ├── enums/
 │   ├── erp-action.enum.ts            # ErpAction (READ, CREATE, UPDATE, DELETE, PURGE...)
 │   ├── erp-resource.enum.ts          # ErpResource (tất cả resources hệ thống)
@@ -105,13 +105,13 @@ erp-api/src/v2/modules/rbac-roles/              # Module quản trị role (API 
 └── rbac-roles.module.ts                        # @Global: cung cấp và export RbacAccessService cho toàn app (không cần import RbacCoreModule)
 ```
 
-Enums: `erp-api/src/v2/core/rbac-core/enums/` (`erp-resource.enum.ts`, `erp-action.enum.ts`, `index.ts`), import qua `@/v2/core/rbac-core`.
+Enums: `erp-api/src/v2/core/platform/rbac/enums/` (`erp-resource.enum.ts`, `erp-action.enum.ts`, `index.ts`), import qua `@/v2/core/platform/rbac`.
 
 ### 3.2. Guards & Decorators Tích hợp (`erp-api/src/auth/`)
 ```text
 erp-api/src/auth/
 ├── guards/
-│   └── core-rbac.guard.ts            # CoreRbacGuard kiểm tra @RequirePermissions qua RbacAccessService (@/v2/core/rbac-core)
+│   └── core-rbac.guard.ts            # CoreRbacGuard kiểm tra @RequirePermissions qua RbacAccessService (@/v2/core/platform/rbac)
 └── decorators/
     └── require-permissions.decorator.ts # Decorator khai báo { resource, action } trên endpoint
 ```
@@ -222,7 +222,7 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - **Unit Test Backend**:
   ```bash
   cd erp/erp-api
-  bunx jest src/v2/core/rbac-core src/v2/modules/rbac-roles
+  bunx jest src/v2/core/platform/rbac src/v2/modules/rbac-roles
   ```
   Gồm: spec logic thuần của lõi (`RbacAccessService`), spec `TypeOrmRbacAccessService`, spec hợp đồng route/RBAC/response, spec HTTP kiểm tra UUID (400), spec mapper và facade.
 - **CI / Type Check Frontend**:
@@ -237,3 +237,10 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Độ phủ RBAC controller Garage (2026-12-21, KINDU-5649)
+
+- `CoreRbacGuard` cho qua mọi route không khai báo quyền, nên route mới thiếu `@RequirePermissions` / `@RequireAnyPermissions` sẽ hở âm thầm.
+- Spec `src/auth/guards/garage-rbac-coverage.spec.ts` đọc metadata thật của mọi controller trong module `*garage*` và fail nếu thiếu `CoreRbacGuard` hoặc có route không khai báo quyền. Ngoại lệ công khai duy nhất: `CustomerCarePublicController` (webhook Zalo, xác thực chữ ký); thêm ngoại lệ phải ghi lý do trong `PUBLIC_CONTROLLERS`.
+- Resource kho garage tách theo loại phiếu: `garage_stock_receipts`, `garage_stock_issues`, `garage_stock_adjustments` (chi tiết), `garage_stock_vouchers` (danh sách gộp), `garage_stock_ledger`, `garage_invoice_stock`. Bảng quyền thật là `rbac_permissions` / `rbac_roles`.
+- Đã đối chiếu 2026-12-21 (chỉ SELECT) demo, greenway-staging, greenway-production: mọi role có `garage_stock_vouchers:read` đều có đủ read của receipts, issues, adjustments.

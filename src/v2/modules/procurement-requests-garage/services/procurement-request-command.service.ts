@@ -1,3 +1,4 @@
+import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import {
   BadRequestException,
   ConflictException,
@@ -5,21 +6,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { FileOwnerType } from '@/v2/core/file-attachments-core';
+import { FileOwnerType } from '@/v2/core/platform/file-attachments';
 import { FileAttachment } from '@/v2/modules/file-attachments-management/entities/file-attachment.entity';
 import { ApprovalEventService } from '@/v2/modules/approval-management/services/approval-event.service';
 import {
   AbstractPurchaseRequestCommandService,
   DraftHeaderPatch,
   DraftLineFields,
-} from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
-import type { DraftLineInput } from '@/v2/core/procurement-requests-core/services/procurement-request-engine.service';
+} from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
+import type { DraftLineInput } from '@/v2/core/data/procurement-requests/services/procurement-request-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
 import type {
   DraftHeaderInput,
   RequestActor,
-} from '@/v2/core/procurement-requests-core/services/abstract-purchase-request-command.service';
+} from '@/v2/core/data/procurement-requests/services/abstract-purchase-request-command.service';
 import { GarageProcurementRequest } from '../entities/procurement-request.entity';
 import { ProcurementRequestLinkEngine } from './procurement-request-link.engine';
 import { GarageProcurementRequestLine } from '../entities/procurement-request-line.entity';
@@ -95,7 +96,7 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
   }
 
   /**
-   * Tạo nháp. Có `branchId`: server đọc chi nhánh để lập snapshot; `branchName` gửi lên khác
+   * Tạo nháp. Không chọn chi nhánh thì lấy chi nhánh mặc định của garage. Server đọc chi nhánh để lập snapshot; `branchName` gửi lên khác
    * tên chi nhánh thì được đánh dấu override (không đổi chi nhánh gốc). Chi nhánh không tồn tại → 404.
    */
   async createDraft(
@@ -104,19 +105,20 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
     lines: Array<DraftLineInput & DraftLineFields>,
     outerManager?: EntityManager,
   ): Promise<GarageProcurementRequest> {
-    const linked = input.branchId
-      ? await this.links.capture(input.branchId, {
-          branchName: input.branchName,
-        })
-      : null;
-    const header = linked
-      ? {
-          ...input,
-          ...linked.values,
-          sourceSnapshot: linked.sourceSnapshot,
-          overrides: linked.overrides,
-        }
-      : input;
+    const branchId = await resolveGarageBranchId(
+      outerManager ?? this.dataSource.manager,
+      input.branchId,
+    );
+    const linked = await this.links.capture(branchId, {
+      branchName: input.branchName,
+    });
+    const header = {
+      ...input,
+      ...linked.values,
+      branchId,
+      sourceSnapshot: linked.sourceSnapshot,
+      overrides: linked.overrides,
+    };
     return super.createDraft(actor, header, lines, outerManager);
   }
 
@@ -128,13 +130,24 @@ export class GarageProcurementRequestCommandService extends AbstractPurchaseRequ
    */
   async updateHeader(
     id: string,
-    patch: DraftHeaderPatch & BranchInput,
+    input: DraftHeaderPatch & BranchInput,
     outerManager?: EntityManager,
   ): Promise<GarageProcurementRequest> {
-    if (patch.branchId === undefined && patch.branchName === undefined) {
-      return super.updateHeader(id, patch, outerManager);
+    if (input.branchId === undefined && input.branchName === undefined) {
+      return super.updateHeader(id, input, outerManager);
     }
     const db = outerManager ?? this.dataSource;
+    // Bỏ chọn chi nhánh là về chi nhánh mặc định, đề nghị garage không để trống.
+    const patch =
+      input.branchId === undefined
+        ? input
+        : {
+            ...input,
+            branchId: await resolveGarageBranchId(
+              outerManager ?? this.dataSource.manager,
+              input.branchId,
+            ),
+          };
     const current = await db
       .getRepository(GarageProcurementRequest)
       .findOne({ where: { id } });

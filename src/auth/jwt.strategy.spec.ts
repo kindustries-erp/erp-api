@@ -1,6 +1,6 @@
 import { UnauthorizedException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { userStatusCache } from '@/v2/core/users-core';
+import { userStatusCache } from '@/v2/core/platform/users';
 import type { UsersAuthService } from '@/v2/modules/users-management/services/users-auth.service';
 import { JwtStrategy } from './jwt.strategy';
 

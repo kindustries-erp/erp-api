@@ -1,4 +1,4 @@
-import { toMoney, type UpsertDebtOriginCommand } from '@/v2/core/debts-core';
+import { toMoney, type UpsertDebtOriginCommand } from '@/v2/core/flows/debts';
 import { resolveStoredNetPayable } from '../rules/stored-net-payable.rules';
 import type { KgaraCase } from '@/kgara-api-core/entities/kgara_case.entity';
 import type { LedgerCommissionSplit } from '@/v2/modules/cases-garage/rules/case-commission.rules';

@@ -5,9 +5,12 @@ import {
   FILE_KEY_REFERENCE_SOURCES,
   FileOwnerRegistry,
   STORAGE_POLICY_PROVIDER,
-} from '@/v2/core/file-attachments-core';
+} from '@/v2/core/platform/file-attachments';
 import { AuditLogsV2Module } from '@/v2/modules/audit-logs/audit-logs-v2.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
+import { RECONCILIATION_ATTACHMENT_PORT } from '@/v2/core/engines/reconciliation';
+
+import { ReconciliationAttachmentAdapter } from './adapters/reconciliation-attachment.adapter';
 import { FileAttachmentsController } from './controllers/file-attachments.controller';
 import { FileAttachmentSettings } from './entities/file-attachment-settings.entity';
 import { FileAttachment } from './entities/file-attachment.entity';
@@ -66,6 +69,11 @@ import { LegacyFileRegistrarService } from './services/legacy-file-registrar.ser
     FileAttachmentPurgeJob,
     FileAttachmentsService,
     LegacyFileRegistrarService,
+    ReconciliationAttachmentAdapter,
+    {
+      provide: RECONCILIATION_ATTACHMENT_PORT,
+      useExisting: ReconciliationAttachmentAdapter,
+    },
   ],
   exports: [
     FileAttachmentsService,
@@ -74,6 +82,7 @@ import { LegacyFileRegistrarService } from './services/legacy-file-registrar.ser
     FileOwnerRegistry,
     STORAGE_POLICY_PROVIDER,
     FileStorageGateway,
+    RECONCILIATION_ATTACHMENT_PORT,
   ],
 })
 export class FileAttachmentsModule {}

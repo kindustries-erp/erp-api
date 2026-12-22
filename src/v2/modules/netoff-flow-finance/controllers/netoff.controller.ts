@@ -1,9 +1,7 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
-  Headers,
   Param,
   ParseUUIDPipe,
   Post,
@@ -21,15 +19,16 @@ import {
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { AuditLog } from '@/v2/core/audit-core/decorators/audit-log.decorator';
-import { ErpBranchId } from '@/v2/core/branches-core';
-import { ErpAction, ErpResource } from '@/v2/core/rbac-core';
-
+import { FlowCommandDto, toFlowMeta } from '@/v2/core/flows/base';
+import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
-  NetoffCommandDto,
-  QueryNetoffSuggestionsDto,
-  ReverseNetoffDto,
-} from '../dto/netoff.dto';
+  IDEMPOTENCY_KEY_HEADER,
+  IdempotencyKey,
+} from '@/v2/core/platform/flow-idempotency';
+import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+
+import { NetoffCommandDto, QueryNetoffSuggestionsDto } from '../dto/netoff.dto';
 import {
   NetoffFlowFinanceService,
   type NetoffCaller,
@@ -45,20 +44,10 @@ const any = (action: ErpAction) => [
   { resource: ErpResource.CASH_STATEMENTS, action },
 ];
 
-/** Khóa ghép thêm id nguồn và đích nên giới hạn độ dài. */
-const MAX_IDEMPOTENCY_KEY = 80;
-
-export function requireNetoffKey(key: string | undefined): string {
-  const value = key?.trim();
-  if (!value || value.length > MAX_IDEMPOTENCY_KEY) {
-    throw new BadRequestException(
-      `Cần header Idempotency-Key, tối đa ${MAX_IDEMPOTENCY_KEY} ký tự`,
-    );
-  }
-  return value;
-}
-
-/** Cấn trừ dòng tiền V2 (sao kê/sổ quỹ) ↔ hóa đơn: trừ công nợ hóa đơn thật. */
+/**
+ * Cấn trừ dòng tiền V2 (sao kê/sổ quỹ) ↔ hóa đơn: trừ công nợ hóa đơn thật.
+ * Lệnh ghi trả `FlowResult`, bắt buộc header `Idempotency-Key`; lỗi là 400 `{ message, issues }`.
+ */
 @ApiTags('netoff-flow-finance')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -79,7 +68,7 @@ export class NetoffController {
   detail(
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.detail(this.caller(req, branchId), sourceId);
   }
@@ -91,7 +80,7 @@ export class NetoffController {
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Query() query: QueryNetoffSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.suggestions(this.caller(req, branchId), sourceId, query);
   }
@@ -104,7 +93,7 @@ export class NetoffController {
   partner(
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.partner(this.caller(req, branchId), sourceId);
   }
@@ -115,7 +104,7 @@ export class NetoffController {
   history(
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.history(this.caller(req, branchId), sourceId);
   }
@@ -126,7 +115,7 @@ export class NetoffController {
   targetAllocations(
     @Param('targetId', ParseUUIDPipe) targetId: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.targetAllocations(this.caller(req, branchId), targetId);
   }
@@ -138,7 +127,7 @@ export class NetoffController {
     @Param('targetId', ParseUUIDPipe) targetId: string,
     @Query() query: QueryNetoffSuggestionsDto,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.targetSuggestions(
       this.caller(req, branchId),
@@ -148,48 +137,42 @@ export class NetoffController {
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
-  @ApiOperation({ summary: 'Xem trước cấn trừ, không ghi' })
-  @Post('preview')
-  preview(
-    @Body() dto: NetoffCommandDto,
-    @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
-  ) {
-    return this.facade.preview(this.caller(req, branchId), dto);
-  }
-
-  @RequireAnyPermissions(...any(ErpAction.UPDATE))
-  @ApiOperation({ summary: 'Cấn trừ (kèm đảo phân bổ cũ nếu đổi số)' })
-  @ApiHeader({ name: 'Idempotency-Key', required: true })
+  @ApiOperation({
+    summary:
+      'Cấn trừ (kèm đảo phân bổ cũ nếu đổi số); `dryRun` để xem trước số dư và lỗi',
+  })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @AuditLog({ actionType: 'NETOFF_ALLOCATE' })
   @Post('allocations')
   allocate(
     @Body() dto: NetoffCommandDto,
-    @Headers('idempotency-key') key: string | undefined,
+    @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.allocate(
       this.caller(req, branchId),
       dto,
-      requireNetoffKey(key),
+      toFlowMeta(dto, key, req.user?.sub),
     );
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
-  @ApiOperation({ summary: 'Đảo một phân bổ cấn trừ' })
+  @ApiOperation({ summary: 'Đảo một phân bổ cấn trừ, `note` là lý do' })
+  @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @AuditLog({ actionType: 'NETOFF_REVERSE' })
   @Post('allocations/:allocationId/reverse')
   reverse(
     @Param('allocationId', ParseUUIDPipe) allocationId: string,
-    @Body() dto: ReverseNetoffDto,
+    @Body() dto: FlowCommandDto,
+    @IdempotencyKey() key: string,
     @Req() req: RequestWithUser,
-    @ErpBranchId() branchId: string | undefined,
+    @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.reverse(
       this.caller(req, branchId),
       allocationId,
-      dto.reason,
+      toFlowMeta(dto, key, req.user?.sub),
     );
   }
 }

@@ -22,6 +22,7 @@ describe('ItemsGarageService', () => {
   };
   let command: { create: jest.Mock; update: jest.Mock; softDelete: jest.Mock };
   let service: ItemsGarageService;
+  const groups = { findByCodes: jest.fn() };
 
   beforeEach(() => {
     query = {
@@ -33,7 +34,9 @@ describe('ItemsGarageService', () => {
     service = new ItemsGarageService(
       query as unknown as GarageItemQueryService,
       command as unknown as GarageItemCommandService,
+      groups as never,
     );
+    groups.findByCodes.mockReset().mockResolvedValue(new Map());
   });
 
   it('wraps a response DTO in the message/data envelope without isDeleted', async () => {
@@ -119,5 +122,43 @@ describe('ItemsGarageService', () => {
     expect(command.softDelete).toHaveBeenCalledWith(row);
     expect(result.data.id).toBe('id-1');
     expect(result.data).not.toHaveProperty('isDeleted');
+  });
+
+  it('trả tài khoản hiệu lực: ghi đè trên mã hàng trước, nhóm hàng sau', async () => {
+    const item = {
+      ...row,
+      itemGroup: 'VT-PT',
+      revenueAccountId: 'i-5113',
+    } as GarageItem;
+    query.findById.mockResolvedValue(item);
+    groups.findByCodes.mockResolvedValue(
+      new Map([
+        [
+          'VT-PT',
+          {
+            inventoryAccountId: 'g-1561',
+            revenueAccountId: 'g-5111',
+            cogsAccountId: 'g-632',
+            isActive: true,
+          },
+        ],
+      ]),
+    );
+
+    const result = await service.findOne('id-1');
+
+    expect(groups.findByCodes).toHaveBeenCalledWith(['VT-PT']);
+    expect(result.data.revenueAccountId).toBe('i-5113');
+    expect(result.data.inventoryAccountId).toBeNull();
+    expect(result.data.effectiveAccounts).toEqual({
+      inventoryAccountId: 'g-1561',
+      revenueAccountId: 'i-5113',
+      cogsAccountId: 'g-632',
+      sources: {
+        inventoryAccountId: 'GROUP',
+        revenueAccountId: 'ITEM',
+        cogsAccountId: 'GROUP',
+      },
+    });
   });
 });

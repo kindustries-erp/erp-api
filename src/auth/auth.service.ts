@@ -10,14 +10,14 @@ import { LessThan, Repository } from 'typeorm';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { AuditCoreService } from '../audit-core/audit-core.service';
 import { ChangePasswordSelfDto } from '../users-admin/dto/user-admin.dto';
-import { RbacAccessService } from '@/v2/core/rbac-core';
+import { RbacAccessService } from '@/v2/core/platform/rbac';
 import {
   generateRefreshToken,
   hashToken,
   parseExpiresInSeconds,
   REFRESH_TOKEN_LIFETIME_SECONDS,
-} from '@/v2/core/auth-core';
-import { isAdminEmail } from '@/v2/core/users-core';
+} from '@/v2/core/platform/auth';
+import { isAdminEmail } from '@/v2/core/platform/users';
 import { CreateUserDto } from '@/v2/modules/users-management/dto/create-user.dto';
 import { UsersAuthService } from '@/v2/modules/users-management/services/users-auth.service';
 import { UsersManagementService } from '@/v2/modules/users-management/users-management.service';

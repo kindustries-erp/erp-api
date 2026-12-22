@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "layer": "api",
+  "tier": "engines",
+  "family": "engines/einvoice-gdt",
+  "entity": null,
+  "style": "engine",
+  "barrel": "src/v2/core/engines/einvoice-gdt/index.ts",
+  "module": null,
+  "moduleFile": null,
+  "baseClasses": {
+    "entity": null,
+    "createDto": null,
+    "contract": null,
+    "service": null
+  },
+  "serviceFile": null,
+  "permissionPattern": null,
+  "requiredModuleFiles": []
+}

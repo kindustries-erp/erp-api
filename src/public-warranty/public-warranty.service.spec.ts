@@ -5,7 +5,7 @@ import { PublicWarrantyService } from './public-warranty.service';
 import { ErpVehicle } from '../erp-mfg-core/entities/erp_vehicle.entity';
 import { ErpInventoryTrackingSerial } from '../inventory-core/entities/erp_inventory_tracking_serial.entity';
 import { ErpSerialLifecycle } from '../inventory-core/entities/erp_serial_lifecycle.entity';
-import { ErpBusinessPartner } from '@/v2/core/business-partners-core';
+import { BusinessPartner } from '@/v2/core/data/business-partners';
 import {
   findUnverifiedVehicle,
   getAllUnverifiedVehicles,
@@ -51,7 +51,7 @@ describe('PublicWarrantyService - Whitelist 200 Batch 3 & UNVERIFIED Prefix', ()
           useValue: lifecycleRepo,
         },
         {
-          provide: getRepositoryToken(ErpBusinessPartner),
+          provide: getRepositoryToken(BusinessPartner),
           useValue: businessPartnerRepo,
         },
       ],

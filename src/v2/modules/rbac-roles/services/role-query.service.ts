@@ -27,7 +27,7 @@ import {
   canViewTestAccounts,
   HIDDEN_TEST_ROLE_NAMES,
   isHiddenTestRoleName,
-} from '@/v2/core/users-core';
+} from '@/v2/core/platform/users';
 
 /** Ẩn role test khỏi danh sách và gợi ý cột với người không có quyền. */
 function applyHiddenRoleFilter(

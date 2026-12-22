@@ -1,6 +1,6 @@
 import { Column, Entity, Index, Unique } from 'typeorm';
 
-import { CoreAuditedEntity } from '@/v2/core/base-core';
+import { CoreAuditedEntity } from '@/v2/core/platform/base';
 
 import type {
   CareAnchorSource,

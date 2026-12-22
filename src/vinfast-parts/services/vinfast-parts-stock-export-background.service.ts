@@ -13,7 +13,7 @@ import {
   isExportJobsV2Enabled,
   normalizeJsonString,
   stableStringify,
-} from '@/v2/core/export-jobs-core';
+} from '@/v2/core/engines/export-jobs';
 import { VinfastPartsStockExportJobsService } from '@/v2/modules/export-jobs-vinfast-parts';
 
 export type VinfastPartsStockExportQuery = {

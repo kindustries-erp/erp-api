@@ -31,6 +31,7 @@ function setup(found: object = synced) {
     status: jest.fn().mockReturnValue({ status: 'idle' }),
     syncDetail: jest.fn().mockResolvedValue(undefined),
     branchNames: jest.fn().mockResolvedValue([]),
+    enabledAccounts: jest.fn().mockReturnValue(['OJ']),
   };
   const service = new CaseSyncService(
     dataSource as never,
@@ -50,15 +51,28 @@ describe('CaseSyncService', () => {
     const t = setup();
     await expect(
       t.service.start({ scope: 'all', from: '2026-01-01' }),
-    ).resolves.toEqual({ status: 'running', branches: [] });
+    ).resolves.toEqual({
+      status: 'running',
+      enabledAccounts: ['OJ'],
+      branches: [],
+    });
     expect(t.legacy.startAll).toHaveBeenCalledWith({
       scope: 'all',
       from: '2026-01-01',
     });
     await expect(t.service.status()).resolves.toEqual({
       status: 'idle',
+      enabledAccounts: ['OJ'],
       branches: [],
     });
+  });
+
+  it('chuyển accountKeys xuống cổng (đồng bộ riêng TK2)', async () => {
+    const t = setup();
+    await t.service.start({ scope: 'cases', accountKeys: ['OJ'] as never });
+    expect(t.legacy.startAll).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'cases', accountKeys: ['OJ'] }),
+    );
   });
 
   it('trạng thái kèm tên các chi nhánh được nhắc tới', async () => {
@@ -86,6 +100,7 @@ describe('CaseSyncService', () => {
     t.legacy.branchNames.mockRejectedValue(new Error('db'));
     await expect(t.service.start({ scope: 'cases' })).resolves.toEqual({
       status: 'running',
+      enabledAccounts: ['OJ'],
       branches: [],
     });
   });

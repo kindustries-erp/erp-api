@@ -6,7 +6,7 @@ import {
   ManyToOne,
   type Relation,
 } from 'typeorm';
-import { CoreBaseEntity } from '@/v2/core/base-core';
+import { CoreBaseEntity } from '@/v2/core/platform/base';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { JournalEntryEntity } from './journal-entry.entity';
 
@@ -40,6 +40,10 @@ export class JournalEntryLineEntity extends CoreBaseEntity {
 
   @Column({ type: 'uuid', name: 'branch_id', nullable: true })
   branchId: string | null;
+
+  /** Cờ hóa đơn của dòng: 1 có hóa đơn, 0 không hóa đơn, null khi chưa xác định. */
+  @Column({ type: 'smallint', name: 'invoice_flag', nullable: true })
+  invoiceFlag: number | null;
 
   @Column({
     type: 'numeric',

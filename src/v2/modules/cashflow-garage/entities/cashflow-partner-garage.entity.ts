@@ -1,5 +1,5 @@
 import { Column, Entity, Index } from 'typeorm';
-import { CoreSoftDeletableEntity } from '@/v2/core/base-core/entities/core-soft-deletable.entity';
+import { CoreSoftDeletableEntity } from '@/v2/core/platform/base/entities/core-soft-deletable.entity';
 
 /**
  * Danh bạ đối tượng thu chi garage (dùng chung mọi chi nhánh). Tự ghi khi lưu phiếu; một đối tượng

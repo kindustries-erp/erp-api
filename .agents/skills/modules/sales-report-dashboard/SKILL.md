@@ -30,7 +30,7 @@ Dữ liệu báo cáo được tính toán tổng hợp bằng câu truy vấn S
 | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | Khóa chính (PK) |
 | `so_no` | `varchar(255)` | NO | Mã đơn bán hàng (vd: `SO-202608-001`) |
-| `customer_id` | `uuid` | YES | FK tham chiếu `erp_business_partners.id` |
+| `customer_id` | `uuid` | YES | FK tham chiếu `business_partners_management.id` |
 | `order_date` | `date` | NO | Ngày phát sinh đơn bán (Trường lọc thời gian chính) |
 | `status` | `varchar(255)` | NO | Trạng thái đơn bán |
 | `is_deleted` | `boolean` | NO | Cờ xóa mềm (Default: `false`) |
@@ -52,7 +52,7 @@ Dữ liệu báo cáo được tính toán tổng hợp bằng câu truy vấn S
 | `sales_order_line_id`| `uuid` | YES | FK tham chiếu `erp_sales_order_lines.id` |
 | `attributes` | `jsonb` | YES | Thuộc tính JSONB chứa màu sắc xe (`attributes->>'color'`) |
 
-### 2.4. Bảng `erp_business_partners` (Khách Hàng / Đại Lý)
+### 2.4. Bảng `business_partners_management` (Khách Hàng / Đại Lý)
 | Cột | Kiểu | Nullable | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | `uuid` | NO | Khóa chính (PK) |
@@ -153,7 +153,7 @@ SELECT
 FROM erp_inventory_tracking_serials its
 JOIN erp_sales_order_lines sol ON sol.id = its.sales_order_line_id
 JOIN erp_sales_orders so ON so.id = sol.sales_order_id
-LEFT JOIN erp_business_partners bp ON bp.id = so.customer_id
+LEFT JOIN business_partners_management bp ON bp.id = so.customer_id
 WHERE so.is_deleted = false 
   AND its.attributes->>'color' IS NOT NULL 
   AND so.order_date >= $1 AND so.order_date <= $2

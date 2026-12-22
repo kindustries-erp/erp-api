@@ -6,6 +6,7 @@
  *   node -r ts-node/register/transpile-only -r tsconfig-paths/register \
  *     src/v2/modul./scripts/fix-garage-receipt-payer.ts .env [--apply --confirm=erp_greenway_production]
  */
+import { type FlowCommandMeta, internalFlowMeta } from '@/v2/core/flows/base';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { DataSource } from 'typeorm';
@@ -148,7 +149,7 @@ async function main(): Promise<void> {
         b: undefined,
         id: string,
         dto: Row,
-        actor: null,
+        meta: FlowCommandMeta,
       ) => Promise<unknown>;
     };
     for (const p of plan.filter((x) => x.todo)) {
@@ -156,7 +157,7 @@ async function main(): Promise<void> {
         undefined,
         p.id,
         { payerType: p.fix.payerType, paymentContent: p.fix.paymentContent },
-        null,
+        internalFlowMeta(null),
       );
       console.log(`[OK] ${p.fix.voucherCode}`);
     }

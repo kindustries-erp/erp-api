@@ -1,5 +1,5 @@
 import { Entity } from 'typeorm';
-import { BaseCompanyProfileEntity } from '@/v2/core/company-profile-core';
+import { BaseCompanyProfileEntity } from '@/v2/core/data/company-profile';
 
 /**
  * Hồ sơ công ty (V2). Bảng `company_profile_management`, tách khỏi bảng legacy

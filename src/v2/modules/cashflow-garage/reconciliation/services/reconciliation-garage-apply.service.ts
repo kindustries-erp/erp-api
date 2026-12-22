@@ -1,0 +1,351 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { DataSource, In, type EntityManager } from 'typeorm';
+
+import {
+  AbstractFlow,
+  type FlowCommandMeta,
+  type FlowIssue,
+  issue,
+} from '@/v2/core/flows/base';
+import type { DebtFlowEvent } from '@/v2/core/flows/debts';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
+
+import type { CreateCashflowVoucherGarageDto } from '../../dto/create-cashflow-voucher-garage.dto';
+import { CashflowVoucherGarage } from '../../entities/cashflow-voucher-garage.entity';
+import { GarageDebtsFlowEventsService } from '../../services/garage-debts-flow-events.service';
+import {
+  GarageDebtsFlowService,
+  type DebtFlowEmit,
+} from '../../services/garage-debts-flow.service';
+import { GarageVoucherManagementLinkService } from '../../services/garage-voucher-management-link.service';
+import {
+  groupSignature,
+  type ReconciliationGarageChange,
+} from '../helpers/reconciliation-garage-changes.helper';
+import type { ReconciliationGarageDraft } from '../helpers/reconciliation-garage-rows.helper';
+import { ReconciliationGarageBatchService } from './reconciliation-garage-batch.service';
+import { ReconciliationGarageDataService } from './reconciliation-garage-data.service';
+import { ReconciliationGarageLinkApplyService } from './reconciliation-garage-link-apply.service';
+
+export interface ReconciliationGarageCaller {
+  userId: string | null;
+}
+
+/** Không giới hạn chi nhánh: phiếu tạo ra lấy chi nhánh của PDV. */
+const ANY_BRANCH = undefined;
+
+/** Mã lỗi khi phiếu của PDV đổi sau lúc xem trước (web nhận diện qua `issues`). */
+export const RECONCILIATION_STALE_ISSUE = 'RECONCILIATION_STALE';
+
+/** Route đối chiếu chưa nhận khóa idempotency; trạng thái lô chặn áp hoặc hoàn tác hai lần. */
+const commandMeta = (
+  caller: ReconciliationGarageCaller,
+  dryRun = false,
+): FlowCommandMeta => ({
+  actorId: caller.userId,
+  idempotencyKey: null,
+  dryRun,
+  note: null,
+});
+
+/** Thay đổi đã lưu sau khi áp dụng. */
+export type ReconciliationGarageAppliedChange = ReconciliationGarageChange & {
+  applied?: boolean;
+};
+
+/** Nguồn ghi trên phiếu tạo từ file đối chiếu. */
+export const RECONCILIATION_SOURCE = 'RECONCILIATION';
+
+export function draftToDto(
+  draft: ReconciliationGarageDraft,
+  caseId: string,
+): CreateCashflowVoucherGarageDto {
+  return {
+    voucherType: draft.voucherType,
+    amount: draft.amount,
+    transDate: draft.transDate,
+    status: draft.status,
+    caseId,
+    paymentMethod: draft.paymentMethod,
+    paymentContent: draft.paymentContent,
+    partnerName: draft.partnerName ?? undefined,
+    payerType:
+      draft.voucherType === 'RECEIPT'
+        ? (draft.payerType ?? undefined)
+        : undefined,
+    note: draft.note ?? undefined,
+  } as CreateCashflowVoucherGarageDto;
+}
+
+/** Dòng áp dụng được: tạo phiếu có nháp, hoặc gắn chứng từ. MISMATCH/MISSING chỉ để xem. */
+export const isApplicable = (c: ReconciliationGarageChange) =>
+  (c.kind === 'CREATE' && !!c.draft) || c.kind === 'LINK_ADD';
+
+/** Phiếu tạo từ lô vẫn đúng như lúc tạo (chưa ai sửa, chưa hủy) thì mới được hoàn tác. */
+export function untouchedSinceApply(
+  voucher: CashflowVoucherGarage | null,
+  change: ReconciliationGarageChange,
+): boolean {
+  const d = change.draft;
+  if (!voucher || !d || voucher.isDeleted) return false;
+  return (
+    voucher.status === d.status &&
+    Math.abs(Number(voucher.amount) - d.amount) < 0.005 &&
+    voucher.transDate === d.transDate &&
+    voucher.caseId === change.groupId &&
+    (voucher.paymentContent ?? '') === d.paymentContent
+  );
+}
+
+/**
+ * Áp và hoàn tác lô đối chiếu PDV trong MỘT transaction của luồng công nợ garage; mọi lệnh trả `FlowResult`.
+ * Phiếu của PDV đổi sau khi xem trước thì lệnh bị chặn với `issues` mã `RECONCILIATION_STALE`.
+ * Tạo phiếu đi qua `recordVoucherWithin` (cùng luật, cùng phân bổ công nợ như tạo tay),
+ * gắn dòng tiền hoặc hóa đơn qua `ReconciliationGarageLinkApplyService`, hoàn tác qua `changeVoucherStatusWithin`.
+ * Gắn hóa đơn đổi cờ công nợ OJ thì dựng lại sổ nợ sau commit.
+ */
+@Injectable()
+export class ReconciliationGarageApplyService extends AbstractFlow<DebtFlowEvent> {
+  constructor(
+    protected readonly dataSource: DataSource,
+    protected readonly events: GarageDebtsFlowEventsService,
+    protected readonly idempotency: FlowIdempotencyStore,
+    private readonly flow: GarageDebtsFlowService,
+    private readonly links: GarageVoucherManagementLinkService,
+    private readonly data: ReconciliationGarageDataService,
+    private readonly linker: ReconciliationGarageLinkApplyService,
+    private readonly lifecycle: ReconciliationGarageBatchService,
+  ) {
+    super();
+  }
+
+  async apply(
+    batchId: string,
+    changeIds: string[],
+    caller: ReconciliationGarageCaller,
+  ) {
+    const refresh: (string | null)[] = [];
+    const command = {
+      operation: 'reconciliation-garage.apply',
+      meta: commandMeta(caller),
+      payload: { batchId, changeIds },
+    };
+    const result = await this.run(command, async (context) => {
+      const { manager, emit } = context;
+      const batch = await this.lifecycle.lock(manager, batchId, 'PREVIEWED');
+      const all = batch.changes as ReconciliationGarageChange[];
+      const wanted = new Set(changeIds);
+      const selected = all.filter((c) => wanted.has(c.id));
+      if (!selected.length || selected.length !== wanted.size) {
+        throw new BadRequestException('Danh sách thay đổi không hợp lệ');
+      }
+      if (selected.some((c) => !isApplicable(c))) {
+        throw new BadRequestException(
+          'Chỉ áp dụng được dòng tạo phiếu hoặc gắn chứng từ; dòng lệch chỉ để xem',
+        );
+      }
+      const stale = await this.staleIssues(manager, selected);
+      if (stale.length) {
+        context.issues.push(...stale);
+        return { data: { batchId: batch.id, applied: 0, voucherIds: [] } };
+      }
+      const created = await this.existingByRow(manager, batch.id);
+      for (const change of selected) {
+        if (change.kind === 'LINK_ADD') {
+          const linked = await this.linker.apply(manager, emit, change);
+          Object.assign(change, linked.change);
+          refresh.push(linked.refreshCaseId);
+          continue;
+        }
+        if (created.has(change.rowNumber ?? -1)) {
+          change.voucherId = created.get(change.rowNumber ?? -1);
+          continue;
+        }
+        change.voucherId = await this.create(
+          manager,
+          emit,
+          caller,
+          batch.id,
+          change,
+        );
+      }
+      const byId = new Map(selected.map((c) => [c.id, c]));
+      await this.lifecycle.markApplied(manager, batch, all, wanted, (c) => ({
+        ...byId.get(c.id),
+        voucherId: byId.get(c.id)?.voucherId ?? c.voucherId ?? null,
+      }));
+      await this.lifecycle.discardSiblings(manager, batch);
+      return {
+        data: {
+          batchId: batch.id,
+          applied: selected.length,
+          voucherIds: selected
+            .filter((c) => c.kind === 'CREATE')
+            .map((c) => c.voucherId as string),
+        },
+      };
+    });
+    await this.linker.afterCommit(refresh);
+    return result;
+  }
+
+  /** Bỏ lô upload chưa áp: không ghi gì, chỉ đổi trạng thái. */
+  discard(batchId: string, caller: ReconciliationGarageCaller) {
+    const command = {
+      operation: 'reconciliation-garage.discard',
+      meta: commandMeta(caller),
+      payload: { batchId },
+    };
+    return this.run(command, async ({ manager }) => {
+      const batch = await this.lifecycle.discard(manager, batchId);
+      return { data: { batchId: batch.id, status: 'DISCARDED' as const } };
+    });
+  }
+
+  /** Hủy các phiếu lô đã tạo nếu chưa bị sửa; phiếu đã sửa thì liệt kê để người dùng xử lý tay. */
+  async revert(
+    batchId: string,
+    dryRun: boolean,
+    caller: ReconciliationGarageCaller,
+  ) {
+    const refresh: (string | null)[] = [];
+    const command = {
+      operation: 'reconciliation-garage.revert',
+      meta: commandMeta(caller, dryRun),
+      payload: { batchId },
+    };
+    const result = await this.run(command, async (context) => {
+      const { manager, emit } = context;
+      const batch = await this.lifecycle.lock(manager, batchId, 'APPLIED');
+      const applied = (
+        batch.changes as ReconciliationGarageAppliedChange[]
+      ).filter((c) => c.applied && (c.kind === 'LINK_ADD' || c.voucherId));
+      const createdIds = applied
+        .filter((c) => c.kind === 'CREATE')
+        .map((c) => c.voucherId as string);
+      const vouchers = createdIds.length
+        ? await manager.getRepository(CashflowVoucherGarage).find({
+            where: { id: In(createdIds) },
+          })
+        : [];
+      const byId = new Map(vouchers.map((v) => [v.id, v]));
+      const revertable: ReconciliationGarageAppliedChange[] = [];
+      for (const c of applied) {
+        const ok =
+          c.kind === 'LINK_ADD'
+            ? await this.linker.canRevert(manager, c)
+            : untouchedSinceApply(byId.get(c.voucherId as string) ?? null, c);
+        if (ok) revertable.push(c);
+      }
+      const skipped = applied.filter((c) => !revertable.includes(c));
+      if (dryRun) return { data: { batchId, revertable, skipped } };
+      if (!revertable.length) {
+        throw new BadRequestException(
+          'Mọi phiếu của lô đã bị sửa hoặc hủy, không còn gì để hoàn tác',
+        );
+      }
+      // Gỡ liên kết trước, hủy phiếu sau (phiếu mới có thể đang gắn dòng tiền của chính lô).
+      for (const change of revertable.filter((c) => c.kind === 'LINK_ADD')) {
+        refresh.push(await this.linker.revert(manager, emit, change));
+      }
+      for (const change of revertable.filter((c) => c.kind === 'CREATE')) {
+        await this.flow.changeVoucherStatusWithin(
+          manager,
+          emit,
+          ANY_BRANCH,
+          change.voucherId as string,
+          'CANCELLED',
+          caller.userId,
+        );
+      }
+      const reverted = await this.lifecycle.createRevert(
+        manager,
+        batch,
+        revertable,
+        caller.userId,
+        {
+          branchId: batch.branchId,
+          dateFrom: batch.dateFrom,
+          dateTo: batch.dateTo,
+          caseIds: batch.caseIds,
+        },
+      );
+      await this.lifecycle.markReverted(manager, batch);
+      return { data: { batchId: reverted.id, revertable, skipped } };
+    });
+    await this.linker.afterCommit(refresh);
+    return result;
+  }
+
+  private async create(
+    manager: EntityManager,
+    emit: DebtFlowEmit,
+    caller: ReconciliationGarageCaller,
+    batchId: string,
+    change: ReconciliationGarageChange,
+  ): Promise<string> {
+    const row = await this.flow.recordVoucherWithin(
+      manager,
+      emit,
+      ANY_BRANCH,
+      draftToDto(change.draft!, change.groupId),
+      caller.userId,
+      {
+        source: RECONCILIATION_SOURCE,
+        extraData: { reconBatchId: batchId, reconRow: change.rowNumber },
+      },
+    );
+    if (change.managementId) {
+      await this.links.linkWithin(
+        manager,
+        emit,
+        ANY_BRANCH,
+        row.id,
+        change.managementId,
+      );
+    }
+    return row.id;
+  }
+
+  /** PDV hủy/xóa hoặc phiếu của PDV đổi so với lúc xem trước: mỗi PDV một lỗi. */
+  private async staleIssues(
+    manager: EntityManager,
+    selected: ReconciliationGarageChange[],
+  ): Promise<FlowIssue[]> {
+    const caseIds = [...new Set(selected.map((c) => c.groupId))];
+    const current = await this.data.current(caseIds, manager);
+    const states = await this.data.caseStates(caseIds, manager);
+    const stale = caseIds.filter((id) => {
+      const state = states.get(id);
+      const sample = selected.find((c) => c.groupId === id)!;
+      return (
+        !state ||
+        state.isDeleted ||
+        state.status === 'CANCELLED' ||
+        groupSignature(current, id) !== sample.groupSignature
+      );
+    });
+    return stale.map((id) => {
+      const code = selected.find((c) => c.groupId === id)?.caseCode ?? null;
+      return issue(
+        RECONCILIATION_STALE_ISSUE,
+        `Phiếu thu chi của ${code ?? id} đã đổi sau khi xem trước, hãy upload lại`,
+        { ref: { type: 'CASE_GARAGE', id, code } },
+      );
+    });
+  }
+
+  /** Phiếu đã tạo từ lô này (khóa idempotency theo lô + dòng). */
+  private async existingByRow(
+    manager: EntityManager,
+    batchId: string,
+  ): Promise<Map<number, string>> {
+    const rows = (await manager.query(
+      `SELECT id, (extra_data->>'reconRow')::int AS row
+         FROM cashflow_vouchers_garage
+        WHERE extra_data->>'reconBatchId' = $1 AND is_deleted = false`,
+      [batchId],
+    )) as { id: string; row: number }[];
+    return new Map(rows.map((r) => [Number(r.row), r.id]));
+  }
+}

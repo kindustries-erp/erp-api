@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import {
   AbstractCalendarEventsQueryService,
   type CalendarEventWithAttachmentCount as CoreCalendarEventWithAttachmentCount,
-} from '@/v2/core/calendar-events-core';
+} from '@/v2/core/data/calendar-events';
 import { CalendarEvent } from '../entities/calendar-event.entity';
 
 export type CalendarEventWithAttachmentCount =

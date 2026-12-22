@@ -1,4 +1,4 @@
-import type { ItemCatalogPort } from '@/v2/core/items-core';
+import type { ItemCatalogPort } from '@/v2/core/data/items';
 import type { GarageItem } from './entities/garage-item.entity';
 import type { GarageItemType } from './helpers/garage-item-code.helper';
 

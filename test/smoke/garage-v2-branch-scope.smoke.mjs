@@ -25,6 +25,9 @@ if (!PASSWORD || BRANCHES.length < 2) {
 }
 const [BR_A, BR_B] = BRANCHES;
 const tag = Date.now();
+// SĐT bắt buộc khi tạo phiếu; khách smoke tạo ra được xóa mềm ở cuối.
+const PHONE = `+849${String(tag).slice(-8)}`;
+const customerIds = new Set();
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push(ok);
@@ -133,25 +136,32 @@ if (OJ_BRANCH) {
   );
 }
 
-// 4. Tạo xe NATIVE không chi nhánh → branchId null; đưa lên board, lọc OJ.
+// 4. Tạo xe NATIVE không chọn chi nhánh → nhận chi nhánh mặc định của garage (PQ hoặc
+//    chi nhánh chọn ở Danh mục, từ 2026-12-20); đưa lên board, lọc OJ.
+const garageDefault = await call('GET', '/branches/garage-default');
+const DEFAULT_BRANCH = garageDefault.d?.id;
+check('đọc chi nhánh mặc định garage', !!DEFAULT_BRANCH, short(garageDefault));
+const OTHER_BRANCH = [BR_A, BR_B].find((b) => b !== DEFAULT_BRANCH);
 const createdIds = [];
 const created = await call('POST', '/cases-garage', {
   body: {
     licensePlate: `BRS-${tag % 100000}`,
     vehicleBrandName: 'VinFast',
     customerName: 'Smoke branch scope',
+    customerPhone: PHONE,
   },
 });
 const id = created.d?.id;
 if (id) createdIds.push(id);
+if (created.d?.customerId) customerIds.add(created.d.customerId);
 check(
   'tạo xe NATIVE không chọn chi nhánh',
   ok(created) && !!id,
   short(created),
 );
 check(
-  'xe không chi nhánh có branchId null',
-  created.d?.branchId === null,
+  'xe không chọn chi nhánh nhận chi nhánh mặc định',
+  !!DEFAULT_BRANCH && created.d?.branchId === DEFAULT_BRANCH,
   short(created.d?.branchId),
 );
 
@@ -162,8 +172,12 @@ if (id) {
   check('đưa xe vào bảng không header', ok(tr), short(tr));
   check('board không header thấy xe', await onBoard(id));
   check(
-    'board header chi nhánh A không thấy xe NULL chi nhánh',
-    !(await onBoard(id, '', BR_A)),
+    'board header chi nhánh mặc định thấy xe',
+    await onBoard(id, '', DEFAULT_BRANCH),
+  );
+  check(
+    'board header chi nhánh khác không thấy xe',
+    !(await onBoard(id, '', OTHER_BRANCH)),
   );
   check(
     'board classification=OJ chưa thấy xe (chưa phân loại)',
@@ -187,10 +201,12 @@ const withBranch = await call('POST', '/cases-garage', {
   body: {
     licensePlate: `BRA-${tag % 100000}`,
     customerName: 'Smoke branch scope A',
+    customerPhone: PHONE,
   },
 });
 const idA = withBranch.d?.id;
 if (idA) createdIds.push(idA);
+if (withBranch.d?.customerId) customerIds.add(withBranch.d.customerId);
 check(
   'tạo xe NATIVE có chi nhánh A → branchId = A',
   ok(withBranch) && withBranch.d?.branchId === BR_A,
@@ -227,6 +243,10 @@ for (const path of [
 for (const cid of createdIds) {
   const del = await call('DELETE', `/cases-garage/${cid}`);
   check(`xóa mềm xe smoke ${cid.slice(0, 8)}`, ok(del), short(del));
+}
+for (const cid of customerIds) {
+  const del = await call('DELETE', `/customers-garage/${cid}`);
+  check(`xóa mềm khách smoke ${cid.slice(0, 8)}`, ok(del), short(del));
 }
 
 const failed = results.filter((x) => !x).length;
