@@ -4,6 +4,8 @@ import {
 } from './stock-ledger-lines.helper';
 import type {
   PostingDirection,
+  PostingInvoiceFlag,
+  PostingPinnedDimension,
   PostingSettlement,
   PostingSource,
 } from '@/v2/core/flows/posting';
@@ -46,10 +48,16 @@ export interface CashflowSourceRow {
   classification: string | null;
   purpose: string | null;
   money_account_id: string | null;
+  /** Chi nhánh của sổ quỹ / TK ngân hàng; null khi dòng tiền không gắn danh mục. */
+  money_branch_id?: string | null;
+  /** Cờ hóa đơn của vế tiền theo Loại sổ (0 Sổ quản trị, 1 Sổ tài chính). */
+  money_invoice_flag?: number | null;
   branch_ids: string[] | null;
   branch_id: string | null;
   /** `null`: phiếu chưa chọn có hay không hóa đơn. */
   has_invoice?: boolean | null;
+  /** `HAS` có HĐ, `NONE` không HĐ, `PENDING` chưa có HĐ (sẽ có); `null` chưa khai. */
+  invoice_status?: string | null;
 }
 
 const branchesOf = (row: {
@@ -146,6 +154,36 @@ export function toCashflowSource(
     subjectName: row.correspondent_name || row.partner_name || null,
     reference: row.reference_number || row.voucher_code,
     branchIds: branchesOf(row),
-    invoiceFlag: row.has_invoice == null ? null : row.has_invoice ? 1 : 0,
+    invoiceFlag: remainderFlagOf(row),
+    pinnedDimensions: moneyPinOf(row),
   };
+}
+
+/**
+ * Cờ hóa đơn của phần chưa cấn (vế đối ứng theo quy tắc). Phần đã cấn theo chứng từ đích (`settlements`),
+ * vế tiền theo Loại sổ (`pinnedDimensions`).
+ * Chưa có HĐ (`PENDING`) ghi như có HĐ: trả trước NCC / khách trả trước vào 331/131 sổ tài chính.
+ * Chưa khai thì theo Loại sổ của TK tiền.
+ */
+function remainderFlagOf(row: CashflowSourceRow): PostingInvoiceFlag | null {
+  if (row.invoice_status === 'HAS' || row.invoice_status === 'PENDING') {
+    return 1;
+  }
+  if (row.invoice_status === 'NONE') return 0;
+  if (row.has_invoice != null) return row.has_invoice ? 1 : 0;
+  if (row.money_invoice_flag == null) return null;
+  return Number(row.money_invoice_flag) === 0 ? 0 : 1;
+}
+
+/** Vế tiền ghim vào chi nhánh và Loại sổ của danh mục; không có danh mục thì theo chứng từ như cũ. */
+function moneyPinOf(row: CashflowSourceRow): PostingPinnedDimension[] {
+  if (!row.money_account_id || !row.money_branch_id) return [];
+  if (row.money_invoice_flag == null) return [];
+  return [
+    {
+      accountId: row.money_account_id,
+      branchId: row.money_branch_id,
+      invoiceFlag: Number(row.money_invoice_flag) === 0 ? 0 : 1,
+    },
+  ];
 }

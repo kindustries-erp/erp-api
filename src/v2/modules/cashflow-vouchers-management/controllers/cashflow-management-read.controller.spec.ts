@@ -21,6 +21,7 @@ describe('CashflowManagementReadController', () => {
     dashboardStats: jest.fn().mockResolvedValue('dash'),
     partnerStats: jest.fn().mockResolvedValue('partners'),
     traceabilityGraph: jest.fn().mockResolvedValue('graph'),
+    b03Report: jest.fn().mockResolvedValue('b03'),
     findOne: jest.fn().mockResolvedValue('one'),
   };
   const ctrl = new CashflowManagementReadController(
@@ -62,6 +63,16 @@ describe('CashflowManagementReadController', () => {
     );
   });
 
+  it('reports/b03 truyền năm, chi nhánh query và user xuống facade', async () => {
+    await expect(
+      ctrl.b03Report({ year: 2026, branchId: 'b2' }, req, 'b1'),
+    ).resolves.toBe('b03');
+    expect(facade.b03Report).toHaveBeenCalledWith(
+      { userId: 'u-1', branchId: 'b1' },
+      { year: 2026, branchId: 'b2' },
+    );
+  });
+
   it('column-options tách column/search/phân trang khỏi bộ lọc', async () => {
     await ctrl.columnOptions(
       { column: 'partnerName', search: 'a', page: 2, sourceType: 'CASH' },
@@ -99,6 +110,7 @@ describe('CashflowVouchersManagementFacade', () => {
       progress: jest.fn(),
     };
     const graphs = { build: jest.fn().mockResolvedValue('graph') };
+    const b03 = { report: jest.fn().mockResolvedValue({ rows: [] }) };
     const facade = new Facade(
       query as unknown as CashflowManagementQueryService,
       detail as unknown as CashflowManagementDetailService,
@@ -107,8 +119,10 @@ describe('CashflowVouchersManagementFacade', () => {
       exporter as unknown as CashflowManagementExportService,
       { attach: jest.fn((rows: unknown[]) => Promise.resolve(rows)) } as never,
       graphs as never,
+      b03 as never,
+      { getAccountingRegime: jest.fn().mockResolvedValue('TT133') } as never,
     );
-    return { facade, query, detail, analytics, access, exporter, graphs };
+    return { facade, query, detail, analytics, access, exporter, graphs, b03 };
   }
 
   it('list áp nguồn theo quyền và chi nhánh header', async () => {
@@ -119,6 +133,39 @@ describe('CashflowVouchersManagementFacade', () => {
       branchId: 'b1',
       sourceType: 'CASH',
     });
+  });
+
+  it('B03: nguồn theo quyền; chi nhánh query ưu tiên hơn header, trống cả hai là toàn công ty', async () => {
+    const { facade, b03 } = setup('BANK');
+    await facade.b03Report({ userId: 'u', branchId: 'b1' }, { year: 2026 });
+    expect(b03.report).toHaveBeenCalledWith({
+      year: 2026,
+      branchId: 'b1',
+      sourceType: 'BANK',
+      regime: 'TT133',
+    });
+    await facade.b03Report(
+      { userId: 'u', branchId: 'b1' },
+      { year: 2026, branchId: 'b2' },
+    );
+    expect(b03.report).toHaveBeenLastCalledWith(
+      expect.objectContaining({ branchId: 'b2' }),
+    );
+    const all = setup(undefined);
+    await all.facade.b03Report({ userId: 'u' }, { year: 2025 });
+    expect(all.b03.report).toHaveBeenCalledWith({
+      year: 2025,
+      branchId: null,
+      sourceType: null,
+      regime: 'TT133',
+    });
+    await all.facade.b03Report(
+      { userId: 'u' },
+      { year: 2025, regime: 'TT200' },
+    );
+    expect(all.b03.report).toHaveBeenLastCalledWith(
+      expect.objectContaining({ regime: 'TT200' }),
+    );
   });
 
   it('chi tiết thuộc nguồn không có quyền thì 403', async () => {

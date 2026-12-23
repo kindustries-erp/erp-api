@@ -51,3 +51,9 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - Hóa đơn bán còn hiệu lực dùng chung SQL `helpers/case-out-invoice.sql.ts`. Hóa đơn đổi (gắn, gỡ, hủy, xóa, thay thế) thì `syncInvoiceCases` dựng lại giá vốn và doanh thu của phiếu dịch vụ. Bút toán `SERVICE_CASE` chờ duyệt được gỡ hẳn (không từ chối) để sinh lại được khi bỏ hóa đơn; bút toán đã ghi sổ chỉ bị đánh dấu lệch, kế toán phải hủy trước.
 - Hóa đơn: dòng đã ghép mã hàng garage dùng tài khoản của mã hàng, dòng khác theo quy tắc. Hóa đơn trống chi nhánh mà có dòng garage thì lấy chi nhánh garage mặc định; khác chi nhánh mặc định thì giữ nguyên và cảnh báo `BRANCH_MISMATCH`. Bút toán hóa đơn vẫn phải bấm tạo.
 - Không duyệt được khi còn dòng ở tài khoản tổng hợp có tài khoản chi tiết (`PARENT_ACCOUNT`); quy tắc hạch toán cũng không nhận tài khoản tổng hợp. Tài khoản đã bật tách thì vẫn chọn tài khoản gốc.
+
+## Vế tiền theo danh mục và chuyển giữa sổ (2026-12-22, KINDU-5930)
+
+- Adapter dòng tiền điền `pinnedDimensions` cho vế tiền: TK gốc của danh mục, chi nhánh danh mục, Y theo `book_type`. Phần chưa cấn lấy Y theo `invoice_status` (bảng ở skill `cashflow-vouchers-management`), phần cấn hóa đơn luôn Y1.
+- Journal command: `splitLinesByBranch` → `pinLineDimensions` → `balanceBooks` (`v2/core/flows/posting/engines/posting-book-balance.ts`) → `dimensions.resolve`. `balanceBooks` thêm dòng TK `1388` "Chuyển giữa sổ" cho từng (chi nhánh, Y) lệch. Không cân khi thiếu TK 1388, có dòng thiếu chi nhánh hoặc Y, hoặc tổng lệch (dòng chưa phân chi nhánh thì để kế toán phân trước, tránh 1388 mồ côi).
+- Fingerprint thêm `pinnedDimensions` khi có, nên đổi Loại sổ hoặc chi nhánh danh mục thì sync dựng lại bút toán chưa khóa.

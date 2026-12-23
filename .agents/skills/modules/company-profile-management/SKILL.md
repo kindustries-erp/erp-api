@@ -18,3 +18,4 @@ description: Hồ sơ công ty V2 (API): singleton `company_profile_management`,
 - `sales-orders-core`, `goods-receipts-core`, `purchase-orders-core`, `goods-issues-core`, `production-core` inject `CompanyProfileManagementService`.
 - `src/company-profile/` (V1 `/api/v1/company-profile`) ủy quyền sang `CompanyProfileManagementService`.
 - `erp-invoices-core/services/invoice-portal.service.ts` giữ nguyên truy vấn bảng `company_profile` cho `gdt_portal_*`.
+- `accounting_regime` varchar(10) NOT NULL DEFAULT `TT133`, CHECK `TT200|TT133` (migration `20261222230000`; mặc định đổi sang TT133 và chuyển hồ sơ đang TT200 ở `20261223000000`, KINDU-5987). `DEFAULT_ACCOUNTING_REGIME = TT133`. DTO `accountingRegime`, `getAccountingRegime()` cho báo cáo B01/B02/B03. Không mirror sang bảng legacy. Hook `applyUpdates` ở `AbstractCompanyProfileCommandService`.

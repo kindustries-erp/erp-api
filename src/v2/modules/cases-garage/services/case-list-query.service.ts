@@ -27,6 +27,7 @@ import {
   INVOICE_NUMBER_EXISTS_SQL,
   INVOICE_NUMBER_SORT_DEF,
 } from '../helpers/case-invoice-filter.helper';
+import { EINVOICE_SORT_DEF } from '../helpers/case-einvoice-filter.helper';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
 import { applyCaseSource } from '../helpers/case-source.filter';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
@@ -174,7 +175,11 @@ export class CaseListQueryService {
     applyTableSort(
       qb,
       f.sort,
-      { ...CASE_COLUMNS, invoiceNumbers: INVOICE_NUMBER_SORT_DEF },
+      {
+        ...CASE_COLUMNS,
+        invoiceNumbers: INVOICE_NUMBER_SORT_DEF,
+        einvoices: EINVOICE_SORT_DEF,
+      },
       { sql: '"c"."issued_at"', direction: 'DESC' },
       '"c"."id"',
       { nullsLast: true },
@@ -207,6 +212,7 @@ export class CaseListQueryService {
       vouchers,
       splits,
       payables,
+      einvoices,
     ] = await Promise.all([
       this.enrichment.settlementSums(ids),
       this.enrichment.linkCounts(ids),
@@ -216,6 +222,7 @@ export class CaseListQueryService {
       this.enrichment.voucherRows(ids),
       this.enrichment.lineAmountSplit(ids),
       this.enrichment.payableSplit(ids),
+      this.enrichment.exportedEinvoices(ids),
     ]);
     const lines = new Map<string, CaseServiceResponse[]>();
     if (withLines) {
@@ -224,8 +231,8 @@ export class CaseListQueryService {
       }
     }
     return {
-      items: ordered.map((r) =>
-        toCaseListItem(r, {
+      items: ordered.map((r) => ({
+        ...toCaseListItem(r, {
           settlement: sums.get(r.id),
           links: links.get(r.id),
           category: r.categoryId ? (cats.get(r.categoryId) ?? null) : null,
@@ -235,7 +242,8 @@ export class CaseListQueryService {
           lineSplit: splits.get(r.id) ?? null,
           payableSplit: payables.get(r.id) ?? null,
         }),
-      ),
+        einvoices: einvoices.get(r.id) ?? [],
+      })),
       lines,
     };
   }

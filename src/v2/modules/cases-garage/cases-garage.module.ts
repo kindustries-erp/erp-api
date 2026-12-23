@@ -12,6 +12,9 @@ import { CaseLineGarage } from './entities/case-line-garage.entity';
 import { CaseInvoiceLineGarage } from './entities/case-invoice-line-garage.entity';
 import { CasesGarageInvoiceLinesController } from './controllers/cases-garage-invoice-lines.controller';
 import { CaseInvoiceLineService } from './services/case-invoice-line.service';
+import { EinvoiceDraftsFinanceModule } from '@/v2/modules/einvoice-drafts-finance/einvoice-drafts-finance.module';
+import { CasesGarageEinvoiceDraftsController } from './controllers/cases-garage-einvoice-drafts.controller';
+import { CaseEinvoiceDraftService } from './services/case-einvoice-draft.service';
 import { CaseProgressLogGarage } from './entities/case-progress-log-garage.entity';
 import { GARAGE_CASE_PROJECTOR } from '@/kgara-api-core/hub/case-projector.port';
 import { CasesGarageService } from './cases-garage.service';
@@ -112,6 +115,7 @@ import { FilesModule } from '@/files/files.module';
       VehicleReceptionPhotoGarage,
     ]),
     GarageCustomersModule,
+    EinvoiceDraftsFinanceModule,
     DocumentGraphFinanceModule,
     VehicleCheckTemplatesGarageModule,
     FileAttachmentsModule,
@@ -130,6 +134,7 @@ import { FilesModule } from '@/files/files.module';
     CasesGarageFinancialsController,
     CasesGarageLinkedInvoicesController,
     CasesGarageInvoiceLinesController,
+    CasesGarageEinvoiceDraftsController,
     CasesGarageConfigController,
     CasesGarageSyncController,
     CasesGarageExportController,
@@ -151,6 +156,7 @@ import { FilesModule } from '@/files/files.module';
     CaseConfigCommandService,
     CaseLinkedInvoiceCommandService,
     CaseInvoiceLineService,
+    CaseEinvoiceDraftService,
     CaseConfigQueryService,
     CaseDetailQueryService,
     CaseCustomerQueryService,

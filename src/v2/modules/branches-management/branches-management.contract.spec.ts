@@ -162,12 +162,15 @@ describe('branches v2 HTTP contract', () => {
   });
 
   it('keeps body extras accepted but only persists the legacy fields', async () => {
+    // assertBranchNoFree: chưa chi nhánh nào giữ số 04.
+    repository.findOne.mockResolvedValueOnce(null);
     const response = await request(app.getHttpServer())
       .post('/api/v2/branches')
       .send({
         code: 'HCM',
         name: 'Ho Chi Minh',
         is_active: false,
+        branchNo: '04',
         address: 'ignored',
         extra: 'ignored',
       })
@@ -176,6 +179,7 @@ describe('branches v2 HTTP contract', () => {
       code: 'HCM',
       name: 'Ho Chi Minh',
       isActive: false,
+      branchNo: '04',
     });
     expect(response.body).toEqual({
       data: {

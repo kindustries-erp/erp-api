@@ -195,6 +195,158 @@ describe('JournalEntryCommandService', () => {
       ]);
     });
 
+    it('vế tiền ghim: chia 2 chi nhánh nhưng TK tiền vào một TK con của chi nhánh danh mục', async () => {
+      const money = [
+        ...split,
+        {
+          id: '1121',
+          accountCode: '1121',
+          baseAccountId: null,
+          isPostable: false,
+        },
+        {
+          id: '1121-dt-0',
+          accountCode: '1121020',
+          baseAccountId: '1121',
+          branchId: 'dt',
+          invoiceFlag: 0,
+          isActive: true,
+        },
+      ];
+      const { service, manager, lines, entries } = setup(null, 2, money);
+      await service.createPending(
+        manager,
+        {
+          ...(source(['pq', 'dt']) as object),
+          pinnedDimensions: [
+            { accountId: '1121', branchId: 'dt', invoiceFlag: 0 },
+          ],
+        } as never,
+        {
+          lines: [
+            {
+              accountId: '331',
+              debit: 100,
+              credit: 0,
+              description: 'BN',
+              invoiceFlag: 1,
+            },
+            {
+              accountId: '1121',
+              debit: 0,
+              credit: 100,
+              description: 'BN',
+              invoiceFlag: null,
+            },
+          ],
+          warnings: [],
+          fingerprint: 'fp',
+        },
+        'u1',
+      );
+      const written = lines.insert.mock.calls[0][0] as {
+        accountId: string;
+        debit: string;
+        credit: string;
+      }[];
+      expect(written.map((l) => [l.accountId, l.debit, l.credit])).toEqual([
+        ['331-pq-1', '50.00', '0.00'],
+        ['1121-dt-0', '0.00', '100.00'],
+        ['331-dt-1', '50.00', '0.00'],
+      ]);
+      expect(entries.create).toHaveBeenCalledWith(
+        expect.objectContaining({ warnings: [] }),
+      );
+    });
+
+    it('dòng tiền lệch sổ: TK tiền Y1, công nợ Y0 → thêm cặp 1388 Chuyển giữa sổ', async () => {
+      const { service, manager, lines } = setup(null, 2, split);
+      await service.createPending(
+        manager,
+        {
+          ...(source(['dt']) as object),
+          pinnedDimensions: [
+            { accountId: '1121', branchId: 'dt', invoiceFlag: 1 },
+          ],
+          bookTransferAccountId: '1388',
+        } as never,
+        {
+          lines: [
+            {
+              accountId: '1121',
+              debit: 300,
+              credit: 0,
+              description: 'BC',
+              invoiceFlag: 0,
+            },
+            {
+              accountId: '131',
+              debit: 0,
+              credit: 300,
+              description: 'BC',
+              invoiceFlag: 0,
+            },
+          ],
+          warnings: [],
+          fingerprint: 'fp',
+        },
+        'u1',
+      );
+      const written = lines.insert.mock.calls[0][0] as {
+        accountId: string;
+        debit: string;
+        credit: string;
+        branchId: string;
+        invoiceFlag: number;
+        description: string;
+      }[];
+      expect(
+        written.map((l) => [
+          l.accountId,
+          l.branchId,
+          l.invoiceFlag,
+          l.debit,
+          l.credit,
+        ]),
+      ).toEqual([
+        ['1121', 'dt', 1, '300.00', '0.00'],
+        ['131', 'dt', 0, '0.00', '300.00'],
+        ['1388', 'dt', 1, '0.00', '300.00'],
+        ['1388', 'dt', 0, '300.00', '0.00'],
+      ]);
+      expect(written[2].description).toBe('Chuyển giữa sổ');
+    });
+
+    it('nguồn không có TK chuyển giữa sổ (hóa đơn, kho) thì không thêm dòng', async () => {
+      const { service, manager, lines } = setup(null, 2, split);
+      await service.createPending(
+        manager,
+        source(['pq']),
+        {
+          lines: [
+            {
+              accountId: '1561',
+              debit: 5,
+              credit: 0,
+              description: 'x',
+              invoiceFlag: 0,
+            },
+            {
+              accountId: '1331',
+              debit: 0,
+              credit: 5,
+              description: 'x',
+              invoiceFlag: 1,
+            },
+          ],
+          warnings: [],
+          fingerprint: 'fp',
+        },
+        'u1',
+      );
+      expect(lines.insert.mock.calls[0][0]).toHaveLength(2);
+    });
+
     it.each([
       ['thiếu chi nhánh', [] as string[], 1],
       ['chưa chọn có hay không hóa đơn', ['pq'], null],
@@ -244,6 +396,68 @@ describe('JournalEntryCommandService', () => {
           }),
         ]),
       );
+    });
+
+    it('đổi chi nhánh dòng tiền: bỏ dòng chuyển sổ cũ, vế tiền giữ ghim, cân lại theo chi nhánh mới', async () => {
+      const { service, manager, lines } = setup(pending, 2, split);
+      lines.find.mockResolvedValue([
+        {
+          accountId: '1121',
+          debit: '100',
+          credit: '0',
+          branchId: 'dt',
+          invoiceFlag: 1,
+          description: 'BN',
+        },
+        {
+          accountId: '331-dt-1',
+          debit: '0',
+          credit: '100',
+          branchId: 'dt',
+          invoiceFlag: 1,
+          description: 'BN',
+        },
+      ]);
+      await service.reallocate(manager, 'BANK', 's1', ['pq'], {
+        pinnedDimensions: [
+          { accountId: '1121', branchId: 'dt', invoiceFlag: 1 },
+        ],
+        bookTransferAccountId: '1388',
+      });
+      const written = (
+        lines.insert.mock.calls[0][0] as {
+          accountId: string;
+          branchId: string;
+          debit: string;
+          credit: string;
+        }[]
+      ).map((l) => [l.accountId, l.branchId, l.debit, l.credit]);
+      expect(written).toEqual([
+        ['1121', 'dt', '100.00', '0.00'],
+        ['331-pq-1', 'pq', '0.00', '100.00'],
+        ['1388', 'dt', '0.00', '100.00'],
+        ['1388', 'pq', '100.00', '0.00'],
+      ]);
+
+      // Chạy lại trên kết quả (có dòng 1388): bỏ dòng cũ, không nhân đôi.
+      lines.insert.mockClear();
+      lines.find.mockResolvedValue(
+        written.map(([accountId, branchId, debit, credit]) => ({
+          accountId,
+          branchId,
+          debit,
+          credit,
+          invoiceFlag: 1,
+          description: accountId === '1388' ? 'Chuyển giữa sổ' : 'BN',
+        })),
+      );
+      await service.reallocate(manager, 'BANK', 's1', ['pq'], {
+        pinnedDimensions: [
+          { accountId: '1121', branchId: 'dt', invoiceFlag: 1 },
+        ],
+        bookTransferAccountId: '1388',
+      });
+      expect(lines.insert.mock.calls[0][0]).toHaveLength(4);
     });
 
     it('đổi chi nhánh chứng từ: chọn lại tài khoản con theo chi nhánh mới', async () => {

@@ -11,12 +11,24 @@ import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
 describe('CaseListEnrichmentService', () => {
   let cap: SqlCapture;
   let service: CaseListEnrichmentService;
+  const einvoiceDrafts = {
+    exportedByDocuments: jest.fn().mockResolvedValue(new Map()),
+  };
 
   beforeEach(async () => {
     cap = await createSqlCapture(appDataSource.options.entities as never[]);
     service = new CaseListEnrichmentService(
       new LegacyCaseReader(cap.dataSource.getRepository(CaseInvoiceLinkGarage)),
       cap.dataSource.getRepository(ErpModuleCategory),
+      einvoiceDrafts as never,
+    );
+  });
+
+  it('hóa đơn Viettel đã xuất: hỏi module nháp theo loại chứng từ phiếu garage', async () => {
+    await service.exportedEinvoices(['c1', 'c2']);
+    expect(einvoiceDrafts.exportedByDocuments).toHaveBeenCalledWith(
+      'GARAGE_CASE',
+      ['c1', 'c2'],
     );
   });
 
@@ -43,6 +55,7 @@ describe('CaseListEnrichmentService', () => {
     const svc = new CaseListEnrichmentService(
       new LegacyCaseReader({ query } as never),
       {} as never,
+      einvoiceDrafts as never,
     );
 
     const sums = await svc.settlementSums(['c1', 'c2', 'c3']);

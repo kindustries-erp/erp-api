@@ -96,6 +96,10 @@ export class CaseLineGarage extends BaseCaseLineEntity {
   })
   costAllocationType: string | null;
 
+  /** Dịch vụ gia công ngoài (GCN); tiền GCN là giá vốn của dòng. Chỉ dòng `DV`. */
+  @Column({ type: 'boolean', name: 'is_outsourced', default: false })
+  isOutsourced: boolean;
+
   @Index()
   @Column({ type: 'timestamptz', name: 'external_deleted_at', nullable: true })
   externalDeletedAt: Date | null;

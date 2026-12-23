@@ -14,7 +14,10 @@ import {
   type CashflowSourceRow,
 } from '../helpers/posting-source.mapper';
 
-/** Tài khoản tiền lấy từ ngân hàng hoặc sổ quỹ, thiếu thì `1121` / `1111`. */
+/**
+ * Tài khoản tiền lấy từ ngân hàng hoặc sổ quỹ (đưa về TK gốc nếu danh mục cũ trỏ TK con), thiếu thì `1121` / `1111`.
+ * Chi nhánh và cờ hóa đơn của vế tiền theo danh mục: Sổ quản trị là 0, còn lại 1.
+ */
 const selectSql = (where: string) => `
   SELECT v.id, v.source_type, v.voucher_type, v.voucher_code,
          to_char(v.trans_date, 'YYYY-MM-DD') AS trans_date,
@@ -22,8 +25,11 @@ const selectSql = (where: string) => `
          v.amount, v.note, v.description, v.reference_number,
          v.correspondent_name, v.partner_name,
          v.cashflow_classification AS classification, v.cashflow_purpose AS purpose,
-         v.branch_ids, v.branch_id, v.has_invoice,
-         coalesce(m.id, f.id) AS money_account_id
+         v.branch_ids, v.branch_id, v.has_invoice, v.invoice_status,
+         coalesce(m.base_account_id, m.id, f.id) AS money_account_id,
+         coalesce(ba.branch_id, cb.branch_id) AS money_branch_id,
+         CASE WHEN coalesce(ba.book_type, cb.book_type) = 'MANAGEMENT' THEN 0
+              WHEN coalesce(ba.id, cb.id) IS NOT NULL THEN 1 END AS money_invoice_flag
     FROM cashflow_vouchers_management v
     LEFT JOIN finance_bank_accounts ba ON ba.id = v.bank_account_id
     LEFT JOIN finance_cash_books cb ON cb.id = v.cash_book_id
@@ -114,20 +120,21 @@ export class CashflowPostingSourceAdapter implements PostingSourcePort {
       rows.map((r) => r.id),
     ]);
     const byVoucher = new Map<string, PostingSettlement[]>();
-    if (netted.length) {
-      const { receivableId, payableId } = await this.rules.defaults(manager);
-      for (const item of netted) {
-        const list = byVoucher.get(item.voucher_id) ?? [];
-        list.push({
-          accountId: item.direction === 'IN' ? payableId : receivableId,
-          amount: Number(item.net_off_amount) || 0,
-          description: `Cấn trừ hóa đơn ${invoiceRefOf(item)}`,
-        });
-        byVoucher.set(item.voucher_id, list);
-      }
+    const { receivableId, payableId, bookTransferId } =
+      await this.rules.defaults(manager);
+    for (const item of netted) {
+      const list = byVoucher.get(item.voucher_id) ?? [];
+      list.push({
+        accountId: item.direction === 'IN' ? payableId : receivableId,
+        amount: Number(item.net_off_amount) || 0,
+        description: `Cấn trừ hóa đơn ${invoiceRefOf(item)}`,
+      });
+      byVoucher.set(item.voucher_id, list);
     }
-    return rows.map((row) =>
-      toCashflowSource(row, byVoucher.get(row.id) ?? []),
-    );
+
+    return rows.map((row) => ({
+      ...toCashflowSource(row, byVoucher.get(row.id) ?? []),
+      bookTransferAccountId: bookTransferId ?? null,
+    }));
   }
 }

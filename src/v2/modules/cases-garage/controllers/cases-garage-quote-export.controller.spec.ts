@@ -47,6 +47,37 @@ describe('CasesGarageQuoteExportController', () => {
   });
 });
 
+describe('GET :id/export/insurance-settlement', () => {
+  it('quyền GARAGE READ, chuyển lineSet và trả file đính kèm', async () => {
+    const settlement =
+      CasesGarageQuoteExportController.prototype.insuranceSettlement;
+    expect(Reflect.getMetadata(PATH_METADATA, settlement)).toBe(
+      ':id/export/insurance-settlement',
+    );
+    expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, settlement)).toEqual([
+      { resource: ErpResource.GARAGE, action: ErpAction.READ },
+    ]);
+    const exportSettlement = jest.fn().mockResolvedValue({
+      buffer: Buffer.from('xlsx'),
+      fileName: 'QuyetToanLenh_A.xlsx',
+    });
+    const res = { setHeader: jest.fn(), end: jest.fn() };
+    await new CasesGarageQuoteExportController({
+      exportSettlement,
+    } as never).insuranceSettlement(
+      'id-1',
+      { lineSet: 'ACTUAL' },
+      'branch-1',
+      res as never,
+    );
+    expect(exportSettlement).toHaveBeenCalledWith('branch-1', 'id-1', 'ACTUAL');
+    expect(res.setHeader).toHaveBeenCalledWith(
+      'Content-Disposition',
+      'attachment; filename="QuyetToanLenh_A.xlsx"',
+    );
+  });
+});
+
 describe('CaseRepairQuoteExportService', () => {
   const summary = (enabled: boolean, matched = true) => ({
     enabled,
@@ -173,5 +204,17 @@ describe('CaseRepairQuoteExportService', () => {
     await expect(service.export('b1', 'c1', 'INVOICE')).rejects.toThrow(
       'chênh',
     );
+  });
+
+  it('Quyết toán lệnh: xe bảo hiểm và xe thường đều xuất được', async () => {
+    for (const isInsuranceVehicle of [true, false]) {
+      const { service } = setup(null, undefined, {
+        ...record,
+        quoteDetail: { isInsuranceVehicle },
+      });
+      const result = await service.exportSettlement('b1', 'c1');
+      expect(result.fileName).toBe('QuyetToanLenh_VV-1.xlsx');
+      expect(result.buffer.length).toBeGreaterThan(0);
+    }
   });
 });

@@ -18,6 +18,7 @@ import {
   CashflowVouchersManagementFacade,
   type CashflowManagementCaller,
 } from '../cashflow-vouchers-management.facade';
+import { QueryCashflowB03Dto } from '../dto/cashflow-b03-report.dto';
 import {
   QueryCashflowManagementColumnOptionsDto,
   QueryCashflowManagementDto,
@@ -35,7 +36,7 @@ const READ_ANY = [
 
 /**
  * Dòng tiền v2 (sao kê NH + sổ quỹ), phần đọc. Route tĩnh (`column-options`, `dashboard-stats`,
- * `partner-stats`) đứng trước `:id`.
+ * `partner-stats`, `reports/b03`) đứng trước `:id`.
  */
 @ApiTags('cashflow-vouchers-management')
 @ApiBearerAuth()
@@ -114,6 +115,19 @@ export class CashflowManagementReadController {
     @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.facade.partnerStats(this.caller(req, branchId), q);
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({
+    summary: 'Báo cáo lưu chuyển tiền tệ B03-DN theo tháng (chỉ tiêu × tháng)',
+  })
+  @Get('reports/b03')
+  b03Report(
+    @Query() q: QueryCashflowB03Dto,
+    @Req() req: RequestWithUser,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.facade.b03Report(this.caller(req, branchId), q);
   }
 
   @RequireAnyPermissions(...READ_ANY)

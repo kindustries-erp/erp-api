@@ -46,6 +46,13 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 - DTO create/update: `purchasePrice?: number | null` (cùng ràng buộc với `unitPrice`; `null` = xóa giá). Response có `purchasePrice`; list lọc/sắp xếp theo `purchasePrice`/`purchase_price`.
 - Nạp danh mục: `parseGarageCatalogRows` trả `purchasePrice` = `GiaNhap` làm tròn 2 số lẻ (trống hoặc âm thì `null`).
 
+## 7b. Mã tự đặt và dịch vụ gia công ngoài (GCN) (migration `20261222150000`)
+
+- `POST` không gửi `itemCode` thì server tự đặt theo loại trong transaction có khóa: `<LOẠI>-<6 số>` nối số lớn nhất, riêng PT nối dãy `HH-` (`GARAGE_SEQUENCE_PREFIXES`). Không có cả mã lẫn loại: 400. Mã gõ tay giữ nguyên, trùng thì 409. Số của mã đã xóa không dùng lại.
+- `ensureItems` (mua hàng, nhập kho, AI) cũng sinh `HH-` cho phụ tùng; mã gốc của nhà cung cấp vẫn thành `PT-<mã gốc>`.
+- `items_garage.is_outsourced`: dịch vụ gia công ngoài, chỉ lưu `true` với loại DV (đổi loại thì về `false`). Migration đánh dấu sẵn DV thuộc nhóm `GCN-TN`.
+- Smoke: `test/smoke/garage-outsourced-services.smoke.mjs`.
+
 ## Nhóm hàng và tài khoản kế toán (2026-12-20, KINDU-5375/5376)
 
 - Bảng `item_groups_garage` (`group_code` unique, `group_name`, `inventory_account_id`, `revenue_account_id`, `cogs_account_id`, `is_active`). `items_garage.item_group` lưu `group_code`; mã hàng có 3 cột `*_account_id` để ghi đè.

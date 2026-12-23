@@ -191,7 +191,7 @@ export class PeriodPnlQueryService {
           SELECT case_id,
                  SUM(COALESCE(amount_before_tax, 0)) FILTER (WHERE product_type_code = 'DV') AS service_revenue,
                  SUM(COALESCE(amount_before_tax, 0)) FILTER (WHERE product_type_code <> 'DV' OR product_type_code IS NULL) AS parts_revenue,
-                 SUM(COALESCE(NULLIF(total_cost, 0), parts_cost, 0)) AS parts_cost
+                 SUM(COALESCE(NULLIF(total_cost, 0), parts_cost, 0)) FILTER (WHERE NOT is_outsourced) AS parts_cost
             FROM case_lines_garage
            WHERE external_deleted_at IS NULL
            GROUP BY case_id

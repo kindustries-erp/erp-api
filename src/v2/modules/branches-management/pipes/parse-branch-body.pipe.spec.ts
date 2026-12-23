@@ -8,10 +8,20 @@ describe('ParseBranchBodyPipe', () => {
   const updatePipe = new ParseBranchBodyPipe(UpdateBranchDto);
 
   describe('POST (CreateBranchDto)', () => {
-    it('passes the UI payload {code,name,is_active} unchanged', async () => {
+    it('passes the UI payload {code,name,is_active,branchNo} unchanged', async () => {
       await expect(
-        createPipe.transform({ code: 'HN', name: 'Ha Noi', is_active: false }),
-      ).resolves.toEqual({ code: 'HN', name: 'Ha Noi', is_active: false });
+        createPipe.transform({
+          code: 'HN',
+          name: 'Ha Noi',
+          is_active: false,
+          branchNo: '04',
+        }),
+      ).resolves.toEqual({
+        code: 'HN',
+        name: 'Ha Noi',
+        is_active: false,
+        branchNo: '04',
+      });
     });
 
     it('drops unknown fields instead of rejecting them', async () => {
@@ -19,28 +29,42 @@ describe('ParseBranchBodyPipe', () => {
         createPipe.transform({
           code: 'HN',
           name: 'Ha Noi',
+          branchNo: '04',
           address: 'x',
           foo: 1,
         }),
-      ).resolves.toEqual({ code: 'HN', name: 'Ha Noi' });
+      ).resolves.toEqual({ code: 'HN', name: 'Ha Noi', branchNo: '04' });
     });
 
     it.each([
-      ['missing code', { name: 'Ha Noi' }],
-      ['missing name', { code: 'HN' }],
-      ['non-string code', { code: 123, name: 'Ha Noi' }],
-      ['empty code', { code: '', name: 'Ha Noi' }],
-      ['code longer than 100', { code: 'x'.repeat(101), name: 'Ha Noi' }],
-      ['name longer than 255', { code: 'HN', name: 'x'.repeat(256) }],
+      ['missing code', { name: 'Ha Noi', branchNo: '04' }],
+      ['missing name', { code: 'HN', branchNo: '04' }],
+      ['non-string code', { code: 123, name: 'Ha Noi', branchNo: '04' }],
+      ['empty code', { code: '', name: 'Ha Noi', branchNo: '04' }],
+      [
+        'code longer than 100',
+        { code: 'x'.repeat(101), name: 'Ha Noi', branchNo: '04' },
+      ],
+      [
+        'name longer than 255',
+        { code: 'HN', name: 'x'.repeat(256), branchNo: '04' },
+      ],
       [
         'non-boolean is_active',
-        { code: 'HN', name: 'Ha Noi', is_active: 'abc' },
+        { code: 'HN', name: 'Ha Noi', branchNo: '04', is_active: 'abc' },
       ],
       [
         'string "true" is_active',
-        { code: 'HN', name: 'Ha Noi', is_active: 'true' },
+        { code: 'HN', name: 'Ha Noi', branchNo: '04', is_active: 'true' },
       ],
-      ['null is_active', { code: 'HN', name: 'Ha Noi', is_active: null }],
+      [
+        'null is_active',
+        { code: 'HN', name: 'Ha Noi', branchNo: '04', is_active: null },
+      ],
+      ['missing branchNo', { code: 'HN', name: 'Ha Noi' }],
+      ['null branchNo', { code: 'HN', name: 'Ha Noi', branchNo: null }],
+      ['empty branchNo', { code: 'HN', name: 'Ha Noi', branchNo: '' }],
+      ['3-digit branchNo', { code: 'HN', name: 'Ha Noi', branchNo: '123' }],
       ['non-object body', 'not-an-object'],
       ['missing body', undefined],
     ])('rejects %s with 400', async (_label, body) => {
@@ -65,6 +89,9 @@ describe('ParseBranchBodyPipe', () => {
       ['null name', { name: null }],
       ['empty code', { code: '' }],
       ['non-boolean is_active', { is_active: 'abc' }],
+      ['null branchNo', { branchNo: null }],
+      ['empty branchNo', { branchNo: '' }],
+      ['1-digit branchNo', { branchNo: '7' }],
     ])('rejects %s with 400', async (_label, body) => {
       await expect(updatePipe.transform(body)).rejects.toBeInstanceOf(
         BadRequestException,

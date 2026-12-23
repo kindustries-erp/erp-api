@@ -173,12 +173,34 @@ describe('CashflowPostingService', () => {
     );
   });
 
-  it('reallocate chia lại trên sổ V2', async () => {
-    const { svc, journal, manager } = setup();
+  it('reallocate chia lại trên sổ V2, vế tiền giữ ghim của danh mục', async () => {
+    const pin = { accountId: '1121', branchId: 'b-dt', invoiceFlag: 1 };
+    const { svc, journal, manager } = setup({
+      source: {
+        ...SOURCE,
+        pinnedDimensions: [pin],
+        bookTransferAccountId: 'id-1388',
+      } as never,
+    });
     await svc.reallocate(manager as never, ROW as never);
-    expect(journal.reallocate).toHaveBeenCalledWith(manager, 'BANK', 'row-1', [
-      'b1',
-      'b2',
-    ]);
+    expect(journal.reallocate).toHaveBeenCalledWith(
+      manager,
+      'BANK',
+      'row-1',
+      ['b1', 'b2'],
+      { pinnedDimensions: [pin], bookTransferAccountId: 'id-1388' },
+    );
+  });
+
+  it('reallocate: nguồn không còn hiệu lực thì không ghim', async () => {
+    const { svc, journal, manager } = setup({ source: null });
+    await svc.reallocate(manager as never, ROW as never);
+    expect(journal.reallocate).toHaveBeenCalledWith(
+      manager,
+      'BANK',
+      'row-1',
+      ['b1', 'b2'],
+      { pinnedDimensions: [], bookTransferAccountId: null },
+    );
   });
 });
