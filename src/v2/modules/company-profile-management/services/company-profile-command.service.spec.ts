@@ -75,4 +75,44 @@ describe('CompanyProfileCommandService', () => {
       }),
     );
   });
+
+  it('gán accountingRegime hợp lệ, bỏ qua giá trị lạ và không mirror sang bảng cũ', async () => {
+    const profile = {
+      id: '11111111-1111-1111-1111-111111111111',
+      companyName: 'X',
+      extraData: {},
+      accountingRegime: 'TT200',
+    } as unknown as CompanyProfileManagement;
+    const repo = { save: jest.fn((v) => Promise.resolve(v)) };
+    const legacyRepo = {
+      findOne: jest.fn().mockResolvedValue({ id: profile.id }),
+      create: jest.fn((v) => v),
+      save: jest.fn((v) => Promise.resolve(v)),
+    };
+    const manager = {
+      getRepository: jest.fn((t) => (t === CompanyProfile ? legacyRepo : repo)),
+    } as unknown as EntityManager;
+    const service = new CompanyProfileCommandService(
+      {
+        transaction: jest.fn((cb: (m: EntityManager) => unknown) =>
+          cb(manager),
+        ),
+      } as unknown as DataSource,
+      {
+        target: CompanyProfileManagement,
+      } as Repository<CompanyProfileManagement>,
+      {
+        getOrCreateSingleton: jest.fn().mockResolvedValue(profile),
+      } as unknown as CompanyProfileQueryService,
+    );
+    const saved = await service.updateSingleton({
+      accountingRegime: 'TT133',
+    } as never);
+    expect(saved.accountingRegime).toBe('TT133');
+    expect(legacyRepo.save.mock.calls[0][0]).not.toHaveProperty(
+      'accountingRegime',
+    );
+    await service.updateSingleton({ accountingRegime: 'TT999' } as never);
+    expect(saved.accountingRegime).toBe('TT133');
+  });
 });

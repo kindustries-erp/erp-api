@@ -1,8 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, Repository } from 'typeorm';
-import { AbstractCompanyProfileCommandService } from '@/v2/core/data/company-profile';
+import {
+  AbstractCompanyProfileCommandService,
+  type BaseUpdateCompanyProfileDto,
+} from '@/v2/core/data/company-profile';
 import { CompanyProfile } from '@/company-profile/entities/company-profile.entity';
+import { isAccountingRegime } from '../constants/accounting-regime.constants';
+import type { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
 import { CompanyProfileManagement } from '../entities/company-profile-management.entity';
 import { CompanyProfileQueryService } from './company-profile-query.service';
 
@@ -15,6 +20,17 @@ export class CompanyProfileCommandService extends AbstractCompanyProfileCommandS
     queryService: CompanyProfileQueryService,
   ) {
     super(dataSource, repository, queryService);
+  }
+
+  /** Chế độ kế toán chỉ có ở bảng V2, không mirror sang bảng legacy. */
+  protected override applyUpdates(
+    profile: CompanyProfileManagement,
+    dto: BaseUpdateCompanyProfileDto,
+  ): void {
+    const { accountingRegime } = dto as UpdateCompanyProfileDto;
+    if (isAccountingRegime(accountingRegime)) {
+      profile.accountingRegime = accountingRegime;
+    }
   }
 
   /**

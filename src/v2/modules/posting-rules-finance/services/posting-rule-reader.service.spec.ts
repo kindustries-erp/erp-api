@@ -42,6 +42,7 @@ describe('PostingRuleReaderService.defaults', () => {
       tempPurchaseId: 'id-T0003',
       receivableId: 'id-131',
       payableId: 'id-331',
+      bookTransferId: null,
       tempAccountIds: ['id-T0001', 'id-T0002', 'id-T0003'],
       splitAccountIds: ['id-1561'],
       parentAccountIds: ['id-156'],
@@ -56,6 +57,16 @@ describe('PostingRuleReaderService.defaults', () => {
   it('chưa tách tài khoản nào thì danh sách rỗng', async () => {
     const { manager } = managerOf(base, []);
     expect((await service.defaults(manager)).splitAccountIds).toEqual([]);
+  });
+
+  it('có 1388 thì trả TK chuyển giữa sổ; thiếu thì null, không báo lỗi', async () => {
+    const withTransfer = managerOf(
+      [...base, { id: 'id-1388', accountCode: '1388' }],
+      [],
+    );
+    expect((await service.defaults(withTransfer.manager)).bookTransferId).toBe(
+      'id-1388',
+    );
   });
 
   it('báo lỗi khi thiếu tài khoản mặc định', async () => {

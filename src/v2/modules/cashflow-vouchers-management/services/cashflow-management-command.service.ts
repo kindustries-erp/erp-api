@@ -15,7 +15,16 @@ import type {
 } from '../dto/cashflow-management-command.dto';
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import { vnDateOf } from '../helpers/statement-import.helper';
-import { isPurposeAllowed } from '../constants/cashflow-attributes.constants';
+import {
+  type CashflowDirection,
+  classificationOf,
+  isPurposeAllowedForDirection,
+} from '../constants/cashflow-attributes.constants';
+import {
+  type CashflowInvoiceStatus,
+  hasInvoiceOf,
+  invoiceStatusFromHasInvoice,
+} from '../constants/cashflow-invoice-status.constants';
 import { CashflowPostingService } from './cashflow-posting.service';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
 
@@ -36,10 +45,23 @@ type ManagementCreateInput = CreateCashflowVoucherInput &
       | 'correspondentBank'
       | 'categoryId'
       | 'hasInvoice'
+      | 'invoiceStatus'
       | 'cashflowClassification'
       | 'cashflowPurpose'
     >
   >;
+
+/** Trạng thái hóa đơn và cột `has_invoice` cũ đi cùng nhau; `invoiceStatus` ưu tiên hơn `hasInvoice`. */
+const invoiceColumns = (dto: {
+  invoiceStatus?: CashflowInvoiceStatus | null;
+  hasInvoice?: boolean | null;
+}) => {
+  const invoiceStatus =
+    dto.invoiceStatus !== undefined
+      ? (dto.invoiceStatus ?? null)
+      : invoiceStatusFromHasInvoice(dto.hasInvoice);
+  return { invoiceStatus, hasInvoice: hasInvoiceOf(invoiceStatus) };
+};
 
 const REF_CHECKS = {
   partner:
@@ -88,7 +110,11 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
           : 'Dòng sổ quỹ cần cashBookId và không có bankAccountId',
       );
     }
-    this.assertPair(dto.cashflowClassification, dto.cashflowPurpose);
+    const cashflowClassification = this.classify(
+      dto.cashflowPurpose,
+      dto.direction,
+      dto.cashflowClassification,
+    );
     const transactedAt = new Date(dto.transactedAt);
     const transDate = vnDateOf(transactedAt);
     const isIn = dto.direction === 'IN';
@@ -129,8 +155,8 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
         correspondentAccount: dto.correspondentAccount ?? null,
         correspondentBank: dto.correspondentBank ?? null,
         categoryId: dto.categoryId ?? null,
-        hasInvoice: dto.hasInvoice ?? null,
-        cashflowClassification: dto.cashflowClassification ?? null,
+        ...invoiceColumns(dto),
+        cashflowClassification,
         cashflowPurpose: dto.cashflowPurpose ?? null,
       });
       return row;
@@ -156,15 +182,23 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     branchId?: string,
   ): Promise<CashflowVoucherManagement> {
     const row = await this.lock(manager, id, branchId);
-    const classification =
-      dto.cashflowClassification !== undefined
-        ? dto.cashflowClassification
-        : row.cashflowClassification;
-    const purpose =
-      dto.cashflowPurpose !== undefined
-        ? dto.cashflowPurpose
-        : row.cashflowPurpose;
-    this.assertPair(classification, purpose);
+    // Chỉ kiểm mục đích khi đổi, để sửa nhãn khác của dòng cũ vẫn được.
+    if (dto.cashflowPurpose !== undefined) {
+      row.cashflowClassification = this.classify(
+        dto.cashflowPurpose,
+        row.voucherType === 'RECEIPT' ? 'IN' : 'OUT',
+        dto.cashflowClassification !== undefined
+          ? dto.cashflowClassification
+          : row.cashflowClassification,
+      );
+      row.cashflowPurpose = dto.cashflowPurpose ?? null;
+    } else if (dto.cashflowClassification !== undefined) {
+      // Client cũ gửi riêng nhóm: nhóm vẫn theo mục đích đang có.
+      row.cashflowClassification =
+        classificationOf(row.cashflowPurpose) ??
+        dto.cashflowClassification ??
+        null;
+    }
     await this.assertRefs(manager, {
       branch: dto.branchIds,
       partner: dto.partnerId ? [dto.partnerId] : [],
@@ -172,16 +206,12 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     if (dto.branchIds !== undefined) {
       Object.assign(row, normalizeBranchColumns({ branchIds: dto.branchIds }));
     }
-    for (const key of [
-      'note',
-      'partnerId',
-      'categoryId',
-      'cashflowClassification',
-      'cashflowPurpose',
-    ] as const) {
+    for (const key of ['note', 'partnerId', 'categoryId'] as const) {
       if (dto[key] !== undefined) row[key] = dto[key] ?? null;
     }
-    if (dto.hasInvoice !== undefined) row.hasInvoice = dto.hasInvoice ?? null;
+    if (dto.invoiceStatus !== undefined || dto.hasInvoice !== undefined) {
+      Object.assign(row, invoiceColumns(dto));
+    }
     const saved = await manager
       .getRepository(CashflowVoucherManagement)
       .save(row);
@@ -191,13 +221,24 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     return saved;
   }
 
-  private assertPair(
-    classification: string | null | undefined,
+  /**
+   * Nhóm (hoạt động KD / đầu tư / tài chính) suy ra từ mục đích theo B03; mục đích phải đúng chiều thu chi.
+   * Không có mục đích thì giữ nhóm client gửi (dòng chưa phân loại).
+   */
+  private classify(
     purpose: string | null | undefined,
-  ): void {
-    if (!isPurposeAllowed(classification as never, purpose as never)) {
-      throw new BadRequestException('Mục đích không thuộc Phân loại đã chọn.');
+    direction: CashflowDirection,
+    fallback: string | null | undefined,
+  ): string | null {
+    if (!purpose) return fallback ?? null;
+    if (!isPurposeAllowedForDirection(purpose, direction)) {
+      throw new BadRequestException(
+        direction === 'IN'
+          ? 'Mục đích này không dùng cho dòng thu.'
+          : 'Mục đích này không dùng cho dòng chi.',
+      );
     }
+    return classificationOf(purpose);
   }
 
   /** Chặn id tham chiếu không tồn tại (hoặc đã xóa mềm) trước khi ghi, tránh lỗi FK 500. */

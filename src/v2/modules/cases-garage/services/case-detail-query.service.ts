@@ -10,7 +10,9 @@ import { branchWhere } from '@/v2/core/platform/branches';
 import type { CaseCustomAttributes } from '../dto/case-config.types';
 import type { CaseListItem } from '../dto/case-list.types';
 import { CaseGarage } from '../entities/case-garage.entity';
+import { CaseOrigin } from '../entities/case-garage.enums';
 import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
+import { applyLineOutsource } from '../helpers/case-outsource.helper';
 import { toCaseListItem } from '../helpers/case-list-item.mapper';
 import { toCaseResponse } from '../helpers/case-response.mapper';
 import {
@@ -24,6 +26,8 @@ import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
 export type CaseDetail = CaseListItem & {
   services: ReturnType<typeof toCaseResponse>['services'];
+  /** Tiền gia công ngoài trên sổ KGara không gắn được với dòng nào; phiếu nhập tay là 0. */
+  unallocatedOutsourceCost: number;
   customAttributes: CaseCustomAttributes;
   /** Đầu phiếu báo giá từ KGara; null với phiếu nhập tay hoặc chưa có payload. */
   quoteDetail: CaseQuoteDetail | null;
@@ -96,6 +100,7 @@ export class CaseDetailQueryService {
       vouchers,
       stockIssue,
       invoiceLinesSummary,
+      journalItems,
     ] = await Promise.all([
       this.enrichment.settlementSums([row.id]),
       this.enrichment.linkCounts([row.id]),
@@ -106,6 +111,9 @@ export class CaseDetailQueryService {
       this.enrichment.voucherRows([row.id]),
       findCaseStockIssue(this.moduleRef, row.id),
       loadInvoiceLinesSummary(this.cases.manager, row),
+      row.origin === CaseOrigin.KGARA_SYNC
+        ? this.enrichment.journalItems(row.id)
+        : null,
     ]);
     const item = toCaseListItem(row, {
       settlement: sums.get(row.id),
@@ -117,7 +125,11 @@ export class CaseDetailQueryService {
     });
     return {
       ...item,
-      services: toCaseResponse(row).services,
+      ...applyLineOutsource(
+        toCaseResponse(row).services ?? [],
+        row.origin,
+        journalItems,
+      ),
       customAttributes,
       quoteDetail: row.quoteDetail ?? null,
       stockIssue,

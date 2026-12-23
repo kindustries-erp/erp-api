@@ -187,6 +187,30 @@ describe('buildPosting', () => {
     );
   });
 
+  it('vân tay: ghim vế tiền chỉ tính khi bật tách, không ghim thì giữ vân tay cũ', () => {
+    const pin = {
+      accountId: '1121',
+      branchId: 'b-dt',
+      invoiceFlag: 1 as const,
+    };
+    const base = payment(0);
+    const pinned = { ...base, pinnedDimensions: [pin] };
+    expect(fingerprintSource(pinned)).toBe(fingerprintSource(base));
+    expect(fingerprintSource(pinned, true)).not.toBe(
+      fingerprintSource(base, true),
+    );
+    expect(fingerprintSource({ ...base, pinnedDimensions: [] }, true)).toBe(
+      fingerprintSource(base, true),
+    );
+    const otherBook = {
+      ...base,
+      pinnedDimensions: [{ ...pin, invoiceFlag: 0 as const }],
+    };
+    expect(fingerprintSource(otherBook, true)).not.toBe(
+      fingerprintSource(pinned, true),
+    );
+  });
+
   describe('chiều chi nhánh và hóa đơn', () => {
     const flags = (
       lines: { accountId: string; invoiceFlag?: number | null }[],

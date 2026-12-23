@@ -89,10 +89,12 @@ export class CashflowAnalyticsService {
     type SourceRow = FlowRaw & { sourceType: string; count: unknown };
     type AccountRow = FlowRaw & { accountId: string; count: unknown };
 
-    const [sources, bankRows, cashRows]: [
+    type StatusRow = { invoiceStatus: string | null; count: unknown };
+    const [sources, bankRows, cashRows, statusRows]: [
       SourceRow[],
       AccountRow[],
       AccountRow[],
+      StatusRow[],
     ] = await Promise.all([
       scoped()
         .select('v.source_type', 'sourceType')
@@ -116,6 +118,11 @@ export class CashflowAnalyticsService {
         .addSelect(`SUM(${OUT})`, 'cashOut')
         .addSelect('COUNT(*)', 'count')
         .groupBy('v.cash_book_id')
+        .getRawMany(),
+      scoped()
+        .select('v.invoice_status', 'invoiceStatus')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('v.invoice_status')
         .getRawMany(),
     ]);
 
@@ -171,6 +178,10 @@ export class CashflowAnalyticsService {
         cashBookCount: cash.count,
         cashBookCashIn: cash.cashIn,
         cashBookCashOut: cash.cashOut,
+        // Chip Có / Không / Chưa có HĐ; chưa khai là `__BLANK__` như lọc cột.
+        invoiceStatusCount: Object.fromEntries(
+          statusRows.map((r) => [r.invoiceStatus ?? '__BLANK__', num(r.count)]),
+        ),
       },
       metrics: {
         totalCashIn,

@@ -1,3 +1,5 @@
+import type { EinvoiceExportedRef } from '@/v2/core/engines/sinvoice';
+import type { EinvoiceBuyerRole } from '../entities/case-einvoice.enums';
 import type { PaginationMeta } from '@/common/utils/paginated-result';
 import type { SummaryMetric } from '@/common/utils/table-query';
 import type { CaseResponse } from './case-response.types';
@@ -64,6 +66,10 @@ export interface CaseListItem extends Omit<CaseResponse, 'services'> {
   linkedInvoiceNumbers: string[];
   /** Phiếu OJ: đã gắn hóa đơn đầu ra còn hiệu lực hay chưa. `null` khi không phải OJ. */
   ojHasInvoice: boolean | null;
+  /** Phiếu chọn "Khách muốn xuất hóa đơn" (`quoteDetail.wantsInvoice`); web dùng để hiện mục hóa đơn nháp. */
+  wantsInvoice: boolean;
+  /** Hóa đơn Viettel đã xuất từ ERP (nháp hoặc đã phát hành) theo bên mua; chỉ có ở danh sách. */
+  einvoices?: EinvoiceExportedRef<EinvoiceBuyerRole>[];
 }
 
 export interface CaseListResponse {

@@ -9,6 +9,10 @@ import {
 } from 'typeorm';
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import { ErpChartOfAccount } from '@/accounting-core/entities/erp_chart_of_account.entity';
+import {
+  DEFAULT_FINANCE_BOOK_TYPE,
+  type FinanceBookType,
+} from '../constants/finance-book-type.constants';
 
 @Entity({ name: 'finance_bank_accounts' })
 export class FinanceBankAccount {
@@ -43,6 +47,14 @@ export class FinanceBankAccount {
 
   @Column({ type: 'varchar', length: 10, name: 'currency', default: 'VND' })
   currency: string;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    name: 'book_type',
+    default: DEFAULT_FINANCE_BOOK_TYPE,
+  })
+  bookType: FinanceBookType;
 
   @Column({ type: 'boolean', name: 'is_active', default: true })
   isActive: boolean;

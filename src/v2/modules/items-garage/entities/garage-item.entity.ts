@@ -56,6 +56,10 @@ export class GarageItem extends BaseItemEntity {
   })
   purchasePrice?: string | null;
 
+  /** Dịch vụ gia công ngoài (GCN); chọn mã vào phiếu thì dòng tự đánh dấu GCN. Chỉ loại `DV`. */
+  @Column({ type: 'boolean', name: 'is_outsourced', default: false })
+  isOutsourced: boolean;
+
   @Column({ type: 'jsonb', name: 'raw_data', nullable: true })
   rawData?: GarageItemRawData | null;
 

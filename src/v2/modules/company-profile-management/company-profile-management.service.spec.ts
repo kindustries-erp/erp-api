@@ -74,4 +74,20 @@ describe('CompanyProfileManagementService (Facade)', () => {
     });
     expect(dto.shortName).toBe('GW-DEMO');
   });
+
+  it('accountingRegime: trả TT200 khi đã cấu hình, mặc định TT133 khi thiếu', async () => {
+    queryService.getOrCreateSingleton.mockResolvedValueOnce({
+      id: 'uuid-1',
+      companyName: 'Greenway',
+      extraData: {},
+      accountingRegime: 'TT200',
+    });
+    expect((await service.getProfile()).accountingRegime).toBe('TT200');
+    queryService.getOrCreateSingleton.mockResolvedValueOnce({
+      id: 'uuid-1',
+      companyName: 'Greenway',
+      extraData: {},
+    });
+    await expect(service.getAccountingRegime()).resolves.toBe('TT133');
+  });
 });

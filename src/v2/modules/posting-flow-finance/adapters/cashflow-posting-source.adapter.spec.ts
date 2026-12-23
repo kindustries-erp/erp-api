@@ -57,6 +57,15 @@ describe('CashflowPostingSourceAdapter', () => {
     ]);
   });
 
+  it('SQL lấy TK gốc, chi nhánh và Loại sổ của danh mục cho vế tiền', async () => {
+    const { adapter, manager, query } = setup([]);
+    await adapter.load(manager, 'BANK', 'v1');
+    const sql = query.mock.calls[0][0] as string;
+    expect(sql).toContain('coalesce(m.base_account_id, m.id, f.id)');
+    expect(sql).toContain('AS money_branch_id');
+    expect(sql).toMatch(/book_type[\s\S]*'MANAGEMENT' THEN 0/);
+  });
+
   it('ignores source types it does not own', async () => {
     const { adapter, manager } = setup([]);
     expect(await adapter.load(manager, 'INVOICE', 'v1')).toBeNull();

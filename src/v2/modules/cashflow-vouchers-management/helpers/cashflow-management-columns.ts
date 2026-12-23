@@ -50,6 +50,7 @@ export const CASHFLOW_MANAGEMENT_COLUMNS: TableColumnMap = {
   partnerName: col(PARTNER_DISPLAY_SQL, 'text'),
   cashflowClassification: col('v.cashflow_classification', 'status'),
   cashflowPurpose: col('v.cashflow_purpose', 'status'),
+  invoiceStatus: col('v.invoice_status', 'status'),
   paymentMethod: col('v.payment_method', 'text'),
   note: col('v.note', 'text'),
   source: col('v.source', 'status'),

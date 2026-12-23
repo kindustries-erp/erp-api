@@ -5,7 +5,16 @@ import { CreateGarageItemDto } from '../dto/create-garage-item.dto';
 import { GarageItemCommandService } from './garage-item-command.service';
 
 describe('GarageItemCommandService', () => {
-  let repo: { create: jest.Mock; save: jest.Mock; findOne: jest.Mock };
+  let repo: {
+    create: jest.Mock;
+    save: jest.Mock;
+    findOne: jest.Mock;
+    manager: { transaction: jest.Mock };
+  };
+  const tx = {
+    save: jest.fn((_entity: unknown, value: object) => Promise.resolve(value)),
+  };
+  const codes = { allocateCode: jest.fn() };
   let service: GarageItemCommandService;
   const groups = { assertAccounts: jest.fn() };
   const dto: CreateGarageItemDto = {
@@ -20,11 +29,17 @@ describe('GarageItemCommandService', () => {
       create: jest.fn((value: object) => value),
       save: jest.fn((value: object) => Promise.resolve(value)),
       findOne: jest.fn().mockResolvedValue(null),
+      manager: {
+        transaction: jest.fn((run: (m: unknown) => unknown) => run(tx)),
+      },
     };
+    tx.save.mockClear();
+    codes.allocateCode.mockReset().mockResolvedValue('DV-000302');
     groups.assertAccounts.mockReset().mockResolvedValue(undefined);
     service = new GarageItemCommandService(
       repo as unknown as Repository<GarageItem>,
       groups as never,
+      codes as never,
     );
   });
 
@@ -39,6 +54,48 @@ describe('GarageItemCommandService', () => {
       isActive: true,
       isDeleted: false,
     });
+  });
+
+  it.each([undefined, '', '  '])(
+    'không gửi mã (%p) thì tự sinh theo loại, ghi trong cùng transaction',
+    async (itemCode) => {
+      const saved = await service.create({
+        itemCode,
+        itemName: 'Gia công mâm',
+        itemType: 'DV',
+        isOutsourced: true,
+      });
+      expect(codes.allocateCode).toHaveBeenCalledWith(tx, 'DV');
+      expect(tx.save).toHaveBeenCalledTimes(1);
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(saved).toMatchObject({
+        itemCode: 'DV-000302',
+        isOutsourced: true,
+        source: 'MANUAL',
+      });
+    },
+  );
+
+  it('không có mã lẫn loại thì 400, không sinh mã', async () => {
+    await expect(service.create({ itemName: 'A' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(codes.allocateCode).not.toHaveBeenCalled();
+  });
+
+  it('GCN chỉ giữ cho dịch vụ: tạo loại khác hoặc đổi loại thì bỏ dấu', async () => {
+    expect(await service.create({ ...dto, isOutsourced: true })).toMatchObject({
+      isOutsourced: false,
+    });
+    const entity = {
+      id: 'id-1',
+      itemType: 'DV',
+      isOutsourced: true,
+    } as GarageItem;
+    await service.update(entity, { itemName: 'Phay mâm' });
+    expect(entity.isOutsourced).toBe(true);
+    await service.update(entity, { itemType: 'PT' });
+    expect(entity.isOutsourced).toBe(false);
   });
 
   it('từ chối mã trùng và mã không còn ký tự hợp lệ', async () => {

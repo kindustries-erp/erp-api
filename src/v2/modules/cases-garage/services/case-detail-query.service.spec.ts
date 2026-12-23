@@ -16,6 +16,7 @@ function makeService(row: unknown, moduleRef?: unknown) {
     ojInvoicedCaseIds: jest.fn().mockResolvedValue(new Set()),
     branchNames: jest.fn().mockResolvedValue(new Map([['erp-1', 'CN 1']])),
     voucherRows: jest.fn().mockResolvedValue(new Map()),
+    journalItems: jest.fn().mockResolvedValue(null),
   };
   const config = {
     customAttributes: jest.fn().mockResolvedValue({ d1: 'đỏ' }),
@@ -103,6 +104,34 @@ describe('CaseDetailQueryService', () => {
     });
     expect(item.services?.map((s) => s.id)).toEqual(['s1']);
     expect(item).not.toHaveProperty('rawData');
+  });
+
+  it('phiếu KGara lấy tiền GCN của dòng từ bút toán; phiếu nhập tay không đọc bút toán', async () => {
+    const row = (origin: string) => ({
+      id: 'c1',
+      origin,
+      caseCode: 'GR-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      services: [
+        { id: 's1', lineNumber: 1, description: 'Phay mâm', extraData: {} },
+      ],
+    });
+    const kgara = makeService(row('KGARA_SYNC'));
+    kgara.enrichment.journalItems.mockResolvedValue([
+      { TaiKhoanNoCode: '1542', ChiPhi: 300, NoiDung: 'GC [51A] Phay mâm' },
+      { TaiKhoanNoCode: '1542', ChiPhi: 50, NoiDung: 'GC [51A] Việc khác' },
+    ]);
+    const item = await kgara.service.findById('b1', 'c1');
+    expect(item.services?.[0]).toMatchObject({
+      isOutsourced: true,
+      outsourceCost: 300,
+    });
+    expect(item.unallocatedOutsourceCost).toBe(50);
+
+    const native = makeService(row('NATIVE'));
+    await native.service.findById('b1', 'c1');
+    expect(native.enrichment.journalItems).not.toHaveBeenCalled();
   });
 
   it('trả customAttributes của đúng vụ việc', async () => {

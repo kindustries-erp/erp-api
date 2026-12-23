@@ -15,6 +15,11 @@ import {
 } from 'class-validator';
 
 import {
+  CASHFLOW_INVOICE_STATUSES,
+  type CashflowInvoiceStatus,
+} from '../constants/cashflow-invoice-status.constants';
+
+import {
   CASHFLOW_CLASSIFICATIONS,
   CASHFLOW_PURPOSES,
   type CashflowClassification,
@@ -59,6 +64,16 @@ class CashflowManagementLabelsDto {
   @IsOptional()
   @IsBoolean()
   hasInvoice?: boolean | null;
+
+  @ApiPropertyOptional({
+    enum: CASHFLOW_INVOICE_STATUSES,
+    nullable: true,
+    description:
+      'HAS có hóa đơn, NONE không hóa đơn, PENDING chưa có (sẽ có). Null là chưa khai. Ưu tiên hơn hasInvoice.',
+  })
+  @IsOptional()
+  @IsIn(CASHFLOW_INVOICE_STATUSES)
+  invoiceStatus?: CashflowInvoiceStatus | null;
 
   @ApiPropertyOptional({ enum: CASHFLOW_CLASSIFICATIONS })
   @IsOptional()

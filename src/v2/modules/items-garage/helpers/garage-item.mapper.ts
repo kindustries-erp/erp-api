@@ -23,6 +23,7 @@ export function toGarageItemResponse(
     itemName: entity.itemName,
     unit: entity.unit ?? undefined,
     itemType: entity.itemType ?? undefined,
+    isOutsourced: entity.isOutsourced === true,
     itemGroup: entity.itemGroup ?? null,
     unitPrice: toUnitPrice(entity.unitPrice),
     purchasePrice: toUnitPrice(entity.purchasePrice),
@@ -53,6 +54,7 @@ export function toGarageItemEntityFields(
       itemName === undefined ? undefined : normalizeVietnamese(itemName),
     unit: dto.unit?.trim(),
     itemType: dto.itemType,
+    isOutsourced: dto.isOutsourced,
     itemGroup:
       dto.itemGroup === undefined
         ? undefined

@@ -31,6 +31,8 @@ export interface ItemMatchOptions<
   entity: EntityTarget<TItem>;
   /** Khóa advisory giữ tới khi commit để hai lần tạo song song không sinh trùng mã. */
   lockKey: string;
+  /** Tiền tố mã tự sinh khi khác tên loại (vd garage: loại `PT` nối tiếp dãy `HH-`). */
+  sequencePrefixes?: Partial<Record<TType, string>>;
 }
 
 /**
@@ -84,9 +86,7 @@ export abstract class AbstractItemMatchService<
     if (first.every((m) => m.item)) {
       return { items: first.map((m) => m.item as TItem), created: [] };
     }
-    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
-      this.options.lockKey,
-    ]);
+    await this.lock(manager);
     // Tra lại sau khi có khóa: giao dịch khác có thể vừa tạo cùng mã.
     const matches = await this.match(lines, manager, options);
     const created = new Map<string, TItem>();
@@ -127,22 +127,35 @@ export abstract class AbstractItemMatchService<
     return { items, created: [...created.values()] };
   }
 
+  /** Mã tự sinh kế tiếp của một loại. Gọi trong transaction sẽ ghi mã đó: khóa giữ tới khi commit. */
+  async allocateCode(manager: EntityManager, type: TType): Promise<string> {
+    await this.lock(manager);
+    return this.nextCode(manager, type, new Map());
+  }
+
+  private lock(manager: EntityManager): Promise<unknown> {
+    return manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+      this.options.lockKey,
+    ]);
+  }
+
   /** Số thứ tự kế tiếp của nhóm; đọc max một lần mỗi nhóm rồi tăng trong bộ nhớ. */
   private async nextCode(
     manager: EntityManager,
     type: TType,
     cache: Map<TType, number>,
   ): Promise<string> {
+    const prefix = this.options.sequencePrefixes?.[type] ?? type;
     let current = cache.get(type);
     if (current === undefined) {
       const { tableName } = manager.getRepository(this.options.entity).metadata;
       const rows: { max: number | null }[] = await manager.query(
         `SELECT MAX(substring(item_code from $1)::int) AS max FROM "${tableName}"`,
-        [sequencePattern(type)],
+        [sequencePattern(prefix)],
       );
       current = Number(rows[0]?.max ?? 0);
     }
     cache.set(type, current + 1);
-    return formatSequenceCode(type, current + 1);
+    return formatSequenceCode(prefix, current + 1);
   }
 }

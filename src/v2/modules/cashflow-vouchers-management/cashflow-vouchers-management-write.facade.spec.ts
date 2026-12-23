@@ -117,7 +117,7 @@ describe('CashflowVouchersManagementWriteFacade', () => {
 
   it('sửa dòng tiền thì báo chứng từ đã đổi', async () => {
     const { facade, bus } = setup();
-    await facade.update(caller, 'r1', { cashflowPurpose: 'TAX' });
+    await facade.update(caller, 'r1', { cashflowPurpose: 'TAX_VAT' });
     expect(bus.publish).toHaveBeenCalledWith([
       {
         type: 'DOCUMENT_CHANGED',

@@ -75,6 +75,24 @@ SELECT v.id, coalesce(v.branch_ids, '{}') AS branch_ids
   FROM cashflow_vouchers_management v
  WHERE v.id = ANY($1::uuid[])`;
 
+/**
+ * Dòng tiền đã cấn hết với hóa đơn thì là dòng có hóa đơn: `invoice_status = HAS` (giữ `has_invoice` đồng bộ).
+ * `$1` id dòng tiền vừa cấn. Không đổi dòng đang `HAS`.
+ */
+export const MARK_FULLY_INVOICED_SQL = `
+UPDATE cashflow_vouchers_management v
+   SET invoice_status = 'HAS', has_invoice = true, updated_at = now()
+  FROM (SELECT a.source_id, sum(a.amount) AS netted
+          FROM finance_netoff_allocations a
+         WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE'
+           AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+           AND a.source_id = ANY($1::uuid[])
+         GROUP BY a.source_id) n
+ WHERE v.id = n.source_id
+   AND v.amount > 0
+   AND n.netted >= v.amount - 0.005
+   AND v.invoice_status IS DISTINCT FROM 'HAS'`;
+
 /** Số còn phải cấn của hóa đơn `i`: giá trị sau điều chỉnh − đã cấn. Cần JOIN alias `debt`. */
 export const INVOICE_REMAINING = AMOUNT.remaining;
 

@@ -1,5 +1,7 @@
 import { Column, Entity, Index } from 'typeorm';
 
+import type { CashflowInvoiceStatus } from '../constants/cashflow-invoice-status.constants';
+
 import { BaseCashflowVoucherEntity } from '@/v2/core/data/cashflow-vouchers/entities/base-cashflow-voucher.entity';
 
 /** Nguồn dòng tiền: sao kê ngân hàng hoặc sổ quỹ tiền mặt. */
@@ -122,6 +124,15 @@ export class CashflowVoucherManagement extends BaseCashflowVoucherEntity {
    */
   @Column({ type: 'boolean', name: 'has_invoice', nullable: true })
   hasInvoice?: boolean | null;
+
+  /** Có HĐ / Không HĐ / Chưa có HĐ; null là chưa khai. `has_invoice` giữ đồng bộ theo cột này. */
+  @Column({
+    type: 'varchar',
+    length: 10,
+    name: 'invoice_status',
+    nullable: true,
+  })
+  invoiceStatus?: CashflowInvoiceStatus | null;
 
   @Column({
     type: 'varchar',

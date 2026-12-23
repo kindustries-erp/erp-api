@@ -73,3 +73,11 @@ export class UpdateJournalEntryDto {
   @Type(() => JournalEntryLineDto)
   lines?: JournalEntryLineDto[];
 }
+
+/** Đầu vào bút toán tay không gắn chứng từ (`JournalEntryCommandService.createManual`). */
+export interface ManualEntryInput {
+  entryDate: string;
+  description: string;
+  lines: JournalEntryLineDto[];
+  extraData?: Record<string, unknown>;
+}

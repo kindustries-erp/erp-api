@@ -131,6 +131,16 @@ export interface PostingPrebuiltLine {
   invoiceFlag?: PostingInvoiceFlag;
 }
 
+/**
+ * Chi nhánh và cờ hóa đơn ghim cho một tài khoản gốc của bút toán, không theo chứng từ.
+ * Dòng tiền: vế tiền nằm ở chi nhánh và Loại sổ của sổ quỹ / TK ngân hàng, kể cả khi vế đối ứng chia nhiều chi nhánh.
+ */
+export interface PostingPinnedDimension {
+  accountId: string;
+  branchId: string;
+  invoiceFlag: PostingInvoiceFlag;
+}
+
 /** Phần tiền trước thuế của hóa đơn có tài khoản riêng (dòng đã ghép mã hàng). */
 export interface PostingItemLine {
   /** null: mã hàng chưa có tài khoản, phần này theo quy tắc của hóa đơn. */
@@ -168,6 +178,13 @@ export interface PostingSource {
    * phần còn lại giữ tài khoản của quy tắc.
    */
   itemLines?: PostingItemLine[];
+  /** Dòng của các tài khoản này nhận chi nhánh và cờ hóa đơn ghim sẵn thay vì theo chứng từ. */
+  pinnedDimensions?: PostingPinnedDimension[];
+  /**
+   * Có thì sổ cân từng (chi nhánh, Y) qua TK "Chuyển giữa sổ" này (`balanceBooks`).
+   * Chỉ nguồn có vế ghim (dòng tiền) đặt; nguồn khác giữ nguyên dòng.
+   */
+  bookTransferAccountId?: string | null;
   /** Cảnh báo adapter phát hiện khi dựng dòng (ví dụ `ITEM_ACCOUNT_MISSING`). */
   warnings?: PostingWarningCode[];
 }
@@ -183,6 +200,8 @@ export interface PostingDefaults {
   tempAccountIds: string[];
   /** Tài khoản gốc đã tách theo chi nhánh và hóa đơn: không hạch toán thẳng. */
   splitAccountIds?: string[];
+  /** TK trung gian "Chuyển giữa sổ" (`1388`) cân từng (chi nhánh, Y); null khi danh mục chưa có. */
+  bookTransferId?: string | null;
   /** Tài khoản tổng hợp, có tài khoản chi tiết đang dùng: phải hạch toán vào tài khoản chi tiết. */
   parentAccountIds?: string[];
 }

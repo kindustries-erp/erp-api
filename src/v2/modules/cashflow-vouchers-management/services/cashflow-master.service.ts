@@ -14,6 +14,7 @@ import type {
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management';
 import type { CashflowManagementSourceType } from '../entities/cashflow-voucher-management.entity';
+import { bookTypeInvoiceFlag } from '../constants/finance-book-type.constants';
 import { masterBalancesSql } from '../helpers/cashflow-master.sql';
 import {
   type CreateBankAccountDto,
@@ -38,6 +39,7 @@ export interface CashflowMasterRow {
   branchId: string;
   branchName: string | null;
   accountingAccountId: string | null;
+  bookType: string;
   currency: string;
   isActive: boolean;
   periodDate: string | null;
@@ -107,7 +109,7 @@ export class CashflowMasterService {
     const { openingBalance, periodDate, ...fields } = dto;
     return this.dataSource.transaction(async (manager) => {
       const t = TARGETS[kind];
-      await this.assertLinks(manager, fields);
+      Object.assign(fields, await this.assertLinks(manager, fields));
       const repo = manager.getRepository(t.master);
       const saved = await repo.save(
         repo.create(
@@ -132,8 +134,7 @@ export class CashflowMasterService {
     const { openingBalance, periodDate, ...fields } = dto;
     return this.dataSource.transaction(async (manager) => {
       const row = await this.load(manager, kind, id);
-      await this.assertLinks(manager, fields, row);
-      Object.assign(row, fields);
+      Object.assign(row, fields, await this.assertLinks(manager, fields, row));
       const saved = await manager.getRepository(TARGETS[kind].master).save(row);
       if (periodDate) {
         await this.upsertOpening(manager, kind, id, periodDate, openingBalance);
@@ -155,13 +156,25 @@ export class CashflowMasterService {
   /**
    * Tài khoản kế toán và chi nhánh phải còn hiệu lực ở v2. Chỉ kiểm giá trị mới gán, để danh
    * mục đang trỏ giá trị cũ vẫn sửa được. Khóa `FOR SHARE` để không đua với lệnh xóa tài khoản.
+   *
+   * Danh mục lưu TK gốc: chọn TK con (`<gốc><CN><Y>`) thì phải đúng chi nhánh và Loại sổ của
+   * danh mục, rồi được đưa về TK gốc. Vế tiền tự chọn TK con lúc hạch toán.
    */
   private async assertLinks(
     manager: EntityManager,
-    next: { accountingAccountId?: string | null; branchId?: string | null },
-    current?: { accountingAccountId: string | null; branchId: string },
-  ): Promise<void> {
+    next: {
+      accountingAccountId?: string | null;
+      branchId?: string | null;
+      bookType?: string | null;
+    },
+    current?: {
+      accountingAccountId: string | null;
+      branchId: string;
+      bookType?: string | null;
+    },
+  ): Promise<{ accountingAccountId?: string }> {
     const { accountingAccountId: accountId, branchId } = next;
+    const normalized: { accountingAccountId?: string } = {};
     if (accountId && accountId !== current?.accountingAccountId) {
       const account = await manager.getRepository(ChartOfAccount).findOne({
         where: { id: accountId, isDeleted: false, isActive: true },
@@ -172,6 +185,16 @@ export class CashflowMasterService {
           'Tài khoản kế toán không tồn tại hoặc đã ngừng dùng',
         );
       }
+      if (account.baseAccountId) {
+        const ownerBranch = branchId ?? current?.branchId ?? null;
+        const flag = bookTypeInvoiceFlag(next.bookType ?? current?.bookType);
+        if (account.branchId !== ownerBranch || account.invoiceFlag !== flag) {
+          throw new BadRequestException(
+            `Tài khoản ${account.accountCode} thuộc chi nhánh hoặc loại sổ khác; chọn tài khoản gốc`,
+          );
+        }
+        normalized.accountingAccountId = account.baseAccountId;
+      }
     }
     if (branchId && branchId !== current?.branchId) {
       const branch = await manager
@@ -179,6 +202,7 @@ export class CashflowMasterService {
         .findOne({ where: { id: branchId, isDeleted: false } });
       if (!branch) throw new BadRequestException('Chi nhánh không tồn tại');
     }
+    return normalized;
   }
 
   private async load(
