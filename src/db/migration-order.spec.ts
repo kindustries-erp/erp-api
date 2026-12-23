@@ -38,4 +38,27 @@ describe('migrationChronologicalKey', () => {
   it('treats a 13-digit run that is preceded by digits as the suffix only', () => {
     expect(migrationChronologicalKey('X1791505856412')).toBe(1791505856412);
   });
+
+  it('reads a real 14-digit date even when a digit is glued in front of it', () => {
+    expect(
+      migrationChronologicalKey('DefaultAccountingRegimeTt13320261223000000'),
+    ).toBe(Date.UTC(2026, 11, 23, 0, 0, 0));
+    expect(migrationChronologicalKey('CashflowPurposeB0320261222202000')).toBe(
+      Date.UTC(2026, 11, 22, 20, 20, 0),
+    );
+    expect(
+      migrationChronologicalKey('AddCompanyAccountingRegime20261222230000'),
+    ).toBeLessThan(
+      migrationChronologicalKey('DefaultAccountingRegimeTt13320261223000000'),
+    );
+  });
+
+  it('keeps the TypeORM rule when glued digits do not form a real date', () => {
+    expect(migrationChronologicalKey('AutoSync17835979511783597951804')).toBe(
+      1783597951804,
+    );
+    expect(
+      migrationChronologicalKey('AuditAndUserFields2026061300011749772800001'),
+    ).toBe(1749772800001);
+  });
 });
