@@ -23,6 +23,7 @@ describe('CaseListQueryService', () => {
     voucherRows: jest.fn().mockResolvedValue(new Map()),
     lineAmountSplit: jest.fn().mockResolvedValue(new Map()),
     payableSplit: jest.fn().mockResolvedValue(new Map()),
+    exportedEinvoices: jest.fn().mockResolvedValue(new Map()),
   };
 
   beforeEach(async () => {
@@ -193,6 +194,15 @@ describe('CaseListQueryService', () => {
     expect(sql).toContain('case_lines_garage');
     expect(sql).toContain(`"l"."product_type_code" = 'PT'`);
     expect(sql).toContain('DESC NULLS LAST');
+  });
+
+  it('sắp theo HĐ Viettel: phiếu chưa xuất xếp cuối ở cả hai chiều', async () => {
+    await service.findPage({ sort: 'einvoices' });
+    await service.findPage({ sort: '-einvoices' });
+    const sql = cap.calls.map((c) => c.sql).join('\n');
+    expect(sql).toContain('einvoice_drafts_finance');
+    expect(sql).toMatch(/STRING_AGG[\s\S]*ASC NULLS LAST/);
+    expect(sql).toMatch(/STRING_AGG[\s\S]*DESC NULLS LAST/);
   });
 
   it('đã thu/còn thu/còn trả lọc và sắp theo cấn trừ, giống số hiển thị', async () => {

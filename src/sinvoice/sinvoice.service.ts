@@ -41,11 +41,27 @@ export class SinvoiceService {
       username: row.username,
       password: row.password,
       appKey: row.appKey,
+      appKid: row.appKid,
       apiUrl:
         row.apiUrl ??
         'https://api-vinvoice.viettel.vn/services/einvoiceapplication/api/',
       environment: row.environment ?? 'production',
+      templateCode: row.templateCode,
+      invoiceSeries: row.invoiceSeries,
+      invoiceType: row.invoiceType ?? '1',
       isActive: row.isActive,
+    };
+  }
+
+  /** Cấu hình trả cho client: không bao giờ trả mật khẩu hay API key, chỉ báo đã có hay chưa. */
+  private publicConfig(row: SinvoiceConfig) {
+    const { password, appKey, ...rest } = this.normalizeConfig(row);
+    return {
+      ...rest,
+      password: null,
+      hasPassword: !!password,
+      appKey: null,
+      hasAppKey: !!appKey,
     };
   }
 
@@ -65,12 +81,19 @@ export class SinvoiceService {
       order: { updatedAt: 'DESC' },
     });
     if (!row || !row.supplierTaxCode) return null;
+    const c = this.publicConfig(row);
     return {
-      supplierTaxCode: row.supplierTaxCode,
-      username: row.username,
-      password: row.password,
+      supplierTaxCode: c.supplierTaxCode,
+      username: c.username,
+      password: c.password,
+      hasPassword: c.hasPassword,
+      appKid: c.appKid,
+      hasAppKey: c.hasAppKey,
       apiUrl: row.apiUrl,
       environment: row.environment,
+      templateCode: c.templateCode,
+      invoiceSeries: c.invoiceSeries,
+      invoiceType: c.invoiceType,
     };
   }
 
@@ -83,14 +106,22 @@ export class SinvoiceService {
       existing.supplierTaxCode =
         dto.supplierTaxCode ?? existing.supplierTaxCode;
       existing.username = dto.username ?? existing.username;
-      existing.password = dto.password ?? existing.password;
-      existing.appKey = dto.appKey ?? existing.appKey;
+      // Form không gửi lại mật khẩu (response đã che): rỗng hoặc thiếu là giữ mật khẩu cũ.
+      existing.password = dto.password || existing.password;
+      // API key cũng bị che như mật khẩu: rỗng hoặc thiếu là giữ key cũ.
+      existing.appKey = dto.appKey?.trim() || existing.appKey;
+      existing.appKid = dto.appKid?.trim() ?? existing.appKid;
       existing.apiUrl =
         dto.apiUrl ??
         existing.apiUrl ??
         'https://api-vinvoice.viettel.vn/services/einvoiceapplication/api/';
       existing.environment =
         dto.environment ?? existing.environment ?? 'production';
+      existing.templateCode = dto.templateCode?.trim() ?? existing.templateCode;
+      existing.invoiceSeries =
+        dto.invoiceSeries?.trim() ?? existing.invoiceSeries;
+      existing.invoiceType =
+        dto.invoiceType?.trim() || existing.invoiceType || '1';
       existing.isActive = true;
       await this.configRepo.save(existing);
     } else {
@@ -98,11 +129,15 @@ export class SinvoiceService {
         supplierTaxCode: dto.supplierTaxCode ?? null,
         username: dto.username ?? null,
         password: dto.password ?? null,
-        appKey: dto.appKey ?? null,
+        appKey: dto.appKey?.trim() || null,
+        appKid: dto.appKid?.trim() || null,
         apiUrl:
           dto.apiUrl ??
           'https://api-vinvoice.viettel.vn/services/einvoiceapplication/api/',
         environment: dto.environment ?? 'production',
+        templateCode: dto.templateCode?.trim() || null,
+        invoiceSeries: dto.invoiceSeries?.trim() || null,
+        invoiceType: dto.invoiceType?.trim() || '1',
         isActive: true,
       });
       await this.configRepo.save(existing);
@@ -115,7 +150,7 @@ export class SinvoiceService {
       apiUrl: existing.apiUrl,
     });
 
-    return { ok: true, data: this.normalizeConfig(existing), connection };
+    return { ok: true, data: this.publicConfig(existing), connection };
   }
 
   async resetConfig() {

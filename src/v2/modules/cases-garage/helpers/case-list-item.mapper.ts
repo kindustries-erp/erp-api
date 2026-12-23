@@ -143,5 +143,6 @@ export function toCaseListItem(
     linkedInvoiceInCount: x.links?.inCount ?? 0,
     linkedInvoiceNumbers: x.links?.invoiceNumbers ?? [],
     ojHasInvoice: ojHasInvoiceOf(base, x.ojInvoicedIds),
+    wantsInvoice: c.quoteDetail?.wantsInvoice === true,
   };
 }

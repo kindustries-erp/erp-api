@@ -14,6 +14,11 @@ import {
 } from '../legacy-source/legacy-case-payable-breakdown.sql';
 import { CASE_VOUCHER_ROWS_SQL } from '../helpers/case-voucher-warning.sql';
 import type { CaseVoucherRow } from '../rules/case-voucher-warning.rules';
+import { EinvoiceDraftsFinanceService } from '@/v2/modules/einvoice-drafts-finance/services/einvoice-drafts-finance.service';
+import {
+  type EinvoiceBuyerRole,
+  GARAGE_CASE_EINVOICE_DOCUMENT,
+} from '../entities/case-einvoice.enums';
 import { LegacyCaseReader } from '../legacy-source/legacy-case.reader';
 
 /** Số liệu phụ của một trang vụ việc: tổng cấn trừ (RECEIPT/PAYMENT) và hóa đơn liên kết, mỗi loại một truy vấn gộp. */
@@ -23,7 +28,13 @@ export class CaseListEnrichmentService {
     private readonly legacy: LegacyCaseReader,
     @InjectRepository(ErpModuleCategory)
     private readonly categories: Repository<ErpModuleCategory>,
+    private readonly einvoiceDrafts: EinvoiceDraftsFinanceService,
   ) {}
+
+  /** Bút toán lãi gộp KGara của một vụ việc; không có thì null. */
+  journalItems(id: string): Promise<unknown> {
+    return this.legacy.journalItems(id);
+  }
 
   /** Danh mục phân loại theo id (v2 không khai báo quan hệ chéo module). */
   async categoryRefs(
@@ -96,6 +107,14 @@ export class CaseListEnrichmentService {
           other: Number(r.other),
         },
       ]),
+    );
+  }
+
+  /** Hóa đơn Viettel đã xuất từ ERP theo id vụ việc. */
+  exportedEinvoices(ids: string[]) {
+    return this.einvoiceDrafts.exportedByDocuments<EinvoiceBuyerRole>(
+      GARAGE_CASE_EINVOICE_DOCUMENT,
+      ids,
     );
   }
 

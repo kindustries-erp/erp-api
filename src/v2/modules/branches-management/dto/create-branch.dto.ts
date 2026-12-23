@@ -30,11 +30,11 @@ export class CreateBranchDto {
   @IsBoolean()
   is_active?: boolean;
 
-  /** Mã số 2 chữ số, phần `XX` của mã tài khoản con. Gửi `null` để bỏ trống. */
-  @ApiPropertyOptional({ nullable: true, example: '01' })
-  @ValidateIf((_, value) => value !== undefined && value !== null)
+  /** Số chi nhánh 2 chữ số (bắt buộc), phần `XX` của mã tài khoản con `<gốc><XX><Y>`. */
+  @ApiProperty({ example: '01' })
+  @IsString({ message: 'branchNo là bắt buộc' })
   @Matches(BRANCH_NO_PATTERN, { message: 'branchNo phải gồm đúng 2 chữ số' })
-  branchNo?: string | null;
+  branchNo: string;
 
   @ExtraDataField()
   extraData?: Record<string, unknown>;

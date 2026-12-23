@@ -70,6 +70,7 @@ Trừ `PUT garage-default` (mục cuối), không thêm `CoreRbacGuard`, `ParseU
 ## Mã số chi nhánh `branchNo` (2026-12-20, KINDU-5375/5376)
 
 - `branches_management.branch_no varchar(2)`, nullable, unique khi chưa xóa. DTO nhận `branchNo` gồm đúng 2 chữ số hoặc `null`; trùng trả 409.
+- Từ 2026-12-22 (KINDU-5964, migration `20261222231000-require-branch-no`): bắt buộc với chi nhánh còn sống, CHECK `CHK_branches_management_branch_no_required` (`is_deleted = true OR (branch_no IS NOT NULL AND branch_no ~ '^[0-9]{2}$')`). Cần `IS NOT NULL` vì `NULL ~ ...` cho NULL và CHECK coi là đạt. Từ 2026-12-23 (KINDU-5989) CHECK tạo `NOT VALID`: chi nhánh cũ thiếu số không chặn deploy, chỉ ghi log mã; ghi mới hoặc sửa chi nhánh vẫn phải có số; đủ số thì migration tự `VALIDATE`. Sau khi điền đủ số trên DB đích, chạy `ALTER TABLE branches_management VALIDATE CONSTRAINT CHK_branches_management_branch_no_required`. Create DTO bắt buộc `branchNo`; update từ chối `null`/`''`. Web form V1 khóa Lưu khi trống.
 - Chi nhánh đã có tài khoản con (`chart_of_accounts_management.branch_id`) thì khóa đổi `branchNo` (409) và không xóa được (`BranchReferenceService`).
 - Route thực tế: `/api/v2/branches`.
 

@@ -1,12 +1,18 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   IsUUID,
 } from 'class-validator';
+
+import {
+  FINANCE_BOOK_TYPES,
+  type FinanceBookType,
+} from '../constants/finance-book-type.constants';
 
 export class CreateBankAccountDto {
   @ApiProperty()
@@ -43,6 +49,11 @@ export class CreateBankAccountDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiProperty({ required: false, enum: FINANCE_BOOK_TYPES })
+  @IsIn(FINANCE_BOOK_TYPES)
+  @IsOptional()
+  bookType?: FinanceBookType;
 
   @ApiProperty({ required: false })
   @IsNumber()
@@ -90,6 +101,11 @@ export class UpdateBankAccountDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  @ApiProperty({ required: false, enum: FINANCE_BOOK_TYPES })
+  @IsIn(FINANCE_BOOK_TYPES)
+  @IsOptional()
+  bookType?: FinanceBookType;
 
   @ApiProperty({ required: false })
   @IsNumber()

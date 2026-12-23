@@ -18,11 +18,14 @@ import { GARAGE_ITEM_TYPES } from '../helpers/garage-item-code.helper';
 export const GARAGE_ITEM_MAX_UNIT_PRICE = 999_999_999_999;
 
 export class CreateGarageItemDto {
-  @ApiProperty({ description: 'Mã hàng, duy nhất; server chuẩn hóa chữ hoa' })
-  @IsNotEmpty()
+  @ApiPropertyOptional({
+    description:
+      'Mã hàng, duy nhất; server chuẩn hóa chữ hoa. Tạo mới để trống thì tự sinh theo `itemType` (DV-000001, phụ tùng HH-000001...)',
+  })
+  @IsOptional()
   @IsString()
   @MaxLength(128)
-  itemCode: string;
+  itemCode?: string;
 
   @ApiProperty()
   @IsNotEmpty()
@@ -40,6 +43,13 @@ export class CreateGarageItemDto {
   @IsOptional()
   @IsIn(GARAGE_ITEM_TYPES)
   itemType?: string;
+
+  @ApiPropertyOptional({
+    description: 'Dịch vụ gia công ngoài (GCN); loại khác DV luôn là false',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isOutsourced?: boolean;
 
   @ApiPropertyOptional({
     nullable: true,

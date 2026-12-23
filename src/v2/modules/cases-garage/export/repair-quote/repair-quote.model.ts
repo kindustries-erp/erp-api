@@ -1,5 +1,6 @@
 import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
 import type { CaseDetail } from '../../services/case-detail-query.service';
+import { buildRepairQuoteInsurance } from './repair-quote-insurance.model';
 
 /** Trường dòng cần cho báo giá: chung cho dòng thực làm và dòng xuất hóa đơn. */
 type CaseLine = Pick<
@@ -158,6 +159,7 @@ export function buildRepairQuoteModel(
     record.totalAmountWithTax ??
     subtotal - discount + vat;
   const paid = num(record.paidAmount);
+  const groups = { services: toGroup(services), parts: toGroup(parts) };
 
   return {
     party: {
@@ -182,8 +184,11 @@ export function buildRepairQuoteModel(
       advisorName: record.advisorName ?? '',
       completionNote: record.completionNote?.trim() ?? '',
     },
-    services: toGroup(services),
-    parts: toGroup(parts),
+    ...groups,
+    /** Có với xe bảo hiểm: in theo mẫu tách khách trả và bảo hiểm trả. */
+    insurance: quote?.isInsuranceVehicle
+      ? buildRepairQuoteInsurance(record, groups)
+      : null,
     totals: { subtotal, discount, vat, total, paid, remaining: total - paid },
   };
 }

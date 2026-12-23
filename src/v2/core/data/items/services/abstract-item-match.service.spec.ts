@@ -11,6 +11,7 @@ class TestItemService extends AbstractItemMatchService<TestItem, TestType> {
       entity: TestItem,
       types: ['AA', 'BB'],
       defaultType: 'AA',
+      sequencePrefixes: { AA: 'HH' },
       lockKey: 'test_items:ensure',
     });
   }
@@ -117,6 +118,30 @@ describe('AbstractItemMatchService', () => {
       );
       expect(maxQueries).toHaveLength(1);
       expect(String(maxQueries[0][0])).toContain('"test_items"');
+    });
+
+    it('loại có tiền tố riêng thì mã tự sinh nối dãy tiền tố đó, loại giữ nguyên', async () => {
+      const { items } = await service.ensureItems(
+        [{ itemName: 'Công sơn', itemType: 'AA' }],
+        manager as unknown as EntityManager,
+      );
+      expect(items[0]).toMatchObject({ itemCode: 'HH-000008', itemType: 'AA' });
+      expect(manager.query).toHaveBeenCalledWith(
+        expect.stringContaining('MAX('),
+        ['^HH-(\\d{6})$'],
+      );
+    });
+
+    it('allocateCode: khóa trước rồi mới đọc số lớn nhất', async () => {
+      const code = await service.allocateCode(
+        manager as unknown as EntityManager,
+        'BB',
+      );
+      expect(code).toBe('BB-000008');
+      expect(manager.query.mock.calls.map(([sql]) => String(sql))).toEqual([
+        expect.stringContaining('pg_advisory_xact_lock'),
+        expect.stringContaining('MAX('),
+      ]);
     });
 
     it('mặc định ghi nguồn MANUAL', async () => {

@@ -10,6 +10,7 @@ import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
 import { isLineDeleted } from '../helpers/case-override.helper';
+import { SERVICE_LINE_TYPE } from '../helpers/case-outsource.helper';
 import type { NativeQuote } from '../helpers/case-native-quote.helper';
 import {
   computeCaseTotals,
@@ -45,6 +46,8 @@ export class CaseLineWriter {
       taxRate: money(dto.taxRate),
       laborHours: money(dto.laborHours),
       partsCost: money(dto.partsCost),
+      isOutsourced:
+        dto.isOutsourced === true && dto.productTypeCode === SERVICE_LINE_TYPE,
       lineDiscountAmount: money(dto.lineDiscountAmount),
       surchargeAmount: money(dto.surchargeAmount),
       warehouseCode: dto.warehouseCode ?? null,

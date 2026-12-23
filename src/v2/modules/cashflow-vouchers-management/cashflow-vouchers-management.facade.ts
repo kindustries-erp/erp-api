@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import type { TraceabilityGraphDto } from '@/common/dto/document-traceability.dto';
+import { CompanyProfileManagementService } from '@/v2/modules/company-profile-management';
 import type { TableOptionsPage } from '@/common/utils/table-query';
 import { FinanceGraphService } from '@/v2/modules/document-graph-finance/services/finance-graph.service';
 import type { CashflowManagementDetail } from './dto/cashflow-management-response.dto';
@@ -8,7 +9,12 @@ import type {
   ExportCashflowManagementDto,
   QueryCashflowManagementDto,
 } from './dto/query-cashflow-management.dto';
+import type { QueryCashflowB03Dto } from './dto/cashflow-b03-report.dto';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
+import {
+  type B03Report,
+  CashflowB03ReportService,
+} from './services/cashflow-b03-report.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
 import { CashflowManagementExportService } from './services/cashflow-management-export.service';
 import {
@@ -38,6 +44,8 @@ export class CashflowVouchersManagementFacade {
     private readonly exporter: CashflowManagementExportService,
     private readonly suggestion: CashflowSuggestionService,
     private readonly graphs: FinanceGraphService,
+    private readonly b03: CashflowB03ReportService,
+    private readonly company: CompanyProfileManagementService,
   ) {}
 
   private async scope(
@@ -91,6 +99,20 @@ export class CashflowVouchersManagementFacade {
     dto: QueryCashflowManagementDto,
   ) {
     return this.analytics.getPartnerStats(await this.scope(caller, dto));
+  }
+
+  /** Báo cáo B03 theo tháng; nguồn BANK/CASH thu hẹp theo quyền như danh sách. */
+  async b03Report(
+    caller: CashflowManagementCaller,
+    dto: QueryCashflowB03Dto,
+  ): Promise<B03Report> {
+    const sourceType = await this.access.resolveSourceType(caller.userId);
+    return this.b03.report({
+      year: dto.year,
+      branchId: dto.branchId ?? caller.branchId ?? null,
+      sourceType: sourceType ?? null,
+      regime: dto.regime ?? (await this.company.getAccountingRegime()),
+    });
   }
 
   async findOne(
