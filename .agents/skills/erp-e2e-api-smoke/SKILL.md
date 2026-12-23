@@ -76,6 +76,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 ## Smoke hợp đồng flow và bút toán (2026-12-19, module `v2-layers`)
 
 - `NETOFF_SMOKE_WRITE=1 node test/smoke/netoff-flow-finance.smoke.mjs` (CÓ GHI DB): thêm J2 (ba lệnh cùng khóa gửi đồng thời chỉ ghi một lần) và K (bút toán chờ duyệt được dựng lại sau khi cấn và sau khi đảo).
+- `bun run test:smoke:approvals-inbox` (49 kiểm tra, CÓ GHI DB thử): hộp "Chờ tôi duyệt" `/api/v2/approvals-inbox`. 401 khi chưa đăng nhập, 400 khi tham số sai, `/count` khớp danh sách theo từng loại, sắp mới nhất trước; tạo đề nghị mua Garage `E2E-INBOX <mã>` rồi gửi duyệt thì người duyệt thấy, người tạo không thấy, duyệt xong thì biến mất. Dữ liệu thử ở trạng thái đã duyệt, không xóa. Lần chạy 2026-12-23 trên `erp_demo`: TOTAL 49, FAILED 0.
 - `POSTING_SMOKE_WRITE=1 bun run test:smoke:posting-refresh` (CÓ GHI DB): sửa dòng sổ quỹ và sửa hóa đơn thì bút toán chờ duyệt đổi theo. Sự kiện chỉ dựng lại bút toán đã có, không tạo mới, nên smoke gọi `sync` trước.
 - `garage-debts-legacy-split` kiểm phiếu thu V1 trừ sổ nợ V2, không còn đúng từ khi V2 tách khỏi V1 (KINDU-4905): không chạy.
 

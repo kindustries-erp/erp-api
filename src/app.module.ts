@@ -30,6 +30,7 @@ import { TablePreferencesModule } from './v2/modules/table-preferences/table-pre
 import { UserPreferencesModule } from './v2/modules/user-preferences/user-preferences.module';
 import { CalendarEventsModule } from './v2/modules/calendar-events-management/calendar-events.module';
 import { NotificationsInboxModule } from './v2/modules/notifications-inbox/notifications-inbox.module';
+import { ApprovalsInboxModule } from './v2/modules/approvals-inbox/approvals-inbox.module';
 import { FileAttachmentsModule } from './v2/modules/file-attachments-management/file-attachments-management.module';
 import { SchedulerJobsModule } from './v2/modules/scheduler-jobs/scheduler-jobs.module';
 import { SalesServiceOrdersCoreModule } from './sales-service-orders-core/sales-service-orders-core.module';
@@ -200,6 +201,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     CalendarEventsModule,
     SchedulerJobsModule,
     NotificationsInboxModule, // api-v2-module:notifications-inbox:module
+    ApprovalsInboxModule, // api-v2-module:approvals-inbox:module
     FileAttachmentsModule, // api-v2-module:file-attachments:module
     SalesServiceOrdersCoreModule,
     InventoryStockCoreModule,
