@@ -27,4 +27,8 @@ export class GarageProcurementOrder extends BaseProcurementOrderEntity {
     nullable: true,
   })
   supplierInvoiceNo: string | null;
+
+  /** Hóa đơn mua vào gắn với đơn (`finance_invoices`); hạch toán hóa đơn dùng để không ghi trùng chi phí. */
+  @Column({ type: 'uuid', name: 'supplier_invoice_id', nullable: true })
+  supplierInvoiceId: string | null;
 }

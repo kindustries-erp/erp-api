@@ -180,6 +180,11 @@ export interface PostingSource {
   /** Có thì lõi dùng thẳng các dòng này, không tra quy tắc và không xét `settlements`. */
   lines?: PostingPrebuiltLine[];
   /**
+   * Dòng ghi thêm sau các dòng của quy tắc; phải tự cân Nợ Có. Ví dụ hóa đơn mua về sau chuyển phần
+   * đã ghi lúc nhận hàng từ sổ không hóa đơn sang sổ có hóa đơn. Không dùng cùng `lines`.
+   */
+  extraLines?: PostingPrebuiltLine[];
+  /**
    * Tách vế giá trị hàng của quy tắc (mua: Nợ, bán: Có, không gồm thuế) theo tài khoản của từng mã hàng;
    * phần còn lại giữ tài khoản của quy tắc.
    */

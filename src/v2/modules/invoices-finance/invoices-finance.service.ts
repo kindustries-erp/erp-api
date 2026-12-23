@@ -120,6 +120,7 @@ export class FinanceInvoicesService {
     await this.assertBranchesExist(resolveBranchIds(dto));
     await this.assertCategory(dto.categoryId);
     const entity = await this.command.create(dto, userId ?? null);
+    await this.publishChanged([entity.id]);
     const branches = await this.query.findBranches([entity]);
     return {
       message: INVOICE_MESSAGES.CREATED,
@@ -192,7 +193,7 @@ export class FinanceInvoicesService {
     return { message: INVOICE_MESSAGES.BULK_UPDATED, data: result };
   }
 
-  /** Gọi sau khi lưu: hạch toán dựng lại bút toán của các hóa đơn vừa đổi. */
+  /** Gọi sau khi lưu: hạch toán tự sinh hoặc dựng lại bút toán chờ duyệt của các hóa đơn vừa đổi. */
   private publishChanged(ids: string[]): Promise<void> {
     return this.bus.publish([
       { type: 'DOCUMENT_CHANGED', scope: 'INVOICE', ids, actorId: null },

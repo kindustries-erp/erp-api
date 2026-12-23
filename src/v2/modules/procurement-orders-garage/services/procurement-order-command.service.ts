@@ -16,10 +16,13 @@ import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garag
 import type { RequestLinkPort } from '@/v2/core/data/procurement-orders/services/request-link.port';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
 import { GarageProcurementOrderLine } from '../entities/procurement-order-line.entity';
+import { assertPurchaseInvoice } from '../helpers/garage-order-invoice-link.helper';
 import { GARAGE_PROCUREMENT_REQUEST_LINK } from './garage-procurement-request-link.adapter';
 
 /** Chi nhánh trong payload tạo/sửa đơn. */
 type BranchInput = { branchId?: string | null; branchName?: string | null };
+/** Hóa đơn mua gắn với đơn; có thì phải là hóa đơn mua vào còn hiệu lực. */
+type InvoiceInput = { supplierInvoiceId?: string | null };
 
 @Injectable()
 export class GarageProcurementOrderCommandService extends AbstractProcurementOrderCommandService<
@@ -47,35 +50,51 @@ export class GarageProcurementOrderCommandService extends AbstractProcurementOrd
   /** Đơn garage luôn có chi nhánh: trống thì chi nhánh mặc định. */
   async createDraft(
     actor: OrderActor,
-    input: OrderDraftHeaderInput & BranchInput,
+    input: OrderDraftHeaderInput & BranchInput & InvoiceInput,
     lines: Array<OrderDraftLineInput & OrderDraftLineFields>,
     outerManager?: EntityManager,
   ): Promise<GarageProcurementOrder> {
-    return runInOptionalTransaction(this.dataSource, outerManager, async (m) =>
-      super.createDraft(
-        actor,
-        { ...input, ...(await fillGarageBranch(m, input)) },
-        lines,
-        m,
-      ),
+    return runInOptionalTransaction(
+      this.dataSource,
+      outerManager,
+      async (m) => {
+        if (input.supplierInvoiceId) {
+          await assertPurchaseInvoice(m, input.supplierInvoiceId);
+        }
+        return super.createDraft(
+          actor,
+          { ...input, ...(await fillGarageBranch(m, input)) },
+          lines,
+          m,
+        );
+      },
     );
   }
 
   /** Đổi hoặc xóa chi nhánh trên đơn nháp: xóa là về mặc định; chỉ sửa tên thì giữ nguyên cách cũ. */
   async updateHeader<P extends OrderHeaderPatch>(
     id: string,
-    patch: P & BranchInput,
+    patch: P & BranchInput & InvoiceInput,
     outerManager?: EntityManager,
   ): Promise<GarageProcurementOrder> {
-    if (patch.branchId === undefined) {
+    if (patch.branchId === undefined && !patch.supplierInvoiceId) {
       return super.updateHeader(id, patch, outerManager);
     }
-    return runInOptionalTransaction(this.dataSource, outerManager, async (m) =>
-      super.updateHeader(
-        id,
-        { ...patch, ...(await fillGarageBranch(m, patch)) },
-        m,
-      ),
+    return runInOptionalTransaction(
+      this.dataSource,
+      outerManager,
+      async (m) => {
+        if (patch.supplierInvoiceId) {
+          await assertPurchaseInvoice(m, patch.supplierInvoiceId);
+        }
+        if (patch.branchId === undefined)
+          return super.updateHeader(id, patch, m);
+        return super.updateHeader(
+          id,
+          { ...patch, ...(await fillGarageBranch(m, patch)) },
+          m,
+        );
+      },
     );
   }
 

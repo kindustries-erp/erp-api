@@ -1,8 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
-/** Bước của đơn mua có phát sinh bút toán: nhập kho, xác nhận nhận hàng không qua kho, chi tiền. */
-export type GarageOrderPostingStep = 'RECEIPT' | 'ACCEPTANCE' | 'PAYMENT';
+/** Bước của đơn mua có phát sinh bút toán: nhập kho, xác nhận nhận hàng không qua kho, hóa đơn mua, chi tiền. */
+export type GarageOrderPostingStep =
+  | 'RECEIPT'
+  | 'ACCEPTANCE'
+  | 'INVOICE'
+  | 'PAYMENT';
 
 export interface GarageOrderPostingEntry {
   id: string;
@@ -53,6 +57,13 @@ const ORDER_POSTINGS_SQL = `
       JOIN proc_order_lines_garage l ON l.id = a.order_line_id
       JOIN proc_orders_garage o ON o.id = a.order_id
      WHERE a.order_id = $1 AND a.is_voided = false
+    UNION ALL
+    SELECT 'INVOICE', ARRAY['INVOICE'], i.id, i.id,
+           coalesce(nullif(concat_ws('-', nullif(i.serial_no, ''), nullif(i.invoice_no, '')), ''), 'HĐ'),
+           i.invoice_date::date::text, i.total_amount, i.created_at
+      FROM proc_orders_garage o
+      JOIN finance_invoices i ON i.id = o.supplier_invoice_id AND i.is_deleted = false
+     WHERE o.id = $1
     UNION ALL
     SELECT 'PAYMENT', ARRAY['GARAGE_PAYMENT', 'BANK', 'CASH'],
            coalesce(v.cashflow_management_id, v.id), v.id, v.voucher_code,

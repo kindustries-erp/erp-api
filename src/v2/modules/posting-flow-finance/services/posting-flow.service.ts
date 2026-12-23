@@ -56,6 +56,8 @@ export class PostingFlowService
     actorId: string | null,
   ): Promise<void> {
     if (scope === 'STOCK') return this.syncStockQuietly(ids, actorId);
+    if (scope === 'INVOICE')
+      await this.createMissingQuietly(scope, ids, actorId);
     await this.refreshQuietly(scope, ids, actorId);
     if (scope === 'INVOICE') await this.syncInvoiceCases(ids, actorId);
   }
@@ -123,6 +125,35 @@ export class PostingFlowService
     } catch (error) {
       this.logger.warn(
         `Không dựng lại được bút toán STOCK: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * Hóa đơn vừa lưu mà chưa có bút toán thì tự sinh bút toán chờ duyệt, kế toán không cần bấm đồng bộ.
+   * Hóa đơn đã có bút toán do `refresh` dựng lại sau đó. Không bao giờ ném lỗi.
+   */
+  private async createMissingQuietly(
+    scope: PostingScope,
+    ids: string[],
+    actorId: string | null,
+  ): Promise<void> {
+    if (!ids.length) return;
+    try {
+      const meta = { actorId, idempotencyKey: null, dryRun: false, note: null };
+      const { issues } = await this.sync(
+        scope,
+        { dateFrom: STOCK_SYNC_FROM, dateTo: STOCK_SYNC_TO, ids },
+        meta,
+      );
+      if (issues.length) {
+        this.logger.warn(
+          `Không tự sinh được ${issues.length} bút toán ${scope}: ${issues[0].message}`,
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Không tự sinh được bút toán ${scope}: ${(error as Error).message}`,
       );
     }
   }

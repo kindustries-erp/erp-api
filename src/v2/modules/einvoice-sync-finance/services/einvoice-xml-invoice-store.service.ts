@@ -1,3 +1,4 @@
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
@@ -67,7 +68,23 @@ export class EinvoiceXmlInvoiceStore {
     private readonly dataSource: DataSource,
     private readonly branches: EinvoiceBranchResolver,
     private readonly mirror: LegacyInvoiceMirror,
+    private readonly bus: FlowEventBus,
   ) {}
+
+  /** Sau khi transaction xong: hạch toán tự sinh hoặc dựng lại bút toán chờ duyệt của hóa đơn. */
+  private async changed<T>(id: string | null, result: T): Promise<T> {
+    if (id) {
+      await this.bus.publish([
+        {
+          type: 'DOCUMENT_CHANGED',
+          scope: 'INVOICE',
+          ids: [id],
+          actorId: null,
+        },
+      ]);
+    }
+    return result;
+  }
 
   /**
    * Hóa đơn đã có theo khóa định danh như luồng Cổng: số chuẩn hóa, ký hiệu, năm lập, chiều,
@@ -88,7 +105,15 @@ export class EinvoiceXmlInvoiceStore {
    * Đã có thì chỉ bổ sung phần còn thiếu: XML, PDF, chi nhánh, dòng hàng (hoặc số của dòng), số HĐ gốc.
    * Mirror về V1 trong cùng transaction.
    */
-  upsertFromXml(
+  async upsertFromXml(
+    payload: XmlInvoicePayload,
+    files: XmlUpsertFiles = {},
+  ): Promise<XmlUpsertResult> {
+    const result = await this.saveFromXml(payload, files);
+    return this.changed(result.changed ? result.id : null, result);
+  }
+
+  private saveFromXml(
     payload: XmlInvoicePayload,
     files: XmlUpsertFiles = {},
   ): Promise<XmlUpsertResult> {

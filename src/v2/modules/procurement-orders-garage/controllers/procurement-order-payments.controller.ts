@@ -1,8 +1,11 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -12,6 +15,9 @@ import { RequirePermissions } from '@/auth/decorators/require-permissions.decora
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import { GarageProcurementOrderResponseDto } from '../dto/garage-procurement-order-response.dto';
+import { SetSupplierInvoiceDto } from '../dto/procurement-order.dto';
+import { GarageProcurementOrdersService } from '../procurement-orders-garage.service';
 import {
   readGarageOrderPayments,
   type GarageOrderPaymentSummary,
@@ -21,13 +27,36 @@ import {
   type GarageOrderPostingRow,
 } from '../helpers/garage-order-postings.reader';
 
-/** Thanh toán và bút toán theo từng bước của đơn mua Garage. Chỉ đọc. */
+/** Thanh toán, hóa đơn mua và bút toán theo từng bước của đơn mua Garage. */
 @ApiTags('procurement_orders')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/procurement-orders-garage')
 export class GarageProcurementOrderPaymentsController {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly service: GarageProcurementOrdersService,
+  ) {}
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_PROCUREMENT_ORDERS,
+    action: ErpAction.UPDATE,
+  })
+  @ApiOperation({
+    summary: 'Gắn hoặc gỡ hóa đơn mua của đơn mua (mọi trạng thái)',
+  })
+  @Patch(':id/supplier-invoice')
+  setSupplierInvoice(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetSupplierInvoiceDto,
+    @Req() req: { user?: { sub?: string } },
+  ): Promise<GarageProcurementOrderResponseDto> {
+    return this.service.setSupplierInvoice(
+      id,
+      dto.supplierInvoiceId,
+      req.user?.sub ?? '',
+    );
+  }
 
   @RequirePermissions({
     resource: ErpResource.GARAGE_PROCUREMENT_ORDERS,

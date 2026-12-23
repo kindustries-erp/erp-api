@@ -95,6 +95,36 @@ describe('buildPosting', () => {
     expect(warnings).toEqual([]);
   });
 
+  it('dòng ghi thêm: chuyển phần đã nhận hàng từ sổ không hóa đơn sang sổ có hóa đơn', () => {
+    const accepted = source({
+      invoiceFlag: 1,
+      itemLines: [{ accountId: '6422', amount: 1000 }],
+      extraLines: [
+        { side: 'CREDIT', accountId: '6422', amount: 1000, invoiceFlag: 0 },
+        { side: 'DEBIT', accountId: '331', amount: 1000, invoiceFlag: 0 },
+      ],
+    });
+    const { lines } = buildPosting(accepted, [purchase], defaults);
+    const rows = lines.map((l) =>
+      [l.accountId, l.debit, l.credit, l.invoiceFlag].join(':'),
+    );
+    expect(rows.sort()).toEqual(
+      [
+        '6422:1000:0:1',
+        '1331:100:0:1',
+        '331:0:1100:1',
+        '6422:0:1000:0',
+        '331:1000:0:0',
+      ].sort(),
+    );
+    expect(isBalanced(lines)).toBe(true);
+    // Số đã nhận đổi thì chứng từ đổi; hóa đơn không có dòng ghi thêm giữ vân tay cũ.
+    expect(fingerprintSource(accepted)).not.toBe(fingerprintSource(source()));
+    expect(fingerprintSource(source({ extraLines: [] }))).toBe(
+      fingerprintSource(source()),
+    );
+  });
+
   it('thuế lệch quá 1đ vẫn cân Nợ Có', () => {
     const { lines } = buildPosting(
       source({ total: 1200, preVat: 1000, vat: 100 }),

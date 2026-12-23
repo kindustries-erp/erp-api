@@ -23,6 +23,7 @@ import {
   UpdateAndConfirmProcurementOrderDto,
   UpdateProcurementOrderHeaderDto,
 } from './dto/procurement-order.dto';
+import { setGarageOrderSupplierInvoice } from './helpers/garage-order-invoice-link.helper';
 import { GarageProcurementOrderResponseDto } from './dto/garage-procurement-order-response.dto';
 import { GarageProcurementOrderListResponseDto } from './dto/garage-procurement-order-list-response.dto';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
@@ -310,7 +311,42 @@ export class GarageProcurementOrdersService {
     return this.findOne(id);
   }
 
-  /** Sau commit: báo hạch toán dựng bút toán của các lần xác nhận còn hiệu lực, gỡ bút toán của lần đã hủy. */
+  /**
+   * Gắn hoặc gỡ hóa đơn mua của đơn ở mọi trạng thái. Sau commit báo hạch toán dựng lại bút toán của
+   * hóa đơn cũ và mới: phần đã xác nhận nhận hàng của đơn quyết định các vế chuyển sổ của hóa đơn.
+   */
+  async setSupplierInvoice(
+    id: string,
+    invoiceId: string | null,
+    actorId: string,
+  ): Promise<GarageProcurementOrderResponseDto> {
+    const change = await this.dataSource.transaction((m) =>
+      setGarageOrderSupplierInvoice(m, id, invoiceId),
+    );
+    await this.invoicesChanged([change.previousId, change.currentId], actorId);
+    return this.findOne(id);
+  }
+
+  private async invoicesChanged(
+    ids: (string | null)[],
+    actorId: string,
+  ): Promise<void> {
+    const unique = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!unique.length) return;
+    await this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'INVOICE',
+        ids: unique,
+        actorId: actorId || null,
+      },
+    ]);
+  }
+
+  /**
+   * Sau commit: báo hạch toán dựng bút toán của các lần xác nhận còn hiệu lực, gỡ bút toán của lần đã hủy,
+   * rồi dựng lại bút toán của hóa đơn mua gắn với đơn (số đã nhận đổi thì vế chuyển sổ đổi).
+   */
   private async acceptancesChanged(
     orderId: string,
     actorId: string,
@@ -328,6 +364,12 @@ export class GarageProcurementOrdersService {
         actorId: actorId || null,
       },
     ]);
+    const [order]: { supplier_invoice_id: string | null }[] =
+      await this.dataSource.query(
+        `SELECT supplier_invoice_id FROM proc_orders_garage WHERE id = $1`,
+        [orderId],
+      );
+    await this.invoicesChanged([order?.supplier_invoice_id ?? null], actorId);
   }
 
   async approvalEvents(id: string): Promise<ApprovalEventResponseDto[]> {

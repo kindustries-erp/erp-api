@@ -61,6 +61,7 @@ async function call(path, method = 'GET', body) {
 const info = (r) => `${r.status} ${r.message}`;
 const vouchers = [];
 let orderId = null;
+let invoiceId = null;
 
 try {
   // ---------- A. Đơn mua có dòng dùng ngay ----------
@@ -290,7 +291,94 @@ try {
     cancel.ok && detail?.paymentStatus === 'PARTIAL',
     `${info(cancel)} | ${detail?.paymentStatus}`,
   );
+
+  // ---------- E. Hóa đơn mua về sau: tự vào chờ duyệt, không ghi trùng chi phí ----------
+  const invoiceNo = `E2E${Date.now()}`.slice(-12);
+  const invoice = await call('/invoices', 'POST', {
+    invoiceNo,
+    serialNo: 'E2E',
+    invoiceDate: today,
+    direction: 'IN',
+    sellerName: 'E2E NCC dùng ngay',
+    description: 'E2E smoke hóa đơn mua về sau',
+    preVatAmount: 1000000,
+    vatRate: 10,
+    vatAmount: 100000,
+    totalAmount: 1100000,
+  });
+  invoiceId = invoice.d?.id ?? null;
+  check('E1 tạo hóa đơn mua', invoice.ok && !!invoiceId, info(invoice));
+  const entryOf = async () => {
+    const rows = (await call(`${ORDERS}/${orderId}/postings`)).d ?? [];
+    const step = rows.find((p) => p.step === 'INVOICE');
+    return step?.entry
+      ? (await call(`/journal-entries-finance/${step.entry.id}`)).d
+      : null;
+  };
+  const sum = (lines, pick) =>
+    (lines ?? []).filter(pick).reduce((t, l) => t + Number(l.debit ?? 0), 0);
+
+  const link = await call(`${ORDERS}/${orderId}/supplier-invoice`, 'PATCH', {
+    supplierInvoiceId: invoiceId,
+  });
+  check(
+    'E2 gắn hóa đơn vào đơn đã đóng, số hóa đơn NCC điền theo hóa đơn',
+    link.ok &&
+      link.d?.supplierInvoiceId === invoiceId &&
+      link.d?.supplierInvoiceNo === invoiceNo,
+    `${info(link)} ${link.d?.supplierInvoiceNo}`,
+  );
+  const linked = await entryOf();
+  const flagOf = (l) => l.invoiceFlag ?? l.invoice_flag;
+  check(
+    'E3 hóa đơn lưu xong tự có bút toán chờ duyệt, không cần đồng bộ',
+    linked?.status === 'PENDING' && linked?.sourceType === 'INVOICE',
+    `${linked?.status} ${linked?.sourceType}`,
+  );
+  const debitWith = sum(linked?.lines, (l) => flagOf(l) === 1);
+  const debitWithout = sum(linked?.lines, (l) => flagOf(l) === 0);
+  const creditWithout = (linked?.lines ?? [])
+    .filter((l) => flagOf(l) === 0)
+    .reduce((t, l) => t + Number(l.credit ?? 0), 0);
+  check(
+    'E4 sổ có hóa đơn ghi 1.100.000; sổ không hóa đơn đảo đúng 1.000.000 đã nhận',
+    debitWith === 1100000 &&
+      debitWithout === 1000000 &&
+      creditWithout === 1000000,
+    JSON.stringify({ debitWith, debitWithout, creditWithout }) +
+      JSON.stringify(linked?.lines ?? null).slice(0, 400),
+  );
+
+  const unlink = await call(`${ORDERS}/${orderId}/supplier-invoice`, 'PATCH', {
+    supplierInvoiceId: null,
+  });
+  const journal = linked
+    ? (await call(`/journal-entries-finance/${linked.id}`)).d
+    : null;
+  check(
+    'E5 gỡ hóa đơn: bút toán chờ duyệt dựng lại, hết vế đảo sổ không hóa đơn',
+    unlink.ok &&
+      unlink.d?.supplierInvoiceId === null &&
+      journal?.status === 'PENDING' &&
+      sum(journal?.lines, (l) => flagOf(l) === 0) === 0 &&
+      sum(journal?.lines, () => true) === 1100000,
+    `${info(unlink)} ${JSON.stringify(journal?.lines ?? null).slice(0, 300)}`,
+  );
+  const sale = await call(`${ORDERS}/${orderId}/supplier-invoice`, 'PATCH', {
+    supplierInvoiceId: orderId,
+  });
+  check(
+    'E6 id không phải hóa đơn thì từ chối',
+    sale.status === 404,
+    info(sale),
+  );
 } finally {
+  if (invoiceId) {
+    await call(`${ORDERS}/${orderId}/supplier-invoice`, 'PATCH', {
+      supplierInvoiceId: null,
+    });
+    await call(`/invoices/${invoiceId}`, 'DELETE');
+  }
   // Dọn: hủy các phiếu chi thử (hủy mềm). Đơn mua thử đã đóng, giữ lại với tiền tố E2E.
   for (const id of vouchers)
     await call(`${VOUCHERS}/${id}/cancel`, 'POST', { note: 'E2E dọn' });
