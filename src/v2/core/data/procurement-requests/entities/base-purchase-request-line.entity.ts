@@ -11,7 +11,7 @@ export abstract class BasePurchaseRequestLineEntity extends CoreAuditedEntity {
   lineNo: number;
 
   @Column({ type: 'varchar', length: 16, name: 'line_type' })
-  lineType: 'GOODS' | 'SERVICE';
+  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
 
   @Index()
   @Column({ type: 'uuid', name: 'item_id', nullable: true })

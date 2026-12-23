@@ -6,7 +6,10 @@ export class ProcurementOrderLineResponseDto {
   @ApiProperty({ type: 'object', additionalProperties: true })
   extraData: Record<string, unknown>;
   @ApiProperty() lineNo: number;
-  @ApiProperty({ enum: ['GOODS', 'SERVICE'] }) lineType: 'GOODS' | 'SERVICE';
+  @ApiProperty({ enum: ['GOODS', 'SERVICE', 'EXPENSE'] }) lineType:
+    | 'GOODS'
+    | 'SERVICE'
+    | 'EXPENSE';
   @ApiProperty({ nullable: true }) itemId: string | null;
   @ApiProperty({ nullable: true }) itemCode: string | null;
   @ApiProperty({ nullable: true }) itemName: string | null;

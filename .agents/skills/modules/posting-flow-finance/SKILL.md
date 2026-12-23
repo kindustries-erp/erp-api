@@ -57,3 +57,12 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - Adapter dòng tiền điền `pinnedDimensions` cho vế tiền: TK gốc của danh mục, chi nhánh danh mục, Y theo `book_type`. Phần chưa cấn lấy Y theo `invoice_status` (bảng ở skill `cashflow-vouchers-management`), phần cấn hóa đơn luôn Y1.
 - Journal command: `splitLinesByBranch` → `pinLineDimensions` → `balanceBooks` (`v2/core/flows/posting/engines/posting-book-balance.ts`) → `dimensions.resolve`. `balanceBooks` thêm dòng TK `1388` "Chuyển giữa sổ" cho từng (chi nhánh, Y) lệch. Không cân khi thiếu TK 1388, có dòng thiếu chi nhánh hoặc Y, hoặc tổng lệch (dòng chưa phân chi nhánh thì để kế toán phân trước, tránh 1388 mồ côi).
 - Fingerprint thêm `pinnedDimensions` khi có, nên đổi Loại sổ hoặc chi nhánh danh mục thì sync dựng lại bút toán chưa khóa.
+
+## Nguồn mua hàng Garage: nhận hàng dùng ngay và phiếu chi đơn mua (2026-12-23, KINDU-6071)
+
+- Hai `source_type` mới thuộc scope `STOCK`, tự sinh bút toán `PENDING` chờ kế toán duyệt:
+  - `PURCHASE_ACCEPTANCE` (`adapters/stock/procurement-acceptance-posting.adapter.ts`): mỗi dòng `proc_order_acceptances_garage` chưa hủy. Nợ tài khoản chi phí/giá vốn của mã hàng hoặc nhóm hàng (`accountsOfRow().cogsAccountId`) / Có 331. Thiếu tài khoản thì rơi tài khoản tạm kèm cảnh báo.
+  - `GARAGE_PAYMENT` (`adapters/stock/garage-order-payment-posting.adapter.ts`): phiếu chi Garage `PAID` có `procurement_order_id` và chưa gắn dòng tiền kế toán. Nợ 331 / Có tiền mặt; phương thức khác tiền mặt thì vế Có là tài khoản tạm (chưa biết ngân hàng).
+- Kích hoạt: `acceptServices` / `voidAcceptance` của đơn mua và mọi lần ghi phiếu thu chi Garage (`GarageDebtsFlowEventsService`) publish `DOCUMENT_CHANGED` scope `STOCK`.
+- Cột `journal_entries_finance.source_type` là `varchar(20)`: tên nguồn mới không dài quá 20 ký tự (có spec chặn trong `stock-posting-source.adapter.spec.ts`). Thêm nguồn phải mở CHECK `CHK_journal_entries_finance_source_type` bằng migration.
+- Đề nghị mua và đơn mua không sinh bút toán. Hóa đơn mua gắn đơn mua chưa tự sinh bút toán và chưa có quy tắc chống ghi trùng với `PURCHASE_ACCEPTANCE` (việc còn mở).

@@ -91,6 +91,14 @@ export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
   caseId?: string;
 
   @ApiPropertyOptional({
+    description:
+      'Đơn mua Garage mà phiếu chi này thanh toán (chỉ phiếu chi, đơn đã phát hành, không vượt số còn phải trả)',
+  })
+  @IsOptional()
+  @IsUUID()
+  procurementOrderId?: string;
+
+  @ApiPropertyOptional({
     type: [CashflowVoucherCaseSplitDto],
     description:
       'Cấn trừ vào nhiều phiếu dịch vụ (tổng ≤ số tiền phiếu). Có thì không gửi caseId; phiếu dịch vụ đầu là phiếu chính. Mảng rỗng khi sửa = bỏ chia.',
@@ -150,5 +158,6 @@ export class UpdateCashflowVoucherGarageDto extends PartialType(
     'voucherType',
     'voucherCode',
     'status',
+    'procurementOrderId',
   ] as const),
 ) {}

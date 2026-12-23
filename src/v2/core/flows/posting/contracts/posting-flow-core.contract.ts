@@ -27,6 +27,7 @@ export type AccountSource = (typeof ACCOUNT_SOURCES)[number];
 export const AMOUNT_BASES = ['TOTAL', 'PRE_VAT', 'VAT'] as const;
 export type AmountBase = (typeof AMOUNT_BASES)[number];
 
+/** Cột `source_type` của sổ nhật ký là varchar(20): tên nguồn mới không dài quá 20 ký tự. */
 export const JOURNAL_SOURCE_TYPES = [
   'INVOICE',
   'BANK',
@@ -37,6 +38,8 @@ export const JOURNAL_SOURCE_TYPES = [
   'STOCK_RECEIPT',
   'STOCK_ADJUSTMENT',
   'SERVICE_CASE',
+  'PURCHASE_ACCEPTANCE',
+  'GARAGE_PAYMENT',
 ] as const;
 export type JournalSourceType = (typeof JOURNAL_SOURCE_TYPES)[number];
 
@@ -53,6 +56,9 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   STOCK_RECEIPT: 'STOCK',
   STOCK_ADJUSTMENT: 'STOCK',
   SERVICE_CASE: 'STOCK',
+  // Mua hàng Garage không qua kho và phiếu chi theo đơn mua: cùng nhóm tự sinh bút toán với kho.
+  PURCHASE_ACCEPTANCE: 'STOCK',
+  GARAGE_PAYMENT: 'STOCK',
   MANUAL: null,
 };
 

@@ -1,4 +1,5 @@
 import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
 import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
@@ -45,6 +46,7 @@ export class GarageProcurementOrdersService {
     private readonly approvers: ApproverDirectoryService,
     private readonly flow: GarageProcurementOrderFlowService,
     private readonly requestRef: GarageProcurementOrderRequestRefService,
+    private readonly bus: FlowEventBus,
   ) {}
 
   stats() {
@@ -291,6 +293,7 @@ export class GarageProcurementOrdersService {
     await this.dataSource.transaction((m) =>
       this.fulfilment.accept(m, id, actorId, dto.items),
     );
+    await this.acceptancesChanged(id, actorId);
     return this.findOne(id);
   }
 
@@ -303,7 +306,28 @@ export class GarageProcurementOrdersService {
     await this.dataSource.transaction((m) =>
       this.fulfilment.voidAcceptance(m, id, acceptanceId, actorId, reason),
     );
+    await this.acceptancesChanged(id, actorId);
     return this.findOne(id);
+  }
+
+  /** Sau commit: báo hạch toán dựng bút toán của các lần xác nhận còn hiệu lực, gỡ bút toán của lần đã hủy. */
+  private async acceptancesChanged(
+    orderId: string,
+    actorId: string,
+  ): Promise<void> {
+    const rows: { id: string }[] = await this.dataSource.query(
+      `SELECT id FROM proc_order_acceptances_garage WHERE order_id = $1`,
+      [orderId],
+    );
+    if (!rows.length) return;
+    await this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'STOCK',
+        ids: rows.map((r) => r.id),
+        actorId: actorId || null,
+      },
+    ]);
   }
 
   async approvalEvents(id: string): Promise<ApprovalEventResponseDto[]> {

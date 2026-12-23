@@ -19,9 +19,9 @@ import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator
 import { TableQueryDto } from '@/common/dto/table-query.dto';
 
 export class GarageProcurementRequestLineDto {
-  @ApiProperty({ enum: ['GOODS', 'SERVICE'] })
-  @IsIn(['GOODS', 'SERVICE'])
-  lineType: 'GOODS' | 'SERVICE';
+  @ApiProperty({ enum: ['GOODS', 'SERVICE', 'EXPENSE'] })
+  @IsIn(['GOODS', 'SERVICE', 'EXPENSE'])
+  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
 
   @ApiPropertyOptional() @IsOptional() @IsUUID() itemId?: string;
   @ApiPropertyOptional()

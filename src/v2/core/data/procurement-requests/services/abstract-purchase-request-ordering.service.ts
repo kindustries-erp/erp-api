@@ -15,7 +15,7 @@ import {
 export interface OrderingItem {
   requestLineId: string;
   qty: number;
-  lineType?: 'GOODS' | 'SERVICE';
+  lineType?: 'GOODS' | 'SERVICE' | 'EXPENSE';
 }
 
 /** Số lượng lưu cột numeric(18,3): làm tròn 3 chữ số. */

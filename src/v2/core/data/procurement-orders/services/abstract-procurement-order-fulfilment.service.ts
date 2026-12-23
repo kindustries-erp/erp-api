@@ -15,6 +15,7 @@ import {
 import { BaseProcurementOrderEntity } from '../entities/base-procurement-order.entity';
 import { BaseProcurementOrderLineEntity } from '../entities/base-procurement-order-line.entity';
 import { BaseProcurementOrderAcceptanceEntity } from '../entities/base-procurement-order-acceptance.entity';
+import { isStockLineType } from '../contracts/procurement-line-type.contract';
 import { fulfillmentStatusOf } from './procurement-order-engine.service';
 
 export interface FulfilmentItem {
@@ -28,7 +29,7 @@ const toQty = (n: number): string => String(Math.round(n * 1000) / 1000);
 /**
  * Giao nhận đơn mua. Hai đường tách hẳn nhau:
  * - applyGoodsReceipt: chỉ dòng GOODS, được gọi từ phiếu nhập kho.
- * - accept / voidAcceptance: chỉ dòng SERVICE, qua biên bản nghiệm thu.
+ * - accept / voidAcceptance: dòng SERVICE (nghiệm thu) và EXPENSE (xác nhận đã nhận hàng dùng ngay).
  * Mọi thao tác khóa header trước, ghi số lượng và tính lại trạng thái trong cùng transaction.
  */
 export abstract class AbstractProcurementOrderFulfilmentService<
@@ -56,9 +57,9 @@ export abstract class AbstractProcurementOrderFulfilmentService<
 
     for (const item of items) {
       const line = this.findLine(lines, item.orderLineId);
-      if (line.lineType !== 'GOODS') {
+      if (!isStockLineType(line.lineType)) {
         throw new ConflictException(
-          'Dòng dịch vụ không nhập kho, hãy nghiệm thu',
+          'Dòng dịch vụ hoặc dùng ngay không nhập kho, hãy xác nhận đã nhận trên đơn mua',
         );
       }
       this.addFulfilled(line, item.qty);
@@ -82,8 +83,10 @@ export abstract class AbstractProcurementOrderFulfilmentService<
 
     for (const item of items) {
       const line = this.findLine(lines, item.orderLineId);
-      if (line.lineType !== 'GOODS') {
-        throw new ConflictException('Dòng dịch vụ không có phiếu nhập kho');
+      if (!isStockLineType(line.lineType)) {
+        throw new ConflictException(
+          'Dòng dịch vụ hoặc dùng ngay không có phiếu nhập kho',
+        );
       }
       const next = Number(line.qtyFulfilled) - item.qty;
       if (!(item.qty > 0) || next < -1e-9) {
@@ -97,7 +100,7 @@ export abstract class AbstractProcurementOrderFulfilmentService<
     await this.refreshHeader(manager, header, lines);
   }
 
-  /** Nghiệm thu dịch vụ. Từ chối dòng GOODS và vượt phần còn lại. */
+  /** Nghiệm thu dịch vụ hoặc xác nhận đã nhận hàng dùng ngay. Từ chối dòng GOODS và vượt phần còn lại. */
   async accept(
     manager: EntityManager,
     orderId: string,
@@ -112,7 +115,7 @@ export abstract class AbstractProcurementOrderFulfilmentService<
     const rows: DeepPartial<A>[] = [];
     for (const item of items) {
       const line = this.findLine(lines, item.orderLineId);
-      if (line.lineType !== 'SERVICE') {
+      if (isStockLineType(line.lineType)) {
         throw new ConflictException(
           'Dòng hàng hóa nhập qua phiếu nhập kho, không nghiệm thu',
         );
