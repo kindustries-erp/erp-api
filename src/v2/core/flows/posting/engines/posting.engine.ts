@@ -322,6 +322,14 @@ export function fingerprintSource(
   }
   if (dimensional) {
     parts.push([...source.branchIds].sort(), source.invoiceFlag ?? null);
+    // Chỉ thêm khi có, để bút toán cũ không ghim giữ nguyên dấu vân tay.
+    if (source.pinnedDimensions?.length) {
+      parts.push(
+        source.pinnedDimensions
+          .map((p) => `${p.accountId}:${p.branchId}:${p.invoiceFlag}`)
+          .sort(),
+      );
+    }
   }
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }

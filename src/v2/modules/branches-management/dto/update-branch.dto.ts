@@ -32,11 +32,12 @@ export class UpdateBranchDto {
   @IsBoolean()
   is_active?: boolean;
 
-  /** Mã số 2 chữ số, phần `XX` của mã tài khoản con. Gửi `null` để bỏ trống. */
-  @ApiPropertyOptional({ nullable: true, example: '01' })
-  @ValidateIf((_, value) => value !== undefined && value !== null)
+  /** Số chi nhánh 2 chữ số. Không gửi thì giữ nguyên; không cho xóa trống (`null`, `''`). */
+  @ApiPropertyOptional({ example: '01' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString({ message: 'branchNo không được để trống' })
   @Matches(BRANCH_NO_PATTERN, { message: 'branchNo phải gồm đúng 2 chữ số' })
-  branchNo?: string | null;
+  branchNo?: string;
 
   @ExtraDataField()
   extraData?: Record<string, unknown>;

@@ -44,6 +44,8 @@ export interface CashflowManagementRow {
   categoryId: string | null;
   /** Có hóa đơn (true), không hóa đơn (false), chưa chọn (null). */
   hasInvoice: boolean | null;
+  /** HAS / NONE / PENDING; null là chưa khai. */
+  invoiceStatus: string | null;
   cashflowClassification: string | null;
   cashflowPurpose: string | null;
   paymentMethod: string | null;

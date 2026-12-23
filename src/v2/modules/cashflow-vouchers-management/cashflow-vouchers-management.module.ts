@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { CompanyProfileManagementModule } from '@/v2/modules/company-profile-management/company-profile-management.module';
+
 import { ExportJobsBankStatementsModule } from '@/v2/modules/export-jobs-bank-statements';
 import { DocumentGraphFinanceModule } from '@/v2/modules/document-graph-finance/document-graph-finance.module';
 import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
@@ -23,6 +25,7 @@ import { CashflowMastersController } from './controllers/cashflow-masters.contro
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
+import { CashflowB03ReportService } from './services/cashflow-b03-report.service';
 import { CashflowImportFileOwnerPolicy } from './helpers/cashflow-import-file-owner.policy';
 import { CashflowImportBatchService } from './services/cashflow-import-batch.service';
 import { CashflowImportPreviewService } from './services/cashflow-import-preview.service';
@@ -72,6 +75,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     PostingRulesFinanceModule,
     ExportJobsBankStatementsModule,
     CashflowMastersLookupModule,
+    CompanyProfileManagementModule,
   ],
   // Controller có route tĩnh (`bank-accounts`, `manual`, ...) đứng trước controller đọc có `GET :id`.
   controllers: [
@@ -86,6 +90,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementQueryService,
     CashflowManagementDetailService,
     CashflowAnalyticsService,
+    CashflowB03ReportService,
     CashflowSourceAccessService,
     CashflowVouchersManagementFacade,
     CashflowVouchersManagementWriteFacade,

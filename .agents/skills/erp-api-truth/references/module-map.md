@@ -33,6 +33,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
 | `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), ana… |
 | `document-graph-finance` | Bộ đọc sơ đồ "Chứng từ liên kết" V2 (src/v2/modules/document-graph-finance) dùng chung cho phiếu dịch vụ, hóa đơn và dòng tiền, chỉ đọc bảng… |
+| `einvoice-drafts-finance` | Module v2 hóa đơn nháp Viettel SInvoice dùng chung (api/v2/einvoice-drafts-finance) - bảng einvoice_drafts_finance theo loại chứng từ + ID, … |
 | `einvoice-sync-finance` | Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction… |
 | `employees-core` | Module tri thức Nhân viên V2 trong erp-api gồm lõi base-only src/v2/core/data/employees (BaseEmployeeEntity, EmployeeRef) và module src/v2/m… |
 | `erp-inventory-adjustments` | Module tri thức Quản lý Kiểm kê & Điều chỉnh Kho trong ERP |
@@ -48,6 +49,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `erp-suppliers` | Module tri thức Quản lý Đối Tác Kinh Doanh (Khách Hàng & Nhà Cung Cấp / Business Partners) trong erp-api (business-partners-core) và erp-web |
 | `erp-users` | Module tri thức Quản lý Người dùng & Tài khoản Hệ thống (ERP Users / User Management) trong erp-api (V1: users & users-admin; V2: users-mana… |
 | `file-attachments` | Module backend file đính kèm dùng chung (v2) tại /api/v2/file-attachments-management và /api/v2/invoices/:id/attachments, bảng file_attachme… |
+| `financial-statements-finance` | Báo cáo tài chính V2 chỉ đọc từ bút toán V2 - cân đối số phát sinh, B02 (KQKD) và B01 (CĐKT) theo TT200 hoặc TT133, bút toán số dư đầu kỳ |
 | `garage-bank-reconciliation` | Module tri thức Đối Soát Sao Kê Ngân Hàng Với Phiếu Dịch Vụ Garage & Tạo Phiếu Thu Xưởng (Bank Statement to Garage Case Reconciliation & Cas… |
 | `garage-cases` | Module tri thức Quản lý Vụ việc Dịch vụ Garage & Sửa chữa xe (Garage Cases, Service Lines, Receivables, Payables, Auto-Sync & Gross Profit A… |
 | `garage-cashflow` | Module tri thức Quản lý Thu Chi Xưởng (Garage Cashflow) trong erp-api (kgara-api-core) |

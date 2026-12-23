@@ -175,3 +175,68 @@ describe('CashflowMasterService ghi danh mục', () => {
     );
   });
 });
+
+describe('CashflowMasterService TK con theo chi nhánh và Loại sổ', () => {
+  const child = {
+    id: 'c-021',
+    accountCode: '11211021',
+    baseAccountId: 'base-11211',
+    branchId: 'b-dt',
+    invoiceFlag: 1,
+  };
+  const bank = {
+    branchId: 'b-dt',
+    bankCode: 'TCB',
+    bankName: 'TCB',
+    accountNumber: '1',
+    accountName: 'TCB - 1',
+    accountingAccountId: 'c-021',
+  };
+
+  it('chọn đúng TK con của chi nhánh và sổ tài chính thì lưu TK gốc', async () => {
+    const { svc, saved } = setup({ account: child });
+    await svc.create('BANK', bank);
+    expect(saved[0].row).toMatchObject({ accountingAccountId: 'base-11211' });
+  });
+
+  it('TK con của chi nhánh khác bị chặn', async () => {
+    const { svc } = setup({ account: { ...child, branchId: 'b-pq' } });
+    await expect(svc.create('BANK', bank)).rejects.toThrow('11211021');
+  });
+
+  it('TK con Y=1 với Sổ quản trị bị chặn; TK con Y=0 thì được', async () => {
+    await expect(
+      setup({ account: child }).svc.create('BANK', {
+        ...bank,
+        bookType: 'MANAGEMENT',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const ok = setup({ account: { ...child, invoiceFlag: 0 } });
+    await ok.svc.create('BANK', { ...bank, bookType: 'MANAGEMENT' });
+    expect(ok.saved[0].row).toMatchObject({
+      accountingAccountId: 'base-11211',
+      bookType: 'MANAGEMENT',
+    });
+  });
+
+  it('sửa: kiểm theo chi nhánh và Loại sổ đang lưu khi không gửi lại', async () => {
+    const { svc, saved } = setup({
+      found: {
+        id: 'cb',
+        branchId: 'b-dt',
+        bookType: 'MANAGEMENT',
+        accountingAccountId: 'base-1111',
+        isDeleted: false,
+      },
+      account: { ...child, invoiceFlag: 0 },
+    });
+    await svc.update('CASH', 'cb', { accountingAccountId: 'c-021' });
+    expect(saved[0].row).toMatchObject({ accountingAccountId: 'base-11211' });
+  });
+
+  it('TK gốc (không có baseAccountId) giữ nguyên', async () => {
+    const { svc, saved } = setup({ account: { id: 'base-11211' } });
+    await svc.create('BANK', { ...bank, accountingAccountId: 'base-11211' });
+    expect(saved[0].row).toMatchObject({ accountingAccountId: 'base-11211' });
+  });
+});

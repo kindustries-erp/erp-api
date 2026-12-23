@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsInt,
   IsNumber,
   IsOptional,
@@ -69,6 +70,13 @@ export class CaseServiceLineDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   partsCost?: number;
+  @ApiPropertyOptional({
+    description:
+      'Dịch vụ gia công ngoài (GCN), tiền lấy theo `partsCost`; dòng khác DV luôn là false',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isOutsourced?: boolean;
   @ApiPropertyOptional()
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })

@@ -45,6 +45,8 @@ export function toCaseServiceResponse(s: CaseLineGarage): CaseServiceResponse {
     insuranceApprovedAmount: num(s.insuranceApprovedAmount),
     totalCost: num(s.totalCost),
     costAllocationType: s.costAllocationType ?? null,
+    isOutsourced: s.isOutsourced === true,
+    outsourceCost: null,
     externalDeletedAt: iso(s.externalDeletedAt),
     extraData: s.extraData ?? {},
     overriddenFields: overriddenFields(s.overrides),

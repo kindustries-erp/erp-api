@@ -136,10 +136,16 @@ describe('BranchController HTTP routes', () => {
       code: 'HN',
       name: 'Ha Noi',
       is_active: false,
+      branchNo: '04',
       address: 'ignored',
       extra: 1,
     };
-    const accepted = { code: 'HN', name: 'Ha Noi', is_active: false };
+    const accepted = {
+      code: 'HN',
+      name: 'Ha Noi',
+      is_active: false,
+      branchNo: '04',
+    };
     await request(app.getHttpServer())
       .post('/api/v2/branches')
       .send(body)
@@ -155,7 +161,7 @@ describe('BranchController HTTP routes', () => {
   it('accepts the exact UI payload shape and an empty PATCH body', async () => {
     await request(app.getHttpServer())
       .post('/api/v2/branches')
-      .send({ code: 'HN', name: 'Ha Noi' })
+      .send({ code: 'HN', name: 'Ha Noi', branchNo: '04' })
       .expect(201);
     await request(app.getHttpServer())
       .patch('/api/v2/branches/id-1')
@@ -164,6 +170,7 @@ describe('BranchController HTTP routes', () => {
     expect(service.create).toHaveBeenLastCalledWith({
       code: 'HN',
       name: 'Ha Noi',
+      branchNo: '04',
     });
     expect(service.update).toHaveBeenLastCalledWith('id-1', {});
   });
@@ -175,7 +182,11 @@ describe('BranchController HTTP routes', () => {
       .expect(400);
     await request(app.getHttpServer())
       .post('/api/v2/branches')
-      .send({ code: 'HN', name: 'Ha Noi', is_active: 'abc' })
+      .send({ code: 'HN', name: 'Ha Noi', branchNo: '04', is_active: 'abc' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/v2/branches')
+      .send({ code: 'HN', name: 'Ha Noi' })
       .expect(400);
     await request(app.getHttpServer())
       .post('/api/v2/branches')

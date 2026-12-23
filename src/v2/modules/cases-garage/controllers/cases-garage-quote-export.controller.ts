@@ -21,7 +21,17 @@ import { CaseRepairQuoteExportService } from '../services/case-repair-quote-expo
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-/** Tải Excel "Báo giá sửa chữa" của một phiếu (menu In báo giá phía web). Cùng quyền xem phiếu. */
+function sendXlsx(
+  res: Response,
+  { buffer, fileName }: { buffer: Buffer; fileName: string },
+): void {
+  res.setHeader('Content-Type', XLSX_MIME);
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  res.setHeader('Content-Length', buffer.length);
+  res.end(buffer);
+}
+
+/** Tải Excel "Báo giá sửa chữa" và "Quyết toán lệnh" của một phiếu (menu In báo giá phía web). Cùng quyền xem phiếu. */
 @ApiTags('cases-garage')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -43,14 +53,26 @@ export class CasesGarageQuoteExportController {
     @CurrentBranchId() branchId: string | undefined,
     @Res() res: Response,
   ) {
-    const { buffer, fileName } = await this.quotes.export(
-      branchId,
-      id,
-      query.lineSet,
+    sendXlsx(res, await this.quotes.export(branchId, id, query.lineSet));
+  }
+
+  @RequirePermissions({ resource: ErpResource.GARAGE, action: ErpAction.READ })
+  @AuditLog({
+    module: 'cases-garage',
+    actionType: 'EXPORT_EXCEL',
+    entityType: 'GARAGE_CASE',
+  })
+  @ApiOperation({ summary: 'Xuất Excel quyết toán lệnh của phiếu' })
+  @Get(':id/export/insurance-settlement')
+  async insuranceSettlement(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query() query: RepairQuoteExportQueryDto,
+    @CurrentBranchId() branchId: string | undefined,
+    @Res() res: Response,
+  ) {
+    sendXlsx(
+      res,
+      await this.quotes.exportSettlement(branchId, id, query.lineSet),
     );
-    res.setHeader('Content-Type', XLSX_MIME);
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-    res.setHeader('Content-Length', buffer.length);
-    res.end(buffer);
   }
 }

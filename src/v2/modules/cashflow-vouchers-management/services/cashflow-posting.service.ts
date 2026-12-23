@@ -102,16 +102,24 @@ export class CashflowPostingService {
     return this.read(row);
   }
 
-  /** Đổi chi nhánh của dòng đã hạch toán thì chia lại bút toán (gọi trong transaction của lệnh sửa). */
-  reallocate(
+  /**
+   * Đổi chi nhánh của dòng đã hạch toán thì chia lại bút toán (gọi trong transaction của lệnh sửa).
+   * Vế tiền giữ chi nhánh và Loại sổ của danh mục.
+   */
+  async reallocate(
     manager: EntityManager,
     row: CashflowVoucherManagement,
   ): Promise<void> {
+    const source = await this.sources.load(manager, row.sourceType, row.id);
     return this.journal.reallocate(
       manager,
       row.sourceType,
       row.id,
       row.branchIds ?? [],
+      {
+        pinnedDimensions: source?.pinnedDimensions ?? [],
+        bookTransferAccountId: source?.bookTransferAccountId ?? null,
+      },
     );
   }
 

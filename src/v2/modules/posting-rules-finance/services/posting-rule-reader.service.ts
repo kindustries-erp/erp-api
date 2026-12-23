@@ -16,6 +16,7 @@ const DEFAULT_CODES = {
   tempPurchaseId: 'T0003',
   receivableId: '131',
   payableId: '331',
+  bookTransferId: '1388',
 } as const;
 
 const TEMP_CODE_PATTERN = 'T0%';
@@ -84,6 +85,10 @@ export class PostingRuleReaderService implements PostingRulePort {
       tempPurchaseId: idOf(DEFAULT_CODES.tempPurchaseId),
       receivableId: idOf(DEFAULT_CODES.receivableId),
       payableId: idOf(DEFAULT_CODES.payableId),
+      // Không bắt buộc: DB chưa có 1388 thì không cân sổ, hạch toán vẫn chạy.
+      bookTransferId:
+        accounts.find((a) => a.accountCode === DEFAULT_CODES.bookTransferId)
+          ?.id ?? null,
       tempAccountIds: accounts
         .filter((a) => a.accountCode.startsWith('T0'))
         .map((a) => a.id),

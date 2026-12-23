@@ -59,7 +59,7 @@ export function masterBalancesSql(kind: CashflowManagementSourceType): string {
     GROUP BY acc.id
   )
   SELECT a.id, a.branch_id AS "branchId", br.name AS "branchName",
-         a.accounting_account_id AS "accountingAccountId", ${columns},
+         a.accounting_account_id AS "accountingAccountId", a.book_type AS "bookType", ${columns},
          a.currency, a.is_active AS "isActive", a.created_at AS "createdAt",
          to_char(base.period_date, 'YYYY-MM-DD') AS "periodDate",
          (COALESCE(base.amount, 0) + f.before)::float8 AS "openingBalance",

@@ -10,7 +10,7 @@ export interface QuoteLogoImage {
 }
 
 const LOGO_HEIGHT_PX = 56;
-/** Logo nằm trong vùng cột H–J (chỉ số 7–9). */
+/** Logo nằm trong vùng từ cột H (chỉ số 7). */
 const LOGO_FIRST_COL = 7;
 /** Quy đổi gần đúng độ rộng cột Excel (ký tự) sang px. */
 const PX_PER_CHAR = 7.5;
@@ -71,14 +71,18 @@ export function fallbackQuoteLogo(): QuoteLogoImage | null {
   return fallback;
 }
 
-/** Vị trí logo: cao 56px, giữ tỉ lệ, canh phải trong vùng cột H–J. */
-export function placeQuoteLogo(logo: Pick<QuoteLogoImage, 'width' | 'height'>) {
-  const widths = REPAIR_QUOTE_COLUMN_WIDTHS.slice(LOGO_FIRST_COL).map(
-    (chars) => chars * PX_PER_CHAR,
-  );
+/** Vị trí logo: cao `heightPx` (mặc định 56px), giữ tỉ lệ, canh phải trong vùng từ cột H tới cột cuối của mẫu. */
+export function placeQuoteLogo(
+  logo: Pick<QuoteLogoImage, 'width' | 'height'>,
+  columnWidths: readonly number[] = REPAIR_QUOTE_COLUMN_WIDTHS,
+  heightPx = LOGO_HEIGHT_PX,
+) {
+  const widths = columnWidths
+    .slice(LOGO_FIRST_COL)
+    .map((chars) => chars * PX_PER_CHAR);
   const area = widths.reduce((a, b) => a + b, 0);
   const ratio = logo.height ? logo.width / logo.height : 2;
-  const width = Math.min(area, Math.round(LOGO_HEIGHT_PX * ratio));
+  const width = Math.min(area, Math.round(heightPx * ratio));
   const height = Math.round(width / ratio);
   // Đổi độ lệch px thành chỉ số cột thập phân mà ExcelJS dùng cho `tl`.
   let offset = area - width;

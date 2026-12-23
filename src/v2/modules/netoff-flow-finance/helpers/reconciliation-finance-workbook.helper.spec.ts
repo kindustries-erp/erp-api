@@ -134,8 +134,9 @@ describe('file đối chiếu (ghi rồi đọc lại)', () => {
     });
     expect(read.rows).toHaveLength(1);
     expect(read.rows[0].amount).toBe(700);
+    // Nhóm suy ra từ mục đích: "Khác" thuộc hoạt động kinh doanh (B03 06/07).
     expect(read.rows[0].fields).toMatchObject({
-      classification: 'OTHER',
+      classification: 'OPERATING',
       purpose: 'OTHER',
     });
     expect(read.errors.map((e) => e.rowNumber)).toEqual([3, 4]);

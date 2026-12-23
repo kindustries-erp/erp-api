@@ -25,6 +25,13 @@ export type GarageItemType = (typeof GARAGE_ITEM_TYPES)[number];
 
 export const DEFAULT_GARAGE_ITEM_TYPE: GarageItemType = 'PT';
 
+/** Phụ tùng nối tiếp dãy `HH-xxxxxx` đang dùng từ KGara, không sinh dãy `PT-` riêng. */
+export const GARAGE_SEQUENCE_PREFIXES: Partial<Record<GarageItemType, string>> =
+  { PT: 'HH' };
+
+/** Loại hàng được đánh dấu gia công ngoài (GCN). */
+export const GARAGE_SERVICE_ITEM_TYPE: GarageItemType = 'DV';
+
 /** Cấu hình nhóm hàng truyền cho lõi `items-core`. */
 export const GARAGE_ITEM_KIT = {
   types: GARAGE_ITEM_TYPES,

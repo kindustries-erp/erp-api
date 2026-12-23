@@ -1,6 +1,7 @@
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { CaseStatus } from '../entities/case-garage.enums';
 import { LEGACY_HAS_LINKED_INVOICE_SQL as LINKED } from '../legacy-source/legacy-case.sql';
+import { einvoiceExportedSql } from './case-einvoice-filter.helper';
 import { CaseDataWarning } from '../rules/case-warnings.rules';
 import {
   COMPUTED_WARNING_SQL,
@@ -63,7 +64,7 @@ export function paymentStatusSql(
   return cond.length ? `(${cond.join(' OR ')})` : null;
 }
 
-/** Bộ lọc đặc thù của danh sách vụ việc không phải cột đơn (tab trạng thái, tiến độ thu, loại trừ, HĐ liên kết, cảnh báo). */
+/** Bộ lọc đặc thù của danh sách vụ việc không phải cột đơn (tab trạng thái, tiến độ thu, loại trừ, HĐ liên kết, HĐ Viettel, cảnh báo). */
 export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
   if (!filters) return;
   const tab = filters.statusTab;
@@ -113,6 +114,10 @@ export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
     if (linked.includes('NO')) cond.push(`NOT ${LINKED}`);
     if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`);
   }
+  const einvoices = filters.einvoices?.length
+    ? einvoiceExportedSql(filters.einvoices)
+    : null;
+  if (einvoices) qb.andWhere(einvoices);
   if (filters.dataWarnings?.length) {
     applyWarningFilter(qb, filters.dataWarnings);
   }

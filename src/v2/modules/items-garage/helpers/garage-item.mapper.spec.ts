@@ -27,6 +27,7 @@ describe('GarageItem mapper', () => {
       itemName: 'Lọc dầu',
       unit: undefined,
       itemType: undefined,
+      isOutsourced: false,
       itemGroup: null,
       unitPrice: null,
       purchasePrice: null,

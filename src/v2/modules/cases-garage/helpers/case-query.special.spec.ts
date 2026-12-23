@@ -65,6 +65,18 @@ describe('applyCaseSpecialFilters: tình trạng thu/chi', () => {
     expect(paymentStatusSql('p', 't', ["x' OR 1=1", 'toString'])).toBeNull();
   });
 
+  it('einvoices: khách, bảo hiểm (nháp và đã phát hành), chưa xuất; nối OR, bỏ giá trị lạ', () => {
+    const [both] = where({ einvoices: ['CUSTOMER', 'INSURER', 'x'] });
+    expect(both).toContain(`"e"."status" IN ('SENT', 'ISSUED')`);
+    expect(both).toMatch(
+      /"buyer_role" = 'CUSTOMER'\) OR EXISTS .*"buyer_role" = 'INSURER'\)\)$/,
+    );
+    const [none] = where({ einvoices: ['NONE'] });
+    expect(none).toMatch(/^\(NOT EXISTS /);
+    expect(none).not.toContain('buyer_role');
+    expect(where({ einvoices: ["x' OR 1=1", 'toString'] })).toEqual([]);
+  });
+
   it('receivableStatus so đã thu với tổng phải thu', () => {
     const [sql] = where({ receivableStatus: ['PARTIAL'] });
     expect(sql).toContain('COALESCE("c"."total_amount_with_tax", 0)');
