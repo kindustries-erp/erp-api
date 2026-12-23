@@ -7,6 +7,7 @@
  */
 
 const TIMESTAMP_SUFFIX = /(?<!\d)(\d{14}|\d{13})$/;
+const TRAILING_14_DIGITS = /(\d{14})$/;
 
 /** `YYYYMMDDHHmmss` (UTC) thành ms. Trả về NaN nếu không phải ngày hợp lệ. */
 const parseCompactDate = (digits: string): number => {
@@ -29,6 +30,7 @@ const parseCompactDate = (digits: string): number => {
  * Khóa thời gian của tên migration.
  * - Kết thúc bằng 14 số hợp lệ: ms của ngày đó (UTC).
  * - Kết thúc bằng 13 số: chính giá trị epoch ms.
+ * - 14 số cuối dính chữ số đứng trước nhưng vẫn là ngày hợp lệ (năm >= 2000): ms của ngày đó.
  * - Tên khác: lấy 13 ký tự cuối như TypeORM (để không đổi thứ tự của các migration lạ).
  */
 export const migrationChronologicalKey = (name: string): number => {
@@ -40,6 +42,13 @@ export const migrationChronologicalKey = (name: string): number => {
       if (!Number.isNaN(ms)) return ms;
     }
     return Number(digits);
+  }
+  // Hậu tố dính chữ số khác (vd `Tt133` + `20261223000000`, `B03` + `20261222202000`):
+  // vẫn đọc 14 số cuối nếu là ngày thật từ năm 2000, kẻo bị xếp về năm 1978.
+  const tail = TRAILING_14_DIGITS.exec(name);
+  if (tail && Number(tail[1].slice(0, 4)) >= 2000) {
+    const ms = parseCompactDate(tail[1]);
+    if (!Number.isNaN(ms)) return ms;
   }
   return parseInt(name.substr(-13), 10);
 };

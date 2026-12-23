@@ -39,6 +39,16 @@ const DEPENDENCY_PAIRS: Array<[string, string]> = [
     'AddModuleConfigAndExclusionsToKgaraCases1789500000000',
     'RemoveGarageCaseExcludeFlagsFromEav20261014130000',
   ],
+  // cột accounting_regime do 20261222230000 thêm, 20261223000000 đổi DEFAULT
+  [
+    'AddCompanyAccountingRegime20261222230000',
+    'DefaultAccountingRegimeTt13320261223000000',
+  ],
+  // cột book_type / invoice_status có trước khi đổi mục đích B03
+  [
+    'AddFinanceMasterBookType20261222200000',
+    'CashflowPurposeB0320261222202000',
+  ],
 ];
 
 describe('migration order over src/migrations', () => {
