@@ -12,9 +12,11 @@ import type {
   TraceabilitySummaryDto,
 } from '@/common/dto/document-traceability.dto';
 import {
+  checkPermissionMatch,
   ErpAction,
   ErpResource,
   RbacAccessService,
+  resolveRouteBranchScope,
 } from '@/v2/core/platform/rbac';
 
 import type { DocumentGraphReader } from '../contracts/document-graph.contract';
@@ -43,6 +45,9 @@ const resourcesOf = (docType: TraceabilityNodeType): ErpResource[] =>
   READ_RESOURCES[docType] ?? [ErpResource.SUPER_ADMIN];
 
 type WalkedNode = WalkedGraph['nodes'][number];
+
+/** Quyền đọc một loại chứng từ: `null` là đọc mọi chi nhánh, mảng là chỉ các chi nhánh đó. */
+type TypeAccess = Map<TraceabilityNodeType, string[] | null>;
 
 const restrictedNode = (node: WalkedNode): TraceabilityNodeDto => ({
   id: node.id,
@@ -107,11 +112,19 @@ export class DocumentGraphService {
     const walked = await walkDocumentGraph(reader, rootId);
     if (!walked) throw new NotFoundException('Không tìm thấy chứng từ gốc');
 
-    const readable = await this.readableTypes(walked, userId);
+    const linked = walked.nodes.slice(1);
+    const access = await this.typeAccess(linked, userId);
+    const branches = await this.branchesOfScoped(reader, linked, access);
+    const canRead = (node: WalkedNode): boolean => {
+      const allowed = access.get(node.docType);
+      if (allowed === undefined) return false;
+      if (allowed === null) return true;
+      // Quyền giới hạn chi nhánh: chứng từ chưa gán chi nhánh hoặc không rõ chi nhánh cũng bị che.
+      return (branches.get(node.id) ?? []).some((id) => allowed.includes(id));
+    };
     const nodes = walked.nodes.map((node): TraceabilityNodeDto => {
       const isCurrent = node.depth === 0;
-      if (!isCurrent && !readable.has(node.docType))
-        return restrictedNode(node);
+      if (!isCurrent && !canRead(node)) return restrictedNode(node);
       return {
         ...node,
         isCurrent,
@@ -136,23 +149,36 @@ export class DocumentGraphService {
     };
   }
 
-  private async readableTypes(
-    walked: WalkedGraph,
+  /** Một lần đọc quyền: loại nào đọc được, và nếu quyền bị giới hạn thì ở những chi nhánh nào. */
+  private async typeAccess(
+    linked: WalkedNode[],
     userId: string,
-  ): Promise<Set<TraceabilityNodeType>> {
-    const types = new Set(walked.nodes.slice(1).map((node) => node.docType));
-    const checked = await Promise.all(
-      [...types].map(async (docType) => ({
-        docType,
-        allowed: await this.rbac.hasAnyPermission(
-          userId,
-          resourcesOf(docType).map((resource) => ({
-            resource,
-            action: ErpAction.READ,
-          })),
-        ),
-      })),
-    );
-    return new Set(checked.filter((c) => c.allowed).map((c) => c.docType));
+  ): Promise<TypeAccess> {
+    const grants = await this.rbac.getUserPermissions(userId);
+    const access: TypeAccess = new Map();
+    for (const docType of new Set(linked.map((node) => node.docType))) {
+      const required = resourcesOf(docType).map((resource) => ({
+        resource,
+        action: ErpAction.READ,
+      }));
+      const allowed = required.some((req) =>
+        checkPermissionMatch(grants, req.resource, req.action),
+      );
+      if (!allowed) continue;
+      const scope = resolveRouteBranchScope(grants, [], required);
+      access.set(docType, scope.restricted ? scope.branchIds : null);
+    }
+    return access;
+  }
+
+  /** Chỉ hỏi chi nhánh của những chứng từ thuộc loại mà quyền đọc bị giới hạn. */
+  private async branchesOfScoped(
+    reader: DocumentGraphReader,
+    linked: WalkedNode[],
+    access: TypeAccess,
+  ): Promise<Map<string, string[]>> {
+    const scoped = linked.filter((node) => access.get(node.docType));
+    if (!scoped.length || !reader.branchesOf) return new Map();
+    return reader.branchesOf(scoped);
   }
 }

@@ -262,6 +262,8 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - Route có tham số `?branchId` riêng (B03) phải khai `queryParam`, nếu không query thắng header đã ép.
 - `GET /api/v2/branches` không gắn `@BranchScoped` (quyền `branches` không mang `branchIds`) nhưng đọc `@StrictBranchId()`: đang khóa chi nhánh thì chỉ trả chi nhánh đó, để ô lọc cột Chi nhánh không gợi ý chi nhánh khác.
 - Hộp Chờ duyệt (`api/v2/approvals-inbox`) không qua `CoreRbacGuard`: `ApprovalsInboxService.allowedSources` tự tính phạm vi bằng `resolveRouteBranchScope` và truyền `strictBranchIds` cho nguồn (không kèm chứng từ chưa gán chi nhánh).
-- Còn mở: sơ đồ chứng từ liên kết (`document-graph`) kiểm quyền từng nút nhưng chưa xét chi nhánh của nút liên kết; bản ghi gán nhiều chi nhánh thì người của một chi nhánh trong đó đọc và sửa được cả bản ghi.
+- Sơ đồ chứng từ liên kết (`document-graph`): `DocumentGraphService.build` đọc quyền một lần, loại chứng từ nào quyền đọc bị giới hạn chi nhánh thì hỏi `reader.branchesOf(nodes)`; chứng từ liên kết thuộc chi nhánh khác, chưa gán chi nhánh, hoặc bộ đọc không khai `branchesOf` thì bị che (`restricted`, ẩn số tiền, đối tác, nhãn cạnh). `FinanceGraphReader.branchesOf` tra `finance_invoices`, `cashflow_vouchers_management`, `journal_entries_finance`. Chứng từ gốc vẫn do route kiểm.
+- Bản ghi gán nhiều chi nhánh: người của một chi nhánh trong đó đọc và sửa được cả bản ghi (chủ ý, guard dùng `some`).
+- Vai trò mẫu trên `erp_demo` (tạo qua API 2026-12-24): `Kế toán Đào Trí`, `Kế toán Phổ Quang`, mỗi vai trò 18 quyền (6 tài nguyên dùng chung bảng × read/create/update) kèm `branchIds` của chi nhánh. Staging và production chưa có.
 - Lưu quyền (`PATCH /api/v2/rbac-roles/:roleId/permissions`): `normalizeGrantConditions` kiểm `branchIds` là mảng UUID của chi nhánh còn tồn tại, sai thì 400 và quyền cũ giữ nguyên (kiểm trước khi xóa).
-- Smoke: `bun run test:smoke:rbac-branch-scope` (51 kiểm tra, tự tạo và dọn vai trò, tài khoản `ai-test-branch-*`).
+- Smoke: `bun run test:smoke:rbac-branch-scope` (52 kiểm tra, tự tạo và dọn vai trò, tài khoản `ai-test-branch-*`).

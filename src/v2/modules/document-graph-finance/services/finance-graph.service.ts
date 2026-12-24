@@ -28,6 +28,7 @@ export class FinanceGraphService {
       {
         root: (rootId) => this.reader.root(docType, rootId),
         expand: (node) => this.reader.expand(node),
+        branchesOf: (nodes) => this.reader.branchesOf(nodes),
       },
       id,
       userId,

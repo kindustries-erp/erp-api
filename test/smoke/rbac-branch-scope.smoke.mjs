@@ -276,6 +276,20 @@ try {
       res.status === 200,
       res.status,
     );
+    const graph = await raw(
+      `/api/v2/invoices/${ownInv.id}/traceability`,
+      'GET',
+      token,
+    );
+    const graphNodes = graph.data?.nodes ?? graph.data?.data?.nodes ?? [];
+    check(
+      'hóa đơn: sơ đồ chứng từ liên kết của hóa đơn mình 200, nút bị che không lộ số tiền',
+      graph.status === 200 &&
+        graphNodes
+          .filter((n) => n.restricted)
+          .every((n) => n.amount === null && n.partnerName === null),
+      `${graph.status} nút=${graphNodes.length} che=${graphNodes.filter((n) => n.restricted).length}`,
+    );
   }
   const stats = await raw('/api/v2/invoices/stats', 'GET', token);
   check('hóa đơn: stats 200', stats.status === 200, stats.status);
