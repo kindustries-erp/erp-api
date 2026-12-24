@@ -267,3 +267,4 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - Vai trò mẫu trên `erp_demo` (tạo qua API 2026-12-24): `Kế toán Đào Trí`, `Kế toán Phổ Quang`, mỗi vai trò 18 quyền (6 tài nguyên dùng chung bảng × read/create/update) kèm `branchIds` của chi nhánh. Staging và production chưa có.
 - Lưu quyền (`PATCH /api/v2/rbac-roles/:roleId/permissions`): `normalizeGrantConditions` kiểm `branchIds` là mảng UUID của chi nhánh còn tồn tại, sai thì 400 và quyền cũ giữ nguyên (kiểm trước khi xóa).
 - Smoke: `bun run test:smoke:rbac-branch-scope` (52 kiểm tra, tự tạo và dọn vai trò, tài khoản `ai-test-branch-*`).
+- Cập nhật 2026-12-24 (KINDU-6134): `api/v2/invoice-debts-finance` (công nợ V2 theo đối tác) gắn `@BranchScoped()` ở mức controller; người bị giới hạn chi nhánh chỉ thấy công nợ của hóa đơn gắn chi nhánh mình, gửi chi nhánh khác bị 403.

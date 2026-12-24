@@ -413,6 +413,59 @@ try {
     debtDetail.status === 403,
     debtDetail.status,
   );
+  const DEBT_KEYS = 'summary_keys=totalAmount,balanceAmount';
+  const debtsV2 = await raw(
+    `/api/v2/invoice-debts-finance?page=1&pageSize=5&${DEBT_KEYS}`,
+    'GET',
+    token,
+  );
+  const debtsV2Scoped = await raw(
+    `/api/v2/invoice-debts-finance?page=1&pageSize=5&${DEBT_KEYS}`,
+    'GET',
+    admin,
+    undefined,
+    H(scoped.id),
+  );
+  const debtsV2All = await raw(
+    `/api/v2/invoice-debts-finance?page=1&pageSize=5&${DEBT_KEYS}`,
+    'GET',
+    admin,
+  );
+  const debtTotal = (res) => res.data?.summaries?.totalAmount?.total;
+  check(
+    'công nợ V2: danh sách 200 (guard ép chi nhánh)',
+    debtsV2.status === 200 && totalOf(debtsV2) > 0,
+    `${debtsV2.status}, ${totalOf(debtsV2)} đối tác`,
+  );
+  check(
+    `công nợ V2: người giới hạn chỉ thấy số liệu ${CODE}`,
+    totalOf(debtsV2) === totalOf(debtsV2Scoped) &&
+      debtTotal(debtsV2) === debtTotal(debtsV2Scoped) &&
+      totalOf(debtsV2) < totalOf(debtsV2All),
+    `${totalOf(debtsV2)}/${totalOf(debtsV2Scoped)}/${totalOf(debtsV2All)}`,
+  );
+  const debtsV2Other = await raw(
+    '/api/v2/invoice-debts-finance?page=1&pageSize=5',
+    'GET',
+    token,
+    undefined,
+    H(other.id),
+  );
+  check(
+    `công nợ V2: chi nhánh ${OTHER} bị 403`,
+    debtsV2Other.status === 403,
+    debtsV2Other.status,
+  );
+  const debtsV2Options = await raw(
+    '/api/v2/invoice-debts-finance/column-options?column=partnerName&pageSize=5',
+    'GET',
+    token,
+  );
+  check(
+    'công nợ V2: column-options 200',
+    debtsV2Options.status === 200 && itemsOf(debtsV2Options).length > 0,
+    debtsV2Options.status,
+  );
 
   // ---- Nhân sự ----
   const emp = await raw('/api/v2/employees?page=1&pageSize=50', 'GET', token);

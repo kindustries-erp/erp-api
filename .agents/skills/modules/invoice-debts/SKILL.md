@@ -212,3 +212,14 @@ bun run build
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `invoice-debts-export-background.v2.spec.ts`.
+
+## Công nợ V2 theo đối tác (`invoice-debts-finance`, 2026-12-24, KINDU-6134)
+- Module `src/v2/modules/invoice-debts-finance`, route `api/v2/invoice-debts-finance`, chỉ đọc. Không dùng lại query V1 trên `erp_invoices`: tính từ `finance_invoices` cộng sổ cấn trừ V2 qua helper `@/v2/core/data/invoices` (`INVOICE_DEBT_AGG_SQL`, `invoiceAmountSql`), cùng quy tắc với danh sách hóa đơn V2 và `partner-debt-analytics`.
+- `GET /`: mỗi đối tác một dòng (`id`, `taxCode`, `partnerName`, `invoiceCount`, `totalAmount`, `paidAmount`, `balanceAmount`, `maxAgingDays`, `lastInvoiceDate`). `partner_type=CUSTOMER` (mặc định, hóa đơn `OUT`, đối tác là bên mua) hoặc `SUPPLIER` (hóa đơn `IN`, đối tác là bên bán). Đối tác không có MST gom theo tên, `id` dạng `NAME:<tên>`. Tuổi nợ tính theo ngày Việt Nam, chỉ trên hóa đơn còn nợ. Mặc định xếp còn nợ giảm dần. Lọc thêm `payment_status` = `paid | partial | unpaid`.
+- Response list chuẩn v2 `{ items, pagination, summaries }`; `summary_keys` nhận `invoiceCount`, `totalAmount`, `paidAmount`, `balanceAmount`. Lọc cột, sắp xếp, gợi ý dùng helper chung `table-query` trên bảng nguồn là truy vấn con (`PARTNER_DEBTS_SQL` alias `p`); vì không có entity nên đếm bằng `COUNT(*)` thô, không dùng `getCount()`.
+- `GET /column-options`: `column`, `search`, `filters`, `partner_type`.
+- Quyền: `invoice_debts:read` hoặc `invoices:read`. Controller gắn `@BranchScoped()`, service lọc `branch_ids` theo `@CurrentBranchId()`.
+- Chi tiết một đối tác không có route riêng: web gọi `GET api/v2/invoices/partner-debt-analytics` và `GET api/v2/invoices?partner_tax_code=&direction=`.
+- Chưa có trong V2: khoản chưa phân bổ, cấn trừ từ trang công nợ, Dashboard, xuất Excel (vẫn ở V1 `erp-invoices/debts`).
+- Spec: `invoice-debts-query.service.spec.ts` (8 case). Smoke: `rbac-branch-scope` (4 kiểm tra công nợ V2).
+- Web: `erp-web/src/v2/modules/invoice-debts` (`pages/InvoiceDebtsPage.tsx` hai tab Phải thu, Phải trả; `drawers/partner-debt-drawer`), PageKey `invoice-debts-finance`. Trang V1 `/invoice-debts` giữ nguyên.
