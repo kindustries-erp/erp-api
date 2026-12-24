@@ -19,6 +19,7 @@ export interface InvoiceSourceRow {
   description: string | null;
   seller_name: string | null;
   buyer_name: string | null;
+  partner_id?: string | null;
   total_amount: string | number;
   pre_vat_amount: string | number | null;
   vat_amount: string | number | null;
@@ -57,6 +58,7 @@ export interface CashflowSourceRow {
   reference_number: string | null;
   correspondent_name: string | null;
   partner_name: string | null;
+  partner_id?: string | null;
   classification: string | null;
   purpose: string | null;
   money_account_id: string | null;
@@ -147,6 +149,7 @@ export function toInvoiceSource(
     subjectName:
       (row.direction === 'IN' ? row.seller_name : row.buyer_name)?.trim() ||
       null,
+    partnerId: row.partner_id ?? null,
     reference,
     branchIds: own.length ? own : garage ? [garage] : orderBranches.slice(0, 1),
     ...(itemLines.length > 0 && { itemLines }),
@@ -198,6 +201,7 @@ export function toCashflowSource(
     description:
       row.note || row.description || row.reference_number || row.voucher_code,
     subjectName: row.correspondent_name || row.partner_name || null,
+    partnerId: row.partner_id ?? null,
     reference: row.reference_number || row.voucher_code,
     branchIds: branchesOf(row),
     invoiceFlag: remainderFlagOf(row),

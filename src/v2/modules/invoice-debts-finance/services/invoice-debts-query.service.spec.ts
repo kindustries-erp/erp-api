@@ -27,6 +27,14 @@ const RAW_ROW = {
   balance_amount: '1000.50',
   max_aging_days: 42,
   last_invoice_date: new Date(2026, 8, 29),
+  partner_id: 'p-1',
+  ledger_debit: '2000',
+  ledger_credit: '300',
+  ledger_balance: '1700',
+  ledger_balance_y1: '1500',
+  ledger_balance_y0: '200',
+  pending_balance: '1700',
+  difference_amount: '699.5',
 };
 
 describe('InvoiceDebtsQueryService', () => {
@@ -66,15 +74,24 @@ describe('InvoiceDebtsQueryService', () => {
     expect(qb.from).toHaveBeenCalledWith(PARTNER_DEBTS_SQL, 'p');
     expect(qb.setParameters).toHaveBeenCalledWith({
       direction: 'OUT',
+      acct: '131%',
+      sign: 1,
       branchId: null,
+      y: null,
     });
   });
 
   it('phải trả đọc hóa đơn mua vào và khóa theo chi nhánh được truyền', async () => {
-    await service.list({ partner_type: 'SUPPLIER' }, 'branch-1');
+    await service.list(
+      { partner_type: 'SUPPLIER', invoice_flag: '0' },
+      'branch-1',
+    );
     expect(qb.setParameters).toHaveBeenCalledWith({
       direction: 'IN',
+      acct: '331%',
+      sign: -1,
       branchId: 'branch-1',
+      y: 0,
     });
   });
 
@@ -93,6 +110,14 @@ describe('InvoiceDebtsQueryService', () => {
         balanceAmount: 1000.5,
         maxAgingDays: 42,
         lastInvoiceDate: '2026-09-29',
+        partnerId: 'p-1',
+        ledgerDebit: 2000,
+        ledgerCredit: 300,
+        ledgerBalance: 1700,
+        ledgerBalanceY1: 1500,
+        ledgerBalanceY0: 200,
+        pendingBalance: 1700,
+        differenceAmount: 699.5,
       },
     ]);
     expect(result.pagination).toMatchObject({
@@ -113,10 +138,10 @@ describe('InvoiceDebtsQueryService', () => {
     expect(items[0].lastInvoiceDate).toBeNull();
   });
 
-  it('mặc định xếp còn nợ giảm dần, cột lạ không lọt vào ORDER BY', async () => {
+  it('mặc định xếp số dư sổ cái giảm dần, cột lạ không lọt vào ORDER BY', async () => {
     await service.list({ sort: 'id; DROP TABLE x' });
     expect(qb.orderBy).toHaveBeenCalledWith(
-      'p.balance_amount',
+      'p.ledger_balance',
       'DESC',
       'NULLS LAST',
     );
@@ -151,7 +176,10 @@ describe('InvoiceDebtsQueryService', () => {
     );
     expect(qb.setParameters).toHaveBeenLastCalledWith({
       direction: 'IN',
+      acct: '331%',
+      sign: -1,
       branchId: 'b1',
+      y: null,
     });
     expect(findTableColumnOptions).toHaveBeenCalledWith(
       qb,
@@ -163,7 +191,93 @@ describe('InvoiceDebtsQueryService', () => {
   });
 });
 
+describe('ledgerLines', () => {
+  const build = () => {
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce([{ total: '3' }])
+      .mockResolvedValueOnce([
+        {
+          id: 'l1',
+          entry_id: 'e1',
+          entry_no: null,
+          entry_date: '2026-12-23',
+          status: 'PENDING',
+          source_type: 'PURCHASE_ACCEPTANCE',
+          source_id: 's1',
+          description: 'Nhận hàng',
+          account_code: '331010',
+          invoice_flag: 0,
+          debit: '0',
+          credit: '300000',
+          branch_id: 'b1',
+        },
+      ]);
+    const escape = jest.fn((sql: string, params: object) => [
+      sql,
+      Object.values(params),
+    ]);
+    const service = new InvoiceDebtsQueryService({
+      query,
+      driver: { escapeQueryWithParameters: escape },
+    } as unknown as DataSource);
+    return { service, escape };
+  };
+
+  it('đọc dòng 331 không hóa đơn của một đối tác, khóa chi nhánh, đổi số sang number', async () => {
+    const { service, escape } = build();
+    const result = await service.ledgerLines(
+      { partner_type: 'SUPPLIER', partner_key: '0101', invoice_flag: '0' },
+      'b1',
+    );
+    const [sql, params] = escape.mock.calls[1];
+    expect(sql).toContain('TRIM(bp.tax_code) = :partnerKey');
+    expect(sql).toContain("e.status IN ('PENDING', 'POSTED')");
+    expect(sql).toContain('e.is_deleted = false');
+    expect(params).toMatchObject({
+      acct: '331%',
+      sign: -1,
+      branchId: 'b1',
+      y: 0,
+      partnerKey: '0101',
+      limit: 50,
+      offset: 0,
+    });
+    expect(result.pagination.total).toBe(3);
+    expect(result.items[0]).toMatchObject({
+      sourceType: 'PURCHASE_ACCEPTANCE',
+      invoiceFlag: 0,
+      credit: 300000,
+      debit: 0,
+    });
+  });
+
+  it('khóa đối tác không ghép chuỗi vào SQL', async () => {
+    const { service, escape } = build();
+    await service.ledgerLines({ partner_key: "x' OR 1=1 --" });
+    expect(escape.mock.calls[0][0]).not.toContain('OR 1=1');
+    const other = build();
+    await other.service.ledgerLines({ partner_key: 'UNASSIGNED' });
+    expect(other.escape.mock.calls[0][0]).toContain('l.partner_id IS NULL');
+    const byId = build();
+    await byId.service.ledgerLines({ partner_key: 'PARTNER:abc' });
+    expect(byId.escape.mock.calls[0][1]).toMatchObject({ partnerKey: 'abc' });
+  });
+});
+
 describe('PARTNER_DEBTS_SQL', () => {
+  it('số chính lấy từ dòng 131/331 của bút toán chờ duyệt và đã duyệt, lọc Y và chi nhánh của dòng', () => {
+    expect(PARTNER_DEBTS_SQL).toContain('a.account_code LIKE :acct');
+    expect(PARTNER_DEBTS_SQL).toContain("e.status IN ('PENDING', 'POSTED')");
+    expect(PARTNER_DEBTS_SQL).toContain(
+      'l.branch_id = CAST(:branchId AS uuid)',
+    );
+    expect(PARTNER_DEBTS_SQL).toContain(
+      'COALESCE(l.invoice_flag, 0) = CAST(:y AS smallint)',
+    );
+    expect(PARTNER_DEBTS_SQL).toContain('FULL JOIN');
+  });
+
   it('chỉ lấy hóa đơn chưa xóa, đúng chiều, đúng chi nhánh và chỉ cấn trừ còn hiệu lực', () => {
     expect(PARTNER_DEBTS_SQL).toContain('e.is_deleted = false');
     expect(PARTNER_DEBTS_SQL).toContain('e.direction = :direction');

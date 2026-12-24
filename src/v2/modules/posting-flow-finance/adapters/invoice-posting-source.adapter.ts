@@ -19,6 +19,7 @@ import {
   toInvoiceSource,
   type InvoiceSourceRow,
 } from '../helpers/posting-source.mapper';
+import { partnerByTaxCodeSql } from '../helpers/posting-partner.sql';
 
 /** `$1` là trạng thái thuế không còn hiệu lực. Hóa đơn điều chỉnh âm không hạch toán tự động. */
 const selectSql = (where: string) => `
@@ -27,7 +28,10 @@ const selectSql = (where: string) => `
          i.description, i.seller_name,
          coalesce(nullif(trim(i.buyer_name), ''), i.buyer_personal_name) AS buyer_name,
          i.total_amount, i.pre_vat_amount, i.vat_amount, i.branch_ids, i.branch_id,
-         c.code AS category_code
+         c.code AS category_code,
+         ${partnerByTaxCodeSql(
+           "CASE WHEN i.direction = 'IN' THEN i.seller_tax_code ELSE i.buyer_tax_code END",
+         )} AS partner_id
     FROM finance_invoices i
     LEFT JOIN categories_management c ON c.id = i.category_id AND c.is_deleted = false
    WHERE i.is_deleted = false

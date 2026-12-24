@@ -12,6 +12,7 @@ import {
   toStockSource,
   vnDate,
 } from './stock-document-posting.base';
+import { partnerOfGarageCaseSql } from '../../helpers/posting-partner.sql';
 
 export interface ServiceCaseHeaderRow extends StockDocumentHeaderRow {
   receivable: string | number;
@@ -71,6 +72,7 @@ export class ServiceCasePostingAdapter extends StockDocumentPostingBase<ServiceC
     SELECT c.id, c.case_code AS document_no,
            ${vnDate('coalesce(c.completed_at, c.delivered_at, c.updated_at)')} AS entry_date,
            c.customer_name AS partner_name, c.branch_id,
+           ${partnerOfGarageCaseSql('c')} AS partner_id,
            coalesce(c.customer_receivable_amount + coalesce(c.insurer_receivable_amount, 0),
                     c.insurer_receivable_amount, c.total_amount_with_tax, 0) AS receivable
       FROM cases_garage c

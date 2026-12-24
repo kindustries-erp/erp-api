@@ -8,6 +8,7 @@ import { GarageCustomerCommandService } from './services/garage-customer-command
 import { GarageCustomerQueryService } from './services/garage-customer-query.service';
 import { GarageCustomerResolverService } from './services/garage-customer-resolver.service';
 import { GarageCustomerVehiclesService } from './services/garage-customer-vehicles.service';
+import { GaragePartnerBridgeService } from './services/garage-partner-bridge.service';
 
 /**
  * Khách garage (`/api/v2/garage-customers`, bảng `garage_customers`).
@@ -22,7 +23,12 @@ import { GarageCustomerVehiclesService } from './services/garage-customer-vehicl
     GarageCustomerResolverService,
     GarageCustomerVehiclesService,
     GarageCustomersService,
+    GaragePartnerBridgeService,
   ],
-  exports: [GarageCustomerResolverService, GarageCustomerQueryService],
+  exports: [
+    GarageCustomerResolverService,
+    GarageCustomerQueryService,
+    GaragePartnerBridgeService,
+  ],
 })
 export class GarageCustomersModule {}

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { ensurePartnerForGarageCustomer } from '../helpers/garage-customer-partner';
 import {
   normalizeVnPhone,
   toNameSearch,
@@ -80,7 +81,11 @@ export class GarageCustomerResolverService {
     );
     const saved = await this.findByPhone(m, phone);
     if (!saved) throw new BadRequestException('Không tạo được khách hàng');
-    return saved;
+    // Khách tạo từ phiếu cũng phải có ở danh mục đối tác gốc.
+    return (await ensurePartnerForGarageCustomer(
+      m,
+      saved,
+    )) as GarageCustomerWithPhone;
   }
 
   /**

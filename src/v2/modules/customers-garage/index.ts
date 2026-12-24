@@ -5,3 +5,5 @@ export * from './dto/garage-customer.dto';
 export * from './helpers/garage-customer-phone';
 export * from './services/garage-customer-resolver.service';
 export * from './enums/garage-customer-type.enum';
+export * from './services/garage-partner-bridge.service';
+export * from './helpers/garage-customer-partner';

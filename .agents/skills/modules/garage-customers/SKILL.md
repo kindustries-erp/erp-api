@@ -513,3 +513,9 @@ Màn hình `garage-debts` (`src/modules/garage/pages/GarageDebts.tsx`) áp dụn
   - **Nhóm 1 (`Báo cáo & Xuất file`)**: Mục "Xuất Excel theo kỳ / Nâng cao" mở `GarageDebtsExportDrawer`.
   - **Nhóm 2 (`Tùy chọn đồng bộ`)**: Hiển thị khi người dùng có quyền `GARAGE CREATE/UPDATE` (`canSyncGarage`) và có callback `onSyncCases`. Khi bấm kích hoạt drawer đồng bộ `GarageCaseSyncDrawer` (chế độ `"cases"`), cho phép quét lại các phiếu dịch vụ mới từ hệ thống và tự động làm mới danh sách công nợ sau khi đồng bộ thành công.
 
+
+## Nối với danh mục đối tác gốc (2026-12-24, KINDU-6175)
+
+- `garage_customers.business_partner_id` trỏ về `business_partners_management`. Mọi khách Garage tạo/sửa qua API đều được nối (`helpers/garage-customer-partner.ts`): trùng MST thì dùng đối tác sẵn có, không thì tạo đối tác giữ mã khách (mã trùng thêm `-G`) và dòng phân hệ `GARAGE`.
+- Chiều ngược: đối tác được gắn phân hệ `GARAGE` thì `GaragePartnerBridgeService.syncFromPartner` nối khách trùng MST hoặc tạo khách mới.
+- Khách trên phiếu định danh bằng tài khoản KGara + mã; khóa này nằm ở dòng phân hệ của đối tác (`account_key`, `local_code`), không sửa mã trên phiếu. Chi tiết: skill `business-partners-core`.

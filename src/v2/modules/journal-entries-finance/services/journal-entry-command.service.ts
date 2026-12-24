@@ -23,6 +23,7 @@ import type {
 } from '../dto/update-journal-entry.dto';
 import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
+import { writeJournalEntryLines } from '../helpers/journal-entry-lines.writer';
 import {
   entryNoPrefix,
   linesSignature,
@@ -91,7 +92,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
         isDeleted: false,
       }),
     );
-    await this.writeLines(manager, entry.id, lines);
+    await writeJournalEntryLines(manager, entry.id, lines);
     return entry.id;
   }
 
@@ -113,12 +114,13 @@ export class JournalEntryCommandService implements PostingJournalPort {
       entry.sourceFingerprint === header.sourceFingerprint &&
       entry.description === header.description &&
       entry.subjectName === header.subjectName &&
+      (entry.partnerId ?? null) === header.partnerId &&
       entry.reference === header.reference &&
       !entry.isStale;
     if (same) return false;
     Object.assign(entry, header, { isStale: false });
     await manager.getRepository(JournalEntryEntity).save(entry);
-    await this.writeLines(manager, id, lines);
+    await writeJournalEntryLines(manager, id, lines);
     return true;
   }
 
@@ -190,7 +192,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
         const lines = await this.cleanLines(manager, dto.lines);
         entry.totalAmount = totalDebit(lines).toFixed(2);
         entry.warnings = await this.remainingWarnings(manager, lines);
-        await this.writeLines(manager, id, lines);
+        await writeJournalEntryLines(manager, id, lines);
       }
       entry.manuallyEdited = true;
       await manager.getRepository(JournalEntryEntity).save(entry);
@@ -257,7 +259,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
           extraData: input.extraData ?? {},
         }),
       );
-      await this.writeLines(manager, entry.id, lines);
+      await writeJournalEntryLines(manager, entry.id, lines);
       return entry.id;
     });
   }
@@ -299,7 +301,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
         { branchIds, ...books },
       ),
     );
-    await this.writeLines(manager, latest.id, lines);
+    await writeJournalEntryLines(manager, latest.id, lines);
     const repo = manager.getRepository(JournalEntryEntity);
     const entry = await repo.findOne({
       select: { id: true, warnings: true },
@@ -322,6 +324,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
       documentDate: source.documentDate,
       description: source.description,
       subjectName: source.subjectName?.slice(0, 255) ?? null,
+      partnerId: source.partnerId ?? null,
       reference: source.reference?.slice(0, 255) ?? null,
       totalAmount: totalDebit(lines).toFixed(2),
       branchIds: source.branchIds,
@@ -362,28 +365,6 @@ export class JournalEntryCommandService implements PostingJournalPort {
       branchId: r.branchId,
       invoiceFlag: r.invoiceFlag ?? null,
     }));
-  }
-
-  private async writeLines(
-    manager: EntityManager,
-    entryId: string,
-    lines: PostingLine[],
-  ): Promise<void> {
-    const repo = manager.getRepository(JournalEntryLineEntity);
-    await repo.delete({ entryId });
-    if (!lines.length) return;
-    await repo.insert(
-      lines.map((l, sort) => ({
-        entryId,
-        accountId: l.accountId,
-        branchId: l.branchId ?? null,
-        invoiceFlag: l.invoiceFlag ?? null,
-        debit: l.debit.toFixed(2),
-        credit: l.credit.toFixed(2),
-        description: l.description,
-        sort,
-      })),
-    );
   }
 
   private async lock(

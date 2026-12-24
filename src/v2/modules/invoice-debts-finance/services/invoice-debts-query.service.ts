@@ -18,11 +18,15 @@ import {
 import type {
   InvoiceDebtListResponseDto,
   InvoiceDebtRowDto,
+  LedgerDebtLineDto,
+  LedgerDebtLinesResponseDto,
 } from '../dto/invoice-debts-response.dto';
 import type {
   InvoiceDebtColumnOptionsDto,
+  InvoiceDebtFlag,
   InvoiceDebtPartnerType,
   QueryInvoiceDebtsDto,
+  QueryLedgerDebtLinesDto,
 } from '../dto/query-invoice-debts.dto';
 import {
   PARTNER_DEBT_COLUMNS,
@@ -30,6 +34,11 @@ import {
   PARTNER_DEBTS_SQL,
   PAYMENT_STATUS_SQL,
 } from '../helpers/invoice-debts.sql';
+import {
+  LEDGER_LINES_COUNT,
+  LEDGER_LINES_SELECT,
+  ledgerPartnerCondition,
+} from '../helpers/ledger-debts.sql';
 
 const OPTIONS_PAGE_SIZE = 20;
 const TIE_BREAKER = 'p.id';
@@ -55,9 +64,52 @@ const toRow = (row: Row): InvoiceDebtRowDto => ({
   balanceAmount: Number(row.balance_amount),
   maxAgingDays: row.max_aging_days == null ? null : Number(row.max_aging_days),
   lastInvoiceDate: toDay(row.last_invoice_date),
+  partnerId: row.partner_id == null ? null : String(row.partner_id),
+  ledgerDebit: Number(row.ledger_debit),
+  ledgerCredit: Number(row.ledger_credit),
+  ledgerBalance: Number(row.ledger_balance),
+  ledgerBalanceY1: Number(row.ledger_balance_y1),
+  ledgerBalanceY0: Number(row.ledger_balance_y0),
+  pendingBalance: Number(row.pending_balance),
+  differenceAmount: Number(row.difference_amount),
 });
 
-/** Tổng hợp công nợ theo đối tác từ hóa đơn V2 (`finance_invoices`). Chỉ đọc. */
+const text = (value: Row[string]): string | null =>
+  value == null ? null : String(value);
+
+const toLine = (row: Row): LedgerDebtLineDto => ({
+  id: String(row.id),
+  entryId: String(row.entry_id),
+  entryNo: text(row.entry_no),
+  entryDate: toDay(row.entry_date),
+  status: String(row.status),
+  sourceType: text(row.source_type),
+  sourceId: text(row.source_id),
+  description: text(row.description),
+  accountCode: String(row.account_code),
+  invoiceFlag: Number(row.invoice_flag),
+  debit: Number(row.debit),
+  credit: Number(row.credit),
+  branchId: text(row.branch_id),
+});
+
+/** Tham số chung của hai lớp: chiều hóa đơn, tài khoản và dấu của số dư, chi nhánh, lọc Y. */
+const scopeParams = (
+  partnerType: InvoiceDebtPartnerType | undefined,
+  scopeBranchId: string | undefined,
+  invoiceFlag: InvoiceDebtFlag | undefined,
+) => {
+  const payable = partnerType === 'SUPPLIER';
+  return {
+    direction: payable ? 'IN' : 'OUT',
+    acct: payable ? '331%' : '131%',
+    sign: payable ? -1 : 1,
+    branchId: scopeBranchId ?? null,
+    y: invoiceFlag == null ? null : Number(invoiceFlag),
+  };
+};
+
+/** Công nợ theo đối tác: số chính từ sổ cái 131/331, đối chiếu với hóa đơn V2. Chỉ đọc. */
 @Injectable()
 export class InvoiceDebtsQueryService {
   constructor(private readonly dataSource: DataSource) {}
@@ -66,14 +118,51 @@ export class InvoiceDebtsQueryService {
   private baseQuery(
     partnerType: InvoiceDebtPartnerType | undefined,
     scopeBranchId: string | undefined,
+    invoiceFlag?: InvoiceDebtFlag,
   ): SelectQueryBuilder<Row> {
     return this.dataSource
       .createQueryBuilder()
       .from<Row>(PARTNER_DEBTS_SQL, 'p')
-      .setParameters({
-        direction: partnerType === 'SUPPLIER' ? 'IN' : 'OUT',
-        branchId: scopeBranchId ?? null,
-      });
+      .setParameters(scopeParams(partnerType, scopeBranchId, invoiceFlag));
+  }
+
+  /** Sổ chi tiết 131/331 của một đối tác, mới nhất trước. */
+  async ledgerLines(
+    query: QueryLedgerDebtLinesDto,
+    scopeBranchId?: string,
+  ): Promise<LedgerDebtLinesResponseDto> {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? 50;
+    const partner = ledgerPartnerCondition(query.partner_key);
+    const { direction: _direction, ...scope } = scopeParams(
+      query.partner_type,
+      scopeBranchId,
+      query.invoice_flag,
+    );
+    const params = { ...scope, ...partner.params };
+    const run = (sql: string, extra: Record<string, unknown> = {}) => {
+      const [text, values] = this.dataSource.driver.escapeQueryWithParameters(
+        sql,
+        { ...params, ...extra },
+        {},
+      );
+      return this.dataSource.query<Row[]>(text, values);
+    };
+    const [count, rows] = await Promise.all([
+      run(`${LEDGER_LINES_COUNT} AND ${partner.sql}`),
+      run(
+        `${LEDGER_LINES_SELECT} AND ${partner.sql}
+          ORDER BY e.entry_date DESC, e.entry_no DESC, l.sort, l.id
+          LIMIT :limit OFFSET :offset`,
+        { limit: pageSize, offset: (page - 1) * pageSize },
+      ),
+    ]);
+    return toPaginatedResult(
+      rows.map(toLine),
+      page,
+      pageSize,
+      Number(count[0]?.total ?? 0),
+    );
   }
 
   async list(
@@ -82,7 +171,11 @@ export class InvoiceDebtsQueryService {
   ): Promise<InvoiceDebtListResponseDto> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
-    const qb = this.baseQuery(query.partner_type, scopeBranchId).select('p.*');
+    const qb = this.baseQuery(
+      query.partner_type,
+      scopeBranchId,
+      query.invoice_flag,
+    ).select('p.*');
 
     const keyword = query.search?.trim();
     if (keyword)
@@ -101,7 +194,7 @@ export class InvoiceDebtsQueryService {
       qb,
       query.sort,
       PARTNER_DEBT_COLUMNS,
-      { sql: 'p.balance_amount', direction: 'DESC' },
+      { sql: 'p.ledger_balance', direction: 'DESC' },
       TIE_BREAKER,
       { nullsLast: true },
     );
@@ -146,7 +239,11 @@ export class InvoiceDebtsQueryService {
     const column = query.column ?? '';
     const def = resolveTableColumn(PARTNER_DEBT_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
-    const qb = this.baseQuery(query.partner_type, scopeBranchId);
+    const qb = this.baseQuery(
+      query.partner_type,
+      scopeBranchId,
+      query.invoice_flag,
+    );
     applyTableFilters(
       qb,
       parseOptionsFilterPayload(query.filters),

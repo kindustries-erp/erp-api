@@ -50,6 +50,10 @@ export class JournalEntryEntity extends CoreSoftDeletableEntity {
   @Column({ type: 'date', name: 'document_date', nullable: true })
   documentDate: string | null;
 
+  /** Đối tượng của bút toán (danh mục đối tác gốc); các dòng 131/331 lấy theo cột này. */
+  @Column({ type: 'uuid', name: 'partner_id', nullable: true })
+  partnerId: string | null;
+
   @Column({ type: 'text', name: 'description', nullable: true })
   description: string | null;
 

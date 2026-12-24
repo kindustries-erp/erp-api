@@ -170,6 +170,8 @@ export interface PostingSource {
   documentDate: string | null;
   description: string;
   subjectName: string | null;
+  /** Đối tượng của chứng từ trong danh mục đối tác gốc; dòng 131/331 của bút toán ghi theo. */
+  partnerId?: string | null;
   reference: string | null;
   branchIds: string[];
   /**

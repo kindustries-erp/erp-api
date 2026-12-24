@@ -223,3 +223,14 @@ bun run build
 - Chưa có trong V2: khoản chưa phân bổ, cấn trừ từ trang công nợ, Dashboard, xuất Excel (vẫn ở V1 `erp-invoices/debts`).
 - Spec: `invoice-debts-query.service.spec.ts` (8 case). Smoke: `rbac-branch-scope` (4 kiểm tra công nợ V2).
 - Web: `erp-web/src/v2/modules/invoice-debts` (`pages/InvoiceDebtsPage.tsx` hai tab Phải thu, Phải trả; `drawers/partner-debt-drawer`), PageKey `invoice-debts-finance`. Trang V1 `/invoice-debts` giữ nguyên.
+
+## Công nợ V2 theo sổ cái 131/331 (2026-12-24, KINDU-6173)
+- Số chính của `GET api/v2/invoice-debts-finance` lấy từ dòng bút toán V2: phải thu là tài khoản `131*` (Nợ trừ Có), phải trả là `331*` (Có trừ Nợ). Tính bút toán `PENDING` và `POSTED` chưa xóa; `REJECTED`, `CANCELLED` không tính. Nhờ vậy gồm cả khoản không hóa đơn (Y=0).
+- `PARTNER_DEBTS_SQL` = lớp sổ cái (`helpers/ledger-debts.sql.ts`) `FULL JOIN` lớp hóa đơn cũ theo khóa `id`. Khóa: MST; `PARTNER:<id>` khi đối tác không MST; `UNASSIGNED` gom dòng 131/331 chưa có `partner_id`; `NAME:<tên>` chỉ có ở lớp hóa đơn.
+- Cột mới: `partnerId`, `ledgerDebit`, `ledgerCredit`, `ledgerBalance`, `ledgerBalanceY1`, `ledgerBalanceY0`, `pendingBalance`, `differenceAmount` (= số dư sổ cái trừ `balanceAmount` theo hóa đơn). Đều lọc, sắp xếp và tổng qua `summary_keys` được. Mặc định xếp `ledgerBalance` giảm dần.
+- Tham số `invoice_flag=0|1`: chỉ tính dòng sổ cái có Y tương ứng và chỉ giữ đối tác có dòng khớp; bỏ trống là tất cả. Chi nhánh lọc theo `branch_id` của dòng bút toán (lớp hóa đơn vẫn theo `branch_ids`).
+- `GET /ledger-lines?partner_key=&partner_type=&invoice_flag=&page=&pageSize=`: sổ chi tiết của một đối tác, mới nhất trước (`entryNo`, `entryDate`, `status`, `sourceType`, `sourceId`, `accountCode`, `invoiceFlag`, `debit`, `credit`, `branchId`). `partner_key` là `id` của dòng danh sách, đi qua tham số, không ghép chuỗi.
+- Đối tượng của dòng lấy từ `journal_entry_lines_finance.partner_id` (skill `business-partners-core`, mục danh mục dùng chung). Hóa đơn bán ra không có MST bên mua chưa tìm được đối tác nên rơi vào `UNASSIGNED`.
+- Chưa làm: xem gộp theo nhóm liên kết `SAME_ENTITY`; Tổng quan, xuất Excel, cấn trừ từ trang V2.
+- Spec: `invoice-debts-query.service.spec.ts` (11 case). Smoke: `rbac-branch-scope` thêm 2 kiểm tra sổ chi tiết.
+- Web: cột sổ cái, ô lọc Y (`data-testid="invoice-debts-flag-filter"`), drawer có `PartnerDebtLedgerLines` (`data-testid="partner-debt-ledger"`), bấm nguồn mở chứng từ qua `JournalSourceLink` của `@/v2/core/journal-entries`. `tableId` đổi thành `erp-invoice-debts-ledger-v2-<tab>`.

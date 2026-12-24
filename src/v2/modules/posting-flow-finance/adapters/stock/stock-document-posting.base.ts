@@ -13,6 +13,8 @@ export interface StockDocumentHeaderRow {
   document_no: string;
   entry_date: string;
   partner_name: string | null;
+  /** Đối tượng trong danh mục đối tác gốc; adapter nào có thì chọn thêm cột này. */
+  partner_id?: string | null;
   branch_id: string | null;
 }
 
@@ -43,6 +45,7 @@ export function toStockSource(
     documentDate: header.entry_date,
     description: `${header.document_no}_${description}`,
     subjectName: header.partner_name?.trim() || null,
+    partnerId: header.partner_id ?? null,
     reference: header.document_no,
     branchIds: header.branch_id ? [header.branch_id] : [],
     lines: bag.lines,

@@ -13,10 +13,14 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
-import { InvoiceDebtListResponseDto } from '../dto/invoice-debts-response.dto';
+import {
+  InvoiceDebtListResponseDto,
+  LedgerDebtLinesResponseDto,
+} from '../dto/invoice-debts-response.dto';
 import {
   InvoiceDebtColumnOptionsDto,
   QueryInvoiceDebtsDto,
+  QueryLedgerDebtLinesDto,
 } from '../dto/query-invoice-debts.dto';
 import { InvoiceDebtsQueryService } from '../services/invoice-debts-query.service';
 
@@ -58,5 +62,19 @@ export class InvoiceDebtsFinanceController {
     @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.debts.columnOptions(query, branchId);
+  }
+
+  @RequireAnyPermissions(...READ)
+  @ApiOperation({
+    summary:
+      'Sổ chi tiết 131/331 của một đối tác (bút toán chờ duyệt và đã duyệt)',
+  })
+  @ApiOkResponse({ type: LedgerDebtLinesResponseDto })
+  @Get('ledger-lines')
+  ledgerLines(
+    @Query() query: QueryLedgerDebtLinesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.debts.ledgerLines(query, branchId);
   }
 }

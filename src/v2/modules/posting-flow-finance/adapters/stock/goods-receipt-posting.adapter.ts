@@ -14,6 +14,7 @@ import {
   vnDate,
 } from './stock-document-posting.base';
 import { StockLedgerPostingBase } from './stock-ledger-posting.base';
+import { activePartnerSql } from '../../helpers/posting-partner.sql';
 
 /**
  * Phiếu nhập hàng mua → Nợ hàng tồn kho / Có phải trả người bán, CHỈ các dòng không có hóa đơn.
@@ -45,7 +46,8 @@ export class GoodsReceiptPostingAdapter extends StockLedgerPostingBase {
   protected readonly documentType = 'GOODS_RECEIPT_GARAGE';
   protected readonly headerSql = `
     SELECT v.id, v.receipt_no AS document_no, ${vnDate('v.receipt_date')} AS entry_date,
-           v.supplier_name AS partner_name, v.branch_id
+           v.supplier_name AS partner_name, v.branch_id,
+           ${activePartnerSql('v.supplier_id')} AS partner_id
       FROM goods_receipts_garage v
      WHERE v.is_deleted = false AND v.status = 'POSTED'`;
 
