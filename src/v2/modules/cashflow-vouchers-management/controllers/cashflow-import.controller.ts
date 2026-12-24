@@ -44,6 +44,10 @@ import {
   QueryCashflowImportBatchesDto,
 } from '../dto/cashflow-import.dto';
 import { MAX_IMPORT_FILES } from '../services/cashflow-import-reader.service';
+import {
+  BranchScoped,
+  StrictBranchId,
+} from '@/auth/decorators/branch-scoped.decorator';
 
 interface RequestWithUser {
   user?: { sub?: string };
@@ -71,7 +75,12 @@ const StatementUpload = () =>
 const callerOf = (
   req: RequestWithUser,
   branchId: string | undefined,
-): CashflowManagementCaller => ({ userId: req.user?.sub ?? '', branchId });
+  strictBranchId?: string,
+): CashflowManagementCaller => ({
+  userId: req.user?.sub ?? '',
+  branchId,
+  strictBranchId,
+});
 
 function asDownload(
   res: Response,
@@ -90,6 +99,7 @@ function asDownload(
 @ApiTags('cashflow-vouchers-management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+@BranchScoped()
 @Controller('api/v2/cashflow-vouchers-management')
 export class CashflowImportController {
   constructor(private readonly facade: CashflowImportFacade) {}
@@ -101,11 +111,12 @@ export class CashflowImportController {
     @Query() dto: CashflowImportTargetDto,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     return asDownload(
       res,
-      await this.facade.template(callerOf(req, branchId), dto),
+      await this.facade.template(callerOf(req, branchId, strict), dto),
     );
   }
 
@@ -118,8 +129,9 @@ export class CashflowImportController {
     @Query() dto: CashflowImportTargetDto,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
   ) {
-    return this.facade.findGaps(callerOf(req, branchId), dto);
+    return this.facade.findGaps(callerOf(req, branchId, strict), dto);
   }
 
   @RequireAnyPermissions(...any(ErpAction.READ))
@@ -129,23 +141,32 @@ export class CashflowImportController {
     @Query() dto: QueryCashflowImportBatchesDto,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
   ) {
-    return this.facade.listBatches(callerOf(req, branchId), dto);
+    return this.facade.listBatches(callerOf(req, branchId, strict), dto);
   }
 
   @RequireAnyPermissions(...any(ErpAction.READ))
   @ApiOperation({ summary: 'Tải file sao kê gốc của một lần import' })
+  @BranchScoped({
+    record: { table: 'finance_import_batches', idParam: 'batchId' },
+  })
   @Get('import/batches/:batchId/files/:fileId')
   async downloadFile(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Param('fileId', ParseUUIDPipe) fileId: string,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
     return asDownload(
       res,
-      await this.facade.readFile(callerOf(req, branchId), batchId, fileId),
+      await this.facade.readFile(
+        callerOf(req, branchId, strict),
+        batchId,
+        fileId,
+      ),
     );
   }
 
@@ -160,8 +181,13 @@ export class CashflowImportController {
     @Body() dto: PreviewCashflowStatementDto,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
   ) {
-    return this.facade.preview(callerOf(req, branchId), files ?? [], dto);
+    return this.facade.preview(
+      callerOf(req, branchId, strict),
+      files ?? [],
+      dto,
+    );
   }
 
   @RequireAnyPermissions(...any(ErpAction.CREATE))
@@ -177,19 +203,28 @@ export class CashflowImportController {
     @Body() dto: ImportCashflowStatementDto,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
   ) {
-    return this.facade.import(callerOf(req, branchId), files ?? [], dto);
+    return this.facade.import(
+      callerOf(req, branchId, strict),
+      files ?? [],
+      dto,
+    );
   }
 
   @RequireAnyPermissions(...any(ErpAction.DELETE))
   @ApiOperation({ summary: 'Rollback (xóa mềm) cả lô import' })
   @AuditLog({ actionType: 'ROLLBACK_BATCH' })
+  @BranchScoped({
+    record: { table: 'finance_import_batches', idParam: 'batchId' },
+  })
   @Delete('batch/:batchId')
   rollbackBatch(
     @Param('batchId', ParseUUIDPipe) batchId: string,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
   ) {
-    return this.facade.rollbackBatch(callerOf(req, branchId), batchId);
+    return this.facade.rollbackBatch(callerOf(req, branchId, strict), batchId);
   }
 }

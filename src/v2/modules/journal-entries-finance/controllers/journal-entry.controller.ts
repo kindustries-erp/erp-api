@@ -11,6 +11,10 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
+import {
+  BranchScoped,
+  BranchScopeRestricted,
+} from '@/auth/decorators/branch-scoped.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
@@ -30,6 +34,8 @@ const can = (action: ErpAction) => ({
 @ApiTags('api/v2/journal-entries-finance')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+// Đã rà lọc chi nhánh: danh sách lọc theo header, route `:id` kiểm chi nhánh của bút toán.
+@BranchScoped({ record: { table: 'journal_entries_finance' } })
 @Controller('api/v2/journal-entries-finance')
 export class JournalEntryController {
   constructor(
@@ -43,8 +49,9 @@ export class JournalEntryController {
   findAll(
     @Query() query: QueryJournalEntryDto,
     @CurrentBranchId() branchId: string | undefined,
+    @BranchScopeRestricted() strictBranch: boolean,
   ) {
-    return this.query.findAll(query, branchId);
+    return this.query.findAll(query, branchId, strictBranch);
   }
 
   // Đặt trước `:id`
@@ -57,6 +64,7 @@ export class JournalEntryController {
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
     @Query('filters') filters?: string,
+    @BranchScopeRestricted() strictBranch = false,
   ) {
     return this.query.findColumnOptions(
       column,
@@ -65,6 +73,7 @@ export class JournalEntryController {
       Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
       filters,
       branchId,
+      strictBranch,
     );
   }
 

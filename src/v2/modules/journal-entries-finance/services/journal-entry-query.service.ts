@@ -60,10 +60,14 @@ export class JournalEntryQueryService {
     private readonly repo: Repository<JournalEntryEntity>,
   ) {}
 
-  async findAll(query: QueryJournalEntryDto, branchId?: string) {
+  async findAll(
+    query: QueryJournalEntryDto,
+    branchId?: string,
+    strictBranch = false,
+  ) {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.max(1, Math.min(200, Number(query.pageSize) || 20));
-    const qb = this.baseQuery(branchId);
+    const qb = this.baseQuery(branchId, strictBranch);
     const keyword = query.search?.trim();
     if (keyword) {
       applyMultiKeywordMultiFieldFilter(
@@ -118,10 +122,11 @@ export class JournalEntryQueryService {
     pageSize: number,
     filters: unknown,
     branchId?: string,
+    strictBranch = false,
   ) {
     const def = resolveTableColumn(TABLE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
-    const qb = this.baseQuery(branchId);
+    const qb = this.baseQuery(branchId, strictBranch);
     const parsed = parseFilterRecord<Record<string, string[]>>(
       filters as string,
     );
@@ -178,12 +183,17 @@ export class JournalEntryQueryService {
     );
   }
 
-  private baseQuery(branchId?: string): SelectQueryBuilder<JournalEntryEntity> {
+  private baseQuery(
+    branchId?: string,
+    strict = false,
+  ): SelectQueryBuilder<JournalEntryEntity> {
     const qb = this.repo.createQueryBuilder('e').where('e.isDeleted = false');
-    // Bút toán chưa gắn chi nhánh hiện ở mọi chi nhánh.
+    // Mặc định bút toán chưa gắn chi nhánh hiện ở mọi chi nhánh; lọc chặt thì chỉ lấy đúng chi nhánh.
     if (branchId) {
       qb.andWhere(
-        '(cardinality(e.branchIds) = 0 OR :branchId = ANY(e.branchIds))',
+        strict
+          ? ':branchId = ANY(e.branchIds)'
+          : '(cardinality(e.branchIds) = 0 OR :branchId = ANY(e.branchIds))',
         { branchId },
       );
     }

@@ -75,13 +75,14 @@ export function einvoiceTargetAmount(
 }
 
 /**
- * Lý do cả phiếu chưa tạo được hóa đơn nháp, `null` là tạo được: phải kết thúc, chọn "Khách muốn xuất hóa
- * đơn", và xe bảo hiểm phải bật "Tính thuế phần BH/khách trả" (tắt thì tiền trên phiếu không có thuế).
+ * Lý do cả phiếu chưa tạo được hóa đơn nháp, `null` là tạo được: chỉ cần chọn "Khách muốn xuất hóa đơn", ở
+ * trạng thái nào cũng được trừ đã hủy. Xe bảo hiểm phải bật "Tính thuế phần BH/khách trả" (tắt thì tiền trên
+ * phiếu không có thuế).
  */
 export function einvoiceBlockedReason(h: EinvoiceCaseHeader): string | null {
   const q = h.quoteDetail;
-  if (h.status !== CaseStatus.COMPLETED)
-    return 'Chỉ tạo hóa đơn nháp cho phiếu dịch vụ đã kết thúc.';
+  if (h.status === CaseStatus.CANCELLED)
+    return 'Phiếu dịch vụ đã hủy nên không tạo được hóa đơn nháp.';
   if (q?.wantsInvoice !== true)
     return 'Phiếu chưa chọn "Khách muốn xuất hóa đơn" nên không tạo được hóa đơn nháp.';
   if (

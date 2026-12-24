@@ -68,6 +68,7 @@ import { AppConfigModule } from './app-config/app-config.module';
 import { SystemOperationsCoreModule } from './system-operations-core/system-operations-core.module';
 import { AiHubCoreModule } from './ai-hub-core/ai-hub-core.module';
 import { FinanceInvoicesModule } from './v2/modules/invoices-finance/invoices-finance.module'; // api-v2-module:invoices-finance:app-imports
+import { InvoiceDebtsFinanceModule } from './v2/modules/invoice-debts-finance/invoice-debts-finance.module'; // api-v2-module:invoice-debts-finance:app-imports
 import { EinvoiceSyncFinanceModule } from './v2/modules/einvoice-sync-finance/einvoice-sync-finance.module';
 import { InventoryMovementsGarageInvoiceLedgerModule } from './v2/modules/inventory-movements-garage-invoice-ledger/inventory-movements-garage-invoice-ledger.module';
 import { AdminDashboardModule } from './v2/modules/admin-dashboard/admin-dashboard.module';
@@ -231,6 +232,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     AppConfigModule,
     AiHubCoreModule,
     FinanceInvoicesModule, // api-v2-module:invoices-finance:app-modules
+    InvoiceDebtsFinanceModule, // api-v2-module:invoice-debts-finance:app-modules
     EinvoiceSyncFinanceModule,
     InventoryMovementsGarageInvoiceLedgerModule,
     AdminDashboardModule,

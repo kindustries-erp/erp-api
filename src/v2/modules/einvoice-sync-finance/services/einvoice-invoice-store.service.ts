@@ -1,3 +1,4 @@
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
@@ -88,7 +89,23 @@ export class EinvoiceInvoiceStore {
     private readonly dataSource: DataSource,
     private readonly branches: EinvoiceBranchResolver,
     private readonly mirror: LegacyInvoiceMirror,
+    private readonly bus: FlowEventBus,
   ) {}
+
+  /** Sau khi transaction xong: hạch toán tự sinh hoặc dựng lại bút toán chờ duyệt của hóa đơn. */
+  private async changed<T>(id: string | null, result: T): Promise<T> {
+    if (id) {
+      await this.bus.publish([
+        {
+          type: 'DOCUMENT_CHANGED',
+          scope: 'INVOICE',
+          ids: [id],
+          actorId: null,
+        },
+      ]);
+    }
+    return result;
+  }
 
   findById(id: string): Promise<FinanceInvoice | null> {
     return this.dataSource
@@ -109,7 +126,15 @@ export class EinvoiceInvoiceStore {
   }
 
   /** Dòng danh sách: đã có thì cập nhật trạng thái Cổng, chưa có thì tạo mới và gán chi nhánh. */
-  upsertListItem(
+  async upsertListItem(
+    raw: GdtRawListItem,
+    direction: GdtDirection,
+  ): Promise<ListUpsertResult> {
+    const result = await this.saveListItem(raw, direction);
+    return this.changed(result.id, result);
+  }
+
+  private saveListItem(
     raw: GdtRawListItem,
     direction: GdtDirection,
   ): Promise<ListUpsertResult> {
@@ -193,7 +218,15 @@ export class EinvoiceInvoiceStore {
    * Áp JSON chi tiết: chỉ field Cổng quản; dòng khớp giữ id, chỉ thêm/xóa phần chênh.
    * Chưa có chi nhánh thì chọn lại (lệnh quyết toán có thể chỉ có sau khi đọc dòng hàng).
    */
-  applyDetail(
+  async applyDetail(
+    invoiceId: string,
+    payload: PortalDetailPayload,
+  ): Promise<{ changed: boolean }> {
+    const result = await this.saveDetail(invoiceId, payload);
+    return this.changed(result.changed ? invoiceId : null, result);
+  }
+
+  private saveDetail(
     invoiceId: string,
     payload: PortalDetailPayload,
   ): Promise<{ changed: boolean }> {

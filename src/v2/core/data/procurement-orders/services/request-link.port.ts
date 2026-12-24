@@ -4,7 +4,7 @@ export interface RequestLineItem {
   requestLineId: string;
   qty: number;
   /** Loại dòng của PO; PR kiểm tra khớp với dòng nguồn khi đặt hàng. */
-  lineType?: 'GOODS' | 'SERVICE';
+  lineType?: 'GOODS' | 'SERVICE' | 'EXPENSE';
 }
 
 /**

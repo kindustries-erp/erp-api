@@ -39,25 +39,28 @@ describe('FinanceInvoiceController', () => {
   it('delegates the list query to the facade', async () => {
     const query = {} as QueryInvoiceDto;
 
-    await controller.findAll(query);
+    await controller.findAll(query, 'branch-1');
 
-    expect(service.findAll).toHaveBeenCalledWith(query);
+    expect(service.findAll).toHaveBeenCalledWith(query, 'branch-1');
   });
 
   it('delegates stats to the facade', async () => {
-    await controller.getStats();
+    await controller.getStats(undefined);
 
     expect(service.getStats).toHaveBeenCalledTimes(1);
   });
 
   it('delegates column options with parsed paging', async () => {
-    await controller.columnOptions({
-      column: 'code',
-      search: 'ab',
-      page: 2,
-      pageSize: 50,
-      filters: '{"status":["ACTIVE"]}',
-    });
+    await controller.columnOptions(
+      {
+        column: 'code',
+        search: 'ab',
+        page: 2,
+        pageSize: 50,
+        filters: '{"status":["ACTIVE"]}',
+      },
+      'branch-1',
+    );
 
     expect(service.findColumnOptions).toHaveBeenCalledWith(
       'code',
@@ -65,6 +68,7 @@ describe('FinanceInvoiceController', () => {
       2,
       50,
       '{"status":["ACTIVE"]}',
+      'branch-1',
     );
   });
 
@@ -73,7 +77,12 @@ describe('FinanceInvoiceController', () => {
     const updateDto = {} as UpdateInvoiceDto;
 
     await controller.findOne('id-1');
-    await controller.create(createDto, { user: { sub: 'user-1' } });
+    await controller.create(
+      createDto,
+      { user: { sub: 'user-1' } },
+      undefined,
+      false,
+    );
     await controller.update('id-1', updateDto);
     await controller.remove('id-1');
 
@@ -103,5 +112,13 @@ describe('FinanceInvoiceController', () => {
       expect(
         Reflect.getMetadata(AUDIT_LOG_META_KEY, controller[name]),
       ).toMatchObject({ entityType: 'INVOICE' });
+  });
+
+  it('quyền giới hạn chi nhánh: tạo hóa đơn không chọn chi nhánh thì gán chi nhánh được phép', async () => {
+    const dto = {} as CreateInvoiceDto;
+
+    await controller.create(dto, { user: { sub: 'u' } }, 'branch-1', true);
+
+    expect(dto.branchIds).toEqual(['branch-1']);
   });
 });

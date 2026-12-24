@@ -5,6 +5,7 @@ import {
   PurchaseRequestOrderingStatus,
   PurchaseRequestStatus,
 } from '../contracts/procurement-requests.contract';
+import { isProcurementLineType } from '../../procurement-orders/contracts/procurement-line-type.contract';
 
 /** Dung sai so sánh số lượng (cột numeric 3 chữ số thập phân). */
 const EPS = 1e-9;
@@ -78,7 +79,7 @@ export function assertOrderable(
 export interface PoDraftSourceLine extends RequestLineQty {
   id: string;
   lineNo: number;
-  lineType: 'GOODS' | 'SERVICE';
+  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
   itemId: string | null;
   itemCode: string | null;
   itemName: string | null;
@@ -89,7 +90,7 @@ export interface PoDraftSourceLine extends RequestLineQty {
 export interface PoDraftLine {
   requestLineId: string;
   lineNo: number;
-  lineType: 'GOODS' | 'SERVICE';
+  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
   itemId: string | null;
   itemCode: string | null;
   itemName: string | null;
@@ -143,9 +144,9 @@ export function assertValidDraftLines(
     throw new BadRequestException('Đề nghị mua phải có ít nhất một dòng');
   }
   lines.forEach((l, i) => {
-    if (l.lineType !== 'GOODS' && l.lineType !== 'SERVICE') {
+    if (!isProcurementLineType(l.lineType)) {
       throw new BadRequestException(
-        `Dòng ${i + 1}: loại dòng phải là GOODS hoặc SERVICE`,
+        `Dòng ${i + 1}: loại dòng phải là GOODS, SERVICE hoặc EXPENSE`,
       );
     }
     if (!(l.qtyRequested > 0)) {

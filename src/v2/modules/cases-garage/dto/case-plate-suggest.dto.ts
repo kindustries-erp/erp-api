@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
@@ -26,7 +26,18 @@ export class CasePlateSuggestDto {
   limit?: number;
 }
 
-/** Một biển số đã từng làm, kèm phiếu gần nhất của biển đó. */
+/** Tham số gợi ý khách đã từng sửa chữa (`GET /cases-garage/customer-suggest`). */
+export class CaseCustomerSuggestDto extends PickType(CasePlateSuggestDto, [
+  'limit',
+] as const) {
+  @ApiProperty({ description: 'Một phần tên khách, bỏ qua dấu và hoa thường' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(255)
+  q: string;
+}
+
+/** Một xe đã từng làm (biển số hoặc cặp khách và xe), kèm phiếu gần nhất. */
 export interface CasePlateSuggestion {
   caseId: string;
   caseCode: string | null;

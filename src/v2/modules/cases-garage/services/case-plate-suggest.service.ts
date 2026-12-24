@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  escapeSqlLike,
+  normalizeSearchKeyword,
+  normalizeSqlTextExpr,
+} from '@/common/utils/query-builder.util';
 import { applyBranchScope } from '@/v2/core/platform/branches';
 import type {
   CasePlateCompletionNote,
@@ -10,10 +15,12 @@ import { CaseGarage } from '../entities/case-garage.entity';
 
 /** Số ký tự (sau chuẩn hóa) tối thiểu để gợi ý. */
 export const PLATE_SUGGEST_MIN_CHARS = 2;
-/** Lấy dư dòng để còn đủ biển khác nhau sau khi gộp phiếu cùng biển. */
+/** Lấy dư dòng để còn đủ gợi ý khác nhau sau khi gộp phiếu trùng. */
 const OVERFETCH = 10;
 /** Biển số chuẩn hóa ở SQL: viết hoa, chỉ giữ chữ và số. */
 const PLATE_SQL = `regexp_replace(upper(coalesce("c"."license_plate", '')), '[^A-Z0-9]', '', 'g')`;
+
+const NAME_SQL = normalizeSqlTextExpr(`coalesce("c"."customer_name", '')`);
 
 /** `51l-906.83` → `51L90683`. */
 export const normalizePlate = (value: string | null | undefined) =>
@@ -22,7 +29,7 @@ export const normalizePlate = (value: string | null | undefined) =>
 interface PlateRow {
   id: string;
   case_code: string | null;
-  license_plate: string;
+  license_plate: string | null;
   customer_name: string | null;
   customer_phone: string | null;
   customer_code: string | null;
@@ -32,8 +39,8 @@ interface PlateRow {
 }
 
 /**
- * Gợi ý biển số đã từng làm khi gõ ở phiếu dịch vụ: so khớp bỏ dấu, khoảng trắng, hoa thường;
- * mỗi biển trả phiếu gần nhất (theo ngày phát sinh) để điền lại khách và xe.
+ * Gợi ý từ phiếu đã làm khi gõ biển số hoặc tên khách ở phiếu dịch vụ: so khớp bỏ dấu, hoa thường, phiếu mới
+ * nhất (theo ngày phát sinh) lên trước để điền lại khách và xe.
  */
 @Injectable()
 export class CasePlateSuggestService {
@@ -42,6 +49,7 @@ export class CasePlateSuggestService {
     private readonly cases: Repository<CaseGarage>,
   ) {}
 
+  /** Theo biển số: mỗi biển một phiếu gần nhất. */
   async suggest(
     branchId: string | undefined,
     q: string,
@@ -49,7 +57,42 @@ export class CasePlateSuggestService {
   ): Promise<CasePlateSuggestion[]> {
     const plate = normalizePlate(q);
     if (plate.length < PLATE_SUGGEST_MIN_CHARS) return [];
+    const rows = await this.latestRows(
+      branchId,
+      `${PLATE_SQL} LIKE :plate`,
+      { plate: `%${plate}%` },
+      limit,
+    );
+    return this.withNotes(
+      branchId,
+      latestPerKey(rows, (r) => normalizePlate(r.license_plate), limit),
+    );
+  }
 
+  /** Theo tên khách: mỗi cặp khách và xe một phiếu gần nhất (khách nhiều xe có nhiều gợi ý). */
+  async suggestByCustomer(
+    branchId: string | undefined,
+    q: string,
+    limit = 8,
+  ): Promise<CasePlateSuggestion[]> {
+    const name = normalizeSearchKeyword(q);
+    if (name.length < PLATE_SUGGEST_MIN_CHARS) return [];
+    const rows = await this.latestRows(
+      branchId,
+      `${NAME_SQL} LIKE :name`,
+      { name: `%${escapeSqlLike(name)}%` },
+      limit,
+    );
+    return this.withNotes(branchId, latestPerKey(rows, customerCarKey, limit));
+  }
+
+  /** Phiếu còn hiệu lực khớp điều kiện, mới nhất trước. */
+  private latestRows(
+    branchId: string | undefined,
+    match: string,
+    params: Record<string, string>,
+    limit: number,
+  ): Promise<PlateRow[]> {
     const qb = this.cases
       .createQueryBuilder('c')
       .select([
@@ -65,19 +108,23 @@ export class CasePlateSuggestService {
       ])
       .where('"c"."is_deleted" = false')
       .andWhere('"c"."external_deleted_at" IS NULL')
-      .andWhere(`${PLATE_SQL} LIKE :plate`, { plate: `%${plate}%` });
+      .andWhere(match, params);
     applyBranchScope(qb, 'c', branchId);
-    const rows = await qb
+    return qb
       .orderBy('"c"."issued_at"', 'DESC', 'NULLS LAST')
       .addOrderBy('"c"."id"', 'DESC')
       .limit(limit * OVERFETCH)
       .getRawMany<PlateRow>();
+  }
 
-    const suggestions = latestPerPlate(rows, limit);
-    const notes = await this.latestNotes(
-      branchId,
-      suggestions.map((s) => normalizePlate(s.licensePlate)),
-    );
+  private async withNotes(
+    branchId: string | undefined,
+    suggestions: BareSuggestion[],
+  ): Promise<CasePlateSuggestion[]> {
+    const plates = suggestions
+      .map((s) => normalizePlate(s.licensePlate))
+      .filter(Boolean);
+    const notes = await this.latestNotes(branchId, [...new Set(plates)]);
     return suggestions.map((s) => ({
       ...s,
       lastCompletionNote: notes.get(normalizePlate(s.licensePlate)) ?? null,
@@ -132,21 +179,31 @@ interface NoteRow {
   completed_at: Date | null;
 }
 
-/** Giữ dòng đầu (mới nhất) của mỗi biển chuẩn hóa, tối đa `limit` biển. */
-export function latestPerPlate(
+type BareSuggestion = Omit<CasePlateSuggestion, 'lastCompletionNote'>;
+
+/** Tên khách và biển số; phiếu không có biển thì phân biệt bằng SĐT. */
+const customerCarKey = (r: PlateRow) =>
+  [
+    normalizeSearchKeyword(r.customer_name ?? ''),
+    normalizePlate(r.license_plate) || (r.customer_phone ?? ''),
+  ].join('|');
+
+/** Giữ dòng đầu (mới nhất) của mỗi khóa, tối đa `limit` dòng; khóa rỗng thì bỏ. */
+export function latestPerKey(
   rows: readonly PlateRow[],
+  keyOf: (row: PlateRow) => string,
   limit: number,
-): Omit<CasePlateSuggestion, 'lastCompletionNote'>[] {
+): BareSuggestion[] {
   const seen = new Set<string>();
-  const out: Omit<CasePlateSuggestion, 'lastCompletionNote'>[] = [];
+  const out: BareSuggestion[] = [];
   for (const r of rows) {
-    const key = normalizePlate(r.license_plate);
+    const key = keyOf(r);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push({
       caseId: r.id,
       caseCode: r.case_code,
-      licensePlate: r.license_plate.trim(),
+      licensePlate: (r.license_plate ?? '').trim(),
       customerName: r.customer_name,
       customerPhone: r.customer_phone,
       customerCode: r.customer_code,

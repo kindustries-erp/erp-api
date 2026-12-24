@@ -42,6 +42,7 @@
     "test:smoke:file-attachments-legacy": "node test/smoke/file-attachments-legacy.smoke.mjs",
     "test:smoke:file-attachments": "node test/smoke/file-attachments.smoke.mjs",
     "test:smoke:branches": "node test/smoke/branches-management.smoke.mjs",
+    "test:smoke:rbac-branch-scope": "node test/smoke/rbac-branch-scope.smoke.mjs",
     "test:smoke:account-dimensions": "node test/smoke/account-dimensions.smoke.mjs",
     "test:smoke:garage-stock-flow": "node test/smoke/garage-stock-flow.smoke.mjs",
     "test:smoke:garage-invoice-stock": "node test/smoke/garage-invoice-stock.smoke.mjs",
@@ -75,6 +76,7 @@
     "test:smoke:garage-v2-standalone": "node test/smoke/garage-v2-standalone.smoke.mjs",
     "test:smoke:posting-refresh": "node test/smoke/posting-refresh.smoke.mjs",
     "test:smoke:approvals-inbox": "node test/smoke/approvals-inbox.smoke.mjs",
+    "test:smoke:garage-order-payment": "node test/smoke/garage-order-payment.smoke.mjs",
     "test:smoke:spreadsheet-personal": "node test/smoke/spreadsheet-personal.smoke.mjs"
   },
   "dependencies": {

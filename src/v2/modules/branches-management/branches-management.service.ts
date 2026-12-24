@@ -13,8 +13,8 @@ export class BranchesManagementService {
     private readonly command: BranchManagementCommandService,
   ) {}
 
-  async findAll(query: PaginationDto) {
-    const page = await this.query.findAll(query);
+  async findAll(query: PaginationDto, onlyId?: string) {
+    const page = await this.query.findAll(query, onlyId);
     return toPagedList(
       page.items.map((item) => toBranchResponse(item)),
       page.page,

@@ -11,6 +11,10 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import {
+  BranchScoped,
+  StrictBranchId,
+} from '@/auth/decorators/branch-scoped.decorator';
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
@@ -43,6 +47,8 @@ const any = (action: ErpAction) => [
 @ApiTags('cashflow-vouchers-management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+// Đã rà lọc chi nhánh: service lọc theo `caller.branchId`, route `:id` kiểm chi nhánh của chứng từ.
+@BranchScoped({ record: { table: 'cashflow_vouchers_management' } })
 @Controller('api/v2/cashflow-vouchers-management')
 export class CashflowManagementCommandController {
   constructor(private readonly facade: CashflowVouchersManagementWriteFacade) {}
@@ -50,8 +56,9 @@ export class CashflowManagementCommandController {
   private caller(
     req: RequestWithUser,
     branchId: string | undefined,
+    strictBranchId?: string,
   ): CashflowManagementCaller {
-    return { userId: req.user?.sub ?? '', branchId };
+    return { userId: req.user?.sub ?? '', branchId, strictBranchId };
   }
 
   @RequireAnyPermissions(...any(ErpAction.CREATE))
@@ -62,8 +69,9 @@ export class CashflowManagementCommandController {
     @Body() dto: CreateManualCashflowDto,
     @Req() req: RequestWithUser,
     @CurrentBranchId() branchId: string | undefined,
+    @StrictBranchId() strict: string | undefined,
   ) {
-    return this.facade.createManual(this.caller(req, branchId), dto);
+    return this.facade.createManual(this.caller(req, branchId, strict), dto);
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))

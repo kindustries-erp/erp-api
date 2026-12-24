@@ -268,6 +268,19 @@ export function buildPosting(
       ),
     );
   }
+  for (const extra of source.extraLines ?? []) {
+    const value = cents(extra.amount);
+    if (value <= 0) continue;
+    lines.push(
+      toLine(
+        extra.side,
+        extra.accountId ?? tempAccountFor(source, defaults),
+        value,
+        extra.description ?? source.description,
+        extra.invoiceFlag ?? source.invoiceFlag ?? null,
+      ),
+    );
+  }
 
   return finish(lines, warnings, defaults);
 }
@@ -318,6 +331,17 @@ export function fingerprintSource(
   if (source.itemLines?.length) {
     parts.push(
       source.itemLines.map((l) => `${l.accountId}:${cents(l.amount)}`).sort(),
+    );
+  }
+  // Chỉ thêm khi có, để chứng từ không có dòng ghi thêm giữ nguyên dấu vân tay.
+  if (source.extraLines?.length) {
+    parts.push(
+      source.extraLines
+        .map(
+          (l) =>
+            `${l.side}:${l.accountId}:${cents(l.amount)}:${l.invoiceFlag ?? ''}`,
+        )
+        .sort(),
     );
   }
   if (dimensional) {

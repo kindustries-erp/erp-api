@@ -15,13 +15,14 @@ import {
   MaxLength,
   Min,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import { ExtraDataField } from '@/v2/core/platform/base/dto/extra-data.decorator';
 
 export class GarageProcurementOrderLineDto {
-  @ApiProperty({ enum: ['GOODS', 'SERVICE'] })
-  @IsIn(['GOODS', 'SERVICE'])
-  lineType: 'GOODS' | 'SERVICE';
+  @ApiProperty({ enum: ['GOODS', 'SERVICE', 'EXPENSE'] })
+  @IsIn(['GOODS', 'SERVICE', 'EXPENSE'])
+  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
 
   @ApiPropertyOptional() @IsOptional() @IsUUID() itemId?: string;
   @ApiPropertyOptional()
@@ -80,6 +81,10 @@ export class CreateProcurementOrderDto {
   @IsString()
   @MaxLength(100)
   supplierInvoiceNo?: string;
+  @ApiPropertyOptional({ description: 'Hóa đơn mua vào gắn với đơn' })
+  @IsOptional()
+  @IsUUID()
+  supplierInvoiceId?: string;
   @ExtraDataField()
   extraData?: Record<string, unknown>;
 
@@ -178,6 +183,14 @@ export class UpdateProcurementOrderHeaderDto {
   @MaxLength(100)
   supplierInvoiceNo?: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Hóa đơn mua vào gắn với đơn; null để gỡ',
+  })
+  @IsOptional()
+  @IsUUID()
+  supplierInvoiceId?: string | null;
+
   /** Merge cấp 1 với dữ liệu hiện có; giá trị null xóa key. */
   @ExtraDataField()
   extraData?: Record<string, unknown>;
@@ -242,4 +255,14 @@ export class ListProcurementOrdersDto extends TableQueryDto {
   @Min(1)
   @Max(200)
   pageSize?: number = 20;
+}
+
+export class SetSupplierInvoiceDto {
+  @ApiProperty({
+    nullable: true,
+    description: 'Hóa đơn mua vào gắn với đơn; null để gỡ',
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID()
+  supplierInvoiceId: string | null;
 }

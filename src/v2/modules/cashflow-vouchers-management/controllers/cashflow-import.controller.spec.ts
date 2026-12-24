@@ -26,9 +26,10 @@ describe('CashflowImportController', () => {
       { bankAccountId: 'a' },
       req,
       'b1',
+      'b1',
     );
     expect(facade.import).toHaveBeenCalledWith(
-      { userId: 'u1', branchId: 'b1' },
+      { userId: 'u1', branchId: 'b1', strictBranchId: 'b1' },
       [],
       { bankAccountId: 'a' },
     );
@@ -40,6 +41,7 @@ describe('CashflowImportController', () => {
       'lo',
       'f',
       req,
+      undefined,
       undefined,
       res as unknown as Response,
     );

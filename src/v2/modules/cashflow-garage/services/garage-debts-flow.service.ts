@@ -40,6 +40,8 @@ import { CashflowPartnerGarageService } from '../services/cashflow-partner-garag
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { resolveVoucherQrFields } from '../helpers/garage-voucher-qr.helper';
+import { planOrderPayment } from '../helpers/voucher-order-payment.helper';
+import { syncGarageOrderPaymentStatus } from '../../procurement-orders-garage/helpers/garage-order-payment.helper';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import { syncOpexFromGarageVoucher } from '../../operating-expenses-garage/helpers/voucher-opex.sync';
 import {
@@ -190,6 +192,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       manager,
       toRuleState({ ...input, caseId, status }),
     );
+    const order = await planOrderPayment(manager, dto);
     const kase = await this.findCase(manager, branchId, caseId);
     if (!kase) await assertBranchExists(manager, branchId);
     await this.findOtherCases(manager, branchId, split.splits);
@@ -200,11 +203,12 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       ...qr,
       caseId: caseId ?? null,
       // Chi nhánh ERP theo vụ việc (nếu có), không thì chi nhánh đang chọn; UUID KGara chỉ theo vụ việc.
-      branchId: kase?.branchId ?? branchId ?? null,
+      branchId: kase?.branchId ?? branchId ?? order?.branchId ?? null,
       branchExternalId: kase?.branchExternalId ?? null,
       licensePlate: input.licensePlate ?? kase?.licensePlate ?? null,
       partnerName:
         dto.partnerName ||
+        order?.supplierName ||
         defaultGaragePartnerName(dto.voucherType, kase?.customerName) ||
         null,
       status,
@@ -224,6 +228,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
     const caseIds = await this.caseSplits.caseIdsOf(manager, voucher);
     await this.resyncPayable(manager, voucher, caseIds);
     await syncCaseCollection(manager, caseIds);
+    await syncGarageOrderPaymentStatus(manager, voucher.procurementOrderId);
     await this.partners.upsertFromVoucher(manager, voucher);
     this.notify(emit, voucher.id, caseIds);
     return { voucher, caseIds };
@@ -260,6 +265,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
         toRuleState({ ...before, ...patch }),
         toRuleState(before),
       );
+      await planOrderPayment(manager, { ...before, ...patch }, id);
       if (patch.caseId)
         await this.findCase(manager, branchId, patch.caseId as string);
       await this.findOtherCases(manager, branchId, split.splits ?? []);
@@ -287,6 +293,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       ];
       await this.resyncPayable(manager, updated, caseIds);
       await syncCaseCollection(manager, caseIds);
+      await syncGarageOrderPaymentStatus(manager, updated.procurementOrderId);
       // Danh bạ chỉ ghi khi đổi đối tượng hoặc tài khoản nhận (sửa số tiền không tính là một lần dùng).
       if (partnerSignature(updated) !== partnerBefore)
         await this.partners.upsertFromVoucher(manager, updated);
@@ -371,6 +378,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
     const caseIds = await this.caseSplits.caseIdsOf(manager, updated);
     await this.resyncPayable(manager, updated, caseIds);
     await syncCaseCollection(manager, caseIds);
+    await syncGarageOrderPaymentStatus(manager, updated.procurementOrderId);
     this.notify(emit, id, caseIds);
     return { voucher: updated, caseIds };
   }

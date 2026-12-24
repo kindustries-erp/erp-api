@@ -47,6 +47,10 @@ export class CashflowVoucherGarage extends BaseCashflowVoucherEntity {
   @Column({ type: 'uuid', name: 'cashflow_management_id', nullable: true })
   cashflowManagementId?: string | null;
 
+  /** Đơn mua Garage mà phiếu chi này thanh toán; null với phiếu không lập từ đơn mua. */
+  @Column({ type: 'uuid', name: 'procurement_order_id', nullable: true })
+  procurementOrderId?: string | null;
+
   @Column({ type: 'boolean', name: 'is_auto_expected', default: false })
   isAutoExpected: boolean;
 

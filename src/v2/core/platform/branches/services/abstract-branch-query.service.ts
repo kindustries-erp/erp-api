@@ -9,7 +9,8 @@ export abstract class AbstractBranchQueryService<
 > {
   protected abstract readonly repository: Repository<TBranch>;
 
-  async findAll(query: PaginationDto) {
+  /** `onlyId`: trang đang khóa một chi nhánh thì danh sách chỉ còn chi nhánh đó. */
+  async findAll(query: PaginationDto, onlyId?: string) {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 20;
     const order = resolveSortOrder(query.sort, {
@@ -18,7 +19,10 @@ export abstract class AbstractBranchQueryService<
       defaultOrder: { createdAt: 'DESC' },
     });
 
-    const live = { isDeleted: false } as FindOptionsWhere<TBranch>;
+    const live = {
+      isDeleted: false,
+      ...(onlyId ? { id: onlyId } : {}),
+    } as FindOptionsWhere<TBranch>;
     const where: FindOptionsWhere<TBranch>[] = query.search
       ? [
           { ...live, code: ILike(`%${query.search}%`) },

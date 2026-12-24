@@ -167,3 +167,12 @@ Quyền resource: `garage_procurement_orders`. Seed từ `garage_purchase_orders
 ## Chi nhánh mặc định (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
 
 - Tạo mới không gửi `branchId` (hoặc gửi `null`) thì server điền chi nhánh garage mặc định và `branchName` (`resolveGarageBranch`, skill `branches-core`). Vẫn sửa được khi còn nháp.
+
+## Dòng dùng ngay, thanh toán theo đơn và bút toán theo bước (2026-12-23, KINDU-6071)
+
+- `line_type` nhận thêm `EXPENSE` (hàng mua về dùng ngay, không qua kho) cho cả đề nghị mua và đơn mua Garage; họ ERP vẫn chỉ GOODS/SERVICE. Kiểu chung ở `v2/core/data/procurement-orders/contracts/procurement-line-type.contract.ts`. Mặc định theo loại mã hàng: `defaultProcurementLineTypeOf` (DV → SERVICE; VT, CCDC, HC → EXPENSE; còn lại GOODS).
+- Dòng `EXPENSE` và `SERVICE` nhận bằng `POST :id/acceptances` (web: nút "Xác nhận đã nhận"), không sinh phiếu nhập kho; phiếu nhập kho từ chối dòng không phải GOODS.
+- `GET :id/payments`: tổng đơn, đã chi (phiếu `PAID`), đã lập phiếu, còn phải trả và danh sách phiếu chi. `GET :id/postings`: bút toán theo bước `RECEIPT | ACCEPTANCE | PAYMENT` (entry null là chưa phát sinh). Controller `procurement-order-payments.controller.ts`, quyền `GARAGE_PROCUREMENT_ORDERS:READ`.
+- `PATCH :id/supplier-invoice` `{ supplierInvoiceId: uuid | null }` (quyền UPDATE, mọi trạng thái đơn, KINDU-6071): gắn hoặc gỡ hóa đơn mua vào (`finance_invoices`, chỉ chiều `IN`, chưa xóa; sai thì 404/400). Gắn thì điền `supplier_invoice_no` theo hóa đơn. Sau commit publish `DOCUMENT_CHANGED` scope `INVOICE` cho hóa đơn cũ và mới. Đơn nháp cũng nhận `supplierInvoiceId` trong DTO tạo/sửa đầu đơn (`assertPurchaseInvoice`). Response có `supplierInvoiceId`. `GET :id/postings` thêm bước `INVOICE` (hóa đơn gắn đơn và bút toán mới nhất của nó). Helper: `helpers/garage-order-invoice-link.helper.ts`. Migration `20261223180000-add-supplier-invoice-to-procurement-order-garage`.
+- Phiếu chi gắn đơn mua: `cashflow_vouchers_garage.procurement_order_id` (FK RESTRICT). `assertGarageOrderPayable`: đơn phải `ISSUED`/`CLOSED`, tổng phiếu chưa hủy không vượt tổng đơn. `payment_status` của đơn (UNPAID/PARTIAL/PAID) tính lại theo phiếu `PAID` sau mỗi lần ghi phiếu.
+- Smoke: `bun run test:smoke:garage-order-payment` (17 kiểm tra, có ghi DB thử).

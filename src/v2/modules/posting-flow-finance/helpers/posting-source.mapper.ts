@@ -32,6 +32,18 @@ export interface InvoiceItemRow extends ItemAccountRow {
   amount: string | number | null;
 }
 
+/** Phần đã ghi chi phí lúc xác nhận nhận hàng (không qua kho) của đơn mua gắn hóa đơn này. */
+export interface InvoiceAcceptedRow extends ItemAccountRow {
+  invoice_id: string;
+  amount: string | number | null;
+  branch_id: string | null;
+}
+
+export interface InvoiceAcceptedContext {
+  rows: InvoiceAcceptedRow[];
+  payableId: string;
+}
+
 export interface CashflowSourceRow {
   id: string;
   source_type: 'BANK' | 'CASH';
@@ -80,20 +92,44 @@ export const invoiceRefOf = (row: {
  * Hóa đơn → nguồn hạch toán. Có dòng đã ghép mã hàng garage (`items`): tiền hàng theo tài khoản của mã hàng
  * (mua: hàng tồn kho, bán: doanh thu), chi nhánh trống thì lấy chi nhánh garage. Hóa đơn mua gắn chi nhánh
  * khác thì giữ nguyên và cảnh báo để kế toán sửa trên hóa đơn.
+ *
+ * Hóa đơn mua gắn đơn mua đã xác nhận nhận hàng (`accepted`): chi phí đã ghi ở sổ không hóa đơn lúc nhận,
+ * nên bút toán hóa đơn ghi chi phí và thuế vào sổ có hóa đơn như thường rồi ghi thêm vế đảo phần đã nhận
+ * ở sổ không hóa đơn (Có chi phí / Nợ 331). Tổng chi phí hai sổ bằng đúng tiền trước thuế của hóa đơn.
  */
 export function toInvoiceSource(
   row: InvoiceSourceRow,
   items: InvoiceItemRow[] = [],
   garageBranchId: string | null = null,
+  accepted?: InvoiceAcceptedContext,
 ): PostingSource {
   const reference = invoiceRefOf(row);
   const own = branchesOf(row);
+  const taken = row.direction === 'IN' ? (accepted?.rows ?? []) : [];
   const garage = items.length > 0 ? garageBranchId : null;
+  const orderBranches = [
+    ...new Set(taken.map((r) => r.branch_id).filter((id) => !!id)),
+  ] as string[];
   const mismatch =
     row.direction === 'IN' &&
-    !!garage &&
     own.length > 0 &&
-    !own.includes(garage);
+    ((!!garage && !own.includes(garage)) ||
+      orderBranches.some((id) => !own.includes(id)));
+  const acceptedLines = taken.map((r) => ({
+    accountId: accountsOfRow(r).cogsAccountId,
+    amount: Number(r.amount) || 0,
+  }));
+  const acceptedTotal = acceptedLines.reduce((sum, l) => sum + l.amount, 0);
+  const itemLines = [
+    ...acceptedLines,
+    ...items.map((item) => ({
+      accountId:
+        accountsOfRow(item)[
+          row.direction === 'IN' ? 'inventoryAccountId' : 'revenueAccountId'
+        ],
+      amount: Number(item.amount) || 0,
+    })),
+  ];
   return {
     sourceType: 'INVOICE',
     sourceId: row.id,
@@ -112,15 +148,25 @@ export function toInvoiceSource(
       (row.direction === 'IN' ? row.seller_name : row.buyer_name)?.trim() ||
       null,
     reference,
-    branchIds: own.length || !garage ? own : [garage],
-    ...(items.length > 0 && {
-      itemLines: items.map((item) => ({
-        accountId:
-          accountsOfRow(item)[
-            row.direction === 'IN' ? 'inventoryAccountId' : 'revenueAccountId'
-          ],
-        amount: Number(item.amount) || 0,
-      })),
+    branchIds: own.length ? own : garage ? [garage] : orderBranches.slice(0, 1),
+    ...(itemLines.length > 0 && { itemLines }),
+    ...(acceptedTotal > 0 && {
+      extraLines: [
+        ...acceptedLines.map((l) => ({
+          side: 'CREDIT' as const,
+          accountId: l.accountId,
+          amount: l.amount,
+          description: `${reference} - Chuyển chi phí đã nhận hàng sang sổ có hóa đơn`,
+          invoiceFlag: 0 as const,
+        })),
+        {
+          side: 'DEBIT' as const,
+          accountId: accepted!.payableId,
+          amount: acceptedTotal,
+          description: `${reference} - Chuyển phải trả đã ghi lúc nhận hàng sang sổ có hóa đơn`,
+          invoiceFlag: 0 as const,
+        },
+      ],
     }),
     ...(mismatch && { warnings: ['BRANCH_MISMATCH' as const] }),
     // Phân hệ hóa đơn: luôn là giao dịch có hóa đơn.

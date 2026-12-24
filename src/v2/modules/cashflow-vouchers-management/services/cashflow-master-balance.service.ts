@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -27,10 +28,22 @@ type Balance = FinanceBankAccountBalance | FinanceCashBookBalance;
 
 const BALANCE: Record<
   CashflowManagementSourceType,
-  { target: EntityTarget<Balance>; fk: 'bankAccountId' | 'cashBookId' }
+  {
+    target: EntityTarget<Balance>;
+    fk: 'bankAccountId' | 'cashBookId';
+    ownerTable: string;
+  }
 > = {
-  BANK: { target: FinanceBankAccountBalance, fk: 'bankAccountId' },
-  CASH: { target: FinanceCashBookBalance, fk: 'cashBookId' },
+  BANK: {
+    target: FinanceBankAccountBalance,
+    fk: 'bankAccountId',
+    ownerTable: 'finance_bank_accounts',
+  },
+  CASH: {
+    target: FinanceCashBookBalance,
+    fk: 'cashBookId',
+    ownerTable: 'finance_cash_books',
+  },
 };
 
 export interface StatementFileQuery {
@@ -87,6 +100,44 @@ const plainBalance = (b: Balance) => {
 @Injectable()
 export class CashflowMasterBalanceService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  /** Tài khoản NH / sổ quỹ phải thuộc chi nhánh đang khóa; không khóa thì bỏ qua. */
+  async assertOwnerInBranch(
+    kind: CashflowManagementSourceType,
+    ownerId: string | undefined | null,
+    scopeBranchId?: string,
+  ): Promise<void> {
+    if (!scopeBranchId) return;
+    const rows: { branchId: string | null }[] = ownerId
+      ? await this.dataSource.query(
+          `SELECT branch_id AS "branchId" FROM ${BALANCE[kind].ownerTable} WHERE id = $1`,
+          [ownerId],
+        )
+      : [];
+    if (rows[0]?.branchId !== scopeBranchId) {
+      throw new ForbiddenException(
+        'Tài khoản hoặc sổ quỹ không thuộc chi nhánh được phép.',
+      );
+    }
+  }
+
+  /** Số dư đầu kỳ phải thuộc tài khoản / sổ quỹ của chi nhánh đang khóa. */
+  async assertBalanceInBranch(
+    kind: CashflowManagementSourceType,
+    id: string,
+    scopeBranchId?: string,
+  ): Promise<void> {
+    if (!scopeBranchId) return;
+    const { target, fk } = BALANCE[kind];
+    const row = await this.dataSource
+      .getRepository(target)
+      .findOne({ where: { id, isDeleted: false } });
+    await this.assertOwnerInBranch(
+      kind,
+      (row as Record<string, string | undefined> | null)?.[fk],
+      scopeBranchId,
+    );
+  }
 
   async listBalances(kind: CashflowManagementSourceType, ownerId: string) {
     const { target, fk } = BALANCE[kind];

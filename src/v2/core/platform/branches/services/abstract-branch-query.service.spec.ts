@@ -36,6 +36,16 @@ describe('AbstractBranchQueryService', () => {
     });
   });
 
+  it('onlyId: trang đang khóa một chi nhánh thì chỉ trả chi nhánh đó, kể cả khi tìm kiếm', async () => {
+    await service.findAll({} as PaginationDto, 'b-dt');
+    expect(findAndCount.mock.calls[0][0].where).toEqual([
+      { isDeleted: false, id: 'b-dt' },
+    ]);
+    await service.findAll({ search: 'x' } as never, 'b-dt');
+    for (const clause of findAndCount.mock.calls[1][0].where)
+      expect(clause).toMatchObject({ isDeleted: false, id: 'b-dt' });
+  });
+
   it('search lọc theo code hoặc name và vẫn giữ is_deleted = false ở cả hai nhánh', async () => {
     await service.findAll({ search: 'GR', page: 2, pageSize: 5 } as never);
     const arg = findAndCount.mock.calls[0][0];

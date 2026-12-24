@@ -93,6 +93,21 @@ describe('SqlApprovalInboxSource', () => {
       );
       expect(params).toEqual(['PENDING', BRANCH]);
     });
+
+    it('quyền duyệt giới hạn chi nhánh: chỉ lấy đúng các chi nhánh đó, bỏ bút toán chưa gán', async () => {
+      const { source, lastCall } = setup(JOURNAL_ENTRY_SOURCE, [{ count: 1 }]);
+
+      await source.count({
+        userId: USER,
+        branchId: 'b-other',
+        strictBranchIds: [BRANCH],
+      });
+
+      const { sql, params } = lastCall();
+      expect(sql).toContain('h.branch_ids && $2::uuid[]');
+      expect(sql).not.toContain('cardinality(h.branch_ids) = 0 OR');
+      expect(params).toEqual(['PENDING', [BRANCH]]);
+    });
   });
 
   describe('phiếu thu chi Garage', () => {

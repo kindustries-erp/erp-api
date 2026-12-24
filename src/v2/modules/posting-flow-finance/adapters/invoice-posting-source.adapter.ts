@@ -12,7 +12,9 @@ import {
   ITEM_ACCOUNT_COLUMNS,
   itemAccountJoins,
 } from '../helpers/stock-ledger-lines.helper';
+import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
 import {
+  type InvoiceAcceptedRow,
   type InvoiceItemRow,
   toInvoiceSource,
   type InvoiceSourceRow,
@@ -45,10 +47,38 @@ const ITEMS_SQL = `
    ORDER BY l.invoice_id, l.id
 `;
 
+/**
+ * Phần đã xác nhận nhận hàng không qua kho (chưa hủy) của các đơn mua Garage gắn hóa đơn: số tiền và
+ * tài khoản chi phí khớp đúng bút toán `PURCHASE_ACCEPTANCE` đã ghi ở sổ không hóa đơn.
+ */
+const ACCEPTED_SQL = `
+  SELECT o.supplier_invoice_id AS invoice_id, o.branch_id,
+         round(a.qty * coalesce(l.unit_price, 0), 2) AS amount,${ITEM_ACCOUNT_COLUMNS}
+    FROM proc_orders_garage o
+    JOIN proc_order_acceptances_garage a ON a.order_id = o.id AND a.is_voided = false
+    JOIN proc_order_lines_garage l ON l.id = a.order_line_id${itemAccountJoins('l.item_code')}
+   WHERE o.supplier_invoice_id = ANY($1::uuid[]) AND o.is_deleted = false
+   ORDER BY o.supplier_invoice_id, a.accepted_at, a.id
+`;
+
+const groupByInvoice = <T extends { invoice_id: string }>(
+  rows: T[],
+): Map<string, T[]> => {
+  const map = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = map.get(row.invoice_id) ?? [];
+    list.push(row);
+    map.set(row.invoice_id, list);
+  }
+  return map;
+};
+
 /** Nguồn hạch toán: hóa đơn mua và bán (`finance_invoices`), chỉ đọc. */
 @Injectable()
 export class InvoicePostingSourceAdapter implements PostingSourcePort {
   readonly scope = 'INVOICE' as const;
+
+  constructor(private readonly rules: PostingRuleReaderService) {}
 
   async find(
     manager: EntityManager,
@@ -89,19 +119,34 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
     rows: InvoiceSourceRow[],
   ): Promise<PostingSource[]> {
     if (!rows.length) return [];
-    const items: InvoiceItemRow[] = await manager.query(ITEMS_SQL, [
-      rows.map((r) => r.id),
-    ]);
-    if (!items.length) return rows.map((row) => toInvoiceSource(row));
-    const byInvoice = new Map<string, InvoiceItemRow[]>();
-    for (const item of items) {
-      const list = byInvoice.get(item.invoice_id) ?? [];
-      list.push(item);
-      byInvoice.set(item.invoice_id, list);
+    const ids = rows.map((r) => r.id);
+    const items: InvoiceItemRow[] = await manager.query(ITEMS_SQL, [ids]);
+    const purchaseIds = rows
+      .filter((r) => r.direction === 'IN')
+      .map((r) => r.id);
+    const accepted: InvoiceAcceptedRow[] = purchaseIds.length
+      ? await manager.query(ACCEPTED_SQL, [purchaseIds])
+      : [];
+    if (!items.length && !accepted.length) {
+      return rows.map((row) => toInvoiceSource(row));
     }
-    const { branchId } = await resolveGarageBranch(manager);
+    const itemsOf = groupByInvoice(items);
+    const acceptedOf = groupByInvoice(accepted);
+    const branchId = items.length
+      ? (await resolveGarageBranch(manager)).branchId
+      : null;
+    const payableId = accepted.length
+      ? (await this.rules.defaults(manager)).payableId
+      : '';
     return rows.map((row) =>
-      toInvoiceSource(row, byInvoice.get(row.id), branchId),
+      toInvoiceSource(
+        row,
+        itemsOf.get(row.id),
+        branchId,
+        acceptedOf.has(row.id)
+          ? { rows: acceptedOf.get(row.id)!, payableId }
+          : undefined,
+      ),
     );
   }
 }

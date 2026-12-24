@@ -505,7 +505,7 @@ export abstract class AbstractProcurementOrderCommandService<
   ): Array<{
     requestLineId: string;
     qty: number;
-    lineType: 'GOODS' | 'SERVICE';
+    lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
   }> {
     return lines
       .filter(
@@ -514,7 +514,7 @@ export abstract class AbstractProcurementOrderCommandService<
       .map((l) => ({
         requestLineId: l.requestLineId,
         qty: Number(l.qtyOrdered),
-        lineType: l.lineType as 'GOODS' | 'SERVICE',
+        lineType: l.lineType as 'GOODS' | 'SERVICE' | 'EXPENSE',
       }));
   }
 

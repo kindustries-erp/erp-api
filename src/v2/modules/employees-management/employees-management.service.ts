@@ -55,6 +55,7 @@ export class EmployeesManagementService {
     page: number,
     pageSize: number,
     filters?: string,
+    scopeBranchId?: string,
   ) {
     return this.query.findColumnOptions(
       column,
@@ -62,6 +63,7 @@ export class EmployeesManagementService {
       page,
       pageSize,
       filters,
+      scopeBranchId,
     );
   }
 

@@ -1,4 +1,5 @@
 import { toApprovalEventResponse } from '@/v2/core/engines/approval/helpers/approval-event.mapper';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { ApprovalActorService } from '@/v2/modules/approval-management/services/approval-actor.service';
 import { ApprovalEventResponseDto } from '@/v2/core/engines/approval/dto/approval-event-response.dto';
@@ -22,6 +23,7 @@ import {
   UpdateAndConfirmProcurementOrderDto,
   UpdateProcurementOrderHeaderDto,
 } from './dto/procurement-order.dto';
+import { setGarageOrderSupplierInvoice } from './helpers/garage-order-invoice-link.helper';
 import { GarageProcurementOrderResponseDto } from './dto/garage-procurement-order-response.dto';
 import { GarageProcurementOrderListResponseDto } from './dto/garage-procurement-order-list-response.dto';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
@@ -45,6 +47,7 @@ export class GarageProcurementOrdersService {
     private readonly approvers: ApproverDirectoryService,
     private readonly flow: GarageProcurementOrderFlowService,
     private readonly requestRef: GarageProcurementOrderRequestRefService,
+    private readonly bus: FlowEventBus,
   ) {}
 
   stats() {
@@ -291,6 +294,7 @@ export class GarageProcurementOrdersService {
     await this.dataSource.transaction((m) =>
       this.fulfilment.accept(m, id, actorId, dto.items),
     );
+    await this.acceptancesChanged(id, actorId);
     return this.findOne(id);
   }
 
@@ -303,7 +307,69 @@ export class GarageProcurementOrdersService {
     await this.dataSource.transaction((m) =>
       this.fulfilment.voidAcceptance(m, id, acceptanceId, actorId, reason),
     );
+    await this.acceptancesChanged(id, actorId);
     return this.findOne(id);
+  }
+
+  /**
+   * Gắn hoặc gỡ hóa đơn mua của đơn ở mọi trạng thái. Sau commit báo hạch toán dựng lại bút toán của
+   * hóa đơn cũ và mới: phần đã xác nhận nhận hàng của đơn quyết định các vế chuyển sổ của hóa đơn.
+   */
+  async setSupplierInvoice(
+    id: string,
+    invoiceId: string | null,
+    actorId: string,
+  ): Promise<GarageProcurementOrderResponseDto> {
+    const change = await this.dataSource.transaction((m) =>
+      setGarageOrderSupplierInvoice(m, id, invoiceId),
+    );
+    await this.invoicesChanged([change.previousId, change.currentId], actorId);
+    return this.findOne(id);
+  }
+
+  private async invoicesChanged(
+    ids: (string | null)[],
+    actorId: string,
+  ): Promise<void> {
+    const unique = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!unique.length) return;
+    await this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'INVOICE',
+        ids: unique,
+        actorId: actorId || null,
+      },
+    ]);
+  }
+
+  /**
+   * Sau commit: báo hạch toán dựng bút toán của các lần xác nhận còn hiệu lực, gỡ bút toán của lần đã hủy,
+   * rồi dựng lại bút toán của hóa đơn mua gắn với đơn (số đã nhận đổi thì vế chuyển sổ đổi).
+   */
+  private async acceptancesChanged(
+    orderId: string,
+    actorId: string,
+  ): Promise<void> {
+    const rows: { id: string }[] = await this.dataSource.query(
+      `SELECT id FROM proc_order_acceptances_garage WHERE order_id = $1`,
+      [orderId],
+    );
+    if (!rows.length) return;
+    await this.bus.publish([
+      {
+        type: 'DOCUMENT_CHANGED',
+        scope: 'STOCK',
+        ids: rows.map((r) => r.id),
+        actorId: actorId || null,
+      },
+    ]);
+    const [order]: { supplier_invoice_id: string | null }[] =
+      await this.dataSource.query(
+        `SELECT supplier_invoice_id FROM proc_orders_garage WHERE id = $1`,
+        [orderId],
+      );
+    await this.invoicesChanged([order?.supplier_invoice_id ?? null], actorId);
   }
 
   async approvalEvents(id: string): Promise<ApprovalEventResponseDto[]> {

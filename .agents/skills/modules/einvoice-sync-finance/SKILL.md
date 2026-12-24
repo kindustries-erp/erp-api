@@ -104,3 +104,7 @@ Smoke PDF gốc + hardening: `EINVOICE_SMOKE_WRITE=1 node test/smoke/einvoice-or
 ## Hook kho hóa đơn garage (2026-12-20, KINDU-5460)
 
 Module `inventory-movements-garage-invoice-ledger` đăng ký hook `garage-invoice-stock` vào `InvoiceSyncHookRegistry`: sau mỗi lượt đồng bộ, các hóa đơn vừa đổi được tự ghép dòng với mã hàng garage và khớp sổ kho hóa đơn. Hook chỉ chạy khi env `GARAGE_INVOICE_STOCK_FROM` đã đặt; lỗi của hook không làm hỏng lượt đồng bộ. Chi tiết: skill `inventory-movements-garage-invoice-ledger`.
+
+## Hạch toán tự sinh (KINDU-6071)
+
+- `EinvoiceInvoiceStore.upsertListItem` / `applyDetail` và `EinvoiceXmlInvoiceStore.upsertFromXml` publish `DOCUMENT_CHANGED` scope `INVOICE` qua `FlowEventBus` sau khi transaction xong (chỉ khi tạo mới hoặc có thay đổi). `posting-flow-finance` nghe và tự sinh bút toán chờ duyệt cho hóa đơn. Spec dựng store phải truyền thêm bus.
