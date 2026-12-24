@@ -347,13 +347,20 @@ describe('CaseEinvoiceDraftService (integration)', () => {
     expect(extraData.blockedReason).toContain('Hãy bật lên');
   });
 
-  it('phiếu chưa kết thúc: 400, không ghi gì', async () => {
+  it('phiếu chưa kết thúc: vẫn tạo được nháp', async () => {
+    const { service, client } = setup({ header: { status: 'IN_PROGRESS' } });
+    const { created } = await service.create(undefined, 'c1', CUSTOMER, 'u1');
+    expect(created).toBe(true);
+    expect(client.createDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('phiếu đã hủy: 400, không ghi gì', async () => {
     const { service, db, client } = setup({
-      header: { status: 'IN_PROGRESS' },
+      header: { status: 'CANCELLED' },
     });
     await expect(
       service.create(undefined, 'c1', CUSTOMER, 'u1'),
-    ).rejects.toThrow('đã kết thúc');
+    ).rejects.toThrow('đã hủy');
     expect(db.drafts).toHaveLength(0);
     expect(client.createDraft).not.toHaveBeenCalled();
   });
