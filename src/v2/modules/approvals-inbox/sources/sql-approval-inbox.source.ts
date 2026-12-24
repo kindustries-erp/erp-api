@@ -103,7 +103,15 @@ export class SqlApprovalInboxSource implements ApprovalInboxSource {
       params.push(ctx.userId);
       parts.push(approvalInboxScopeSql('h', params.length, c));
     }
-    if (ctx.branchId && c.branchMode !== 'none') {
+    if (ctx.strictBranchIds && c.branchMode !== 'none') {
+      params.push(ctx.strictBranchIds);
+      const p = `$${params.length}::uuid[]`;
+      parts.push(
+        c.branchMode === 'column'
+          ? `h.branch_id = ANY(${p})`
+          : `h.branch_ids && ${p}`,
+      );
+    } else if (ctx.branchId && c.branchMode !== 'none') {
       params.push(ctx.branchId);
       const p = `$${params.length}::uuid`;
       parts.push(

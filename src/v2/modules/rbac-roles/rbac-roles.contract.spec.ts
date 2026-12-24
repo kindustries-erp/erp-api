@@ -284,6 +284,22 @@ describe('RBAC Roles API contract (v2)', () => {
       expect(permissionRepository.save).toHaveBeenCalled();
     });
 
+    it('updateRolePermissions từ chối branchIds sai kiểu và không xóa quyền cũ', async () => {
+      const { facade, permissionRepository } = makeFacade();
+      await expect(
+        facade.updateRolePermissions('r1', {
+          permissions: [
+            {
+              resource: 'invoices',
+              action: 'read',
+              conditions: { branchIds: 'ĐT' },
+            },
+          ],
+        } as any),
+      ).rejects.toThrow('branchIds');
+      expect(permissionRepository.delete).not.toHaveBeenCalled();
+    });
+
     it('UpdateCoreRolePermissionsDto chấp nhận metadata entity (id, roleId, createdAt, updatedAt)', async () => {
       const dto = plainToInstance(UpdateCoreRolePermissionsDto, {
         permissions: [

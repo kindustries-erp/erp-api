@@ -47,11 +47,17 @@ function source(
 function setup(
   sources: ReturnType<typeof source>[],
   allowedResources: string[],
+  branchScope: Record<string, string[]> = {},
 ) {
   const rbac = {
-    hasAllPermissions: jest.fn(
-      async (_userId: string, required: Array<{ resource: string }>) =>
-        required.every((r) => allowedResources.includes(r.resource)),
+    getUserPermissions: jest.fn(async () =>
+      allowedResources.map((resource) => ({
+        resource,
+        action: 'approve',
+        conditions: branchScope[resource]
+          ? { branchIds: branchScope[resource] }
+          : null,
+      })),
     ),
   };
   const actors = {
@@ -79,6 +85,40 @@ describe('ApprovalsInboxService', () => {
     ]);
   const je = () =>
     source('JE', [item('JE', 'je-1', '2026-12-21T03:00:00.000Z')]);
+
+  describe('quyền duyệt giới hạn chi nhánh', () => {
+    it('nguồn bị giới hạn nhận strictBranchIds dù client không gửi chi nhánh; nguồn khác giữ nguyên', async () => {
+      const sources = [pr(), je()];
+      const { service } = setup(sources, ['pr', 'je'], { je: ['b-dt'] });
+
+      await service.count({ userId: 'u-me' });
+
+      expect(sources[0].count).toHaveBeenCalledWith({ userId: 'u-me' });
+      expect(sources[1].count).toHaveBeenCalledWith({
+        userId: 'u-me',
+        strictBranchIds: ['b-dt'],
+      });
+    });
+
+    it('chi nhánh client gửi chỉ được dùng khi nằm trong phạm vi được cấp', async () => {
+      const sources = [je()];
+      const { service } = setup(sources, ['je'], { je: ['b-dt', 'b-lvl'] });
+
+      await service.list({ userId: 'u-me', branchId: 'b-pq' }, {});
+      expect(sources[0].count).toHaveBeenNthCalledWith(1, {
+        userId: 'u-me',
+        branchId: 'b-pq',
+        strictBranchIds: ['b-dt', 'b-lvl'],
+      });
+
+      await service.list({ userId: 'u-me', branchId: 'b-lvl' }, {});
+      expect(sources[0].count).toHaveBeenNthCalledWith(2, {
+        userId: 'u-me',
+        branchId: 'b-lvl',
+        strictBranchIds: ['b-lvl'],
+      });
+    });
+  });
 
   describe('list', () => {
     it('gộp các nguồn, mới nhất trước, kèm phân trang chuẩn v2', async () => {

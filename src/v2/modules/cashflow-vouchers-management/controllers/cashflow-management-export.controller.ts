@@ -26,6 +26,7 @@ import {
   CashflowVouchersManagementFacade,
 } from '../cashflow-vouchers-management.facade';
 import { ExportCashflowManagementDto } from '../dto/query-cashflow-management.dto';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 
 interface RequestWithUser {
   user?: { sub?: string };
@@ -43,6 +44,7 @@ const READ_ANY = [
 @ApiTags('cashflow-vouchers-management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+@BranchScoped()
 @Controller('api/v2/cashflow-vouchers-management/export/excel')
 export class CashflowManagementExportController {
   constructor(private readonly facade: CashflowVouchersManagementFacade) {}

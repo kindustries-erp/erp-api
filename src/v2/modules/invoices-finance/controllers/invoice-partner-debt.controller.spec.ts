@@ -30,7 +30,7 @@ describe('InvoicePartnerDebtController', () => {
 
   it('thiếu MST hoặc chiều thì không truy vấn', () => {
     expect(() =>
-      ctrl.analyze({ direction: 'OUT', partner_tax_code: '  ' }),
+      ctrl.analyze({ direction: 'OUT', partner_tax_code: '  ' }, undefined),
     ).toThrow(BadRequestException);
     expect(debts.analyze).not.toHaveBeenCalled();
     const errors = validateSync(

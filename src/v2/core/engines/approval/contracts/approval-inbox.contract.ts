@@ -4,6 +4,11 @@ import type { RbacPermissionRequirement } from '@/v2/core/platform/rbac';
 export interface ApprovalInboxContext {
   userId: string;
   branchId?: string;
+  /**
+   * Quyền duyệt bị giới hạn chi nhánh: chỉ lấy chứng từ thuộc các chi nhánh này,
+   * không kèm chứng từ chưa gán chi nhánh. Ưu tiên hơn `branchId`.
+   */
+  strictBranchIds?: string[];
 }
 
 /** Một chứng từ đang chờ duyệt, đã quy về hình dạng chung của hộp duyệt. */

@@ -38,8 +38,8 @@ export class FinanceInvoicesService {
     private readonly relations: InvoiceRelationQueryService,
   ) {}
 
-  async findAll(dto: QueryInvoiceDto) {
-    const page = await this.query.findAll(dto);
+  async findAll(dto: QueryInvoiceDto, scopeBranchId?: string) {
+    const page = await this.query.findAll(dto, scopeBranchId);
     const [branches, suggestions, posting, categories, relations] =
       await Promise.all([
         this.query.findBranches(page.items),
@@ -70,6 +70,7 @@ export class FinanceInvoicesService {
     page: number,
     pageSize: number,
     filters?: string,
+    scopeBranchId?: string,
   ) {
     return this.query.findColumnOptions(
       column,
@@ -77,11 +78,12 @@ export class FinanceInvoicesService {
       page,
       pageSize,
       filters,
+      scopeBranchId,
     );
   }
 
-  getStats() {
-    return this.query.getStats();
+  getStats(scopeBranchId?: string) {
+    return this.query.getStats(new Date(), scopeBranchId);
   }
 
   async findOne(id: string) {

@@ -4,9 +4,25 @@ import {
   ExecutionContext,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { RbacAccessService } from '@/v2/core/platform/rbac';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import {
+  checkPermissionMatch,
+  RbacAccessService,
+  resolveRouteBranchScope,
+} from '@/v2/core/platform/rbac';
+import {
+  BranchScopedOptions,
+  RBAC_BRANCH_SCOPED_KEY,
+} from '../decorators/branch-scoped.decorator';
+import {
+  BranchScopeRequest,
+  enforceBranchScope,
+  RecordBranches,
+} from './branch-scope.enforcer';
 import {
   RequiredPermission,
   RBAC_PERMISSIONS_KEY,
@@ -20,6 +36,9 @@ export class CoreRbacGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly rbacAccessService: RbacAccessService,
+    @Optional()
+    @InjectDataSource()
+    private readonly dataSource?: DataSource,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -48,12 +67,13 @@ export class CoreRbacGuard implements CanActivate {
     }
 
     const userId = user.sub;
+    // Nạp quyền một lần cho cả kiểm quyền lẫn phạm vi chi nhánh.
+    const grants = await this.rbacAccessService.getUserPermissions(userId);
 
     // 1. Check tất cả các quyền bắt buộc (AND logic)
     if (hasAndPerms) {
-      const hasAll = await this.rbacAccessService.hasAllPermissions(
-        userId,
-        requiredPermissions,
+      const hasAll = requiredPermissions.every((req) =>
+        checkPermissionMatch(grants, req.resource, req.action),
       );
       if (!hasAll) {
         this.logger.warn(
@@ -67,9 +87,8 @@ export class CoreRbacGuard implements CanActivate {
 
     // 2. Check ít nhất 1 trong các quyền (OR logic)
     if (hasOrPerms) {
-      const hasAny = await this.rbacAccessService.hasAnyPermission(
-        userId,
-        requiredAnyPermissions,
+      const hasAny = requiredAnyPermissions.some((req) =>
+        checkPermissionMatch(grants, req.resource, req.action),
       );
       if (!hasAny) {
         this.logger.warn(
@@ -81,6 +100,46 @@ export class CoreRbacGuard implements CanActivate {
       }
     }
 
+    // 3. Quyền giới hạn chi nhánh (conditions.branchIds): ép và kiểm chi nhánh của request
+    const scope = resolveRouteBranchScope(
+      grants,
+      hasAndPerms ? requiredPermissions : [],
+      hasOrPerms ? requiredAnyPermissions : [],
+    );
+    if (scope.restricted) {
+      const options = this.reflector.getAllAndOverride<
+        BranchScopedOptions | undefined
+      >(RBAC_BRANCH_SCOPED_KEY, [context.getHandler(), context.getClass()]);
+      await enforceBranchScope(
+        request as BranchScopeRequest,
+        scope,
+        options,
+        (table, id) => this.findRecordBranches(table, id),
+      );
+    }
+
     return true;
+  }
+
+  /** Tên bảng lấy từ decorator trong mã nguồn (không phải dữ liệu người dùng). */
+  private async findRecordBranches(
+    table: string,
+    id: string,
+  ): Promise<RecordBranches | null> {
+    if (!this.dataSource || !/^[a-z_][a-z0-9_]*$/.test(table)) {
+      throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này');
+    }
+    const rows: Array<{ branch_id: string | null; branch_ids: unknown }> =
+      await this.dataSource.query(
+        `SELECT to_jsonb(t)->>'branch_id' AS branch_id, to_jsonb(t)->'branch_ids' AS branch_ids
+           FROM "${table}" t WHERE t.id::text = $1 LIMIT 1`,
+        [id],
+      );
+    if (!rows.length) return null;
+    const list = rows[0].branch_ids;
+    return {
+      branchId: rows[0].branch_id,
+      branchIds: Array.isArray(list) ? list.map(String) : [],
+    };
   }
 }

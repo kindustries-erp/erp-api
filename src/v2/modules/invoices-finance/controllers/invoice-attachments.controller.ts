@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { AuditLog } from '@/v2/core/platform/audit';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
@@ -67,6 +68,8 @@ const uploadFileFilter = (
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+// Đã rà lọc chi nhánh: mọi route đi qua `:id` hóa đơn, guard kiểm chi nhánh của hóa đơn.
+@BranchScoped({ record: { table: 'finance_invoices' } })
 @Controller('api/v2/invoices/:id/attachments')
 export class InvoiceAttachmentsController {
   constructor(private readonly files: FileAttachmentsService) {}

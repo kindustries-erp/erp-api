@@ -41,19 +41,53 @@ function setup(allowed = true) {
     ),
   };
   const bus = { publish: jest.fn() };
+  const balances = {
+    assertOwnerInBranch: jest.fn().mockResolvedValue(undefined),
+  };
   const facade = new CashflowVouchersManagementWriteFacade(
     commands as unknown as CashflowManagementCommandService,
     posting as unknown as CashflowPostingService,
     query as unknown as CashflowManagementQueryService,
     access as unknown as CashflowSourceAccessService,
     bus as unknown as FlowEventBus,
+    balances as never,
   );
-  return { facade, commands, posting, query, access, bus };
+  return { facade, commands, posting, query, access, bus, balances };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
 
 describe('CashflowVouchersManagementWriteFacade', () => {
+  it('khóa chi nhánh: tài khoản chi nhánh khác bị chặn, dòng chưa chọn chi nhánh nhận chi nhánh đang khóa', async () => {
+    const { facade, commands, balances } = setup();
+    const strict = { ...caller, strictBranchId: 'b-dt' };
+    await facade.createManual(strict, {
+      sourceType: 'BANK',
+      bankAccountId: 'acc-dt',
+    } as never);
+    expect(balances.assertOwnerInBranch).toHaveBeenCalledWith(
+      'BANK',
+      'acc-dt',
+      'b-dt',
+    );
+    expect(commands.createManual).toHaveBeenCalledWith(
+      { sourceType: 'BANK', bankAccountId: 'acc-dt', branchIds: ['b-dt'] },
+      'u1',
+    );
+
+    balances.assertOwnerInBranch.mockRejectedValueOnce(
+      new ForbiddenException(),
+    );
+    commands.createManual.mockClear();
+    await expect(
+      facade.createManual(strict, {
+        sourceType: 'BANK',
+        bankAccountId: 'acc-pq',
+      } as never),
+    ).rejects.toThrow(ForbiddenException);
+    expect(commands.createManual).not.toHaveBeenCalled();
+  });
+
   it('tạo tay: kiểm quyền CREATE theo nguồn của DTO, trả row đã map (không trả entity)', async () => {
     const { facade, access, commands } = setup();
     const out = await facade.createManual(caller, {

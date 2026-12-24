@@ -13,6 +13,7 @@ import { toCashflowManagementRow } from './helpers/cashflow-management.mapper';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
+import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 
 /**
@@ -31,6 +32,7 @@ export class CashflowVouchersManagementWriteFacade {
     private readonly query: CashflowManagementQueryService,
     private readonly access: CashflowSourceAccessService,
     private readonly bus: FlowEventBus,
+    private readonly balances: CashflowMasterBalanceService,
   ) {}
 
   async createManual(
@@ -42,8 +44,17 @@ export class CashflowVouchersManagementWriteFacade {
       dto.sourceType,
       ErpAction.CREATE,
     );
+    // Khóa chi nhánh: tài khoản / sổ quỹ phải của chi nhánh đó, dòng chưa chọn chi nhánh nhận chi nhánh đó.
+    const scope = caller.strictBranchId;
+    await this.balances.assertOwnerInBranch(
+      dto.sourceType,
+      dto.bankAccountId ?? dto.cashBookId,
+      scope,
+    );
+    const scoped =
+      scope && !dto.branchIds?.length ? { ...dto, branchIds: [scope] } : dto;
     return toCashflowManagementRow(
-      await this.commands.createManual(dto, caller.userId),
+      await this.commands.createManual(scoped, caller.userId),
     );
   }
 

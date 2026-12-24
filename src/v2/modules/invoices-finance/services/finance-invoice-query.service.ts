@@ -81,10 +81,13 @@ export class FinanceInvoiceQueryService {
     private readonly itemRepo: Repository<InvoiceItem>,
   ) {}
 
-  async findAll(query: QueryInvoiceDto): Promise<InvoicePageResult> {
+  async findAll(
+    query: QueryInvoiceDto,
+    scopeBranchId?: string,
+  ): Promise<InvoicePageResult> {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.max(1, Math.min(200, Number(query.pageSize) || 20));
-    const qb = this.baseQuery();
+    const qb = this.baseQuery(scopeBranchId);
 
     const keyword = query.search?.trim();
     if (keyword && INVOICE_SEARCH_COLUMNS.length > 0) {
@@ -167,11 +170,12 @@ export class FinanceInvoiceQueryService {
     page: number,
     pageSize: number,
     filters: unknown,
+    scopeBranchId?: string,
   ): Promise<TableOptionsPage> {
     const def = resolveTableColumn(INVOICE_TABLE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
 
-    const qb = this.baseQuery();
+    const qb = this.baseQuery(scopeBranchId);
     const { payload, branchValues } = takeInvoiceBranchFilter(
       parseOptionsFilterPayload(filters),
     );
@@ -257,7 +261,7 @@ export class FinanceInvoiceQueryService {
   }
 
   /** Số liệu chip tab tháng hiện tại (theo giờ VN) theo khung `V2StatsResponse`. */
-  async getStats(now: Date = new Date()) {
+  async getStats(now: Date = new Date(), scopeBranchId?: string) {
     const vnMonth = new Date(now.getTime() + 7 * 3600 * 1000)
       .toISOString()
       .slice(0, 7);
@@ -267,8 +271,10 @@ export class FinanceInvoiceQueryService {
       count: string;
       totalAmount: string;
       preVatAmount: string;
-    }[] = await this.repo
-      .createQueryBuilder('inv')
+    }[] = await this.scopeStats(
+      this.repo.createQueryBuilder('inv'),
+      scopeBranchId,
+    )
       .select('inv.direction', 'direction')
       .addSelect('COUNT(*)', 'count')
       .addSelect('COALESCE(SUM(inv.total_amount), 0)', 'totalAmount')
@@ -309,11 +315,24 @@ export class FinanceInvoiceQueryService {
     };
   }
 
-  private baseQuery(): SelectQueryBuilder<Invoice> {
+  /** `scopeBranchId`: chỉ lấy hóa đơn gắn chi nhánh đó (trang trong nhóm đơn vị, quyền giới hạn chi nhánh). */
+  private baseQuery(scopeBranchId?: string): SelectQueryBuilder<Invoice> {
     const qb = this.repo
       .createQueryBuilder('e')
       .where('e.isDeleted = :isDeleted', { isDeleted: false });
+    if (scopeBranchId) {
+      qb.andWhere(':scopeBranchId = ANY(e.branchIds)', { scopeBranchId });
+    }
     return applyNetOffJoin(qb);
+  }
+
+  private scopeStats(
+    qb: SelectQueryBuilder<Invoice>,
+    scopeBranchId?: string,
+  ): SelectQueryBuilder<Invoice> {
+    return scopeBranchId
+      ? qb.andWhere(':scopeBranchId = ANY(inv.branch_ids)', { scopeBranchId })
+      : qb;
   }
 
   /** Tham số lọc đứng riêng: chiều hóa đơn, MST đối tác và thẻ (tag). */
