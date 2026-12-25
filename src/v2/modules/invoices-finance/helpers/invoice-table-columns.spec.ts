@@ -49,6 +49,15 @@ describe('invoice-table-columns', () => {
     );
   });
 
+  it('pdfStatus xét file thật trước, nguồn PDF chỉ để biết tải lỗi', () => {
+    const sql = resolveTableColumn(INVOICE_TABLE_COLUMNS, 'pdfStatus')?.sql;
+    expect(sql).toContain('e.pdfFileKey IS NOT NULL OR EXISTS');
+    expect(sql).toContain('fp.is_deleted = false');
+    expect(sql?.indexOf("'AVAILABLE'")).toBeLessThan(
+      sql?.indexOf("'FAILED'") ?? -1,
+    );
+  });
+
   it('gộp số hóa đơn và ký hiệu hóa đơn bằng ::: để tìm và hiện options dạng Số HĐ (Ký hiệu)', () => {
     expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, 'invoiceNo')?.sql).toBe(
       "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",

@@ -192,6 +192,12 @@ export class BaseInvoiceResponseDto {
   @ApiPropertyOptional()
   attachmentCount?: number;
 
+  @ApiPropertyOptional({
+    enum: ['AVAILABLE', 'FAILED', 'MISSING'],
+    description: 'Trạng thái PDF theo file thật (chỉ có ở danh sách)',
+  })
+  pdfStatus?: 'AVAILABLE' | 'FAILED' | 'MISSING';
+
   @ApiPropertyOptional()
   purchaseOrderId?: string;
 

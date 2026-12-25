@@ -33,6 +33,7 @@ import {
   INVOICE_SEARCH_COLUMNS,
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
+  PDF_STATUS_SQL,
   takeInvoiceBranchFilter,
 } from '../helpers/invoice-table-columns';
 import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
@@ -46,9 +47,11 @@ import {
 /** Đếm file đính kèm chưa xóa của hóa đơn (bảng `file_attachments`, owner INVOICE). */
 export const ATTACHMENT_COUNT_SQL = `(SELECT COUNT(*)::int FROM file_attachments fa WHERE fa.owner_type = 'INVOICE' AND fa.owner_id = e.id AND fa.is_deleted = false)`;
 
+export type InvoicePdfStatus = 'AVAILABLE' | 'FAILED' | 'MISSING';
+
 /** Hóa đơn kèm các số công nợ (tính trong SQL, không lưu cột). */
 export type FinanceInvoiceListRow = Invoice &
-  InvoiceAmounts & { attachmentCount: number };
+  InvoiceAmounts & { attachmentCount: number; pdfStatus: InvoicePdfStatus };
 export type InvoiceListRow = FinanceInvoiceListRow;
 
 export interface InvoiceCategoryRef {
@@ -137,6 +140,7 @@ export class FinanceInvoiceQueryService {
     INVOICE_AMOUNT_FIELDS.forEach(({ key, sql }) => qb.addSelect(sql, key));
     const { entities, raw } = await qb
       .addSelect(ATTACHMENT_COUNT_SQL, 'attachmentCount')
+      .addSelect(PDF_STATUS_SQL, 'pdfStatus')
       .offset((page - 1) * pageSize)
       .limit(pageSize)
       .getRawAndEntities<Record<string, unknown>>();
@@ -148,6 +152,7 @@ export class FinanceInvoiceQueryService {
       return Object.assign(entity, {
         ...readInvoiceAmounts(extra),
         attachmentCount: Number(extra?.attachmentCount ?? 0),
+        pdfStatus: (extra?.pdfStatus ?? 'MISSING') as InvoicePdfStatus,
       });
     });
     return {

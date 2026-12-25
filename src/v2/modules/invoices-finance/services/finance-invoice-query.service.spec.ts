@@ -102,6 +102,7 @@ describe('InvoiceQueryService', () => {
           netOffAmount: '150',
           remainingAmount: '50',
           attachmentCount: '3',
+          pdfStatus: 'AVAILABLE',
         },
       ],
     });
@@ -113,6 +114,7 @@ describe('InvoiceQueryService', () => {
       netOffAmount: 150,
       remainingAmount: 50,
       attachmentCount: 3,
+      pdfStatus: 'AVAILABLE',
     });
   });
 

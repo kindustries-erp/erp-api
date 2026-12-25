@@ -7,6 +7,19 @@ import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/j
 /** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
 const POSTING_STATE_SQL = journalStatusSql('INVOICE', 'e.id');
 
+/**
+ * Trạng thái PDF theo file thật: `AVAILABLE` (có file), `FAILED` (tải lỗi), `MISSING` (chưa có).
+ * Không dùng `pdf_source` để kết luận có file, vì hóa đơn từ V1 có PDF nhưng cột đó trống.
+ */
+export const PDF_STATUS_SQL = `(CASE
+  WHEN e.pdfFileKey IS NOT NULL OR EXISTS (
+    SELECT 1 FROM file_attachments fp
+    WHERE fp.owner_type = 'INVOICE' AND fp.owner_id = e.id AND fp.is_deleted = false
+      AND (fp.mime_type = 'application/pdf' OR fp.file_name ILIKE '%.pdf')
+  ) THEN 'AVAILABLE'
+  WHEN e.pdfSource = 'failed' THEN 'FAILED'
+  ELSE 'MISSING' END)`;
+
 /** Tiền hàng trước chiết khấu: tiền trước thuế đang lưu đã trừ sẵn chiết khấu. */
 export const GROSS_AMOUNT_SQL =
   '(COALESCE(e.preVatAmount, 0) + COALESCE(e.discountAmount, 0))';
@@ -81,6 +94,7 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   // Cột PDF gốc: V1 web gửi khóa pdfSource, bảng V2 gửi originalPdf
   pdfSource: { sql: 'e.pdfSource', type: 'text' },
   originalPdf: { sql: 'e.pdfSource', type: 'text' },
+  pdfStatus: { sql: PDF_STATUS_SQL, type: 'text' },
   notes: { sql: 'e.notes', type: 'text' },
 };
 
