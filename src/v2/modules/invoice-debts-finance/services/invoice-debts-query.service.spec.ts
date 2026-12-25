@@ -9,6 +9,11 @@ import {
   PARTNER_DEBT_COLUMNS,
   PARTNER_DEBTS_SQL,
 } from '../helpers/invoice-debts.sql';
+import {
+  ledgerGroupCondition,
+  PARTNER_GROUP_DEBTS_SQL,
+  PARTNER_GROUPS_SQL,
+} from '../helpers/partner-group-debts.sql';
 import { InvoiceDebtsQueryService } from './invoice-debts-query.service';
 
 jest.mock('@/common/utils/table-query', () => ({
@@ -81,6 +86,47 @@ describe('InvoiceDebtsQueryService', () => {
     });
   });
 
+  it('group_links=1 đọc bảng gộp nhóm liên kết và trả thành viên của dòng nhóm', async () => {
+    qb.getRawMany.mockResolvedValue([
+      {
+        ...RAW_ROW,
+        id: 'GROUP:p-1',
+        member_count: 2,
+        members: [
+          {
+            id: '0101',
+            taxCode: '0101',
+            partnerName: 'Công ty A',
+            ledgerBalance: '1000',
+            balanceAmount: '600.5',
+          },
+          {
+            id: 'PARTNER:p-2',
+            taxCode: null,
+            partnerName: 'Anh A',
+            ledgerBalance: '700',
+            balanceAmount: '400',
+          },
+        ],
+      },
+    ]);
+    const result = await service.list({ group_links: '1' });
+    expect(qb.from).toHaveBeenCalledWith(PARTNER_GROUP_DEBTS_SQL, 'p');
+    expect(result.items[0]).toMatchObject({ id: 'GROUP:p-1', memberCount: 2 });
+    expect(result.items[0].members?.[1]).toEqual({
+      id: 'PARTNER:p-2',
+      taxCode: null,
+      partnerName: 'Anh A',
+      ledgerBalance: 700,
+      balanceAmount: 400,
+    });
+  });
+
+  it('không gộp thì mỗi dòng là một đối tác, không có thành viên', async () => {
+    const result = await service.list({});
+    expect(result.items[0]).toMatchObject({ memberCount: 1, members: null });
+  });
+
   it('phải trả đọc hóa đơn mua vào và khóa theo chi nhánh được truyền', async () => {
     await service.list(
       { partner_type: 'SUPPLIER', invoice_flag: '0' },
@@ -118,6 +164,8 @@ describe('InvoiceDebtsQueryService', () => {
         ledgerBalanceY0: 200,
         pendingBalance: 1700,
         differenceAmount: 699.5,
+        memberCount: 1,
+        members: null,
       },
     ]);
     expect(result.pagination).toMatchObject({
@@ -285,5 +333,28 @@ describe('PARTNER_DEBTS_SQL', () => {
       'CAST(:branchId AS uuid) = ANY(e.branch_ids)',
     );
     expect(PARTNER_DEBTS_SQL).toContain('finance_netoff_allocations');
+  });
+});
+
+describe('gộp nhóm liên kết', () => {
+  it('chỉ gộp liên kết Cùng một đối tượng còn hiệu lực, đi theo cả hai chiều', () => {
+    expect(PARTNER_GROUPS_SQL).toContain("link_type = 'SAME_ENTITY'");
+    expect(PARTNER_GROUPS_SQL).toContain('is_deleted = false');
+    expect(PARTNER_GROUPS_SQL).toContain(
+      'SELECT related_partner_id, partner_id',
+    );
+    expect(PARTNER_GROUP_DEBTS_SQL).toContain("'GROUP:' || k.root_id");
+  });
+
+  it('khóa nhóm đi qua tham số; khóa không phải uuid không khớp dòng nào', () => {
+    const id = '207cb859-ea7f-4c8b-893d-eaa74dfda314';
+    const ok = ledgerGroupCondition(`GROUP:${id}`);
+    expect(ok?.params).toEqual({ partnerKey: id });
+    expect(ok?.sql).toContain('pg.root_id = :partnerKey');
+    expect(ledgerGroupCondition("GROUP:x' OR 1=1")).toEqual({
+      sql: 'false',
+      params: {},
+    });
+    expect(ledgerGroupCondition('0101')).toBeNull();
   });
 });

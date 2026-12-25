@@ -79,6 +79,7 @@ export class StockCatalogBalanceQuery {
       .leftJoin(this.movementSubquery(), 'm', 'm.item_code = i.itemCode')
       .where('i.isDeleted = false')
       .andWhere('i.isActive = true');
+    if (this.catalog.where) qb.andWhere(this.catalog.where);
     const term = search?.trim();
     if (term) {
       qb.andWhere('(i.itemCode ILIKE :q OR i.itemName ILIKE :q)', {

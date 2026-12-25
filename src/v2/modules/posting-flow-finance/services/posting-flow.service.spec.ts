@@ -25,6 +25,11 @@ function setup() {
   };
   const journal = {
     findLatest: jest.fn().mockResolvedValue(null),
+    findLive: jest.fn().mockResolvedValue([]),
+    partition: jest.fn((_source: unknown, draft: object) => [
+      { ...draft, invoiceFlag: null, booked: true },
+    ]),
+    discard: jest.fn(),
     createPending: jest.fn().mockResolvedValue('new'),
     reject: jest.fn(),
     unpostSource: jest.fn(),
@@ -128,7 +133,7 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
 
   it('phiếu xuất đã hủy: bút toán chờ duyệt bị từ chối kèm lý do', async () => {
     const { service, bus, journal, manager } = setup();
-    journal.findLatest.mockResolvedValueOnce({ id: 'e1', status: 'PENDING' });
+    journal.findLive.mockResolvedValue([{ id: 'e1', status: 'PENDING' }]);
     service.onModuleInit();
     await bus.publish([event]);
     expect(journal.createPending).not.toHaveBeenCalled();
@@ -142,11 +147,9 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
 
   it('phiếu xuất đã hủy mà bút toán đã ghi sổ: chỉ đánh dấu lệch nguồn', async () => {
     const { service, journal, manager } = setup();
-    journal.findLatest.mockResolvedValueOnce({
-      id: 'e1',
-      status: 'POSTED',
-      isStale: false,
-    });
+    journal.findLive.mockResolvedValue([
+      { id: 'e1', status: 'POSTED', isStale: false },
+    ]);
     await service.syncStockQuietly(['i1'], 'u');
     expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
     expect(journal.reject).not.toHaveBeenCalled();
@@ -154,8 +157,8 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
 
   it('phiếu dịch vụ vừa gắn hóa đơn bán: bút toán doanh thu chờ duyệt bị gỡ, sinh lại được sau này', async () => {
     const { service, journal, manager } = setup();
-    journal.findLatest.mockImplementation(async (_m, type) =>
-      type === 'SERVICE_CASE' ? { id: 'e2', status: 'PENDING' } : null,
+    journal.findLive.mockImplementation(async (_m, type) =>
+      type === 'SERVICE_CASE' ? [{ id: 'e2', status: 'PENDING' }] : [],
     );
     await service.syncStockQuietly(['c1'], 'u');
     expect(journal.unpostSource).toHaveBeenCalledWith(
@@ -169,14 +172,30 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
 
   it('phiếu dịch vụ gắn hóa đơn khi bút toán đã ghi sổ: chỉ báo lệch nguồn, không tự sửa sổ', async () => {
     const { service, journal, manager } = setup();
-    journal.findLatest.mockImplementation(async (_m, type) =>
+    journal.findLive.mockImplementation(async (_m, type) =>
       type === 'SERVICE_CASE'
-        ? { id: 'e2', status: 'POSTED', isStale: false }
-        : null,
+        ? [{ id: 'e2', status: 'POSTED', isStale: false }]
+        : [],
     );
     await service.syncStockQuietly(['c1'], 'u');
     expect(journal.setStale).toHaveBeenCalledWith(manager, 'e2', true);
     expect(journal.unpostSource).not.toHaveBeenCalled();
+  });
+
+  it('phiếu dịch vụ gắn hóa đơn khi một sổ đã ghi sổ: sổ chờ duyệt vẫn gỡ hẳn, không từ chối', async () => {
+    const { service, journal, manager } = setup();
+    journal.findLive.mockImplementation(async (_m, type) =>
+      type === 'SERVICE_CASE'
+        ? [
+            { id: 'e1', status: 'POSTED', isStale: false },
+            { id: 'e2', status: 'PENDING' },
+          ]
+        : [],
+    );
+    await service.syncStockQuietly(['c1'], 'u');
+    expect(journal.setStale).toHaveBeenCalledWith(manager, 'e1', true);
+    expect(journal.discard).toHaveBeenCalledWith(manager, 'e2');
+    expect(journal.reject).not.toHaveBeenCalled();
   });
 
   it('hóa đơn bán đổi hiệu lực: dựng lại bút toán của phiếu dịch vụ và phiếu xuất gắn hóa đơn', async () => {

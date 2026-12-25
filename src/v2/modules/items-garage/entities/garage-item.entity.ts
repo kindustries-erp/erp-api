@@ -60,6 +60,10 @@ export class GarageItem extends BaseItemEntity {
   @Column({ type: 'boolean', name: 'is_outsourced', default: false })
   isOutsourced: boolean;
 
+  /** Món chỉ có trên hóa đơn (hóa đơn ghi thay cho hàng khác): theo dõi ở kho hóa đơn, không vào kho thật. */
+  @Column({ type: 'boolean', name: 'is_invoice_only', default: false })
+  isInvoiceOnly: boolean;
+
   @Column({ type: 'jsonb', name: 'raw_data', nullable: true })
   rawData?: GarageItemRawData | null;
 

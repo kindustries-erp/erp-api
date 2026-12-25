@@ -53,6 +53,11 @@ export interface StockMoveLine {
    * bỏ trống thì lấy lần lượt theo `invoiceBuckets` của sổ.
    */
   invoiceFlag?: StockInvoiceFlag;
+  /**
+   * OUT không khai `invoiceFlag`: thứ tự ngăn lấy hàng riêng của dòng này, thay cho `invoiceBuckets` của sổ.
+   * Vẫn kiểm thiếu tồn trên tổng các ngăn trong danh sách.
+   */
+  bucketOrder?: readonly StockInvoiceFlag[];
 }
 
 /** Bảng của một ledger do module sở hữu. Lõi chỉ đọc/ghi qua các entity này, không biết tên bảng. */
@@ -70,6 +75,8 @@ export interface StockLedgerItemCatalog {
   entity: EntityTarget<BaseItemEntity>;
   /** Thuộc tính nhóm sản phẩm của entity danh mục (nếu có), trả về ở cột `itemGroup`. */
   groupField?: string;
+  /** Điều kiện thêm trên danh mục (alias `i`), ví dụ loại các mã không thuộc sổ này. Không nhận input từ client. */
+  where?: string;
 }
 
 /** Cấu hình một ledger tồn kho: phạm vi tách số liệu, phương pháp giá vốn và bảng của ledger. */

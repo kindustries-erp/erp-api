@@ -73,3 +73,26 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 
 - `PostingSource.partnerId` do adapter điền: hóa đơn theo MST (bên bán khi `IN`, bên mua khi `OUT`), thu chi theo `partner_id`, nhập kho và nghiệm thu theo `supplier_id`, chi theo đơn mua Garage theo `partner_id` hoặc NCC của đơn, phiếu dịch vụ theo dòng phân hệ Garage của khách. SQL dùng chung: `helpers/posting-partner.sql.ts`.
 - `JournalEntryCommandService` ghi `partner_id` lên bút toán và đóng dấu dòng 131/331 sau mỗi lần ghi dòng (kể cả sửa tay). Nguồn không có đối tượng thì để `NULL`.
+
+## Dòng hóa đơn bù phiếu nhập không hóa đơn (2026-12-24, KINDU-6199)
+
+- Phiếu nhập không hóa đơn đã ghi Nợ hàng tồn / Có 331 ở sổ Y=0. Khi một dòng hóa đơn thay thế bù cho dòng phiếu nhập đó (`invoice_item_links_garage.offset_posting_id` khác null), bút toán hóa đơn thêm vế đảo ở Y=0: Có hàng tồn, Nợ 331 theo `offset_qty × unit_cost` của phiếu nhập. Phần Y=1 của hóa đơn giữ nguyên theo quy tắc hóa đơn, thuế GTGT khấu trừ bình thường.
+- `helpers/invoice-offset.mapper.ts` (`invoiceOffsetParts`) dựng `extraLines` và cảnh báo; `invoice-posting-source.adapter.ts` nạp phần bù bằng `OFFSETS_SQL`.
+- Đối tượng theo dòng: `PostingPrebuiltLine.partnerId` và `PostingLine.partnerId` cho phép một dòng mang đối tượng khác đối tượng của bút toán. Bên xuất hóa đơn khác nhà cung cấp của phiếu nhập thì dòng Nợ 331 Y=0 mang nhà cung cấp của phiếu nhập, kèm cảnh báo `OFFSET_SUPPLIER_MISMATCH`. `journal-entry-lines.writer.ts` chỉ đóng dấu đối tượng bút toán lên dòng 131/331 chưa có đối tượng riêng.
+- Giá trị dòng hóa đơn thấp hơn giá phiếu nhập được bù: cảnh báo `OFFSET_BELOW_RECEIPT`, phần chênh theo quy tắc hóa đơn như KINDU-6071.
+- Sửa tay dòng bút toán hoặc đổi chi nhánh có thể làm mất đối tượng riêng của dòng; kiểm lại sau khi sửa.
+
+## Bù phiếu nhập cho hàng đã xuất kho (2026-12-24, KINDU-6215)
+
+- `OFFSETS_SQL` trả thêm `issued_amount` (`offset_issued_qty` × đơn giá phiếu nhập) và `paid` (đơn mua của phiếu nhập có phiếu chi `PAID`).
+- `invoiceOffsetParts`: phần còn trong kho ghi Có hàng tồn Y=0 như cũ. Phần đã xuất ghi Có hàng tồn Y=1 ("Hàng đã xuất kho trước khi có hóa đơn") vì phiếu xuất đã ghi Có hàng tồn ở Y=0; Nợ 331 Y=0 vẫn đủ số. Hai sổ lệch đúng phần đã xuất, nguồn hóa đơn đặt `bookTransferAccountId` để `balanceBooks` thêm cặp dòng "Chuyển giữa sổ" (1388). Chỉ đặt khi có phần đã xuất, bút toán hóa đơn khác giữ nguyên dòng.
+- Cảnh báo mới: `OFFSET_ISSUED` (có phần bù rơi vào hàng đã xuất), `OFFSET_RECEIPT_PAID` (phiếu nhập được bù đã trả tiền ở sổ không hóa đơn; kế toán tự chuyển, hệ thống không tự làm).
+
+## Đồng bộ theo từng sổ (2026-12-25, KINDU-6226)
+
+- `AbstractPostingFlowService.syncOne` gọi `journal.partition` rồi chạy máy trạng thái cũ cho từng phần (`syncPart`, tra bút toán theo sổ). Kết quả chung của chứng từ lấy mức đáng chú ý nhất (`created` > `updated` > `stale` > `rejected` > `unchanged`).
+- Bút toán còn sống ở sổ không còn ứng với nguồn (ví dụ bút toán cũ trộn hai sổ): chờ duyệt chưa sửa tay thì `discard` rồi dựng lại theo sổ; đã ghi sổ hoặc đã sửa tay thì chỉ đánh dấu lệch nguồn và không dựng thêm, tránh ghi trùng.
+- Bút toán cũ sổ null đã bị từ chối vẫn giữ hiệu lực từ chối cho các sổ tách ra từ nó khi nguồn không đổi.
+- `retireInactive` xử lý mọi bút toán sống của chứng từ kho đã hủy (từ chối cái chờ duyệt, đánh dấu lệch cái đã ghi sổ).
+- Smoke `garage-invoice-offset` có ca E3b: hóa đơn bù phiếu nhập sinh hai bút toán cặp, mỗi cái một sổ và tự cân.
+- Sau audit (2026-12-25): chứng từ chỉ có một sổ thì bút toán cũ chưa có cờ sổ (`invoice_flag` null, tạo trước khi dòng có cờ) được dùng tiếp như bút toán của sổ đó, không bị coi là thừa hay lệch nguồn. `refresh` (chỉ làm mới) với chứng từ đã có bút toán sống thì làm đủ theo sổ: tạo sổ còn thiếu, bỏ bút toán chờ duyệt của sổ thừa. Phiếu dịch vụ hết hiệu lực: bút toán chờ duyệt luôn gỡ hẳn, kể cả khi bút toán cặp đã ghi sổ.

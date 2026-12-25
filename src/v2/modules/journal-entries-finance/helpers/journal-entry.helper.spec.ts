@@ -1,5 +1,6 @@
 import {
   entryNoPrefix,
+  linesSignature,
   mergeLines,
   pinLineDimensions,
   splitLinesByBranch,
@@ -65,5 +66,33 @@ describe('journal-entry.helper', () => {
 
   it('tiền tố số chứng từ theo ngày hạch toán', () => {
     expect(entryNoPrefix('2026-12-01')).toBe('NKC-20261201');
+  });
+
+  it('dòng mang đối tượng riêng giữ đối tượng khi chia chi nhánh và không gộp với dòng khác đối tượng', () => {
+    const lines = [
+      { accountId: '1561', debit: 0, credit: 300, description: 'x' },
+      { accountId: '331', debit: 100, credit: 0, description: 'x' },
+      {
+        accountId: '331',
+        debit: 200,
+        credit: 0,
+        description: 'x',
+        partnerId: 'ncc-b',
+      },
+    ];
+    const split = splitLinesByBranch(lines, ['b1', 'b2']);
+    expect(split.filter((l) => l.partnerId === 'ncc-b')).toHaveLength(2);
+    const merged = mergeLines(split);
+    expect(
+      merged
+        .filter((l) => l.accountId === '331')
+        .map((l) => [l.debit, l.partnerId ?? null]),
+    ).toEqual([
+      [100, null],
+      [200, 'ncc-b'],
+    ]);
+    expect(linesSignature(lines)).not.toBe(
+      linesSignature(lines.map(({ partnerId: _p, ...rest }) => rest)),
+    );
   });
 });

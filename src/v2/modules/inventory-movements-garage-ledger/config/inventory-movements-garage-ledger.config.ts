@@ -19,5 +19,10 @@ export const INVENTORY_MOVEMENTS_GARAGE_LEDGER: StockLedgerConfig = {
   },
   // Xuất hàng không hóa đơn trước, hết mới lấy hàng có hóa đơn.
   invoiceBuckets: [0, 1],
-  itemCatalog: { entity: GarageItem, groupField: 'itemGroup' },
+  // Món chỉ có trên hóa đơn không vào kho thật.
+  itemCatalog: {
+    entity: GarageItem,
+    groupField: 'itemGroup',
+    where: 'i.isInvoiceOnly = false',
+  },
 };

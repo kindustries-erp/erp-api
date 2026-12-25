@@ -43,6 +43,17 @@ import type {
 export const MAX_SYNC_SOURCES = 500;
 
 type SyncOutcome = 'created' | 'updated' | 'unchanged' | 'stale' | 'rejected';
+
+/** Kết quả chung của một chứng từ có nhiều sổ: lấy kết quả đáng chú ý nhất. */
+const OUTCOME_RANK: SyncOutcome[] = [
+  'unchanged',
+  'rejected',
+  'stale',
+  'updated',
+  'created',
+];
+const strongerOutcome = (a: SyncOutcome, b: SyncOutcome): SyncOutcome =>
+  OUTCOME_RANK.indexOf(b) > OUTCOME_RANK.indexOf(a) ? b : a;
 type Context = FlowContext<never>;
 
 const entryRef = (id: string): DocumentRef => ({
@@ -293,33 +304,112 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
         : plain,
     };
     const done = (outcome: SyncOutcome) => ({ outcome, draft });
-    const latest = await this.journal.findLatest(
+    const parts = this.journal.partition(
+      source,
+      draft,
+      defaults.bookTransferId ?? null,
+    );
+    const wanted = new Set<number | null>(
+      parts.map((p) => p.invoiceFlag ?? null),
+    );
+    const live = await this.journal.findLive(
       manager,
       source.sourceType,
       source.sourceId,
     );
+    // Chứng từ một sổ: bút toán cũ chưa ghi sổ (cờ null) chính là bút toán của sổ đó, không phải bút toán thừa.
+    const adoptLegacy = parts.length === 1;
+    const obsolete = live.filter(
+      (e) =>
+        !wanted.has(e.invoiceFlag) && !(adoptLegacy && e.invoiceFlag === null),
+    );
+    // Bút toán đã ghi sổ hoặc đã sửa tay ở sổ không còn ứng với nguồn: không dựng thêm để khỏi ghi trùng.
+    const frozen = obsolete.filter(
+      (e) => e.status === 'POSTED' || e.manuallyEdited,
+    );
+    if (frozen.length) {
+      for (const entry of frozen) {
+        if (!entry.isStale) {
+          await this.journal.setStale(manager, entry.id, true);
+        }
+      }
+      return done('stale');
+    }
+    // Chứng từ đã có bút toán sống thì làm đủ theo sổ (tạo sổ còn thiếu, bỏ sổ thừa) kể cả khi chỉ làm mới.
+    const existingOnly = onlyExisting && live.length === 0;
+    if (!existingOnly) {
+      for (const entry of obsolete) {
+        await this.journal.discard(manager, entry.id);
+      }
+    }
+    let outcome: SyncOutcome = 'unchanged';
+    for (const part of parts) {
+      outcome = strongerOutcome(
+        outcome,
+        await this.syncPart(
+          manager,
+          source,
+          part,
+          actorId,
+          existingOnly,
+          [plain, dimensional],
+          adoptLegacy,
+        ),
+      );
+    }
+    return done(outcome);
+  }
+
+  /** Đồng bộ bút toán của một sổ của chứng từ. */
+  private async syncPart(
+    manager: EntityManager,
+    source: PostingSource,
+    draft: PostingDraft,
+    actorId: string | null,
+    onlyExisting: boolean,
+    fingerprints: string[],
+    adoptLegacy: boolean,
+  ): Promise<SyncOutcome> {
+    const book = draft.invoiceFlag ?? null;
+    const own = await this.journal.findLatest(
+      manager,
+      source.sourceType,
+      source.sourceId,
+      book,
+    );
+    // Bút toán cũ chưa ghi sổ: chứng từ một sổ thì dùng tiếp; chứng từ tách hai sổ thì chỉ giữ hiệu lực từ chối.
+    const legacy =
+      !own && book !== null
+        ? await this.journal.findLatest(
+            manager,
+            source.sourceType,
+            source.sourceId,
+            null,
+          )
+        : null;
+    const latest =
+      own ??
+      (legacy && (adoptLegacy || legacy.status === 'REJECTED') ? legacy : null);
     // Bật hoặc tắt tách tài khoản không làm chứng từ "đổi": chấp nhận cả hai dạng dấu vân tay.
     const changed =
-      !!latest &&
-      latest.fingerprint !== plain &&
-      latest.fingerprint !== dimensional;
+      !!latest && !fingerprints.includes(latest.fingerprint ?? '');
     const live = latest?.status === 'PENDING' || latest?.status === 'POSTED';
-    if (onlyExisting && !live) return done('unchanged');
+    if (onlyExisting && !live) return 'unchanged';
     if (!latest || latest.status === 'CANCELLED') {
       await this.journal.createPending(manager, source, draft, actorId);
-      return done('created');
+      return 'created';
     }
     if (latest.status === 'REJECTED') {
       // Kế toán đã từ chối: chỉ dựng lại khi chứng từ thật sự đổi.
-      if (!changed) return done('rejected');
+      if (!changed) return 'rejected';
       await this.journal.createPending(manager, source, draft, actorId);
-      return done('created');
+      return 'created';
     }
     if (latest.status === 'POSTED' || latest.manuallyEdited) {
       if (latest.isStale !== changed) {
         await this.journal.setStale(manager, latest.id, changed);
       }
-      return done(changed ? 'stale' : 'unchanged');
+      return changed ? 'stale' : 'unchanged';
     }
     const replaced = await this.journal.replacePending(
       manager,
@@ -327,7 +417,7 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       source,
       draft,
     );
-    return done(replaced ? 'updated' : 'unchanged');
+    return replaced ? 'updated' : 'unchanged';
   }
 
   /** Trả số chứng từ; không duyệt được thì thêm cảnh báo và trả null (cờ lệch nguồn vẫn được lưu). */

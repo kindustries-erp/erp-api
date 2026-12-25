@@ -482,6 +482,18 @@ try {
     ledgerV2Other.status === 403,
     ledgerV2Other.status,
   );
+  const debtsV2Grouped = await raw(
+    `/api/v2/invoice-debts-finance?page=1&pageSize=5&group_links=1&${DEBT_KEYS}`,
+    'GET',
+    token,
+  );
+  check(
+    'công nợ V2: xem gộp theo nhóm liên kết giữ nguyên tổng và không nhiều dòng hơn',
+    debtsV2Grouped.status === 200 &&
+      debtTotal(debtsV2Grouped) === debtTotal(debtsV2) &&
+      totalOf(debtsV2Grouped) <= totalOf(debtsV2),
+    `${debtsV2Grouped.status}, ${totalOf(debtsV2Grouped)}/${totalOf(debtsV2)} dòng`,
+  );
   check(
     'công nợ V2: column-options 200',
     debtsV2Options.status === 200 && itemsOf(debtsV2Options).length > 0,

@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import { GARAGE_INVOICE_STOCK_DOCUMENT } from '../config/inventory-movements-garage-invoice-ledger.config';
 import { GarageInvoiceStockService } from './garage-invoice-stock.service';
+import { InvoiceReceiptOffsetService } from './invoice-receipt-offset.service';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const ENV = 'GARAGE_INVOICE_STOCK_FROM';
@@ -112,6 +113,7 @@ function build(setup: Setup = {}) {
       };
     }),
     learnAlias: jest.fn(),
+    invoiceItemCode: jest.fn(async () => 'HD-B1'),
   };
   const bus = { publish: jest.fn() };
   const service = new GarageInvoiceStockService(
@@ -119,6 +121,7 @@ function build(setup: Setup = {}) {
     engine as never,
     matcher as never,
     bus as never,
+    new InvoiceReceiptOffsetService(dataSource as never, engine as never),
   );
   return { service, manager, dataSource, engine, matcher, links, bus };
 }
@@ -357,6 +360,75 @@ describe('GarageInvoiceStockService', () => {
         updatedBy: ACTOR,
       });
       expect(matcher.autoMatch).not.toHaveBeenCalled();
+    });
+
+    it('dòng thay cho hàng khác: giữ mã thực, kho hóa đơn ghi và học tên theo món trên hóa đơn', async () => {
+      const { service, matcher, links, engine } = build();
+      await service.setLink(
+        'item-l1',
+        { itemCode: 'PT-1', substitute: true },
+        ACTOR,
+      );
+      expect(matcher.learnAlias.mock.calls[0][2]).toBe('HD-B1');
+      expect(links[0]).toMatchObject({
+        itemCode: 'PT-1',
+        invoiceItemCode: 'HD-B1',
+        isSubstitute: true,
+        status: 'POSTED',
+      });
+      expect(engine.post.mock.calls[0][3][0]).toMatchObject({
+        itemCode: 'HD-B1',
+        direction: 'IN',
+      });
+    });
+
+    it('dòng thường không tạo món trên hóa đơn; bỏ thay thế thì kho hóa đơn về mã đã ghép', async () => {
+      const { service, matcher, links, engine } = build({
+        links: [
+          {
+            id: 'l1',
+            status: 'POSTED',
+            postingId: 'p1',
+            itemCode: 'PT-1',
+            invoiceItemCode: 'HD-B1',
+            isSubstitute: true,
+          },
+        ],
+      });
+      await service.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
+      expect(matcher.invoiceItemCode).not.toHaveBeenCalled();
+      expect(engine.reverse).toHaveBeenCalled();
+      expect(links[0]).toMatchObject({
+        itemCode: 'PT-1',
+        invoiceItemCode: null,
+        isSubstitute: false,
+      });
+      expect(engine.post.mock.calls.at(-1)![3][0].itemCode).toBe('PT-1');
+    });
+
+    it('bỏ qua dòng đang bù phiếu nhập: gỡ phần bù trước, bỏ đánh dấu thay thế', async () => {
+      const { service, engine, links } = build({
+        links: [
+          {
+            id: 'l1',
+            status: 'MATCHED',
+            itemCode: 'PT-1',
+            isSubstitute: true,
+            offsetReceiptLineId: 'rl1',
+            offsetQty: '2',
+            offsetPostingId: 'off1',
+          },
+        ],
+      });
+      await service.setLink('item-l1', { ignored: true }, ACTOR);
+      expect(engine.reverse.mock.calls[0][2]).toMatchObject({
+        documentId: 'off1',
+      });
+      expect(links[0]).toMatchObject({
+        status: 'IGNORED',
+        isSubstitute: false,
+        offsetPostingId: null,
+      });
     });
 
     it('đổi mã khi dòng đã ghi sổ: đảo số cũ rồi ghi theo mã mới', async () => {

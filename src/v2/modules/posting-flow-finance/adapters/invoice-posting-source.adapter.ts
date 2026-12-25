@@ -19,7 +19,11 @@ import {
   toInvoiceSource,
   type InvoiceSourceRow,
 } from '../helpers/posting-source.mapper';
-import { partnerByTaxCodeSql } from '../helpers/posting-partner.sql';
+import {
+  activePartnerSql,
+  partnerByTaxCodeSql,
+} from '../helpers/posting-partner.sql';
+import type { InvoiceOffsetRow } from '../helpers/invoice-offset.mapper';
 
 /** `$1` là trạng thái thuế không còn hiệu lực. Hóa đơn điều chỉnh âm không hạch toán tự động. */
 const selectSql = (where: string) => `
@@ -43,7 +47,8 @@ const selectSql = (where: string) => `
 
 /** Dòng hóa đơn đã ghép mã hàng garage kèm tiền trước thuế và tài khoản của mã hàng. */
 const ITEMS_SQL = `
-  SELECT l.invoice_id, coalesce(nullif(ii.pre_vat_amount, 0), l.qty * l.unit_cost) AS amount,${ITEM_ACCOUNT_COLUMNS}
+  SELECT l.invoice_id, l.id AS link_id,
+         coalesce(nullif(ii.pre_vat_amount, 0), l.qty * l.unit_cost) AS amount,${ITEM_ACCOUNT_COLUMNS}
     FROM invoice_item_links_garage l
     JOIN finance_invoice_items ii ON ii.id = l.invoice_item_id${itemAccountJoins('l.item_code')}
    WHERE l.invoice_id = ANY($1::uuid[])
@@ -63,6 +68,30 @@ const ACCEPTED_SQL = `
     JOIN proc_order_lines_garage l ON l.id = a.order_line_id${itemAccountJoins('l.item_code')}
    WHERE o.supplier_invoice_id = ANY($1::uuid[]) AND o.is_deleted = false
    ORDER BY o.supplier_invoice_id, a.accepted_at, a.id
+`;
+
+/**
+ * Dòng hóa đơn thay thế đang bù phiếu nhập không hóa đơn (đã chuyển ngăn trong sổ kho thật): giá trị đã ghi
+ * ở sổ không hóa đơn lúc nhập, tiền dòng hóa đơn ứng với số lượng bù, và nhà cung cấp của phiếu nhập.
+ */
+const OFFSETS_SQL = `
+  SELECT l.invoice_id, l.id AS link_id, r.branch_id,
+         round(l.offset_qty * coalesce(rl.unit_cost, 0), 2) AS amount,
+         round(coalesce(l.offset_issued_qty, 0) * coalesce(rl.unit_cost, 0), 2) AS issued_amount,
+         EXISTS (
+           SELECT 1 FROM cashflow_vouchers_garage v
+            WHERE v.procurement_order_id = r.garage_procurement_order_id
+              AND v.is_deleted = false AND v.voucher_type = 'PAYMENT' AND v.status = 'PAID'
+         ) AS paid,
+         round(coalesce(nullif(ii.pre_vat_amount, 0), l.qty * l.unit_cost)
+               * l.offset_qty / nullif(l.qty, 0), 2) AS invoice_amount,
+         ${activePartnerSql('r.supplier_id')} AS partner_id,${ITEM_ACCOUNT_COLUMNS}
+    FROM invoice_item_links_garage l
+    JOIN finance_invoice_items ii ON ii.id = l.invoice_item_id
+    JOIN goods_receipt_lines_garage rl ON rl.id = l.offset_receipt_line_id
+    JOIN goods_receipts_garage r ON r.id = rl.garage_goods_receipt_id${itemAccountJoins('l.item_code')}
+   WHERE l.invoice_id = ANY($1::uuid[]) AND l.offset_posting_id IS NOT NULL
+   ORDER BY l.invoice_id, l.id
 `;
 
 const groupByInvoice = <T extends { invoice_id: string }>(
@@ -131,17 +160,24 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
     const accepted: InvoiceAcceptedRow[] = purchaseIds.length
       ? await manager.query(ACCEPTED_SQL, [purchaseIds])
       : [];
+    const offsets: InvoiceOffsetRow[] =
+      purchaseIds.length && items.length
+        ? await manager.query(OFFSETS_SQL, [purchaseIds])
+        : [];
     if (!items.length && !accepted.length) {
       return rows.map((row) => toInvoiceSource(row));
     }
     const itemsOf = groupByInvoice(items);
     const acceptedOf = groupByInvoice(accepted);
+    const offsetsOf = groupByInvoice(offsets);
     const branchId = items.length
       ? (await resolveGarageBranch(manager)).branchId
       : null;
-    const payableId = accepted.length
-      ? (await this.rules.defaults(manager)).payableId
-      : '';
+    const defaults =
+      accepted.length || offsets.length
+        ? await this.rules.defaults(manager)
+        : null;
+    const payableId = defaults?.payableId ?? '';
     return rows.map((row) =>
       toInvoiceSource(
         row,
@@ -149,6 +185,13 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
         branchId,
         acceptedOf.has(row.id)
           ? { rows: acceptedOf.get(row.id)!, payableId }
+          : undefined,
+        offsetsOf.has(row.id)
+          ? {
+              rows: offsetsOf.get(row.id)!,
+              payableId,
+              bookTransferId: defaults?.bookTransferId ?? null,
+            }
           : undefined,
       ),
     );

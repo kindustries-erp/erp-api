@@ -6,6 +6,23 @@ import {
   SummaryMetricDto,
 } from '@/common/dto/summary-metric.dto';
 
+export class InvoiceDebtMemberDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  taxCode!: string | null;
+
+  @ApiProperty({ nullable: true, type: String })
+  partnerName!: string | null;
+
+  @ApiProperty()
+  ledgerBalance!: number;
+
+  @ApiProperty()
+  balanceAmount!: number;
+}
+
 export class InvoiceDebtRowDto {
   @ApiProperty({
     description:
@@ -57,6 +74,17 @@ export class InvoiceDebtRowDto {
 
   @ApiProperty({ description: 'Số dư sổ cái trừ còn lại theo hóa đơn' })
   differenceAmount!: number;
+
+  @ApiProperty({ description: 'Số đối tác của nhóm liên kết; 1 khi không gộp' })
+  memberCount!: number;
+
+  @ApiProperty({
+    nullable: true,
+    type: () => [InvoiceDebtMemberDto],
+    description:
+      'Các dòng công nợ đã gộp vào dòng nhóm; null khi không phải dòng nhóm',
+  })
+  members!: InvoiceDebtMemberDto[] | null;
 
   @ApiProperty({ nullable: true, type: Number })
   maxAgingDays!: number | null;

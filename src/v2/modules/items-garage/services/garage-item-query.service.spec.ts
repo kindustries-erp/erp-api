@@ -66,9 +66,24 @@ describe('GarageItemQueryService', () => {
   });
 
   it('applies the keyword to the searchable columns', async () => {
-    await service.findAll({ search: '  abc ' } as QueryGarageItemDto);
+    await service.findAll({
+      search: '  abc ',
+      invoiceOnly: 'include',
+    } as QueryGarageItemDto);
 
     expect(qb.andWhere).toHaveBeenCalledTimes(1);
+  });
+
+  it('mặc định ẩn món chỉ có trên hóa đơn; `only` thì chỉ lấy các món đó', async () => {
+    await service.findAll({} as QueryGarageItemDto);
+    expect(qb.andWhere).toHaveBeenCalledWith('e.isInvoiceOnly = :invoiceOnly', {
+      invoiceOnly: false,
+    });
+    await service.findAll({ invoiceOnly: 'only' } as QueryGarageItemDto);
+    expect(qb.andWhere).toHaveBeenLastCalledWith(
+      'e.isInvoiceOnly = :invoiceOnly',
+      { invoiceOnly: true },
+    );
   });
 
   it('finds an active row by id', async () => {

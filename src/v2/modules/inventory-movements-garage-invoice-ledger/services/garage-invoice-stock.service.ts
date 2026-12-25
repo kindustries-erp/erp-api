@@ -22,18 +22,17 @@ import {
   planInvoiceStock,
 } from '../helpers/invoice-stock.planner';
 import {
+  loadInvoice,
+  lockInvoice,
+  type InvoiceRow,
+} from '../helpers/invoice-stock.queries';
+import {
   InvoiceItemMatchService,
   lineUnitCost,
+  stockCodeOf,
   type InvoiceLineRow,
 } from './invoice-item-match.service';
-
-interface InvoiceRow {
-  id: string;
-  direction: string;
-  invoiceDate: string;
-  taxInvoiceStatus: number | null;
-  isDeleted: boolean;
-}
+import { InvoiceReceiptOffsetService } from './invoice-receipt-offset.service';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,6 +62,7 @@ export class GarageInvoiceStockService {
     private readonly engine: StockMovementEngineService,
     private readonly matcher: InvoiceItemMatchService,
     private readonly bus: FlowEventBus,
+    private readonly offsets: InvoiceReceiptOffsetService,
   ) {}
 
   /** Sau commit: ghép mã hàng đổi tài khoản của dòng hóa đơn, hạch toán dựng lại bút toán đang có. */
@@ -206,8 +206,8 @@ export class GarageInvoiceStockService {
     await this.dataSource.transaction(async (m) => {
       const line = await this.matcher.findLine(m, invoiceItemId);
       invoiceId = line.invoiceId;
-      await this.lockInvoice(m, line.invoiceId);
-      const invoice = await this.loadInvoice(m, line.invoiceId);
+      await lockInvoice(m, line.invoiceId);
+      const invoice = await loadInvoice(m, line.invoiceId);
       if (!invoice) return;
       const actor = validUuid(actorId);
       let link = await m.findOne(InvoiceItemLinkGarage, {
@@ -231,22 +231,41 @@ export class GarageInvoiceStockService {
           );
         }
         const item = await this.matcher.requireItem(m, dto.itemCode!);
+        const sameOffset = this.offsets.same(link, item.itemCode, dto);
+        if (!sameOffset) await this.offsets.release(m, link, invoice, actor);
+        // Dòng thay thế: kho hóa đơn theo món ghi trên hóa đơn, tài khoản và phần bù theo hàng thực
+        const stockCode = dto.substitute
+          ? await this.matcher.invoiceItemCode(m, line, item, dto)
+          : null;
         const unchanged =
           link.itemCode === item.itemCode &&
+          (link.invoiceItemCode ?? null) === stockCode &&
           (link.status === 'POSTED' || link.status === 'MATCHED');
         if (!unchanged) {
           await this.mustReverse(m, link, invoice, actor);
           link.itemCode = item.itemCode;
+          link.invoiceItemCode = stockCode;
           link.qty = String(line.quantity);
           link.unitCost = String(lineUnitCost(line));
           link.status = 'MATCHED';
           link.note = null;
         }
         link.matchedBy = 'MANUAL';
-        await this.matcher.learnAlias(m, line, item.itemCode, actor);
+        link.isSubstitute = Boolean(dto.substitute);
+        // Tên trên hóa đơn học về mã kho hóa đơn theo dõi: dòng thay thế là món ghi trên hóa đơn
+        await this.matcher.learnAlias(
+          m,
+          line,
+          stockCode ?? item.itemCode,
+          actor,
+        );
+        if (!sameOffset) await this.offsets.apply(m, link, invoice, dto, actor);
       } else {
+        await this.offsets.release(m, link, invoice, actor);
+        link.isSubstitute = false;
         await this.mustReverse(m, link, invoice, actor);
         link.itemCode = null;
+        link.invoiceItemCode = null;
         link.matchedBy = dto.ignored ? 'MANUAL' : null;
         link.status = dto.ignored ? 'IGNORED' : 'PENDING';
         link.note = null;
@@ -286,8 +305,8 @@ export class GarageInvoiceStockService {
     autoMatch: boolean,
   ): Promise<InvoiceStockSyncResult> {
     const result = emptyResult();
-    if (autoMatch) await this.lockInvoice(m, invoiceId);
-    const invoice = await this.loadInvoice(m, invoiceId);
+    if (autoMatch) await lockInvoice(m, invoiceId);
+    const invoice = await loadInvoice(m, invoiceId);
     if (!invoice) return result;
     if (autoMatch && !invoice.isDeleted) {
       result.matched = await this.matcher.autoMatch(m, [invoiceId]);
@@ -298,6 +317,7 @@ export class GarageInvoiceStockService {
     if (enabledFrom) {
       links = await this.reconcileLines(m, invoice, links, actor, result);
     }
+    await this.offsets.reconcile(m, invoice, links, actor);
     const plan = planInvoiceStock({
       direction: invoice.direction,
       invoiceDate: invoice.invoiceDate,
@@ -362,7 +382,13 @@ export class GarageInvoiceStockService {
         result.reversed += 1;
       }
       if (!line) {
-        await m.delete(InvoiceItemLinkGarage, { id: link.id });
+        // Phần bù phiếu nhập phải gỡ được trước khi bỏ liên kết, không thì giữ lại kèm ghi chú
+        if (await this.offsets.tryRelease(m, link, invoice, actor)) {
+          await m.delete(InvoiceItemLinkGarage, { id: link.id });
+        } else {
+          await m.save(InvoiceItemLinkGarage, link);
+          kept.push(link);
+        }
         continue;
       }
       link.qty = String(line.quantity ?? 0);
@@ -384,7 +410,7 @@ export class GarageInvoiceStockService {
   ): Promise<void> {
     let item: Awaited<ReturnType<InvoiceItemMatchService['requireItem']>>;
     try {
-      item = await this.matcher.requireItem(m, link.itemCode!);
+      item = await this.matcher.requireItem(m, stockCodeOf(link)!);
     } catch (error) {
       // Mã hàng đã ngừng dùng: dòng giữ nguyên kèm lý do, các dòng khác của hóa đơn vẫn chạy
       if (!(error instanceof BadRequestException)) throw error;
@@ -464,28 +490,5 @@ export class GarageInvoiceStockService {
       transactionDate: new Date(invoice.invoiceDate),
       createdBy: actor,
     };
-  }
-
-  /** Khóa theo hóa đơn trong transaction: hai lượt khớp cùng hóa đơn không ghi sổ hai lần. */
-  private async lockInvoice(
-    m: EntityManager,
-    invoiceId: string,
-  ): Promise<void> {
-    await m.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `garage-invoice-stock:${invoiceId}`,
-    ]);
-  }
-
-  private async loadInvoice(
-    m: EntityManager,
-    invoiceId: string,
-  ): Promise<InvoiceRow | null> {
-    const rows = (await m.query(
-      `SELECT "id", "direction", "invoice_date"::text AS "invoiceDate",
-              "tax_invoice_status" AS "taxInvoiceStatus", "is_deleted" AS "isDeleted"
-         FROM "finance_invoices" WHERE "id" = $1`,
-      [invoiceId],
-    )) as InvoiceRow[];
-    return rows[0] ?? null;
   }
 }

@@ -16,8 +16,10 @@ const STATUS = `COALESCE(l."status", 'PENDING')`;
 
 interface LinkRow extends Omit<
   InvoiceItemLinkResponseDto,
-  'qty' | 'unitPrice'
+  'qty' | 'unitPrice' | 'offsetQty' | 'offsetIssuedQty'
 > {
+  offsetQty: string | null;
+  offsetIssuedQty: string | null;
   qty: string | null;
   unitPrice: string | null;
 }
@@ -54,9 +56,20 @@ export class InvoiceItemLinkQueryService {
               ii."unit", ii."quantity" AS "qty",
               COALESCE(ii."unit_price", 0) AS "unitPrice",
               ${STATUS} AS "status", l."item_code" AS "itemCode", g."item_name" AS "itemName",
-              l."matched_by" AS "matchedBy", l."note"
+              l."matched_by" AS "matchedBy", l."note",
+              COALESCE(l."is_substitute", false) AS "isSubstitute",
+              l."offset_receipt_line_id" AS "offsetReceiptLineId",
+              CASE WHEN l."offset_posting_id" IS NULL THEN NULL ELSE l."offset_qty" END AS "offsetQty",
+              CASE WHEN l."offset_posting_id" IS NULL THEN NULL ELSE l."offset_issued_qty" END AS "offsetIssuedQty",
+              l."invoice_item_code" AS "invoiceItemCode", b."item_name" AS "invoiceItemName",
+              (inv."direction" = 'IN' AND COALESCE(g."is_invoice_only", false)
+                AND NOT COALESCE(l."is_substitute", false)) AS "needsOffset",
+              (SELECT r."receipt_no" FROM "goods_receipt_lines_garage" rl
+                 JOIN "goods_receipts_garage" r ON r."id" = rl."garage_goods_receipt_id"
+                WHERE rl."id" = l."offset_receipt_line_id") AS "offsetReceiptNo"
          ${FROM}
          LEFT JOIN "items_garage" g ON g."item_code" = l."item_code" AND g."is_deleted" = false
+         LEFT JOIN "items_garage" b ON b."item_code" = l."invoice_item_code" AND b."is_deleted" = false
         WHERE ${statusWhere}
         ORDER BY inv."invoice_date" DESC, inv."invoice_no" DESC, ii."line_no" NULLS LAST, ii."id"
         LIMIT $${statusParams.length + 1} OFFSET $${statusParams.length + 2}`,
@@ -72,6 +85,10 @@ export class InvoiceItemLinkQueryService {
         ...row,
         qty: Number(row.qty ?? 0),
         unitPrice: Number(row.unitPrice ?? 0),
+        offsetQty: row.offsetQty == null ? null : Number(row.offsetQty),
+        offsetIssuedQty:
+          row.offsetIssuedQty == null ? null : Number(row.offsetIssuedQty),
+        needsOffset: Boolean(row.needsOffset),
       })),
       pagination: buildPagination(page, pageSize, total),
       extraData: {
@@ -95,6 +112,8 @@ export class InvoiceItemLinkQueryService {
       );
     }
     if (query.direction) add(`inv."direction" = ?`, query.direction);
+    if (query.substitute)
+      add(`COALESCE(l."is_substitute", false) = ?`, query.substitute === '1');
     if (query.dateFrom) add(`inv."invoice_date" >= ?`, query.dateFrom);
     if (query.dateTo) add(`inv."invoice_date" <= ?`, query.dateTo);
     const search = query.search?.trim();
@@ -103,7 +122,8 @@ export class InvoiceItemLinkQueryService {
       const p = `$${params.length}`;
       parts.push(
         `(inv."invoice_no" ILIKE ${p} OR ii."description" ILIKE ${p}
-          OR ii."item_code" ILIKE ${p} OR l."item_code" ILIKE ${p})`,
+          OR ii."item_code" ILIKE ${p} OR l."item_code" ILIKE ${p}
+          OR l."invoice_item_code" ILIKE ${p})`,
       );
     }
     return { where: parts.join(' AND '), params };

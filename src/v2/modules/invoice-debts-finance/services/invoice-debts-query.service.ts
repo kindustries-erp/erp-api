@@ -39,13 +39,25 @@ import {
   LEDGER_LINES_SELECT,
   ledgerPartnerCondition,
 } from '../helpers/ledger-debts.sql';
+import {
+  ledgerGroupCondition,
+  PARTNER_GROUP_DEBTS_SQL,
+} from '../helpers/partner-group-debts.sql';
 
 const OPTIONS_PAGE_SIZE = 20;
 const TIE_BREAKER = 'p.id';
 
-type Row = Record<string, string | number | Date | null>;
+type Cell = string | number | Date | null;
+type MemberRaw = {
+  id: string;
+  taxCode: string | null;
+  partnerName: string | null;
+  ledgerBalance: string | number;
+  balanceAmount: string | number;
+};
+type Row = Record<string, Cell> & { members?: MemberRaw[] | null };
 
-const toDay = (value: string | number | Date | null): string | null => {
+const toDay = (value: Cell): string | null => {
   if (value == null) return null;
   if (value instanceof Date) {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -72,9 +84,18 @@ const toRow = (row: Row): InvoiceDebtRowDto => ({
   ledgerBalanceY0: Number(row.ledger_balance_y0),
   pendingBalance: Number(row.pending_balance),
   differenceAmount: Number(row.difference_amount),
+  memberCount: Number(row.member_count ?? 1),
+  members:
+    row.members?.map((member) => ({
+      id: member.id,
+      taxCode: member.taxCode,
+      partnerName: member.partnerName,
+      ledgerBalance: Number(member.ledgerBalance),
+      balanceAmount: Number(member.balanceAmount),
+    })) ?? null,
 });
 
-const text = (value: Row[string]): string | null =>
+const text = (value: Cell): string | null =>
   value == null ? null : String(value);
 
 const toLine = (row: Row): LedgerDebtLineDto => ({
@@ -119,10 +140,11 @@ export class InvoiceDebtsQueryService {
     partnerType: InvoiceDebtPartnerType | undefined,
     scopeBranchId: string | undefined,
     invoiceFlag?: InvoiceDebtFlag,
+    grouped = false,
   ): SelectQueryBuilder<Row> {
     return this.dataSource
       .createQueryBuilder()
-      .from<Row>(PARTNER_DEBTS_SQL, 'p')
+      .from<Row>(grouped ? PARTNER_GROUP_DEBTS_SQL : PARTNER_DEBTS_SQL, 'p')
       .setParameters(scopeParams(partnerType, scopeBranchId, invoiceFlag));
   }
 
@@ -133,7 +155,9 @@ export class InvoiceDebtsQueryService {
   ): Promise<LedgerDebtLinesResponseDto> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? 50;
-    const partner = ledgerPartnerCondition(query.partner_key);
+    const partner =
+      ledgerGroupCondition(query.partner_key) ??
+      ledgerPartnerCondition(query.partner_key);
     const { direction: _direction, ...scope } = scopeParams(
       query.partner_type,
       scopeBranchId,
@@ -175,6 +199,7 @@ export class InvoiceDebtsQueryService {
       query.partner_type,
       scopeBranchId,
       query.invoice_flag,
+      query.group_links === '1',
     ).select('p.*');
 
     const keyword = query.search?.trim();
@@ -243,6 +268,7 @@ export class InvoiceDebtsQueryService {
       query.partner_type,
       scopeBranchId,
       query.invoice_flag,
+      query.group_links === '1',
     );
     applyTableFilters(
       qb,

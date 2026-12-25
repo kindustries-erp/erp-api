@@ -112,6 +112,8 @@ function setup(
       ),
     ),
     save: jest.fn(async (_t: unknown, v: unknown) => v),
+    // Không có hóa đơn nào đang bù phiếu nhập
+    query: jest.fn(async () => []),
     getRepository: jest.fn(() => {
       const qb: Record<string, jest.Mock> = {};
       for (const m of ['select', 'where', 'andWhere']) {

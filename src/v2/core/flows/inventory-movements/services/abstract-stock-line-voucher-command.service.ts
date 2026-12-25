@@ -8,6 +8,7 @@ import {
 } from '@/v2/core/platform/base/helpers/extra-data.util';
 import {
   StockDirection,
+  StockInvoiceFlag,
   StockLedgerConfig,
   StockTransactionType,
   StockVoucherAction,
@@ -169,11 +170,17 @@ export abstract class AbstractStockLineVoucherCommandService<
       throw new BadRequestException('Chứng từ chưa có dòng nào');
     }
 
+    const bucketOrder = await this.issueBucketOrder(manager, header);
     const posted = await this.engine.post(
       manager,
       this.ledger,
       ctx,
-      lines.map((line) => toStockMoveLine(line, this.transactionType)),
+      lines.map((line) => {
+        const move = toStockMoveLine(line, this.transactionType);
+        return bucketOrder && move.direction === 'OUT'
+          ? { ...move, bucketOrder }
+          : move;
+      }),
     );
 
     let total = 0;
@@ -208,6 +215,14 @@ export abstract class AbstractStockLineVoucherCommandService<
    * CUSTOM: chuẩn bị dòng trước khi ghi, trong cùng transaction (ví dụ chuẩn hóa mã hàng theo danh mục).
    * Không đổi số lượng hay giá. Mặc định trả nguyên dòng.
    */
+  /** Thứ tự ngăn lấy hàng của các dòng xuất trong chứng từ này; mặc định theo cấu hình sổ. */
+  protected issueBucketOrder(
+    _manager: EntityManager,
+    _header: H,
+  ): Promise<readonly StockInvoiceFlag[] | undefined> {
+    return Promise.resolve(undefined);
+  }
+
   protected prepareLines(
     _manager: EntityManager,
     lines: BaseCreateStockVoucherLineDto[],

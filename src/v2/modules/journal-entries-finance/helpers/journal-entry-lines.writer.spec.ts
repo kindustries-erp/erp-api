@@ -43,6 +43,17 @@ describe('writeJournalEntryLines', () => {
     expect(query).toHaveBeenCalledWith(ENTRY_PARTNER_LINES_SQL, ['e1']);
   });
 
+  it('dòng mang đối tượng riêng được ghi kèm, dòng còn lại để trống cho bước gắn theo bút toán', async () => {
+    const { repo, manager } = setup();
+    await writeJournalEntryLines(manager, 'e1', [
+      { ...line, partnerId: 'ncc-b' },
+      line,
+    ]);
+    const rows = repo.insert.mock.calls[0][0] as { partnerId: string | null }[];
+    expect(rows.map((r) => r.partnerId)).toEqual(['ncc-b', null]);
+    expect(ENTRY_PARTNER_LINES_SQL).toContain('l.partner_id IS NULL');
+  });
+
   it('không có dòng thì chỉ xóa', async () => {
     const { repo, query, manager } = setup();
     await writeJournalEntryLines(manager, 'e1', []);

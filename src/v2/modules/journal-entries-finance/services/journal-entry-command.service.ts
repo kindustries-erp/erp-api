@@ -5,9 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In, Like } from 'typeorm';
+import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import {
-  isBalanced,
+  bookOf,
+  BOOK_TRANSFER_DESCRIPTION,
   type JournalSourceType,
   type PostingDraft,
   type PostingEntryRecord,
@@ -16,7 +17,6 @@ import {
   type PostingSource,
   type PostingWarningCode,
 } from '@/v2/core/flows/posting';
-import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import type {
   ManualEntryInput,
   UpdateJournalEntryDto,
@@ -25,13 +25,19 @@ import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
 import { writeJournalEntryLines } from '../helpers/journal-entry-lines.writer';
 import {
-  entryNoPrefix,
+  assertActiveAccounts,
+  assertSingleBook,
+  cleanManualLines,
+  nextEntryNo,
+  remainingWarnings,
+} from '../helpers/journal-entry-checks.helper';
+import {
   linesSignature,
   type BookDimensions,
   booksOf,
   mergeLines,
+  partitionDraft,
   withoutBookTransfers,
-  splitLinesByBranch,
   totalDebit,
 } from '../helpers/journal-entry.helper';
 import {
@@ -51,13 +57,57 @@ export class JournalEntryCommandService implements PostingJournalPort {
     manager: EntityManager,
     sourceType: JournalSourceType,
     sourceId: string,
+    book?: number | null,
   ): Promise<PostingEntryRecord | null> {
     const entry = await manager.getRepository(JournalEntryEntity).findOne({
-      where: { sourceType, sourceId, isDeleted: false },
+      where: {
+        ...{ sourceType, sourceId, isDeleted: false },
+        ...(book === undefined ? {} : { invoiceFlag: book ?? IsNull() }),
+      },
       order: { createdAt: 'DESC' },
       lock: { mode: 'pessimistic_write' },
     });
     return entry ? this.record(manager, entry) : null;
+  }
+
+  async findLive(
+    manager: EntityManager,
+    sourceType: JournalSourceType,
+    sourceId: string,
+  ): Promise<PostingEntryRecord[]> {
+    const entries = await manager.getRepository(JournalEntryEntity).find({
+      where: {
+        ...{ sourceType, sourceId, isDeleted: false },
+        status: In(['PENDING', 'POSTED']),
+      },
+      order: { invoiceFlag: 'DESC', createdAt: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    return Promise.all(entries.map((e) => this.record(manager, e)));
+  }
+
+  /** Trạng thái chung của các bút toán còn sống của chứng từ: có cái đã ghi sổ thì là `POSTED`. */
+  async liveStatus(
+    manager: EntityManager,
+    sourceType: JournalSourceType,
+    sourceId: string,
+  ): Promise<'POSTED' | 'PENDING' | null> {
+    const live = await this.findLive(manager, sourceType, sourceId);
+    if (live.some((e) => e.status === 'POSTED')) return 'POSTED';
+    return live.length ? 'PENDING' : null;
+  }
+
+  partition(
+    source: PostingSource,
+    draft: PostingDraft,
+    bookTransferId: string | null,
+  ): PostingDraft[] {
+    return partitionDraft(draft, source, bookTransferId);
+  }
+
+  async discard(manager: EntityManager, id: string): Promise<void> {
+    await this.lockPending(manager, id);
+    await this.softDeleteIn(manager, id);
   }
 
   async lockById(
@@ -77,7 +127,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
     const repo = manager.getRepository(JournalEntryEntity);
     const { lines, missing } = await this.dimensions.resolve(
       manager,
-      booksOf(draft.lines, source),
+      draft.booked ? draft.lines : booksOf(draft.lines, source),
     );
     const entry = await repo.save(
       repo.create({
@@ -105,13 +155,14 @@ export class JournalEntryCommandService implements PostingJournalPort {
     const entry = await this.lockPending(manager, id);
     const { lines, missing } = await this.dimensions.resolve(
       manager,
-      booksOf(draft.lines, source),
+      draft.booked ? draft.lines : booksOf(draft.lines, source),
     );
-    const current = await this.lines(manager, id);
+    const current = await this.lines(manager, id, entry.partnerId);
     const header = this.header(source, draft, lines, missing);
     const same =
       linesSignature(current) === linesSignature(lines) &&
       entry.sourceFingerprint === header.sourceFingerprint &&
+      entry.invoiceFlag === header.invoiceFlag &&
       entry.description === header.description &&
       entry.subjectName === header.subjectName &&
       (entry.partnerId ?? null) === header.partnerId &&
@@ -140,11 +191,11 @@ export class JournalEntryCommandService implements PostingJournalPort {
     actorId: string | null,
   ): Promise<string> {
     const entry = await this.lockPending(manager, id);
-    await this.assertAccounts(
+    await assertActiveAccounts(
       manager,
       (await this.lines(manager, id)).map((l) => l.accountId),
     );
-    const entryNo = await this.nextEntryNo(manager, entry.entryDate);
+    const entryNo = await nextEntryNo(manager, entry.entryDate);
     await manager.getRepository(JournalEntryEntity).update(id, {
       entryNo,
       status: 'POSTED',
@@ -189,9 +240,15 @@ export class JournalEntryCommandService implements PostingJournalPort {
       if (dto.entryDate) entry.entryDate = dto.entryDate.slice(0, 10);
       if (dto.description !== undefined) entry.description = dto.description;
       if (dto.lines) {
-        const lines = await this.cleanLines(manager, dto.lines);
+        const lines = await cleanManualLines(
+          manager,
+          this.dimensions,
+          dto.lines,
+        );
+        assertSingleBook(lines, entry.invoiceFlag);
+        entry.invoiceFlag ??= bookOf(lines);
         entry.totalAmount = totalDebit(lines).toFixed(2);
-        entry.warnings = await this.remainingWarnings(manager, lines);
+        entry.warnings = await remainingWarnings(manager, lines);
         await writeJournalEntryLines(manager, id, lines);
       }
       entry.manuallyEdited = true;
@@ -219,32 +276,42 @@ export class JournalEntryCommandService implements PostingJournalPort {
     fingerprint: string,
     actorId: string | null,
   ): Promise<string> {
-    const cleaned = await this.cleanLines(manager, lines);
+    const cleaned = await cleanManualLines(manager, this.dimensions, lines);
     const draft: PostingDraft = {
       lines: cleaned,
-      warnings: await this.remainingWarnings(manager, cleaned),
+      warnings: await remainingWarnings(manager, cleaned),
       fingerprint,
     };
-    const latest = await this.findLatest(
+    const live = await this.findLive(
       manager,
       source.sourceType,
       source.sourceId,
     );
-    if (latest?.status === 'POSTED') {
+    if (live.some((e) => e.status === 'POSTED')) {
       throw new ConflictException(
         'Chứng từ đã ghi sổ, hãy hủy bút toán trước khi hạch toán lại.',
       );
     }
-    if (latest?.status === 'PENDING') {
-      await this.softDeleteIn(manager, latest.id);
+    for (const entry of live) await this.softDeleteIn(manager, entry.id);
+    // Dòng nằm ở hai sổ thì mỗi sổ một bút toán; trả bút toán đầu (sổ có hóa đơn nếu có).
+    const ids: string[] = [];
+    for (const part of partitionDraft(draft, source)) {
+      ids.push(
+        await this.createPending(manager, source, part, actorId, 'MANUAL'),
+      );
     }
-    return this.createPending(manager, source, draft, actorId, 'MANUAL');
+    return ids[0];
   }
 
   /** Bút toán tay không gắn chứng từ (vd số dư đầu kỳ): vào chờ duyệt, duyệt như bút toán thường. */
   createManual(input: ManualEntryInput, actorId: string | null) {
     return this.dataSource.transaction(async (manager) => {
-      const lines = await this.cleanLines(manager, input.lines);
+      const lines = await cleanManualLines(
+        manager,
+        this.dimensions,
+        input.lines,
+      );
+      assertSingleBook(lines);
       const repo = manager.getRepository(JournalEntryEntity);
       const date = input.entryDate.slice(0, 10);
       const entry = await repo.save(
@@ -254,8 +321,9 @@ export class JournalEntryCommandService implements PostingJournalPort {
           ...{ entryDate: date, documentDate: date, createdBy: actorId },
           description: input.description,
           totalAmount: totalDebit(lines).toFixed(2),
+          invoiceFlag: bookOf(lines),
           branchIds: [...new Set(lines.flatMap((l) => l.branchId ?? []))],
-          warnings: await this.remainingWarnings(manager, lines),
+          warnings: await remainingWarnings(manager, lines),
           extraData: input.extraData ?? {},
         }),
       );
@@ -271,18 +339,19 @@ export class JournalEntryCommandService implements PostingJournalPort {
     sourceId: string,
     actorId: string | null,
   ): Promise<void> {
-    const latest = await this.findLatest(manager, sourceType, sourceId);
-    if (latest?.status === 'POSTED') {
-      await this.cancel(manager, latest.id, actorId, 'Gỡ hạch toán');
-    } else if (latest?.status === 'PENDING') {
-      await this.softDeleteIn(manager, latest.id);
+    for (const entry of await this.findLive(manager, sourceType, sourceId)) {
+      if (entry.status === 'POSTED') {
+        await this.cancel(manager, entry.id, actorId, 'Gỡ hạch toán');
+      } else {
+        await this.softDeleteIn(manager, entry.id);
+      }
     }
   }
 
   /**
    * Chứng từ đổi chi nhánh: chia lại dòng của bút toán còn sống, không đổi số tiền.
    * Dòng ở tài khoản đã tách được chọn lại tài khoản con theo chi nhánh mới; dòng của tài khoản ghim
-   * (vế tiền theo danh mục) giữ chi nhánh và cờ hóa đơn ghim, dòng chuyển giữa sổ được tính lại.
+   * (vế tiền theo danh mục) giữ chi nhánh và cờ ghim. Bút toán cặp tính lại cùng nhau để cân dòng chuyển sổ.
    */
   async reallocate(
     manager: EntityManager,
@@ -291,26 +360,49 @@ export class JournalEntryCommandService implements PostingJournalPort {
     branchIds: string[],
     books: BookDimensions = {},
   ): Promise<void> {
-    const latest = await this.findLatest(manager, sourceType, sourceId);
-    if (!latest || !['PENDING', 'POSTED'].includes(latest.status)) return;
-    const base = await this.dimensions.toBase(manager, latest.lines);
+    const live = await this.findLive(manager, sourceType, sourceId);
+    if (!live.length) return;
+    const base = await this.dimensions.toBase(
+      manager,
+      live.flatMap((e) => e.lines),
+    );
+    const transferId =
+      books.bookTransferAccountId ??
+      base.find((l) => l.description === BOOK_TRANSFER_DESCRIPTION)?.accountId;
     const { lines, missing } = await this.dimensions.resolve(
       manager,
-      booksOf(
-        mergeLines(withoutBookTransfers(base, books.bookTransferAccountId)),
-        { branchIds, ...books },
-      ),
+      booksOf(mergeLines(withoutBookTransfers(base, transferId)), {
+        branchIds,
+        ...books,
+        bookTransferAccountId: transferId,
+      }),
     );
-    await writeJournalEntryLines(manager, latest.id, lines);
     const repo = manager.getRepository(JournalEntryEntity);
-    const entry = await repo.findOne({
-      select: { id: true, warnings: true },
-      where: { id: latest.id },
-    });
-    await repo.update(latest.id, {
-      branchIds,
-      warnings: withDimensionWarning(entry?.warnings ?? [], missing),
-    });
+    // Dòng rơi vào sổ chưa có bút toán: không ghi thiếu dòng, đánh dấu lệch để đồng bộ dựng lại theo sổ.
+    const covered = new Set(live.map((e) => e.invoiceFlag));
+    if (
+      !covered.has(null) &&
+      lines.some((l) => !covered.has(l.invoiceFlag ?? null))
+    ) {
+      await repo.update({ id: In(live.map((e) => e.id)) }, { isStale: true });
+      return;
+    }
+    for (const entry of live) {
+      const own =
+        entry.invoiceFlag === null
+          ? lines
+          : lines.filter((l) => l.invoiceFlag === entry.invoiceFlag);
+      await writeJournalEntryLines(manager, entry.id, own);
+      const saved = await repo.findOne({
+        select: { id: true, warnings: true },
+        where: { id: entry.id },
+      });
+      await repo.update(entry.id, {
+        branchIds,
+        totalAmount: totalDebit(own).toFixed(2),
+        warnings: withDimensionWarning(saved?.warnings ?? [], missing),
+      });
+    }
   }
 
   private header(
@@ -327,6 +419,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
       partnerId: source.partnerId ?? null,
       reference: source.reference?.slice(0, 255) ?? null,
       totalAmount: totalDebit(lines).toFixed(2),
+      invoiceFlag: draft.booked ? (draft.invoiceFlag ?? null) : bookOf(lines),
       branchIds: source.branchIds,
       sourceFingerprint: draft.fingerprint,
       warnings: withDimensionWarning(draft.warnings, missingChild),
@@ -345,13 +438,15 @@ export class JournalEntryCommandService implements PostingJournalPort {
       manuallyEdited: entry.manuallyEdited,
       isStale: entry.isStale,
       fingerprint: entry.sourceFingerprint,
-      lines: await this.lines(manager, entry.id),
+      invoiceFlag: entry.invoiceFlag ?? null,
+      lines: await this.lines(manager, entry.id, entry.partnerId),
     };
   }
 
   private async lines(
     manager: EntityManager,
     entryId: string,
+    entryPartnerId: string | null = null,
   ): Promise<PostingLine[]> {
     const rows = await manager.getRepository(JournalEntryLineEntity).find({
       where: { entryId },
@@ -364,6 +459,10 @@ export class JournalEntryCommandService implements PostingJournalPort {
       description: r.description ?? '',
       branchId: r.branchId,
       invoiceFlag: r.invoiceFlag ?? null,
+      // Chỉ giữ đối tượng riêng của dòng; dòng theo đối tượng bút toán thì bước ghi tự gắn lại.
+      ...(r.partnerId && r.partnerId !== entryPartnerId
+        ? { partnerId: r.partnerId }
+        : {}),
     }));
   }
 
@@ -397,83 +496,5 @@ export class JournalEntryCommandService implements PostingJournalPort {
     await manager
       .getRepository(JournalEntryEntity)
       .update(id, { isDeleted: true });
-  }
-
-  private async cleanLines(
-    manager: EntityManager,
-    input: {
-      accountId: string;
-      debit: number;
-      credit: number;
-      description?: string;
-      branchId?: string | null;
-      invoiceFlag?: number | null;
-    }[],
-  ): Promise<PostingLine[]> {
-    const raw: PostingLine[] = input.map((l) => ({
-      accountId: l.accountId,
-      debit: Number(l.debit) || 0,
-      credit: Number(l.credit) || 0,
-      description: (l.description ?? '').trim(),
-      branchId: l.branchId ?? null,
-      invoiceFlag: l.invoiceFlag ?? null,
-    }));
-    const lines = await this.dimensions.alignManual(manager, raw);
-    if (lines.some((l) => l.debit > 0 === l.credit > 0)) {
-      throw new BadRequestException(
-        'Mỗi dòng phải có đúng một vế Nợ hoặc Có lớn hơn 0.',
-      );
-    }
-    if (!isBalanced(lines)) {
-      throw new BadRequestException('Tổng Nợ phải bằng Tổng Có.');
-    }
-    await this.assertAccounts(
-      manager,
-      lines.map((l) => l.accountId),
-    );
-    return lines;
-  }
-
-  private async assertAccounts(
-    manager: EntityManager,
-    accountIds: string[],
-  ): Promise<void> {
-    const ids = [...new Set(accountIds)];
-    const found = await manager.getRepository(ChartOfAccount).count({
-      where: { id: In(ids), isDeleted: false, isActive: true },
-    });
-    if (found !== ids.length) {
-      throw new BadRequestException(
-        'Có tài khoản không tồn tại, đã xóa hoặc đã ngừng dùng.',
-      );
-    }
-  }
-
-  private async remainingWarnings(
-    manager: EntityManager,
-    lines: PostingLine[],
-  ): Promise<PostingWarningCode[]> {
-    const temp = await manager.getRepository(ChartOfAccount).count({
-      where: {
-        id: In(lines.map((l) => l.accountId)),
-        accountCode: Like('T0%'),
-      },
-    });
-    return temp > 0 ? ['TEMP_ACCOUNT'] : [];
-  }
-
-  /** `NKC-yyyymmdd-NNNN`. Khóa theo ngày để hai lượt duyệt không lấy cùng số. */
-  private async nextEntryNo(
-    manager: EntityManager,
-    entryDate: string,
-  ): Promise<string> {
-    const prefix = entryNoPrefix(entryDate);
-    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [prefix]);
-    const [{ last }] = (await manager.query(
-      `SELECT coalesce(max(substring("entry_no" from '[0-9]+$')::int), 0) AS "last"
-         FROM "journal_entries_finance" WHERE "entry_no" LIKE $1`,
-      [`${prefix}-%`],
-    )) as { last: number }[];
-    return `${prefix}-${String(Number(last) + 1).padStart(4, '0')}`;
   }
 }

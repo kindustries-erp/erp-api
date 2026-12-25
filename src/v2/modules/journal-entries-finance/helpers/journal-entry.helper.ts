@@ -3,8 +3,11 @@ import {
   balanceBooks,
   BOOK_TRANSFER_DESCRIPTION,
   isBalanced,
+  mixesBooks,
+  splitByBook,
 } from '@/v2/core/flows/posting';
 import type {
+  PostingDraft,
   PostingLine,
   PostingPinnedDimension,
   PostingSource,
@@ -28,6 +31,7 @@ export function splitLinesByBranch(
         description: l.description ?? '',
         branchId: branchIds[k],
         ...(l.invoiceFlag !== undefined ? { invoiceFlag: l.invoiceFlag } : {}),
+        ...(l.partnerId ? { partnerId: l.partnerId } : {}),
       })),
   );
 }
@@ -87,6 +91,35 @@ export const booksOf = (
     source.bookTransferAccountId,
   );
 
+/**
+ * Chia một bản nháp thành từng sổ, mỗi phần một bút toán tự cân. Nguồn không khai TK "Chuyển giữa sổ"
+ * mà dòng lại nằm ở hai sổ thì dùng `fallbackTransferId` để cân rồi mới tách; vẫn không cân được từng sổ
+ * (thiếu TK trung gian, dòng chưa rõ chi nhánh hoặc cờ) thì trả một phần chưa tách.
+ */
+export function partitionDraft(
+  draft: PostingDraft,
+  source: BookDimensions & { branchIds: string[] },
+  fallbackTransferId: string | null = null,
+): PostingDraft[] {
+  let lines = booksOf(draft.lines, source);
+  if (
+    mixesBooks(lines) &&
+    !source.bookTransferAccountId &&
+    fallbackTransferId
+  ) {
+    lines = booksOf(draft.lines, {
+      ...source,
+      bookTransferAccountId: fallbackTransferId,
+    });
+  }
+  return splitByBook(lines).map((part) => ({
+    ...draft,
+    lines: part.lines,
+    invoiceFlag: part.invoiceFlag,
+    booked: true,
+  }));
+}
+
 /** Bỏ dòng chuyển giữa sổ do hệ thống sinh (đã về TK gốc) để tính lại. */
 export const withoutBookTransfers = (
   lines: PostingLine[],
@@ -109,6 +142,7 @@ export function mergeLines(lines: PostingLine[]): PostingLine[] {
       line.debit > 0,
       line.description,
       line.invoiceFlag ?? '',
+      line.partnerId ?? '',
     ].join('|');
     const found = merged.get(key);
     if (!found) {
@@ -131,6 +165,7 @@ export const linesSignature = (lines: PostingLine[]): string =>
         Number(l.credit).toFixed(2),
         l.branchId ?? '',
         l.invoiceFlag ?? '',
+        l.partnerId ?? '',
         l.description,
       ].join('|'),
     )

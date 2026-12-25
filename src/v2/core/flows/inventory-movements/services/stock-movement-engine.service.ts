@@ -125,7 +125,11 @@ export class StockMovementEngineService {
     line: StockMoveLine,
   ): Promise<StockAllocation[]> {
     const flags =
-      line.invoiceFlag === undefined ? bucketsOf(config) : [line.invoiceFlag];
+      line.invoiceFlag !== undefined
+        ? [line.invoiceFlag]
+        : line.bucketOrder?.length
+          ? line.bucketOrder
+          : bucketsOf(config);
     const rows: { key: StockLedgerKey; balance: BaseStockBalanceEntity }[] = [];
     for (const flag of flags) {
       const key = toKey(config, ctx, line.itemCode, flag);

@@ -85,12 +85,14 @@ const toLine = (
   value: number,
   description: string,
   invoiceFlag: number | null,
+  partnerId?: string | null,
 ): PostingLine => ({
   accountId,
   debit: side === 'DEBIT' ? value / 100 : 0,
   credit: side === 'CREDIT' ? value / 100 : 0,
   description,
   invoiceFlag,
+  ...(partnerId ? { partnerId } : {}),
 });
 
 const tempAccountFor = (
@@ -278,6 +280,7 @@ export function buildPosting(
         value,
         extra.description ?? source.description,
         extra.invoiceFlag ?? source.invoiceFlag ?? null,
+        extra.partnerId,
       ),
     );
   }
@@ -339,7 +342,9 @@ export function fingerprintSource(
       source.extraLines
         .map(
           (l) =>
-            `${l.side}:${l.accountId}:${cents(l.amount)}:${l.invoiceFlag ?? ''}`,
+            `${l.side}:${l.accountId}:${cents(l.amount)}:${l.invoiceFlag ?? ''}${
+              l.partnerId ? `:${l.partnerId}` : ''
+            }`,
         )
         .sort(),
     );

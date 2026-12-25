@@ -5,12 +5,17 @@ function build(rows: unknown[] = []) {
   const dataSource = { query: jest.fn(async () => rows) };
   const links = { list: jest.fn(async () => ({ items: [] })) };
   const stock = { setLink: jest.fn(), rescan: jest.fn(async () => ({})) };
+  const offsets = {
+    candidates: jest.fn(async () => ({ items: [] })),
+    byReceipt: jest.fn(async () => ({ items: [] })),
+  };
   const service = new InventoryMovementsGarageInvoiceLedgerService(
     dataSource as never,
     links as never,
     stock as never,
+    offsets as never,
   );
-  return { service, dataSource, links, stock };
+  return { service, dataSource, links, stock, offsets };
 }
 
 describe('InventoryMovementsGarageInvoiceLedgerService', () => {
@@ -27,14 +32,20 @@ describe('InventoryMovementsGarageInvoiceLedgerService', () => {
         pagination: { total: 2 },
       } as never);
     const { service, dataSource } = build([{ itemCode: 'PT-1', qty: '3.000' }]);
+    dataSource.query.mockResolvedValueOnce([{ itemCode: 'PT-2' }]);
     const result = await service.listBalances({} as never);
     expect(dataSource.query).toHaveBeenCalledWith(expect.any(String), [
       'GARAGE',
       ['PT-1', 'PT-2'],
     ]);
     expect(result.items).toEqual([
-      { itemCode: 'PT-1', qtyOnHand: 5, realQtyOnHand: 3 },
-      { itemCode: 'PT-2', qtyOnHand: 0, realQtyOnHand: 0 },
+      {
+        itemCode: 'PT-1',
+        qtyOnHand: 5,
+        realQtyOnHand: 3,
+        isInvoiceOnly: false,
+      },
+      { itemCode: 'PT-2', qtyOnHand: 0, realQtyOnHand: 0, isInvoiceOnly: true },
     ]);
     expect(result.pagination).toEqual({ total: 2 });
   });
@@ -82,5 +93,13 @@ describe('InventoryMovementsGarageInvoiceLedgerService', () => {
       'u1',
     );
     expect(stock.rescan).toHaveBeenCalledWith('2026-12-01', '2026-12-31', 'u1');
+  });
+
+  it('gợi ý bù và liên kết theo phiếu nhập chuyển tiếp sang service bù', async () => {
+    const { service, offsets } = build();
+    await service.offsetCandidates('ii1', 'PT-1');
+    expect(offsets.candidates).toHaveBeenCalledWith('ii1', 'PT-1');
+    await service.receiptOffsets('r1');
+    expect(offsets.byReceipt).toHaveBeenCalledWith('r1');
   });
 });

@@ -20,6 +20,7 @@ import type {
 } from './dto/invoice-stock.dto';
 import { GarageInvoiceStockService } from './services/garage-invoice-stock.service';
 import { InvoiceItemLinkQueryService } from './services/invoice-item-link-query.service';
+import { InvoiceReceiptOffsetService } from './services/invoice-receipt-offset.service';
 
 /**
  * Facade kho hóa đơn garage: danh mục xuất hóa đơn (tồn kho hóa đơn kèm tồn kho thật), thẻ kho hóa đơn,
@@ -33,6 +34,7 @@ export class InventoryMovementsGarageInvoiceLedgerService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly links: InvoiceItemLinkQueryService,
     private readonly stock: GarageInvoiceStockService,
+    private readonly offsets: InvoiceReceiptOffsetService,
   ) {
     this.ledger = new StockLedgerQueryService(
       dataSource,
@@ -44,7 +46,15 @@ export class InventoryMovementsGarageInvoiceLedgerService {
     const result = await this.ledger.listBalances(query);
     const codes = result.items.map((item) => item.itemCode);
     const real = new Map<string, number>();
+    const invoiceOnly = new Set<string>();
     if (codes.length > 0) {
+      const flagged = (await this.dataSource.query(
+        `SELECT "item_code" AS "itemCode" FROM "items_garage"
+          WHERE "is_deleted" = false AND "is_invoice_only" = true
+            AND "item_code" = ANY($1::varchar[])`,
+        [codes],
+      )) as { itemCode: string }[];
+      for (const row of flagged) invoiceOnly.add(row.itemCode);
       const rows = (await this.dataSource.query(
         `SELECT "item_code" AS "itemCode", COALESCE(SUM("qty_on_hand"), 0) AS "qty"
            FROM "garage_stock_balances"
@@ -59,6 +69,7 @@ export class InventoryMovementsGarageInvoiceLedgerService {
       items: result.items.map((item) => ({
         ...item,
         realQtyOnHand: real.get(item.itemCode) ?? 0,
+        isInvoiceOnly: invoiceOnly.has(item.itemCode),
       })),
     };
   }
@@ -105,6 +116,16 @@ export class InventoryMovementsGarageInvoiceLedgerService {
   ) {
     await this.stock.setLink(invoiceItemId, dto, actorId);
     return { message: 'Đã cập nhật ghép dòng hóa đơn' };
+  }
+
+  /** Dòng phiếu nhập không hóa đơn có thể bù cho dòng hóa đơn (đã biết mã hàng thực). */
+  offsetCandidates(invoiceItemId: string, itemCode: string) {
+    return this.offsets.candidates(invoiceItemId, itemCode);
+  }
+
+  /** Các dòng hóa đơn đang bù cho từng dòng của một phiếu nhập. */
+  receiptOffsets(receiptId: string) {
+    return this.offsets.byReceipt(receiptId);
   }
 
   rescan(dto: RescanInvoiceStockDto, actorId: string | null) {

@@ -106,3 +106,9 @@ Sổ thứ hai của garage (scope `GARAGE_INVOICE`, bảng `garage_invoice_stoc
 - Nhập theo cờ của dòng. Xuất lấy ngăn 0 trước, hết mới lấy ngăn 1; kiểm thiếu tồn trên tổng hai ngăn. Đảo chứng từ trả đúng ngăn đã lấy.
 - Danh mục tồn gộp các ngăn theo mã hàng. Kho hóa đơn luôn ghi ngăn 1 và `branchId` null (chỉ theo dõi số lượng toàn garage).
 - `ON CONFLICT` bám unique index mới: code cũ chạy trên DB đã migrate sẽ lỗi khi ghi sổ, nên deploy code cùng lúc với migration.
+
+## Thứ tự ngăn khi xuất và điều kiện danh mục (2026-12-24, KINDU-6215)
+
+- `StockMoveLine.bucketOrder?`: thứ tự ngăn hóa đơn khi xuất. Ưu tiên `invoiceFlag` của dòng, rồi `bucketOrder`, cuối cùng `invoiceBuckets` của sổ.
+- `AbstractStockLineVoucherCommandService.issueBucketOrder(manager, header)`: hook cho lớp con, mặc định `undefined`. Phiếu xuất Garage sinh từ phiếu dịch vụ (`source_type='GARAGE_CASE'`) đọc `cases_garage.quote_detail.wantsInvoice`: có thì `[1, 0]` (lấy ngăn có hóa đơn trước). Phiếu đã ghi sổ không tự lấy lại ngăn khi đổi cờ.
+- `StockLedgerItemCatalog.where?`: điều kiện thêm trên danh mục (alias `i`) của bảng tồn theo danh mục. Sổ `GARAGE` dùng để loại món `isInvoiceOnly`. Không nhận giá trị từ client.

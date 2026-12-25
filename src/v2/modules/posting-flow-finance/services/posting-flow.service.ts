@@ -164,25 +164,33 @@ export class PostingFlowService
     id: string,
     actorId: string | null,
   ): Promise<void> {
-    const latest = await this.journal.findLatest(manager, type, id);
-    if (latest?.status !== 'PENDING' && latest?.status !== 'POSTED') return;
+    const live = await this.journal.findLive(manager, type, id);
+    if (!live.length) return;
     if (await this.stock.load(manager, type, id)) return;
-    if (latest.status === 'POSTED') {
-      if (!latest.isStale)
-        await this.journal.setStale(manager, latest.id, true);
-      return;
-    }
-    if (type === 'SERVICE_CASE') {
+    if (type === 'SERVICE_CASE' && live.every((e) => e.status === 'PENDING')) {
       // Gỡ hẳn thay vì từ chối: bỏ hóa đơn khỏi phiếu thì bút toán phải sinh lại được.
       await this.journals.unpostSource(manager, type, id, actorId);
       return;
     }
-    await this.journal.reject(
-      manager,
-      latest.id,
-      actorId,
-      'Chứng từ kho đã hủy hoặc không còn giá trị.',
-    );
+    for (const entry of live) {
+      if (entry.status === 'POSTED') {
+        if (!entry.isStale) {
+          await this.journal.setStale(manager, entry.id, true);
+        }
+        continue;
+      }
+      if (type === 'SERVICE_CASE') {
+        // Bút toán cặp đã ghi sổ: phần chờ duyệt vẫn gỡ hẳn để sinh lại được khi bỏ hóa đơn.
+        await this.journal.discard(manager, entry.id);
+        continue;
+      }
+      await this.journal.reject(
+        manager,
+        entry.id,
+        actorId,
+        'Chứng từ kho đã hủy hoặc không còn giá trị.',
+      );
+    }
   }
 
   /**

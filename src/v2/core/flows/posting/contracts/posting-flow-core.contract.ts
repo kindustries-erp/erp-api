@@ -95,7 +95,15 @@ export type PostingWarningCode =
   /** Dòng nằm ở tài khoản tổng hợp (có tài khoản chi tiết). */
   | 'PARENT_ACCOUNT'
   /** Chi nhánh trên hóa đơn khác chi nhánh của hàng trong hóa đơn. */
-  | 'BRANCH_MISMATCH';
+  | 'BRANCH_MISMATCH'
+  /** Hóa đơn bù phiếu nhập không hóa đơn của nhà cung cấp khác bên xuất hóa đơn. */
+  | 'OFFSET_SUPPLIER_MISMATCH'
+  /** Tiền dòng hóa đơn thấp hơn giá trị phiếu nhập được bù; phần chênh kế toán xử lý tay. */
+  | 'OFFSET_BELOW_RECEIPT'
+  /** Hàng được hóa đơn bù đã xuất kho trước khi có hóa đơn: phần đó chuyển giữa hai sổ, không chuyển ngăn kho. */
+  | 'OFFSET_ISSUED'
+  /** Đơn mua của phiếu nhập được bù đã có phiếu chi: công nợ đã trả nằm ở sổ không hóa đơn, kế toán tự chuyển. */
+  | 'OFFSET_RECEIPT_PAID';
 
 /** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
 export type PostingInvoiceFlag = 0 | 1;
@@ -135,6 +143,8 @@ export interface PostingPrebuiltLine {
   description?: string;
   /** Cờ hóa đơn riêng của dòng; bỏ trống thì theo chứng từ. */
   invoiceFlag?: PostingInvoiceFlag;
+  /** Đối tượng riêng của dòng công nợ khi khác đối tượng của chứng từ; bỏ trống thì theo chứng từ. */
+  partnerId?: string | null;
 }
 
 /**
@@ -226,12 +236,20 @@ export interface PostingLine {
   description: string;
   branchId?: string | null;
   invoiceFlag?: number | null;
+  /** Chỉ có khi dòng mang đối tượng khác đối tượng của bút toán. */
+  partnerId?: string | null;
 }
 
 export interface PostingDraft {
   lines: PostingLine[];
   warnings: PostingWarningCode[];
   fingerprint: string;
+  /**
+   * Phần của một sổ do `PostingJournalPort.partition` trả về: dòng đã chia chi nhánh, ghim và cân sổ,
+   * cổng ghi không xử lý lại. `invoiceFlag` là sổ của bút toán (null khi chưa tách được).
+   */
+  booked?: boolean;
+  invoiceFlag?: PostingInvoiceFlag | null;
 }
 
 /** Bút toán đã lưu của một nguồn, đủ để điều phối quyết định bước tiếp theo. */
@@ -243,6 +261,8 @@ export interface PostingEntryRecord {
   manuallyEdited: boolean;
   isStale: boolean;
   fingerprint: string | null;
+  /** Sổ của bút toán; null khi chưa rõ hoặc bút toán cũ còn trộn hai sổ. */
+  invoiceFlag: number | null;
   lines: PostingLine[];
 }
 
@@ -274,12 +294,33 @@ export interface PostingRulePort {
 
 /** Sổ nhật ký. Mọi ghi nằm ở module sổ. */
 export interface PostingJournalPort {
-  /** Bút toán mới nhất của nguồn (mọi trạng thái), khóa để ghi. */
+  /**
+   * Bút toán mới nhất của nguồn (mọi trạng thái), khóa để ghi. Truyền `book` (kể cả null) thì chỉ xét
+   * bút toán của sổ đó; bỏ trống thì xét mọi sổ.
+   */
   findLatest(
     manager: EntityManager,
     sourceType: JournalSourceType,
     sourceId: string,
+    book?: number | null,
   ): Promise<PostingEntryRecord | null>;
+  /** Mọi bút toán còn sống (`PENDING`, `POSTED`) của nguồn, mỗi sổ một bút toán, khóa để ghi. */
+  findLive(
+    manager: EntityManager,
+    sourceType: JournalSourceType,
+    sourceId: string,
+  ): Promise<PostingEntryRecord[]>;
+  /**
+   * Chia dòng của nguồn thành từng sổ (mỗi phần một bút toán). `bookTransferId` là tài khoản
+   * "Chuyển giữa sổ" dùng khi nguồn không tự khai mà dòng lại nằm ở hai sổ.
+   */
+  partition(
+    source: PostingSource,
+    draft: PostingDraft,
+    bookTransferId: string | null,
+  ): PostingDraft[];
+  /** Bỏ bút toán chờ duyệt không còn ứng với sổ nào của nguồn. */
+  discard(manager: EntityManager, id: string): Promise<void>;
   lockById(manager: EntityManager, id: string): Promise<PostingEntryRecord>;
   createPending(
     manager: EntityManager,

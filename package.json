@@ -46,6 +46,7 @@
     "test:smoke:account-dimensions": "node test/smoke/account-dimensions.smoke.mjs",
     "test:smoke:garage-stock-flow": "node test/smoke/garage-stock-flow.smoke.mjs",
     "test:smoke:garage-invoice-stock": "node test/smoke/garage-invoice-stock.smoke.mjs",
+    "test:smoke:garage-invoice-offset": "node test/smoke/garage-invoice-offset.smoke.mjs",
     "test:smoke:opex-garage": "node test/smoke/operating-expenses-garage.smoke.mjs",
     "test:smoke:garage-dashboard": "node test/smoke/garage-dashboard-v1-v2.smoke.mjs",
     "test:smoke:link-override": "node test/smoke/link-override-procurement-requests.smoke.mjs",

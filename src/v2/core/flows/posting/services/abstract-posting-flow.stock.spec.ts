@@ -2,6 +2,7 @@ import type { DataSource } from 'typeorm';
 
 import type {
   PostingDefaults,
+  PostingDraft,
   PostingEntryRecord,
   PostingJournalPort,
   PostingSource,
@@ -52,6 +53,7 @@ const entry = (
   status: 'PENDING',
   manuallyEdited: false,
   isStale: false,
+  invoiceFlag: null,
   fingerprint: fingerprintSource(stockSource),
   lines: [
     { accountId: '632', debit: 500, credit: 0, description: '' },
@@ -63,6 +65,19 @@ const entry = (
 function setup(current: PostingEntryRecord | null) {
   const journal = {
     findLatest: jest.fn().mockResolvedValue(current),
+    findLive: jest
+      .fn()
+      .mockResolvedValue(
+        current && ['PENDING', 'POSTED'].includes(current.status)
+          ? [current]
+          : [],
+      ),
+    partition: jest.fn(
+      (_source: PostingSource, draft: PostingDraft): PostingDraft[] => [
+        { ...draft, invoiceFlag: null, booked: true },
+      ],
+    ),
+    discard: jest.fn(),
     lockById: jest.fn().mockResolvedValue(current),
     createPending: jest.fn().mockResolvedValue('new'),
     replacePending: jest.fn().mockResolvedValue(true),

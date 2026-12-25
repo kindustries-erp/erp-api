@@ -45,3 +45,28 @@ describe('InventoryMovementsGarageIssueCommandService.resolveBranchId', () => {
     await expect(service.resolveBranchId(m, 'dt')).resolves.toBe('dt');
   });
 });
+
+describe('InventoryMovementsGarageIssueCommandService.issueBucketOrder', () => {
+  const service = new InventoryMovementsGarageIssueCommandService(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  ) as any;
+  const header = { sourceType: 'GARAGE_CASE', sourceId: 'case-1' };
+
+  it('phiếu dịch vụ muốn xuất hóa đơn: lấy ngăn có hóa đơn trước', async () => {
+    const m = { query: jest.fn().mockResolvedValue([{ wants: true }]) };
+    await expect(service.issueBucketOrder(m, header)).resolves.toEqual([1, 0]);
+    expect(m.query.mock.calls[0][1]).toEqual(['case-1']);
+  });
+
+  it('phiếu không xuất hóa đơn hoặc phiếu xuất tay: giữ thứ tự của sổ', async () => {
+    const m = { query: jest.fn().mockResolvedValue([{ wants: null }]) };
+    await expect(service.issueBucketOrder(m, header)).resolves.toBeUndefined();
+    await expect(
+      service.issueBucketOrder(m, { sourceType: null, sourceId: null }),
+    ).resolves.toBeUndefined();
+    expect(m.query).toHaveBeenCalledTimes(1);
+  });
+});
