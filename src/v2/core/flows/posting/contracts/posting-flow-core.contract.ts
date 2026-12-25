@@ -37,6 +37,8 @@ export const JOURNAL_SOURCE_TYPES = [
   'GOODS_RECEIPT',
   'STOCK_RECEIPT',
   'STOCK_ADJUSTMENT',
+  'STOCK_TRANSFER',
+  'RECEIPT_NO_INVOICE',
   'SERVICE_CASE',
   'PURCHASE_ACCEPTANCE',
   'GARAGE_PAYMENT',
@@ -55,6 +57,8 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   GOODS_RECEIPT: 'STOCK',
   STOCK_RECEIPT: 'STOCK',
   STOCK_ADJUSTMENT: 'STOCK',
+  STOCK_TRANSFER: 'STOCK',
+  RECEIPT_NO_INVOICE: 'STOCK',
   SERVICE_CASE: 'STOCK',
   // Mua hàng Garage không qua kho và phiếu chi theo đơn mua: cùng nhóm tự sinh bút toán với kho.
   PURCHASE_ACCEPTANCE: 'STOCK',
@@ -95,7 +99,17 @@ export type PostingWarningCode =
   /** Dòng nằm ở tài khoản tổng hợp (có tài khoản chi tiết). */
   | 'PARENT_ACCOUNT'
   /** Chi nhánh trên hóa đơn khác chi nhánh của hàng trong hóa đơn. */
-  | 'BRANCH_MISMATCH';
+  | 'BRANCH_MISMATCH'
+  /** Hóa đơn bù phiếu nhập không hóa đơn của nhà cung cấp khác bên xuất hóa đơn. */
+  | 'OFFSET_SUPPLIER_MISMATCH'
+  /** Tiền dòng hóa đơn thấp hơn giá trị phiếu nhập được bù; phần chênh kế toán xử lý tay. */
+  | 'OFFSET_BELOW_RECEIPT'
+  /** Hàng được hóa đơn bù đã xuất kho trước khi có hóa đơn: phần đó chuyển giữa hai sổ, không chuyển ngăn kho. */
+  | 'OFFSET_ISSUED'
+  /** Đơn mua của phiếu nhập được bù đã có phiếu chi: công nợ đã trả nằm ở sổ không hóa đơn, kế toán tự chuyển. */
+  | 'OFFSET_RECEIPT_PAID'
+  /** Đơn giá hóa đơn mua khác đơn giá phiếu nhập: phần chênh nằm lại trên TK treo chờ hóa đơn. */
+  | 'ACCRUAL_PRICE_DIFF';
 
 /** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
 export type PostingInvoiceFlag = 0 | 1;
@@ -135,6 +149,10 @@ export interface PostingPrebuiltLine {
   description?: string;
   /** Cờ hóa đơn riêng của dòng; bỏ trống thì theo chứng từ. */
   invoiceFlag?: PostingInvoiceFlag;
+  /** Đối tượng riêng của dòng công nợ khi khác đối tượng của chứng từ; bỏ trống thì theo chứng từ. */
+  partnerId?: string | null;
+  /** Chi nhánh của dòng, chỉ dùng khi nguồn khai `linesCarryBranch`. */
+  branchId?: string;
 }
 
 /**
@@ -170,8 +188,15 @@ export interface PostingSource {
   documentDate: string | null;
   description: string;
   subjectName: string | null;
+  /** Đối tượng của chứng từ trong danh mục đối tác gốc; dòng 131/331 của bút toán ghi theo. */
+  partnerId?: string | null;
   reference: string | null;
   branchIds: string[];
+  /**
+   * Mỗi dòng đã mang chi nhánh riêng (điều chuyển giữa hai chi nhánh): sổ giữ nguyên, không chia đều dòng
+   * theo `branchIds`.
+   */
+  linesCarryBranch?: boolean;
   /**
    * Chứng từ có hóa đơn (1) hay không (0). `null`/bỏ trống: chưa xác định;
    * dính tài khoản đã tách thì bút toán nhận cảnh báo `CHILD_ACCOUNT_MISSING`.
@@ -213,6 +238,10 @@ export interface PostingDefaults {
   splitAccountIds?: string[];
   /** TK trung gian "Chuyển giữa sổ" (`1388`) cân từng (chi nhánh, Y); null khi danh mục chưa có. */
   bookTransferId?: string | null;
+  /** TK treo hàng mua chờ hóa đơn (`335` hoặc TK chọn ở hồ sơ công ty); null khi danh mục chưa có. */
+  purchaseAccrualId?: string | null;
+  /** TK treo doanh thu chờ xuất hóa đơn (`3387` hoặc TK chọn ở hồ sơ công ty); null khi danh mục chưa có. */
+  saleAccrualId?: string | null;
   /** Tài khoản tổng hợp, có tài khoản chi tiết đang dùng: phải hạch toán vào tài khoản chi tiết. */
   parentAccountIds?: string[];
 }
@@ -224,12 +253,20 @@ export interface PostingLine {
   description: string;
   branchId?: string | null;
   invoiceFlag?: number | null;
+  /** Chỉ có khi dòng mang đối tượng khác đối tượng của bút toán. */
+  partnerId?: string | null;
 }
 
 export interface PostingDraft {
   lines: PostingLine[];
   warnings: PostingWarningCode[];
   fingerprint: string;
+  /**
+   * Phần của một sổ do `PostingJournalPort.partition` trả về: dòng đã chia chi nhánh, ghim và cân sổ,
+   * cổng ghi không xử lý lại. `invoiceFlag` là sổ của bút toán (null khi chưa tách được).
+   */
+  booked?: boolean;
+  invoiceFlag?: PostingInvoiceFlag | null;
 }
 
 /** Bút toán đã lưu của một nguồn, đủ để điều phối quyết định bước tiếp theo. */
@@ -241,6 +278,8 @@ export interface PostingEntryRecord {
   manuallyEdited: boolean;
   isStale: boolean;
   fingerprint: string | null;
+  /** Sổ của bút toán; null khi chưa rõ hoặc bút toán cũ còn trộn hai sổ. */
+  invoiceFlag: number | null;
   lines: PostingLine[];
 }
 
@@ -272,13 +311,39 @@ export interface PostingRulePort {
 
 /** Sổ nhật ký. Mọi ghi nằm ở module sổ. */
 export interface PostingJournalPort {
-  /** Bút toán mới nhất của nguồn (mọi trạng thái), khóa để ghi. */
+  /**
+   * Bút toán mới nhất của nguồn (mọi trạng thái), khóa để ghi. Truyền `book` (kể cả null) thì chỉ xét
+   * bút toán của sổ đó; bỏ trống thì xét mọi sổ.
+   */
   findLatest(
     manager: EntityManager,
     sourceType: JournalSourceType,
     sourceId: string,
+    book?: number | null,
   ): Promise<PostingEntryRecord | null>;
+  /** Mọi bút toán còn sống (`PENDING`, `POSTED`) của nguồn, mỗi sổ một bút toán, khóa để ghi. */
+  findLive(
+    manager: EntityManager,
+    sourceType: JournalSourceType,
+    sourceId: string,
+  ): Promise<PostingEntryRecord[]>;
+  /**
+   * Chia dòng của nguồn thành từng sổ (mỗi phần một bút toán). `bookTransferId` là tài khoản
+   * "Chuyển giữa sổ" dùng khi nguồn không tự khai mà dòng lại nằm ở hai sổ.
+   */
+  partition(
+    source: PostingSource,
+    draft: PostingDraft,
+    bookTransferId: string | null,
+  ): PostingDraft[];
+  /** Bỏ bút toán chờ duyệt không còn ứng với sổ nào của nguồn. */
+  discard(manager: EntityManager, id: string): Promise<void>;
   lockById(manager: EntityManager, id: string): Promise<PostingEntryRecord>;
+  /**
+   * Bút toán `id` (đứng đầu) và các bút toán còn sống khác của cùng chứng từ, khóa để ghi.
+   * Bút toán không gắn chứng từ thì chỉ có chính nó.
+   */
+  findPair(manager: EntityManager, id: string): Promise<PostingEntryRecord[]>;
   createPending(
     manager: EntityManager,
     source: PostingSource,
@@ -348,4 +413,6 @@ export type PostingIssueCode =
   | 'PARENT_ACCOUNT'
   | 'SOURCE_INACTIVE'
   | 'SOURCE_CHANGED'
+  /** Bút toán cặp ở sổ còn lại đã ghi sổ. */
+  | 'PAIR_POSTED'
   | 'ITEM_FAILED';

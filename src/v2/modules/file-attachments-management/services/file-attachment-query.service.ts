@@ -58,6 +58,9 @@ export interface FileAttachmentPage {
   pageSize: number;
 }
 
+const isPdf = (row: FileAttachment): boolean =>
+  row.mimeType === 'application/pdf' || /\.pdf$/i.test(row.fileName ?? '');
+
 /** Đọc dữ liệu. Mọi truy vấn theo owner luôn khóa `owner_type + owner_id` (chặn IDOR). */
 @Injectable()
 export class FileAttachmentQueryService {
@@ -71,15 +74,20 @@ export class FileAttachmentQueryService {
     private readonly dataSource?: DataSource,
   ) {}
 
-  /** File chưa xóa của một chứng từ, mới nhất trước. */
+  /**
+   * File chưa xóa của một chứng từ, mới nhất trước. Riêng hóa đơn đưa PDF lên đầu: màn hình V1 và V2
+   * mở sẵn file đầu danh sách, mà gói XML (ZIP) thường được ghi cùng lúc với PDF.
+   */
   async listByOwner(
     ownerType: FileOwnerType,
     ownerId: string,
   ): Promise<FileAttachment[]> {
-    return this.repo.find({
+    const rows = await this.repo.find({
       where: { ownerType, ownerId, isDeleted: false },
       order: { createdAt: 'DESC', id: 'ASC' },
     });
+    if (ownerType !== FileOwnerType.INVOICE) return rows;
+    return [...rows.filter(isPdf), ...rows.filter((row) => !isPdf(row))];
   }
 
   async countByOwner(

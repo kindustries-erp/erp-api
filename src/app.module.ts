@@ -80,6 +80,9 @@ import { GarageProcurementOrdersModule } from './v2/modules/procurement-orders-g
 import { InventoryMovementsGarageReceiptsModule } from './v2/modules/inventory-movements-garage-receipts/inventory-movements-garage-receipts.module'; // api-v2-module:inventory-movements-garage-receipts:app-imports
 import { InventoryMovementsGarageVouchersModule } from './v2/modules/inventory-movements-garage-vouchers/inventory-movements-garage-vouchers.module'; // api-v2-module:inventory-movements-garage-vouchers:app-imports
 import { InventoryMovementsGarageIssuesModule } from './v2/modules/inventory-movements-garage-issues/inventory-movements-garage-issues.module'; // api-v2-module:inventory-movements-garage-issues:app-imports
+import { InventoryMovementsGarageTransfersModule } from './v2/modules/inventory-movements-garage-transfers/inventory-movements-garage-transfers.module'; // api-v2-module:inventory-movements-garage-transfers:app-imports
+import { GoodsReceiptInvoicesGarageModule } from './v2/modules/goods-receipt-invoices-garage/goods-receipt-invoices-garage.module'; // api-v2-module:goods-receipt-invoices-garage:app-imports
+import { WarehousesGarageModule } from './v2/modules/warehouses-garage/warehouses-garage.module'; // api-v2-module:warehouses-garage:app-imports
 import { InventoryMovementsGarageAdjustmentsModule } from './v2/modules/inventory-movements-garage-adjustments/inventory-movements-garage-adjustments.module'; // api-v2-module:inventory-movements-garage-adjustments:app-imports
 import { LoansModule } from './v2/modules/loans-tool/loans.module'; // api-v2-module:loans:app-imports
 import { SpreadsheetPersonalModule } from './v2/modules/spreadsheet-personal/spreadsheet-personal.module';
@@ -244,6 +247,9 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     InventoryMovementsGarageReceiptsModule, // api-v2-module:inventory-movements-garage-receipts:app-modules
     InventoryMovementsGarageVouchersModule, // api-v2-module:inventory-movements-garage-vouchers:app-modules
     InventoryMovementsGarageIssuesModule, // api-v2-module:inventory-movements-garage-issues:app-modules
+    InventoryMovementsGarageTransfersModule, // api-v2-module:inventory-movements-garage-transfers:app-modules
+    GoodsReceiptInvoicesGarageModule, // api-v2-module:goods-receipt-invoices-garage:app-modules
+    WarehousesGarageModule, // api-v2-module:warehouses-garage:app-modules
     InventoryMovementsGarageAdjustmentsModule, // api-v2-module:inventory-movements-garage-adjustments:app-modules
     LoansModule, // api-v2-module:loans:app-modules
     SpreadsheetPersonalModule,

@@ -4,6 +4,7 @@ import type { DataSource } from 'typeorm';
 import type { FlowCommandMeta } from '@/v2/core/flows/base';
 import type {
   PostingDefaults,
+  PostingDraft,
   PostingEntryRecord,
   PostingJournalPort,
   PostingSource,
@@ -57,6 +58,7 @@ const entry = (
   status: 'PENDING',
   manuallyEdited: false,
   isStale: false,
+  invoiceFlag: null,
   fingerprint: fingerprintSource(source),
   lines: [
     { accountId: '6422', debit: 100, credit: 0, description: '' },
@@ -71,7 +73,22 @@ function setup(
 ) {
   const journal = {
     findLatest: jest.fn().mockResolvedValue(current),
-    lockById: jest.fn().mockResolvedValue(current),
+    findLive: jest
+      .fn()
+      .mockResolvedValue(
+        current && ['PENDING', 'POSTED'].includes(current.status)
+          ? [current]
+          : [],
+      ),
+    partition: jest.fn(
+      (_source: PostingSource, draft: PostingDraft): PostingDraft[] => [
+        { ...draft, invoiceFlag: null, booked: true },
+      ],
+    ),
+    discard: jest.fn(),
+    findPair: jest.fn((_m: unknown, id: string) =>
+      Promise.resolve(current ? [{ ...current, id }] : []),
+    ),
     createPending: jest.fn().mockResolvedValue('new'),
     replacePending: jest.fn().mockResolvedValue(true),
     setStale: jest.fn(),
@@ -426,5 +443,108 @@ describe('AbstractPostingFlowService: tài khoản tổng hợp', () => {
       { code: 'PARENT_ACCOUNT', severity: 'warning' },
     ]);
     expect(journal.approve).not.toHaveBeenCalled();
+  });
+});
+
+describe('AbstractPostingFlowService.sync: mỗi sổ một bút toán', () => {
+  const twoBooks = (
+    _source: PostingSource,
+    draft: PostingDraft,
+  ): PostingDraft[] =>
+    ([1, 0] as const).map((invoiceFlag) => ({
+      ...draft,
+      invoiceFlag,
+      booked: true,
+    }));
+
+  it('chứng từ nằm ở hai sổ thì tạo hai bút toán, mỗi sổ một cái', async () => {
+    const { sync, journal } = setup(null);
+    journal.partition.mockImplementation(twoBooks);
+    await expect(sync()).resolves.toMatchObject({ data: { created: 1 } });
+    expect(journal.createPending).toHaveBeenCalledTimes(2);
+    const books = journal.createPending.mock.calls.map(
+      (call: unknown[]) => (call[2] as PostingDraft).invoiceFlag,
+    );
+    expect(books).toEqual([1, 0]);
+  });
+
+  it('bút toán cũ còn trộn hai sổ đang chờ duyệt thì bỏ rồi dựng lại theo sổ', async () => {
+    const { sync, journal } = setup(entry());
+    journal.partition.mockImplementation(twoBooks);
+    journal.findLatest.mockResolvedValue(null);
+    await sync();
+    expect(journal.discard).toHaveBeenCalledWith(expect.anything(), 'e1');
+    expect(journal.createPending).toHaveBeenCalledTimes(2);
+  });
+
+  it('bút toán cũ trộn hai sổ đã ghi sổ thì chỉ đánh dấu lệch, không dựng thêm', async () => {
+    const { sync, journal } = setup(entry({ status: 'POSTED' }));
+    journal.partition.mockImplementation(twoBooks);
+    await expect(sync()).resolves.toMatchObject({ data: { stale: 1 } });
+    expect(journal.setStale).toHaveBeenCalledWith(
+      expect.anything(),
+      'e1',
+      true,
+    );
+    expect(journal.createPending).not.toHaveBeenCalled();
+    expect(journal.discard).not.toHaveBeenCalled();
+  });
+
+  it('bút toán cũ chưa tách đã bị từ chối thì không dựng lại khi nguồn không đổi', async () => {
+    const rejected = entry({ status: 'REJECTED' });
+    const { sync, journal } = setup(rejected);
+    journal.partition.mockImplementation(twoBooks);
+    journal.findLatest.mockImplementation(
+      (_m: unknown, _t: unknown, _i: unknown, book?: number | null) =>
+        Promise.resolve(book === null ? rejected : null),
+    );
+    await expect(sync()).resolves.toMatchObject({
+      data: { skippedRejected: 1 },
+    });
+    expect(journal.createPending).not.toHaveBeenCalled();
+  });
+
+  const byBook =
+    (books: Record<string, PostingEntryRecord | null>) =>
+    (_m: unknown, _t: unknown, _i: unknown, book?: number | null) =>
+      Promise.resolve(books[String(book)] ?? null);
+
+  it('chứng từ một sổ: bút toán cũ chưa ghi sổ đã ghi sổ thì dùng tiếp, không báo lệch', async () => {
+    const legacy = entry({ status: 'POSTED' });
+    const { sync, journal } = setup(legacy);
+    journal.partition.mockImplementation((_s: PostingSource, draft) => [
+      { ...draft, invoiceFlag: 1, booked: true },
+    ]);
+    journal.findLatest.mockImplementation(byBook({ null: legacy }));
+    await expect(sync()).resolves.toMatchObject({ data: { unchanged: 1 } });
+    expect(journal.setStale).not.toHaveBeenCalled();
+    expect(journal.createPending).not.toHaveBeenCalled();
+    expect(journal.discard).not.toHaveBeenCalled();
+  });
+
+  it('làm mới chứng từ vừa thành hai sổ: tạo thêm bút toán của sổ còn thiếu', async () => {
+    const own = entry({ invoiceFlag: 1 });
+    const { flow, journal } = setup(own);
+    journal.partition.mockImplementation(twoBooks);
+    journal.findLatest.mockImplementation(byBook({ 1: own }));
+    await flow.refresh('INVOICE', ['s1'], 'u1');
+    expect(journal.replacePending).toHaveBeenCalledTimes(1);
+    expect(journal.createPending).toHaveBeenCalledTimes(1);
+    expect(
+      (journal.createPending.mock.calls[0][2] as PostingDraft).invoiceFlag,
+    ).toBe(0);
+  });
+
+  it('làm mới chứng từ về một sổ: bỏ bút toán chờ duyệt của sổ thừa', async () => {
+    const extra = entry({ id: 'e0', invoiceFlag: 0 });
+    const own = entry({ invoiceFlag: 1 });
+    const { flow, journal } = setup(own);
+    journal.findLive.mockResolvedValue([own, extra]);
+    journal.partition.mockImplementation((_s: PostingSource, draft) => [
+      { ...draft, invoiceFlag: 1, booked: true },
+    ]);
+    journal.findLatest.mockImplementation(byBook({ 1: own }));
+    await flow.refresh('INVOICE', ['s1'], 'u1');
+    expect(journal.discard).toHaveBeenCalledWith(expect.anything(), 'e0');
   });
 });

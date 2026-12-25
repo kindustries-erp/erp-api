@@ -42,7 +42,8 @@ Mỗi agent dùng cơ chế plan gốc để chạy Giai đoạn 1–4, nhưng a
 
 Quy tắc chung:
 - Cổng `OK` của user là bắt buộc. Plan mode chỉ thay bước khảo sát, không thay cổng duyệt.
-- Giai đoạn plan không chạy test runner và không sửa code.
+- Giai đoạn plan không chạy test runner và không sửa code. Ngoại lệ duy nhất được ghi file là trang demo HTML ở Giai đoạn 2b (nằm trong `e2e/.artifacts/`, ngoài git).
+- Plan mode của Claude Code chặn ghi file: task cần trang demo thì dựng trang trước rồi mới `EnterPlanMode`, hoặc trình plan trong chat. Không trình duyệt plan khi trang chưa có link.
 - Task mới phải đi qua `/erp-plan`. Không bỏ Approval Gate vì agent có plan mode riêng.
 
 ---
@@ -79,7 +80,23 @@ Soạn `implementation_plan.md`. Khung thiết kế do phụ lục repo quy đ�
 - **Giải thích dễ hiểu** (mục `💡` của mẫu plan), viết cho người duyệt không đọc code:
   - Hiện tại đang thế nào, sau khi làm thì khác gì.
   - Một ví dụ có số hoặc tên cụ thể, đi từ đầu tới cuối luồng. Thuật ngữ, biến cấu hình, mã trạng thái phải được giải nghĩa ở lần nhắc đầu.
-  - Task chạm giao diện: kèm hình minh họa. Ưu tiên ảnh màn hình hiện tại đã có trong `erp/erp-web/e2e/.artifacts/`; chưa có thì vẽ khung ASCII vị trí ô, nút mới. Không chạy E2E để lấy ảnh ở giai đoạn plan.
+  - Task chạm giao diện: kèm hình minh họa. Hình nằm trong trang demo HTML (Giai đoạn 2b), khung ASCII không thay được trang này.
+
+---
+
+## 🖼️ Giai Đoạn 2b — Trang Demo HTML (trước khi xin `OK`)
+
+**Bắt buộc** khi task đổi màn hình, thao tác hoặc quy trình người dùng nhìn thấy. Task chỉ chạm code bên trong (refactor, migration, CI) thì ghi `Demo: N/A (lý do)`.
+
+1. **Nơi đặt**: `erp/erp-web/e2e/.artifacts/plan-<task-slug>/index.html`. Một file, ảnh nhúng sẵn, mở không cần mạng. Không vào git, không đưa lên dịch vụ ngoài. Giữ nguồn cạnh file để sửa khi user góp ý.
+2. **Nội dung**:
+   - Mỗi thay đổi có **ảnh hiện tại** đặt cạnh **hình mô phỏng sau khi làm**. Hình mô phỏng ghi rõ là mô phỏng và dùng số liệu ví dụ, không dùng dữ liệu khách hàng thật.
+   - Mô phỏng theo màu, cỡ chữ, chiều cao ô của ERP. Thao tác chính bấm thử được.
+   - Phần cuối: danh sách task `X.Y.Z`, việc không nằm trong đợt này, câu cần user trả lời.
+   - Quy trình nhiều người làm hoặc nhiều nhánh: thêm lưu đồ theo skill `process-flowchart`.
+3. **Ảnh hiện tại**: lấy ảnh có sẵn trong `erp/erp-web/e2e/.artifacts/`, mở xem để chắc còn đúng giao diện. Chưa có ảnh thì nói rõ trên trang, không chạy E2E ghi dữ liệu ở giai đoạn plan.
+4. **Tự soát**: mở bằng Playwright ở 1440px và 390px, nền sáng và tối; không lỗi JavaScript, không tràn ngang. Nhìn từng ảnh chụp trước khi gửi.
+5. **Gửi**: link web dev (`/e2e/.artifacts/plan-<task-slug>/index.html`, kiểm trả 200) và đường dẫn file. User góp ý thì sửa trang rồi gửi lại, chưa sửa code.
 
 ---
 
@@ -111,10 +128,11 @@ Mẫu task chuẩn:
 2. Verification thật sự kiểm được AC, không chỉ type-check chung.
 3. Mọi `[CẦN LÀM RÕ]` đã được trả lời, hoặc nằm trong Open Questions chờ user quyết.
 4. Plan không mâu thuẫn với skill chuẩn liên quan (`Structure`, thứ tự giao hàng, giới hạn kích thước file, i18n, bảo mật).
-5. Ghi một dòng `Consistency Check: đạt` hoặc liệt kê chỗ lệch kèm cách xử lý.
+5. Task đổi giao diện hoặc quy trình đã có trang demo HTML, đã tự soát, và nội dung khớp với plan.
+6. Ghi một dòng `Consistency Check: đạt` hoặc liệt kê chỗ lệch kèm cách xử lý.
 
 **Trình duyệt:**
-1. Trình bày flow, thay đổi chính, contract, các điểm user cần quyết định, và Breaking Changes nếu có.
+1. Gửi link trang demo HTML (nếu có), rồi trình bày flow, thay đổi chính, contract, các điểm user cần quyết định, và Breaking Changes nếu có.
 2. Đặt cờ `RequestFeedback: true` trên `implementation_plan.md`.
 3. **DỪNG HOÀN TOÀN** chờ `OK` / `Confirm`. Không thực thi, không chạy test, không sửa file trước khi có xác nhận rõ ràng.
 
@@ -194,6 +212,7 @@ Tóm tắt mục tiêu và giá trị.
 Track: [T1 / T2 / N/A]
 Structure: [/erp-ui-structure | /erp-api-structure | N/A (lý do)]
 Consistency Check: [đạt / chỗ lệch và cách xử lý]
+Demo: [link trang HTML / N/A (lý do)]
 Hướng dẫn: [tên tài liệu / N/A (lý do)]
 Plane: [KINDU-xx / không theo dõi]
 
@@ -212,7 +231,7 @@ Plane: [KINDU-xx / không theo dõi]
 ## 💡 Giải thích dễ hiểu
 - **Hiện tại / Sau khi làm**: ...
 - **Ví dụ**: một tình huống có số cụ thể, đi hết luồng.
-- **Hình minh họa**: ảnh màn hình hiện tại hoặc khung ASCII (khi chạm giao diện).
+- **Hình minh họa**: link trang demo HTML (khi chạm giao diện hoặc quy trình).
 
 ## ⚠️ User Review Required
 > - Quyết định cần user xác nhận, Breaking changes nếu có.

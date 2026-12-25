@@ -24,6 +24,7 @@ import { loadStockBalanceStats } from '../helpers/stock-balance-stats.helper';
 import {
   loadMovementSumsByItem,
   loadMovementTotals,
+  TRANSFER_PATTERN,
 } from '../helpers/stock-ledger-movement-sums.helper';
 import {
   calculateRunningStockTransactions,
@@ -100,7 +101,7 @@ export class StockLedgerQueryService {
         dataSource,
         config,
         config.itemCatalog,
-        () => this.movementSubquery(),
+        (byWarehouse) => this.movementSubquery(byWarehouse),
       );
     }
   }
@@ -215,11 +216,19 @@ export class StockLedgerQueryService {
     };
   }
 
-  /** Số liệu chip tab của toàn bộ bảng tồn, không theo bộ lọc đang chọn. */
-  getBalanceStats() {
+  /** Số liệu chip tab của toàn bộ bảng tồn (hoặc của một kho), không theo bộ lọc cột đang chọn. */
+  getBalanceStats(warehouseId?: string) {
     const { qtyOnHand, inventoryValue } = this.balanceColumns;
     return loadStockBalanceStats(
-      this.balanceBase(),
+      warehouseId && this.catalogQuery
+        ? this.catalogQuery.base(
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            warehouseId,
+          )
+        : this.balanceBase(),
       qtyOnHand.sql,
       inventoryValue.sql,
     );
@@ -230,15 +239,25 @@ export class StockLedgerQueryService {
     const pageSize = Math.min(500, Math.max(1, query.pageSize ?? 20));
 
     // Lấy toàn bộ giao dịch theo thứ tự thời gian tăng dần để tính running balance & FIFO
-    const allRows = await this.dataSource
+    const rowsQuery = this.dataSource
       .getRepository(this.config.tables.transaction)
       .createQueryBuilder('t')
       .where('t.ledgerScope = :scope', { scope: this.config.ledgerScope })
       .andWhere('t.itemCode = :itemCode', { itemCode: query.itemCode })
       .orderBy('t.transactionDate', 'ASC')
       .addOrderBy('t.createdAt', 'ASC')
-      .addOrderBy('t.id', 'ASC')
-      .getMany();
+      .addOrderBy('t.id', 'ASC');
+    if (query.warehouseId) {
+      rowsQuery.andWhere('t.warehouseId = :warehouseId', {
+        warehouseId: query.warehouseId,
+      });
+    } else {
+      // Chuyển kho trong chi nhánh không đổi tồn chung: chỉ hiện khi xem thẻ của một kho.
+      rowsQuery.andWhere(
+        `t.transactionType NOT IN ('TRANSFER', 'TRANSFER_CANCEL')`,
+      );
+    }
+    const allRows = await rowsQuery.getMany();
 
     const calculated = calculateRunningStockTransactions(
       allRows as any,
@@ -295,6 +314,7 @@ export class StockLedgerQueryService {
       undefined,
       filterPayload,
       column,
+      query.warehouseId,
     );
     countQb.andWhere(`${def.sql} IS NOT NULL`);
     const term = query.search?.trim();
@@ -316,6 +336,7 @@ export class StockLedgerQueryService {
       undefined,
       filterPayload,
       column,
+      query.warehouseId,
     );
     dataQb.andWhere(`${def.sql} IS NOT NULL`);
     if (term) {
@@ -370,9 +391,16 @@ export class StockLedgerQueryService {
     }
   }
 
-  private movementSubquery(): string {
+  /**
+   * Nhập, xuất, điều chỉnh gộp theo mã. Xem một kho thì hàng chuyển đến và đi cũng là nhập, xuất của kho đó;
+   * xem toàn bộ thì bỏ điều chuyển.
+   */
+  private movementSubquery(byWarehouse = false): string {
     const txTable = this.getTransactionTableName();
     const adjustmentTypes = `('ADJUSTMENT', 'ADJUSTMENT_CANCEL')`;
+    const scope = byWarehouse
+      ? 'AND t.warehouse_id = :warehouseId'
+      : `AND t.transaction_type NOT LIKE ${TRANSFER_PATTERN}`;
     return `(
       SELECT 
         t.item_code,
@@ -380,7 +408,7 @@ export class StockLedgerQueryService {
         COALESCE(SUM(CASE WHEN t.transaction_type NOT IN ${adjustmentTypes} THEN t.qty_out ELSE 0 END), 0) AS qty_issued,
         COALESCE(SUM(CASE WHEN t.transaction_type IN ${adjustmentTypes} THEN t.qty_in - t.qty_out ELSE 0 END), 0) AS qty_adjusted
       FROM ${txTable} t
-      WHERE t.ledger_scope = '${this.config.ledgerScope}'
+      WHERE t.ledger_scope = '${this.config.ledgerScope}' ${scope}
       GROUP BY t.item_code
     )`;
   }
@@ -390,9 +418,16 @@ export class StockLedgerQueryService {
     tab?: StockTab,
     filterPayload?: TableFilterPayload,
     excludeColumn?: string,
+    warehouseId?: string,
   ): SelectQueryBuilder<any> {
     if (this.catalogQuery) {
-      return this.catalogQuery.base(search, tab, filterPayload, excludeColumn);
+      return this.catalogQuery.base(
+        search,
+        tab,
+        filterPayload,
+        excludeColumn,
+        warehouseId,
+      );
     }
     const qb = this.dataSource
       .getRepository(this.config.tables.balance)

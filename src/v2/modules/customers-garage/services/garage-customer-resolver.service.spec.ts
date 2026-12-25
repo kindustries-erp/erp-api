@@ -28,6 +28,14 @@ const makeManager = (opts: {
   return { m: { findOne, query } as unknown as EntityManager, findOne, query };
 };
 
+// Nối danh mục đối tác gốc có spec riêng (helpers/garage-customer-partner.spec.ts); ở đây chỉ cần biết nó được gọi.
+jest.mock('../helpers/garage-customer-partner', () => ({
+  GARAGE_SCOPE_GROUP: 'GARAGE',
+  ensurePartnerForGarageCustomer: jest.fn((_m: unknown, customer: unknown) =>
+    Promise.resolve(customer),
+  ),
+}));
+
 describe('GarageCustomerResolverService', () => {
   const service = new GarageCustomerResolverService();
 

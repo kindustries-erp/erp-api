@@ -115,4 +115,62 @@ describe('CompanyProfileCommandService', () => {
     await service.updateSingleton({ accountingRegime: 'TT999' } as never);
     expect(saved.accountingRegime).toBe('TT133');
   });
+
+  describe('tài khoản treo chờ hóa đơn', () => {
+    const run = async (dto: object, found: number, current: object = {}) => {
+      const profile = {
+        id: 'p1',
+        companyName: 'X',
+        extraData: {},
+        ...current,
+      } as unknown as CompanyProfileManagement;
+      const repo = {
+        save: jest.fn((v) => Promise.resolve(v)),
+        findOne: jest.fn().mockResolvedValue({ id: 'p1' }),
+        create: jest.fn((v) => v),
+        count: jest.fn().mockResolvedValue(found),
+      };
+      const manager = { getRepository: () => repo } as unknown as EntityManager;
+      const service = new CompanyProfileCommandService(
+        {
+          transaction: (cb: (m: EntityManager) => Promise<unknown>) =>
+            cb(manager),
+        } as unknown as DataSource,
+        {
+          target: CompanyProfileManagement,
+        } as Repository<CompanyProfileManagement>,
+        {
+          getOrCreateSingleton: jest.fn().mockResolvedValue(profile),
+        } as unknown as CompanyProfileQueryService,
+      );
+      return service.updateSingleton(dto);
+    };
+
+    it('lưu tài khoản hợp lệ, gửi null để dùng lại mặc định', async () => {
+      const saved = await run(
+        { purchaseAccrualAccountId: 'a1', saleAccrualAccountId: null },
+        1,
+      );
+      expect(saved.purchaseAccrualAccountId).toBe('a1');
+      expect(saved.saleAccrualAccountId).toBeNull();
+    });
+
+    it('tài khoản đã chọn nay ngừng dùng: vẫn lưu được thông tin khác', async () => {
+      const saved = await run(
+        { note: 'ghi chú', purchaseAccrualAccountId: 'a1' },
+        0,
+        { purchaseAccrualAccountId: 'a1' },
+      );
+      expect(saved.note).toBe('ghi chú');
+    });
+
+    it('từ chối tài khoản con, đã ngừng, hoặc mua và bán trùng nhau', async () => {
+      await expect(run({ purchaseAccrualAccountId: 'a1' }, 0)).rejects.toThrow(
+        'tài khoản gốc',
+      );
+      await expect(
+        run({ purchaseAccrualAccountId: 'a1', saleAccrualAccountId: 'a1' }, 1),
+      ).rejects.toThrow('khác nhau');
+    });
+  });
 });

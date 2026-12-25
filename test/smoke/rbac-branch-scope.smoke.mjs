@@ -461,6 +461,39 @@ try {
     'GET',
     token,
   );
+  const ledgerPath =
+    '/api/v2/invoice-debts-finance/ledger-lines?partner_key=UNASSIGNED&pageSize=50';
+  const ledgerV2 = await raw(ledgerPath, 'GET', token);
+  check(
+    `công nợ V2: sổ chi tiết 131 chỉ có dòng của ${CODE}`,
+    ledgerV2.status === 200 &&
+      itemsOf(ledgerV2).every((r) => r.branchId === scoped.id),
+    `${ledgerV2.status}, ${itemsOf(ledgerV2).length} dòng`,
+  );
+  const ledgerV2Other = await raw(
+    ledgerPath,
+    'GET',
+    token,
+    undefined,
+    H(other.id),
+  );
+  check(
+    `công nợ V2: sổ chi tiết chi nhánh ${OTHER} bị 403`,
+    ledgerV2Other.status === 403,
+    ledgerV2Other.status,
+  );
+  const debtsV2Grouped = await raw(
+    `/api/v2/invoice-debts-finance?page=1&pageSize=5&group_links=1&${DEBT_KEYS}`,
+    'GET',
+    token,
+  );
+  check(
+    'công nợ V2: xem gộp theo nhóm liên kết giữ nguyên tổng và không nhiều dòng hơn',
+    debtsV2Grouped.status === 200 &&
+      debtTotal(debtsV2Grouped) === debtTotal(debtsV2) &&
+      totalOf(debtsV2Grouped) <= totalOf(debtsV2),
+    `${debtsV2Grouped.status}, ${totalOf(debtsV2Grouped)}/${totalOf(debtsV2)} dòng`,
+  );
   check(
     'công nợ V2: column-options 200',
     debtsV2Options.status === 200 && itemsOf(debtsV2Options).length > 0,

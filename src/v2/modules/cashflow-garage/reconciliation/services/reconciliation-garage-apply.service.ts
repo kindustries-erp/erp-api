@@ -25,7 +25,10 @@ import {
 import type { ReconciliationGarageDraft } from '../helpers/reconciliation-garage-rows.helper';
 import { ReconciliationGarageBatchService } from './reconciliation-garage-batch.service';
 import { ReconciliationGarageDataService } from './reconciliation-garage-data.service';
-import { ReconciliationGarageLinkApplyService } from './reconciliation-garage-link-apply.service';
+import {
+  ReconciliationGarageLinkApplyService,
+  type ReconciliationGarageLinkRefresh,
+} from './reconciliation-garage-link-apply.service';
 
 export interface ReconciliationGarageCaller {
   userId: string | null;
@@ -124,7 +127,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<DebtFlowEvent
     changeIds: string[],
     caller: ReconciliationGarageCaller,
   ) {
-    const refresh: (string | null)[] = [];
+    const refresh: (ReconciliationGarageLinkRefresh | null)[] = [];
     const command = {
       operation: 'reconciliation-garage.apply',
       meta: commandMeta(caller),
@@ -154,7 +157,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<DebtFlowEvent
         if (change.kind === 'LINK_ADD') {
           const linked = await this.linker.apply(manager, emit, change);
           Object.assign(change, linked.change);
-          refresh.push(linked.refreshCaseId);
+          refresh.push(linked.refresh);
           continue;
         }
         if (created.has(change.rowNumber ?? -1)) {
@@ -208,7 +211,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<DebtFlowEvent
     dryRun: boolean,
     caller: ReconciliationGarageCaller,
   ) {
-    const refresh: (string | null)[] = [];
+    const refresh: (ReconciliationGarageLinkRefresh | null)[] = [];
     const command = {
       operation: 'reconciliation-garage.revert',
       meta: commandMeta(caller, dryRun),

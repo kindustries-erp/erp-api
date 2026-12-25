@@ -84,6 +84,7 @@ Guard `JwtAuthGuard` + `CoreRbacGuard`, resource `invoices`. Không import `src/
 
 ## 5. Vận hành
 - Trước khi deploy lên một DB: `bun scripts/migrate-v1-invoices-to-finance.ts <env>` (dry-run), rồi `--apply` (production thêm `--confirm=<db>`). Sau đó `bun scripts/verify-invoice-mirror.ts <env>` (chỉ đọc, thoát mã 1 nếu lệch).
+- Script migrate chép theo lô bằng `--from=YYYY-MM-DD --to=YYYY-MM-DD` (ngày hóa đơn, tính cả hai đầu); lần ghép điều chỉnh chỉ chép khi cả hai hóa đơn đã ở V2. Trong cùng transaction, script điền `invoice_no_normalized`, `pdf_fail_kind`/`pdf_attempts`/`pdf_attempted_at` và `line_no` cho các dòng vừa chép, và giữ khóa đồng bộ `einvoice-gdt-sync:IN|OUT` nên báo lỗi nếu cron đang chạy. `line_no` lấy theo thứ tự lưu ở V1, có thể lệch ở một số ít hóa đơn cho tới khi đồng bộ lại chi tiết. Dry-run vẫn ghi tạm rồi ROLLBACK.
 - Rollback code: revert commit, cron V1 cũ chạy lại. V1 không mất dòng nào vì mirror chỉ upsert và chỉ xóa dòng hàng mà Cổng đã bỏ.
 - Ngoài phạm vi: sửa tay và tạo hóa đơn ở V1 không sang V2; `finance_invoice_adjustments` do kế toán ghép ở màn hóa đơn V2 (skill `erp-invoice`), đồng bộ không tự ghép. Nhập XML đã chạy qua V2.
 - Xuất Excel/PDF/XML của invoices-v2 vẫn đọc `erp_invoices` (route V1): cột chỉ sửa trên V2 (ví dụ phân loại) có thể chưa có trong file.

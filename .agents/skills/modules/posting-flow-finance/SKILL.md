@@ -42,12 +42,14 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 
 | Nguồn | Nợ | Có |
 | :--- | :--- | :--- |
-| `GOODS_RECEIPT`, chỉ các dòng `has_invoice = false` | Hàng tồn (Y0) | 331 (Y0) |
+| `GOODS_RECEIPT`, dòng `has_invoice = false` | Hàng tồn (Y0) | 331 (Y0) |
+| `GOODS_RECEIPT`, dòng có hóa đơn, từ mốc `GARAGE_INVOICE_ACCRUAL_FROM` | Hàng tồn (Y1) | 335 (Y1) |
 | `STOCK_ISSUE` | Giá vốn (Y theo hóa đơn bán) | Hàng tồn (Y theo ngăn đã lấy) |
 | `SERVICE_CASE`, phiếu hoàn thành không có hóa đơn bán | 131 (Y0) | Doanh thu (Y0), toàn bộ phải thu, không tách thuế |
+| `SERVICE_CASE` có `wantsInvoice`, hoàn thành từ mốc, chưa có hóa đơn bán lúc hoàn thành | 131 (Y1) | 3387 (Y1) |
 | `STOCK_RECEIPT`, `STOCK_ADJUSTMENT` | Hàng tồn (Y0) hoặc tài khoản tạm | Tài khoản tạm hoặc hàng tồn |
 
-- Phiếu nhập không có dòng "Không" thì không sinh bút toán: phần có hóa đơn chờ hóa đơn mua, nhờ vậy không ghi trùng.
+- Chưa bật mốc treo 335/3387 (hoặc phiếu trước mốc): phiếu nhập không có dòng "Không" thì không sinh bút toán, phần có hóa đơn chờ hóa đơn mua. Từ mốc: xem mục "Tài khoản treo chờ hóa đơn".
 - Y đặt theo từng dòng (`PostingSourceLine.invoiceFlag`); dòng không có thì lấy của chứng từ.
 - Hóa đơn bán còn hiệu lực dùng chung SQL `helpers/case-out-invoice.sql.ts`. Hóa đơn đổi (gắn, gỡ, hủy, xóa, thay thế) thì `syncInvoiceCases` dựng lại giá vốn và doanh thu của phiếu dịch vụ. Bút toán `SERVICE_CASE` chờ duyệt được gỡ hẳn (không từ chối) để sinh lại được khi bỏ hóa đơn; bút toán đã ghi sổ chỉ bị đánh dấu lệch, kế toán phải hủy trước.
 - Hóa đơn: dòng đã ghép mã hàng garage dùng tài khoản của mã hàng, dòng khác theo quy tắc. Hóa đơn trống chi nhánh mà có dòng garage thì lấy chi nhánh garage mặc định; khác chi nhánh mặc định thì giữ nguyên và cảnh báo `BRANCH_MISMATCH`. Bút toán hóa đơn vẫn phải bấm tạo.
@@ -68,3 +70,69 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - Cột `journal_entries_finance.source_type` là `varchar(20)`: tên nguồn mới không dài quá 20 ký tự (có spec chặn trong `stock-posting-source.adapter.spec.ts`). Thêm nguồn phải mở CHECK `CHK_journal_entries_finance_source_type` bằng migration.
 - Đề nghị mua và đơn mua không sinh bút toán.
 - Hóa đơn mua gắn đơn mua Garage (`proc_orders_garage.supplier_invoice_id`, KINDU-6071): `InvoicePostingSourceAdapter` đọc phần đã xác nhận nhận hàng chưa hủy của các đơn gắn hóa đơn (`ACCEPTED_SQL`, cùng số tiền và tài khoản chi phí với `PURCHASE_ACCEPTANCE`). `toInvoiceSource` đưa phần đó vào `itemLines` (Nợ chi phí thay cho tài khoản quy tắc, cờ hóa đơn 1) và thêm `extraLines` cờ hóa đơn 0: Có chi phí từng dòng, Nợ 331 tổng đã nhận. Kết quả: sổ có hóa đơn ghi đủ chi phí, thuế và 331; sổ không hóa đơn bị đảo đúng số đã ghi lúc nhận; tổng chi phí hai sổ bằng tiền trước thuế của hóa đơn, không ghi trùng. Chênh giá giữa hóa đơn và số đã nhận rơi vào tài khoản của quy tắc hóa đơn. Đơn khác chi nhánh với hóa đơn thì cảnh báo `BRANCH_MISMATCH`. `extraLines` (lõi `PostingSource`) phải tự cân và tham gia dấu vân tay, nên xác nhận hoặc hủy nhận sau đó làm bút toán chờ duyệt dựng lại (`acceptancesChanged` publish thêm scope `INVOICE`). Dòng Nhập kho có hóa đơn về sau chưa xử lý trùng với phiếu nhập kho (việc còn mở).
+
+## Đối tượng trên bút toán (2026-12-24, KINDU-6175)
+
+- `PostingSource.partnerId` do adapter điền: hóa đơn theo MST (bên bán khi `IN`, bên mua khi `OUT`), thu chi theo `partner_id`, nhập kho và nghiệm thu theo `supplier_id`, chi theo đơn mua Garage theo `partner_id` hoặc NCC của đơn, phiếu dịch vụ theo dòng phân hệ Garage của khách. SQL dùng chung: `helpers/posting-partner.sql.ts`.
+- `JournalEntryCommandService` ghi `partner_id` lên bút toán và đóng dấu dòng 131/331 sau mỗi lần ghi dòng (kể cả sửa tay). Nguồn không có đối tượng thì để `NULL`.
+
+## Dòng hóa đơn bù phiếu nhập không hóa đơn (2026-12-24, KINDU-6199)
+
+- Phiếu nhập không hóa đơn đã ghi Nợ hàng tồn / Có 331 ở sổ Y=0. Khi một dòng hóa đơn thay thế bù cho dòng phiếu nhập đó (`invoice_item_links_garage.offset_posting_id` khác null), bút toán hóa đơn thêm vế đảo ở Y=0: Có hàng tồn, Nợ 331 theo `offset_qty × unit_cost` của phiếu nhập. Phần Y=1 của hóa đơn giữ nguyên theo quy tắc hóa đơn, thuế GTGT khấu trừ bình thường.
+- `helpers/invoice-offset.mapper.ts` (`invoiceOffsetParts`) dựng `extraLines` và cảnh báo; `invoice-posting-source.adapter.ts` nạp phần bù bằng `OFFSETS_SQL`.
+- Đối tượng theo dòng: `PostingPrebuiltLine.partnerId` và `PostingLine.partnerId` cho phép một dòng mang đối tượng khác đối tượng của bút toán. Bên xuất hóa đơn khác nhà cung cấp của phiếu nhập thì dòng Nợ 331 Y=0 mang nhà cung cấp của phiếu nhập, kèm cảnh báo `OFFSET_SUPPLIER_MISMATCH`. `journal-entry-lines.writer.ts` chỉ đóng dấu đối tượng bút toán lên dòng 131/331 chưa có đối tượng riêng.
+- Giá trị dòng hóa đơn thấp hơn giá phiếu nhập được bù: cảnh báo `OFFSET_BELOW_RECEIPT`, phần chênh theo quy tắc hóa đơn như KINDU-6071.
+- Sửa tay dòng bút toán hoặc đổi chi nhánh có thể làm mất đối tượng riêng của dòng; kiểm lại sau khi sửa.
+
+## Bù phiếu nhập cho hàng đã xuất kho (2026-12-24, KINDU-6215)
+
+- `OFFSETS_SQL` trả thêm `issued_amount` (`offset_issued_qty` × đơn giá phiếu nhập) và `paid` (đơn mua của phiếu nhập có phiếu chi `PAID`).
+- `invoiceOffsetParts`: phần còn trong kho ghi Có hàng tồn Y=0 như cũ. Phần đã xuất ghi Có hàng tồn Y=1 ("Hàng đã xuất kho trước khi có hóa đơn") vì phiếu xuất đã ghi Có hàng tồn ở Y=0; Nợ 331 Y=0 vẫn đủ số. Hai sổ lệch đúng phần đã xuất, nguồn hóa đơn đặt `bookTransferAccountId` để `balanceBooks` thêm cặp dòng "Chuyển giữa sổ" (1388). Chỉ đặt khi có phần đã xuất, bút toán hóa đơn khác giữ nguyên dòng.
+- Cảnh báo mới: `OFFSET_ISSUED` (có phần bù rơi vào hàng đã xuất), `OFFSET_RECEIPT_PAID` (phiếu nhập được bù đã trả tiền ở sổ không hóa đơn; kế toán tự chuyển, hệ thống không tự làm).
+
+## Đồng bộ theo từng sổ (2026-12-25, KINDU-6226)
+
+- `AbstractPostingFlowService.syncOne` gọi `journal.partition` rồi chạy máy trạng thái cũ cho từng phần (`syncPart`, tra bút toán theo sổ). Kết quả chung của chứng từ lấy mức đáng chú ý nhất (`created` > `updated` > `stale` > `rejected` > `unchanged`).
+- Bút toán còn sống ở sổ không còn ứng với nguồn (ví dụ bút toán cũ trộn hai sổ): chờ duyệt chưa sửa tay thì `discard` rồi dựng lại theo sổ; đã ghi sổ hoặc đã sửa tay thì chỉ đánh dấu lệch nguồn và không dựng thêm, tránh ghi trùng.
+- Bút toán cũ sổ null đã bị từ chối vẫn giữ hiệu lực từ chối cho các sổ tách ra từ nó khi nguồn không đổi.
+- `retireInactive` xử lý mọi bút toán sống của chứng từ kho đã hủy (từ chối cái chờ duyệt, đánh dấu lệch cái đã ghi sổ).
+- Smoke `garage-invoice-offset` có ca E3b: hóa đơn bù phiếu nhập sinh hai bút toán cặp, mỗi cái một sổ và tự cân.
+- Sau audit (2026-12-25): chứng từ chỉ có một sổ thì bút toán cũ chưa có cờ sổ (`invoice_flag` null, tạo trước khi dòng có cờ) được dùng tiếp như bút toán của sổ đó, không bị coi là thừa hay lệch nguồn. `refresh` (chỉ làm mới) với chứng từ đã có bút toán sống thì làm đủ theo sổ: tạo sổ còn thiếu, bỏ bút toán chờ duyệt của sổ thừa. Phiếu dịch vụ hết hiệu lực: bút toán chờ duyệt luôn gỡ hẳn, kể cả khi bút toán cặp đã ghi sổ.
+
+## Tài khoản treo chờ hóa đơn 335/3387 (2026-12-25, KINDU-6234)
+
+- Bật bằng env `GARAGE_INVOICE_ACCRUAL_FROM` (`YYYY-MM-DD`, giờ Việt Nam); trống là tắt, chứng từ trước mốc giữ cách ghi cũ. TK treo lấy ở hồ sơ công ty (`purchase_accrual_account_id`, `sale_accrual_account_id`), trống thì 335 và 3387 (`PostingRuleReaderService.defaults`). Migration `20261225140000` tạo TK, bật tách theo chi nhánh và Y.
+- Quy tắc nằm ở `helpers/pending-invoice-accrual.ts`.
+- Bên mua: phiếu nhập từ mốc ghi Nợ hàng tồn / Có 335 cho dòng có hóa đơn. Hóa đơn mua từ mốc, hoặc hóa đơn trước mốc gắn đơn mua đã có phiếu nhập từ mốc, ghi Nợ 335 thay cho hàng tồn ở dòng đã ghép mã hàng garage. Số lượng nhập trước mốc (chưa treo) vẫn vào hàng tồn, tách theo mã hàng trong `purchaseAccrualParts`. Phần bù phiếu nhập không hóa đơn vẫn vào hàng tồn.
+- Tiền hàng trên hóa đơn khác giá phiếu nhập: cảnh báo `ACCRUAL_PRICE_DIFF`, phần đã khớp với phiếu nhập thì chênh lệch vào giá vốn, 335 về 0 (xem mục KINDU-6266 ở cuối). Chưa khớp mà chỉ gắn đơn mua thì chênh lệch còn nằm ở 335.
+- Bên bán: phiếu dịch vụ `wantsInvoice` hoàn thành từ mốc mà chưa có hóa đơn bán ghi Nợ 131 / Có 3387. Gắn hóa đơn sau thì bút toán này giữ nguyên; hóa đơn bán ghi bình thường và thêm cặp Nợ 3387 / Có 131 đúng số đã treo. Mỗi phiếu tất toán một lần, ở hóa đơn hiệu lực gắn sớm nhất. Người mua khác khách của phiếu thì cặp tất toán mang đối tượng của phiếu.
+- Giá vốn của phiếu `wantsInvoice` (phiếu xuất từ mốc) vào sổ có hóa đơn ngay, không đợi hóa đơn.
+- Đồng bộ kho xong thì `refreshAccrualInvoices` làm mới hóa đơn liên quan. Gỡ hóa đơn khỏi phiếu báo thêm sự kiện `INVOICE` cho hóa đơn vừa gỡ.
+- Còn để lại: hoàn tác lô đối chiếu chỉ báo khi cờ công nợ đổi, nên hóa đơn vừa gỡ ở đường này có thể chưa làm mới ngay.
+- Smoke `garage-invoice-accrual` (14 kiểm tra).
+
+## Điều chuyển kho khác chi nhánh (2026-12-25, KINDU-6243)
+
+- Nguồn `STOCK_TRANSFER`, adapter `adapters/stock/stock-transfer-posting.adapter.ts`. Chỉ phiếu khác chi nhánh đã nhận (`POSTED`) mới có bút toán; ngày bút toán là ngày nhận.
+- Nợ hàng tồn chi nhánh nhận / Có hàng tồn chi nhánh gửi theo giá vốn bên gửi; mỗi chi nhánh tự cân qua 1388. Hàng có và không hóa đơn vẫn tách theo sổ.
+- Đây là nguồn duy nhất có dòng thuộc nhiều chi nhánh: `PostingSource.linesCarryBranch` và `PostingPrebuiltLine.branchId`. Nguồn khác vẫn lấy chi nhánh ở đầu chứng từ.
+- Điều chuyển trong chi nhánh không sinh bút toán; dòng `TRANSFER` trong sổ kho bị bỏ qua khi dựng dòng giá vốn.
+
+## Tất toán 335 theo cặp khớp và chốt không có hóa đơn (2026-12-25, KINDU-6266)
+
+- `purchaseAccrualParts` lấy phần đã khớp (`MATCHED_RECEIPTS_SQL`) trước: Nợ 335 đúng giá trị phiếu nhập, chênh lệch với tiền hóa đơn vào TK giá vốn của mã hàng, kèm cảnh báo `ACCRUAL_PRICE_DIFF`. Phần chưa khớp mới theo liên kết đơn mua (`ACCRUED_RECEIPTS_SQL`, đã trừ phần khớp và phần chốt), không tính hai lần.
+- Loại nguồn `RECEIPT_NO_INVOICE` (scope `STOCK`, `adapters/stock/receipt-no-invoice-posting.adapter.ts`), `source_id` là id dòng chốt, số tham chiếu là số phiếu nhập. Sổ có hóa đơn: Nợ 335 / Có hàng tồn (phần còn kho), Có 1388 (phần đã xuất). Sổ không hóa đơn: Nợ hàng tồn, Nợ 1388 / Có 331.
+- `PostingLineBag.add` báo thiếu tài khoản cả khi số tiền bằng 0, nên adapter chỉ thêm dòng khi số tiền lớn hơn 0.
+
+## Duyệt, từ chối, hủy theo cặp (2026-12-25, KINDU-6337)
+
+Áp cho mọi chứng từ có bút toán ở hai sổ. Cổng ghi có thêm `findPair` (đã khóa dòng).
+
+| Lệnh | Bút toán cặp đang chờ duyệt | Cặp đã ghi sổ |
+|---|---|---|
+| Duyệt | Cả hai ghi sổ trong một savepoint; một cái không đạt thì không cái nào ghi sổ, trả lý do cho cả hai | Vẫn duyệt được cái còn chờ |
+| Từ chối, xóa | Cả hai, chung lý do | Lỗi `PAIR_POSTED` |
+| Hủy | Chỉ hủy cái đã ghi sổ, cái chờ giữ nguyên | Hủy cả hai |
+
+- Điều kiện xét trên chính bút toán nằm ở `engines/posting-approval.ts` (`entryRefusal`). `abstract-posting-flow.service.ts` đã đúng 500 dòng, thêm việc mới phải tách.
+- Test: `abstract-posting-flow.pair.spec.ts`. Smoke `bun run test:smoke:garage-entry-pair` (11 kiểm tra, có ghi DB dev/demo).

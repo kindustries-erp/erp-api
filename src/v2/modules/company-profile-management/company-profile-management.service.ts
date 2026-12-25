@@ -47,4 +47,6 @@ const toResponse = (
 ): CompanyProfileResponseDto => ({
   ...toCompanyProfileResponse(entity),
   accountingRegime: regimeOf(entity),
+  purchaseAccrualAccountId: entity.purchaseAccrualAccountId ?? null,
+  saleAccrualAccountId: entity.saleAccrualAccountId ?? null,
 });

@@ -24,6 +24,7 @@ export function toGarageItemResponse(
     unit: entity.unit ?? undefined,
     itemType: entity.itemType ?? undefined,
     isOutsourced: entity.isOutsourced === true,
+    isInvoiceOnly: entity.isInvoiceOnly === true,
     itemGroup: entity.itemGroup ?? null,
     unitPrice: toUnitPrice(entity.unitPrice),
     purchasePrice: toUnitPrice(entity.purchasePrice),

@@ -13,12 +13,30 @@ import {
   itemAccountJoins,
 } from '../helpers/stock-ledger-lines.helper';
 import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
+import { parseCaseStockIssueFrom } from '@/v2/modules/inventory-movements-garage-issues/helpers/case-stock-issue.planner';
+import {
+  ACCRUED_RECEIPTS_SQL,
+  type AccruedCaseRow,
+  accruedCasesSql,
+  type AccruedReceiptRow,
+  accruesOn,
+  invoiceAccrualFrom,
+  MATCHED_RECEIPTS_SQL,
+  type MatchedReceiptRow,
+} from '../helpers/pending-invoice-accrual';
 import {
   type InvoiceAcceptedRow,
+  type InvoiceAccrualContext,
   type InvoiceItemRow,
   toInvoiceSource,
   type InvoiceSourceRow,
 } from '../helpers/posting-source.mapper';
+import {
+  activePartnerSql,
+  partnerByTaxCodeSql,
+  partnerOfGarageCaseSql,
+} from '../helpers/posting-partner.sql';
+import type { InvoiceOffsetRow } from '../helpers/invoice-offset.mapper';
 
 /** `$1` là trạng thái thuế không còn hiệu lực. Hóa đơn điều chỉnh âm không hạch toán tự động. */
 const selectSql = (where: string) => `
@@ -27,7 +45,10 @@ const selectSql = (where: string) => `
          i.description, i.seller_name,
          coalesce(nullif(trim(i.buyer_name), ''), i.buyer_personal_name) AS buyer_name,
          i.total_amount, i.pre_vat_amount, i.vat_amount, i.branch_ids, i.branch_id,
-         c.code AS category_code
+         c.code AS category_code,
+         ${partnerByTaxCodeSql(
+           "CASE WHEN i.direction = 'IN' THEN i.seller_tax_code ELSE i.buyer_tax_code END",
+         )} AS partner_id
     FROM finance_invoices i
     LEFT JOIN categories_management c ON c.id = i.category_id AND c.is_deleted = false
    WHERE i.is_deleted = false
@@ -39,7 +60,8 @@ const selectSql = (where: string) => `
 
 /** Dòng hóa đơn đã ghép mã hàng garage kèm tiền trước thuế và tài khoản của mã hàng. */
 const ITEMS_SQL = `
-  SELECT l.invoice_id, coalesce(nullif(ii.pre_vat_amount, 0), l.qty * l.unit_cost) AS amount,${ITEM_ACCOUNT_COLUMNS}
+  SELECT l.invoice_id, l.id AS link_id, l.item_code, l.qty,
+         coalesce(nullif(ii.pre_vat_amount, 0), l.qty * l.unit_cost) AS amount,${ITEM_ACCOUNT_COLUMNS}
     FROM invoice_item_links_garage l
     JOIN finance_invoice_items ii ON ii.id = l.invoice_item_id${itemAccountJoins('l.item_code')}
    WHERE l.invoice_id = ANY($1::uuid[])
@@ -59,6 +81,30 @@ const ACCEPTED_SQL = `
     JOIN proc_order_lines_garage l ON l.id = a.order_line_id${itemAccountJoins('l.item_code')}
    WHERE o.supplier_invoice_id = ANY($1::uuid[]) AND o.is_deleted = false
    ORDER BY o.supplier_invoice_id, a.accepted_at, a.id
+`;
+
+/**
+ * Dòng hóa đơn thay thế đang bù phiếu nhập không hóa đơn (đã chuyển ngăn trong sổ kho thật): giá trị đã ghi
+ * ở sổ không hóa đơn lúc nhập, tiền dòng hóa đơn ứng với số lượng bù, và nhà cung cấp của phiếu nhập.
+ */
+const OFFSETS_SQL = `
+  SELECT l.invoice_id, l.id AS link_id, r.branch_id,
+         round(l.offset_qty * coalesce(rl.unit_cost, 0), 2) AS amount,
+         round(coalesce(l.offset_issued_qty, 0) * coalesce(rl.unit_cost, 0), 2) AS issued_amount,
+         EXISTS (
+           SELECT 1 FROM cashflow_vouchers_garage v
+            WHERE v.procurement_order_id = r.garage_procurement_order_id
+              AND v.is_deleted = false AND v.voucher_type = 'PAYMENT' AND v.status = 'PAID'
+         ) AS paid,
+         round(coalesce(nullif(ii.pre_vat_amount, 0), l.qty * l.unit_cost)
+               * l.offset_qty / nullif(l.qty, 0), 2) AS invoice_amount,
+         ${activePartnerSql('r.supplier_id')} AS partner_id,${ITEM_ACCOUNT_COLUMNS}
+    FROM invoice_item_links_garage l
+    JOIN finance_invoice_items ii ON ii.id = l.invoice_item_id
+    JOIN goods_receipt_lines_garage rl ON rl.id = l.offset_receipt_line_id
+    JOIN goods_receipts_garage r ON r.id = rl.garage_goods_receipt_id${itemAccountJoins('l.item_code')}
+   WHERE l.invoice_id = ANY($1::uuid[]) AND l.offset_posting_id IS NOT NULL
+   ORDER BY l.invoice_id, l.id
 `;
 
 const groupByInvoice = <T extends { invoice_id: string }>(
@@ -127,17 +173,25 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
     const accepted: InvoiceAcceptedRow[] = purchaseIds.length
       ? await manager.query(ACCEPTED_SQL, [purchaseIds])
       : [];
-    if (!items.length && !accepted.length) {
+    const offsets: InvoiceOffsetRow[] =
+      purchaseIds.length && items.length
+        ? await manager.query(OFFSETS_SQL, [purchaseIds])
+        : [];
+    const accrualOf = await this.accruals(manager, rows, items);
+    if (!items.length && !accepted.length && !accrualOf.size) {
       return rows.map((row) => toInvoiceSource(row));
     }
     const itemsOf = groupByInvoice(items);
     const acceptedOf = groupByInvoice(accepted);
+    const offsetsOf = groupByInvoice(offsets);
     const branchId = items.length
       ? (await resolveGarageBranch(manager)).branchId
       : null;
-    const payableId = accepted.length
-      ? (await this.rules.defaults(manager)).payableId
-      : '';
+    const defaults =
+      accepted.length || offsets.length
+        ? await this.rules.defaults(manager)
+        : null;
+    const payableId = defaults?.payableId ?? '';
     return rows.map((row) =>
       toInvoiceSource(
         row,
@@ -146,7 +200,83 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
         acceptedOf.has(row.id)
           ? { rows: acceptedOf.get(row.id)!, payableId }
           : undefined,
+        offsetsOf.has(row.id)
+          ? {
+              rows: offsetsOf.get(row.id)!,
+              payableId,
+              bookTransferId: defaults?.bookTransferId ?? null,
+            }
+          : undefined,
+        accrualOf.get(row.id),
       ),
     );
+  }
+
+  /**
+   * Phần treo chờ hóa đơn mà từng hóa đơn phải tất toán. Chưa bật hoặc danh mục chưa có TK treo thì rỗng.
+   * Hóa đơn mua trước ngày bật giữ cách ghi thẳng vào hàng tồn, trừ khi đơn mua đã có phiếu nhập từ ngày bật
+   * hoặc hóa đơn đã khớp phiếu nhập từ ngày bật (phiếu đó đã ghi tăng hàng tồn và treo). Phần hàng nhập trước ngày bật do `purchaseAccrualParts` tách ra.
+   */
+  private async accruals(
+    manager: EntityManager,
+    rows: InvoiceSourceRow[],
+    items: InvoiceItemRow[],
+  ): Promise<Map<string, InvoiceAccrualContext>> {
+    const result = new Map<string, InvoiceAccrualContext>();
+    const from = invoiceAccrualFrom();
+    if (!from) return result;
+    const matched = new Set(items.map((i) => i.invoice_id));
+    const purchases = rows.filter(
+      (r) => r.direction === 'IN' && matched.has(r.id),
+    );
+    const saleIds = rows.filter((r) => r.direction === 'OUT').map((r) => r.id);
+    const casesFrom = parseCaseStockIssueFrom(
+      process.env.GARAGE_CASE_STOCK_ISSUE_FROM,
+    );
+    const receipts: AccruedReceiptRow[] = purchases.length
+      ? await manager.query(ACCRUED_RECEIPTS_SQL, [
+          purchases.map((r) => r.id),
+          from,
+        ])
+      : [];
+    const matches: MatchedReceiptRow[] = purchases.length
+      ? await manager.query(MATCHED_RECEIPTS_SQL, [
+          purchases.map((r) => r.id),
+          from,
+        ])
+      : [];
+    const cases: AccruedCaseRow[] =
+      saleIds.length && casesFrom
+        ? await manager.query(
+            accruedCasesSql(casesFrom, from, partnerOfGarageCaseSql('c')),
+            [saleIds, NETOFF_BLOCKED_TAX_STATUSES],
+          )
+        : [];
+    if (!purchases.length && !cases.length) return result;
+    const { purchaseAccrualId, saleAccrualId, receivableId } =
+      await this.rules.defaults(manager);
+    const receiptsOf = groupByInvoice(receipts);
+    const matchesOf = groupByInvoice(matches);
+    for (const { id, invoice_date } of purchaseAccrualId ? purchases : []) {
+      const own = receiptsOf.get(id) ?? [];
+      const matched = matchesOf.get(id) ?? [];
+      const accrued = [...own, ...matched].some((r) => !r.before_start);
+      if (!accrued && !accruesOn(invoice_date, from)) continue;
+      result.set(id, {
+        purchase: {
+          accountId: purchaseAccrualId!,
+          receipts: own,
+          matches: matched,
+        },
+      });
+    }
+    if (saleAccrualId) {
+      for (const [id, own] of groupByInvoice(cases)) {
+        result.set(id, {
+          sale: { accountId: saleAccrualId, receivableId, cases: own },
+        });
+      }
+    }
+    return result;
   }
 }

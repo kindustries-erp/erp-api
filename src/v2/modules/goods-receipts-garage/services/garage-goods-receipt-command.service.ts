@@ -12,13 +12,16 @@ import {
   receiptFieldsFromOrder,
   stripOrderOwnedFields,
 } from '../helpers/garage-receipt-order.helper';
+import { draftReceiptSupplier } from '../helpers/garage-receipt-supplier.helper';
 import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { assertSelectableWarehouse } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import { fillGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
+import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import type { FlowResult } from '@/v2/core/flows/base';
 import {
@@ -76,6 +79,11 @@ export class GarageGoodsReceiptCommandService {
           ? {
               ...stripOrderOwnedFields(rawHeader),
               ...receiptFieldsFromOrder(order),
+              ...(await draftReceiptSupplier(
+                manager,
+                order,
+                rawHeader.supplierId,
+              )),
             }
           : rawHeader;
         const entityFields = toGarageGoodsReceiptEntityFields({
@@ -126,6 +134,11 @@ export class GarageGoodsReceiptCommandService {
           isDeleted: false,
           extraData: dto.extraData ?? {},
         });
+        await assertSelectableWarehouse(
+          manager,
+          receipt.branchId,
+          receipt.warehouseId,
+        );
         const savedReceipt = await receiptRepo.save(receipt);
 
         for (const line of lineEntities) {
@@ -184,6 +197,24 @@ export class GarageGoodsReceiptCommandService {
           headerDto = {
             ...stripOrderOwnedFields(rawHeader),
             ...receiptFieldsFromOrder(order),
+            ...(await draftReceiptSupplier(
+              manager,
+              order,
+              rawHeader.supplierId,
+            )),
+          } as typeof rawHeader;
+        } else if (receipt.garageProcurementOrderId && rawHeader.supplierId) {
+          // Đơn chỉ gõ tên nhà cung cấp: nhận nhà cung cấp chọn trên phiếu
+          const order = await manager.findOneOrFail(GarageProcurementOrder, {
+            where: { id: receipt.garageProcurementOrderId },
+          });
+          headerDto = {
+            ...headerDto,
+            ...(await draftReceiptSupplier(
+              manager,
+              order,
+              rawHeader.supplierId,
+            )),
           } as typeof rawHeader;
         }
         const hasOrder = Boolean(
@@ -200,6 +231,11 @@ export class GarageGoodsReceiptCommandService {
           receipt.branchName = undefined;
         }
         Object.assign(receipt, await fillGarageBranch(manager, receipt));
+        await assertSelectableWarehouse(
+          manager,
+          receipt.branchId,
+          receipt.warehouseId,
+        );
         if (extraData !== undefined) {
           receipt.extraData = mergeExtraData(receipt.extraData, extraData);
         }

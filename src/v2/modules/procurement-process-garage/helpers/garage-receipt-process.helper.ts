@@ -34,6 +34,7 @@ export function toFulfilmentItems(
 /** Dòng phiếu nhập → dòng nhập sổ tồn. Dòng thiếu mã hàng dùng tên hàng làm mã; cờ hóa đơn quyết định ngăn tồn. */
 export function toStockLines(
   lines: GarageGoodsReceiptLine[],
+  warehouseId?: string | null,
 ): ProcurementFlowStockLine[] {
   return lines.map((line) => ({
     itemCode: line.itemCode || line.itemName,
@@ -42,6 +43,7 @@ export function toStockLines(
     qty: Number(line.qtyReceived || 0),
     unitCost: Number(line.unitCost || 0),
     invoiceFlag: line.hasInvoice === false ? 0 : 1,
+    ...(warehouseId && { warehouseId }),
   }));
 }
 
@@ -85,7 +87,12 @@ export async function assertReceiptMatchesOrder(
   ) {
     throw new BadRequestException('Phiếu nhập khác chi nhánh với đơn mua');
   }
-  if ((receipt.supplierId ?? null) !== (order.supplierId ?? null)) {
+  // Một bên còn trống thì `settleReceiptSupplier` chốt theo bên kia
+  if (
+    receipt.supplierId &&
+    order.supplierId &&
+    receipt.supplierId !== order.supplierId
+  ) {
     throw new BadRequestException('Phiếu nhập khác nhà cung cấp với đơn mua');
   }
   toFulfilmentItems(lines);
@@ -104,7 +111,7 @@ const STILL_IN_EFFECT = `(
 ) <> 0`;
 
 /**
- * Lý do chặn hoàn nhập, hoặc null nếu hàng chưa dùng: sau lúc ghi sổ phiếu không có phiếu xuất/điều chỉnh
+ * Lý do chặn hoàn nhập, hoặc null nếu hàng chưa dùng: sau lúc ghi sổ phiếu không có phiếu xuất/điều chỉnh/chuyển chi nhánh
  * nào còn hiệu lực của cùng mã hàng, ngăn hóa đơn và chi nhánh trong sổ garage_stock_transactions.
  * Phiếu xuất/điều chỉnh đã hủy (kho đã hoàn đủ) không tính là đã dùng hàng.
  */
@@ -133,7 +140,7 @@ export async function findReverseBlockedReason(
   const qb = repo
     .createQueryBuilder('t')
     .where("t.invoiceFlag || ':' || t.itemCode IN (:...buckets)", { buckets })
-    .andWhere("t.transactionType IN ('ISSUE', 'ADJUSTMENT')")
+    .andWhere("t.transactionType IN ('ISSUE', 'ADJUSTMENT', 'TRANSFER_BRANCH')")
     .andWhere('t.createdAt > :at', { at: posted.at })
     .andWhere(STILL_IN_EFFECT);
   if (receipt.branchId) {
@@ -144,12 +151,58 @@ export async function findReverseBlockedReason(
   return (await qb.getCount()) > 0 ? GOODS_USED_MESSAGE : null;
 }
 
-/** Chỉ cho hoàn nhập khi hàng của phiếu chưa xuất/điều chỉnh (đã dùng thì ném lỗi nghiệp vụ). */
+/** Số các hóa đơn thay thế đang bù cho dòng của phiếu nhập (đã chuyển hàng hoặc công nợ sang sổ có hóa đơn). */
+export async function findOffsettingInvoices(
+  manager: EntityManager,
+  receiptId: string,
+): Promise<string[]> {
+  const rows = (await manager.query(
+    `SELECT DISTINCT inv."invoice_no" AS "invoiceNo"
+       FROM "invoice_item_links_garage" l
+       JOIN "goods_receipt_lines_garage" rl ON rl."id" = l."offset_receipt_line_id"
+       JOIN "finance_invoices" inv ON inv."id" = l."invoice_id"
+      WHERE rl."garage_goods_receipt_id" = $1 AND l."offset_posting_id" IS NOT NULL
+      ORDER BY 1`,
+    [receiptId],
+  )) as { invoiceNo: string }[];
+  return rows.map((row) => row.invoiceNo);
+}
+
+/** Phiếu có dòng đang chốt không có hóa đơn: hàng đã sang ngăn khác nên phải bỏ chốt trước khi hoàn nhập. */
+export async function hasConfirmedNoInvoice(
+  manager: EntityManager,
+  receiptId: string,
+): Promise<boolean> {
+  const rows = (await manager.query(
+    `SELECT 1 FROM "goods_receipt_no_invoice_garage" n
+       JOIN "goods_receipt_lines_garage" rl ON rl."id" = n."receipt_line_id"
+      WHERE rl."garage_goods_receipt_id" = $1 AND n."reverted_at" IS NULL LIMIT 1`,
+    [receiptId],
+  )) as unknown[];
+  return rows.length > 0;
+}
+
+export const NO_INVOICE_CONFIRMED_MESSAGE =
+  'Phiếu nhập có dòng đã chốt không có hóa đơn. Bấm Chờ lại hóa đơn trên phiếu trước khi hủy.';
+
+/**
+ * Chỉ cho hoàn nhập khi hàng của phiếu chưa xuất/điều chỉnh (đã dùng thì ném lỗi nghiệp vụ). Phiếu đang được
+ * hóa đơn thay thế bù thì báo rõ hóa đơn cần gỡ bù trước, thay vì báo chung là hàng đã dùng.
+ */
 export async function assertGoodsUnused(
   manager: EntityManager,
   receipt: GarageGoodsReceipt,
   lines: GarageGoodsReceiptLine[],
 ): Promise<void> {
+  const invoices = await findOffsettingInvoices(manager, receipt.id);
+  if (invoices.length > 0) {
+    throw new ConflictException(
+      `Phiếu nhập đang được hóa đơn ${invoices.join(', ')} bù. Gỡ phần bù ở tab Ghép dòng hóa đơn trước khi hủy phiếu.`,
+    );
+  }
+  if (await hasConfirmedNoInvoice(manager, receipt.id)) {
+    throw new ConflictException(NO_INVOICE_CONFIRMED_MESSAGE);
+  }
   const reason = await findReverseBlockedReason(manager, receipt, lines);
   if (reason) throw new ConflictException(reason);
 }

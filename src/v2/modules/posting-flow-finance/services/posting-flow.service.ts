@@ -14,6 +14,7 @@ import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/ser
 import { CashflowPostingSourceAdapter } from '../adapters/cashflow-posting-source.adapter';
 import { InvoicePostingSourceAdapter } from '../adapters/invoice-posting-source.adapter';
 import { StockPostingSourceAdapter } from '../adapters/stock-posting-source.adapter';
+import { invoiceAccrualFrom } from '../helpers/pending-invoice-accrual';
 
 /** Khoảng ngày mở khi đồng bộ theo id: `sync` bắt buộc có khoảng ngày. */
 const STOCK_SYNC_FROM = '1900-01-01';
@@ -127,6 +128,43 @@ export class PostingFlowService
         `Không dựng lại được bút toán STOCK: ${(error as Error).message}`,
       );
     }
+    await this.refreshAccrualInvoices(ids, actorId);
+  }
+
+  /**
+   * Phiếu nhập hoặc phiếu dịch vụ đổi thì số treo chờ hóa đơn đổi theo: làm mới bút toán đang có của hóa đơn mua
+   * gắn đơn mua đó hoặc đã khớp phiếu đó, và hóa đơn bán gắn phiếu dịch vụ. Không tạo bút toán mới.
+   */
+  private async refreshAccrualInvoices(
+    ids: string[],
+    actorId: string | null,
+  ): Promise<void> {
+    if (!invoiceAccrualFrom()) return;
+    try {
+      const rows: { id: string }[] = await this.dataSource.query(
+        `SELECT k.invoice_id AS id FROM case_invoice_links_garage k
+          WHERE k.link_type = 'OUT' AND k.case_id = ANY($1::uuid[])
+         UNION
+         SELECT o.supplier_invoice_id FROM goods_receipts_garage r
+           JOIN proc_orders_garage o ON o.id = r.garage_procurement_order_id
+          WHERE r.id = ANY($1::uuid[]) AND o.supplier_invoice_id IS NOT NULL
+         UNION
+         SELECT l.invoice_id FROM goods_receipt_invoice_matches_garage x
+           JOIN invoice_item_links_garage l ON l.id = x.link_id
+           JOIN goods_receipt_lines_garage rl ON rl.id = x.receipt_line_id
+          WHERE rl.garage_goods_receipt_id = ANY($1::uuid[]) AND x.removed_at IS NULL`,
+        [ids],
+      );
+      await this.refreshQuietly(
+        'INVOICE',
+        rows.map((row) => row.id),
+        actorId,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không làm mới được bút toán hóa đơn theo số treo: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**
@@ -164,25 +202,33 @@ export class PostingFlowService
     id: string,
     actorId: string | null,
   ): Promise<void> {
-    const latest = await this.journal.findLatest(manager, type, id);
-    if (latest?.status !== 'PENDING' && latest?.status !== 'POSTED') return;
+    const live = await this.journal.findLive(manager, type, id);
+    if (!live.length) return;
     if (await this.stock.load(manager, type, id)) return;
-    if (latest.status === 'POSTED') {
-      if (!latest.isStale)
-        await this.journal.setStale(manager, latest.id, true);
-      return;
-    }
-    if (type === 'SERVICE_CASE') {
+    if (type === 'SERVICE_CASE' && live.every((e) => e.status === 'PENDING')) {
       // Gỡ hẳn thay vì từ chối: bỏ hóa đơn khỏi phiếu thì bút toán phải sinh lại được.
       await this.journals.unpostSource(manager, type, id, actorId);
       return;
     }
-    await this.journal.reject(
-      manager,
-      latest.id,
-      actorId,
-      'Chứng từ kho đã hủy hoặc không còn giá trị.',
-    );
+    for (const entry of live) {
+      if (entry.status === 'POSTED') {
+        if (!entry.isStale) {
+          await this.journal.setStale(manager, entry.id, true);
+        }
+        continue;
+      }
+      if (type === 'SERVICE_CASE') {
+        // Bút toán cặp đã ghi sổ: phần chờ duyệt vẫn gỡ hẳn để sinh lại được khi bỏ hóa đơn.
+        await this.journal.discard(manager, entry.id);
+        continue;
+      }
+      await this.journal.reject(
+        manager,
+        entry.id,
+        actorId,
+        'Chứng từ kho đã hủy hoặc không còn giá trị.',
+      );
+    }
   }
 
   /**

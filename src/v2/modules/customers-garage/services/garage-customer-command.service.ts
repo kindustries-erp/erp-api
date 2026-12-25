@@ -12,6 +12,7 @@ import {
   UpdateGarageCustomerDto,
 } from '../dto/garage-customer.dto';
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { ensurePartnerForGarageCustomer } from '../helpers/garage-customer-partner';
 import {
   GarageCustomerType,
   ORGANIZATION_CUSTOMER_TYPES,
@@ -55,7 +56,7 @@ export class GarageCustomerCommandService {
       const optional = clearOtherTypeFields(pickOptional(dto), customerType);
       await assertDocumentsFree(m, optional);
       const code = await nextGarageCustomerCode(m);
-      return saveOrConflict(
+      const saved = await saveOrConflict(
         m,
         m.create(GarageCustomer, {
           ...optional,
@@ -69,6 +70,7 @@ export class GarageCustomerCommandService {
           isDeleted: false,
         }),
       );
+      return ensurePartnerForGarageCustomer(m, saved);
     });
   }
 
@@ -91,7 +93,11 @@ export class GarageCustomerCommandService {
       );
       await assertDocumentsFree(m, optional, id);
       Object.assign(current, optional, { updatedBy: actorId ?? null });
-      return saveOrConflict(m, current);
+      // Khách cũ chưa nối danh mục gốc thì nối khi được sửa lần đầu.
+      return ensurePartnerForGarageCustomer(
+        m,
+        await saveOrConflict(m, current),
+      );
     });
   }
 

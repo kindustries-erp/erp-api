@@ -5,7 +5,7 @@ import { toNumber } from './decimal.helper';
 /**
  * Nhập, xuất, điều chỉnh cộng dồn toàn thời gian của một mã hàng trong một ledger.
  * Quy tắc (khớp erp-inventory-stock v1): Nhập = SUM(qty_in) và Xuất = SUM(qty_out) của
- * giao dịch thường; Điều chỉnh = SUM(qty_in - qty_out) của ADJUSTMENT và ADJUSTMENT_CANCEL.
+ * giao dịch thường, không tính điều chuyển kho; Điều chỉnh = SUM(qty_in - qty_out) của ADJUSTMENT và ADJUSTMENT_CANCEL.
  */
 export interface StockMovementSums {
   qtyReceived: number;
@@ -21,6 +21,8 @@ interface RawSums {
 }
 
 const ADJUSTMENT_TYPES = `('ADJUSTMENT', 'ADJUSTMENT_CANCEL')`;
+/** Giao dịch điều chuyển kho: hàng chỉ đổi chỗ, không phải nhập thêm hay xuất dùng. */
+export const TRANSFER_PATTERN = `'TRANSFER%'`;
 
 function toSums(row: Partial<RawSums> | undefined): StockMovementSums {
   return {
@@ -40,11 +42,11 @@ function sumsQuery(
     .getRepository(config.tables.transaction)
     .createQueryBuilder('t')
     .select(
-      `SUM(CASE WHEN t.transactionType NOT IN ${ADJUSTMENT_TYPES} THEN t.qtyIn ELSE 0 END)`,
+      `SUM(CASE WHEN t.transactionType NOT IN ${ADJUSTMENT_TYPES} AND t.transactionType NOT LIKE ${TRANSFER_PATTERN} THEN t.qtyIn ELSE 0 END)`,
       'qtyReceived',
     )
     .addSelect(
-      `SUM(CASE WHEN t.transactionType NOT IN ${ADJUSTMENT_TYPES} THEN t.qtyOut ELSE 0 END)`,
+      `SUM(CASE WHEN t.transactionType NOT IN ${ADJUSTMENT_TYPES} AND t.transactionType NOT LIKE ${TRANSFER_PATTERN} THEN t.qtyOut ELSE 0 END)`,
       'qtyIssued',
     )
     .addSelect(

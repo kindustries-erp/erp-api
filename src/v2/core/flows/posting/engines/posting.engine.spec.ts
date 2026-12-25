@@ -125,6 +125,36 @@ describe('buildPosting', () => {
     );
   });
 
+  it('dòng ghi thêm mang đối tượng riêng thì dòng bút toán giữ đối tượng đó', () => {
+    const extra = (partnerId?: string) =>
+      source({
+        invoiceFlag: 1,
+        extraLines: [
+          { side: 'CREDIT', accountId: '1561', amount: 500, invoiceFlag: 0 },
+          {
+            side: 'DEBIT',
+            accountId: '331',
+            amount: 500,
+            invoiceFlag: 0,
+            ...(partnerId && { partnerId }),
+          },
+        ],
+      });
+    const { lines } = buildPosting(extra('ncc-b'), [purchase], defaults);
+    expect(lines.filter((l) => l.partnerId).map((l) => l.partnerId)).toEqual([
+      'ncc-b',
+    ]);
+    expect(
+      buildPosting(extra(), [purchase], defaults).lines.some(
+        (l) => 'partnerId' in l,
+      ),
+    ).toBe(false);
+    // Đổi đối tượng của dòng là chứng từ đổi; không có đối tượng riêng thì vân tay như cũ.
+    expect(fingerprintSource(extra('ncc-b'))).not.toBe(
+      fingerprintSource(extra()),
+    );
+  });
+
   it('thuế lệch quá 1đ vẫn cân Nợ Có', () => {
     const { lines } = buildPosting(
       source({ total: 1200, preVat: 1000, vat: 100 }),

@@ -1,6 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { ExtraDataField } from '../../../platform/base/dto/extra-data.decorator';
+import { BusinessPartnerScopeInputDto } from './business-partner-scope.dto';
 
 export class CreateBusinessPartnerDto {
   @ApiPropertyOptional()
@@ -57,6 +67,18 @@ export class CreateBusinessPartnerDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({
+    type: [BusinessPartnerScopeInputDto],
+    description:
+      'Các phân hệ của đối tác. Gửi là thay toàn bộ; không gửi thì giữ nguyên.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => BusinessPartnerScopeInputDto)
+  scopes?: BusinessPartnerScopeInputDto[];
 
   @ExtraDataField()
   extraData?: Record<string, unknown>;

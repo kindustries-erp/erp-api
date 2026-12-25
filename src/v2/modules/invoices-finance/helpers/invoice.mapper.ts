@@ -105,6 +105,7 @@ export function toInvoiceListItem(
     ...toInvoiceResponse(row, undefined, branches),
     ...pickInvoiceAmounts(row),
     attachmentCount: row.attachmentCount,
+    pdfStatus: row.pdfStatus,
   };
 }
 

@@ -311,9 +311,16 @@ try {
   const entryOf = async () => {
     const rows = (await call(`${ORDERS}/${orderId}/postings`)).d ?? [];
     const step = rows.find((p) => p.step === 'INVOICE');
-    return step?.entry
-      ? (await call(`/journal-entries-finance/${step.entry.id}`)).d
-      : null;
+    if (!step?.entries?.length) return null;
+    // Mỗi sổ một bút toán: gộp dòng của các bút toán để kiểm
+    const entries = [];
+    for (const { id } of step.entries)
+      entries.push((await call(`/journal-entries-finance/${id}`)).d);
+    return {
+      ...entries[0],
+      entryIds: entries.slice(1).map((e) => e?.id),
+      lines: entries.flatMap((e) => e?.lines ?? []),
+    };
   };
   const sum = (lines, pick) =>
     (lines ?? []).filter(pick).reduce((t, l) => t + Number(l.debit ?? 0), 0);
@@ -355,13 +362,17 @@ try {
   const journal = linked
     ? (await call(`/journal-entries-finance/${linked.id}`)).d
     : null;
+  const reversed = [];
+  for (const id of linked?.entryIds ?? [])
+    reversed.push((await call(`/journal-entries-finance/${id}`)).d);
   check(
     'E5 gỡ hóa đơn: bút toán chờ duyệt dựng lại, hết vế đảo sổ không hóa đơn',
     unlink.ok &&
       unlink.d?.supplierInvoiceId === null &&
       journal?.status === 'PENDING' &&
       sum(journal?.lines, (l) => flagOf(l) === 0) === 0 &&
-      sum(journal?.lines, () => true) === 1100000,
+      sum(journal?.lines, () => true) === 1100000 &&
+      reversed.every((e) => e?.status !== 'PENDING' || e?.isDeleted),
     `${info(unlink)} ${JSON.stringify(journal?.lines ?? null).slice(0, 300)}`,
   );
   const sale = await call(`${ORDERS}/${orderId}/supplier-invoice`, 'PATCH', {

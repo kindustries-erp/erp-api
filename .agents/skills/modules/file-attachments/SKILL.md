@@ -12,7 +12,7 @@ description: Module backend file đính kèm dùng chung (v2) tại /api/v2/file
 
 ## 2. Hợp đồng HTTP
 Theo owner (RBAC `invoices`: READ/UPDATE), prefix `api/v2/invoices/:id/attachments`:
-- `GET /` → `{ items, pagination, extraData: { policy, categories } }`
+- `GET /` → `{ items, pagination, extraData: { policy, categories } }`. Hóa đơn trả PDF lên đầu (web V1 và V2 mở sẵn file đầu danh sách), rồi mới nhất trước; owner khác chỉ mới nhất trước.
 - `POST /` multipart `files` (+ body `category`) → `{ message, data: items[] }`
 - `GET /:attachmentId/download-url?inline=` → `{ data: { url, expiresIn } }` (pre-signed 300s)
 - `DELETE /:attachmentId` → xóa mềm. `attachmentId` phải khớp owner, sai trả 404 (chặn IDOR).
@@ -37,6 +37,7 @@ Quản lý toàn hệ thống (RBAC `attachments`), prefix `api/v2/file-attachme
 - Trạng thái backfill theo tenant:
   - `erp_greenway_production`: đã chạy 2026-12-04 (KINDU-2969), thêm 6.053 dòng (4.129 `erp_attachments`, 457 `pdf_file_key`, 1.467 `xml_file_key`). Số hóa đơn có file ở V2 khớp V1 (4.854). Kiểm mẫu 50 key trên R2: đủ.
   - `erp_greenway_test`, `erp_greenway_staging`, `erp_klotus_production`, `erp_klotus_staging`: chưa chạy.
+- `xml_file_key` có thể là gói ZIP của Cổng Thuế: registrar ghi `application/zip` theo đuôi file. Dữ liệu cũ ghi nhầm `application/xml`; `erp_greenway_production` đã sửa 4.938 dòng ngày 2026-12-25 (KINDU-6313), tenant khác chưa.
 - Smoke: `bun run test:smoke:file-attachments` (dùng `E2E_TAO_EMAIL`, mặc định `ai-test-tao@example.com`, và `E2E_PASSWORD`).
 
 ## 5. Thêm owner mới (ví dụ Garage PR) — không sửa core

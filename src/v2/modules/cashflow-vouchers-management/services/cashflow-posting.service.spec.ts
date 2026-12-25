@@ -81,7 +81,7 @@ function setup(
   };
   const journal = {
     postManual: jest.fn().mockResolvedValue('je'),
-    findLatest: jest.fn().mockResolvedValue(opts.latest ?? null),
+    liveStatus: jest.fn().mockResolvedValue(opts.latest?.status ?? null),
     unpostSource: jest.fn().mockResolvedValue(undefined),
     reallocate: jest.fn().mockResolvedValue(undefined),
   };

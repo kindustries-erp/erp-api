@@ -13,12 +13,21 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
-import { InvoiceDebtListResponseDto } from '../dto/invoice-debts-response.dto';
+import {
+  InvoiceDebtListResponseDto,
+  LedgerDebtLinesResponseDto,
+} from '../dto/invoice-debts-response.dto';
 import {
   InvoiceDebtColumnOptionsDto,
   QueryInvoiceDebtsDto,
+  QueryLedgerDebtLinesDto,
 } from '../dto/query-invoice-debts.dto';
+import {
+  PendingInvoiceBalanceListDto,
+  QueryPendingInvoiceBalancesDto,
+} from '../dto/pending-invoice-balance.dto';
 import { InvoiceDebtsQueryService } from '../services/invoice-debts-query.service';
+import { PendingInvoiceBalanceService } from '../services/pending-invoice-balance.service';
 
 const READ = [
   { resource: ErpResource.INVOICE_DEBTS, action: ErpAction.READ },
@@ -35,7 +44,24 @@ const READ = [
 @BranchScoped()
 @Controller('api/v2/invoice-debts-finance')
 export class InvoiceDebtsFinanceController {
-  constructor(private readonly debts: InvoiceDebtsQueryService) {}
+  constructor(
+    private readonly debts: InvoiceDebtsQueryService,
+    private readonly pendingInvoices: PendingInvoiceBalanceService,
+  ) {}
+
+  @RequireAnyPermissions(...READ)
+  @ApiOperation({
+    summary:
+      'Số dư chờ hóa đơn (335 bên mua, 3387 bên bán) theo đối tượng và chi nhánh',
+  })
+  @ApiOkResponse({ type: PendingInvoiceBalanceListDto })
+  @Get('pending-invoices')
+  pendingInvoiceBalances(
+    @Query() query: QueryPendingInvoiceBalancesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.pendingInvoices.list(query, branchId);
+  }
 
   @RequireAnyPermissions(...READ)
   @ApiOperation({
@@ -58,5 +84,19 @@ export class InvoiceDebtsFinanceController {
     @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.debts.columnOptions(query, branchId);
+  }
+
+  @RequireAnyPermissions(...READ)
+  @ApiOperation({
+    summary:
+      'Sổ chi tiết 131/331 của một đối tác (bút toán chờ duyệt và đã duyệt)',
+  })
+  @ApiOkResponse({ type: LedgerDebtLinesResponseDto })
+  @Get('ledger-lines')
+  ledgerLines(
+    @Query() query: QueryLedgerDebtLinesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.debts.ledgerLines(query, branchId);
   }
 }

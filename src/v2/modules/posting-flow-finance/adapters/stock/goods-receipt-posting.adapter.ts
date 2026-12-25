@@ -14,28 +14,42 @@ import {
   vnDate,
 } from './stock-document-posting.base';
 import { StockLedgerPostingBase } from './stock-ledger-posting.base';
+import {
+  accruesOn,
+  invoiceAccrualFrom,
+} from '../../helpers/pending-invoice-accrual';
+import { activePartnerSql } from '../../helpers/posting-partner.sql';
 
 /**
- * Phiếu nhập hàng mua → Nợ hàng tồn kho / Có phải trả người bán, CHỈ các dòng không có hóa đơn.
- * Dòng có hóa đơn chờ hóa đơn mua về mới hạch toán, nếu không sẽ ghi hai lần.
+ * Phiếu nhập hàng mua. Dòng không hóa đơn: Nợ hàng tồn kho / Có phải trả người bán ở sổ không hóa đơn.
+ * Dòng có hóa đơn: Nợ hàng tồn kho / Có TK treo (`accrualId`, 335) ở sổ có hóa đơn; hóa đơn mua về tất toán
+ * TK treo. `accrualId` null (chưa bật, hoặc phiếu trước ngày bật) thì dòng đó chờ hóa đơn mua mới hạch toán.
  */
 export function toGoodsReceiptSource(
   header: StockDocumentHeaderRow,
   rows: StockLedgerRow[],
   payableId: string,
+  accrualId: string | null = null,
 ): PostingSource | null {
   const bag = new PostingLineBag();
+  const flags = new Set<number>();
   for (const row of rows) {
-    if (toFlag(row.invoice_flag) === 1) continue;
-    bag.add('DEBIT', accountsOfRow(row).inventoryAccountId, row.amount, 0);
-    bag.add('CREDIT', payableId, row.amount, 0);
+    const flag = toFlag(row.invoice_flag);
+    if (flag === 1 && !accrualId) continue;
+    flags.add(flag);
+    bag.add('DEBIT', accountsOfRow(row).inventoryAccountId, row.amount, flag);
+    bag.add('CREDIT', flag === 1 ? accrualId : payableId, row.amount, flag);
   }
   return toStockSource(
     'GOODS_RECEIPT',
     'IN',
     header,
     bag,
-    'Nhập kho hàng mua không hóa đơn',
+    flags.size > 1
+      ? 'Nhập kho hàng mua'
+      : flags.has(1)
+        ? 'Nhập kho hàng mua chờ hóa đơn'
+        : 'Nhập kho hàng mua không hóa đơn',
   );
 }
 
@@ -45,7 +59,8 @@ export class GoodsReceiptPostingAdapter extends StockLedgerPostingBase {
   protected readonly documentType = 'GOODS_RECEIPT_GARAGE';
   protected readonly headerSql = `
     SELECT v.id, v.receipt_no AS document_no, ${vnDate('v.receipt_date')} AS entry_date,
-           v.supplier_name AS partner_name, v.branch_id
+           v.supplier_name AS partner_name, v.branch_id,
+           ${activePartnerSql('v.supplier_id')} AS partner_id
       FROM goods_receipts_garage v
      WHERE v.is_deleted = false AND v.status = 'POSTED'`;
 
@@ -58,8 +73,16 @@ export class GoodsReceiptPostingAdapter extends StockLedgerPostingBase {
     rows: StockLedgerRow[],
     manager: EntityManager,
   ): Promise<PostingSource | null> {
-    if (rows.every((row) => toFlag(row.invoice_flag) === 1)) return null;
-    const { payableId } = await this.rules.defaults(manager);
-    return toGoodsReceiptSource(header, rows, payableId);
+    const accrues = accruesOn(header.entry_date, invoiceAccrualFrom());
+    if (!accrues && rows.every((row) => toFlag(row.invoice_flag) === 1)) {
+      return null;
+    }
+    const { payableId, purchaseAccrualId } = await this.rules.defaults(manager);
+    return toGoodsReceiptSource(
+      header,
+      rows,
+      payableId,
+      accrues ? (purchaseAccrualId ?? null) : null,
+    );
   }
 }

@@ -7,6 +7,7 @@
  * Dùng: bun scripts/migrate-v1-invoices-to-finance.ts .env.demo                 (dry-run)
  *       bun scripts/migrate-v1-invoices-to-finance.ts .env.demo --apply         (ghi)
  *       ... .env.greenway-production --apply --confirm=<tên DB>                 (production)
+ *       --from=2025-01-01 --to=2025-12-31  chỉ chép hóa đơn trong khoảng ngày (tính cả hai đầu)
  *       --log=<file.json>  nơi ghi id đã chép (mặc định thư mục tạm của hệ điều hành)
  */
 import * as fs from 'fs';
@@ -24,12 +25,16 @@ import {
   buildCopySql,
   buildCountSql,
   COMMON_COLUMNS_SQL,
+  FILL_STEPS,
   IDENTITY_CONFLICT_SQL,
+  type InvoiceDateRange,
   LINKS_FK_NAME,
   LINKS_FK_STATE_SQL,
   LINKS_ORPHAN_SQL,
   MIGRATION_TABLES,
   NETOFF_ORPHAN_SQL,
+  parseDateRange,
+  SYNC_LOCK_SQL,
   VALIDATE_LINKS_FK_SQL,
 } from '../src/erp-invoices-core/scripts/migrate-v1-invoices-to-finance.sql';
 
@@ -37,10 +42,10 @@ type Pg = {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }>;
 };
 
-async function counts(client: Pg) {
+async function counts(client: Pg, range: InvoiceDateRange) {
   const rows: Record<string, unknown>[] = [];
   for (const table of MIGRATION_TABLES) {
-    const r = (await client.query(buildCountSql(table))).rows[0];
+    const r = (await client.query(buildCountSql(table, range))).rows[0];
     rows.push({ bang: table.target, ...r });
   }
   return rows;
@@ -59,6 +64,7 @@ async function main() {
     throw new Error('Phải chỉ định file env tường minh (vd .env.demo).');
   }
   const guard = getWriteGuard(env, argv);
+  const range = parseDateRange(argv);
   console.log(describeScriptEnv(env, guard));
   if (guard.apply && !guard.allowed) throw new Error(guard.message);
 
@@ -72,8 +78,11 @@ async function main() {
       .db;
     console.log(`[DB] current_database() = ${db}`);
 
+    console.log(
+      `Ngày hóa đơn: ${range.from ?? 'đầu'} đến ${range.to ?? 'cuối'}`,
+    );
     console.log('Trước:');
-    console.table(await counts(client));
+    console.table(await counts(client, range));
     console.table([await orphans(client)]);
 
     const conflicts = (await client.query(IDENTITY_CONFLICT_SQL)).rows;
@@ -85,16 +94,26 @@ async function main() {
     }
 
     await client.query('BEGIN');
+    if (!(await client.query(SYNC_LOCK_SQL)).rows[0].ok) {
+      throw new Error(
+        'Đang có lượt đồng bộ Cổng hóa đơn, chờ xong rồi chạy lại.',
+      );
+    }
     const copied: Record<string, string[]> = {};
     for (const table of MIGRATION_TABLES) {
       const columns = (
         await client.query(COMMON_COLUMNS_SQL, [table.source, table.target])
       ).rows.map((r: { column_name: string }) => r.column_name);
-      const res = await client.query(buildCopySql(table, columns), []);
+      const res = await client.query(buildCopySql(table, columns, range), []);
       copied[table.key] = res.rows.map((r: { id: string }) => r.id);
       console.log(
         `Chép ${table.target}: ${copied[table.key].length} dòng (${columns.length} cột)`,
       );
+    }
+
+    for (const step of FILL_STEPS) {
+      const res = await client.query(step.sql, [copied[step.key]]);
+      console.log(`Điền ${step.label}: ${res.rowCount ?? 0} dòng`);
     }
 
     const after = await orphans(client);
@@ -110,7 +129,7 @@ async function main() {
     }
 
     console.log('Sau (trong transaction):');
-    console.table(await counts(client));
+    console.table(await counts(client, range));
     console.table([after]);
 
     if (!guard.allowed) {
@@ -125,7 +144,11 @@ async function main() {
       path.join(os.tmpdir(), `migrate-v1-invoices-${db}-${Date.now()}.json`);
     fs.writeFileSync(
       logFile,
-      JSON.stringify({ db, at: new Date().toISOString(), copied }, null, 2),
+      JSON.stringify(
+        { db, at: new Date().toISOString(), range, copied },
+        null,
+        2,
+      ),
     );
     console.log(`COMMIT xong. Id đã chép ghi tại: ${logFile}`);
   } catch (error) {

@@ -9,6 +9,7 @@ import {
   StockDocumentPostingBase,
   toStockSource,
 } from './stock-document-posting.base';
+import { activePartnerSql } from '../../helpers/posting-partner.sql';
 
 export interface GarageOrderPaymentHeaderRow extends StockDocumentHeaderRow {
   amount: string | number;
@@ -53,7 +54,10 @@ export class GarageOrderPaymentPostingAdapter extends StockDocumentPostingBase<G
   readonly sourceType = 'GARAGE_PAYMENT' as const;
   protected readonly headerSql = `
     SELECT v.id, v.voucher_code AS document_no, v.trans_date::text AS entry_date,
-           v.partner_name, v.branch_id, v.amount, v.payment_method
+           v.partner_name, v.branch_id, v.amount, v.payment_method,
+           ${activePartnerSql(
+             'coalesce(v.partner_id, (SELECT o.supplier_id FROM proc_orders_garage o WHERE o.id = v.procurement_order_id))',
+           )} AS partner_id
       FROM cashflow_vouchers_garage v
      WHERE v.is_deleted = false AND v.voucher_type = 'PAYMENT' AND v.status = 'PAID'
        AND v.procurement_order_id IS NOT NULL

@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 
 import { GARAGE_INVOICE_STOCK_DOCUMENT } from '../config/inventory-movements-garage-invoice-ledger.config';
 import { GarageInvoiceStockService } from './garage-invoice-stock.service';
+import { InvoiceItemLinkCommandService } from './invoice-item-link-command.service';
+import { InvoiceReceiptOffsetService } from './invoice-receipt-offset.service';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
 const ENV = 'GARAGE_INVOICE_STOCK_FROM';
@@ -112,15 +114,36 @@ function build(setup: Setup = {}) {
       };
     }),
     learnAlias: jest.fn(),
+    invoiceItemCode: jest.fn(async () => 'HD-B1'),
   };
   const bus = { publish: jest.fn() };
+  const offsets = new InvoiceReceiptOffsetService(
+    dataSource as never,
+    engine as never,
+  );
   const service = new GarageInvoiceStockService(
     dataSource as never,
     engine as never,
     matcher as never,
     bus as never,
+    offsets,
   );
-  return { service, manager, dataSource, engine, matcher, links, bus };
+  const commands = new InvoiceItemLinkCommandService(
+    dataSource as never,
+    service,
+    matcher as never,
+    offsets,
+  );
+  return {
+    service,
+    commands,
+    manager,
+    dataSource,
+    engine,
+    matcher,
+    links,
+    bus,
+  };
 }
 
 describe('GarageInvoiceStockService', () => {
@@ -341,8 +364,8 @@ describe('GarageInvoiceStockService', () => {
 
   describe('setLink', () => {
     it('ghép tay dòng chưa có liên kết: tạo liên kết, học tên, ghi sổ ngay', async () => {
-      const { service, matcher, engine, links } = build();
-      await service.setLink('item-l1', { itemCode: ' pt-1 ' }, ACTOR);
+      const { commands, matcher, engine, links } = build();
+      await commands.setLink('item-l1', { itemCode: ' pt-1 ' }, ACTOR);
       expect(matcher.learnAlias).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ id: 'item-l1' }),
@@ -359,13 +382,82 @@ describe('GarageInvoiceStockService', () => {
       expect(matcher.autoMatch).not.toHaveBeenCalled();
     });
 
+    it('dòng thay cho hàng khác: giữ mã thực, kho hóa đơn ghi và học tên theo món trên hóa đơn', async () => {
+      const { commands, matcher, links, engine } = build();
+      await commands.setLink(
+        'item-l1',
+        { itemCode: 'PT-1', substitute: true },
+        ACTOR,
+      );
+      expect(matcher.learnAlias.mock.calls[0][2]).toBe('HD-B1');
+      expect(links[0]).toMatchObject({
+        itemCode: 'PT-1',
+        invoiceItemCode: 'HD-B1',
+        isSubstitute: true,
+        status: 'POSTED',
+      });
+      expect(engine.post.mock.calls[0][3][0]).toMatchObject({
+        itemCode: 'HD-B1',
+        direction: 'IN',
+      });
+    });
+
+    it('dòng thường không tạo món trên hóa đơn; bỏ thay thế thì kho hóa đơn về mã đã ghép', async () => {
+      const { commands, matcher, links, engine } = build({
+        links: [
+          {
+            id: 'l1',
+            status: 'POSTED',
+            postingId: 'p1',
+            itemCode: 'PT-1',
+            invoiceItemCode: 'HD-B1',
+            isSubstitute: true,
+          },
+        ],
+      });
+      await commands.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
+      expect(matcher.invoiceItemCode).not.toHaveBeenCalled();
+      expect(engine.reverse).toHaveBeenCalled();
+      expect(links[0]).toMatchObject({
+        itemCode: 'PT-1',
+        invoiceItemCode: null,
+        isSubstitute: false,
+      });
+      expect(engine.post.mock.calls.at(-1)![3][0].itemCode).toBe('PT-1');
+    });
+
+    it('bỏ qua dòng đang bù phiếu nhập: gỡ phần bù trước, bỏ đánh dấu thay thế', async () => {
+      const { commands, engine, links } = build({
+        links: [
+          {
+            id: 'l1',
+            status: 'MATCHED',
+            itemCode: 'PT-1',
+            isSubstitute: true,
+            offsetReceiptLineId: 'rl1',
+            offsetQty: '2',
+            offsetPostingId: 'off1',
+          },
+        ],
+      });
+      await commands.setLink('item-l1', { ignored: true }, ACTOR);
+      expect(engine.reverse.mock.calls[0][2]).toMatchObject({
+        documentId: 'off1',
+      });
+      expect(links[0]).toMatchObject({
+        status: 'IGNORED',
+        isSubstitute: false,
+        offsetPostingId: null,
+      });
+    });
+
     it('đổi mã khi dòng đã ghi sổ: đảo số cũ rồi ghi theo mã mới', async () => {
-      const { service, engine, links } = build({
+      const { commands, engine, links } = build({
         links: [
           { id: 'l1', status: 'POSTED', itemCode: 'PT-1', postingId: 'p1' },
         ],
       });
-      await service.setLink('item-l1', { itemCode: 'PT-2' }, ACTOR);
+      await commands.setLink('item-l1', { itemCode: 'PT-2' }, ACTOR);
       expect(engine.reverse.mock.invocationCallOrder[0]).toBeLessThan(
         engine.post.mock.invocationCallOrder[0],
       );
@@ -374,33 +466,33 @@ describe('GarageInvoiceStockService', () => {
     });
 
     it('ghép lại đúng mã đã ghi sổ: không đảo, không ghi thêm', async () => {
-      const { service, engine } = build({
+      const { commands, engine } = build({
         links: [
           { id: 'l1', status: 'POSTED', itemCode: 'PT-1', postingId: 'p1' },
         ],
       });
-      await service.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
+      await commands.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
       expect(engine.reverse).not.toHaveBeenCalled();
       expect(engine.post).not.toHaveBeenCalled();
     });
 
     it('bỏ qua dòng đã ghi sổ: đảo sổ, liên kết sang IGNORED không còn mã', async () => {
-      const { service, engine, links } = build({
+      const { commands, engine, links } = build({
         links: [
           { id: 'l1', status: 'POSTED', itemCode: 'PT-1', postingId: 'p1' },
         ],
       });
-      await service.setLink('item-l1', { ignored: true }, ACTOR);
+      await commands.setLink('item-l1', { ignored: true }, ACTOR);
       expect(engine.reverse).toHaveBeenCalledTimes(1);
       expect(engine.post).not.toHaveBeenCalled();
       expect(links[0]).toMatchObject({ status: 'IGNORED', itemCode: null });
     });
 
     it('ignored=false đưa dòng về chờ ghép: xóa liên kết để lần quét sau tự ghép lại', async () => {
-      const { service, links, manager } = build({
+      const { commands, links, manager } = build({
         links: [{ id: 'l1', status: 'IGNORED', itemCode: null }],
       });
-      await service.setLink('item-l1', { ignored: false }, ACTOR);
+      await commands.setLink('item-l1', { ignored: false }, ACTOR);
       expect(manager.delete).toHaveBeenCalledWith(expect.anything(), {
         id: 'l1',
       });
@@ -408,43 +500,75 @@ describe('GarageInvoiceStockService', () => {
     });
 
     it('không đảo được số đã ghi: 400, không đổi mã', async () => {
-      const { service, links, manager } = build({
+      const { commands, links, manager } = build({
         links: [
           { id: 'l1', status: 'POSTED', itemCode: 'PT-1', postingId: 'p1' },
         ],
         reverseError: new BadRequestException('tồn không đủ để hoàn nhập'),
       });
       await expect(
-        service.setLink('item-l1', { itemCode: 'PT-2' }, ACTOR),
+        commands.setLink('item-l1', { itemCode: 'PT-2' }, ACTOR),
       ).rejects.toThrow('tồn không đủ để hoàn nhập');
       expect(links[0].itemCode).toBe('PT-1');
       expect(manager.save).not.toHaveBeenCalled();
     });
 
     it('dòng không có số lượng: 400', async () => {
-      const { service } = build({ line: { quantity: null } });
+      const { commands } = build({ line: { quantity: null } });
       await expect(
-        service.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR),
+        commands.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('gửi cả mã và ignored, hoặc không gửi gì: 400', async () => {
-      const { service, dataSource } = build();
+      const { commands, dataSource } = build();
       await expect(
-        service.setLink('item-l1', { itemCode: 'PT-1', ignored: true }, ACTOR),
+        commands.setLink('item-l1', { itemCode: 'PT-1', ignored: true }, ACTOR),
       ).rejects.toBeInstanceOf(BadRequestException);
       await expect(
-        service.setLink('item-l1', {}, ACTOR),
+        commands.setLink('item-l1', {}, ACTOR),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(dataSource.transaction).not.toHaveBeenCalled();
     });
   });
 
+  describe('assignCode', () => {
+    it('dòng chưa ghép: gắn mã, học tên, ghi sổ', async () => {
+      const { commands, manager, links, matcher } = build({ links: [] });
+      await commands.assignCode(manager, 'item-l1', 'PT-1', ACTOR);
+      expect(links[0]).toMatchObject({ itemCode: 'PT-1', matchedBy: 'MANUAL' });
+      expect(matcher.learnAlias).toHaveBeenCalled();
+    });
+
+    it('dòng đã gắn đúng mã: không ghi gì', async () => {
+      const { commands, manager, matcher } = build({
+        links: [{ id: 'l1', status: 'POSTED', itemCode: 'PT-1' }],
+      });
+      await commands.assignCode(manager, 'item-l1', 'pt-1', ACTOR);
+      expect(matcher.findLine).not.toHaveBeenCalled();
+    });
+
+    it('dòng gắn mã khác hoặc đã bỏ qua: 400', async () => {
+      const other = build({
+        links: [{ id: 'l1', status: 'POSTED', itemCode: 'PT-2' }],
+      });
+      await expect(
+        other.commands.assignCode(other.manager, 'item-l1', 'PT-1', ACTOR),
+      ).rejects.toThrow('đã gắn mã PT-2');
+      const ignored = build({
+        links: [{ id: 'l1', status: 'IGNORED', itemCode: null }],
+      });
+      await expect(
+        ignored.commands.assignCode(ignored.manager, 'item-l1', 'PT-1', ACTOR),
+      ).rejects.toThrow('đã được bỏ qua');
+    });
+  });
+
   it('ghép tay một dòng: sau commit báo hạch toán dựng lại bút toán của hóa đơn', async () => {
-    const { service, bus } = build({
+    const { commands, bus } = build({
       links: [{ id: 'l1', status: 'PENDING', itemCode: null }],
     });
-    await service.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
+    await commands.setLink('item-l1', { itemCode: 'PT-1' }, ACTOR);
     expect(bus.publish).toHaveBeenCalledWith([
       {
         type: 'DOCUMENT_CHANGED',

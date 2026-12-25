@@ -15,6 +15,7 @@ import {
   toStockSource,
   vnDate,
 } from './stock-document-posting.base';
+import { activePartnerSql } from '../../helpers/posting-partner.sql';
 
 export interface AcceptanceLineRow extends ItemAccountRow {
   acceptance_id: string;
@@ -59,7 +60,8 @@ export class ProcurementAcceptancePostingAdapter extends StockDocumentPostingBas
   readonly sourceType = 'PURCHASE_ACCEPTANCE' as const;
   protected readonly headerSql = `
     SELECT a.id, o.order_no AS document_no, ${vnDate('a.accepted_at')} AS entry_date,
-           o.supplier_name AS partner_name, o.branch_id
+           o.supplier_name AS partner_name, o.branch_id,
+           ${activePartnerSql('o.supplier_id')} AS partner_id
       FROM proc_order_acceptances_garage a
       JOIN proc_orders_garage o ON o.id = a.order_id
      WHERE a.is_voided = false AND o.is_deleted = false`;

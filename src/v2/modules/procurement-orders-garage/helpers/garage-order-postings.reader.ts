@@ -14,6 +14,8 @@ export interface GarageOrderPostingEntry {
   /** `PENDING` chờ duyệt, `POSTED` đã ghi sổ, `REJECTED`, `CANCELLED`. */
   status: string;
   totalAmount: number;
+  /** Sổ của bút toán: 1 có hóa đơn, 0 không hóa đơn; null là bút toán cũ chưa có cờ. */
+  invoiceFlag: number | null;
 }
 
 export interface GarageOrderPostingRow {
@@ -22,7 +24,9 @@ export interface GarageOrderPostingRow {
   documentNo: string;
   documentDate: string;
   amount: number;
-  /** Bút toán mới nhất của chứng từ; null là chưa phát sinh (ví dụ phiếu nhập toàn dòng có hóa đơn). */
+  /** Bút toán mới nhất ở từng sổ của chứng từ, sổ có hóa đơn trước; rỗng là chưa phát sinh. */
+  entries: GarageOrderPostingEntry[];
+  /** Bút toán đầu của `entries`, null khi rỗng. */
   entry: GarageOrderPostingEntry | null;
 }
 
@@ -36,10 +40,11 @@ interface PostingSqlRow {
   entry_no: string | null;
   entry_status: string | null;
   entry_amount: string | null;
+  entry_flag: number | null;
 }
 
 /**
- * Chứng từ còn hiệu lực của đơn mua và bút toán mới nhất của từng chứng từ. Phiếu chi đã gắn dòng tiền
+ * Chứng từ còn hiệu lực của đơn mua và bút toán mới nhất ở từng sổ của mỗi chứng từ. Phiếu chi đã gắn dòng tiền
  * kế toán thì bút toán nằm ở dòng tiền đó (nguồn `BANK`/`CASH`), nên tra theo id dòng tiền.
  */
 const ORDER_POSTINGS_SQL = `
@@ -73,18 +78,29 @@ const ORDER_POSTINGS_SQL = `
        AND v.voucher_type = 'PAYMENT' AND v.status = 'PAID'
   )
   SELECT d.step, d.document_id, d.document_no, d.document_date, d.amount,
-         j.id AS entry_id, j.entry_no, j.status AS entry_status, j.total_amount AS entry_amount
+         j.id AS entry_id, j.entry_no, j.status AS entry_status, j.total_amount AS entry_amount,
+         j.invoice_flag AS entry_flag
     FROM docs d
     LEFT JOIN LATERAL (
-      SELECT e.id, e.entry_no, e.status, e.total_amount
+      SELECT DISTINCT ON (coalesce(e.invoice_flag, -1))
+             e.id, e.entry_no, e.status, e.total_amount, e.invoice_flag
         FROM journal_entries_finance e
        WHERE e.source_id = d.source_id AND e.source_type = ANY(d.source_types)
          AND e.is_deleted = false
-       ORDER BY e.created_at DESC
-       LIMIT 1
+       ORDER BY coalesce(e.invoice_flag, -1), e.created_at DESC
     ) j ON true
-   ORDER BY d.document_date, d.created_at
+   ORDER BY d.document_date, d.created_at, d.step, d.document_id, j.invoice_flag DESC NULLS LAST
 `;
+
+/** Sổ chỉ còn bút toán đã từ chối hoặc hủy thì bỏ, trừ khi chứng từ không còn bút toán hiệu lực nào. */
+const currentEntries = (
+  entries: GarageOrderPostingEntry[],
+): GarageOrderPostingEntry[] => {
+  const live = entries.filter(
+    (e) => e.status === 'PENDING' || e.status === 'POSTED',
+  );
+  return live.length ? live : entries.slice(0, 1);
+};
 
 export async function readGarageOrderPostings(
   manager: EntityManager,
@@ -98,19 +114,31 @@ export async function readGarageOrderPostings(
   const rows = (await manager.query(ORDER_POSTINGS_SQL, [
     orderId,
   ])) as PostingSqlRow[];
-  return rows.map((r) => ({
-    step: r.step,
-    documentId: r.document_id,
-    documentNo: r.document_no,
-    documentDate: r.document_date,
-    amount: Number(r.amount),
-    entry: r.entry_id
-      ? {
-          id: r.entry_id,
-          entryNo: r.entry_no ?? '',
-          status: r.entry_status ?? '',
-          totalAmount: Number(r.entry_amount),
-        }
-      : null,
-  }));
+  const docs = new Map<string, GarageOrderPostingRow>();
+  for (const r of rows) {
+    const key = `${r.step}:${r.document_id}`;
+    const doc = docs.get(key) ?? {
+      step: r.step,
+      documentId: r.document_id,
+      documentNo: r.document_no,
+      documentDate: r.document_date,
+      amount: Number(r.amount),
+      entries: [],
+      entry: null,
+    };
+    docs.set(key, doc);
+    if (r.entry_id) {
+      doc.entries.push({
+        id: r.entry_id,
+        entryNo: r.entry_no ?? '',
+        status: r.entry_status ?? '',
+        totalAmount: Number(r.entry_amount),
+        invoiceFlag: r.entry_flag,
+      });
+    }
+  }
+  return [...docs.values()].map((doc) => {
+    const entries = currentEntries(doc.entries);
+    return { ...doc, entries, entry: entries[0] ?? null };
+  });
 }

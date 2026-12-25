@@ -59,8 +59,31 @@ Chặng B của `garage-stock-flow` (2026-12-20, Story KINDU-5460). Thư mục `
 - Smoke: `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-stock` (xem skill `erp-e2e-api-smoke`).
 - Web: skill `inventory-movements-garage` của erp-web, E2E `e2e:garage-invoice-stock`.
 
+## 6a. Hóa đơn thay thế và bù phiếu nhập không hóa đơn (2026-12-24, KINDU-6199)
+
+Bài toán: hóa đơn mua ghi một mặt hàng khác đứng thay cho hàng thực nhận, trong khi hàng thực đã nhập kho bằng phiếu nhập không hóa đơn (Y=0).
+
+- Migration `20261224180000-add-invoice-link-substitute-offset.ts` thêm vào `invoice_item_links_garage`: `is_substitute`, `offset_receipt_line_id`, `offset_qty`, `offset_posting_id` (id chứng từ chuyển ngăn đã ghi, có giá trị nghĩa là phần bù đang hiệu lực).
+- `PATCH links/:invoiceItemId` nhận thêm `substitute`, `offsetReceiptLineId`, `offsetQty`. Dòng thay thế ghép mã hàng thực nhưng không học tên (`learnAlias` bị bỏ qua). Gửi `offsetReceiptLineId` mà `substitute` không bật thì 400. Bỏ `offsetReceiptLineId` hoặc bỏ ghép là gỡ phần bù.
+- `InvoiceReceiptOffsetService` (`services/invoice-receipt-offset.service.ts`): `apply` kiểm hóa đơn mua còn hiệu lực, phiếu nhập `POSTED`, dòng `has_invoice=false`, cùng mã hàng, số bù không vượt số lượng dòng hóa đơn và phần chưa bù của dòng phiếu nhập; rồi ghi sổ kho thật (`GARAGE`) một chứng từ `GARAGE_INVOICE_OFFSET` loại `ADJUSTMENT`: xuất ngăn Y=0, nhập ngăn Y=1 cùng đơn giá phiếu nhập, chi nhánh của phiếu nhập. `release` đảo chứng từ đó. `reconcile` (gọi trong `syncInvoice`) tự gỡ khi hóa đơn hết hiệu lực, mất dòng hoặc số lượng dòng nhỏ hơn số đã bù.
+- Kho thật không đủ tồn ở ngăn Y=0 (hàng đã xuất) thì engine từ chối: phần đã xuất kế toán xử lý tay.
+- `GET links/:invoiceItemId/offset-candidates?itemCode=`: dòng phiếu nhập không hóa đơn còn bù được, kèm `remainingQty`, `onHandNoInvoice`, `maxOffsetQty`, `sameSupplier`. `GET links/receipt-offsets/:receiptId`: hóa đơn đang bù cho một phiếu nhập. Danh sách `links` có `isSubstitute`, `offsetReceiptLineId`, `offsetQty`, `offsetReceiptNo` và lọc `substitute=1|0`.
+- Bút toán hóa đơn: xem skill `posting-flow-finance` mục "Dòng hóa đơn bù phiếu nhập".
+- Giới hạn đã biết: một dòng hóa đơn chỉ bù một dòng phiếu nhập; sổ kho xuất ngăn Y=0 theo giá bình quân còn bút toán đảo theo đơn giá phiếu nhập, hai số có thể lệch khi giá nhập khác nhau; chỉ áp dụng cho Garage.
+- Smoke `test:smoke:garage-invoice-offset`, E2E web `e2e:garage-invoice-offset`.
+
 ## 7. Việc còn mở
 
 - Hóa đơn tạo tay qua `POST api/v2/invoices` không đi qua hook đồng bộ; dòng của nó vào sổ khi ghép tay hoặc `links/rescan`.
 - Chưa lọc dòng dịch vụ khỏi danh sách chờ theo mã phân loại (`DV-*`, `CK-*`); hiện dựa vào `scope=garage` và nút bỏ qua.
 - Chưa có cron quét lại định kỳ.
+
+## 6b. Kho hóa đơn theo món ghi trên hóa đơn, bù cả hàng đã xuất (2026-12-24, KINDU-6215)
+
+- Migration `20261224200000-add-invoice-only-item-and-issued-offset.ts`: `invoice_item_links_garage.invoice_item_code`, `offset_issued_qty`; `items_garage.is_invoice_only`.
+- Dòng thay thế có hai mã: `item_code` là hàng thực (tài khoản hạch toán, phần bù phiếu nhập), `invoice_item_code` là món ghi trên hóa đơn. Kho hóa đơn ghi theo `invoice_item_code ?? item_code` (`stockCodeOf`). Mục 6a nói "không học tên" đã đổi: tên trên hóa đơn được học về món trên hóa đơn, nên hóa đơn bán ghi cùng tên tự ghép và trừ đúng món đó.
+- `PATCH links/:invoiceItemId` nhận thêm `invoiceItemCode`. Bỏ trống thì `InvoiceItemMatchService.resolveInvoiceItem` dùng lại món `is_invoice_only` cùng tên chuẩn hóa và đơn vị, chưa có thì tạo mã `HD-<8 hex>`, chép loại hàng, nhóm và tài khoản từ hàng thực. Hàng thực không được là món chỉ có trên hóa đơn, món trên hóa đơn không được là hàng kho thật (400).
+- Món `is_invoice_only` không vào kho thật: sổ `GARAGE` lọc bằng `itemCatalog.where`, API `items-garage` mặc định ẩn. `GET balances` của kho hóa đơn trả thêm `isInvoiceOnly`; `GET links` trả `invoiceItemCode`, `invoiceItemName`, `offsetIssuedQty`, `needsOffset` (hóa đơn mua tự ghép vào món chỉ có trên hóa đơn mà chưa đánh dấu thay thế).
+- Bù không còn bị chặn theo tồn ngăn không hóa đơn. `apply` chuyển ngăn phần còn trong kho (`min(số bù, tồn Y=0)`), phần còn lại ghi `offset_issued_qty` và không động kho. `offset-candidates` trả `maxOffsetQty` = phần chưa bù của dòng phiếu nhập, kèm `issuedQty`.
+- Hủy phiếu nhập còn dòng đang được bù: 400, thông báo nêu số hóa đơn cần gỡ bù (`findOffsettingInvoices` trong `procurement-process-garage/helpers/garage-receipt-process.helper.ts`).
+- Nút chọn món ở dòng xuất hóa đơn riêng của phiếu dùng lại `GET balances?stockTab=IN_STOCK` (đã có `avgCost`), không thêm endpoint.

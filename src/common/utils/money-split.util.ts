@@ -26,6 +26,8 @@ export interface BalancedJournalLine {
   description?: string;
   /** Cờ hóa đơn của dòng (V2); giữ nguyên khi chia. */
   invoiceFlag?: number | null;
+  /** Đối tượng riêng của dòng (V2); giữ nguyên khi chia. */
+  partnerId?: string | null;
 }
 
 /**
@@ -59,6 +61,7 @@ export function splitBalancedLinesByBranch(
           ...(d.invoiceFlag !== undefined
             ? { invoiceFlag: d.invoiceFlag }
             : {}),
+          ...(d.partnerId ? { partnerId: d.partnerId } : {}),
         });
         buckets[k].push({
           accountId: c.accountId,
@@ -68,6 +71,7 @@ export function splitBalancedLinesByBranch(
           ...(c.invoiceFlag !== undefined
             ? { invoiceFlag: c.invoiceFlag }
             : {}),
+          ...(c.partnerId ? { partnerId: c.partnerId } : {}),
         });
       });
     }

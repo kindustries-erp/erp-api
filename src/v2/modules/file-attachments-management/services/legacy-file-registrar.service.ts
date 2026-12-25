@@ -43,6 +43,12 @@ export interface LegacyInvoiceFileInput {
   userId?: string | null;
 }
 
+/** Cột `xml_file_key` có thể trỏ tới gói ZIP của Cổng Thuế, không chỉ file XML. */
+function invoiceFileMime(column: LegacyInvoiceColumn, fileKey: string): string {
+  if (column !== 'xml_file_key') return 'application/pdf';
+  return /\.zip$/i.test(fileKey) ? 'application/zip' : 'application/xml';
+}
+
 /**
  * Cầu nối các đường ghi file của V1 sang V2: đăng ký (idempotent) hoặc đánh dấu xóa mềm.
  * Không bao giờ ném lỗi ra ngoài để không làm hỏng luồng V1 đang chạy.
@@ -113,8 +119,7 @@ export class LegacyFileRegistrarService {
       fileKey: input.fileKey,
       fileName: input.fileName,
       fileSize: input.fileSize,
-      mimeType:
-        input.column === 'xml_file_key' ? 'application/xml' : 'application/pdf',
+      mimeType: invoiceFileMime(input.column, input.fileKey),
       category: FileCategory.HOA_DON,
       isOriginal: input.column === 'pdf_file_key',
       legacySource: `finance_invoices.${input.column}`,

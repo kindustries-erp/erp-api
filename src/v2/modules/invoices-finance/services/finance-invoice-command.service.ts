@@ -100,12 +100,12 @@ export class FinanceInvoiceCommandService {
         nextBranchIds !== undefined &&
         !sameBranchIds(nextBranchIds, entity.branchIds ?? []);
       if (branchChanged) {
-        const latest = await this.journal.findLatest(
+        const live = await this.journal.liveStatus(
           manager,
           'INVOICE',
           entity.id,
         );
-        if (entity.postingStatus === 'POSTED' || latest?.status === 'POSTED') {
+        if (entity.postingStatus === 'POSTED' || live === 'POSTED') {
           throw new BadRequestException(INVOICE_MESSAGES.BRANCH_LOCKED_POSTED);
         }
         entity.branchIds = nextBranchIds;
@@ -164,15 +164,11 @@ export class FinanceInvoiceCommandService {
   softDelete(entity: Invoice): Promise<Invoice> {
     return this.dataSource.transaction(async (manager) => {
       await assertNotMatched(manager, entity.id);
-      const latest = await this.journal.findLatest(
-        manager,
-        'INVOICE',
-        entity.id,
-      );
-      if (latest?.status === 'POSTED') {
+      const live = await this.journal.liveStatus(manager, 'INVOICE', entity.id);
+      if (live === 'POSTED') {
         throw new BadRequestException(INVOICE_MESSAGES.DELETE_LOCKED_POSTED);
       }
-      if (latest?.status === 'PENDING') {
+      if (live === 'PENDING') {
         await this.journal.unpostSource(manager, 'INVOICE', entity.id, null);
       }
       entity.isDeleted = true;
@@ -199,13 +195,12 @@ export class FinanceInvoiceCommandService {
       const skipped: string[] = [];
       const updatable: string[] = [];
       for (const invoice of targets) {
-        const latest = await this.journal.findLatest(
+        const live = await this.journal.liveStatus(
           manager,
           'INVOICE',
           invoice.id,
         );
-        const posted =
-          invoice.postingStatus === 'POSTED' || latest?.status === 'POSTED';
+        const posted = invoice.postingStatus === 'POSTED' || live === 'POSTED';
         (posted ? skipped : updatable).push(invoice.id);
       }
 

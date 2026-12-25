@@ -201,4 +201,35 @@ describe('StockCatalogBalanceQuery', () => {
       metrics: { qtyOnHand: 0, inventoryValue: 0 },
     });
   });
+
+  it('lọc một kho: số lượng theo kho, nhập xuất tính riêng kho đó; sổ không theo dõi kho thì báo lỗi', () => {
+    const qb = fakeQb({});
+    qb.setParameter = jest.fn(() => qb);
+    const { dataSource, config } = setup([qb, fakeQb({})]);
+    const movements = jest.fn(() => '(movements)');
+    const withWarehouses = {
+      ...config,
+      warehouses: { balance: 'WB', catalog: 'W' } as never,
+    };
+    new StockCatalogBalanceQuery(
+      dataSource as never,
+      withWarehouses,
+      config.itemCatalog,
+      movements,
+    ).base(undefined, undefined, undefined, undefined, 'w1');
+    expect(movements).toHaveBeenCalledWith(true);
+    expect(qb.leftJoin.mock.calls[0][0]).toContain(
+      'q.warehouse_id = :warehouseId',
+    );
+    expect(qb.setParameter).toHaveBeenCalledWith('warehouseId', 'w1');
+
+    expect(() =>
+      new StockCatalogBalanceQuery(
+        dataSource as never,
+        config,
+        config.itemCatalog,
+        movements,
+      ).base(undefined, undefined, undefined, undefined, 'w1'),
+    ).toThrow('không theo dõi tồn theo kho');
+  });
 });

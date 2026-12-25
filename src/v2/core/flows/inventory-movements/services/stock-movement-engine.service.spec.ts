@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { StockBalanceService } from './stock-balance.service';
+import { StockWarehouseBalanceService } from './stock-warehouse-balance.service';
 import {
   StockMovementEngineService,
   StockDocumentContext,
@@ -68,7 +69,10 @@ function setup(
     save: jest.fn(async (_t: unknown, entry: unknown) => entry),
   } as any;
   return {
-    engine: new StockMovementEngineService(balanceService),
+    engine: new StockMovementEngineService(
+      balanceService,
+      new StockWarehouseBalanceService(),
+    ),
     manager,
     balances,
     txInserts,
@@ -281,6 +285,22 @@ describe('StockMovementEngineService: ngăn có/không hóa đơn', () => {
       [0, '2'],
       [1, '1'],
     ]);
+  });
+
+  it('dòng khai bucketOrder [1, 0] thì lấy ngăn có hóa đơn trước, thiếu mới sang ngăn kia', async () => {
+    const { engine, manager, balances } = setup({
+      P1: { qty: 2, value: 200 },
+      'P1#1': { qty: 2, value: 300 },
+    });
+    const [posted] = await engine.post(manager, two, doc, [
+      move({ qty: 3, bucketOrder: [1, 0] }),
+    ]);
+    expect(posted.allocations).toEqual([
+      { invoiceFlag: 1, qty: 2, unitCost: 150 },
+      { invoiceFlag: 0, qty: 1, unitCost: 100 },
+    ]);
+    expect(Number(balances.P1.qtyOnHand)).toBe(1);
+    expect(Number(balances['P1#1'].qtyOnHand)).toBe(0);
   });
 
   it('thiếu tồn tính trên tổng hai ngăn và không trừ ngăn nào', async () => {

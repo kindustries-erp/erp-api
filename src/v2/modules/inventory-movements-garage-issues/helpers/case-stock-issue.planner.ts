@@ -50,6 +50,8 @@ export interface CaseStockIssuePlanInput {
   enabledFrom: Date | null;
   lines: CaseStockLineInput[];
   existing: ExistingCaseIssue | null;
+  /** Người dùng đổi kho lấy hàng: lập lại phiếu xuất dù dòng không đổi. */
+  rebuild?: boolean;
 }
 
 export interface CaseStockIssuePlan {
@@ -138,7 +140,7 @@ export function planCaseStockIssue(
     return existing ? { action: 'CANCEL', lines: [] } : NOTHING;
   }
   if (!existing) return { action: 'CREATE', lines: wanted };
-  if (!sameLines(wanted, existing.lines)) {
+  if (input.rebuild || !sameLines(wanted, existing.lines)) {
     return { action: 'REPLACE', lines: wanted };
   }
   return existing.status === 'DRAFT'

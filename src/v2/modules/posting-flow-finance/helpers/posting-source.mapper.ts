@@ -2,6 +2,16 @@ import {
   accountsOfRow,
   type ItemAccountRow,
 } from './stock-ledger-lines.helper';
+import {
+  invoiceOffsetParts,
+  type InvoiceOffsetContext,
+} from './invoice-offset.mapper';
+import {
+  purchaseAccrualParts,
+  type PurchaseAccrualContext,
+  saleAccrualParts,
+  type SaleAccrualContext,
+} from './pending-invoice-accrual';
 import type {
   PostingDirection,
   PostingInvoiceFlag,
@@ -19,6 +29,7 @@ export interface InvoiceSourceRow {
   description: string | null;
   seller_name: string | null;
   buyer_name: string | null;
+  partner_id?: string | null;
   total_amount: string | number;
   pre_vat_amount: string | number | null;
   vat_amount: string | number | null;
@@ -29,6 +40,10 @@ export interface InvoiceSourceRow {
 
 export interface InvoiceItemRow extends ItemAccountRow {
   invoice_id: string;
+  /** Liên kết dòng hóa đơn; dùng để trừ phần vượt giá trị phiếu nhập được bù. */
+  link_id?: string;
+  item_code?: string | null;
+  qty?: string | number | null;
   amount: string | number | null;
 }
 
@@ -44,6 +59,12 @@ export interface InvoiceAcceptedContext {
   payableId: string;
 }
 
+/** Tất toán TK treo chờ hóa đơn: `purchase` cho hóa đơn mua, `sale` cho hóa đơn bán. */
+export interface InvoiceAccrualContext {
+  purchase?: PurchaseAccrualContext;
+  sale?: SaleAccrualContext;
+}
+
 export interface CashflowSourceRow {
   id: string;
   source_type: 'BANK' | 'CASH';
@@ -57,6 +78,7 @@ export interface CashflowSourceRow {
   reference_number: string | null;
   correspondent_name: string | null;
   partner_name: string | null;
+  partner_id?: string | null;
   classification: string | null;
   purpose: string | null;
   money_account_id: string | null;
@@ -96,25 +118,73 @@ export const invoiceRefOf = (row: {
  * Hóa đơn mua gắn đơn mua đã xác nhận nhận hàng (`accepted`): chi phí đã ghi ở sổ không hóa đơn lúc nhận,
  * nên bút toán hóa đơn ghi chi phí và thuế vào sổ có hóa đơn như thường rồi ghi thêm vế đảo phần đã nhận
  * ở sổ không hóa đơn (Có chi phí / Nợ 331). Tổng chi phí hai sổ bằng đúng tiền trước thuế của hóa đơn.
+ *
+ * Hóa đơn mua có dòng thay thế bù phiếu nhập không hóa đơn (`offsets`): cùng cách, đảo hàng tồn kho và
+ * 331 đã ghi lúc nhập ở sổ không hóa đơn; tiền dòng hóa đơn vượt giá trị phiếu nhập theo quy tắc hóa đơn.
+ *
+ * `accrual`: hàng mua đã ghi tăng hàng tồn lúc nhập kho và treo 335, nên dòng đã ghép mã ghi Nợ 335 thay cho hàng
+ * tồn; hóa đơn bán ghi thêm Nợ 3387 / Có 131 đúng số phiếu dịch vụ đã treo.
  */
 export function toInvoiceSource(
   row: InvoiceSourceRow,
   items: InvoiceItemRow[] = [],
   garageBranchId: string | null = null,
   accepted?: InvoiceAcceptedContext,
+  offsets?: InvoiceOffsetContext,
+  accrual?: InvoiceAccrualContext,
 ): PostingSource {
   const reference = invoiceRefOf(row);
   const own = branchesOf(row);
   const taken = row.direction === 'IN' ? (accepted?.rows ?? []) : [];
+  const offset = invoiceOffsetParts(
+    reference,
+    row.partner_id ?? null,
+    row.direction === 'IN' ? offsets : undefined,
+  );
+  const purchase = row.direction === 'IN' ? accrual?.purchase : undefined;
+  const sale = row.direction === 'OUT' ? accrual?.sale : undefined;
+  const pending = purchase
+    ? purchaseAccrualParts(
+        items.map((item) => ({
+          linkId: item.link_id,
+          cogsAccountId: accountsOfRow(item).cogsAccountId,
+          itemCode: item.item_code ?? null,
+          qty: Number(item.qty) || 0,
+          amount: Number(item.amount) || 0,
+          inventoryAccountId: accountsOfRow(item).inventoryAccountId,
+          offsetAmount:
+            (item.link_id && offset.coveredByLink.get(item.link_id)) || 0,
+          offsetExcess:
+            (item.link_id && offset.excessByLink.get(item.link_id)) || 0,
+        })),
+        { ...purchase, invoicePartnerId: row.partner_id ?? null },
+      )
+    : sale
+      ? saleAccrualParts(reference, row.partner_id ?? null, sale)
+      : null;
+  // Chi nhánh đã ghi treo thắng chi nhánh garage mặc định, để TK treo tất toán đúng tài khoản con.
   const garage = items.length > 0 ? garageBranchId : null;
+  const fallback = pending?.branchIds.length
+    ? pending.branchIds.slice(0, 1)
+    : garage
+      ? [garage]
+      : null;
   const orderBranches = [
-    ...new Set(taken.map((r) => r.branch_id).filter((id) => !!id)),
+    ...new Set([
+      ...(pending?.branchIds ?? []),
+      ...taken.map((r) => r.branch_id).filter((id) => !!id),
+      ...offset.branchIds,
+    ]),
   ] as string[];
+  // Hàng của một hóa đơn nằm ở nhiều chi nhánh: bút toán chỉ mang một chi nhánh nên kế toán phải tách tay.
   const mismatch =
-    row.direction === 'IN' &&
-    own.length > 0 &&
-    ((!!garage && !own.includes(garage)) ||
-      orderBranches.some((id) => !own.includes(id)));
+    (pending?.branchIds.length ?? 0) > 1 ||
+    (own.length > 0 &&
+      ((row.direction === 'IN' &&
+        !pending?.branchIds.length &&
+        !!garage &&
+        !own.includes(garage)) ||
+        orderBranches.some((id) => !own.includes(id))));
   const acceptedLines = taken.map((r) => ({
     accountId: accountsOfRow(r).cogsAccountId,
     amount: Number(r.amount) || 0,
@@ -122,13 +192,48 @@ export function toInvoiceSource(
   const acceptedTotal = acceptedLines.reduce((sum, l) => sum + l.amount, 0);
   const itemLines = [
     ...acceptedLines,
-    ...items.map((item) => ({
-      accountId:
-        accountsOfRow(item)[
-          row.direction === 'IN' ? 'inventoryAccountId' : 'revenueAccountId'
-        ],
-      amount: Number(item.amount) || 0,
-    })),
+    ...(purchase
+      ? pending!.itemLines
+      : items.map((item) => ({
+          accountId:
+            accountsOfRow(item)[
+              row.direction === 'IN' ? 'inventoryAccountId' : 'revenueAccountId'
+            ],
+          amount: Math.max(
+            0,
+            (Number(item.amount) || 0) -
+              ((item.link_id && offset.excessByLink.get(item.link_id)) || 0),
+          ),
+        }))),
+  ];
+  const acceptedExtra =
+    acceptedTotal > 0
+      ? [
+          ...acceptedLines.map((l) => ({
+            side: 'CREDIT' as const,
+            accountId: l.accountId,
+            amount: l.amount,
+            description: `${reference} - Chuyển chi phí đã nhận hàng sang sổ có hóa đơn`,
+            invoiceFlag: 0 as const,
+          })),
+          {
+            side: 'DEBIT' as const,
+            accountId: accepted!.payableId,
+            amount: acceptedTotal,
+            description: `${reference} - Chuyển phải trả đã ghi lúc nhận hàng sang sổ có hóa đơn`,
+            invoiceFlag: 0 as const,
+          },
+        ]
+      : [];
+  const extraLines = [
+    ...acceptedExtra,
+    ...offset.extraLines,
+    ...(pending?.extraLines ?? []),
+  ];
+  const warnings = [
+    ...(mismatch ? ['BRANCH_MISMATCH' as const] : []),
+    ...offset.warnings,
+    ...(pending?.warnings ?? []),
   ];
   return {
     sourceType: 'INVOICE',
@@ -147,28 +252,15 @@ export function toInvoiceSource(
     subjectName:
       (row.direction === 'IN' ? row.seller_name : row.buyer_name)?.trim() ||
       null,
+    partnerId: row.partner_id ?? null,
     reference,
-    branchIds: own.length ? own : garage ? [garage] : orderBranches.slice(0, 1),
+    branchIds: own.length ? own : (fallback ?? orderBranches.slice(0, 1)),
     ...(itemLines.length > 0 && { itemLines }),
-    ...(acceptedTotal > 0 && {
-      extraLines: [
-        ...acceptedLines.map((l) => ({
-          side: 'CREDIT' as const,
-          accountId: l.accountId,
-          amount: l.amount,
-          description: `${reference} - Chuyển chi phí đã nhận hàng sang sổ có hóa đơn`,
-          invoiceFlag: 0 as const,
-        })),
-        {
-          side: 'DEBIT' as const,
-          accountId: accepted!.payableId,
-          amount: acceptedTotal,
-          description: `${reference} - Chuyển phải trả đã ghi lúc nhận hàng sang sổ có hóa đơn`,
-          invoiceFlag: 0 as const,
-        },
-      ],
+    ...(extraLines.length > 0 && { extraLines }),
+    ...(warnings.length > 0 && { warnings }),
+    ...(offset.bookTransferAccountId && {
+      bookTransferAccountId: offset.bookTransferAccountId,
     }),
-    ...(mismatch && { warnings: ['BRANCH_MISMATCH' as const] }),
     // Phân hệ hóa đơn: luôn là giao dịch có hóa đơn.
     invoiceFlag: 1,
   };
@@ -198,6 +290,7 @@ export function toCashflowSource(
     description:
       row.note || row.description || row.reference_number || row.voucher_code,
     subjectName: row.correspondent_name || row.partner_name || null,
+    partnerId: row.partner_id ?? null,
     reference: row.reference_number || row.voucher_code,
     branchIds: branchesOf(row),
     invoiceFlag: remainderFlagOf(row),

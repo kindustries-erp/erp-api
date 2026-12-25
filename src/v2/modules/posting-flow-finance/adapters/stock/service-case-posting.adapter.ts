@@ -4,43 +4,61 @@ import type { PostingSource } from '@/v2/core/flows/posting';
 import { ChartOfAccount } from '@/v2/modules/chart-of-accounts-management/entities/chart-of-account.entity';
 import { parseCaseStockIssueFrom } from '@/v2/modules/inventory-movements-garage-issues/helpers/case-stock-issue.planner';
 import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/services/posting-rule-reader.service';
-import { ACTIVE_CASE_INVOICE_SQL } from '../../helpers/case-out-invoice.sql';
+import {
+  CASE_RECEIVABLE_SQL,
+  caseAccruedSql,
+  caseEntryDaySql,
+  casePostsSql,
+  completedCaseSql,
+  invoiceAccrualFrom,
+} from '../../helpers/pending-invoice-accrual';
 import { PostingLineBag } from '../../helpers/stock-ledger-lines.helper';
 import {
   type StockDocumentHeaderRow,
   StockDocumentPostingBase,
   toStockSource,
-  vnDate,
 } from './stock-document-posting.base';
+import { partnerOfGarageCaseSql } from '../../helpers/posting-partner.sql';
 
 export interface ServiceCaseHeaderRow extends StockDocumentHeaderRow {
   receivable: string | number;
+  /** Phiếu sẽ xuất hóa đơn: doanh thu treo ở sổ có hóa đơn cho tới khi hóa đơn bán về. */
+  accrued?: boolean | null;
 }
 
 /** Doanh thu cung cấp dịch vụ; hệ thống tài khoản không mở chi tiết thì dùng 511. */
 const REVENUE_CODES = ['5113', '511'];
 
-/** Phiếu hoàn thành không có hóa đơn bán: toàn bộ phải thu là doanh thu, không tách thuế, cờ hóa đơn 0. */
+/**
+ * Phiếu hoàn thành không xuất hóa đơn: toàn bộ phải thu là doanh thu, không tách thuế, cờ hóa đơn 0.
+ * Phiếu chờ xuất hóa đơn (`accrued`): Nợ 131 / Có TK treo doanh thu (3387), cờ 1; hóa đơn bán về ghi doanh thu,
+ * thuế và tất toán số treo.
+ */
 export function toServiceCaseSource(
   header: ServiceCaseHeaderRow,
   receivableId: string,
   revenueId: string | null,
+  accrualId: string | null = null,
 ): PostingSource | null {
   const bag = new PostingLineBag();
-  bag.add('DEBIT', receivableId, header.receivable, 0);
-  bag.addTemp('CREDIT', header.receivable, 0);
+  const flag = header.accrued ? 1 : 0;
+  const creditId = header.accrued ? accrualId : revenueId;
+  bag.add('DEBIT', receivableId, header.receivable, flag);
+  bag.addTemp('CREDIT', header.receivable, flag);
   const source = toStockSource(
     'SERVICE_CASE',
     'OUT',
     header,
     bag,
-    'Doanh thu phiếu dịch vụ không hóa đơn',
+    header.accrued
+      ? 'Doanh thu phiếu dịch vụ chờ xuất hóa đơn'
+      : 'Doanh thu phiếu dịch vụ không hóa đơn',
   );
   return (
     source && {
       ...source,
       lines: source.lines?.map((line) =>
-        line.side === 'CREDIT' ? { ...line, accountId: revenueId } : line,
+        line.side === 'CREDIT' ? { ...line, accountId: creditId } : line,
       ),
     }
   );
@@ -67,24 +85,24 @@ export class ServiceCasePostingAdapter extends StockDocumentPostingBase<ServiceC
   }
 
   protected get headerSql(): string {
+    const accrualFrom = invoiceAccrualFrom();
     return `
     SELECT c.id, c.case_code AS document_no,
-           ${vnDate('coalesce(c.completed_at, c.delivered_at, c.updated_at)')} AS entry_date,
+           ${caseEntryDaySql} AS entry_date,
            c.customer_name AS partner_name, c.branch_id,
-           coalesce(c.customer_receivable_amount + coalesce(c.insurer_receivable_amount, 0),
-                    c.insurer_receivable_amount, c.total_amount_with_tax, 0) AS receivable
+           ${partnerOfGarageCaseSql('c')} AS partner_id,
+           ${CASE_RECEIVABLE_SQL} AS receivable,
+           ${caseAccruedSql(accrualFrom)} AS accrued
       FROM cases_garage c
-     WHERE c.is_deleted = false AND c.external_deleted_at IS NULL
-       AND c.status = 'COMPLETED'
-       AND c.created_at >= '${this.from!.toISOString()}'::timestamptz
-       AND NOT ${ACTIVE_CASE_INVOICE_SQL}`;
+     WHERE ${completedCaseSql(this.from!)}
+       AND ${casePostsSql(accrualFrom)}`;
   }
 
   protected async build(
     manager: EntityManager,
     headers: ServiceCaseHeaderRow[],
   ): Promise<(PostingSource | null)[]> {
-    const { receivableId } = await this.rules.defaults(manager);
+    const { receivableId, saleAccrualId } = await this.rules.defaults(manager);
     const accounts = await manager.getRepository(ChartOfAccount).find({
       select: { id: true, accountCode: true },
       where: {
@@ -97,6 +115,8 @@ export class ServiceCasePostingAdapter extends StockDocumentPostingBase<ServiceC
       REVENUE_CODES.map(
         (code) => accounts.find((a) => a.accountCode === code)?.id,
       ).find(Boolean) ?? null;
-    return headers.map((h) => toServiceCaseSource(h, receivableId, revenueId));
+    return headers.map((h) =>
+      toServiceCaseSource(h, receivableId, revenueId, saleAccrualId ?? null),
+    );
   }
 }
