@@ -24,6 +24,10 @@ export const PDF_STATUS_SQL = `(CASE
 export const GROSS_AMOUNT_SQL =
   '(COALESCE(e.preVatAmount, 0) + COALESCE(e.discountAmount, 0))';
 
+/** Thuế suất theo phần trăm: dữ liệu lưu lẫn dạng 0.08 và 8, màn hình lọc theo 8. */
+export const VAT_PERCENT_SQL =
+  '(CASE WHEN e.vatRate > 0 AND e.vatRate < 1 THEN e.vatRate * 100 ELSE e.vatRate END)';
+
 /**
  * Cột lọc, sắp xếp và tổng (whitelist, không nhận biểu thức từ client).
  * `partner` và `taxCode` đổi theo chiều: IN lấy người bán, OUT lấy người mua.
@@ -31,10 +35,7 @@ export const GROSS_AMOUNT_SQL =
 export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   createdAt: { sql: 'e.createdAt', type: 'date' },
   created_at: { sql: 'e.createdAt', type: 'date' },
-  invoiceNo: {
-    sql: "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
-    type: 'text',
-  },
+  invoiceNo: { sql: 'e.invoiceNo', type: 'text' },
   invoice_no: { sql: 'e.invoiceNo', type: 'text' },
   serialNo: { sql: 'e.serialNo', type: 'text' },
   serial_no: { sql: 'e.serialNo', type: 'text' },
@@ -70,8 +71,8 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   grossAmount: { sql: GROSS_AMOUNT_SQL, type: 'number' },
   preVatAmount: { sql: 'e.preVatAmount', type: 'number' },
   pre_vat_amount: { sql: 'e.preVatAmount', type: 'number' },
-  vatRate: { sql: 'e.vatRate', type: 'number' },
-  vat_rate: { sql: 'e.vatRate', type: 'number' },
+  vatRate: { sql: VAT_PERCENT_SQL, type: 'number' },
+  vat_rate: { sql: VAT_PERCENT_SQL, type: 'number' },
   vatAmount: { sql: 'e.vatAmount', type: 'number' },
   vat_amount: { sql: 'e.vatAmount', type: 'number' },
   discountAmount: { sql: 'e.discountAmount', type: 'number' },

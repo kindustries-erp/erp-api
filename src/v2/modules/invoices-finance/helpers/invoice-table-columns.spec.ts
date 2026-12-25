@@ -58,10 +58,18 @@ describe('invoice-table-columns', () => {
     );
   });
 
-  it('gộp số hóa đơn và ký hiệu hóa đơn bằng ::: để tìm và hiện options dạng Số HĐ (Ký hiệu)', () => {
-    expect(resolveTableColumn(INVOICE_TABLE_COLUMNS, 'invoiceNo')?.sql).toBe(
-      "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
-    );
+  it('số hóa đơn và ký hiệu là hai cột lọc riêng, không ghép giá trị', () => {
+    const sqlOf = (key: string) =>
+      resolveTableColumn(INVOICE_TABLE_COLUMNS, key)?.sql;
+    expect(sqlOf('invoiceNo')).toBe('e.invoiceNo');
+    expect(sqlOf('serialNo')).toBe('e.serialNo');
+  });
+
+  it('thuế suất lọc theo phần trăm dù lưu 0.08 hay 8', () => {
+    expect(INVOICE_TABLE_COLUMNS.vatRate).toEqual({
+      sql: '(CASE WHEN e.vatRate > 0 AND e.vatRate < 1 THEN e.vatRate * 100 ELSE e.vatRate END)',
+      type: 'number',
+    });
   });
 
   it('mọi cột tổng đều loại HĐ bị thay thế và bị hủy', () => {
