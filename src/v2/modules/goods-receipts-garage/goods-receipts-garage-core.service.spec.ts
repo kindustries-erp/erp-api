@@ -23,6 +23,7 @@ describe('GarageGoodsReceiptsCoreService', () => {
     findById: jest.Mock;
     findOrderSummaries: jest.Mock;
     findColumnOptions: jest.Mock;
+    findInvoiceStates: jest.Mock;
   };
   let command: { create: jest.Mock; update: jest.Mock; softDelete: jest.Mock };
   let service: GarageGoodsReceiptsCoreService;
@@ -32,6 +33,7 @@ describe('GarageGoodsReceiptsCoreService', () => {
       findAll: jest.fn(),
       findById: jest.fn(),
       findOrderSummaries: jest.fn().mockResolvedValue(new Map()),
+      findInvoiceStates: jest.fn().mockResolvedValue(new Map()),
       findColumnOptions: jest.fn(),
     };
     command = { create: jest.fn(), update: jest.fn(), softDelete: jest.fn() };
@@ -49,6 +51,35 @@ describe('GarageGoodsReceiptsCoreService', () => {
     expect(result.data.id).toBe('id-1');
     expect(result.message).toEqual(expect.any(String));
     expect(result.data).not.toHaveProperty('isDeleted');
+  });
+
+  it('kèm trạng thái hóa đơn: còn dòng chờ thì cả phiếu chờ', async () => {
+    const lines = [{ id: 'l1' }, { id: 'l2' }] as GarageGoodsReceipt['lines'];
+    query.findById.mockResolvedValue({ ...row, lines });
+    const info = {
+      matchedQty: 0,
+      noInvoiceQty: 0,
+      matchedInvoices: [],
+    };
+    query.findInvoiceStates.mockResolvedValue(
+      new Map([
+        [
+          'id-1',
+          [
+            { ...info, lineId: 'l1', invoiceStatus: 'INVOICED' },
+            { ...info, lineId: 'l2', invoiceStatus: 'PENDING' },
+          ],
+        ],
+      ]),
+    );
+
+    const { data } = await service.findOne('id-1');
+
+    expect(data.invoiceStatus).toBe('PENDING');
+    expect(data.lines?.map((l) => l.invoiceStatus)).toEqual([
+      'INVOICED',
+      'PENDING',
+    ]);
   });
 
   it('throws NotFound when the row is missing or soft-deleted', async () => {

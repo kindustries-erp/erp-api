@@ -62,7 +62,7 @@ function build(
           unit: 'Cái',
           qtyReceived: '4',
           unitCost: '100',
-          hasInvoice: false,
+          noInvoiceQty: '4',
           usedQty: '1',
           ...setup.receipt,
         };
@@ -186,7 +186,7 @@ describe('InvoiceReceiptOffsetService', () => {
       ['số lượng bù vượt dòng hóa đơn', dto({ offsetQty: 6 }), {}, {}],
       ['thiếu số lượng bù', dto({ offsetQty: undefined }), {}, {}],
       ['phiếu nhập đã hủy', dto(), {}, { status: 'CANCELLED' }],
-      ['dòng phiếu nhập có hóa đơn', dto(), {}, { hasInvoice: true }],
+      ['dòng phiếu nhập có hóa đơn', dto(), {}, { noInvoiceQty: '0' }],
       ['khác mã hàng', dto(), {}, { itemCode: 'PT-9' }],
       ['vượt phần chưa bù của dòng phiếu nhập', dto(), {}, { usedQty: '2' }],
     ])('từ chối khi %s', async (_name, body, invoice, receipt) => {
@@ -365,6 +365,7 @@ describe('InvoiceReceiptOffsetService', () => {
         id: LINE,
         receiptNo: 'PN-001',
         qtyReceived: '4',
+        noInvoiceQty: '4',
         usedQty: '1',
         unitCost: '100',
         onHandNoInvoice: '2',

@@ -38,6 +38,7 @@ export const JOURNAL_SOURCE_TYPES = [
   'STOCK_RECEIPT',
   'STOCK_ADJUSTMENT',
   'STOCK_TRANSFER',
+  'RECEIPT_NO_INVOICE',
   'SERVICE_CASE',
   'PURCHASE_ACCEPTANCE',
   'GARAGE_PAYMENT',
@@ -57,6 +58,7 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   STOCK_RECEIPT: 'STOCK',
   STOCK_ADJUSTMENT: 'STOCK',
   STOCK_TRANSFER: 'STOCK',
+  RECEIPT_NO_INVOICE: 'STOCK',
   SERVICE_CASE: 'STOCK',
   // Mua hàng Garage không qua kho và phiếu chi theo đơn mua: cùng nhóm tự sinh bút toán với kho.
   PURCHASE_ACCEPTANCE: 'STOCK',

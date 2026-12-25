@@ -146,6 +146,8 @@ export function toInvoiceSource(
   const pending = purchase
     ? purchaseAccrualParts(
         items.map((item) => ({
+          linkId: item.link_id,
+          cogsAccountId: accountsOfRow(item).cogsAccountId,
           itemCode: item.item_code ?? null,
           qty: Number(item.qty) || 0,
           amount: Number(item.amount) || 0,
@@ -155,7 +157,7 @@ export function toInvoiceSource(
           offsetExcess:
             (item.link_id && offset.excessByLink.get(item.link_id)) || 0,
         })),
-        purchase,
+        { ...purchase, invoicePartnerId: row.partner_id ?? null },
       )
     : sale
       ? saleAccrualParts(reference, row.partner_id ?? null, sale)
@@ -174,13 +176,15 @@ export function toInvoiceSource(
       ...offset.branchIds,
     ]),
   ] as string[];
+  // Hàng của một hóa đơn nằm ở nhiều chi nhánh: bút toán chỉ mang một chi nhánh nên kế toán phải tách tay.
   const mismatch =
-    own.length > 0 &&
-    ((row.direction === 'IN' &&
-      !pending?.branchIds.length &&
-      !!garage &&
-      !own.includes(garage)) ||
-      orderBranches.some((id) => !own.includes(id)));
+    (pending?.branchIds.length ?? 0) > 1 ||
+    (own.length > 0 &&
+      ((row.direction === 'IN' &&
+        !pending?.branchIds.length &&
+        !!garage &&
+        !own.includes(garage)) ||
+        orderBranches.some((id) => !own.includes(id))));
   const acceptedLines = taken.map((r) => ({
     accountId: accountsOfRow(r).cogsAccountId,
     amount: Number(r.amount) || 0,

@@ -47,6 +47,7 @@
     "test:smoke:garage-stock-flow": "node test/smoke/garage-stock-flow.smoke.mjs",
     "test:smoke:garage-invoice-stock": "node test/smoke/garage-invoice-stock.smoke.mjs",
     "test:smoke:garage-invoice-accrual": "node test/smoke/garage-invoice-accrual.smoke.mjs",
+    "test:smoke:garage-receipt-invoice": "node test/smoke/garage-receipt-invoice.smoke.mjs",
     "test:smoke:garage-invoice-offset": "node test/smoke/garage-invoice-offset.smoke.mjs",
     "test:smoke:garage-warehouses": "node test/smoke/garage-warehouses.smoke.mjs",
     "test:smoke:opex-garage": "node test/smoke/operating-expenses-garage.smoke.mjs",

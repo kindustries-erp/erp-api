@@ -19,6 +19,7 @@ import type {
   UpdateInvoiceItemLinkDto,
 } from './dto/invoice-stock.dto';
 import { GarageInvoiceStockService } from './services/garage-invoice-stock.service';
+import { InvoiceItemLinkCommandService } from './services/invoice-item-link-command.service';
 import { InvoiceItemLinkQueryService } from './services/invoice-item-link-query.service';
 import { InvoiceReceiptOffsetService } from './services/invoice-receipt-offset.service';
 
@@ -35,6 +36,7 @@ export class InventoryMovementsGarageInvoiceLedgerService {
     private readonly links: InvoiceItemLinkQueryService,
     private readonly stock: GarageInvoiceStockService,
     private readonly offsets: InvoiceReceiptOffsetService,
+    private readonly linkCommands: InvoiceItemLinkCommandService,
   ) {
     this.ledger = new StockLedgerQueryService(
       dataSource,
@@ -114,7 +116,7 @@ export class InventoryMovementsGarageInvoiceLedgerService {
     dto: UpdateInvoiceItemLinkDto,
     actorId: string | null,
   ) {
-    await this.stock.setLink(invoiceItemId, dto, actorId);
+    await this.linkCommands.setLink(invoiceItemId, dto, actorId);
     return { message: 'Đã cập nhật ghép dòng hóa đơn' };
   }
 

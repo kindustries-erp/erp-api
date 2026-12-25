@@ -5,6 +5,8 @@ import {
   GarageGoodsReceiptResponseDto,
   GarageGoodsReceiptLineResponseDto,
 } from '../dto/garage-goods-receipt-response.dto';
+import type { ReceiptLineInvoiceInfo } from '@/v2/modules/goods-receipt-invoices-garage/helpers/receipt-invoice-states.reader';
+import { receiptInvoiceStatus } from '@/v2/modules/goods-receipt-invoices-garage/helpers/receipt-invoice-status';
 
 export function toGarageGoodsReceiptLineResponse(
   line: GarageGoodsReceiptLine,
@@ -52,6 +54,39 @@ export function toGarageGoodsReceiptResponse(
     lines: entity.lines?.map(toGarageGoodsReceiptLineResponse),
     createdAt: entity.createdAt,
     updatedAt: entity.updatedAt,
+  };
+}
+
+/** Gắn trạng thái hóa đơn vào phiếu và từng dòng. Phiếu không có dòng thì `invoiceStatus` null. */
+export function withInvoiceStates(
+  response: GarageGoodsReceiptResponseDto,
+  states: ReceiptLineInvoiceInfo[] = [],
+): GarageGoodsReceiptResponseDto {
+  const byLine = new Map(states.map((state) => [state.lineId, state]));
+  return {
+    ...response,
+    invoiceStatus: receiptInvoiceStatus(states.map((s) => s.invoiceStatus)),
+    lines: response.lines?.map((line) => {
+      const state = byLine.get(line.id);
+      if (!state) return line;
+      const { invoiceStatus, matchedQty, noInvoiceQty } = state;
+      return {
+        ...line,
+        invoiceStatus,
+        matchedQty,
+        noInvoiceQty,
+        matchedInvoices: state.matchedInvoices.map((invoice) => ({
+          id: invoice.id,
+          invoiceId: invoice.invoiceId,
+          invoiceNo: invoice.invoiceNo,
+          invoiceDate: invoice.invoiceDate,
+          sellerName: invoice.sellerName,
+          qty: invoice.qty,
+          unitPrice: invoice.unitPrice,
+          matchedBy: invoice.matchedBy,
+        })),
+      };
+    }),
   };
 }
 

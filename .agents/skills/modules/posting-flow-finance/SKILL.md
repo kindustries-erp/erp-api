@@ -104,7 +104,7 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - Bật bằng env `GARAGE_INVOICE_ACCRUAL_FROM` (`YYYY-MM-DD`, giờ Việt Nam); trống là tắt, chứng từ trước mốc giữ cách ghi cũ. TK treo lấy ở hồ sơ công ty (`purchase_accrual_account_id`, `sale_accrual_account_id`), trống thì 335 và 3387 (`PostingRuleReaderService.defaults`). Migration `20261225140000` tạo TK, bật tách theo chi nhánh và Y.
 - Quy tắc nằm ở `helpers/pending-invoice-accrual.ts`.
 - Bên mua: phiếu nhập từ mốc ghi Nợ hàng tồn / Có 335 cho dòng có hóa đơn. Hóa đơn mua từ mốc, hoặc hóa đơn trước mốc gắn đơn mua đã có phiếu nhập từ mốc, ghi Nợ 335 thay cho hàng tồn ở dòng đã ghép mã hàng garage. Số lượng nhập trước mốc (chưa treo) vẫn vào hàng tồn, tách theo mã hàng trong `purchaseAccrualParts`. Phần bù phiếu nhập không hóa đơn vẫn vào hàng tồn.
-- Tiền hàng trên hóa đơn khác giá phiếu nhập: cảnh báo `ACCRUAL_PRICE_DIFF`, phần chênh nằm lại 335 để kế toán xử lý (chỉ so được khi hóa đơn gắn đơn mua).
+- Tiền hàng trên hóa đơn khác giá phiếu nhập: cảnh báo `ACCRUAL_PRICE_DIFF`, phần đã khớp với phiếu nhập thì chênh lệch vào giá vốn, 335 về 0 (xem mục KINDU-6266 ở cuối). Chưa khớp mà chỉ gắn đơn mua thì chênh lệch còn nằm ở 335.
 - Bên bán: phiếu dịch vụ `wantsInvoice` hoàn thành từ mốc mà chưa có hóa đơn bán ghi Nợ 131 / Có 3387. Gắn hóa đơn sau thì bút toán này giữ nguyên; hóa đơn bán ghi bình thường và thêm cặp Nợ 3387 / Có 131 đúng số đã treo. Mỗi phiếu tất toán một lần, ở hóa đơn hiệu lực gắn sớm nhất. Người mua khác khách của phiếu thì cặp tất toán mang đối tượng của phiếu.
 - Giá vốn của phiếu `wantsInvoice` (phiếu xuất từ mốc) vào sổ có hóa đơn ngay, không đợi hóa đơn.
 - Đồng bộ kho xong thì `refreshAccrualInvoices` làm mới hóa đơn liên quan. Gỡ hóa đơn khỏi phiếu báo thêm sự kiện `INVOICE` cho hóa đơn vừa gỡ.
@@ -117,3 +117,9 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - Nợ hàng tồn chi nhánh nhận / Có hàng tồn chi nhánh gửi theo giá vốn bên gửi; mỗi chi nhánh tự cân qua 1388. Hàng có và không hóa đơn vẫn tách theo sổ.
 - Đây là nguồn duy nhất có dòng thuộc nhiều chi nhánh: `PostingSource.linesCarryBranch` và `PostingPrebuiltLine.branchId`. Nguồn khác vẫn lấy chi nhánh ở đầu chứng từ.
 - Điều chuyển trong chi nhánh không sinh bút toán; dòng `TRANSFER` trong sổ kho bị bỏ qua khi dựng dòng giá vốn.
+
+## Tất toán 335 theo cặp khớp và chốt không có hóa đơn (2026-12-25, KINDU-6266)
+
+- `purchaseAccrualParts` lấy phần đã khớp (`MATCHED_RECEIPTS_SQL`) trước: Nợ 335 đúng giá trị phiếu nhập, chênh lệch với tiền hóa đơn vào TK giá vốn của mã hàng, kèm cảnh báo `ACCRUAL_PRICE_DIFF`. Phần chưa khớp mới theo liên kết đơn mua (`ACCRUED_RECEIPTS_SQL`, đã trừ phần khớp và phần chốt), không tính hai lần.
+- Loại nguồn `RECEIPT_NO_INVOICE` (scope `STOCK`, `adapters/stock/receipt-no-invoice-posting.adapter.ts`), `source_id` là id dòng chốt, số tham chiếu là số phiếu nhập. Sổ có hóa đơn: Nợ 335 / Có hàng tồn (phần còn kho), Có 1388 (phần đã xuất). Sổ không hóa đơn: Nợ hàng tồn, Nợ 1388 / Có 331.
+- `PostingLineBag.add` báo thiếu tài khoản cả khi số tiền bằng 0, nên adapter chỉ thêm dòng khi số tiền lớn hơn 0.

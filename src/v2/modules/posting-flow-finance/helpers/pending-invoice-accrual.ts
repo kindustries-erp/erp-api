@@ -7,6 +7,7 @@ import {
   ACTIVE_CASE_INVOICE_SQL,
   activeInvoiceSql,
 } from './case-out-invoice.sql';
+import { activePartnerSql } from './posting-partner.sql';
 
 /** Biến môi trường: ngày (giờ Việt Nam) bắt đầu ghi treo 335 / 3387. Trống là tắt, giữ cách ghi cũ. */
 export const INVOICE_ACCRUAL_FROM_ENV = 'GARAGE_INVOICE_ACCRUAL_FROM';
@@ -93,23 +94,63 @@ export const accruedCasesSql = (
 `;
 
 /**
- * Dòng "Có hóa đơn" của phiếu nhập đã ghi sổ thuộc đơn mua gắn hóa đơn (`$1`): chi nhánh, đơn giá bình quân theo
- * mã hàng, tách phần nhập trước ngày bật (`$2`): phần đó không ghi treo nên hóa đơn ghi thẳng vào hàng tồn.
+ * Dòng "Có hóa đơn" của phiếu nhập đã ghi sổ thuộc đơn mua gắn hóa đơn (`$1`): số lượng và giá trị theo mã hàng,
+ * tách phần nhập trước ngày bật (`$2`): phần đó không ghi treo nên hóa đơn ghi thẳng vào hàng tồn. Trừ phần đã khớp
+ * hóa đơn theo dòng (`MATCHED_RECEIPTS_SQL` tính) và phần đã chốt không có hóa đơn, để không tất toán hai lần.
  */
 export const ACCRUED_RECEIPTS_SQL = `
-  SELECT o.supplier_invoice_id AS invoice_id, r.branch_id, t.item_code,
-         sum(t.qty_in) AS qty, sum(t.qty_in * t.unit_cost) AS amount,
-         to_char(r.receipt_date AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') < $2 AS before_start
-    FROM proc_orders_garage o
-    JOIN goods_receipts_garage r ON r.garage_procurement_order_id = o.id
-     AND r.is_deleted = false AND r.status = 'POSTED'
-    JOIN garage_stock_transactions t ON t.document_id = r.id
-     AND t.document_type = 'GOODS_RECEIPT_GARAGE' AND t.invoice_flag = 1
-     AND t.transaction_type NOT LIKE '%\\_CANCEL'
-   WHERE o.supplier_invoice_id = ANY($1::uuid[]) AND o.is_deleted = false
-   GROUP BY 1, 2, 3, 6
+  SELECT g.invoice_id, g.branch_id, g.item_code, g.qty - s.settled AS qty,
+         g.amount * (g.qty - s.settled) / g.qty AS amount, g.before_start
+    FROM (
+      SELECT o.supplier_invoice_id AS invoice_id, r.id AS receipt_id, r.branch_id, t.item_code,
+             sum(t.qty_in) AS qty, sum(t.qty_in * t.unit_cost) AS amount,
+             to_char(r.receipt_date AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') < $2 AS before_start
+        FROM proc_orders_garage o
+        JOIN goods_receipts_garage r ON r.garage_procurement_order_id = o.id
+         AND r.is_deleted = false AND r.status = 'POSTED'
+        JOIN garage_stock_transactions t ON t.document_id = r.id
+         AND t.document_type = 'GOODS_RECEIPT_GARAGE' AND t.invoice_flag = 1
+         AND t.transaction_type NOT LIKE '%\\_CANCEL'
+       WHERE o.supplier_invoice_id = ANY($1::uuid[]) AND o.is_deleted = false
+       GROUP BY 1, 2, 3, 4
+    ) g
+    CROSS JOIN LATERAL (
+      SELECT coalesce(sum(
+               coalesce((SELECT sum(x.qty) FROM goods_receipt_invoice_matches_garage x
+                          WHERE x.receipt_line_id = rl.id AND x.removed_at IS NULL), 0)
+             + coalesce((SELECT sum(n.qty) FROM goods_receipt_no_invoice_garage n
+                          WHERE n.receipt_line_id = rl.id AND n.reverted_at IS NULL), 0)), 0) AS settled
+        FROM goods_receipt_lines_garage rl
+       WHERE rl.garage_goods_receipt_id = g.receipt_id
+         AND coalesce(rl.item_code, rl.item_name) = g.item_code
+    ) s
+   WHERE g.qty - s.settled > 0.0005
    ORDER BY 1, 2, 3, 6
 `;
+
+/** Phần phiếu nhập đã khớp với từng dòng của hóa đơn (`$1`): giá trị lúc nhập kho; `$2` là ngày bật ghi treo. */
+export const MATCHED_RECEIPTS_SQL = `
+  SELECT l.invoice_id, x.link_id, r.branch_id, x.qty, round(x.qty * coalesce(rl.unit_cost, 0), 2) AS amount,
+         to_char(r.receipt_date AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') < $2 AS before_start,
+         ${activePartnerSql('r.supplier_id')} AS partner_id
+    FROM goods_receipt_invoice_matches_garage x
+    JOIN invoice_item_links_garage l ON l.id = x.link_id
+    JOIN goods_receipt_lines_garage rl ON rl.id = x.receipt_line_id
+    JOIN goods_receipts_garage r ON r.id = rl.garage_goods_receipt_id
+     AND r.is_deleted = false AND r.status = 'POSTED'
+   WHERE l.invoice_id = ANY($1::uuid[]) AND x.removed_at IS NULL
+   ORDER BY l.invoice_id, x.link_id, x.id
+`;
+
+export interface MatchedReceiptRow {
+  invoice_id: string;
+  link_id: string;
+  branch_id: string | null;
+  qty: string | number;
+  amount: string | number;
+  before_start: boolean;
+  partner_id: string | null;
+}
 
 export interface AccruedReceiptRow {
   invoice_id: string;
@@ -133,6 +174,10 @@ export interface AccruedCaseRow {
 export interface PurchaseAccrualContext {
   accountId: string;
   receipts: AccruedReceiptRow[];
+  /** Phiếu nhập đã khớp từng dòng hóa đơn. */
+  matches?: MatchedReceiptRow[];
+  /** Đối tượng của hóa đơn: phiếu nhập ghi treo trên đối tượng khác thì phải chuyển sang. */
+  invoicePartnerId?: string | null;
 }
 
 /** Hóa đơn bán: tất toán doanh thu treo của các phiếu dịch vụ. */
@@ -143,6 +188,9 @@ export interface SaleAccrualContext {
 }
 
 export interface AccrualInvoiceItem {
+  linkId?: string;
+  /** TK giá vốn của mã hàng: nhận chênh lệch giá giữa hóa đơn và phiếu nhập đã khớp. */
+  cogsAccountId?: string | null;
   itemCode: string | null;
   qty: number;
   amount: number;
@@ -177,20 +225,111 @@ function receivedBeforeStart(rows: AccruedReceiptRow[]): Map<string, number> {
   return left;
 }
 
+interface MatchedPart {
+  itemLines: PostingItemLine[];
+  extraLines: PostingPrebuiltLine[];
+  /** Phần tiền và số lượng của dòng hóa đơn đã được phiếu nhập khớp phủ. */
+  covered: number;
+  coveredQty: number;
+  priceDiff: boolean;
+}
+
+/**
+ * Phần dòng hóa đơn đã khớp phiếu nhập: tất toán TK treo đúng giá trị đã ghi lúc nhập, chênh lệch giá vào giá vốn.
+ * Phiếu nhập trước ngày bật chưa ghi treo nên phần của nó vào hàng tồn theo giá hóa đơn.
+ */
+function matchedPart(
+  item: AccrualInvoiceItem,
+  context: PurchaseAccrualContext,
+): MatchedPart {
+  const part: MatchedPart = {
+    itemLines: [],
+    extraLines: [],
+    covered: 0,
+    coveredQty: 0,
+    priceDiff: false,
+  };
+  const { accountId } = context;
+  const rows = item.linkId
+    ? (context.matches ?? []).filter((r) => r.link_id === item.linkId)
+    : [];
+  for (const row of item.qty > 0 ? rows : []) {
+    const qty = Number(row.qty) || 0;
+    const invoiced = round((item.amount * qty) / item.qty);
+    part.covered = round(part.covered + invoiced);
+    part.coveredQty += qty;
+    if (row.before_start) {
+      part.itemLines.push({
+        accountId: item.inventoryAccountId,
+        amount: invoiced,
+      });
+      continue;
+    }
+    const received = round(Number(row.amount) || 0);
+    const diff = round(invoiced - received);
+    const settled = Math.min(invoiced, received);
+    if (settled > 0) part.itemLines.push({ accountId, amount: settled });
+    if (diff > 0) {
+      part.itemLines.push({
+        accountId: item.cogsAccountId ?? null,
+        amount: diff,
+      });
+    }
+    if (diff < 0) {
+      const shared = {
+        amount: -diff,
+        description: 'Hóa đơn thấp hơn giá trị phiếu nhập',
+        invoiceFlag: 1 as const,
+      };
+      part.extraLines.push(
+        { side: 'DEBIT', accountId, ...shared },
+        { side: 'CREDIT', accountId: item.cogsAccountId ?? null, ...shared },
+      );
+    }
+    // Lệch làm tròn trong 1đ thì không cảnh báo.
+    if (Math.abs(diff) > 1) part.priceDiff = true;
+    if (
+      row.partner_id &&
+      row.partner_id !== (context.invoicePartnerId ?? null) &&
+      received > 0
+    ) {
+      const shared = {
+        accountId,
+        amount: received,
+        description: 'Chuyển số chờ hóa đơn sang đối tượng của hóa đơn',
+        invoiceFlag: 1 as const,
+      };
+      part.extraLines.push(
+        { side: 'DEBIT', ...shared, partnerId: row.partner_id },
+        { side: 'CREDIT', ...shared },
+      );
+    }
+  }
+  return part;
+}
+
 /**
  * Dòng hàng của hóa đơn mua: phần bù phiếu nhập không hóa đơn và phần nhập trước ngày bật (chưa ghi treo) vào hàng
- * tồn, phần còn lại tất toán TK treo.
+ * tồn, phần đã khớp phiếu nhập theo `matchedPart`, phần còn lại tất toán TK treo theo tiền hóa đơn.
  */
 export function purchaseAccrualParts(
   items: AccrualInvoiceItem[],
   context: PurchaseAccrualContext,
 ): AccrualParts {
   const itemLines: PostingItemLine[] = [];
+  const extraLines: PostingPrebuiltLine[] = [];
   const oldQty = receivedBeforeStart(context.receipts);
   let priceDiff = false;
   for (const item of items) {
-    const open = round(Math.max(0, item.amount - item.offsetAmount));
-    const openQty = item.amount > 0 ? (item.qty * open) / item.amount : 0;
+    const matched = matchedPart(item, context);
+    itemLines.push(...matched.itemLines);
+    extraLines.push(...matched.extraLines);
+    priceDiff ||= matched.priceDiff;
+    const uncovered = round(Math.max(0, item.amount - item.offsetAmount));
+    const uncoveredQty =
+      item.amount > 0 ? (item.qty * uncovered) / item.amount : 0;
+    const open = round(Math.max(0, uncovered - matched.covered));
+    const openQty = Math.max(0, uncoveredQty - matched.coveredQty);
     const code = item.itemCode ?? '';
     const directQty = Math.min(oldQty.get(code) ?? 0, openQty);
     const direct = directQty > 0 ? round((open * directQty) / openQty) : 0;
@@ -219,9 +358,12 @@ export function purchaseAccrualParts(
   }
   return {
     itemLines,
-    extraLines: [],
+    extraLines,
     warnings: priceDiff ? ['ACCRUAL_PRICE_DIFF'] : [],
-    branchIds: uniqueBranches(context.receipts),
+    branchIds: uniqueBranches([
+      ...(context.matches ?? []),
+      ...context.receipts,
+    ]),
   };
 }
 

@@ -10,7 +10,10 @@ import { GarageGoodsReceipt } from './entities/garage-goods-receipt.entity';
 import { CreateGarageGoodsReceiptDto } from './dto/create-garage-goods-receipt.dto';
 import { QueryGarageGoodsReceiptDto } from './dto/query-garage-goods-receipt.dto';
 import { UpdateGarageGoodsReceiptDto } from './dto/update-garage-goods-receipt.dto';
-import { toGarageGoodsReceiptResponse } from './helpers/garage-goods-receipt.mapper';
+import {
+  toGarageGoodsReceiptResponse,
+  withInvoiceStates,
+} from './helpers/garage-goods-receipt.mapper';
 import { GarageGoodsReceiptCommandService } from './services/garage-goods-receipt-command.service';
 import { GarageGoodsReceiptQueryService } from './services/garage-goods-receipt-query.service';
 
@@ -27,11 +30,17 @@ export class GarageGoodsReceiptsCoreService {
     const orders = await this.query.findOrderSummaries(
       page.items.map((item) => item.garageProcurementOrderId ?? ''),
     );
+    const states = await this.query.findInvoiceStates(
+      page.items.map((item) => item.id),
+    );
     return toPaginatedResult(
       page.items.map((item) =>
-        toGarageGoodsReceiptResponse(
-          item,
-          orders.get(item.garageProcurementOrderId ?? ''),
+        withInvoiceStates(
+          toGarageGoodsReceiptResponse(
+            item,
+            orders.get(item.garageProcurementOrderId ?? ''),
+          ),
+          states.get(item.id),
         ),
       ),
       page.page,
@@ -139,9 +148,13 @@ export class GarageGoodsReceiptsCoreService {
       [entity.garageProcurementOrderId ?? ''],
       manager,
     );
-    const response = toGarageGoodsReceiptResponse(
-      entity,
-      orders.get(entity.garageProcurementOrderId ?? ''),
+    const states = await this.query.findInvoiceStates([entity.id], manager);
+    const response = withInvoiceStates(
+      toGarageGoodsReceiptResponse(
+        entity,
+        orders.get(entity.garageProcurementOrderId ?? ''),
+      ),
+      states.get(entity.id),
     );
     if (entity.status === 'POSTED') {
       const reason = await this.query.findReverseBlockedReason(entity, manager);

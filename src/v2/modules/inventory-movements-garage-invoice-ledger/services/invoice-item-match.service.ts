@@ -41,7 +41,9 @@ const unitKey = (unit: string | null | undefined): string =>
   (unit ?? '').trim().toLowerCase();
 
 /** Đơn giá trước thuế của dòng: lấy đơn giá, thiếu thì chia thành tiền trước thuế cho số lượng. */
-export function lineUnitCost(line: InvoiceLineRow): number {
+export function lineUnitCost(
+  line: Pick<InvoiceLineRow, 'unitPrice' | 'quantity' | 'preVatAmount'>,
+): number {
   const price = Number(line.unitPrice);
   if (Number.isFinite(price) && price > 0) return price;
   const qty = Number(line.quantity);
@@ -111,11 +113,11 @@ export class InvoiceItemMatchService {
     return rows[0];
   }
 
-  /** Tạo liên kết `MATCHED` cho các dòng tự ghép được. Trả số dòng vừa ghép. */
-  async autoMatch(m: EntityManager, invoiceIds: string[]): Promise<number> {
-    const lines = await this.findUnlinkedLines(m, invoiceIds);
-    if (lines.length === 0) return 0;
-
+  /** Mã hàng suy ra được của từng dòng (theo id): mã trên hóa đơn trùng danh mục, rồi tên đã học kèm đơn vị. */
+  async knownCodes(
+    m: EntityManager,
+    lines: Pick<InvoiceLineRow, 'id' | 'itemCode' | 'description' | 'unit'>[],
+  ): Promise<Map<string, string>> {
     const codes = [
       ...new Set(
         lines
@@ -151,10 +153,23 @@ export class InvoiceItemMatchService {
       }
     }
 
-    const links = lines.flatMap((line) => {
+    const known = new Map<string, string>();
+    for (const line of lines) {
       const code =
         byCode.get((line.itemCode ?? '').trim().toUpperCase()) ??
         byAlias.get(`${aliasOf(line.description)}|${unitKey(line.unit)}`);
+      if (code) known.set(line.id, code);
+    }
+    return known;
+  }
+
+  /** Tạo liên kết `MATCHED` cho các dòng tự ghép được. Trả số dòng vừa ghép. */
+  async autoMatch(m: EntityManager, invoiceIds: string[]): Promise<number> {
+    const lines = await this.findUnlinkedLines(m, invoiceIds);
+    if (lines.length === 0) return 0;
+    const known = await this.knownCodes(m, lines);
+    const links = lines.flatMap((line) => {
+      const code = known.get(line.id);
       if (!code) return [];
       return [
         m.create(InvoiceItemLinkGarage, {

@@ -163,6 +163,23 @@ export async function findOffsettingInvoices(
   return rows.map((row) => row.invoiceNo);
 }
 
+/** Phiếu có dòng đang chốt không có hóa đơn: hàng đã sang ngăn khác nên phải bỏ chốt trước khi hoàn nhập. */
+export async function hasConfirmedNoInvoice(
+  manager: EntityManager,
+  receiptId: string,
+): Promise<boolean> {
+  const rows = (await manager.query(
+    `SELECT 1 FROM "goods_receipt_no_invoice_garage" n
+       JOIN "goods_receipt_lines_garage" rl ON rl."id" = n."receipt_line_id"
+      WHERE rl."garage_goods_receipt_id" = $1 AND n."reverted_at" IS NULL LIMIT 1`,
+    [receiptId],
+  )) as unknown[];
+  return rows.length > 0;
+}
+
+export const NO_INVOICE_CONFIRMED_MESSAGE =
+  'Phiếu nhập có dòng đã chốt không có hóa đơn. Bấm Chờ lại hóa đơn trên phiếu trước khi hủy.';
+
 /**
  * Chỉ cho hoàn nhập khi hàng của phiếu chưa xuất/điều chỉnh (đã dùng thì ném lỗi nghiệp vụ). Phiếu đang được
  * hóa đơn thay thế bù thì báo rõ hóa đơn cần gỡ bù trước, thay vì báo chung là hàng đã dùng.
@@ -177,6 +194,9 @@ export async function assertGoodsUnused(
     throw new ConflictException(
       `Phiếu nhập đang được hóa đơn ${invoices.join(', ')} bù. Gỡ phần bù ở tab Ghép dòng hóa đơn trước khi hủy phiếu.`,
     );
+  }
+  if (await hasConfirmedNoInvoice(manager, receipt.id)) {
+    throw new ConflictException(NO_INVOICE_CONFIRMED_MESSAGE);
   }
   const reason = await findReverseBlockedReason(manager, receipt, lines);
   if (reason) throw new ConflictException(reason);

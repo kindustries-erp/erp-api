@@ -2,7 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
-import { findReverseBlockedReason } from '@/v2/modules/procurement-process-garage/helpers/garage-receipt-process.helper';
+import {
+  findReverseBlockedReason,
+  hasConfirmedNoInvoice,
+  NO_INVOICE_CONFIRMED_MESSAGE,
+} from '@/v2/modules/procurement-process-garage/helpers/garage-receipt-process.helper';
+import {
+  readReceiptInvoiceStates,
+  type ReceiptLineInvoiceInfo,
+} from '@/v2/modules/goods-receipt-invoices-garage/helpers/receipt-invoice-states.reader';
 import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
 import { QueryGarageGoodsReceiptDto } from '../dto/query-garage-goods-receipt.dto';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
@@ -180,12 +188,23 @@ export class GarageGoodsReceiptQueryService {
     return findTableColumnOptions(qb, def, search, page, pageSize);
   }
 
+  /** Trạng thái hóa đơn từng dòng, gom theo phiếu. */
+  findInvoiceStates(
+    receiptIds: string[],
+    manager: EntityManager = this.repo.manager,
+  ): Promise<Map<string, ReceiptLineInvoiceInfo[]>> {
+    return readReceiptInvoiceStates(manager, receiptIds);
+  }
+
   /** Lý do không hoàn nhập được phiếu đã ghi sổ; null khi hàng chưa dùng hoặc phiếu chưa POSTED. */
   async findReverseBlockedReason(
     entity: GarageGoodsReceipt,
     manager: EntityManager = this.repo.manager,
   ): Promise<string | null> {
     if (entity.status !== 'POSTED') return null;
+    if (await hasConfirmedNoInvoice(manager, entity.id)) {
+      return NO_INVOICE_CONFIRMED_MESSAGE;
+    }
     return findReverseBlockedReason(manager, entity, entity.lines ?? []);
   }
 

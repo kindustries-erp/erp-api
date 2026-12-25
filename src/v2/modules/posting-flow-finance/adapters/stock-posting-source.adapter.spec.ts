@@ -122,6 +122,7 @@ describe('StockPostingSourceAdapter', () => {
       stub('PURCHASE_ACCEPTANCE', 1),
       stub('GARAGE_PAYMENT', 1),
       stub('STOCK_TRANSFER', 1),
+      stub('RECEIPT_NO_INVOICE', 1),
     ];
     const adapter = new StockPostingSourceAdapter(
       ...(parts as unknown as ConstructorParameters<
@@ -129,12 +130,12 @@ describe('StockPostingSourceAdapter', () => {
       >),
     );
     const manager = {} as EntityManager;
-    expect(await adapter.find(manager, range, 100)).toHaveLength(10);
+    expect(await adapter.find(manager, range, 100)).toHaveLength(11);
     expect(await adapter.find(manager, range, 3)).toHaveLength(3);
     await adapter.load(manager, 'SERVICE_CASE', 'c1');
     expect(parts[4].load).toHaveBeenCalledWith(manager, 'c1');
     expect(await adapter.load(manager, 'INVOICE', 'x')).toBeNull();
-    expect(adapter.sourceTypes).toHaveLength(8);
+    expect(adapter.sourceTypes).toHaveLength(9);
   });
 });
 

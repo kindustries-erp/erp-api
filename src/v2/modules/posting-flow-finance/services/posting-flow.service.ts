@@ -133,7 +133,7 @@ export class PostingFlowService
 
   /**
    * Phiếu nhập hoặc phiếu dịch vụ đổi thì số treo chờ hóa đơn đổi theo: làm mới bút toán đang có của hóa đơn mua
-   * gắn đơn mua đó và hóa đơn bán gắn phiếu đó. Không tạo bút toán mới.
+   * gắn đơn mua đó hoặc đã khớp phiếu đó, và hóa đơn bán gắn phiếu dịch vụ. Không tạo bút toán mới.
    */
   private async refreshAccrualInvoices(
     ids: string[],
@@ -147,7 +147,12 @@ export class PostingFlowService
          UNION
          SELECT o.supplier_invoice_id FROM goods_receipts_garage r
            JOIN proc_orders_garage o ON o.id = r.garage_procurement_order_id
-          WHERE r.id = ANY($1::uuid[]) AND o.supplier_invoice_id IS NOT NULL`,
+          WHERE r.id = ANY($1::uuid[]) AND o.supplier_invoice_id IS NOT NULL
+         UNION
+         SELECT l.invoice_id FROM goods_receipt_invoice_matches_garage x
+           JOIN invoice_item_links_garage l ON l.id = x.link_id
+           JOIN goods_receipt_lines_garage rl ON rl.id = x.receipt_line_id
+          WHERE rl.garage_goods_receipt_id = ANY($1::uuid[]) AND x.removed_at IS NULL`,
         [ids],
       );
       await this.refreshQuietly(

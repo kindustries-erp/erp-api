@@ -244,6 +244,14 @@ export class InvoiceItemLinkResponseDto {
   needsOffset: boolean;
   @ApiPropertyOptional({ nullable: true, type: String })
   offsetReceiptNo: string | null;
+  @ApiProperty({
+    description: 'Số lượng đã khớp với phiếu nhập chờ hóa đơn (dòng mua)',
+  })
+  receiptMatchedQty: number;
+  @ApiProperty({
+    description: 'Còn phiếu nhập cùng mã, cùng nhà cung cấp chờ hóa đơn',
+  })
+  receiptSuggested: boolean;
 }
 
 export class InvoiceItemLinkListResponseDto {

@@ -6,13 +6,15 @@ import { DataSource, EntityManager } from 'typeorm';
 
 import { StockMovementEngineService } from '@/v2/core/flows/inventory-movements';
 import { INVENTORY_MOVEMENTS_GARAGE_LEDGER as REAL_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
-import { onSiteWarehouseIds } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import type { UpdateInvoiceItemLinkDto } from '../dto/invoice-stock.dto';
 import { InvoiceItemLinkGarage } from '../entities/invoice-item-link-garage.entity';
 import { isInvoiceStockValid } from '../helpers/invoice-stock.planner';
 import type { InvoiceRow } from '../helpers/invoice-stock.queries';
 import {
-  NO_INVOICE_ON_HAND_SQL,
+  matchedQtyOfLink,
+  moveInvoiceBucket,
+} from '../helpers/invoice-bucket-move.helper';
+import {
   OFFSET_CANDIDATES_SQL,
   RECEIPT_LINE_SQL,
   RECEIPT_OFFSETS_SQL,
@@ -37,7 +39,8 @@ interface ReceiptLineRow {
   unit: string | null;
   qtyReceived: string;
   unitCost: string;
-  hasInvoice: boolean | null;
+  /** Phần không có hóa đơn của dòng: khai từ lúc nhập, hoặc kế toán đã chốt. */
+  noInvoiceQty: string;
   usedQty: string;
   onHandNoInvoice?: string;
   sameSupplier?: boolean;
@@ -159,77 +162,34 @@ export class InvoiceReceiptOffsetService {
     const row = rows[0] ?? fail('Không tìm thấy dòng phiếu nhập.');
     if (row.status !== 'POSTED')
       fail('Phiếu nhập chưa ghi sổ hoặc đã hủy nên không bù được.');
-    if (row.hasInvoice !== false)
-      fail('Dòng phiếu nhập này đã khai có hóa đơn, không cần bù.');
+    if (!(Number(row.noInvoiceQty) > 0))
+      fail(
+        'Dòng phiếu nhập này đang chờ hoặc đã có hóa đơn. Muốn bù bằng hóa đơn thay thế thì chốt không có hóa đơn trước.',
+      );
     if ((row.itemCode ?? '').toUpperCase() !== link.itemCode?.toUpperCase())
       fail(
         `Dòng phiếu nhập là mã ${row.itemCode ?? row.itemName}, khác mã đã ghép ${link.itemCode}.`,
       );
-    const remaining = Number(row.qtyReceived) - Number(row.usedQty);
+    const remaining = Number(row.noInvoiceQty) - Number(row.usedQty);
     if (qty > remaining + EPS)
       fail(`Dòng phiếu nhập chỉ còn ${remaining} chưa được bù.`);
 
-    const itemCode = row.itemCode || row.itemName;
-    const [stock] = (await m.query(NO_INVOICE_ON_HAND_SQL, [
-      itemCode,
-      row.branchId,
-    ])) as { onHand: string; movedAway: string; used: string }[];
-    // Chỉ chuyển ngăn phần còn trong kho; phần đã xuất chuyển sổ qua bút toán hóa đơn
-    const moveQty = round3(Math.min(qty, Math.max(0, Number(stock?.onHand))));
-    const issuedQty = round3(qty - moveQty);
-    // Hàng đã điều chuyển đi chưa hề xuất dùng: không chuyển giá vốn sang sổ có hóa đơn cho phần đó được.
-    if (Number(stock?.movedAway) > 0 && issuedQty > Number(stock.used) + EPS)
+    const matched = await matchedQtyOfLink(m, link.id);
+    if (qty > Number(link.qty) - matched + EPS)
       fail(
-        `Kho của chi nhánh nhập chỉ còn ${moveQty}, đã xuất dùng ${Number(stock.used)}; phần còn lại đang chuyển hoặc đã sang chi nhánh khác. Hãy chuyển hàng về trước hoặc giảm số lượng bù.`,
+        `Dòng hóa đơn đã khớp ${matched} với phiếu nhập khác, chỉ còn bù được ${round3(Number(link.qty) - matched)}.`,
       );
-
     const postingId = randomUUID();
-    const ctx = {
-      branchId: row.branchId,
+    const { issuedQty } = await moveInvoiceBucket(m, this.engine, {
+      line: row,
+      qty,
+      from: 0,
       documentType: GARAGE_INVOICE_OFFSET_DOCUMENT,
       documentId: postingId,
       transactionDate: laterDate(invoice.invoiceDate, row.receiptDate),
-      createdBy: actor,
-    };
-    const base = {
-      itemCode,
-      itemName: row.itemName,
-      unit: row.unit || 'Cái',
-      qty: moveQty,
-      transactionType: 'ADJUSTMENT' as const,
-    };
-    const warehouseOrder =
-      moveQty > 0 ? await onSiteWarehouseIds(m, row.branchId) : [];
-    try {
-      if (moveQty > 0)
-        await m.transaction(async (savepoint) => {
-          const [out] = await this.engine.post(savepoint, REAL_LEDGER, ctx, [
-            {
-              ...base,
-              direction: 'OUT',
-              invoiceFlag: 0,
-              // Hàng nằm ở kho nào cũng đổi ngăn được, kể cả kho hàng lỗi.
-              warehouseOrder,
-            },
-          ]);
-          await this.engine.post(
-            savepoint,
-            REAL_LEDGER,
-            ctx,
-            out.allocations.map((part) => ({
-              ...base,
-              qty: part.qty,
-              warehouseId: part.warehouseId,
-              direction: 'IN' as const,
-              invoiceFlag: 1 as const,
-              unitCost: part.unitCost,
-            })),
-          );
-        });
-    } catch (error) {
-      if (!(error instanceof BadRequestException)) throw error;
-      fail(`Không chuyển được hàng sang ngăn có hóa đơn: ${error.message}`);
-    }
+      actor,
+      action: 'bù',
+    });
     link.offsetReceiptLineId = row.id;
     link.offsetQty = String(qty);
     link.offsetIssuedQty = issuedQty > 0 ? String(issuedQty) : null;
@@ -279,7 +239,7 @@ export class InvoiceReceiptOffsetService {
     ])) as ReceiptLineRow[];
     return {
       items: rows.map((row) => {
-        const remaining = Number(row.qtyReceived) - Number(row.usedQty);
+        const remaining = Number(row.noInvoiceQty) - Number(row.usedQty);
         const onHand = Number(row.onHandNoInvoice ?? 0);
         return {
           id: row.id,

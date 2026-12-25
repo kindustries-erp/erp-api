@@ -141,7 +141,10 @@ function calculateFifo(
 }
 
 /** Loại chứng từ ghi trong sổ kho → bảng và cột số phiếu. Tên bảng cố định, không lấy từ request. */
-const DOCUMENT_NUMBER_SOURCES: Record<string, { table: string; no: string }> = {
+const DOCUMENT_NUMBER_SOURCES: Record<
+  string,
+  { table: string; no: string } | { sql: string }
+> = {
   GOODS_RECEIPT_GARAGE: { table: 'goods_receipts_garage', no: 'receipt_no' },
   GARAGE_STOCK_RECEIPT: { table: 'garage_stock_receipts', no: 'voucher_no' },
   GARAGE_STOCK_ISSUE: { table: 'garage_stock_issues', no: 'voucher_no' },
@@ -150,6 +153,13 @@ const DOCUMENT_NUMBER_SOURCES: Record<string, { table: string; no: string }> = {
     no: 'voucher_no',
   },
   GARAGE_STOCK_TRANSFER: { table: 'garage_stock_transfers', no: 'voucher_no' },
+  // Lần chốt không có hóa đơn không có số riêng: hiện số phiếu nhập.
+  GARAGE_RECEIPT_NO_INVOICE: {
+    sql: `SELECT n."id", r."receipt_no" AS "no" FROM "goods_receipt_no_invoice_garage" n
+      JOIN "goods_receipt_lines_garage" rl ON rl."id" = n."receipt_line_id"
+      JOIN "goods_receipts_garage" r ON r."id" = rl."garage_goods_receipt_id"
+     WHERE n."id" = ANY($1::uuid[])`,
+  },
 };
 
 /**
@@ -170,9 +180,11 @@ export async function resolveDocumentNumbers(
   }
   await Promise.all(
     [...byType].map(async ([type, ids]) => {
-      const { table, no } = DOCUMENT_NUMBER_SOURCES[type];
+      const source = DOCUMENT_NUMBER_SOURCES[type];
       const rows: { id: string; no: string }[] = await dataSource.query(
-        `SELECT "id", "${no}" AS "no" FROM "${table}" WHERE "id" = ANY($1::uuid[])`,
+        'sql' in source
+          ? source.sql
+          : `SELECT "id", "${source.no}" AS "no" FROM "${source.table}" WHERE "id" = ANY($1::uuid[])`,
         [[...ids]],
       );
       for (const row of rows) docMap.set(`${type}:${row.id}`, row.no);

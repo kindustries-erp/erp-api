@@ -11,7 +11,6 @@ import {
   GARAGE_INVOICE_STOCK_DOCUMENT,
   INVENTORY_MOVEMENTS_GARAGE_INVOICE_LEDGER as LEDGER,
 } from '../config/inventory-movements-garage-invoice-ledger.config';
-import type { UpdateInvoiceItemLinkDto } from '../dto/invoice-stock.dto';
 import { InvoiceItemLinkGarage } from '../entities/invoice-item-link-garage.entity';
 import {
   emptyResult,
@@ -36,7 +35,7 @@ import { InvoiceReceiptOffsetService } from './invoice-receipt-offset.service';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const validUuid = (value: string | null | undefined) =>
+export const validUuid = (value: string | null | undefined) =>
   value && UUID_RE.test(value) ? value : null;
 
 /** Số hóa đơn mỗi lô tự ghép khi quét lại. */
@@ -66,7 +65,7 @@ export class GarageInvoiceStockService {
   ) {}
 
   /** Sau commit: ghép mã hàng đổi tài khoản của dòng hóa đơn, hạch toán dựng lại bút toán đang có. */
-  private published(ids: string[], actorId: string | null): Promise<void> {
+  published(ids: string[], actorId: string | null): Promise<void> {
     return this.bus.publish([
       {
         type: 'DOCUMENT_CHANGED',
@@ -190,100 +189,8 @@ export class GarageInvoiceStockService {
     return rows.map((row) => row.id);
   }
 
-  /** Ghép tay, bỏ qua hoặc đưa một dòng hóa đơn về chờ ghép, rồi khớp lại sổ của hóa đơn đó. */
-  async setLink(
-    invoiceItemId: string,
-    dto: UpdateInvoiceItemLinkDto,
-    actorId: string | null,
-  ): Promise<void> {
-    const hasCode = typeof dto.itemCode === 'string' && dto.itemCode.trim();
-    if (Boolean(hasCode) === (dto.ignored !== undefined)) {
-      throw new BadRequestException(
-        'Gửi `itemCode` để ghép, hoặc `ignored` để bỏ qua; không gửi cả hai.',
-      );
-    }
-    let invoiceId: string | null = null;
-    await this.dataSource.transaction(async (m) => {
-      const line = await this.matcher.findLine(m, invoiceItemId);
-      invoiceId = line.invoiceId;
-      await lockInvoice(m, line.invoiceId);
-      const invoice = await loadInvoice(m, line.invoiceId);
-      if (!invoice) return;
-      const actor = validUuid(actorId);
-      let link = await m.findOne(InvoiceItemLinkGarage, {
-        where: { invoiceItemId },
-      });
-      if (!link) {
-        link = m.create(InvoiceItemLinkGarage, {
-          invoiceId: line.invoiceId,
-          invoiceItemId,
-          direction: line.direction,
-          qty: String(line.quantity ?? 0),
-          unitCost: String(lineUnitCost(line)),
-          status: 'PENDING',
-        });
-      }
-
-      if (hasCode) {
-        if (!(Number(line.quantity) > 0)) {
-          throw new BadRequestException(
-            'Dòng hóa đơn không có số lượng nên không ghi kho được.',
-          );
-        }
-        const item = await this.matcher.requireItem(m, dto.itemCode!);
-        const sameOffset = this.offsets.same(link, item.itemCode, dto);
-        if (!sameOffset) await this.offsets.release(m, link, invoice, actor);
-        // Dòng thay thế: kho hóa đơn theo món ghi trên hóa đơn, tài khoản và phần bù theo hàng thực
-        const stockCode = dto.substitute
-          ? await this.matcher.invoiceItemCode(m, line, item, dto)
-          : null;
-        const unchanged =
-          link.itemCode === item.itemCode &&
-          (link.invoiceItemCode ?? null) === stockCode &&
-          (link.status === 'POSTED' || link.status === 'MATCHED');
-        if (!unchanged) {
-          await this.mustReverse(m, link, invoice, actor);
-          link.itemCode = item.itemCode;
-          link.invoiceItemCode = stockCode;
-          link.qty = String(line.quantity);
-          link.unitCost = String(lineUnitCost(line));
-          link.status = 'MATCHED';
-          link.note = null;
-        }
-        link.matchedBy = 'MANUAL';
-        link.isSubstitute = Boolean(dto.substitute);
-        // Tên trên hóa đơn học về mã kho hóa đơn theo dõi: dòng thay thế là món ghi trên hóa đơn
-        await this.matcher.learnAlias(
-          m,
-          line,
-          stockCode ?? item.itemCode,
-          actor,
-        );
-        if (!sameOffset) await this.offsets.apply(m, link, invoice, dto, actor);
-      } else {
-        await this.offsets.release(m, link, invoice, actor);
-        link.isSubstitute = false;
-        await this.mustReverse(m, link, invoice, actor);
-        link.itemCode = null;
-        link.invoiceItemCode = null;
-        link.matchedBy = dto.ignored ? 'MANUAL' : null;
-        link.status = dto.ignored ? 'IGNORED' : 'PENDING';
-        link.note = null;
-      }
-      if (link.status === 'PENDING') {
-        // Về chờ ghép: bỏ bản ghi liên kết để dòng lại được tự ghép ở lần quét sau
-        if (link.id) await m.delete(InvoiceItemLinkGarage, { id: link.id });
-      } else {
-        link.updatedBy = actor;
-        await m.save(InvoiceItemLinkGarage, link);
-      }
-      await this.syncInvoice(m, line.invoiceId, actorId, false);
-    });
-    if (invoiceId) await this.published([invoiceId], actorId);
-  }
-
   /** Trước khi đổi mã hoặc bỏ ghép: số đã ghi sổ phải đảo được, không thì dừng và báo lý do. */
-  private async mustReverse(
+  async mustReverse(
     m: EntityManager,
     link: InvoiceItemLinkGarage,
     invoice: InvoiceRow,
@@ -298,7 +205,8 @@ export class GarageInvoiceStockService {
     }
   }
 
-  private async syncInvoice(
+  /** Khớp sổ kho hóa đơn của một hóa đơn trong transaction đang mở; `autoMatch` thì khóa và tự ghép dòng trước. */
+  async syncInvoice(
     m: EntityManager,
     invoiceId: string,
     actorId: string | null,

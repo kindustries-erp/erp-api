@@ -21,6 +21,8 @@ import {
   type AccruedReceiptRow,
   accruesOn,
   invoiceAccrualFrom,
+  MATCHED_RECEIPTS_SQL,
+  type MatchedReceiptRow,
 } from '../helpers/pending-invoice-accrual';
 import {
   type InvoiceAcceptedRow,
@@ -213,7 +215,7 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
   /**
    * Phần treo chờ hóa đơn mà từng hóa đơn phải tất toán. Chưa bật hoặc danh mục chưa có TK treo thì rỗng.
    * Hóa đơn mua trước ngày bật giữ cách ghi thẳng vào hàng tồn, trừ khi đơn mua đã có phiếu nhập từ ngày bật
-   * (phiếu đó đã ghi tăng hàng tồn và treo). Phần hàng nhập trước ngày bật do `purchaseAccrualParts` tách ra.
+   * hoặc hóa đơn đã khớp phiếu nhập từ ngày bật (phiếu đó đã ghi tăng hàng tồn và treo). Phần hàng nhập trước ngày bật do `purchaseAccrualParts` tách ra.
    */
   private async accruals(
     manager: EntityManager,
@@ -237,6 +239,12 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
           from,
         ])
       : [];
+    const matches: MatchedReceiptRow[] = purchases.length
+      ? await manager.query(MATCHED_RECEIPTS_SQL, [
+          purchases.map((r) => r.id),
+          from,
+        ])
+      : [];
     const cases: AccruedCaseRow[] =
       saleIds.length && casesFrom
         ? await manager.query(
@@ -248,12 +256,18 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
     const { purchaseAccrualId, saleAccrualId, receivableId } =
       await this.rules.defaults(manager);
     const receiptsOf = groupByInvoice(receipts);
+    const matchesOf = groupByInvoice(matches);
     for (const { id, invoice_date } of purchaseAccrualId ? purchases : []) {
       const own = receiptsOf.get(id) ?? [];
-      const accrued = own.some((r) => !r.before_start);
+      const matched = matchesOf.get(id) ?? [];
+      const accrued = [...own, ...matched].some((r) => !r.before_start);
       if (!accrued && !accruesOn(invoice_date, from)) continue;
       result.set(id, {
-        purchase: { accountId: purchaseAccrualId!, receipts: own },
+        purchase: {
+          accountId: purchaseAccrualId!,
+          receipts: own,
+          matches: matched,
+        },
       });
     }
     if (saleAccrualId) {

@@ -188,3 +188,29 @@ Module `garage-goods-receipts` (`src/v2/modules/goods-receipts-garage/`) sử d�
 ## Kho nhận hàng (2026-12-25, KINDU-6243)
 
 Phiếu nhập có `warehouseId` (null: kho mặc định của chi nhánh). Kho phải đang dùng và thuộc chi nhánh của phiếu. Chi tiết ở skill `inventory-movements-core`, mục "Nhiều kho và điều chuyển Garage".
+
+## Ba trạng thái hóa đơn và tự khớp (2026-12-25, KINDU-6266)
+
+Module `src/v2/modules/goods-receipt-invoices-garage`, route `api/v2/goods-receipt-invoices-garage`. Đọc theo quyền `GARAGE_GOODS_RECEIPTS` READ, ghi theo `GARAGE_INVOICE_STOCK` UPDATE.
+
+- **Trạng thái dòng tính ra, không lưu cột:** `PENDING` (chờ hóa đơn), `INVOICED`, `NO_INVOICE`. Nguồn: `has_invoice`, số đã khớp (`goods_receipt_invoice_matches_garage`, cặp có `removed_at` null), số được hóa đơn thay thế bù, số đã chốt (`goods_receipt_no_invoice_garage`, `reverted_at` null). Hàm `lineInvoiceStatus`, đọc theo lô bằng `readReceiptInvoiceStates`. Response phiếu nhập có `invoiceStatus`, `matchedQty`, `noInvoiceQty`, `matchedInvoices`.
+- **Client không còn gửi `hasInvoice`.** Trống là chờ hóa đơn. `false` của phiếu cũ hiểu là không có hóa đơn và giữ nguyên.
+- **Tự khớp** (`receipt-invoice-match.planner.ts`): cùng mã số thuế, cùng mã hàng, số lượng bằng nhau, giá lệch không quá 1%, đúng một cặp phù hợp theo cả hai chiều. Đơn mua đã gắn hóa đơn thì chỉ xét phiếu của đơn đó. Chạy khi hóa đơn được đồng bộ, ghép mã, quét lại, và khi phiếu nhập ghi sổ. Lỗi khớp chỉ ghi log.
+- **Khớp tay** `POST matches` thay số lượng của cặp, không cộng dồn. Cặp đã gỡ giữ lại với `removed_at` để không tự khớp lại.
+- **Chốt không có hóa đơn** chuyển hàng còn trong kho từ ngăn 1 sang ngăn 0, giữ kho và giá vốn (`moveInvoiceBucket`), ghi `issued_qty` cho phần đã xuất. Chứng từ sổ kho `GARAGE_RECEIPT_NO_INVOICE`, documentId là id dòng chốt.
+- **Hóa đơn thay thế bù được cả phần đã chốt** (`noInvoiceQty` trong `receipt-offset.sql.ts`), không chỉ dòng `has_invoice = false`. Đang bù thì không bỏ chốt được.
+- **Hủy phiếu nhập:** cặp đã khớp tự gỡ; dòng đang chốt hoặc đang được bù thì phải gỡ trước.
+- Xóa hóa đơn bằng tay chỉ cập nhật cặp khớp và phần bù ở lượt đồng bộ hoặc lượt quét kế tiếp.
+- Khóa: mọi lệnh ghi khóa dòng phiếu nhập bằng `lockReceiptLines`, chung khóa với việc bù.
+- Smoke `garage-receipt-invoice` (32 kiểm tra). Migration `20261225180000`.
+
+## Chọn một hóa đơn cho cả phiếu (2026-12-25, KINDU-6285)
+
+Kế toán làm theo cả phiếu, dữ liệu vẫn lưu theo món trong `goods_receipt_invoice_matches_garage`. Không ràng buộc 1 phiếu 1 hóa đơn: phiếu nhận được nhiều hóa đơn, hóa đơn chia được cho nhiều phiếu.
+
+- **Route** `goods-receipt-invoices-garage/receipts/:receiptId/invoices`: `GET ?search=` danh sách hóa đơn, `GET /:invoiceId` bảng xếp sẵn, `POST /:invoiceId` khớp, `DELETE /:invoiceId` gỡ cả hóa đơn khỏi phiếu. Hai lệnh ghi bắt buộc `Idempotency-Key`.
+- **Danh sách** lọc theo mã số thuế nhà cung cấp, gồm cả hóa đơn chưa gắn mã hàng; thiếu mã số thuế ở một bên thì phải tìm theo số mới hiện. Xét tối đa 200 hóa đơn gần ngày nhập nhất. Hóa đơn gắn ở đơn mua đứng đầu, rồi tới số món hợp, rồi tới tiền gần nhất.
+- **Xếp sẵn** (`receipt-invoice-proposal.ts`): mã đã gắn, tên đã học, trùng tên, cuối cùng là trùng số lượng và đơn giá. Hai cách sau chỉ xếp khi duy nhất hai chiều; không chắc thì để trống.
+- **Khớp** (`ReceiptInvoiceDocumentService.match`): `qty` là số khớp thêm, khác với `POST matches` (số tổng của cặp). Dòng chưa có mã được gắn mã của món và nhớ tên (`InvoiceItemLinkCommandService.assignCode`); dòng đã gắn mã khác thì 400. Một món lỗi thì hủy cả lần khớp. Khóa hóa đơn trước, dòng phiếu nhập sau.
+- **Gỡ** giữ lại mã đã gắn và tên đã nhớ, cặp không tự khớp lại.
+- **Tự khớp cả phiếu** (`planDocumentMatches`), chạy sau lượt từng cặp: phiếu từ hai món chờ trở lên, mọi món hợp với đúng một hóa đơn, hóa đơn đó không hợp trọn phiếu nào khác. Có cặp từng bị gỡ thì bỏ cả phiếu. Khi có phạm vi, `scopeCodes` mở rộng mã và nạp đủ dòng của từng chứng từ để không kết luận duy nhất sai.

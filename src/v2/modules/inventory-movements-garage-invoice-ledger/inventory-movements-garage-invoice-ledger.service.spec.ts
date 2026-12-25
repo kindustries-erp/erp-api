@@ -4,7 +4,8 @@ import { InventoryMovementsGarageInvoiceLedgerService } from './inventory-moveme
 function build(rows: unknown[] = []) {
   const dataSource = { query: jest.fn(async () => rows) };
   const links = { list: jest.fn(async () => ({ items: [] })) };
-  const stock = { setLink: jest.fn(), rescan: jest.fn(async () => ({})) };
+  const stock = { rescan: jest.fn(async () => ({})) };
+  const commands = { setLink: jest.fn() };
   const offsets = {
     candidates: jest.fn(async () => ({ items: [] })),
     byReceipt: jest.fn(async () => ({ items: [] })),
@@ -14,8 +15,9 @@ function build(rows: unknown[] = []) {
     links as never,
     stock as never,
     offsets as never,
+    commands as never,
   );
-  return { service, dataSource, links, stock, offsets };
+  return { service, dataSource, links, stock, offsets, commands };
 }
 
 describe('InventoryMovementsGarageInvoiceLedgerService', () => {
@@ -77,13 +79,13 @@ describe('InventoryMovementsGarageInvoiceLedgerService', () => {
   });
 
   it('links, setLink, rescan chuyển tiếp kèm người thao tác', async () => {
-    const { service, links, stock } = build();
+    const { service, links, stock, commands } = build();
     await service.listLinks({ status: 'PENDING' });
     expect(links.list).toHaveBeenCalledWith({ status: 'PENDING' });
     expect(await service.setLink('ii1', { itemCode: 'PT-1' }, 'u1')).toEqual({
       message: 'Đã cập nhật ghép dòng hóa đơn',
     });
-    expect(stock.setLink).toHaveBeenCalledWith(
+    expect(commands.setLink).toHaveBeenCalledWith(
       'ii1',
       { itemCode: 'PT-1' },
       'u1',

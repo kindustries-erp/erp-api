@@ -1,7 +1,8 @@
 /**
  * SQL của việc bù phiếu nhập không hóa đơn bằng dòng hóa đơn thay thế. Số đã bù của một dòng phiếu nhập
  * là tổng `offset_qty` của các liên kết đã chuyển ngăn (`offset_posting_id` khác null), không tính dòng
- * hóa đơn đang xét (`$1`).
+ * hóa đơn đang xét (`$1`). Số không hóa đơn của dòng: cả dòng nếu khai "Không" từ lúc nhập, còn lại là
+ * phần kế toán đã chốt không có hóa đơn.
  */
 const RECEIPT_LINE_SELECT = `
   SELECT rl."id", r."id" AS "receiptId", r."receipt_no" AS "receiptNo",
@@ -10,7 +11,9 @@ const RECEIPT_LINE_SELECT = `
          r."branch_name" AS "branchName", r."status",
          rl."item_code" AS "itemCode", rl."item_name" AS "itemName", rl."unit",
          rl."qty_received" AS "qtyReceived", rl."unit_cost" AS "unitCost",
-         rl."has_invoice" AS "hasInvoice",
+         CASE WHEN rl."has_invoice" = false THEN rl."qty_received" ELSE COALESCE((
+           SELECT SUM(n."qty") FROM "goods_receipt_no_invoice_garage" n
+            WHERE n."receipt_line_id" = rl."id" AND n."reverted_at" IS NULL), 0) END AS "noInvoiceQty",
          COALESCE(u."used", 0) AS "usedQty"
     FROM "goods_receipt_lines_garage" rl
     JOIN "goods_receipts_garage" r
@@ -21,12 +24,12 @@ const RECEIPT_LINE_SELECT = `
          AND x."invoice_item_id" <> $1
     ) u ON true`;
 
-/** Số hàng không hóa đơn của một mã đang nằm ở kho Hàng đang chuyển của chi nhánh. */
-const inTransit = (item: string, branch: string) => `
+/** Số hàng của một ngăn hóa đơn đang nằm ở kho Hàng đang chuyển của chi nhánh. */
+const inTransit = (item: string, branch: string, flag: 0 | 1 = 0) => `
       SELECT SUM(s."qty_on_hand") AS "qty"
         FROM "garage_stock_warehouse_balances" s
         JOIN "garage_warehouses" w ON w."id" = s."warehouse_id" AND w."purpose" = 'TRANSIT'
-       WHERE s."ledger_scope" = 'GARAGE' AND s."invoice_flag" = 0
+       WHERE s."ledger_scope" = 'GARAGE' AND s."invoice_flag" = ${flag}
          AND s."item_code" = ${item} AND w."branch_id" = ${branch}`;
 
 /** `$1` dòng hóa đơn đang xét, `$2` dòng phiếu nhập. */
@@ -47,35 +50,35 @@ export const OFFSET_CANDIDATES_SQL = `
               AND bp."tax_code" = NULLIF(TRIM(inv."seller_tax_code"), '')
          ) AS "sameSupplier"
     FROM (${RECEIPT_LINE_SELECT}
-           WHERE rl."has_invoice" = false AND r."status" = 'POSTED'
+           WHERE r."status" = 'POSTED'
              AND UPPER(rl."item_code") = UPPER($2)) c
     LEFT JOIN "garage_stock_balances" b
       ON b."ledger_scope" = 'GARAGE' AND b."invoice_flag" = 0
      AND b."item_code" = c."itemCode" AND b."branch_id" IS NOT DISTINCT FROM c."branchId"
     LEFT JOIN LATERAL (${inTransit('c."itemCode"', 'c."branchId"')}) t ON true
-   WHERE c."qtyReceived" - c."usedQty" > 0
+   WHERE c."noInvoiceQty" - c."usedQty" > 0
    ORDER BY "sameSupplier" DESC, c."receiptDate" DESC, c."receiptNo" DESC
    LIMIT 50`;
 
 /**
- * Hàng không hóa đơn của một mã ở một chi nhánh trong sổ kho thật: `$1` mã hàng, `$2` chi nhánh.
+ * Hàng trong một ngăn hóa đơn của một mã ở một chi nhánh, theo sổ kho thật: `$1` mã hàng, `$2` chi nhánh.
  * `onHand` tồn tại chỗ, không tính hàng đang trên đường. `movedAway` số đang trên đường hoặc đã sang chi
  * nhánh khác. `used` số đã xuất dùng hoặc điều chỉnh giảm.
  */
-export const NO_INVOICE_ON_HAND_SQL = `
+export const bucketOnHandSql = (flag: 0 | 1): string => `
   SELECT GREATEST(COALESCE(b."qty", 0) - COALESCE(t."qty", 0), 0) AS "onHand",
          COALESCE(t."qty", 0) + GREATEST(COALESCE(x."moved", 0), 0) AS "movedAway",
          GREATEST(COALESCE(x."used", 0), 0) AS "used"
     FROM (SELECT SUM("qty_on_hand") AS "qty" FROM "garage_stock_balances"
-           WHERE "ledger_scope" = 'GARAGE' AND "invoice_flag" = 0
+           WHERE "ledger_scope" = 'GARAGE' AND "invoice_flag" = ${flag}
              AND "item_code" = $1 AND "branch_id" IS NOT DISTINCT FROM $2::uuid) b
-    CROSS JOIN (${inTransit('$1', '$2::uuid')}) t
+    CROSS JOIN (${inTransit('$1', '$2::uuid', flag)}) t
     CROSS JOIN (
       SELECT SUM("qty_out" - "qty_in") FILTER (WHERE "transaction_type" LIKE 'TRANSFER_BRANCH%') AS "moved",
              SUM("qty_out" - "qty_in") FILTER (
                WHERE "document_type" IN ('GARAGE_STOCK_ISSUE', 'GARAGE_STOCK_ADJUSTMENT')) AS "used"
         FROM "garage_stock_transactions"
-       WHERE "ledger_scope" = 'GARAGE' AND "invoice_flag" = 0
+       WHERE "ledger_scope" = 'GARAGE' AND "invoice_flag" = ${flag}
          AND "item_code" = $1 AND "branch_id" IS NOT DISTINCT FROM $2::uuid) x`;
 
 /** `$1` danh sách phiếu nhập: các dòng hóa đơn đang bù cho từng dòng phiếu nhập. */
