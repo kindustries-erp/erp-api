@@ -42,6 +42,8 @@ export enum ErpResource {
   GARAGE_STOCK_RECEIPTS = 'garage_stock_receipts', // api-v2-module:inventory-movements-garage-receipts:rbac-resource
   GARAGE_STOCK_ISSUES = 'garage_stock_issues', // api-v2-module:inventory-movements-garage-issues:rbac-resource
   GARAGE_STOCK_ADJUSTMENTS = 'garage_stock_adjustments', // api-v2-module:inventory-movements-garage-adjustments:rbac-resource
+  GARAGE_STOCK_TRANSFERS = 'garage_stock_transfers', // api-v2-module:inventory-movements-garage-transfers:rbac-resource
+  GARAGE_WAREHOUSES = 'garage_warehouses', // api-v2-module:warehouses-garage:rbac-resource
   GARAGE_STOCK_VOUCHERS = 'garage_stock_vouchers', // api-v2-module:inventory-movements-garage-vouchers:rbac-resource
   GARAGE_STOCK_LEDGER = 'garage_stock_ledger', // api-v2-module:inventory-movements-garage-ledger:rbac-resource
   GARAGE_INVOICE_STOCK = 'garage_invoice_stock', // api-v2-module:inventory-movements-garage-invoice-ledger:rbac-resource

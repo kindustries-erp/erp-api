@@ -132,3 +132,14 @@ bun .agents/skills/erp-api-structure/scripts/scan-oversized-files.ts --strict --
 - Column-options trả `{ items: { label, value }[], pagination }`. Dựng bằng `findTableColumnOptions` hoặc `emptyOptionsPage` (`src/common/utils/table-query`).
 - Builder: `buildPagination` / `toPagedList` / `toPaginatedResult` (`src/common/utils/paginated-result.ts`). DTO Swagger: `PaginationMetaDto`, `ColumnOptionsResponseDto`.
 - Web phải đọc `res.pagination.*`. Xem web `src/v2/shared/utils/v2FetchOptionsAdapter.ts`.
+
+## Danh mục dùng chung theo phân hệ và liên kết (2026-12-24, KINDU-6175)
+
+- **Nguyên tắc**: `business_partners_management` là danh mục gốc duy nhất. Phân hệ không có danh mục đối tác riêng; đối tác thuộc phân hệ nào thì có một dòng ở `business_partner_scopes_management`. Một đối tác dùng cho nhiều phân hệ = một bản ghi, nhiều dòng phân hệ.
+- **Bảng phân hệ** `business_partner_scopes_management`: `partner_id`, `group_key` (`GARAGE`, `VINFAST`; khai ở `PARTNER_SCOPE_GROUPS`), `role` (`CUSTOMER` / `VENDOR` / `BOTH`), `account_key`, `local_code` (mã riêng trong phân hệ; Garage là tài khoản KGara + mã khách trên phiếu). Unique: `(partner_id, group_key)` và `(group_key, account_key, local_code)`.
+- **Bảng liên kết** `business_partner_links_management`: nối hai đối tác thay cho gộp. `link_type` = `SAME_ENTITY` (cùng một đối tượng: tạo trùng, vừa là khách vừa là NCC) hoặc `RELATED`. Cặp lưu theo thứ tự id, gỡ là xóa mềm. Không gộp, không sửa mã, không chuyển chứng từ.
+- **API**: `GET /api/v2/business-partners?groupKey=GARAGE,VINFAST` (lọc theo phân hệ); response có `scopes`. `POST`/`PATCH` nhận `scopes: [{ groupKey, role?, accountKey?, localCode? }]`: gửi là thay toàn bộ, không gửi thì giữ nguyên; trong một dòng, không gửi `accountKey`/`localCode` thì giữ giá trị đang có, vai trò mặc định theo loại đối tác. `GET|POST /:id/links`, `DELETE /:id/links/:linkId`.
+- **Hai chiều với Garage**: tạo/sửa khách Garage gọi `ensurePartnerForGarageCustomer` (trùng MST thì nối, không thì tạo đối tác + dòng phân hệ). Gắn phân hệ `GARAGE` cho đối tác gọi `GaragePartnerBridgeService.syncFromPartner` (nối hoặc tạo khách Garage). `garage_customers.business_partner_id` là cầu nối.
+- **Bút toán**: `journal_entries_finance.partner_id` và `journal_entry_lines_finance.partner_id` (chỉ dòng 131/331). Adapter hạch toán tìm đối tác bằng `posting-flow-finance/helpers/posting-partner.sql.ts`.
+- **Script dữ liệu cũ**: `src/v2/modules/business-partners-management/scripts/unify-business-partners.ts` (dry-run mặc định; `--apply --confirm=<DB>`). Chạy `sync-from-invoices` trước. Chạy lại không tạo trùng. Đã chạy trên `erp_demo` 2026-12-24; staging và production chưa chạy.
+- **Ranh giới**: SQL ghi bảng sổ phải nằm trong `journal-entries-finance` (`helpers/journal-partner-backfill.sql.ts`), có test `journal-write-boundary.spec.ts` chặn.

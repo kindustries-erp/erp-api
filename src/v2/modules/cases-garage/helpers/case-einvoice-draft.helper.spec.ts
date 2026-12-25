@@ -80,12 +80,20 @@ describe('einvoiceTargetAmount / einvoiceAvailableRoles', () => {
     );
   });
 
-  it('phiếu chưa kết thúc: không vai trò nào, assert 400', () => {
-    const h = header({ status: CaseStatus.IN_PROGRESS });
+  it.each([CaseStatus.INTAKE, CaseStatus.QUOTED, CaseStatus.IN_PROGRESS])(
+    'phiếu %s đã bật xuất hóa đơn: tạo được, không cần kết thúc',
+    (status) => {
+      const h = header({ status });
+      expect(einvoiceBlockedReason(h)).toBeNull();
+      expect(einvoiceAvailableRoles(h)).toEqual([CUSTOMER, INSURER]);
+      expect(() => assertEinvoiceRoleAllowed(h, CUSTOMER)).not.toThrow();
+    },
+  );
+
+  it('phiếu đã hủy: không vai trò nào, assert 400', () => {
+    const h = header({ status: CaseStatus.CANCELLED });
     expect(einvoiceAvailableRoles(h)).toEqual([]);
-    expect(() => assertEinvoiceRoleAllowed(h, CUSTOMER)).toThrow(
-      'phiếu dịch vụ đã kết thúc',
-    );
+    expect(() => assertEinvoiceRoleAllowed(h, CUSTOMER)).toThrow('đã hủy');
   });
 
   it('xe bảo hiểm tắt tính thuế phần BH/khách trả: chặn; xe thường không xét nút này', () => {

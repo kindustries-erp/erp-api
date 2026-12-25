@@ -1,6 +1,8 @@
 import {
   entryNoPrefix,
+  linesSignature,
   mergeLines,
+  partitionDraft,
   pinLineDimensions,
   splitLinesByBranch,
 } from './journal-entry.helper';
@@ -65,5 +67,51 @@ describe('journal-entry.helper', () => {
 
   it('tiền tố số chứng từ theo ngày hạch toán', () => {
     expect(entryNoPrefix('2026-12-01')).toBe('NKC-20261201');
+  });
+
+  it('dòng mang đối tượng riêng giữ đối tượng khi chia chi nhánh và không gộp với dòng khác đối tượng', () => {
+    const lines = [
+      { accountId: '1561', debit: 0, credit: 300, description: 'x' },
+      { accountId: '331', debit: 100, credit: 0, description: 'x' },
+      {
+        accountId: '331',
+        debit: 200,
+        credit: 0,
+        description: 'x',
+        partnerId: 'ncc-b',
+      },
+    ];
+    const split = splitLinesByBranch(lines, ['b1', 'b2']);
+    expect(split.filter((l) => l.partnerId === 'ncc-b')).toHaveLength(2);
+    const merged = mergeLines(split);
+    expect(
+      merged
+        .filter((l) => l.accountId === '331')
+        .map((l) => [l.debit, l.partnerId ?? null]),
+    ).toEqual([
+      [100, null],
+      [200, 'ncc-b'],
+    ]);
+    expect(linesSignature(lines)).not.toBe(
+      linesSignature(lines.map(({ partnerId: _p, ...rest }) => rest)),
+    );
+  });
+
+  it('dòng đã mang chi nhánh riêng (điều chuyển) thì giữ nguyên, không chia đều', () => {
+    const transfer = [
+      { accountId: '156', debit: 100, credit: 0, branchId: 'b' },
+      { accountId: '1388', debit: 0, credit: 100, branchId: 'b' },
+      { accountId: '1388', debit: 100, credit: 0, branchId: 'a' },
+      { accountId: '156', debit: 0, credit: 100, branchId: 'a' },
+    ].map((l) => ({ ...l, description: 'x', invoiceFlag: 1 as const }));
+    const [part, ...rest] = partitionDraft(
+      { lines: transfer, warnings: [], fingerprint: 'f' },
+      { branchIds: ['a', 'b'], linesCarryBranch: true },
+    );
+    expect(rest).toHaveLength(0);
+    expect(part.lines).toHaveLength(4);
+    expect(part.lines).toEqual(
+      expect.arrayContaining(transfer.map((l) => expect.objectContaining(l))),
+    );
   });
 });

@@ -112,12 +112,17 @@ export class CaseLinkedInvoiceCommandService {
    */
   async afterCommit(
     caseId: string,
-    result: { excludeFromDebt: boolean | null },
+    result: { excludeFromDebt: boolean | null; removed?: CaseInvoiceLink },
   ): Promise<void> {
     if (result.excludeFromDebt !== null) {
       await refreshCaseDebts(this.moduleRef, this.logger, caseId);
     }
-    await notifyCaseStockChanged(this.moduleRef, caseId);
+    await notifyCaseStockChanged(
+      this.moduleRef,
+      caseId,
+      null,
+      result.removed ? [result.removed.invoiceId] : [],
+    );
   }
 
   private async run<T extends { excludeFromDebt: boolean | null }>(

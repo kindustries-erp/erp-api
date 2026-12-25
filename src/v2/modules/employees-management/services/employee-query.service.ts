@@ -193,6 +193,7 @@ export class EmployeeQueryService {
     page: number,
     pageSize: number,
     filters: unknown,
+    scopeBranchId?: string,
   ): Promise<TableOptionsPage> {
     const def = resolveTableColumn(TABLE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
@@ -200,6 +201,9 @@ export class EmployeeQueryService {
     const qb = this.repo
       .createQueryBuilder('e')
       .where('e.isDeleted = :isDeleted', { isDeleted: false });
+    if (scopeBranchId) {
+      qb.andWhere(':scopeBranchId = ANY(e.branchIds)', { scopeBranchId });
+    }
     const { payload, branchValues } = takeBranchFilter(this.toPayload(filters));
     if (branchValues.length) {
       applyBranchIdsFilter(qb, branchValues, 'colOptBranchIds', 'e.branchIds');

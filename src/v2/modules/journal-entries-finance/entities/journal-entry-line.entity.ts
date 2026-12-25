@@ -68,4 +68,8 @@ export class JournalEntryLineEntity extends CoreBaseEntity {
 
   @Column({ type: 'int', name: 'sort', default: 0 })
   sort: number;
+
+  /** Đối tượng công nợ của dòng; chỉ dòng tài khoản 131/331 có giá trị. */
+  @Column({ type: 'uuid', name: 'partner_id', nullable: true })
+  partnerId: string | null;
 }

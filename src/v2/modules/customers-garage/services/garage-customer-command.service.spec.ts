@@ -30,6 +30,14 @@ const makeService = (opts: {
   return { service: new GarageCustomerCommandService(ds), save, findOne };
 };
 
+// Nối danh mục đối tác gốc có spec riêng (helpers/garage-customer-partner.spec.ts); ở đây chỉ cần biết nó được gọi.
+jest.mock('../helpers/garage-customer-partner', () => ({
+  GARAGE_SCOPE_GROUP: 'GARAGE',
+  ensurePartnerForGarageCustomer: jest.fn((_m: unknown, customer: unknown) =>
+    Promise.resolve(customer),
+  ),
+}));
+
 describe('GarageCustomerCommandService', () => {
   it('create sinh mã KHG kế tiếp và tên bỏ dấu', async () => {
     const { service } = makeService({ findOne: [null] });

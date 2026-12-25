@@ -17,6 +17,8 @@ export interface GarageCustomerResponse {
   /** MST, chỉ khách công ty. */
   taxCode: string | null;
   notes: string | null;
+  /** Đối tác tương ứng ở danh mục gốc; `null` với khách cũ chưa nối. */
+  businessPartnerId: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -39,6 +41,7 @@ export function toGarageCustomerResponse(
     identityNumber: row.identityNumber ?? null,
     taxCode: row.taxCode ?? null,
     notes: row.notes ?? null,
+    businessPartnerId: row.businessPartnerId ?? null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };

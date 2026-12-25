@@ -32,3 +32,7 @@ description: Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → 
 - `balances` là số đặt / đã nhận của mọi dòng hàng hóa trên đơn mua (`helpers/garage-order-balances.reader.ts`, `ref.type` = `PROCUREMENT_ORDER_LINE_GARAGE`, 3 số lẻ), đọc trước khi ghi và sau khi khóa đầu đơn; `adding` âm khi hoàn nhập. Phiếu không gắn đơn thì rỗng.
 - Lỗi nghiệp vụ của phiếu, đơn mua, sổ tồn (400 và 409 của lõi) đều thành 400 mã `RECEIPT_RULE`; chạy thử thì nằm trong `issues`, `data` null. 404 ném thẳng; 409 chỉ còn khi khóa đã dùng cho lệnh khác.
 - `created_by` trong sổ tồn và `actorId` của sự kiện là người bấm lệnh (trước đây lấy người lập phiếu), nên người tạo đơn tự nhập kho không nhận thông báo của chính mình. Ghi chú của lệnh lưu ở `extra_data.statusNote` của phiếu.
+
+## Hủy phiếu nhập đang được hóa đơn bù (2026-12-24, KINDU-6215)
+
+`assertGoodsUnused` kiểm trước `findOffsettingInvoices`: phiếu còn dòng đang được hóa đơn thay thế bù thì 400 với thông báo nêu số hóa đơn, yêu cầu gỡ phần bù ở tab Ghép dòng hóa đơn.

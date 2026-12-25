@@ -35,6 +35,14 @@ export class CreateInventoryMovementsGarageAdjustmentDto extends BaseCreateStock
   @IsUUID()
   branchId?: string;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Kho của phiếu; trống thì theo kho mặc định của chi nhánh',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

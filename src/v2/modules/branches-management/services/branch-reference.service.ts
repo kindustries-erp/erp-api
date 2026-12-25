@@ -38,6 +38,17 @@ const REFERENCING_TABLES: ReadonlyArray<{
     live: 'is_deleted = false',
     match: '(branch_id = $1 OR $1 = ANY(branch_ids))',
   },
+  // Kho garage: mọi chi nhánh đều có sẵn Kho chính nên chỉ tính kho còn hàng
+  {
+    table: 'garage_stock_warehouse_balances',
+    match: `qty_on_hand > 0 AND warehouse_id IN (
+      SELECT id FROM garage_warehouses WHERE branch_id = $1)`,
+  },
+  {
+    table: 'garage_stock_transfers',
+    live: 'is_deleted = false',
+    match: '(branch_id = $1 OR to_branch_id = $1)',
+  },
   // Tài khoản con theo chi nhánh (mã <gốc><XX><Y>)
   { table: 'chart_of_accounts_management', live: 'is_deleted = false' },
 ];

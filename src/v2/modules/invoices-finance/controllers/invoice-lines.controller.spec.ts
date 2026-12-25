@@ -34,24 +34,24 @@ describe('InvoiceLinesController', () => {
 
   it('chuyển nguyên bộ lọc xuống service', async () => {
     const query = { direction: 'IN', partner_tax_code: '0300000001' };
-    await ctrl.findAll(query);
-    await ctrl.columnOptions({ ...query, column: 'unit' });
-    expect(lines.findAll).toHaveBeenCalledWith(query);
-    expect(lines.findColumnOptions).toHaveBeenCalledWith({
-      ...query,
-      column: 'unit',
-    });
+    await ctrl.findAll(query, 'b-dt');
+    await ctrl.columnOptions({ ...query, column: 'unit' }, 'b-dt');
+    expect(lines.findAll).toHaveBeenCalledWith(query, 'b-dt');
+    expect(lines.findColumnOptions).toHaveBeenCalledWith(
+      { ...query, column: 'unit' },
+      'b-dt',
+    );
   });
 
   it('bảng theo mặt hàng dùng service riêng', async () => {
     const query = { direction: 'IN', partner_tax_code: '0300000001' };
-    await ctrl.findItems(query);
-    await ctrl.itemColumnOptions({ ...query, column: 'unit' });
-    expect(items.findAll).toHaveBeenCalledWith(query);
-    expect(items.findColumnOptions).toHaveBeenCalledWith({
-      ...query,
-      column: 'unit',
-    });
+    await ctrl.findItems(query, undefined);
+    await ctrl.itemColumnOptions({ ...query, column: 'unit' }, undefined);
+    expect(items.findAll).toHaveBeenCalledWith(query, undefined);
+    expect(items.findColumnOptions).toHaveBeenCalledWith(
+      { ...query, column: 'unit' },
+      undefined,
+    );
   });
 
   it('đăng ký trước `invoices/:id` để `lines` không bị hiểu thành id', () => {

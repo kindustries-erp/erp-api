@@ -58,3 +58,8 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 - `wipe` xóa cứng bảng tiền V2 garage (giữ `cases_garage`, khách, tiếp nhận, mua hàng, kho; giữ file của phiếu có id V1). `vouchers` chép `kgara_cashflow_vouchers` giữ id, mã, ngày tạo, nguồn `LEGACY`; trạng thái trống = PAID; bên trả theo settlement V1, chưa có thì theo nội dung "BH thanh toán"; `erp_bank_transaction_id` → `cashflow_management_id`; chi nhánh theo vụ việc, không có thì `GARAGE_MIGRATION_BRANCH_CODE` (mặc định `PQ`); ghi danh bạ bằng `PARTNER_UPSERT_SQL`. `opex` chép chi phí nhập tay cùng id (`KGARA_V1`), chi phí từ phiếu chi do `syncOpexFromGarageVoucher` dựng lại. `ledger` chép field ERP vụ việc từ `kgara_cases` rồi `syncCase` mọi vụ việc. `verify` so số phiếu, tiền theo loại/trạng thái và tiền đã trừ nợ từng vụ việc, CSV vào `backups/garage-migration/`; nguyên nhân lệch: `KHONG_THEO_DOI_NO`, `CHIA_KH_BH`, `KHONG_CO_PHAI_TRA`, `THU_DU`, `V2_TRU_THEM/THIEU`.
 - Chạy lại không đổi dữ liệu. Phiếu nhập ở V1 sau lần migrate không tự sang V2. Đã chạy `erp_demo` 2026-12-17 (850 phiếu, khớp 100%); staging, production chưa chạy (plan `.agents/plans/garage-v1-to-v2-migration`).
 
+
+## Phiếu chi gắn đơn mua (2026-12-23, KINDU-6071)
+
+- `procurementOrderId` (tùy chọn, chỉ khi tạo): chỉ phiếu `PAYMENT`, không kèm phiếu dịch vụ, không dùng nội dung tự ghi chi phí vận hành (ví dụ "10. Vật tư tiêu hao") để tránh ghi chi phí hai lần. `partnerName` và `branchId` tự lấy từ đơn. Quy tắc ở `helpers/voucher-order-payment.helper.ts`; số còn phải trả ở skill `garage-procurement-orders`.
+- Phiếu `PAID` gắn đơn mua tự sinh bút toán `GARAGE_PAYMENT` chờ duyệt (skill `posting-flow-finance`). Phiếu chi Garage khác chưa tự sinh bút toán.

@@ -28,6 +28,10 @@ export class InventoryMovementsGarageIssue extends BaseStockVoucherEntity {
   @Column({ type: 'uuid', nullable: true, name: 'branch_id' })
   branchId: string | null;
 
+  /** Kho nhận hoặc lấy hàng của cả phiếu; null là kho mặc định theo loại phiếu. */
+  @Column({ type: 'uuid', nullable: true, name: 'warehouse_id' })
+  warehouseId: string | null;
+
   @Column({
     type: 'varchar',
     length: 255,

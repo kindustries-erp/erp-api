@@ -24,6 +24,11 @@ export class GarageItemResponseDto {
   @ApiProperty({ description: 'Dịch vụ gia công ngoài (GCN)' })
   isOutsourced: boolean;
 
+  @ApiProperty({
+    description: 'Món chỉ có trên hóa đơn, không vào kho thật',
+  })
+  isInvoiceOnly: boolean;
+
   @ApiPropertyOptional({ nullable: true, description: 'Nhóm sản phẩm' })
   itemGroup: string | null;
 

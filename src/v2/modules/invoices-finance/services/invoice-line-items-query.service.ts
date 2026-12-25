@@ -40,10 +40,10 @@ const toPageSize = (value: number | undefined): number =>
 export class InvoiceLineItemsQueryService {
   constructor(private readonly lines: InvoiceLinesQueryService) {}
 
-  async findAll(query: QueryInvoiceLinesDto) {
+  async findAll(query: QueryInvoiceLinesDto, scopeBranchId?: string) {
     const page = toPage(query.page);
     const pageSize = toPageSize(query.pageSize);
-    const source = this.lines.baseQuery(query);
+    const source = this.lines.baseQuery(query, scopeBranchId);
     applyDateBounds(
       source,
       'l.invoice_date',
@@ -105,13 +105,14 @@ export class InvoiceLineItemsQueryService {
   /** Gợi ý giá trị của một cột, áp dụng bộ lọc của các cột khác. */
   async findColumnOptions(
     query: ColumnOptionsInvoiceLinesDto,
+    scopeBranchId?: string,
   ): Promise<TableOptionsPage> {
     const page = toPage(query.page);
     const pageSize = toPageSize(query.pageSize);
     const column = resolveTableColumn(INVOICE_LINE_ITEM_COLUMNS, query.column);
     if (!column) return emptyOptionsPage(page, pageSize);
 
-    const qb = groupInvoiceLines(this.lines.baseQuery(query));
+    const qb = groupInvoiceLines(this.lines.baseQuery(query, scopeBranchId));
     applyTableFilters(
       qb,
       parseOptionsFilterPayload(query.filters),

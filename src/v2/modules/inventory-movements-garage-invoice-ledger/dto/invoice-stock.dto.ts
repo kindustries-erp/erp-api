@@ -8,8 +8,10 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -74,6 +76,14 @@ export class QueryInvoiceItemLinkDto {
   scope?: InvoiceLinkScope;
 
   @ApiPropertyOptional({
+    enum: ['1', '0'],
+    description: '`1`: chỉ dòng thay cho hàng khác. `0`: chỉ dòng thường.',
+  })
+  @IsOptional()
+  @IsIn(['1', '0'])
+  substitute?: '1' | '0';
+
+  @ApiPropertyOptional({
     description: 'Tìm theo số hóa đơn, tên hàng, mã hàng',
   })
   @IsOptional()
@@ -106,6 +116,47 @@ export class UpdateInvoiceItemLinkDto {
   @IsOptional()
   @IsBoolean()
   ignored?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Dòng hóa đơn đứng thay cho hàng khác: `itemCode` là mã hàng thực, tên trên hóa đơn không được học.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  substitute?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Chỉ dùng với `substitute`: mã món ghi trên hóa đơn (món chỉ có trên hóa đơn) để kho hóa đơn theo dõi. Bỏ trống thì dùng lại món cùng tên, chưa có thì tự tạo.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  invoiceItemCode?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Dòng phiếu nhập không hóa đơn được dòng này bù (cần `substitute`). Bỏ trống để gỡ phần bù.',
+  })
+  @IsOptional()
+  @IsUUID()
+  offsetReceiptLineId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Số lượng bù, tối đa bằng số lượng dòng hóa đơn',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  offsetQty?: number;
+}
+
+export class QueryOffsetCandidatesDto {
+  @ApiProperty({ description: 'Mã hàng thực trong danh mục garage' })
+  @IsString()
+  @MaxLength(128)
+  itemCode: string;
 }
 
 /** Quét lại hóa đơn trong một khoảng ngày để tự ghép và ghi kho hóa đơn. */
@@ -162,6 +213,45 @@ export class InvoiceItemLinkResponseDto {
   @ApiPropertyOptional({ nullable: true, enum: ['AUTO', 'MANUAL'] })
   matchedBy: string | null;
   @ApiPropertyOptional({ nullable: true, type: String }) note: string | null;
+  @ApiProperty({ description: 'Dòng hóa đơn đứng thay cho hàng khác' })
+  isSubstitute: boolean;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'Dòng phiếu nhập không hóa đơn được bù',
+  })
+  offsetReceiptLineId: string | null;
+  @ApiPropertyOptional({ nullable: true, type: Number })
+  offsetQty: number | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: Number,
+    description: 'Phần của số bù rơi vào hàng đã xuất kho trước khi có hóa đơn',
+  })
+  offsetIssuedQty: number | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description: 'Mã món ghi trên hóa đơn mà kho hóa đơn theo dõi',
+  })
+  invoiceItemCode: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String })
+  invoiceItemName: string | null;
+  @ApiProperty({
+    description:
+      'Dòng mua tự ghép vào món chỉ có trên hóa đơn mà chưa chọn hàng thực và phiếu nhập được bù',
+  })
+  needsOffset: boolean;
+  @ApiPropertyOptional({ nullable: true, type: String })
+  offsetReceiptNo: string | null;
+  @ApiProperty({
+    description: 'Số lượng đã khớp với phiếu nhập chờ hóa đơn (dòng mua)',
+  })
+  receiptMatchedQty: number;
+  @ApiProperty({
+    description: 'Còn phiếu nhập cùng mã, cùng nhà cung cấp chờ hóa đơn',
+  })
+  receiptSuggested: boolean;
 }
 
 export class InvoiceItemLinkListResponseDto {
@@ -190,6 +280,8 @@ export class RescanInvoiceStockResponseDto {
 export class InvoiceStockBalanceItemDto extends StockBalanceItemDto {
   @ApiProperty({ description: 'Tồn kho thật (sổ GARAGE) của cùng mã hàng' })
   realQtyOnHand: number;
+  @ApiProperty({ description: 'Món chỉ có trên hóa đơn, không vào kho thật' })
+  isInvoiceOnly: boolean;
 }
 
 export class InvoiceStockBalanceListResponseDto extends StockBalanceListResponseDto {

@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { PostingSource } from '@/v2/core/flows/posting';
-import { ACTIVE_CASE_INVOICE_SQL } from '../../helpers/case-out-invoice.sql';
+import {
+  invoiceAccrualFrom,
+  issueHasInvoiceSql,
+} from '../../helpers/pending-invoice-accrual';
 import {
   accountsOfRow,
   PostingLineBag,
@@ -17,6 +20,7 @@ import { StockLedgerPostingBase } from './stock-ledger-posting.base';
 export interface StockIssueHeaderRow extends StockDocumentHeaderRow {
   /** null khi phiếu xuất lập tay. */
   case_code: string | null;
+  /** Giá vốn thuộc sổ có hóa đơn: phiếu đã có hóa đơn bán, hoặc đang chờ xuất hóa đơn. */
   has_invoice: boolean;
 }
 
@@ -55,12 +59,15 @@ export function toStockIssueSource(
 export class StockIssuePostingAdapter extends StockLedgerPostingBase<StockIssueHeaderRow> {
   readonly sourceType = 'STOCK_ISSUE' as const;
   protected readonly documentType = 'GARAGE_STOCK_ISSUE';
-  protected readonly headerSql = `
-    SELECT v.id, v.voucher_no AS document_no, ${vnDate('v.voucher_date')} AS entry_date,
+  protected get headerSql(): string {
+    const day = vnDate('v.voucher_date');
+    return `
+    SELECT v.id, v.voucher_no AS document_no, ${day} AS entry_date,
            v.partner_name, coalesce(v.branch_id, c.branch_id) AS branch_id, c.case_code,
-           ${ACTIVE_CASE_INVOICE_SQL} AS has_invoice
+           ${issueHasInvoiceSql(invoiceAccrualFrom(), day)} AS has_invoice
       FROM garage_stock_issues v
       LEFT JOIN cases_garage c ON v.source_type = 'GARAGE_CASE' AND c.id = v.source_id
      WHERE v.is_deleted = false AND v.status = 'POSTED'`;
+  }
   protected readonly toSource = toStockIssueSource;
 }

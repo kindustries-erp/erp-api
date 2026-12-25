@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/platform/rbac';
 
@@ -15,6 +20,7 @@ import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowImportBatchService } from './services/cashflow-import-batch.service';
 import { CashflowImportPreviewService } from './services/cashflow-import-preview.service';
 import { CashflowImportReaderService } from './services/cashflow-import-reader.service';
+import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 import { CashflowStatementGapService } from './services/cashflow-statement-gap.service';
 
@@ -33,6 +39,7 @@ export class CashflowImportFacade {
     private readonly batches: CashflowImportBatchService,
     private readonly access: CashflowSourceAccessService,
     private readonly gaps: CashflowStatementGapService,
+    private readonly balances: CashflowMasterBalanceService,
   ) {}
 
   async template(
@@ -66,7 +73,10 @@ export class CashflowImportFacade {
     const { skipKeys, ...target } = dto;
     const result = await this.imports.import(
       files,
-      { ...target, branchId: dto.branchId ?? caller.branchId },
+      {
+        ...target,
+        branchId: caller.strictBranchId ?? dto.branchId ?? caller.branchId,
+      },
       caller.userId,
       skipKeys,
     );
@@ -132,11 +142,29 @@ export class CashflowImportFacade {
     return result;
   }
 
-  private assert(
+  /**
+   * Quyền theo nguồn, rồi tài khoản / sổ quỹ phải thuộc chi nhánh đang khóa.
+   * `branchId` trong form multipart chưa được parse lúc guard chạy nên kiểm lại ở đây.
+   */
+  private async assert(
     caller: CashflowManagementCaller,
-    target: CashflowImportTargetDto,
+    target: CashflowImportTargetDto & { branchId?: string },
     action: ErpAction,
   ) {
-    return this.access.assertSource(caller.userId, sourceOf(target), action);
+    await this.access.assertSource(caller.userId, sourceOf(target), action);
+    if (
+      caller.strictBranchId &&
+      target.branchId &&
+      target.branchId !== caller.strictBranchId
+    ) {
+      throw new ForbiddenException(
+        'Không được ghi dữ liệu cho chi nhánh khác.',
+      );
+    }
+    await this.balances.assertOwnerInBranch(
+      sourceOf(target),
+      target.bankAccountId ?? target.cashBookId,
+      caller.strictBranchId,
+    );
   }
 }

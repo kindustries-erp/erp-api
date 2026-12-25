@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository, SelectQueryBuilder } from 'typeorm';
+import { In, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
 import {
@@ -25,13 +25,18 @@ import {
 } from '@/v2/core/flows/posting';
 import { QueryJournalEntryDto } from '../dto/query-journal-entry.dto';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
-import { toJournalEntryResponse } from '../helpers/journal-entry.mapper';
+import {
+  toJournalEntryResponse,
+  toJournalEntrySibling,
+  toSourcePostingResponse,
+} from '../helpers/journal-entry.mapper';
 
 const TABLE_COLUMNS: TableColumnMap = {
   entryNo: { sql: 'e.entryNo', type: 'text' },
   entryDate: { sql: 'e.entryDate', type: 'date' },
   sourceType: { sql: 'e.sourceType', type: 'status' },
   status: { sql: 'e.status', type: 'status' },
+  invoiceFlag: { sql: 'e.invoiceFlag', type: 'status' },
   origin: { sql: 'e.origin', type: 'status' },
   description: { sql: 'e.description', type: 'text' },
   subjectName: { sql: 'e.subjectName', type: 'text' },
@@ -60,10 +65,14 @@ export class JournalEntryQueryService {
     private readonly repo: Repository<JournalEntryEntity>,
   ) {}
 
-  async findAll(query: QueryJournalEntryDto, branchId?: string) {
+  async findAll(
+    query: QueryJournalEntryDto,
+    branchId?: string,
+    strictBranch = false,
+  ) {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.max(1, Math.min(200, Number(query.pageSize) || 20));
-    const qb = this.baseQuery(branchId);
+    const qb = this.baseQuery(branchId, strictBranch);
     const keyword = query.search?.trim();
     if (keyword) {
       applyMultiKeywordMultiFieldFilter(
@@ -118,10 +127,11 @@ export class JournalEntryQueryService {
     pageSize: number,
     filters: unknown,
     branchId?: string,
+    strictBranch = false,
   ) {
     const def = resolveTableColumn(TABLE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
-    const qb = this.baseQuery(branchId);
+    const qb = this.baseQuery(branchId, strictBranch);
     const parsed = parseFilterRecord<Record<string, string[]>>(
       filters as string,
     );
@@ -141,12 +151,29 @@ export class JournalEntryQueryService {
       relations: { lines: { account: true } },
     });
     if (!entry) throw new NotFoundException('Không tìm thấy bút toán.');
-    return toJournalEntryResponse(entry);
+    const siblings = entry.sourceId
+      ? await this.repo.find({
+          where: {
+            ...{ sourceType: entry.sourceType, sourceId: entry.sourceId },
+            ...{ isDeleted: false, id: Not(entry.id) },
+            status: In(['PENDING', 'POSTED']),
+          },
+          relations: { lines: { account: true } },
+          order: { invoiceFlag: 'DESC' },
+        })
+      : [];
+    return {
+      ...toJournalEntryResponse(entry),
+      siblings: siblings.map((s) => ({
+        ...toJournalEntrySibling(s),
+        lines: toJournalEntryResponse(s).lines ?? [],
+      })),
+    };
   }
 
-  /** Bút toán còn sống của một chứng từ, kèm dòng; dùng cho màn chứng từ. */
+  /** Bút toán còn sống của một chứng từ, kèm dòng (gộp hai sổ nếu có bút toán cặp); dùng cho màn chứng từ. */
   async findLiveBySource(sourceType: JournalSourceType, sourceId: string) {
-    const entry = await this.repo.findOne({
+    const entries = await this.repo.find({
       where: {
         sourceType,
         sourceId,
@@ -154,8 +181,9 @@ export class JournalEntryQueryService {
         status: In(['PENDING', 'POSTED']),
       },
       relations: { lines: { account: true } },
+      order: { invoiceFlag: 'DESC', createdAt: 'ASC' },
     });
-    return entry ? toJournalEntryResponse(entry) : null;
+    return toSourcePostingResponse(entries);
   }
 
   /** Trạng thái bút toán còn sống theo id chứng từ, một lượt cho cả trang. */
@@ -173,17 +201,29 @@ export class JournalEntryQueryService {
         status: In(['PENDING', 'POSTED']),
       },
     });
-    return new Map(
-      rows.map((r) => [r.sourceId as string, { id: r.id, status: r.status }]),
-    );
+    // Chứng từ có hai bút toán cặp: còn cái chờ duyệt thì cả chứng từ là chờ duyệt.
+    const map = new Map<string, LiveEntryStatus>();
+    for (const r of rows) {
+      const key = r.sourceId as string;
+      const seen = map.get(key);
+      if (!seen || (seen.status === 'POSTED' && r.status === 'PENDING')) {
+        map.set(key, { id: r.id, status: r.status });
+      }
+    }
+    return map;
   }
 
-  private baseQuery(branchId?: string): SelectQueryBuilder<JournalEntryEntity> {
+  private baseQuery(
+    branchId?: string,
+    strict = false,
+  ): SelectQueryBuilder<JournalEntryEntity> {
     const qb = this.repo.createQueryBuilder('e').where('e.isDeleted = false');
-    // Bút toán chưa gắn chi nhánh hiện ở mọi chi nhánh.
+    // Mặc định bút toán chưa gắn chi nhánh hiện ở mọi chi nhánh; lọc chặt thì chỉ lấy đúng chi nhánh.
     if (branchId) {
       qb.andWhere(
-        '(cardinality(e.branchIds) = 0 OR :branchId = ANY(e.branchIds))',
+        strict
+          ? ':branchId = ANY(e.branchIds)'
+          : '(cardinality(e.branchIds) = 0 OR :branchId = ANY(e.branchIds))',
         { branchId },
       );
     }

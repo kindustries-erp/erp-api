@@ -171,11 +171,11 @@ function setup() {
     unlinkInTransaction: jest.fn(
       (_m: unknown, _b: unknown, _caseId: string, linkId: string) => {
         const rows = invoiceRows();
-        rows.splice(
+        const [removed] = rows.splice(
           rows.findIndex((r) => r.id === linkId),
           1,
         );
-        return Promise.resolve({ excludeFromDebt: false });
+        return Promise.resolve({ removed, excludeFromDebt: null });
       },
     ),
     afterCommit: jest.fn().mockResolvedValue(undefined),
@@ -597,7 +597,12 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
       'link-inv-1',
     );
     expect(invoiceRows()).toHaveLength(0);
+    // Cờ công nợ không đổi vẫn báo, kèm hóa đơn vừa gỡ để làm mới bút toán của nó.
     expect(invoices.afterCommit).toHaveBeenCalledTimes(2);
+    expect(invoices.afterCommit).toHaveBeenLastCalledWith('case-1', {
+      excludeFromDebt: null,
+      removed: expect.objectContaining({ invoiceId: 'inv-1' }),
+    });
   });
 
   it('hóa đơn đã được gắn trước lúc áp: không tạo trùng, không dựng sổ nợ, hoàn tác bỏ qua', async () => {

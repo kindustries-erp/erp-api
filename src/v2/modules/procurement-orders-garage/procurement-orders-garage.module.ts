@@ -12,6 +12,7 @@ import { GarageProcurementOrder } from './entities/procurement-order.entity';
 import { GarageProcurementOrderLine } from './entities/procurement-order-line.entity';
 import { GarageProcurementOrderAcceptance } from './entities/procurement-order-acceptance.entity';
 import { GarageProcurementOrderController } from './controllers/procurement-order.controller';
+import { GarageProcurementOrderPaymentsController } from './controllers/procurement-order-payments.controller';
 import { GarageProcurementOrdersService } from './procurement-orders-garage.service';
 import { GarageProcurementOrderCommandService } from './services/procurement-order-command.service';
 import { GarageProcurementOrderFulfilmentService } from './services/procurement-order-fulfilment.service';
@@ -46,6 +47,7 @@ const GarageProcurementOrderApprovalConfigController =
     GarageProcurementRequestsModule,
   ],
   controllers: [
+    GarageProcurementOrderPaymentsController,
     GarageProcurementOrderController,
     GarageProcurementOrderApprovalConfigController,
   ],

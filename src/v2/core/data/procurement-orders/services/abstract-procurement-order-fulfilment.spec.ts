@@ -201,4 +201,25 @@ describe('AbstractProcurementOrderFulfilmentService', () => {
       ),
     ).rejects.toThrow(NotFoundException);
   });
+
+  it('dòng dùng ngay (EXPENSE): không nhập kho, xác nhận đã nhận qua nghiệm thu', async () => {
+    const stock = manager(header(), [line({ lineType: 'EXPENSE' })]);
+    await expect(
+      new Svc({} as never).applyGoodsReceipt(stock.m as never, 'o1', [
+        { orderLineId: 'l1', qty: 1 },
+      ]),
+    ).rejects.toThrow(/không nhập kho/);
+
+    const lines = [
+      line({ lineType: 'EXPENSE', qtyOrdered: '2', qtyFulfilled: '0' }),
+    ];
+    const { m, saved } = manager(header(), lines);
+    await new Svc({} as never).accept(m as never, 'o1', 'boss', [
+      { orderLineId: 'l1', qty: 2 },
+    ]);
+    expect(lines[0].qtyFulfilled).toBe('2');
+    expect((saved.find((v) => v instanceof Header) as Header).status).toBe(
+      'CLOSED',
+    );
+  });
 });

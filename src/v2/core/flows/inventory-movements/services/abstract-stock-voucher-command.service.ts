@@ -1,11 +1,15 @@
 import { NotFoundException } from '@nestjs/common';
 import { DataSource, DeepPartial, EntityManager, EntityTarget } from 'typeorm';
 import { ApprovalEventRecorder } from '@/v2/core/engines/approval/approval-event.recorder';
-import { resolveTransition } from '@/v2/core/engines/approval/approval.engine';
+import {
+  resolveTransition,
+  type TransitionRule,
+} from '@/v2/core/engines/approval/approval.engine';
 import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
   STOCK_VOUCHER_TRANSITIONS,
   StockVoucherAction,
+  StockVoucherTransitions,
 } from '../contracts/inventory-movements-core.contract';
 import { BaseStockVoucherEntity } from '../entities/base-stock-voucher.entity';
 
@@ -25,6 +29,10 @@ export abstract class AbstractStockVoucherCommandService<
   protected abstract readonly headerEntity: EntityTarget<H>;
   /** Mã loại chứng từ ghi vào nhật ký, ví dụ: SAMPLE_ORDER. */
   protected abstract readonly docType: string;
+
+  /** CUSTOM: bảng chuyển trạng thái. Mặc định nháp → ghi sổ → hủy. */
+  protected readonly transitions: StockVoucherTransitions =
+    STOCK_VOUCHER_TRANSITIONS;
 
   constructor(
     protected readonly dataSource: DataSource,
@@ -69,7 +77,11 @@ export abstract class AbstractStockVoucherCommandService<
       const cleanReason = reason?.trim() || null;
 
       // Kiểm tra trạng thái TRƯỚC khi chạy hook: hook có thể cộng/trừ tồn, không được chạy cho hành động sai trạng thái.
-      const to = resolveTransition(STOCK_VOUCHER_TRANSITIONS, from, action);
+      const to = resolveTransition(
+        this.transitions as Record<StockVoucherAction, TransitionRule>,
+        from,
+        action,
+      );
       await this.beforeTransition(manager, header, action, actor, cleanReason);
       this.applyFields(header, action, actor, cleanReason);
       header.status = to;

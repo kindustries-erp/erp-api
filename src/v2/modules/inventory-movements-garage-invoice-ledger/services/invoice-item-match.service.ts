@@ -3,6 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'crypto';
+
 import { EntityManager, In } from 'typeorm';
 
 import { normalizeVietnamese } from '@/v2/core/platform/base';
@@ -24,6 +26,13 @@ export interface InvoiceLineRow {
 }
 
 const ALIAS_MAX = 500;
+const NAME_MAX = 255;
+
+/** Mã mà kho hóa đơn ghi cho một liên kết: món ghi trên hóa đơn nếu là dòng thay thế, không thì mã đã ghép. */
+export const stockCodeOf = (link: {
+  itemCode: string | null;
+  invoiceItemCode?: string | null;
+}): string | null => link.invoiceItemCode ?? link.itemCode;
 
 export const aliasOf = (description: string | null | undefined): string =>
   normalizeVietnamese(description ?? '').slice(0, ALIAS_MAX);
@@ -32,7 +41,9 @@ const unitKey = (unit: string | null | undefined): string =>
   (unit ?? '').trim().toLowerCase();
 
 /** Đơn giá trước thuế của dòng: lấy đơn giá, thiếu thì chia thành tiền trước thuế cho số lượng. */
-export function lineUnitCost(line: InvoiceLineRow): number {
+export function lineUnitCost(
+  line: Pick<InvoiceLineRow, 'unitPrice' | 'quantity' | 'preVatAmount'>,
+): number {
   const price = Number(line.unitPrice);
   if (Number.isFinite(price) && price > 0) return price;
   const qty = Number(line.quantity);
@@ -102,11 +113,11 @@ export class InvoiceItemMatchService {
     return rows[0];
   }
 
-  /** Tạo liên kết `MATCHED` cho các dòng tự ghép được. Trả số dòng vừa ghép. */
-  async autoMatch(m: EntityManager, invoiceIds: string[]): Promise<number> {
-    const lines = await this.findUnlinkedLines(m, invoiceIds);
-    if (lines.length === 0) return 0;
-
+  /** Mã hàng suy ra được của từng dòng (theo id): mã trên hóa đơn trùng danh mục, rồi tên đã học kèm đơn vị. */
+  async knownCodes(
+    m: EntityManager,
+    lines: Pick<InvoiceLineRow, 'id' | 'itemCode' | 'description' | 'unit'>[],
+  ): Promise<Map<string, string>> {
     const codes = [
       ...new Set(
         lines
@@ -142,10 +153,23 @@ export class InvoiceItemMatchService {
       }
     }
 
-    const links = lines.flatMap((line) => {
+    const known = new Map<string, string>();
+    for (const line of lines) {
       const code =
         byCode.get((line.itemCode ?? '').trim().toUpperCase()) ??
         byAlias.get(`${aliasOf(line.description)}|${unitKey(line.unit)}`);
+      if (code) known.set(line.id, code);
+    }
+    return known;
+  }
+
+  /** Tạo liên kết `MATCHED` cho các dòng tự ghép được. Trả số dòng vừa ghép. */
+  async autoMatch(m: EntityManager, invoiceIds: string[]): Promise<number> {
+    const lines = await this.findUnlinkedLines(m, invoiceIds);
+    if (lines.length === 0) return 0;
+    const known = await this.knownCodes(m, lines);
+    const links = lines.flatMap((line) => {
+      const code = known.get(line.id);
       if (!code) return [];
       return [
         m.create(InvoiceItemLinkGarage, {
@@ -198,7 +222,7 @@ export class InvoiceItemMatchService {
         continue;
       const at = fresh.findIndex(
         (f) =>
-          f.itemCode === orphan.itemCode &&
+          stockCodeOf(f) === stockCodeOf(orphan) &&
           same(f.qty, orphan.qty) &&
           (orphan.direction !== 'IN' || same(f.unitCost, orphan.unitCost)),
       );
@@ -227,6 +251,86 @@ export class InvoiceItemMatchService {
       );
     }
     return item;
+  }
+
+  /**
+   * Món ghi trên hóa đơn của một dòng thay thế, để kho hóa đơn theo dõi riêng (không vào kho thật).
+   * Có `code` thì phải là món chỉ có trên hóa đơn. Không có thì dùng lại món cùng tên và đơn vị, chưa có thì
+   * tạo mới, lấy loại hàng, nhóm và tài khoản theo hàng thực `real`.
+   */
+  async resolveInvoiceItem(
+    m: EntityManager,
+    line: InvoiceLineRow,
+    real: GarageItem,
+    code?: string,
+  ): Promise<GarageItem> {
+    if (real.isInvoiceOnly) {
+      throw new BadRequestException(
+        `Mã ${real.itemCode} là món chỉ có trên hóa đơn; chọn mã hàng thực đã nhập kho.`,
+      );
+    }
+    if (code?.trim()) {
+      const item = await this.requireItem(m, code);
+      if (!item.isInvoiceOnly) {
+        throw new BadRequestException(
+          `Mã ${item.itemCode} là hàng trong kho thật; món trên hóa đơn phải là món chỉ có trên hóa đơn.`,
+        );
+      }
+      return item;
+    }
+    const itemName = (line.description ?? '').replace(/\s+/g, ' ').trim();
+    if (!itemName) {
+      throw new BadRequestException(
+        'Dòng hóa đơn không có tên hàng nên không tạo được món trên hóa đơn.',
+      );
+    }
+    const nameNormalized = normalizeVietnamese(itemName).slice(0, NAME_MAX);
+    const repo = m.getRepository(GarageItem);
+    const found = (
+      await repo.find({
+        where: {
+          nameNormalized,
+          isInvoiceOnly: true,
+          isDeleted: false,
+          isActive: true,
+        },
+      })
+    ).find((item) => unitKey(item.unit) === unitKey(line.unit));
+    if (found) return found;
+    return repo.save(
+      repo.create({
+        itemCode: `HD-${randomBytes(4).toString('hex').toUpperCase()}`,
+        itemName: itemName.slice(0, NAME_MAX),
+        nameNormalized,
+        unit: line.unit?.trim() || real.unit,
+        itemType: real.itemType,
+        itemGroup: real.itemGroup,
+        inventoryAccountId: real.inventoryAccountId,
+        revenueAccountId: real.revenueAccountId,
+        cogsAccountId: real.cogsAccountId,
+        isInvoiceOnly: true,
+        source: 'MANUAL',
+        isActive: true,
+        isDeleted: false,
+        extraData: {},
+      }),
+    );
+  }
+
+  /** Mã món ghi trên hóa đơn của một dòng thay thế, theo yêu cầu ghép tay. */
+  async invoiceItemCode(
+    m: EntityManager,
+    line: InvoiceLineRow,
+    real: GarageItem,
+    dto: { invoiceItemCode?: string },
+  ): Promise<string> {
+    const item = await this.resolveInvoiceItem(
+      m,
+      line,
+      real,
+      dto.invoiceItemCode,
+    );
+    return item.itemCode;
   }
 
   /** Nhớ tên hàng trên hóa đơn cho mã vừa ghép tay; tên đã học cho mã khác thì chuyển sang mã mới. */

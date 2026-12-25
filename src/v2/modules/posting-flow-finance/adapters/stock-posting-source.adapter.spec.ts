@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { JOURNAL_SOURCE_TYPES } from '@/v2/core/flows/posting';
 import { ServiceCasePostingAdapter } from './stock/service-case-posting.adapter';
 import { StockIssuePostingAdapter } from './stock/stock-issue-posting.adapter';
 import { StockPostingSourceAdapter } from './stock-posting-source.adapter';
@@ -118,6 +119,10 @@ describe('StockPostingSourceAdapter', () => {
       stub('STOCK_RECEIPT', 1),
       stub('STOCK_ADJUSTMENT', 1),
       stub('SERVICE_CASE', 1),
+      stub('PURCHASE_ACCEPTANCE', 1),
+      stub('GARAGE_PAYMENT', 1),
+      stub('STOCK_TRANSFER', 1),
+      stub('RECEIPT_NO_INVOICE', 1),
     ];
     const adapter = new StockPostingSourceAdapter(
       ...(parts as unknown as ConstructorParameters<
@@ -125,11 +130,19 @@ describe('StockPostingSourceAdapter', () => {
       >),
     );
     const manager = {} as EntityManager;
-    expect(await adapter.find(manager, range, 100)).toHaveLength(7);
+    expect(await adapter.find(manager, range, 100)).toHaveLength(11);
     expect(await adapter.find(manager, range, 3)).toHaveLength(3);
     await adapter.load(manager, 'SERVICE_CASE', 'c1');
     expect(parts[4].load).toHaveBeenCalledWith(manager, 'c1');
     expect(await adapter.load(manager, 'INVOICE', 'x')).toBeNull();
-    expect(adapter.sourceTypes).toHaveLength(5);
+    expect(adapter.sourceTypes).toHaveLength(9);
+  });
+});
+
+describe('JOURNAL_SOURCE_TYPES', () => {
+  it('tên nguồn vừa cột source_type varchar(20)', () => {
+    for (const type of JOURNAL_SOURCE_TYPES) {
+      expect(type.length).toBeLessThanOrEqual(20);
+    }
   });
 });

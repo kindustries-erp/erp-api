@@ -13,9 +13,10 @@ import type {
 } from '../dto/invoice-partner-debt.dto';
 import { buildPartnerDebt } from '../helpers/invoice-partner-debt.helper';
 
-/** $1 chiều, $2 MST. Cùng phạm vi với danh sách hóa đơn cùng đối tác. */
+/** $1 chiều, $2 MST, $3 chi nhánh đang khóa (null là toàn công ty). Cùng phạm vi với danh sách hóa đơn cùng đối tác. */
 const SCOPE = `e.is_deleted = false AND e.direction = $1
-   AND (e.seller_tax_code = $2 OR e.buyer_tax_code = $2)`;
+   AND (e.seller_tax_code = $2 OR e.buyer_tax_code = $2)
+   AND ($3::uuid IS NULL OR $3::uuid = ANY(e.branch_ids))`;
 
 const INVOICES_SQL = `
 SELECT e.id, TO_CHAR(e.invoice_date, 'YYYY-MM-DD') AS date,
@@ -52,8 +53,13 @@ export class InvoicePartnerDebtService {
 
   async analyze(
     query: QueryInvoicePartnerDebtDto,
+    scopeBranchId?: string,
   ): Promise<InvoicePartnerDebtResponseDto> {
-    const params = [query.direction, query.partner_tax_code.trim()];
+    const params = [
+      query.direction,
+      query.partner_tax_code.trim(),
+      scopeBranchId ?? null,
+    ];
     const [invoices, cash, [{ today }]] = await Promise.all([
       this.dataSource.query<Record<string, string | boolean | null>[]>(
         INVOICES_SQL,

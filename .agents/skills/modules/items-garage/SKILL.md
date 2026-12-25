@@ -63,3 +63,8 @@ description: Module v2 danh mục mã hàng garage (bảng items_garage, route a
 
 - `StockIssuePostingSourceAdapter` (skill `posting-flow-finance`) dùng `resolveGarageItemAccounts` để chọn tài khoản kho và giá vốn của từng dòng phiếu xuất. Mã hàng không có nhóm hoặc nhóm thiếu tài khoản làm bút toán kho mang cảnh báo `ITEM_ACCOUNT_MISSING`.
 - Phiếu dịch vụ dùng mã chưa có trong `items_garage` không tự tạo mã; phiếu xuất kho nằm ở nháp với lý do `ITEM_NOT_IN_CATALOG`.
+
+## Món chỉ có trên hóa đơn (2026-12-24, KINDU-6215)
+
+- `items_garage.is_invoice_only`: món ghi trên hóa đơn mua khi hóa đơn đứng thay cho hàng khác, do kho hóa đơn tự tạo (mã `HD-…`). Không vào kho thật.
+- `GET /api/v2/items-garage` mặc định ẩn các món này để ô chọn hàng của đề nghị mua, phiếu kho và phiếu dịch vụ không thấy. `invoiceOnly=include` lấy cả (trang danh mục), `invoiceOnly=only` chỉ lấy các món này. Response có `isInvoiceOnly`.

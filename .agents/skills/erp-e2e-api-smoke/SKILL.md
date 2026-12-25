@@ -76,6 +76,8 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 ## Smoke hợp đồng flow và bút toán (2026-12-19, module `v2-layers`)
 
 - `NETOFF_SMOKE_WRITE=1 node test/smoke/netoff-flow-finance.smoke.mjs` (CÓ GHI DB): thêm J2 (ba lệnh cùng khóa gửi đồng thời chỉ ghi một lần) và K (bút toán chờ duyệt được dựng lại sau khi cấn và sau khi đảo).
+- `bun run test:smoke:approvals-inbox` (49 kiểm tra, CÓ GHI DB thử): hộp "Chờ tôi duyệt" `/api/v2/approvals-inbox`. 401 khi chưa đăng nhập, 400 khi tham số sai, `/count` khớp danh sách theo từng loại, sắp mới nhất trước; tạo đề nghị mua Garage `E2E-INBOX <mã>` rồi gửi duyệt thì người duyệt thấy, người tạo không thấy, duyệt xong thì biến mất. Dữ liệu thử ở trạng thái đã duyệt, không xóa. Lần chạy 2026-12-23 trên `erp_demo`: TOTAL 49, FAILED 0.
+- `bun run test:smoke:garage-order-payment` (23 kiểm tra; nhóm E: tạo hóa đơn mua `E2E`, gắn vào đơn đã nhận hàng qua `PATCH :id/supplier-invoice`, bút toán `INVOICE` tự `PENDING` với vế đảo sổ không hóa đơn đúng số đã nhận, gỡ thì dựng lại, cuối gỡ và xóa hóa đơn thử, CÓ GHI DB thử, KINDU-6071): đơn mua Garage có dòng `EXPENSE` (dùng ngay): tạo, phát hành, xác nhận đã nhận không qua kho, lập phiếu chi gắn đơn (chặn khi đơn chưa phát hành, vượt số còn phải trả, nội dung chi phí vận hành), `payment_status` theo phiếu `PAID`, bút toán `PURCHASE_ACCEPTANCE` và `GARAGE_PAYMENT` tự sinh `PENDING`, hủy phiếu thì bút toán được gỡ. Dữ liệu thử tiền tố `E2E`, phiếu chi được hủy ở cuối. Lần chạy 2026-12-23 trên `erp_demo`: ALL 17 PASSED.
 - `POSTING_SMOKE_WRITE=1 bun run test:smoke:posting-refresh` (CÓ GHI DB): sửa dòng sổ quỹ và sửa hóa đơn thì bút toán chờ duyệt đổi theo. Sự kiện chỉ dựng lại bút toán đã có, không tạo mới, nên smoke gọi `sync` trước.
 - `garage-debts-legacy-split` kiểm phiếu thu V1 trừ sổ nợ V2, không còn đúng từ khi V2 tách khỏi V1 (KINDU-4905): không chạy.
 
@@ -149,6 +151,32 @@ Smoke PDF gốc VinFast (KINDU-5260):
 
 `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-stock` (24 kiểm tra, CÓ GHI DB dev/demo; dừng nếu `current_database()` khác `SMOKE_EXPECT_DB`, mặc định `erp_demo`). Cần `E2E_PASSWORD`, `SMOKE_DATABASE_URL` (chỉ đọc sổ), API chạy với `GARAGE_INVOICE_STOCK_FROM` đã đặt và cron tắt. Kiểm: hóa đơn mua tạo qua `POST api/v2/invoices` có hai dòng đều chờ ghép (mã trên dòng hóa đơn là mã phân loại, không tự ghép), ghép với mã lạ trả 400, ghép tay thì ghi sổ ngay và tồn hóa đơn tăng trong khi tồn thật không đổi, quét lại không ghi trùng, hóa đơn bán có dòng trùng tên đã học tự ghép và ghi giảm, dòng bán vượt tồn ở `SHORT` kèm lý do, danh mục xuất hóa đơn trả `realQtyOnHand`, thẻ kho có số hóa đơn, bỏ qua dòng, đưa dòng đã ghi sổ về chờ ghép thì sổ đảo và quét lại thì tự ghép lại, sửa tay hóa đơn mua giữ nguyên dòng thì sổ không đổi, sửa số lượng thì sổ đảo rồi ghi lại, xóa hóa đơn rồi quét lại thì sổ về 0. Dọn: xóa mềm hai hóa đơn và mã hàng; còn lại dòng sổ đã đảo, liên kết và một tên đã học của mã thử. Lần chạy 2026-12-20 trên `erp_demo`: TOTAL 24, FAILED 0.
 
+## Smoke hóa đơn thay thế bù phiếu nhập (2026-12-24, KINDU-6199)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-offset` (15 kiểm tra, CÓ GHI DB dev/demo; env như smoke `garage-invoice-stock`, thêm `E2E_TAO_EMAIL` mặc định `ai-test-tao`). Dựng mã hàng, đề nghị mua, đơn mua, phiếu nhập không hóa đơn và hóa đơn mua; kiểm ghép thay thế không học tên, lọc `substitute`, gợi ý phiếu nhập, các ca 400 (vượt số lượng, chưa đánh dấu thay thế), bù 3 thì ngăn Y=0 còn 1 và Y=1 có 3, gửi lại không chuyển ngăn lần hai, bút toán hóa đơn có vế đảo Y=0 mang nhà cung cấp của phiếu nhập, gỡ bù, xóa hóa đơn rồi quét lại. Dọn: xóa mềm hóa đơn, hủy phiếu nhập, xóa mềm mã hàng; đề nghị mua và đơn mua thử còn lại.
+
 ## Smoke TK tiền theo chi nhánh, chuyển giữa sổ, B03 (2026-12-22, KINDU-5930/5931)
 
 `CASHFLOW_BOOKS_SMOKE_WRITE=1 node test/smoke/cashflow-money-books.smoke.mjs` (15 kiểm tra, CÓ GHI DB dev/demo). Bật tách và sinh TK con 1111/1121/1388 (giữ lại sau bài vì là cấu hình thật). Trên một dòng thu CUSTOMER_PAYMENT của sổ quỹ (hoặc `E2E_CASHFLOW_ID`): gán chi nhánh của sổ, Có HĐ → vế tiền `1111<CN>1`, không 1388; Không HĐ → cặp `1388<CN>1` Có / `1388<CN>0` Nợ, mỗi (CN, Y) tự cân; Loại sổ quản trị → `1111<CN>0`, không 1388; mục đích sai chiều 400; nhóm tự suy. B03: đủ chỉ tiêu, 70 = số dư danh mục cuối năm, 50 = 20 + 30 + 40. `finally` trả Loại sổ, chi nhánh, trạng thái hóa đơn, mục đích rồi sync lại. PATCH sổ quỹ phải gửi `accountingAccountId`. Lần chạy 2026-12-22 trên `erp_demo`: 15/15 PASS.
+- Cập nhật 2026-12-24 (KINDU-6105): `rbac-branch-scope` (`bun run test:smoke:rbac-branch-scope`, 35 kiểm tra) tạo vai trò có `conditions.branchIds` của ĐT và tài khoản `ai-test-branch-<tag>@example.com`, kiểm 6 tài nguyên dùng chung bảng chỉ trả dữ liệu ĐT, chi nhánh khác bị 403, route chưa rà bị 403, lưu `branchIds` sai bị 400. Cuối bài xóa vai trò và vô hiệu hóa tài khoản; không ghi dữ liệu nghiệp vụ.
+- Cập nhật 2026-12-24 đợt 2 (KINDU-6105): `rbac-branch-scope` lên 51 kiểm tra. Thêm: dòng hóa đơn 200 và ít hơn toàn công ty, zip preview không lọt hóa đơn chi nhánh khác, `sync-detail` hóa đơn chi nhánh khác 403, ghép điều chỉnh 403, `/branches` kèm cờ lọc chặt chỉ trả một chi nhánh, số dư và khoảng thiếu sao kê của tài khoản chi nhánh khác 403, B03 với `?branchId` chi nhánh khác 403, tạo tay trên tài khoản chi nhánh khác 403 (bị chặn trước khi ghi).
+- Cập nhật 2026-12-24 đợt 3 (KINDU-6105): `rbac-branch-scope` lên 52 kiểm tra, thêm sơ đồ chứng từ liên kết của hóa đơn chi nhánh mình trả 200 và nút bị che không lộ số tiền, đối tác.
+- Cập nhật 2026-12-24 (KINDU-6134): `rbac-branch-scope` lên 56 kiểm tra. Thêm công nợ V2 `api/v2/invoice-debts-finance`: danh sách 200, số đối tác và tổng tiền của người giới hạn bằng số của admin khi khóa ĐT và ít hơn toàn công ty, gửi chi nhánh khác 403, `column-options` 200.
+- Cập nhật 2026-12-24 (KINDU-6173): `rbac-branch-scope` lên 58 kiểm tra. Thêm sổ chi tiết công nợ `ledger-lines`: người giới hạn chỉ thấy dòng của chi nhánh mình, gửi chi nhánh khác 403.
+- Cập nhật 2026-12-24 (KINDU-6189): `rbac-branch-scope` lên 59 kiểm tra, thêm bước công nợ V2 xem gộp theo nhóm liên kết (`group_links=1`): tổng số dư giữ nguyên và không nhiều dòng hơn khi không gộp.
+
+### Bổ sung 2026-12-24 (KINDU-6215)
+
+Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đơn theo món ghi trên hóa đơn (món `HD-…` tồn 5, danh mục mặc định ẩn, 400 khi chọn sai loại món), E6 hủy phiếu nhập đang được bù trả 400 nêu số hóa đơn, H1–H3 xuất kho 3 rồi bù 3 (1 chuyển ngăn, 2 ghi đã xuất; bút toán có `OFFSET_ISSUED` và mỗi sổ tự cân nhờ 1388), Z2 kho hóa đơn của món trên hóa đơn về 0. Smoke tự xóa món `HD-…` và tên đã học của nó.
+
+### Smoke `garage-invoice-accrual` (2026-12-25, KINDU-6234)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-accrual` (14 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-offset`). API phải chạy với `GARAGE_INVOICE_ACCRUAL_FROM` và `GARAGE_CASE_STOCK_ISSUE_FROM` không muộn hơn hôm nay. Kiểm phiếu nhập ghi 335, hóa đơn lệch giá và khớp giá, phiếu dịch vụ ghi 3387, hóa đơn bán tất toán, gỡ hóa đơn, bảng số dư chờ hóa đơn; cuối bài không còn bút toán hiệu lực của chứng từ thử.
+
+### Smoke nhiều kho và điều chuyển Garage (2026-12-25, KINDU-6243)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-warehouses` (21 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-stock`). Kiểm: danh mục kho, nhập mặc định vào kho chính, chuyển trong chi nhánh, xuất lấy kho xưởng trước, gửi và nhận khác chi nhánh kèm bút toán, hủy trả hàng về. Tự dọn; còn lại phiếu đã hủy và dòng sổ của mã thử.
+
+## Smoke phiếu nhập ba trạng thái hóa đơn (2026-12-25, KINDU-6266)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-receipt-invoice` (32 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-offset`). Kiểm: nhập kho không khai hóa đơn, tự khớp khi hóa đơn về sau và về trước, khớp một phần và vượt số, lệch giá 4%, chốt và bỏ chốt khi hàng đã xuất một phần, hóa đơn thay thế bù phần đã chốt, hai lệnh khớp song song, hủy phiếu đã khớp; nhóm H: chọn một hóa đơn cho phiếu ba món, nhớ tên, một món lỗi thì hủy hết, một phiếu hai hóa đơn, hai phiếu một hóa đơn, tự khớp cả phiếu. API tắt `GARAGE_INVOICE_ACCRUAL_FROM` thì bỏ qua kiểm 335.

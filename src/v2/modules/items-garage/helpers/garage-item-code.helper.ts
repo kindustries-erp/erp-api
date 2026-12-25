@@ -56,3 +56,15 @@ export function withTypePrefix(rawCode: string, type: GarageItemType): string {
 export function codeCandidates(rawCode: string | null | undefined): string[] {
   return coreCodeCandidates(rawCode, GARAGE_ITEM_TYPES);
 }
+
+/**
+ * Loại dòng mua mặc định theo nhóm hàng: phụ tùng nhập kho, dịch vụ nghiệm thu, còn vật tư,
+ * công cụ dụng cụ và hành chính là mua về dùng ngay. Người lập đơn đổi được trên từng dòng.
+ */
+export function defaultProcurementLineTypeOf(
+  type: GarageItemType | null,
+): 'GOODS' | 'SERVICE' | 'EXPENSE' {
+  if (type === 'DV') return 'SERVICE';
+  if (type === 'VT' || type === 'CCDC' || type === 'HC') return 'EXPENSE';
+  return 'GOODS';
+}

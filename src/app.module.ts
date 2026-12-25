@@ -30,6 +30,7 @@ import { TablePreferencesModule } from './v2/modules/table-preferences/table-pre
 import { UserPreferencesModule } from './v2/modules/user-preferences/user-preferences.module';
 import { CalendarEventsModule } from './v2/modules/calendar-events-management/calendar-events.module';
 import { NotificationsInboxModule } from './v2/modules/notifications-inbox/notifications-inbox.module';
+import { ApprovalsInboxModule } from './v2/modules/approvals-inbox/approvals-inbox.module';
 import { FileAttachmentsModule } from './v2/modules/file-attachments-management/file-attachments-management.module';
 import { SchedulerJobsModule } from './v2/modules/scheduler-jobs/scheduler-jobs.module';
 import { SalesServiceOrdersCoreModule } from './sales-service-orders-core/sales-service-orders-core.module';
@@ -67,6 +68,7 @@ import { AppConfigModule } from './app-config/app-config.module';
 import { SystemOperationsCoreModule } from './system-operations-core/system-operations-core.module';
 import { AiHubCoreModule } from './ai-hub-core/ai-hub-core.module';
 import { FinanceInvoicesModule } from './v2/modules/invoices-finance/invoices-finance.module'; // api-v2-module:invoices-finance:app-imports
+import { InvoiceDebtsFinanceModule } from './v2/modules/invoice-debts-finance/invoice-debts-finance.module'; // api-v2-module:invoice-debts-finance:app-imports
 import { EinvoiceSyncFinanceModule } from './v2/modules/einvoice-sync-finance/einvoice-sync-finance.module';
 import { InventoryMovementsGarageInvoiceLedgerModule } from './v2/modules/inventory-movements-garage-invoice-ledger/inventory-movements-garage-invoice-ledger.module';
 import { AdminDashboardModule } from './v2/modules/admin-dashboard/admin-dashboard.module';
@@ -78,6 +80,9 @@ import { GarageProcurementOrdersModule } from './v2/modules/procurement-orders-g
 import { InventoryMovementsGarageReceiptsModule } from './v2/modules/inventory-movements-garage-receipts/inventory-movements-garage-receipts.module'; // api-v2-module:inventory-movements-garage-receipts:app-imports
 import { InventoryMovementsGarageVouchersModule } from './v2/modules/inventory-movements-garage-vouchers/inventory-movements-garage-vouchers.module'; // api-v2-module:inventory-movements-garage-vouchers:app-imports
 import { InventoryMovementsGarageIssuesModule } from './v2/modules/inventory-movements-garage-issues/inventory-movements-garage-issues.module'; // api-v2-module:inventory-movements-garage-issues:app-imports
+import { InventoryMovementsGarageTransfersModule } from './v2/modules/inventory-movements-garage-transfers/inventory-movements-garage-transfers.module'; // api-v2-module:inventory-movements-garage-transfers:app-imports
+import { GoodsReceiptInvoicesGarageModule } from './v2/modules/goods-receipt-invoices-garage/goods-receipt-invoices-garage.module'; // api-v2-module:goods-receipt-invoices-garage:app-imports
+import { WarehousesGarageModule } from './v2/modules/warehouses-garage/warehouses-garage.module'; // api-v2-module:warehouses-garage:app-imports
 import { InventoryMovementsGarageAdjustmentsModule } from './v2/modules/inventory-movements-garage-adjustments/inventory-movements-garage-adjustments.module'; // api-v2-module:inventory-movements-garage-adjustments:app-imports
 import { LoansModule } from './v2/modules/loans-tool/loans.module'; // api-v2-module:loans:app-imports
 import { SpreadsheetPersonalModule } from './v2/modules/spreadsheet-personal/spreadsheet-personal.module';
@@ -200,6 +205,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     CalendarEventsModule,
     SchedulerJobsModule,
     NotificationsInboxModule, // api-v2-module:notifications-inbox:module
+    ApprovalsInboxModule, // api-v2-module:approvals-inbox:module
     FileAttachmentsModule, // api-v2-module:file-attachments:module
     SalesServiceOrdersCoreModule,
     InventoryStockCoreModule,
@@ -229,6 +235,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     AppConfigModule,
     AiHubCoreModule,
     FinanceInvoicesModule, // api-v2-module:invoices-finance:app-modules
+    InvoiceDebtsFinanceModule, // api-v2-module:invoice-debts-finance:app-modules
     EinvoiceSyncFinanceModule,
     InventoryMovementsGarageInvoiceLedgerModule,
     AdminDashboardModule,
@@ -240,6 +247,9 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     InventoryMovementsGarageReceiptsModule, // api-v2-module:inventory-movements-garage-receipts:app-modules
     InventoryMovementsGarageVouchersModule, // api-v2-module:inventory-movements-garage-vouchers:app-modules
     InventoryMovementsGarageIssuesModule, // api-v2-module:inventory-movements-garage-issues:app-modules
+    InventoryMovementsGarageTransfersModule, // api-v2-module:inventory-movements-garage-transfers:app-modules
+    GoodsReceiptInvoicesGarageModule, // api-v2-module:goods-receipt-invoices-garage:app-modules
+    WarehousesGarageModule, // api-v2-module:warehouses-garage:app-modules
     InventoryMovementsGarageAdjustmentsModule, // api-v2-module:inventory-movements-garage-adjustments:app-modules
     LoansModule, // api-v2-module:loans:app-modules
     SpreadsheetPersonalModule,

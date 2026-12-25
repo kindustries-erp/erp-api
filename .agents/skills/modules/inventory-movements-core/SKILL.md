@@ -106,3 +106,28 @@ Sổ thứ hai của garage (scope `GARAGE_INVOICE`, bảng `garage_invoice_stoc
 - Nhập theo cờ của dòng. Xuất lấy ngăn 0 trước, hết mới lấy ngăn 1; kiểm thiếu tồn trên tổng hai ngăn. Đảo chứng từ trả đúng ngăn đã lấy.
 - Danh mục tồn gộp các ngăn theo mã hàng. Kho hóa đơn luôn ghi ngăn 1 và `branchId` null (chỉ theo dõi số lượng toàn garage).
 - `ON CONFLICT` bám unique index mới: code cũ chạy trên DB đã migrate sẽ lỗi khi ghi sổ, nên deploy code cùng lúc với migration.
+
+## Thứ tự ngăn khi xuất và điều kiện danh mục (2026-12-24, KINDU-6215)
+
+- `StockMoveLine.bucketOrder?`: thứ tự ngăn hóa đơn khi xuất. Ưu tiên `invoiceFlag` của dòng, rồi `bucketOrder`, cuối cùng `invoiceBuckets` của sổ.
+- `AbstractStockLineVoucherCommandService.issueBucketOrder(manager, header)`: hook cho lớp con, mặc định `undefined`. Phiếu xuất Garage sinh từ phiếu dịch vụ (`source_type='GARAGE_CASE'`) đọc `cases_garage.quote_detail.wantsInvoice`: có thì `[1, 0]` (lấy ngăn có hóa đơn trước). Phiếu đã ghi sổ không tự lấy lại ngăn khi đổi cờ.
+- `StockLedgerItemCatalog.where?`: điều kiện thêm trên danh mục (alias `i`) của bảng tồn theo danh mục. Sổ `GARAGE` dùng để loại món `isInvoiceOnly`. Không nhận giá trị từ client.
+
+## Nhiều kho và điều chuyển Garage (2026-12-25, KINDU-6243)
+
+- **Hai lớp số dư.** `garage_stock_balances` giữ số lượng, giá vốn bình quân theo chi nhánh và ngăn hóa đơn. `garage_stock_warehouse_balances` chỉ giữ số lượng theo kho, cùng chi nhánh và ngăn. Tổng các kho của một chi nhánh luôn bằng số dư chi nhánh; engine ghi cả hai trong một transaction.
+- **Danh mục kho** là module `warehouses-garage` (`api/v2/warehouses-garage`). Mục đích: `MAIN` (nhận hàng), `WORKSHOP` (thợ lấy trước), `DEFECT` (không cấp cho phiếu dịch vụ), `TRANSIT` (hệ thống tạo, hàng đi giữa hai chi nhánh). Kho còn hàng không ngừng dùng, không xóa được; không đổi được chi nhánh.
+- **Họ khác không khai báo kho** (`StockLedgerWarehouses` để trống) thì engine chạy như cũ.
+- **Chọn kho khi không chỉ định:** nhập vào kho mặc định của chi nhánh, xuất lấy `WORKSHOP` rồi `MAIN`. Phiếu dịch vụ thiếu ở các kho được lấy mà kho khác cùng chi nhánh còn đủ thì chờ với lý do `STOCK_IN_OTHER_WAREHOUSE`. Đổi kho phiếu của phiếu dịch vụ: `PATCH inventory-movements-garage-issues/:id/warehouse` `{warehouseId | null}`.
+- **Phiếu điều chuyển** là module `inventory-movements-garage-transfers`, số phiếu `GST`. Cùng chi nhánh: `DRAFT → POSTED`, giao dịch `TRANSFER`, không bút toán. Khác chi nhánh: `DRAFT → SENT` (`POST :id/send`, hàng sang kho `TRANSIT` bên gửi) rồi `SENT → POSTED` (`POST :id/post`, bên nhận xác nhận, giao dịch `TRANSFER_BRANCH`, sinh bút toán). Hủy trả hàng về kho gửi.
+- **Đảo phiếu theo kho:** đảo xuất trả hàng về kho gốc; kho đó đã ngừng dùng hoặc xóa thì về kho chính mặc định (`warehouses.returning`), dòng `_CANCEL` ghi theo kho thật sự nhận. Đừng chặn giá trị âm trong `weighted-avg.strategy.ts`: kho hóa đơn đảo rồi ghi lại khi sửa hóa đơn, giá trị âm tạm thời là hợp lệ; chốt đặt ở từng loại phiếu.
+- **Hủy phiếu điều chuyển đã nhận:** chặn 409 khi bên nhận còn chứng từ hiệu lực đã lấy hàng cùng mã, cùng ngăn (`transfer-reverse-guard.helper.ts`); muốn trả hàng thì lập phiếu chuyển ngược. Dòng đảo ghi ngày nhận.
+- **Khóa:** đọc kho dùng `FOR KEY SHARE`, nên xóa hoặc ngừng dùng kho phải chờ phiếu đang ghi sổ; tồn theo kho chỉ khóa ở ngăn mà số dư chi nhánh đã khóa. Đừng khóa cả hai ngăn, sẽ khóa chéo với phiếu nhập và phần bù hóa đơn.
+- **Đổi kho phiếu xuất của phiếu dịch vụ:** phiếu đã ghi sổ mà kho mới không đủ hàng thì 400 và giữ phiếu cũ.
+- **Trước khi chạy migration nhiều kho ở DB khác:** migration tự dừng nếu còn tồn không ghi chi nhánh. Từ lúc migrate tới lúc bản API mới chạy không được ghi sổ kho garage, vì bản cũ không cộng trừ tồn theo kho; xong thì đối chiếu tổng tồn các kho với `garage_stock_balances` theo chi nhánh, mã, ngăn.
+- **Đọc sổ:** không lọc kho thì tổng nhập, xuất bỏ mọi giao dịch `TRANSFER%`, thẻ kho ẩn `TRANSFER` và `TRANSFER_CANCEL`. Lọc `warehouseId` (`balances`, `stats`, `transactions`) thì các dòng này hiện và được tính. Trị giá theo kho = số lượng ở kho × giá bình quân chi nhánh. `GET item-warehouses?itemCode=` trả phân bổ một mã theo kho.
+- Migration `20261225160000`, `20261225170000`: dữ liệu cũ gán vào kho `MAIN` của từng chi nhánh.
+
+## Chuyển ngăn hóa đơn trong cùng kho (2026-12-25, KINDU-6266)
+
+`moveInvoiceBucket` (`inventory-movements-garage-invoice-ledger/helpers/invoice-bucket-move.helper.ts`) là chỗ duy nhất chuyển hàng giữa ngăn 0 và ngăn 1, dùng cho hóa đơn thay thế bù (0 sang 1) và chốt không có hóa đơn (1 sang 0). Hai dòng sổ kho mang `transaction_type = ADJUSTMENT`, phân biệt bằng `document_type` (`GARAGE_INVOICE_OFFSET`, `GARAGE_RECEIPT_NO_INVOICE`). Hàng đang ở chi nhánh khác hoặc trên đường thì từ chối.

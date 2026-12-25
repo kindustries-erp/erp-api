@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
 import { InventoryMovementsGarageIssue } from '../entities/inventory-movements-garage-issue.entity';
-import { InventoryMovementsGarageIssueLine } from '../entities/inventory-movements-garage-issue-line.entity';
 import { GarageCaseStockIssueService } from './garage-case-stock-issue.service';
 
 const ACTOR = '11111111-1111-4111-8111-111111111111';
@@ -15,6 +14,8 @@ type Issue = {
   status: string;
   createdBy: string | null;
   extraData: Record<string, unknown>;
+  branchId?: string;
+  warehouseId?: string | null;
 };
 
 interface Setup {
@@ -24,10 +25,22 @@ interface Setup {
   existing?: Partial<Issue> | null;
   existingLines?: Array<{ itemCode: string; qty: string }>;
   onHand?: Record<string, number>;
+  /** Tồn ở kho hàng lỗi: không cấp cho phiếu dịch vụ. */
+  defect?: Record<string, number>;
   unknown?: string[];
   canonical?: Record<string, string>;
   postError?: Error;
 }
+
+const MAIN = 'aaaaaaaa-0000-4000-8000-000000000001';
+const WORKSHOP = 'aaaaaaaa-0000-4000-8000-000000000002';
+const DEFECT = 'aaaaaaaa-0000-4000-8000-000000000003';
+const WAREHOUSES = [
+  { id: WORKSHOP, purpose: 'WORKSHOP', isDefault: false },
+  { id: MAIN, purpose: 'MAIN', isDefault: true },
+  { id: DEFECT, purpose: 'DEFECT', isDefault: false },
+  { id: 'transit', purpose: 'TRANSIT', isDefault: false },
+];
 
 const partLine = (code: string, quantity: number, type = 'PT') => ({
   product_code: code,
@@ -55,8 +68,18 @@ function build(setup: Setup = {}) {
   };
   const onHand = setup.onHand ?? { 'PT-000001': 10, 'PT-000002': 10 };
   const manager = {
-    query: jest.fn(async (sql: string) =>
-      sql.includes('"cases_garage"')
+    query: jest.fn(async (sql: string): Promise<unknown[]> => {
+      if (sql.includes('"garage_warehouses"')) return WAREHOUSES;
+      if (sql.includes('"garage_stock_warehouse_balances"')) {
+        const rowsOf = (warehouseId: string, stock: Record<string, number>) =>
+          Object.entries(stock).map(([itemCode, qty]) => ({
+            warehouseId,
+            itemCode,
+            qty,
+          }));
+        return [...rowsOf(MAIN, onHand), ...rowsOf(DEFECT, setup.defect ?? {})];
+      }
+      return sql.includes('"cases_garage"')
         ? [
             {
               id: CASE_ID,
@@ -69,18 +92,13 @@ function build(setup: Setup = {}) {
               branch_id: BRANCH,
             },
           ]
-        : (setup.lines ?? [partLine('PT-000001', 2)]),
-    ),
+        : (setup.lines ?? [partLine('PT-000001', 2)]);
+    }),
     findOne: jest.fn(async (entity: unknown) =>
       entity === InventoryMovementsGarageIssue ? state.issue : null,
     ),
-    find: jest.fn(async (entity: unknown) =>
-      entity === InventoryMovementsGarageIssueLine
-        ? (setup.existingLines ?? [{ itemCode: 'PT-000001', qty: '2' }])
-        : Object.entries(onHand).map(([itemCode, qty]) => ({
-            itemCode,
-            qtyOnHand: String(qty),
-          })),
+    find: jest.fn(
+      async () => setup.existingLines ?? [{ itemCode: 'PT-000001', qty: '2' }],
     ),
     transaction: jest.fn(async (work: (m: unknown) => unknown) =>
       work('savepoint'),
@@ -143,8 +161,10 @@ function build(setup: Setup = {}) {
     catalog as never,
     bus as never,
   );
-  const sync = (actorId: string | null = ACTOR) =>
-    service.syncCase(manager as never, CASE_ID, actorId);
+  const sync = (
+    actorId: string | null = ACTOR,
+    options?: { warehouseId?: string | null },
+  ) => service.syncCase(manager as never, CASE_ID, actorId, options);
   return { service, sync, manager, command, query, catalog, state, bus };
 }
 
@@ -165,21 +185,47 @@ describe('GarageCaseStockIssueService.syncCase', () => {
     expect(command.createDraft).not.toHaveBeenCalled();
   });
 
-  it('hàng nằm ở hai ngăn có và không hóa đơn: cộng lại đủ thì không báo thiếu', async () => {
-    const { sync, manager, command } = build({
-      lines: [partLine('PT-000001', 3)],
+  it('hàng chỉ có ở kho hàng lỗi: ở nháp, báo còn ở kho khác', async () => {
+    const { sync, command } = build({
+      onHand: { 'PT-000001': 1 },
+      defect: { 'PT-000001': 5 },
     });
-    manager.find.mockResolvedValueOnce([
-      { itemCode: 'PT-000001', qtyOnHand: '2' },
-      { itemCode: 'PT-000001', qtyOnHand: '1' },
-    ] as never);
     const result = await sync();
-    expect(command.createDraft).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ branchId: BRANCH, extraData: {} }),
-      expect.anything(),
-    );
-    expect(result.issue?.pendingReason).toBeNull();
+    expect(command.transition).not.toHaveBeenCalled();
+    expect(result.issue).toMatchObject({
+      pendingReason: 'STOCK_IN_OTHER_WAREHOUSE',
+      pendingItemCodes: ['PT-000001'],
+    });
+  });
+
+  it('đổi kho khi dòng không đổi: thay phiếu đã ghi sổ bằng phiếu lấy ở kho vừa chọn', async () => {
+    const { sync, command } = build({
+      existing: { branchId: BRANCH },
+      defect: { 'PT-000001': 5 },
+    });
+    const result = await sync(ACTOR, { warehouseId: DEFECT });
+    expect(result.action).toBe('REPLACE');
+    expect(command.transition.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ['old', 'cancel'],
+      ['new', 'post'],
+    ]);
+    expect(command.createDraft.mock.calls[0][1]).toMatchObject({
+      warehouseId: DEFECT,
+    });
+  });
+
+  it('sửa dòng sau khi đã chọn kho: phiếu mới giữ kho đó, kho ngừng dùng thì về mặc định', async () => {
+    for (const [chosen, kept] of [
+      [MAIN, MAIN],
+      ['bbbbbbbb-0000-4000-8000-000000000009', null],
+    ]) {
+      const { sync, command } = build({
+        existing: { warehouseId: chosen },
+        lines: [partLine('PT-000001', 3)],
+      });
+      await sync();
+      expect(command.createDraft.mock.calls[0][1].warehouseId).toBe(kept);
+    }
   });
 
   it('đủ tồn: tạo phiếu xuất gắn phiếu dịch vụ ở chi nhánh của phiếu rồi ghi sổ trong savepoint', async () => {
@@ -324,10 +370,10 @@ describe('GarageCaseStockIssueService.syncCase', () => {
     });
     await sync();
     const cancelOrder = command.transition.mock.invocationCallOrder[0];
-    const balanceCall = manager.find.mock.calls.findIndex(
-      ([entity]) => entity !== InventoryMovementsGarageIssueLine,
+    const balanceCall = manager.query.mock.calls.findIndex(([sql]) =>
+      sql.includes('"garage_stock_warehouse_balances"'),
     );
-    expect(manager.find.mock.invocationCallOrder[balanceCall]).toBeGreaterThan(
+    expect(manager.query.mock.invocationCallOrder[balanceCall]).toBeGreaterThan(
       cancelOrder,
     );
   });
@@ -414,6 +460,7 @@ describe('GarageCaseStockIssueService.syncCase', () => {
       'old',
       {
         branchId: BRANCH,
+        warehouseId: null,
         lines: [expect.objectContaining({ itemCode: 'PT-000001', qty: 2 })],
         extraData: { pending: null },
       },

@@ -7,6 +7,7 @@ import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approva
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
 import { GarageProcurementOrderLine } from '../entities/procurement-order-line.entity';
 import { GarageProcurementOrderAcceptance } from '../entities/procurement-order-acceptance.entity';
+import { fillSupplierNames } from '../helpers/garage-supplier.helper';
 import { GARAGE_PROCUREMENT_ORDER_PREFIX } from '../procurement-orders-garage.constants';
 import {
   applyTableFilters,
@@ -137,6 +138,7 @@ export class GarageProcurementOrderQueryService {
       .skip((filter.page - 1) * filter.pageSize)
       .take(filter.pageSize)
       .getManyAndCount();
+    await fillSupplierNames(this.dataSource.manager, rows);
     return {
       rows,
       total,
@@ -190,6 +192,7 @@ export class GarageProcurementOrderQueryService {
       where: { id, isDeleted: false },
     });
     if (!header) throw new NotFoundException('Không tìm thấy đơn mua');
+    await fillSupplierNames(this.dataSource.manager, [header]);
     const lines = await this.lines.find({
       where: { orderId: id },
       order: { lineNo: 'ASC' },

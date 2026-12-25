@@ -15,7 +15,7 @@ const STOCK_VOUCHER_COLUMNS: StockVoucherUnionColumns = {
   createdAt: 'created_at',
 };
 
-/** Bốn nguồn chứng từ kho Garage gộp vào danh sách. Tên bảng lấy từ migration, không từ request. */
+/** Năm nguồn chứng từ kho Garage gộp vào danh sách. Tên bảng lấy từ migration, không từ request. */
 export const GARAGE_STOCK_VOUCHER_SOURCES: StockVoucherUnionSource[] = [
   {
     type: 'PURCHASE_RECEIPT',
@@ -41,5 +41,11 @@ export const GARAGE_STOCK_VOUCHER_SOURCES: StockVoucherUnionSource[] = [
     type: 'ADJUSTMENT',
     table: 'garage_stock_adjustments',
     columns: STOCK_VOUCHER_COLUMNS,
+  },
+  {
+    type: 'TRANSFER',
+    table: 'garage_stock_transfers',
+    // Phiếu điều chuyển không có đối tác: cột đó hiện tuyến kho gửi → kho nhận.
+    columns: { ...STOCK_VOUCHER_COLUMNS, partnerName: 'route_label' },
   },
 ];

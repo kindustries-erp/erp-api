@@ -111,12 +111,11 @@ export interface NativeQuotePricing {
   generalCommission: number;
 }
 
-/** Trường bảo hiểm chỉ hợp lệ khi là xe bảo hiểm. */
+/** Trường bảo hiểm chỉ hợp lệ khi là xe bảo hiểm; hoa hồng GĐV nhập được cho mọi xe. */
 const INSURANCE_ONLY = [
   'insurerReceivableAmount',
   'deductibleAmount',
   'penaltyAmount',
-  'insurerCommissionAmount',
 ] as const;
 
 /** Thuế suất mặc định (%) khi tính thuế phần chia bảo hiểm mà các dòng không có VAT. */

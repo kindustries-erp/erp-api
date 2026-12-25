@@ -19,3 +19,5 @@ description: Hồ sơ công ty V2 (API): singleton `company_profile_management`,
 - `src/company-profile/` (V1 `/api/v1/company-profile`) ủy quyền sang `CompanyProfileManagementService`.
 - `erp-invoices-core/services/invoice-portal.service.ts` giữ nguyên truy vấn bảng `company_profile` cho `gdt_portal_*`.
 - `accounting_regime` varchar(10) NOT NULL DEFAULT `TT133`, CHECK `TT200|TT133` (migration `20261222230000`; mặc định đổi sang TT133 và chuyển hồ sơ đang TT200 ở `20261223000000`, KINDU-5987). `DEFAULT_ACCOUNTING_REGIME = TT133`. DTO `accountingRegime`, `getAccountingRegime()` cho báo cáo B01/B02/B03. Không mirror sang bảng legacy. Hook `applyUpdates` ở `AbstractCompanyProfileCommandService`.
+
+- `purchase_accrual_account_id`, `sale_accrual_account_id` (uuid null, FK `chart_of_accounts_management`, migration `20261225140000`, KINDU-6234): TK treo hàng mua và doanh thu chờ hóa đơn; null là dùng 335 và 3387. DTO `purchaseAccrualAccountId`, `saleAccrualAccountId`; `assertAccrualAccounts` chỉ nhận TK gốc đang dùng, hai TK phải khác nhau. Chỉ kiểm khi đổi lựa chọn, nên TK đã chọn mà bị ngừng dùng không chặn việc lưu thông tin khác.

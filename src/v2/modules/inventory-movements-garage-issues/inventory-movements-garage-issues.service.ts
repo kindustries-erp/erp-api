@@ -12,6 +12,7 @@ import {
 } from './helpers/garage-issue-source.mapper';
 import { CreateInventoryMovementsGarageIssueDto } from './dto/create-inventory-movements-garage-issue.dto';
 import { UpdateInventoryMovementsGarageIssueDto } from './dto/update-inventory-movements-garage-issue.dto';
+import { GarageCaseIssueWarehouseService } from './services/garage-case-issue-warehouse.service';
 import { InventoryMovementsGarageIssueCommandService } from './services/inventory-movements-garage-issue-command.service';
 import { InventoryMovementsGarageIssueQueryService } from './services/inventory-movements-garage-issue-query.service';
 
@@ -22,6 +23,7 @@ export class InventoryMovementsGarageIssuesService {
     private readonly query: InventoryMovementsGarageIssueQueryService,
     private readonly command: InventoryMovementsGarageIssueCommandService,
     private readonly bus: FlowEventBus,
+    private readonly caseWarehouse: GarageCaseIssueWarehouseService,
   ) {}
 
   /** Phiếu vừa ghi sổ hoặc hủy (đã commit): hạch toán dựng lại bút toán giá vốn của phiếu. */
@@ -84,6 +86,23 @@ export class InventoryMovementsGarageIssuesService {
     return {
       message: 'Cập nhật phiếu xuất kho thành công',
       data: await this.findOne(id),
+    };
+  }
+
+  /** Đổi kho lấy hàng của phiếu sinh từ phiếu dịch vụ; phiếu đã ghi sổ được thay bằng phiếu mới. */
+  async changeWarehouse(
+    id: string,
+    warehouseId: string | null,
+    actor: StockVoucherActor,
+  ) {
+    const currentId = await this.caseWarehouse.change(
+      id,
+      warehouseId,
+      actor.id,
+    );
+    return {
+      message: 'Đổi kho lấy hàng thành công',
+      data: await this.findOne(currentId),
     };
   }
 

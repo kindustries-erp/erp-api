@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 
 import { CashflowMasterBalanceService } from './cashflow-master-balance.service';
@@ -31,6 +35,33 @@ function setup(
 }
 
 describe('CashflowMasterBalanceService', () => {
+  it('khóa chi nhánh: tài khoản phải thuộc chi nhánh đó, không khóa thì không truy vấn', async () => {
+    const { svc, dataSource } = setup({ id: 'bal', cashBookId: 'cb' }, [
+      { branchId: 'b-dt' },
+    ]);
+    await svc.assertOwnerInBranch('BANK', 'acc', undefined);
+    expect(dataSource.query).not.toHaveBeenCalled();
+    await expect(
+      svc.assertOwnerInBranch('BANK', 'acc', 'b-dt'),
+    ).resolves.toBeUndefined();
+    expect(dataSource.query.mock.calls[0][0]).toContain(
+      'finance_bank_accounts',
+    );
+    await expect(
+      svc.assertOwnerInBranch('BANK', 'acc', 'b-pq'),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      svc.assertOwnerInBranch('CASH', undefined, 'b-dt'),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      svc.assertBalanceInBranch('CASH', 'bal', 'b-dt'),
+    ).resolves.toBeUndefined();
+    expect(dataSource.query).toHaveBeenLastCalledWith(
+      expect.stringContaining('finance_cash_books'),
+      ['cb'],
+    );
+  });
+
   it('liệt kê số dư theo chủ sở hữu, bỏ quan hệ và cờ xóa', async () => {
     const { svc, repo } = setup();
     await expect(svc.listBalances('BANK', 'acc')).resolves.toEqual([

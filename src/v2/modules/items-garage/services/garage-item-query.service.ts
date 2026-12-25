@@ -77,6 +77,12 @@ export class GarageItemQueryService {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.max(1, Math.min(200, Number(query.pageSize) || 20));
     const qb = this.baseQuery();
+    // Món chỉ có trên hóa đơn không phải hàng kho: ô chọn hàng của chứng từ kho và phiếu dịch vụ không thấy
+    if (query.invoiceOnly !== 'include') {
+      qb.andWhere('e.isInvoiceOnly = :invoiceOnly', {
+        invoiceOnly: query.invoiceOnly === 'only',
+      });
+    }
 
     const keyword = query.search?.trim();
     if (keyword && SEARCH_COLUMNS.length > 0) {

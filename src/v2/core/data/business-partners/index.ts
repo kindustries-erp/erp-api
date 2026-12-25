@@ -8,4 +8,6 @@ export * from './services/business-partner-command.service';
 export * from './services/business-partner-invoice-sync.service';
 export * from './services/business-partner-options.service';
 export * from './services/business-partners-core.service';
+export * from './services/business-partner-scope.service';
+export * from './services/business-partner-link.service';
 export * from './business-partners-core.module';
