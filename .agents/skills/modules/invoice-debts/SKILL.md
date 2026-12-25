@@ -235,3 +235,10 @@ bun run build
 - Chưa làm: Tổng quan, xuất Excel, cấn trừ từ trang V2; phần hóa đơn của dòng nhóm (web chỉ hiện sổ chi tiết và danh sách thành viên).
 - Spec: `invoice-debts-query.service.spec.ts` (11 case). Smoke: `rbac-branch-scope` thêm 2 kiểm tra sổ chi tiết.
 - Web: cột sổ cái, ô lọc Y (`data-testid="invoice-debts-flag-filter"`), drawer có `PartnerDebtLedgerLines` (`data-testid="partner-debt-ledger"`), bấm nguồn mở chứng từ qua `JournalSourceLink` của `@/v2/core/journal-entries`. `tableId` đổi thành `erp-invoice-debts-ledger-v2-<tab>`.
+
+## Số dư chờ hóa đơn (2026-12-25, KINDU-6234)
+
+- `GET api/v2/invoice-debts-finance/pending-invoices?partner_type=SUPPLIER|CUSTOMER&search=&page=&pageSize=` (mặc định `SUPPLIER`, cùng quyền và phạm vi chi nhánh với danh sách công nợ). Mỗi dòng là một đối tượng ở một chi nhánh: `partnerId`, `taxCode`, `partnerName`, `branch*`, `balance`, `pendingBalance`, `firstEntryDate`, `lastEntryDate`; `extraData` có `accountId`, `totalBalance`, `totalPendingBalance`.
+- `SUPPLIER` đọc TK treo bên mua (335), `CUSTOMER` đọc bên bán (3387). `balance` = Có trừ Nợ, tính bút toán chờ duyệt và đã duyệt. Số âm là hóa đơn đã tất toán nhiều hơn số treo.
+- `PendingInvoiceBalanceService`, SQL ở `helpers/pending-invoice-balances.sql.ts`.
+- Web: tab "Chờ hóa đơn" ở trang Công nợ V2 (`components/organisms/pending-invoice-panel`), E2E `garage-pending-invoices`.

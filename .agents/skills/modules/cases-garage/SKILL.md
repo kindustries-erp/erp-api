@@ -201,7 +201,7 @@ Follow-up:
 ## Chi nhánh mặc định và bút toán doanh thu (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
 
 - Tạo phiếu NATIVE không gửi `branchId` thì lấy chi nhánh garage mặc định (chọn ở `/settings-branch`, skill `branches-core`), không theo chi nhánh đang chọn trên header. Chi tiết phiếu trả `branchName`, web hiện ngay dưới Số chứng từ.
-- Phiếu `COMPLETED` không có hóa đơn bán còn hiệu lực sinh bút toán `SERVICE_CASE` chờ duyệt; gắn hóa đơn sau thì bút toán này tự gỡ. Chi tiết: skill `posting-flow-finance`.
+- Phiếu `COMPLETED` không có hóa đơn bán còn hiệu lực sinh bút toán `SERVICE_CASE` chờ duyệt; gắn hóa đơn sau thì bút toán này tự gỡ. Phiếu `wantsInvoice` hoàn thành từ mốc `GARAGE_INVOICE_ACCRUAL_FROM` thì ghi treo 3387 và giữ nguyên khi gắn hóa đơn (KINDU-6234). Chi tiết: skill `posting-flow-finance`.
 
 ## Xuất kho theo cờ xuất hóa đơn, chọn món từ kho hóa đơn (2026-12-24, KINDU-6215)
 

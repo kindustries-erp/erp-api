@@ -29,6 +29,7 @@ export abstract class AbstractCompanyProfileCommandService<
       const repo = manager.getRepository(this.repository.target);
       const profile = await this.queryService.getOrCreateSingleton(manager);
 
+      await this.beforeUpdate(manager, profile, dto);
       const updates = toCompanyProfileUpdateFields(dto);
       Object.assign(profile, updates);
       this.applyUpdates(profile, dto);
@@ -42,6 +43,13 @@ export abstract class AbstractCompanyProfileCommandService<
       return saved;
     });
   }
+
+  /** Hook cho module con kiểm tra dữ liệu gửi lên so với bản đang lưu; ném lỗi thì không lưu gì. */
+  protected async beforeUpdate(
+    _manager: EntityManager,
+    _current: TEntity,
+    _dto: BaseUpdateCompanyProfileDto,
+  ): Promise<void> {}
 
   /** Hook cho module con gán thêm các trường riêng của nó trước khi lưu. */
   protected applyUpdates(

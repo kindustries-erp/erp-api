@@ -42,12 +42,14 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 
 | Nguồn | Nợ | Có |
 | :--- | :--- | :--- |
-| `GOODS_RECEIPT`, chỉ các dòng `has_invoice = false` | Hàng tồn (Y0) | 331 (Y0) |
+| `GOODS_RECEIPT`, dòng `has_invoice = false` | Hàng tồn (Y0) | 331 (Y0) |
+| `GOODS_RECEIPT`, dòng có hóa đơn, từ mốc `GARAGE_INVOICE_ACCRUAL_FROM` | Hàng tồn (Y1) | 335 (Y1) |
 | `STOCK_ISSUE` | Giá vốn (Y theo hóa đơn bán) | Hàng tồn (Y theo ngăn đã lấy) |
 | `SERVICE_CASE`, phiếu hoàn thành không có hóa đơn bán | 131 (Y0) | Doanh thu (Y0), toàn bộ phải thu, không tách thuế |
+| `SERVICE_CASE` có `wantsInvoice`, hoàn thành từ mốc, chưa có hóa đơn bán lúc hoàn thành | 131 (Y1) | 3387 (Y1) |
 | `STOCK_RECEIPT`, `STOCK_ADJUSTMENT` | Hàng tồn (Y0) hoặc tài khoản tạm | Tài khoản tạm hoặc hàng tồn |
 
-- Phiếu nhập không có dòng "Không" thì không sinh bút toán: phần có hóa đơn chờ hóa đơn mua, nhờ vậy không ghi trùng.
+- Chưa bật mốc treo 335/3387 (hoặc phiếu trước mốc): phiếu nhập không có dòng "Không" thì không sinh bút toán, phần có hóa đơn chờ hóa đơn mua. Từ mốc: xem mục "Tài khoản treo chờ hóa đơn".
 - Y đặt theo từng dòng (`PostingSourceLine.invoiceFlag`); dòng không có thì lấy của chứng từ.
 - Hóa đơn bán còn hiệu lực dùng chung SQL `helpers/case-out-invoice.sql.ts`. Hóa đơn đổi (gắn, gỡ, hủy, xóa, thay thế) thì `syncInvoiceCases` dựng lại giá vốn và doanh thu của phiếu dịch vụ. Bút toán `SERVICE_CASE` chờ duyệt được gỡ hẳn (không từ chối) để sinh lại được khi bỏ hóa đơn; bút toán đã ghi sổ chỉ bị đánh dấu lệch, kế toán phải hủy trước.
 - Hóa đơn: dòng đã ghép mã hàng garage dùng tài khoản của mã hàng, dòng khác theo quy tắc. Hóa đơn trống chi nhánh mà có dòng garage thì lấy chi nhánh garage mặc định; khác chi nhánh mặc định thì giữ nguyên và cảnh báo `BRANCH_MISMATCH`. Bút toán hóa đơn vẫn phải bấm tạo.
@@ -96,3 +98,15 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - `retireInactive` xử lý mọi bút toán sống của chứng từ kho đã hủy (từ chối cái chờ duyệt, đánh dấu lệch cái đã ghi sổ).
 - Smoke `garage-invoice-offset` có ca E3b: hóa đơn bù phiếu nhập sinh hai bút toán cặp, mỗi cái một sổ và tự cân.
 - Sau audit (2026-12-25): chứng từ chỉ có một sổ thì bút toán cũ chưa có cờ sổ (`invoice_flag` null, tạo trước khi dòng có cờ) được dùng tiếp như bút toán của sổ đó, không bị coi là thừa hay lệch nguồn. `refresh` (chỉ làm mới) với chứng từ đã có bút toán sống thì làm đủ theo sổ: tạo sổ còn thiếu, bỏ bút toán chờ duyệt của sổ thừa. Phiếu dịch vụ hết hiệu lực: bút toán chờ duyệt luôn gỡ hẳn, kể cả khi bút toán cặp đã ghi sổ.
+
+## Tài khoản treo chờ hóa đơn 335/3387 (2026-12-25, KINDU-6234)
+
+- Bật bằng env `GARAGE_INVOICE_ACCRUAL_FROM` (`YYYY-MM-DD`, giờ Việt Nam); trống là tắt, chứng từ trước mốc giữ cách ghi cũ. TK treo lấy ở hồ sơ công ty (`purchase_accrual_account_id`, `sale_accrual_account_id`), trống thì 335 và 3387 (`PostingRuleReaderService.defaults`). Migration `20261225140000` tạo TK, bật tách theo chi nhánh và Y.
+- Quy tắc nằm ở `helpers/pending-invoice-accrual.ts`.
+- Bên mua: phiếu nhập từ mốc ghi Nợ hàng tồn / Có 335 cho dòng có hóa đơn. Hóa đơn mua từ mốc, hoặc hóa đơn trước mốc gắn đơn mua đã có phiếu nhập từ mốc, ghi Nợ 335 thay cho hàng tồn ở dòng đã ghép mã hàng garage. Số lượng nhập trước mốc (chưa treo) vẫn vào hàng tồn, tách theo mã hàng trong `purchaseAccrualParts`. Phần bù phiếu nhập không hóa đơn vẫn vào hàng tồn.
+- Tiền hàng trên hóa đơn khác giá phiếu nhập: cảnh báo `ACCRUAL_PRICE_DIFF`, phần chênh nằm lại 335 để kế toán xử lý (chỉ so được khi hóa đơn gắn đơn mua).
+- Bên bán: phiếu dịch vụ `wantsInvoice` hoàn thành từ mốc mà chưa có hóa đơn bán ghi Nợ 131 / Có 3387. Gắn hóa đơn sau thì bút toán này giữ nguyên; hóa đơn bán ghi bình thường và thêm cặp Nợ 3387 / Có 131 đúng số đã treo. Mỗi phiếu tất toán một lần, ở hóa đơn hiệu lực gắn sớm nhất. Người mua khác khách của phiếu thì cặp tất toán mang đối tượng của phiếu.
+- Giá vốn của phiếu `wantsInvoice` (phiếu xuất từ mốc) vào sổ có hóa đơn ngay, không đợi hóa đơn.
+- Đồng bộ kho xong thì `refreshAccrualInvoices` làm mới hóa đơn liên quan. Gỡ hóa đơn khỏi phiếu báo thêm sự kiện `INVOICE` cho hóa đơn vừa gỡ.
+- Còn để lại: hoàn tác lô đối chiếu chỉ báo khi cờ công nợ đổi, nên hóa đơn vừa gỡ ở đường này có thể chưa làm mới ngay.
+- Smoke `garage-invoice-accrual` (14 kiểm tra).

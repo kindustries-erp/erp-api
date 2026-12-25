@@ -102,6 +102,22 @@ describe('toGoodsReceiptSource', () => {
     ]);
   });
 
+  it('bật ghi treo: dòng có hóa đơn ghi Nợ 156 / Có 335 ở sổ có hóa đơn', () => {
+    const rows = [
+      row({ is_in: true, amount: 100 }),
+      row({ is_in: true, amount: 900, invoice_flag: 1 }),
+    ];
+    const both = toGoodsReceiptSource(header, rows, '331', '335')!;
+    expect(both.lines).toEqual([
+      { side: 'DEBIT', accountId: '156', amount: 100, invoiceFlag: 0 },
+      { side: 'CREDIT', accountId: '331', amount: 100, invoiceFlag: 0 },
+      { side: 'DEBIT', accountId: '156', amount: 900, invoiceFlag: 1 },
+      { side: 'CREDIT', accountId: '335', amount: 900, invoiceFlag: 1 },
+    ]);
+    const only = toGoodsReceiptSource(header, [rows[1]], '331', '335')!;
+    expect(only.description).toContain('chờ hóa đơn');
+  });
+
   it('mọi dòng có hóa đơn: không sinh bút toán, chờ hóa đơn mua', () => {
     expect(
       toGoodsReceiptSource(header, [row({ invoice_flag: 1 })], '331'),
@@ -139,6 +155,19 @@ describe('toServiceCaseSource', () => {
       { side: 'CREDIT', accountId: '5113', amount: 500000, invoiceFlag: 0 },
     ]);
     expect(source.vat).toBe(0);
+  });
+
+  it('phiếu chờ xuất hóa đơn: Nợ 131 / Có 3387 ở sổ có hóa đơn', () => {
+    const source = toServiceCaseSource(
+      { ...header, receivable: 540000, accrued: true },
+      '131',
+      '5113',
+      '3387',
+    )!;
+    expect(source.lines).toEqual([
+      { side: 'DEBIT', accountId: '131', amount: 540000, invoiceFlag: 1 },
+      { side: 'CREDIT', accountId: '3387', amount: 540000, invoiceFlag: 1 },
+    ]);
   });
 
   it('phiếu không có tiền phải thu thì không hạch toán', () => {

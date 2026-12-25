@@ -5,7 +5,8 @@ import type { PostingLine } from '@/v2/core/flows/posting';
 import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';
 
 /**
- * Dòng công nợ (tài khoản 131, 331 và tài khoản chi tiết của chúng) nhận đối tượng của bút toán,
+ * Dòng công nợ (131, 331) và dòng treo chờ hóa đơn (335, 3387, tài khoản treo chọn ở hồ sơ công ty), gồm cả
+ * tài khoản chi tiết của chúng, nhận đối tượng của bút toán,
  * trừ dòng đã mang đối tượng riêng (hóa đơn bù phiếu nhập của nhà cung cấp khác).
  * Chạy sau mỗi lần ghi lại dòng nên sửa tay hay dựng lại từ chứng từ đều giữ đối tượng.
  */
@@ -15,7 +16,12 @@ export const ENTRY_PARTNER_LINES_SQL = `
     FROM journal_entries_finance e, chart_of_accounts_management a
    WHERE l.entry_id = $1 AND e.id = l.entry_id AND a.id = l.account_id
      AND e.partner_id IS NOT NULL AND l.partner_id IS NULL
-     AND (a.account_code LIKE '131%' OR a.account_code LIKE '331%')`;
+     AND (a.account_code LIKE '131%' OR a.account_code LIKE '331%'
+          OR a.account_code LIKE '335%' OR a.account_code LIKE '3387%'
+          OR EXISTS (SELECT 1 FROM company_profile_management p
+                      WHERE p.is_deleted = false
+                        AND coalesce(a.base_account_id, a.id)
+                            IN (p.purchase_accrual_account_id, p.sale_accrual_account_id)))`;
 
 /** Ghi lại toàn bộ dòng của một bút toán, rồi gắn đối tượng cho dòng công nợ. */
 export async function writeJournalEntryLines(

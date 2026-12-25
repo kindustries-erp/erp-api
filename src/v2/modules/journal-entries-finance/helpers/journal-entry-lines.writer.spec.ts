@@ -62,10 +62,13 @@ describe('writeJournalEntryLines', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('chỉ gắn đối tượng cho tài khoản 131 và 331 của đúng bút toán', () => {
+  it('chỉ gắn đối tượng cho 131, 331 và tài khoản treo của đúng bút toán', () => {
     expect(ENTRY_PARTNER_LINES_SQL).toContain('l.entry_id = $1');
     expect(ENTRY_PARTNER_LINES_SQL).toContain("LIKE '131%'");
     expect(ENTRY_PARTNER_LINES_SQL).toContain("LIKE '331%'");
+    expect(ENTRY_PARTNER_LINES_SQL).toContain("LIKE '335%'");
+    expect(ENTRY_PARTNER_LINES_SQL).toContain("LIKE '3387%'");
+    expect(ENTRY_PARTNER_LINES_SQL).toContain('p.sale_accrual_account_id');
     expect(ENTRY_PARTNER_LINES_SQL).toContain('e.partner_id IS NOT NULL');
   });
 });

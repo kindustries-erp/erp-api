@@ -200,7 +200,11 @@ export class GarageCaseStockIssueService {
    * Sau commit của lệnh phiếu dịch vụ: báo hạch toán chính phiếu (doanh thu không hóa đơn) và mọi phiếu xuất
    * của phiếu, kể cả đã hủy (giá vốn).
    */
-  async publishChanged(caseId: string, actorId: string | null): Promise<void> {
+  async publishChanged(
+    caseId: string,
+    actorId: string | null,
+    invoiceIds: string[] = [],
+  ): Promise<void> {
     const rows = (await this.dataSource.query(
       `SELECT "id" FROM "garage_stock_issues"
         WHERE "source_type" = $1 AND "source_id" = $2 AND "is_deleted" = false`,
@@ -213,6 +217,16 @@ export class GarageCaseStockIssueService {
         ids: [caseId, ...rows.map((row) => row.id)],
         actorId: validUuid(actorId),
       },
+      ...(invoiceIds.length
+        ? [
+            {
+              type: 'DOCUMENT_CHANGED' as const,
+              scope: 'INVOICE' as const,
+              ids: invoiceIds,
+              actorId: validUuid(actorId),
+            },
+          ]
+        : []),
     ]);
   }
 

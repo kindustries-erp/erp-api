@@ -103,7 +103,9 @@ export type PostingWarningCode =
   /** Hàng được hóa đơn bù đã xuất kho trước khi có hóa đơn: phần đó chuyển giữa hai sổ, không chuyển ngăn kho. */
   | 'OFFSET_ISSUED'
   /** Đơn mua của phiếu nhập được bù đã có phiếu chi: công nợ đã trả nằm ở sổ không hóa đơn, kế toán tự chuyển. */
-  | 'OFFSET_RECEIPT_PAID';
+  | 'OFFSET_RECEIPT_PAID'
+  /** Đơn giá hóa đơn mua khác đơn giá phiếu nhập: phần chênh nằm lại trên TK treo chờ hóa đơn. */
+  | 'ACCRUAL_PRICE_DIFF';
 
 /** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
 export type PostingInvoiceFlag = 0 | 1;
@@ -225,6 +227,10 @@ export interface PostingDefaults {
   splitAccountIds?: string[];
   /** TK trung gian "Chuyển giữa sổ" (`1388`) cân từng (chi nhánh, Y); null khi danh mục chưa có. */
   bookTransferId?: string | null;
+  /** TK treo hàng mua chờ hóa đơn (`335` hoặc TK chọn ở hồ sơ công ty); null khi danh mục chưa có. */
+  purchaseAccrualId?: string | null;
+  /** TK treo doanh thu chờ xuất hóa đơn (`3387` hoặc TK chọn ở hồ sơ công ty); null khi danh mục chưa có. */
+  saleAccrualId?: string | null;
   /** Tài khoản tổng hợp, có tài khoản chi tiết đang dùng: phải hạch toán vào tài khoản chi tiết. */
   parentAccountIds?: string[];
 }

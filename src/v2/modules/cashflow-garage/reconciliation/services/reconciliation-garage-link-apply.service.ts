@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
+import type { CaseInvoiceLink } from '@/v2/modules/cases-garage/helpers/case-invoice-link.writer';
 import { CaseLinkedInvoiceCommandService } from '@/v2/modules/cases-garage/services/case-linked-invoice-command.service';
 
 import { CashflowVoucherGarage } from '../../entities/cashflow-voucher-garage.entity';
@@ -12,10 +13,19 @@ import type { ReconciliationGarageChange } from '../helpers/reconciliation-garag
 /** Không giới hạn chi nhánh (garage: chi nhánh chỉ là thông tin). */
 const ANY_BRANCH = undefined;
 
+/** PDV vừa đổi liên kết hóa đơn, cần làm mới sau commit. */
+export interface ReconciliationGarageLinkRefresh {
+  caseId: string;
+  /** Cờ công nợ OJ mới; null là không đổi, khỏi dựng lại sổ nợ. */
+  excludeFromDebt: boolean | null;
+  /** Liên kết vừa gỡ: bút toán của hóa đơn đó cũng phải làm mới. */
+  removed?: CaseInvoiceLink;
+}
+
 export interface ReconciliationGarageLinkApplied {
   change: ReconciliationGarageChange;
-  /** PDV cần dựng lại sổ nợ sau commit (cờ công nợ OJ vừa đổi); null là không cần. */
-  refreshCaseId: string | null;
+  /** null là liên kết hóa đơn của PDV không đổi. */
+  refresh: ReconciliationGarageLinkRefresh | null;
 }
 
 /**
@@ -52,7 +62,9 @@ export class ReconciliationGarageLinkApplyService {
       // Đã có người gắn trước (giữa xem trước và áp dụng): không có gì để hoàn tác.
       return {
         change: { ...change, linkId: result.created[0]?.id ?? null },
-        refreshCaseId: result.excludeFromDebt !== null ? change.groupId : null,
+        refresh: result.created.length
+          ? { caseId: change.groupId, excludeFromDebt: result.excludeFromDebt }
+          : null,
       };
     }
     await this.managementLinks.linkWithin(
@@ -62,7 +74,7 @@ export class ReconciliationGarageLinkApplyService {
       change.voucherId as string,
       change.managementId as string,
     );
-    return { change, refreshCaseId: null };
+    return { change, refresh: null };
   }
 
   /** Liên kết lô đã tạo còn nguyên (chưa ai gỡ hay đổi) thì mới hoàn tác. */
@@ -87,12 +99,12 @@ export class ReconciliationGarageLinkApplyService {
     );
   }
 
-  /** Hoàn tác một LINK_ADD; trả PDV cần dựng lại sổ nợ sau commit (hoặc null). */
+  /** Hoàn tác một LINK_ADD; trả phần cần làm mới sau commit (hoặc null). */
   async revert(
     manager: EntityManager,
     emit: DebtFlowEmit,
     change: ReconciliationGarageChange,
-  ): Promise<string | null> {
+  ): Promise<ReconciliationGarageLinkRefresh | null> {
     if (change.target === 'INVOICE') {
       const result = await this.invoiceLinks.unlinkInTransaction(
         manager,
@@ -100,7 +112,11 @@ export class ReconciliationGarageLinkApplyService {
         change.groupId,
         change.linkId as string,
       );
-      return result.excludeFromDebt !== null ? change.groupId : null;
+      return {
+        caseId: change.groupId,
+        excludeFromDebt: result.excludeFromDebt,
+        removed: result.removed,
+      };
     }
     await this.managementLinks.unlinkWithin(
       manager,
@@ -111,10 +127,14 @@ export class ReconciliationGarageLinkApplyService {
     return null;
   }
 
-  /** Sau commit: dựng lại sổ nợ các PDV đổi cờ công nợ OJ. */
-  async afterCommit(caseIds: (string | null)[]): Promise<void> {
-    for (const caseId of new Set(caseIds.filter(Boolean) as string[])) {
-      await this.invoiceLinks.afterCommit(caseId, { excludeFromDebt: true });
+  /** Sau commit: làm mới sổ nợ (khi cờ OJ đổi) và bút toán của từng PDV đổi liên kết hóa đơn. */
+  async afterCommit(
+    items: (ReconciliationGarageLinkRefresh | null)[],
+  ): Promise<void> {
+    for (const item of items) {
+      if (!item) continue;
+      const { caseId, ...result } = item;
+      await this.invoiceLinks.afterCommit(caseId, result);
     }
   }
 }

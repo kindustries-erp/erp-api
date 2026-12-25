@@ -31,3 +31,7 @@ description: Nhật ký chung V2 (sổ riêng, không dùng erp_journal_entries)
 - Response có `invoiceFlag` và `siblings` (bút toán cặp còn sống). `findLiveBySource` trả bản gộp hai sổ cho màn chứng từ (`toSourcePostingResponse`): còn cái chờ duyệt thì trạng thái chung là chờ duyệt. Bảng lọc được theo cột `invoiceFlag`.
 - Nơi khác cần biết chứng từ đã ghi sổ chưa thì gọi `liveStatus` (có cái `POSTED` là `POSTED`), không dùng `findLatest` vì nó chỉ trả một bút toán.
 - `reallocate` (đổi chi nhánh): sau khi tính lại mà có dòng rơi vào sổ chưa có bút toán thì không ghi, chỉ đánh dấu lệch nguồn để lượt đồng bộ dựng lại theo sổ (tránh ghi thiếu dòng).
+
+## Đối tượng trên dòng treo (2026-12-25, KINDU-6234)
+
+- `journal-entry-lines.writer.ts` đóng dấu `partner_id` cho dòng 131, 331, 335, 3387 và TK treo chọn ở hồ sơ công ty, để bảng số dư chờ hóa đơn gom được theo đối tượng.

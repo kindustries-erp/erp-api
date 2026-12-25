@@ -14,6 +14,7 @@ import { PostingRuleReaderService } from '@/v2/modules/posting-rules-finance/ser
 import { CashflowPostingSourceAdapter } from '../adapters/cashflow-posting-source.adapter';
 import { InvoicePostingSourceAdapter } from '../adapters/invoice-posting-source.adapter';
 import { StockPostingSourceAdapter } from '../adapters/stock-posting-source.adapter';
+import { invoiceAccrualFrom } from '../helpers/pending-invoice-accrual';
 
 /** Khoảng ngày mở khi đồng bộ theo id: `sync` bắt buộc có khoảng ngày. */
 const STOCK_SYNC_FROM = '1900-01-01';
@@ -125,6 +126,38 @@ export class PostingFlowService
     } catch (error) {
       this.logger.warn(
         `Không dựng lại được bút toán STOCK: ${(error as Error).message}`,
+      );
+    }
+    await this.refreshAccrualInvoices(ids, actorId);
+  }
+
+  /**
+   * Phiếu nhập hoặc phiếu dịch vụ đổi thì số treo chờ hóa đơn đổi theo: làm mới bút toán đang có của hóa đơn mua
+   * gắn đơn mua đó và hóa đơn bán gắn phiếu đó. Không tạo bút toán mới.
+   */
+  private async refreshAccrualInvoices(
+    ids: string[],
+    actorId: string | null,
+  ): Promise<void> {
+    if (!invoiceAccrualFrom()) return;
+    try {
+      const rows: { id: string }[] = await this.dataSource.query(
+        `SELECT k.invoice_id AS id FROM case_invoice_links_garage k
+          WHERE k.link_type = 'OUT' AND k.case_id = ANY($1::uuid[])
+         UNION
+         SELECT o.supplier_invoice_id FROM goods_receipts_garage r
+           JOIN proc_orders_garage o ON o.id = r.garage_procurement_order_id
+          WHERE r.id = ANY($1::uuid[]) AND o.supplier_invoice_id IS NOT NULL`,
+        [ids],
+      );
+      await this.refreshQuietly(
+        'INVOICE',
+        rows.map((row) => row.id),
+        actorId,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không làm mới được bút toán hóa đơn theo số treo: ${(error as Error).message}`,
       );
     }
   }

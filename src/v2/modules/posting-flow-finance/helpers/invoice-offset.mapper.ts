@@ -36,6 +36,8 @@ export interface InvoiceOffsetContext {
 export interface InvoiceOffsetParts {
   /** Phần tiền dòng hóa đơn vượt giá trị phiếu nhập, theo liên kết: rơi về tài khoản của quy tắc hóa đơn. */
   excessByLink: Map<string, number>;
+  /** Tiền dòng hóa đơn ứng với số lượng bù (gồm cả phần vượt), theo liên kết. */
+  coveredByLink: Map<string, number>;
   extraLines: PostingPrebuiltLine[];
   /** Có khi phần bù rơi vào hàng đã xuất: hai sổ lệch nhau, cần cân qua TK chuyển giữa sổ. */
   bookTransferAccountId: string | null;
@@ -60,6 +62,7 @@ export function invoiceOffsetParts(
 ): InvoiceOffsetParts {
   const parts: InvoiceOffsetParts = {
     excessByLink: new Map(),
+    coveredByLink: new Map(),
     extraLines: [],
     warnings: [],
     branchIds: [],
@@ -72,6 +75,10 @@ export function invoiceOffsetParts(
     const amount = Number(row.amount) || 0;
     if (amount <= 0) continue;
     const invoiceAmount = Number(row.invoice_amount) || 0;
+    parts.coveredByLink.set(
+      row.link_id,
+      (parts.coveredByLink.get(row.link_id) ?? 0) + invoiceAmount,
+    );
     if (invoiceAmount > amount + TOLERANCE) {
       parts.excessByLink.set(
         row.link_id,

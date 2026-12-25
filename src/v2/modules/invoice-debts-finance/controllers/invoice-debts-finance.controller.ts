@@ -22,7 +22,12 @@ import {
   QueryInvoiceDebtsDto,
   QueryLedgerDebtLinesDto,
 } from '../dto/query-invoice-debts.dto';
+import {
+  PendingInvoiceBalanceListDto,
+  QueryPendingInvoiceBalancesDto,
+} from '../dto/pending-invoice-balance.dto';
 import { InvoiceDebtsQueryService } from '../services/invoice-debts-query.service';
+import { PendingInvoiceBalanceService } from '../services/pending-invoice-balance.service';
 
 const READ = [
   { resource: ErpResource.INVOICE_DEBTS, action: ErpAction.READ },
@@ -39,7 +44,24 @@ const READ = [
 @BranchScoped()
 @Controller('api/v2/invoice-debts-finance')
 export class InvoiceDebtsFinanceController {
-  constructor(private readonly debts: InvoiceDebtsQueryService) {}
+  constructor(
+    private readonly debts: InvoiceDebtsQueryService,
+    private readonly pendingInvoices: PendingInvoiceBalanceService,
+  ) {}
+
+  @RequireAnyPermissions(...READ)
+  @ApiOperation({
+    summary:
+      'Số dư chờ hóa đơn (335 bên mua, 3387 bên bán) theo đối tượng và chi nhánh',
+  })
+  @ApiOkResponse({ type: PendingInvoiceBalanceListDto })
+  @Get('pending-invoices')
+  pendingInvoiceBalances(
+    @Query() query: QueryPendingInvoiceBalancesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.pendingInvoices.list(query, branchId);
+  }
 
   @RequireAnyPermissions(...READ)
   @ApiOperation({

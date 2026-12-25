@@ -168,3 +168,7 @@ Smoke PDF gốc VinFast (KINDU-5260):
 ### Bổ sung 2026-12-24 (KINDU-6215)
 
 Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đơn theo món ghi trên hóa đơn (món `HD-…` tồn 5, danh mục mặc định ẩn, 400 khi chọn sai loại món), E6 hủy phiếu nhập đang được bù trả 400 nêu số hóa đơn, H1–H3 xuất kho 3 rồi bù 3 (1 chuyển ngăn, 2 ghi đã xuất; bút toán có `OFFSET_ISSUED` và mỗi sổ tự cân nhờ 1388), Z2 kho hóa đơn của món trên hóa đơn về 0. Smoke tự xóa món `HD-…` và tên đã học của nó.
+
+### Smoke `garage-invoice-accrual` (2026-12-25, KINDU-6234)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-accrual` (14 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-offset`). API phải chạy với `GARAGE_INVOICE_ACCRUAL_FROM` và `GARAGE_CASE_STOCK_ISSUE_FROM` không muộn hơn hôm nay. Kiểm phiếu nhập ghi 335, hóa đơn lệch giá và khớp giá, phiếu dịch vụ ghi 3387, hóa đơn bán tất toán, gỡ hóa đơn, bảng số dư chờ hóa đơn; cuối bài không còn bút toán hiệu lực của chứng từ thử.

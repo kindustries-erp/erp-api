@@ -216,3 +216,36 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
     warn.mockRestore();
   });
 });
+
+describe('PostingFlowService: hóa đơn tất toán số treo', () => {
+  const ENV = 'GARAGE_INVOICE_ACCRUAL_FROM';
+  const event = {
+    type: 'DOCUMENT_CHANGED' as const,
+    scope: 'STOCK' as const,
+    ids: ['c1'],
+    actorId: 'u',
+  };
+  afterEach(() => {
+    delete process.env[ENV];
+  });
+
+  it('bật: phiếu đổi thì làm mới bút toán của hóa đơn liên quan', async () => {
+    process.env[ENV] = '2026-12-25';
+    const { service, bus, load, manager } = setup();
+    manager.query.mockResolvedValue([{ id: 'inv1' }]);
+    service.onModuleInit();
+    await bus.publish([event]);
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining('case_invoice_links_garage'),
+      [['c1']],
+    );
+    expect(load).toHaveBeenCalledWith(manager, 'INVOICE', 'inv1');
+  });
+
+  it('chưa bật thì không đọc hóa đơn', async () => {
+    const { service, bus, load } = setup();
+    service.onModuleInit();
+    await bus.publish([event]);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
