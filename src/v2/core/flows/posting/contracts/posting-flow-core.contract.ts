@@ -339,6 +339,11 @@ export interface PostingJournalPort {
   /** Bỏ bút toán chờ duyệt không còn ứng với sổ nào của nguồn. */
   discard(manager: EntityManager, id: string): Promise<void>;
   lockById(manager: EntityManager, id: string): Promise<PostingEntryRecord>;
+  /**
+   * Bút toán `id` (đứng đầu) và các bút toán còn sống khác của cùng chứng từ, khóa để ghi.
+   * Bút toán không gắn chứng từ thì chỉ có chính nó.
+   */
+  findPair(manager: EntityManager, id: string): Promise<PostingEntryRecord[]>;
   createPending(
     manager: EntityManager,
     source: PostingSource,
@@ -408,4 +413,6 @@ export type PostingIssueCode =
   | 'PARENT_ACCOUNT'
   | 'SOURCE_INACTIVE'
   | 'SOURCE_CHANGED'
+  /** Bút toán cặp ở sổ còn lại đã ghi sổ. */
+  | 'PAIR_POSTED'
   | 'ITEM_FAILED';

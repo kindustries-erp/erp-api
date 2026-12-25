@@ -30,7 +30,7 @@ Các nghiệp vụ trọng tâm:
 | `id` | `uuid` | NO | `gen_random_uuid()` | Khóa chính (PK) |
 | `receipt_no` | `varchar(100)` | NO | — | Mã số phiếu (Unique, vd: `GGR-2026-0001`) |
 | `receipt_date` | `date` | NO | — | Ngày nhập hàng thực tế |
-| `supplier_id` | `varchar(100)` | YES | `NULL` | ID nhà cung cấp |
+| `supplier_id` | `uuid` | YES | `NULL` | ID nhà cung cấp |
 | `supplier_name` | `varchar(255)` | YES | `NULL` | Tên nhà cung cấp |
 | `branch_id` | `varchar(100)` | YES | `NULL` | ID chi nhánh nhận hàng; tối đa 1 chi nhánh, `NULL` = nhóm không chi nhánh |
 | `branch_name` | `varchar(255)` | YES | `NULL` | Tên chi nhánh nhận hàng |
@@ -214,3 +214,11 @@ Kế toán làm theo cả phiếu, dữ liệu vẫn lưu theo món trong `goods
 - **Khớp** (`ReceiptInvoiceDocumentService.match`): `qty` là số khớp thêm, khác với `POST matches` (số tổng của cặp). Dòng chưa có mã được gắn mã của món và nhớ tên (`InvoiceItemLinkCommandService.assignCode`); dòng đã gắn mã khác thì 400. Một món lỗi thì hủy cả lần khớp. Khóa hóa đơn trước, dòng phiếu nhập sau.
 - **Gỡ** giữ lại mã đã gắn và tên đã nhớ, cặp không tự khớp lại.
 - **Tự khớp cả phiếu** (`planDocumentMatches`), chạy sau lượt từng cặp: phiếu từ hai món chờ trở lên, mọi món hợp với đúng một hóa đơn, hóa đơn đó không hợp trọn phiếu nào khác. Có cặp từng bị gỡ thì bỏ cả phiếu. Khi có phạm vi, `scopeCodes` mở rộng mã và nạp đủ dòng của từng chứng từ để không kết luận duy nhất sai.
+
+## Nhà cung cấp của phiếu và số so với đơn mua (2026-12-25, KINDU-6337)
+
+- Đơn mua được phép chỉ gõ tên nhà cung cấp. Phiếu nhập của đơn đó lưu nháp được, nhưng **nhập kho bị chặn (400) cho tới khi có nhà cung cấp trong danh mục**, vì 331 không gắn được với ai.
+- `helpers/garage-receipt-supplier.helper.ts`: `draftReceiptSupplier` (lưu nháp, nhận `supplierId` người dùng chọn khi đơn chưa có) và `settleReceiptSupplier` (trước khi ghi sổ). Lựa chọn trên phiếu ghi ngược về đơn mua khi nhập kho. Phiếu và đơn cùng có nhà cung cấp mà khác nhau thì vẫn 400.
+- Có mã mà thiếu tên thì lấy tên từ danh mục (`fillSupplierNames`, module đơn mua Garage).
+- Response chi tiết thêm `orderSupplierPicked` (đơn đã chọn từ danh mục), `orderGoodsAmount` (tiền các dòng hàng của đơn, không tính dịch vụ), `orderReceivedAmount` (đã nhận ở phiếu khác). Tổng đơn (`orderTotalAmount`) gồm cả dịch vụ nên không dùng để so với phiếu nhập.
+- Sửa phiếu nháp thay toàn bộ dòng. DTO dòng không nhận `id`, gửi kèm thì 400.

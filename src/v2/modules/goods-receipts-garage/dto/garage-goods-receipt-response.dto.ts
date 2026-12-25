@@ -71,6 +71,23 @@ export class GarageGoodsReceiptResponseDto extends BaseGoodsReceiptResponseDto {
   orderTotalAmount?: number;
 
   @ApiPropertyOptional({
+    description: 'Tiền hàng đặt trên đơn mua, không gồm dịch vụ và chi phí',
+  })
+  orderGoodsAmount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Tiền hàng đã nhập kho theo đơn mua, gồm cả phiếu này nếu đã nhập',
+  })
+  orderReceivedAmount?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Đơn mua đã chọn nhà cung cấp từ danh mục, phiếu không chọn lại',
+  })
+  orderSupplierPicked?: boolean;
+
+  @ApiPropertyOptional({
     description:
       'Phiếu đã nhập kho còn hoàn nhập được (hàng chưa xuất/điều chỉnh)',
   })

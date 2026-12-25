@@ -112,8 +112,14 @@ function setup(
       ),
     ),
     save: jest.fn(async (_t: unknown, v: unknown) => v),
-    // Không có hóa đơn nào đang bù phiếu nhập
-    query: jest.fn(async () => []),
+    // Danh mục có nhà cung cấp `s1`; không có hóa đơn nào đang bù phiếu nhập
+    query: jest.fn(async (sql: string, params?: [string[]]) =>
+      sql.includes('FROM business_partners_management')
+        ? (params?.[0] ?? [])
+            .filter((id) => id === 's1')
+            .map((id) => ({ id, name: 'NCC 1' }))
+        : [],
+    ),
     getRepository: jest.fn(() => {
       const qb: Record<string, jest.Mock> = {};
       for (const m of ['select', 'where', 'andWhere']) {
@@ -154,6 +160,18 @@ function setup(
 }
 
 describe('GarageProcurementProcessService.postReceipt', () => {
+  it('đơn chỉ gõ tên nhà cung cấp: chưa chọn trong danh mục thì không nhập kho', async () => {
+    const { svc, stock, fulfilment } = setup({
+      order: makeOrder({ supplierId: null, supplierName: 'Minh A' }),
+      receipt: makeReceipt({ supplierId: null, supplierName: 'Minh A' }),
+    });
+    await expect(svc.postReceipt('r1', command())).rejects.toMatchObject({
+      issues: [{ message: expect.stringContaining('chọn nhà cung cấp') }],
+    });
+    expect(fulfilment.applyGoodsReceipt).not.toHaveBeenCalled();
+    expect(stock.post).not.toHaveBeenCalled();
+  });
+
   it('nhận hàng vào đơn, ghi sổ garage_stock, đổi POSTED và phát sự kiện sau commit', async () => {
     const { svc, fulfilment, stock, publish, manager } = setup();
     const out = await svc.postReceipt('r1', command());

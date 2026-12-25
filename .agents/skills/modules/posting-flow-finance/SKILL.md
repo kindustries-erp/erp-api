@@ -123,3 +123,16 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - `purchaseAccrualParts` lấy phần đã khớp (`MATCHED_RECEIPTS_SQL`) trước: Nợ 335 đúng giá trị phiếu nhập, chênh lệch với tiền hóa đơn vào TK giá vốn của mã hàng, kèm cảnh báo `ACCRUAL_PRICE_DIFF`. Phần chưa khớp mới theo liên kết đơn mua (`ACCRUED_RECEIPTS_SQL`, đã trừ phần khớp và phần chốt), không tính hai lần.
 - Loại nguồn `RECEIPT_NO_INVOICE` (scope `STOCK`, `adapters/stock/receipt-no-invoice-posting.adapter.ts`), `source_id` là id dòng chốt, số tham chiếu là số phiếu nhập. Sổ có hóa đơn: Nợ 335 / Có hàng tồn (phần còn kho), Có 1388 (phần đã xuất). Sổ không hóa đơn: Nợ hàng tồn, Nợ 1388 / Có 331.
 - `PostingLineBag.add` báo thiếu tài khoản cả khi số tiền bằng 0, nên adapter chỉ thêm dòng khi số tiền lớn hơn 0.
+
+## Duyệt, từ chối, hủy theo cặp (2026-12-25, KINDU-6337)
+
+Áp cho mọi chứng từ có bút toán ở hai sổ. Cổng ghi có thêm `findPair` (đã khóa dòng).
+
+| Lệnh | Bút toán cặp đang chờ duyệt | Cặp đã ghi sổ |
+|---|---|---|
+| Duyệt | Cả hai ghi sổ trong một savepoint; một cái không đạt thì không cái nào ghi sổ, trả lý do cho cả hai | Vẫn duyệt được cái còn chờ |
+| Từ chối, xóa | Cả hai, chung lý do | Lỗi `PAIR_POSTED` |
+| Hủy | Chỉ hủy cái đã ghi sổ, cái chờ giữ nguyên | Hủy cả hai |
+
+- Điều kiện xét trên chính bút toán nằm ở `engines/posting-approval.ts` (`entryRefusal`). `abstract-posting-flow.service.ts` đã đúng 500 dòng, thêm việc mới phải tách.
+- Test: `abstract-posting-flow.pair.spec.ts`. Smoke `bun run test:smoke:garage-entry-pair` (11 kiểm tra, có ghi DB dev/demo).

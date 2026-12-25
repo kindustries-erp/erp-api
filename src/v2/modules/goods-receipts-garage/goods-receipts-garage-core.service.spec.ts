@@ -24,6 +24,7 @@ describe('GarageGoodsReceiptsCoreService', () => {
     findOrderSummaries: jest.Mock;
     findColumnOptions: jest.Mock;
     findInvoiceStates: jest.Mock;
+    fillSupplierNames: jest.Mock;
   };
   let command: { create: jest.Mock; update: jest.Mock; softDelete: jest.Mock };
   let service: GarageGoodsReceiptsCoreService;
@@ -32,6 +33,7 @@ describe('GarageGoodsReceiptsCoreService', () => {
     query = {
       findAll: jest.fn(),
       findById: jest.fn(),
+      fillSupplierNames: jest.fn(),
       findOrderSummaries: jest.fn().mockResolvedValue(new Map()),
       findInvoiceStates: jest.fn().mockResolvedValue(new Map()),
       findColumnOptions: jest.fn(),

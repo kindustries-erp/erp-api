@@ -47,3 +47,31 @@ export async function writeJournalEntryLines(
   );
   await manager.query(ENTRY_PARTNER_LINES_SQL, [entryId]);
 }
+
+/** Dòng đã lưu → dòng của lõi. Chỉ giữ đối tượng riêng; dòng theo đối tượng bút toán thì bước ghi tự gắn lại. */
+const toPostingLine = (
+  row: JournalEntryLineEntity,
+  entryPartnerId: string | null,
+): PostingLine => ({
+  accountId: row.accountId,
+  debit: Number(row.debit),
+  credit: Number(row.credit),
+  description: row.description ?? '',
+  branchId: row.branchId,
+  invoiceFlag: row.invoiceFlag ?? null,
+  ...(row.partnerId && row.partnerId !== entryPartnerId
+    ? { partnerId: row.partnerId }
+    : {}),
+});
+
+export async function readJournalEntryLines(
+  manager: EntityManager,
+  entryId: string,
+  entryPartnerId: string | null = null,
+): Promise<PostingLine[]> {
+  const rows = await manager.getRepository(JournalEntryLineEntity).find({
+    where: { entryId },
+    order: { sort: 'ASC' },
+  });
+  return rows.map((row) => toPostingLine(row, entryPartnerId));
+}

@@ -12,6 +12,7 @@ import {
 import type { OrderDraftLineInput } from '@/v2/core/data/procurement-orders/services/procurement-order-engine.service';
 import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import { fillGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
+import { fillSupplierNames } from '../helpers/garage-supplier.helper';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import type { RequestLinkPort } from '@/v2/core/data/procurement-orders/services/request-link.port';
 import { GarageProcurementOrder } from '../entities/procurement-order.entity';
@@ -61,12 +62,9 @@ export class GarageProcurementOrderCommandService extends AbstractProcurementOrd
         if (input.supplierInvoiceId) {
           await assertPurchaseInvoice(m, input.supplierInvoiceId);
         }
-        return super.createDraft(
-          actor,
-          { ...input, ...(await fillGarageBranch(m, input)) },
-          lines,
-          m,
-        );
+        const header = { ...input, ...(await fillGarageBranch(m, input)) };
+        await fillSupplierNames(m, [header]);
+        return super.createDraft(actor, header, lines, m);
       },
     );
   }

@@ -78,7 +78,9 @@ function setup(current: PostingEntryRecord | null) {
       ],
     ),
     discard: jest.fn(),
-    lockById: jest.fn().mockResolvedValue(current),
+    findPair: jest.fn((_m: unknown, id: string) =>
+      Promise.resolve(current ? [{ ...current, id }] : []),
+    ),
     createPending: jest.fn().mockResolvedValue('new'),
     replacePending: jest.fn().mockResolvedValue(true),
     setStale: jest.fn(),

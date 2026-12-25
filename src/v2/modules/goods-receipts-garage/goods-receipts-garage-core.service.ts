@@ -27,6 +27,7 @@ export class GarageGoodsReceiptsCoreService {
 
   async findAll(dto: QueryGarageGoodsReceiptDto) {
     const page = await this.query.findAll(dto);
+    await this.query.fillSupplierNames(page.items);
     const orders = await this.query.findOrderSummaries(
       page.items.map((item) => item.garageProcurementOrderId ?? ''),
     );
@@ -144,6 +145,7 @@ export class GarageGoodsReceiptsCoreService {
     entity: GarageGoodsReceipt,
     manager?: EntityManager,
   ): Promise<GarageGoodsReceiptResponseDto> {
+    await this.query.fillSupplierNames([entity], manager);
     const orders = await this.query.findOrderSummaries(
       [entity.garageProcurementOrderId ?? ''],
       manager,

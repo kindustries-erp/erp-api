@@ -5,6 +5,7 @@ import {
   GarageGoodsReceiptResponseDto,
   GarageGoodsReceiptLineResponseDto,
 } from '../dto/garage-goods-receipt-response.dto';
+import type { GarageReceiptOrderSummary } from '../services/garage-goods-receipt-query.service';
 import type { ReceiptLineInvoiceInfo } from '@/v2/modules/goods-receipt-invoices-garage/helpers/receipt-invoice-states.reader';
 import { receiptInvoiceStatus } from '@/v2/modules/goods-receipt-invoices-garage/helpers/receipt-invoice-status';
 
@@ -31,7 +32,7 @@ export function toGarageGoodsReceiptLineResponse(
 /** Chuyển entity sang response DTO. Hàm thuần, không gọi DB. */
 export function toGarageGoodsReceiptResponse(
   entity: GarageGoodsReceipt,
-  order?: { orderNo: string; totalAmount: number },
+  order?: GarageReceiptOrderSummary,
 ): GarageGoodsReceiptResponseDto {
   return {
     id: entity.id,
@@ -50,6 +51,9 @@ export function toGarageGoodsReceiptResponse(
     garageProcurementOrderId: entity.garageProcurementOrderId ?? undefined,
     garageProcurementOrderNo: order?.orderNo,
     orderTotalAmount: order?.totalAmount,
+    orderGoodsAmount: order?.goodsAmount,
+    orderReceivedAmount: order?.receivedAmount,
+    orderSupplierPicked: order?.supplierPicked,
     remarks: entity.remarks ?? undefined,
     lines: entity.lines?.map(toGarageGoodsReceiptLineResponse),
     createdAt: entity.createdAt,

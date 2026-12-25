@@ -20,6 +20,7 @@ import {
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { GarageGoodsReceipt } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt.entity';
 import { GarageGoodsReceiptLine } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt-line.entity';
+import { settleReceiptSupplier } from '@/v2/modules/goods-receipts-garage/helpers/garage-receipt-supplier.helper';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import { GarageProcurementOrderFulfilmentService } from '@/v2/modules/procurement-orders-garage/services/procurement-order-fulfilment.service';
 import { lockOrderBalances } from '../helpers/garage-order-balances.reader';
@@ -159,6 +160,8 @@ export class GarageProcurementProcessService extends AbstractProcurementFlowServ
       context.balances = await lockOrderBalances(manager, receipt, lines, 1);
       await assertReceiptMatchesOrder(manager, receipt, lines);
     }
+    // Sau khi đơn mua đã bị khóa ở trên: hai phiếu của một đơn không ghi hai nhà cung cấp khác nhau
+    await settleReceiptSupplier(manager, receipt);
     await this.applyReceipt(manager, emit, {
       orderId: receipt.garageProcurementOrderId ?? null,
       items: receipt.garageProcurementOrderId ? toFulfilmentItems(lines) : [],

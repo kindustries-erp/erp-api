@@ -79,6 +79,24 @@ describe('JournalEntryCommandService', () => {
     await expect(service.softDelete('e1')).rejects.toThrow(BadRequestException);
   });
 
+  it('xóa áp cho cả cặp đang chờ, chặn khi cái kia đã ghi sổ', async () => {
+    const own = { ...pending, sourceType: 'INVOICE' as const, sourceId: 's1' };
+    const { service, entries } = setup(own);
+    entries.find.mockResolvedValue([own, { ...own, id: 'e2' }]);
+    await service.softDelete('e1');
+    expect(entries.update.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      'e1',
+      'e2',
+    ]);
+    entries.update.mockClear();
+    entries.find.mockResolvedValue([
+      own,
+      { ...own, id: 'e2', status: 'POSTED' },
+    ]);
+    await expect(service.softDelete('e1')).rejects.toThrow(/đã ghi sổ/);
+    expect(entries.update).not.toHaveBeenCalled();
+  });
+
   it('sửa dòng lệch Nợ Có bị từ chối', async () => {
     const { service } = setup(pending);
     await expect(

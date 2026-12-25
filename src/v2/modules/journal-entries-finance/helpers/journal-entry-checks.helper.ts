@@ -107,3 +107,9 @@ export async function nextEntryNo(
   )) as { last: number }[];
   return `${prefix}-${String(Number(last) + 1).padStart(4, '0')}`;
 }
+
+export function assertPending(status: string): void {
+  if (status !== 'PENDING') {
+    throw new BadRequestException('Bút toán không ở trạng thái chờ duyệt.');
+  }
+}

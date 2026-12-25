@@ -158,12 +158,16 @@ export class JournalEntryQueryService {
             ...{ isDeleted: false, id: Not(entry.id) },
             status: In(['PENDING', 'POSTED']),
           },
+          relations: { lines: { account: true } },
           order: { invoiceFlag: 'DESC' },
         })
       : [];
     return {
       ...toJournalEntryResponse(entry),
-      siblings: siblings.map(toJournalEntrySibling),
+      siblings: siblings.map((s) => ({
+        ...toJournalEntrySibling(s),
+        lines: toJournalEntryResponse(s).lines ?? [],
+      })),
     };
   }
 

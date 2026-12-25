@@ -33,6 +33,9 @@ export class JournalEntrySiblingDto {
   @ApiProperty({ enum: JOURNAL_STATUSES }) status: JournalStatus;
   @ApiPropertyOptional() invoiceFlag: number | null;
   @ApiProperty() totalAmount: number;
+  /** Dòng của bút toán cặp, chỉ có ở API chi tiết để vẽ sơ đồ của sổ còn lại. */
+  @ApiPropertyOptional({ type: [JournalEntryLineResponseDto] })
+  lines?: JournalEntryLineResponseDto[];
 }
 
 export class JournalEntryResponseDto {

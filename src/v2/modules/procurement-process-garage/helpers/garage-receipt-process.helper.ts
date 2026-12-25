@@ -87,7 +87,12 @@ export async function assertReceiptMatchesOrder(
   ) {
     throw new BadRequestException('Phiếu nhập khác chi nhánh với đơn mua');
   }
-  if ((receipt.supplierId ?? null) !== (order.supplierId ?? null)) {
+  // Một bên còn trống thì `settleReceiptSupplier` chốt theo bên kia
+  if (
+    receipt.supplierId &&
+    order.supplierId &&
+    receipt.supplierId !== order.supplierId
+  ) {
     throw new BadRequestException('Phiếu nhập khác nhà cung cấp với đơn mua');
   }
   toFulfilmentItems(lines);

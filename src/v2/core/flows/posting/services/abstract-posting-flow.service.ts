@@ -15,10 +15,14 @@ import type { FlowIdempotencyPort } from '@/v2/core/platform/flow-idempotency';
 import {
   buildPosting,
   fingerprintSource,
-  touchesParentAccount,
   touchesSplitAccount,
-  isBalanced,
 } from '../engines/posting.engine';
+import { strongerOutcome, type SyncOutcome } from '../engines/posting-outcome';
+import {
+  entryRefusal,
+  PAIR_POSTED_MESSAGE,
+  type PostingRefusal,
+} from '../engines/posting-approval';
 import {
   POSTING_LOAD_SOURCE_TYPE,
   POSTING_SCOPE_OF_SOURCE,
@@ -28,6 +32,7 @@ import type {
   PostingApproveResult,
   PostingDefaults,
   PostingDraft,
+  PostingEntryRecord,
   PostingIssueCode,
   PostingJournalPort,
   PostingRule,
@@ -42,18 +47,6 @@ import type {
 
 export const MAX_SYNC_SOURCES = 500;
 
-type SyncOutcome = 'created' | 'updated' | 'unchanged' | 'stale' | 'rejected';
-
-/** Kết quả chung của một chứng từ có nhiều sổ: lấy kết quả đáng chú ý nhất. */
-const OUTCOME_RANK: SyncOutcome[] = [
-  'unchanged',
-  'rejected',
-  'stale',
-  'updated',
-  'created',
-];
-const strongerOutcome = (a: SyncOutcome, b: SyncOutcome): SyncOutcome =>
-  OUTCOME_RANK.indexOf(b) > OUTCOME_RANK.indexOf(a) ? b : a;
 type Context = FlowContext<never>;
 
 const entryRef = (id: string): DocumentRef => ({
@@ -66,8 +59,7 @@ const fail = (code: PostingIssueCode, message: string, ref?: DocumentRef) =>
   new FlowRejectedException([issue(code, message, { ref })]);
 
 /**
- * Điều phối hạch toán. `sync` là cửa duy nhất đưa chứng từ lên nhật ký: chạy lại không nhân đôi,
- * nên nút bấm, sự kiện sau commit hay job định kỳ đều gọi được.
+ * Điều phối hạch toán. `sync` là cửa duy nhất đưa chứng từ lên nhật ký, chạy lại không nhân đôi.
  * Lệnh cả lô chạy trong một transaction, mỗi chứng từ một savepoint: chứng từ lỗi bị bỏ qua và
  * báo bằng `issues` mức `warning`, các chứng từ khác vẫn được ghi.
  */
@@ -168,6 +160,7 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
     );
   }
 
+  /** Duyệt theo cặp: chọn một bút toán thì bút toán chờ duyệt ở sổ còn lại của chứng từ được duyệt cùng. */
   approve(
     ids: string[],
     options: { acceptStale?: boolean },
@@ -180,24 +173,40 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       async (context) => {
         const defaults = await this.rules.defaults(context.manager);
         const data: PostingApproveResult[] = [];
-        for (const id of new Set(ids)) {
-          const entryNo = await this.step(context, entryRef(id), (tx) =>
-            this.approveOne(
-              { ...context, manager: tx },
-              id,
-              acceptStale,
-              meta.actorId,
-              defaults,
-            ),
+        const handled = new Set<string>();
+        for (const id of ids) {
+          if (handled.has(id)) continue;
+          let members = [id];
+          const approved = await this.step(
+            context,
+            entryRef(id),
+            async (tx) => {
+              const pair = await this.journal.findPair(tx, id);
+              const pending = pair.filter((e) => e.status === 'PENDING');
+              const targets =
+                pair[0].status === 'PENDING' ? pending : [pair[0]];
+              members = targets.map((e) => e.id);
+              return this.approvePair(
+                { ...context, manager: tx },
+                targets,
+                acceptStale,
+                meta.actorId,
+                defaults,
+              );
+            },
           );
-          data.push({ id, ok: !!entryNo, entryNo: entryNo ?? null });
+          for (const member of members) {
+            handled.add(member);
+            const entryNo = approved?.get(member) ?? null;
+            data.push({ id: member, ok: !!entryNo, entryNo });
+          }
         }
         return { data };
       },
     );
   }
 
-  /** Từ chối bút toán chờ duyệt; lý do lấy từ `meta.note`. */
+  /** Từ chối bút toán chờ duyệt và bút toán cặp đang chờ; lý do lấy từ `meta.note`. */
   reject(
     id: string,
     meta: FlowCommandMeta,
@@ -206,12 +215,12 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       from: 'PENDING',
       to: 'REJECTED',
       refusal: ['NOT_PENDING', 'Chỉ từ chối được bút toán đang chờ duyệt.'],
-      write: (manager) =>
-        this.journal.reject(manager, id, meta.actorId, meta.note),
+      write: (manager, entryId) =>
+        this.journal.reject(manager, entryId, meta.actorId, meta.note),
     });
   }
 
-  /** Hủy bút toán đã ghi sổ; lý do lấy từ `meta.note`. */
+  /** Hủy bút toán đã ghi sổ và bút toán cặp đã ghi sổ; lý do lấy từ `meta.note`. */
   cancel(
     id: string,
     meta: FlowCommandMeta,
@@ -220,8 +229,8 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       from: 'POSTED',
       to: 'CANCELLED',
       refusal: ['NOT_POSTED', 'Chỉ hủy được bút toán đã ghi sổ.'],
-      write: (manager) =>
-        this.journal.cancel(manager, id, meta.actorId, meta.note),
+      write: (manager, entryId) =>
+        this.journal.cancel(manager, entryId, meta.actorId, meta.note),
     });
   }
 
@@ -233,17 +242,26 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
       from: JournalStatus;
       to: JournalStatus;
       refusal: [PostingIssueCode, string];
-      write: (manager: EntityManager) => Promise<void>;
+      write: (manager: EntityManager, entryId: string) => Promise<void>;
     },
   ): Promise<FlowResult<PostingStatusResult>> {
     return this.run({ operation, meta, payload: { id } }, async (context) => {
-      const entry = await this.journal.lockById(context.manager, id);
+      const pair = await this.journal.findPair(context.manager, id);
+      const [entry] = pair;
       if (entry.status !== change.from) {
         const [code, message] = change.refusal;
         context.issues.push(issue(code, message, { ref: entryRef(id) }));
         return { data: { id, status: entry.status } };
       }
-      await change.write(context.manager);
+      const pairPosted = pair.some((e) => e.status === 'POSTED');
+      if (change.to === 'REJECTED' && pairPosted) {
+        throw fail('PAIR_POSTED', PAIR_POSTED_MESSAGE, entryRef(id));
+      }
+      for (const member of pair) {
+        if (member.status === change.from) {
+          await change.write(context.manager, member.id);
+        }
+      }
       return { data: { id, status: change.to } };
     });
   }
@@ -420,68 +438,62 @@ export abstract class AbstractPostingFlowService extends AbstractFlow<never> {
     return replaced ? 'updated' : 'unchanged';
   }
 
-  /** Trả số chứng từ; không duyệt được thì thêm cảnh báo và trả null (cờ lệch nguồn vẫn được lưu). */
-  private async approveOne(
+  /**
+   * Duyệt các bút toán của một chứng từ: kiểm hết trước, một cái không đạt thì không cái nào ghi sổ.
+   * Trả số chứng từ theo id; rỗng khi không duyệt được (lý do vào `issues`, cờ lệch nguồn vẫn được lưu).
+   */
+  private async approvePair(
     { manager, issues }: Context,
-    id: string,
+    entries: PostingEntryRecord[],
     acceptStale: boolean,
     actorId: string | null,
     defaults: PostingDefaults,
-  ): Promise<string | null> {
-    const refuse = (code: PostingIssueCode, message: string) => {
+  ): Promise<Map<string, string>> {
+    const numbers = new Map<string, string>();
+    let refused = false;
+    for (const entry of entries) {
+      const refusal =
+        entryRefusal(entry, defaults) ??
+        (await this.sourceRefusal(manager, entry, acceptStale));
+      if (!refusal) continue;
+      refused = true;
       issues.push(
-        issue(code, message, { severity: 'warning', ref: entryRef(id) }),
-      );
-      return null;
-    };
-    const entry = await this.journal.lockById(manager, id);
-    if (entry.status !== 'PENDING') {
-      return refuse('NOT_PENDING', 'Bút toán không ở trạng thái chờ duyệt.');
-    }
-    if (!isBalanced(entry.lines)) {
-      return refuse('UNBALANCED', 'Bút toán chưa cân Nợ Có.');
-    }
-    if (
-      entry.lines.some((l) => defaults.tempAccountIds.includes(l.accountId))
-    ) {
-      return refuse(
-        'TEMP_ACCOUNT',
-        'Còn tài khoản tạm, hãy chọn tài khoản trước khi duyệt.',
+        issue(refusal[0], refusal[1], {
+          severity: 'warning',
+          ref: entryRef(entry.id),
+        }),
       );
     }
-    if (touchesSplitAccount(entry.lines, defaults)) {
-      return refuse(
-        'CHILD_ACCOUNT_MISSING',
-        'Còn dòng ở tài khoản đã tách theo chi nhánh và hóa đơn, hãy bổ sung chi nhánh, lựa chọn hóa đơn hoặc sinh tài khoản con.',
-      );
+    if (refused) return numbers;
+    for (const { id } of entries) {
+      numbers.set(id, await this.journal.approve(manager, id, actorId));
     }
-    if (touchesParentAccount(entry.lines, defaults)) {
-      return refuse(
-        'PARENT_ACCOUNT',
-        'Còn dòng ở tài khoản tổng hợp, hãy chọn tài khoản chi tiết trước khi duyệt.',
-      );
-    }
+    return numbers;
+  }
+
+  private async sourceRefusal(
+    manager: EntityManager,
+    entry: PostingEntryRecord,
+    acceptStale: boolean,
+  ): Promise<PostingRefusal | null> {
     const scope = POSTING_SCOPE_OF_SOURCE[entry.sourceType];
-    if (entry.sourceId && scope) {
-      const source = await this.sourcePort(scope).load(
-        manager,
-        entry.sourceType,
-        entry.sourceId,
-      );
-      if (!source) {
-        return refuse('SOURCE_INACTIVE', 'Chứng từ nguồn không còn hiệu lực.');
-      }
-      const sourceChanged =
-        fingerprintSource(source) !== entry.fingerprint &&
-        fingerprintSource(source, true) !== entry.fingerprint;
-      if (sourceChanged && !acceptStale) {
-        await this.journal.setStale(manager, id, true);
-        return refuse(
-          'SOURCE_CHANGED',
-          'Chứng từ nguồn đã đổi, hãy đồng bộ lại hoặc xác nhận.',
-        );
-      }
+    if (!entry.sourceId || !scope) return null;
+    const source = await this.sourcePort(scope).load(
+      manager,
+      entry.sourceType,
+      entry.sourceId,
+    );
+    if (!source) {
+      return ['SOURCE_INACTIVE', 'Chứng từ nguồn không còn hiệu lực.'];
     }
-    return this.journal.approve(manager, id, actorId);
+    const sourceChanged =
+      fingerprintSource(source) !== entry.fingerprint &&
+      fingerprintSource(source, true) !== entry.fingerprint;
+    if (!sourceChanged || acceptStale) return null;
+    await this.journal.setStale(manager, entry.id, true);
+    return [
+      'SOURCE_CHANGED',
+      'Chứng từ nguồn đã đổi, hãy đồng bộ lại hoặc xác nhận.',
+    ];
   }
 }

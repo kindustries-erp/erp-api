@@ -8,6 +8,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import {
   bookOf,
+  PAIR_POSTED_MESSAGE,
   BOOK_TRANSFER_DESCRIPTION,
   type JournalSourceType,
   type PostingDraft,
@@ -21,11 +22,14 @@ import type {
   ManualEntryInput,
   UpdateJournalEntryDto,
 } from '../dto/update-journal-entry.dto';
-import { JournalEntryLineEntity } from '../entities/journal-entry-line.entity';
 import { JournalEntryEntity } from '../entities/journal-entry.entity';
-import { writeJournalEntryLines } from '../helpers/journal-entry-lines.writer';
+import {
+  readJournalEntryLines,
+  writeJournalEntryLines,
+} from '../helpers/journal-entry-lines.writer';
 import {
   assertActiveAccounts,
+  assertPending,
   assertSingleBook,
   cleanManualLines,
   nextEntryNo,
@@ -117,6 +121,23 @@ export class JournalEntryCommandService implements PostingJournalPort {
     return this.record(manager, await this.lock(manager, id));
   }
 
+  async findPair(
+    manager: EntityManager,
+    id: string,
+  ): Promise<PostingEntryRecord[]> {
+    // Đọc nguồn trước, khóa cả cặp theo một thứ tự: hai người thao tác hai bút toán cặp không chờ vòng nhau.
+    const ref = await manager.getRepository(JournalEntryEntity).findOne({
+      select: { id: true, sourceType: true, sourceId: true },
+      where: { id, isDeleted: false },
+    });
+    const live = ref?.sourceId
+      ? await this.findLive(manager, ref.sourceType, ref.sourceId)
+      : [];
+    const own =
+      live.find((e) => e.id === id) ?? (await this.lockById(manager, id));
+    return [own, ...live.filter((e) => e.id !== id)];
+  }
+
   async createPending(
     manager: EntityManager,
     source: PostingSource,
@@ -157,7 +178,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
       manager,
       draft.booked ? draft.lines : booksOf(draft.lines, source),
     );
-    const current = await this.lines(manager, id, entry.partnerId);
+    const current = await readJournalEntryLines(manager, id, entry.partnerId);
     const header = this.header(source, draft, lines, missing);
     const same =
       linesSignature(current) === linesSignature(lines) &&
@@ -193,7 +214,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
     const entry = await this.lockPending(manager, id);
     await assertActiveAccounts(
       manager,
-      (await this.lines(manager, id)).map((l) => l.accountId),
+      (await readJournalEntryLines(manager, id)).map((l) => l.accountId),
     );
     const entryNo = await nextEntryNo(manager, entry.entryDate);
     await manager.getRepository(JournalEntryEntity).update(id, {
@@ -256,12 +277,15 @@ export class JournalEntryCommandService implements PostingJournalPort {
     });
   }
 
+  /** Xóa bút toán chờ duyệt cùng bút toán cặp đang chờ; cặp đã ghi sổ thì phải hủy trước. */
   softDelete(id: string): Promise<void> {
     return this.dataSource.transaction(async (manager) => {
-      await this.lockPending(manager, id);
-      await manager
-        .getRepository(JournalEntryEntity)
-        .update(id, { isDeleted: true });
+      const pair = await this.findPair(manager, id);
+      assertPending(pair[0].status);
+      if (pair.some((e) => e.status === 'POSTED')) {
+        throw new BadRequestException(PAIR_POSTED_MESSAGE);
+      }
+      for (const entry of pair) await this.softDeleteIn(manager, entry.id);
     });
   }
 
@@ -439,31 +463,8 @@ export class JournalEntryCommandService implements PostingJournalPort {
       isStale: entry.isStale,
       fingerprint: entry.sourceFingerprint,
       invoiceFlag: entry.invoiceFlag ?? null,
-      lines: await this.lines(manager, entry.id, entry.partnerId),
+      lines: await readJournalEntryLines(manager, entry.id, entry.partnerId),
     };
-  }
-
-  private async lines(
-    manager: EntityManager,
-    entryId: string,
-    entryPartnerId: string | null = null,
-  ): Promise<PostingLine[]> {
-    const rows = await manager.getRepository(JournalEntryLineEntity).find({
-      where: { entryId },
-      order: { sort: 'ASC' },
-    });
-    return rows.map((r) => ({
-      accountId: r.accountId,
-      debit: Number(r.debit),
-      credit: Number(r.credit),
-      description: r.description ?? '',
-      branchId: r.branchId,
-      invoiceFlag: r.invoiceFlag ?? null,
-      // Chỉ giữ đối tượng riêng của dòng; dòng theo đối tượng bút toán thì bước ghi tự gắn lại.
-      ...(r.partnerId && r.partnerId !== entryPartnerId
-        ? { partnerId: r.partnerId }
-        : {}),
-    }));
   }
 
   private async lock(
@@ -483,9 +484,7 @@ export class JournalEntryCommandService implements PostingJournalPort {
     id: string,
   ): Promise<JournalEntryEntity> {
     const entry = await this.lock(manager, id);
-    if (entry.status !== 'PENDING') {
-      throw new BadRequestException('Bút toán không ở trạng thái chờ duyệt.');
-    }
+    assertPending(entry.status);
     return entry;
   }
 
