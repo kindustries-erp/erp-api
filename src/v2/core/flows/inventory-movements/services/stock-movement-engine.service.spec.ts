@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { StockBalanceService } from './stock-balance.service';
+import { StockWarehouseBalanceService } from './stock-warehouse-balance.service';
 import {
   StockMovementEngineService,
   StockDocumentContext,
@@ -68,7 +69,10 @@ function setup(
     save: jest.fn(async (_t: unknown, entry: unknown) => entry),
   } as any;
   return {
-    engine: new StockMovementEngineService(balanceService),
+    engine: new StockMovementEngineService(
+      balanceService,
+      new StockWarehouseBalanceService(),
+    ),
     manager,
     balances,
     txInserts,

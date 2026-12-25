@@ -6,6 +6,7 @@ import { DataSource, EntityManager } from 'typeorm';
 
 import { StockMovementEngineService } from '@/v2/core/flows/inventory-movements';
 import { INVENTORY_MOVEMENTS_GARAGE_LEDGER as REAL_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
+import { onSiteWarehouseIds } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import type { UpdateInvoiceItemLinkDto } from '../dto/invoice-stock.dto';
 import { InvoiceItemLinkGarage } from '../entities/invoice-item-link-garage.entity';
 import { isInvoiceStockValid } from '../helpers/invoice-stock.planner';
@@ -172,10 +173,15 @@ export class InvoiceReceiptOffsetService {
     const [stock] = (await m.query(NO_INVOICE_ON_HAND_SQL, [
       itemCode,
       row.branchId,
-    ])) as { onHand: string }[];
+    ])) as { onHand: string; movedAway: string; used: string }[];
     // Chỉ chuyển ngăn phần còn trong kho; phần đã xuất chuyển sổ qua bút toán hóa đơn
     const moveQty = round3(Math.min(qty, Math.max(0, Number(stock?.onHand))));
     const issuedQty = round3(qty - moveQty);
+    // Hàng đã điều chuyển đi chưa hề xuất dùng: không chuyển giá vốn sang sổ có hóa đơn cho phần đó được.
+    if (Number(stock?.movedAway) > 0 && issuedQty > Number(stock.used) + EPS)
+      fail(
+        `Kho của chi nhánh nhập chỉ còn ${moveQty}, đã xuất dùng ${Number(stock.used)}; phần còn lại đang chuyển hoặc đã sang chi nhánh khác. Hãy chuyển hàng về trước hoặc giảm số lượng bù.`,
+      );
 
     const postingId = randomUUID();
     const ctx = {
@@ -192,20 +198,33 @@ export class InvoiceReceiptOffsetService {
       qty: moveQty,
       transactionType: 'ADJUSTMENT' as const,
     };
+    const warehouseOrder =
+      moveQty > 0 ? await onSiteWarehouseIds(m, row.branchId) : [];
     try {
       if (moveQty > 0)
         await m.transaction(async (savepoint) => {
           const [out] = await this.engine.post(savepoint, REAL_LEDGER, ctx, [
-            { ...base, direction: 'OUT', invoiceFlag: 0 },
-          ]);
-          await this.engine.post(savepoint, REAL_LEDGER, ctx, [
             {
               ...base,
-              direction: 'IN',
-              invoiceFlag: 1,
-              unitCost: out.appliedUnitCost,
+              direction: 'OUT',
+              invoiceFlag: 0,
+              // Hàng nằm ở kho nào cũng đổi ngăn được, kể cả kho hàng lỗi.
+              warehouseOrder,
             },
           ]);
+          await this.engine.post(
+            savepoint,
+            REAL_LEDGER,
+            ctx,
+            out.allocations.map((part) => ({
+              ...base,
+              qty: part.qty,
+              warehouseId: part.warehouseId,
+              direction: 'IN' as const,
+              invoiceFlag: 1 as const,
+              unitCost: part.unitCost,
+            })),
+          );
         });
     } catch (error) {
       if (!(error instanceof BadRequestException)) throw error;

@@ -12,6 +12,7 @@ export const GARAGE_ISSUE_SOURCE_CASE = 'GARAGE_CASE';
 /** Lý do phiếu xuất sinh từ chứng từ nguồn còn nằm ở nháp. */
 export const GARAGE_ISSUE_PENDING_REASONS = [
   'INSUFFICIENT_STOCK',
+  'STOCK_IN_OTHER_WAREHOUSE',
   'ITEM_NOT_IN_CATALOG',
 ] as const;
 export type GarageIssuePendingReason =

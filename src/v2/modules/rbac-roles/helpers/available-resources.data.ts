@@ -51,6 +51,14 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
     label: 'Điều chỉnh kho Garage',
   },
   {
+    resource: ErpResource.GARAGE_STOCK_TRANSFERS,
+    label: 'Điều chuyển kho Garage',
+  },
+  {
+    resource: ErpResource.GARAGE_WAREHOUSES,
+    label: 'Danh mục kho Garage',
+  },
+  {
     resource: ErpResource.GARAGE_STOCK_VOUCHERS,
     label: 'Chứng từ kho Garage (danh sách gộp)',
   },

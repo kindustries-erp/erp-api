@@ -17,6 +17,7 @@ import {
   assertValidExtraData,
   mergeExtraData,
 } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { assertSelectableWarehouse } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import { fillGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
@@ -126,6 +127,11 @@ export class GarageGoodsReceiptCommandService {
           isDeleted: false,
           extraData: dto.extraData ?? {},
         });
+        await assertSelectableWarehouse(
+          manager,
+          receipt.branchId,
+          receipt.warehouseId,
+        );
         const savedReceipt = await receiptRepo.save(receipt);
 
         for (const line of lineEntities) {
@@ -200,6 +206,11 @@ export class GarageGoodsReceiptCommandService {
           receipt.branchName = undefined;
         }
         Object.assign(receipt, await fillGarageBranch(manager, receipt));
+        await assertSelectableWarehouse(
+          manager,
+          receipt.branchId,
+          receipt.warehouseId,
+        );
         if (extraData !== undefined) {
           receipt.extraData = mergeExtraData(receipt.extraData, extraData);
         }

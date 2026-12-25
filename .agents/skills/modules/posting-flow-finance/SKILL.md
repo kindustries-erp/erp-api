@@ -110,3 +110,10 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 - Đồng bộ kho xong thì `refreshAccrualInvoices` làm mới hóa đơn liên quan. Gỡ hóa đơn khỏi phiếu báo thêm sự kiện `INVOICE` cho hóa đơn vừa gỡ.
 - Còn để lại: hoàn tác lô đối chiếu chỉ báo khi cờ công nợ đổi, nên hóa đơn vừa gỡ ở đường này có thể chưa làm mới ngay.
 - Smoke `garage-invoice-accrual` (14 kiểm tra).
+
+## Điều chuyển kho khác chi nhánh (2026-12-25, KINDU-6243)
+
+- Nguồn `STOCK_TRANSFER`, adapter `adapters/stock/stock-transfer-posting.adapter.ts`. Chỉ phiếu khác chi nhánh đã nhận (`POSTED`) mới có bút toán; ngày bút toán là ngày nhận.
+- Nợ hàng tồn chi nhánh nhận / Có hàng tồn chi nhánh gửi theo giá vốn bên gửi; mỗi chi nhánh tự cân qua 1388. Hàng có và không hóa đơn vẫn tách theo sổ.
+- Đây là nguồn duy nhất có dòng thuộc nhiều chi nhánh: `PostingSource.linesCarryBranch` và `PostingPrebuiltLine.branchId`. Nguồn khác vẫn lấy chi nhánh ở đầu chứng từ.
+- Điều chuyển trong chi nhánh không sinh bút toán; dòng `TRANSFER` trong sổ kho bị bỏ qua khi dựng dòng giá vốn.

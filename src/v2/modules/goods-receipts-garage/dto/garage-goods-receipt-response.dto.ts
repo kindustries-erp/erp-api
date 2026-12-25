@@ -16,6 +16,9 @@ export class GarageGoodsReceiptResponseDto extends BaseGoodsReceiptResponseDto {
   @ApiPropertyOptional()
   paymentStatus?: string;
 
+  @ApiPropertyOptional({ nullable: true, type: String })
+  warehouseId?: string | null;
+
   @ApiPropertyOptional()
   garageProcurementOrderId?: string;
 

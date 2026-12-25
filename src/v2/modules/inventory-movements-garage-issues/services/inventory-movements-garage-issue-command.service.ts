@@ -1,5 +1,6 @@
 import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
 import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
+import { assertSelectableWarehouse } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ApprovalEventService } from '@/v2/modules/approval-management/services/approval-event.service';
@@ -43,6 +44,18 @@ export class InventoryMovementsGarageIssueCommandService extends AbstractStockLi
     branchId: string | null,
   ): Promise<string> {
     return resolveGarageBranchId(manager, branchId);
+  }
+
+  /** Kho chọn trên phiếu phải đang dùng và thuộc chi nhánh của phiếu. */
+  protected prepareHeader(
+    manager: EntityManager,
+    header: InventoryMovementsGarageIssue,
+  ): Promise<void> {
+    return assertSelectableWarehouse(
+      manager,
+      header.branchId,
+      header.warehouseId,
+    );
   }
 
   /** Phiếu xuất: chỉ chuẩn hóa mã đã có trong danh mục, không tạo mã mới (tồn thiếu vẫn bị sổ kho chặn). */

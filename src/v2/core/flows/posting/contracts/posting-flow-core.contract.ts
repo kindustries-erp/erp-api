@@ -37,6 +37,7 @@ export const JOURNAL_SOURCE_TYPES = [
   'GOODS_RECEIPT',
   'STOCK_RECEIPT',
   'STOCK_ADJUSTMENT',
+  'STOCK_TRANSFER',
   'SERVICE_CASE',
   'PURCHASE_ACCEPTANCE',
   'GARAGE_PAYMENT',
@@ -55,6 +56,7 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   GOODS_RECEIPT: 'STOCK',
   STOCK_RECEIPT: 'STOCK',
   STOCK_ADJUSTMENT: 'STOCK',
+  STOCK_TRANSFER: 'STOCK',
   SERVICE_CASE: 'STOCK',
   // Mua hàng Garage không qua kho và phiếu chi theo đơn mua: cùng nhóm tự sinh bút toán với kho.
   PURCHASE_ACCEPTANCE: 'STOCK',
@@ -147,6 +149,8 @@ export interface PostingPrebuiltLine {
   invoiceFlag?: PostingInvoiceFlag;
   /** Đối tượng riêng của dòng công nợ khi khác đối tượng của chứng từ; bỏ trống thì theo chứng từ. */
   partnerId?: string | null;
+  /** Chi nhánh của dòng, chỉ dùng khi nguồn khai `linesCarryBranch`. */
+  branchId?: string;
 }
 
 /**
@@ -186,6 +190,11 @@ export interface PostingSource {
   partnerId?: string | null;
   reference: string | null;
   branchIds: string[];
+  /**
+   * Mỗi dòng đã mang chi nhánh riêng (điều chuyển giữa hai chi nhánh): sổ giữ nguyên, không chia đều dòng
+   * theo `branchIds`.
+   */
+  linesCarryBranch?: boolean;
   /**
    * Chứng từ có hóa đơn (1) hay không (0). `null`/bỏ trống: chưa xác định;
    * dính tài khoản đã tách thì bút toán nhận cảnh báo `CHILD_ACCOUNT_MISSING`.

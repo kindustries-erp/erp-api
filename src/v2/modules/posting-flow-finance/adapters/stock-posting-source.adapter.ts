@@ -12,6 +12,7 @@ import { ProcurementAcceptancePostingAdapter } from './stock/procurement-accepta
 import { ServiceCasePostingAdapter } from './stock/service-case-posting.adapter';
 import type { StockDocumentPostingBase } from './stock/stock-document-posting.base';
 import { StockIssuePostingAdapter } from './stock/stock-issue-posting.adapter';
+import { StockTransferPostingAdapter } from './stock/stock-transfer-posting.adapter';
 import {
   StockAdjustmentPostingAdapter,
   StockReceiptPostingAdapter,
@@ -34,6 +35,7 @@ export class StockPostingSourceAdapter implements PostingSourcePort {
     cases: ServiceCasePostingAdapter,
     acceptances: ProcurementAcceptancePostingAdapter,
     orderPayments: GarageOrderPaymentPostingAdapter,
+    transfers: StockTransferPostingAdapter,
   ) {
     this.adapters = [
       issues,
@@ -43,6 +45,7 @@ export class StockPostingSourceAdapter implements PostingSourcePort {
       cases,
       acceptances,
       orderPayments,
+      transfers,
     ] as unknown as StockDocumentPostingBase<never>[];
   }
 

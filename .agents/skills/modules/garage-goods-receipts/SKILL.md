@@ -184,3 +184,7 @@ Module `garage-goods-receipts` (`src/v2/modules/goods-receipts-garage/`) sử d�
 - `goods_receipt_lines_garage.has_invoice boolean not null default true`, DTO và response `hasInvoice`. `false` là mua không hóa đơn; hóa đơn chưa về vẫn là `true`.
 - Ghi sổ: dòng `false` vào ngăn tồn 0 và sinh bút toán chờ duyệt ngay; dòng `true` vào ngăn 1 và chờ hóa đơn mua.
 - Phiếu trống chi nhánh được điền chi nhánh garage mặc định (`resolveGarageBranch`); mục 10 ở trên mô tả quy ước cũ.
+
+## Kho nhận hàng (2026-12-25, KINDU-6243)
+
+Phiếu nhập có `warehouseId` (null: kho mặc định của chi nhánh). Kho phải đang dùng và thuộc chi nhánh của phiếu. Chi tiết ở skill `inventory-movements-core`, mục "Nhiều kho và điều chuyển Garage".

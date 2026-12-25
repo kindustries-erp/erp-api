@@ -8,6 +8,7 @@ export interface RawStockTransactionRow {
   transactionType: string;
   documentType: string;
   documentId: string;
+  warehouseId?: string | null;
   qtyIn: string | number;
   qtyOut: string | number;
   unitCost: string | number;
@@ -65,6 +66,7 @@ function calculateWeightedAvg(
       transactionType: r.transactionType,
       documentType: r.documentType,
       documentId: r.documentId,
+      warehouseId: r.warehouseId ?? null,
       qtyIn,
       qtyOut,
       unitCost,
@@ -126,6 +128,7 @@ function calculateFifo(
       transactionType: r.transactionType,
       documentType: r.documentType,
       documentId: r.documentId,
+      warehouseId: r.warehouseId ?? null,
       qtyIn,
       qtyOut,
       unitCost,
@@ -137,102 +140,43 @@ function calculateFifo(
   });
 }
 
+/** Loại chứng từ ghi trong sổ kho → bảng và cột số phiếu. Tên bảng cố định, không lấy từ request. */
+const DOCUMENT_NUMBER_SOURCES: Record<string, { table: string; no: string }> = {
+  GOODS_RECEIPT_GARAGE: { table: 'goods_receipts_garage', no: 'receipt_no' },
+  GARAGE_STOCK_RECEIPT: { table: 'garage_stock_receipts', no: 'voucher_no' },
+  GARAGE_STOCK_ISSUE: { table: 'garage_stock_issues', no: 'voucher_no' },
+  GARAGE_STOCK_ADJUSTMENT: {
+    table: 'garage_stock_adjustments',
+    no: 'voucher_no',
+  },
+  GARAGE_STOCK_TRANSFER: { table: 'garage_stock_transfers', no: 'voucher_no' },
+};
+
 /**
- * Tra cứu mã số chứng từ (Số phiếu) từ các bảng nguồn chứng từ kho Garage.
+ * Tra số phiếu của các dòng thẻ kho Garage. Khóa trả về `<loại chứng từ>:<id>`. Loại không có bảng phiếu
+ * (ví dụ bù hóa đơn) thì bỏ qua.
  */
 export async function resolveDocumentNumbers(
   dataSource: DataSource,
   docRefs: { documentType: string; documentId: string }[],
 ): Promise<Map<string, string>> {
   const docMap = new Map<string, string>();
-  if (!docRefs.length || typeof dataSource?.query !== 'function') {
-    return docMap;
+  if (typeof dataSource?.query !== 'function') return docMap;
+  const byType = new Map<string, Set<string>>();
+  for (const { documentType, documentId } of docRefs) {
+    if (!DOCUMENT_NUMBER_SOURCES[documentType] || !documentId) continue;
+    const ids = byType.get(documentType) ?? new Set<string>();
+    byType.set(documentType, ids.add(documentId));
   }
-
-  const byType = new Map<string, string[]>();
-  for (const ref of docRefs) {
-    if (!ref.documentType || !ref.documentId) continue;
-    const list = byType.get(ref.documentType) || [];
-    list.push(ref.documentId);
-    byType.set(ref.documentType, list);
-  }
-
-  const queries: Promise<void>[] = [];
-
-  // 1. PURCHASE_RECEIPT
-  const purchaseIds = byType.get('PURCHASE_RECEIPT') || [];
-  if (purchaseIds.length) {
-    queries.push(
-      (async () => {
-        try {
-          const rows = await dataSource.query(
-            `SELECT id, receipt_no AS no FROM goods_receipts_garage WHERE id = ANY($1)`,
-            [purchaseIds],
-          );
-          for (const row of rows) {
-            docMap.set(`PURCHASE_RECEIPT:${row.id}`, row.no);
-          }
-        } catch {
-          // Bỏ qua nếu bảng chưa tồn tại hoặc lỗi query
-        }
-      })(),
-    );
-  }
-
-  // 2. OTHER_RECEIPT
-  const otherReceiptIds = byType.get('OTHER_RECEIPT') || [];
-  if (otherReceiptIds.length) {
-    queries.push(
-      (async () => {
-        try {
-          const rows = await dataSource.query(
-            `SELECT id, voucher_no AS no FROM garage_stock_receipts WHERE id = ANY($1)`,
-            [otherReceiptIds],
-          );
-          for (const row of rows) {
-            docMap.set(`OTHER_RECEIPT:${row.id}`, row.no);
-          }
-        } catch {}
-      })(),
-    );
-  }
-
-  // 3. ISSUE
-  const issueIds = byType.get('ISSUE') || [];
-  if (issueIds.length) {
-    queries.push(
-      (async () => {
-        try {
-          const rows = await dataSource.query(
-            `SELECT id, voucher_no AS no FROM garage_stock_issues WHERE id = ANY($1)`,
-            [issueIds],
-          );
-          for (const row of rows) {
-            docMap.set(`ISSUE:${row.id}`, row.no);
-          }
-        } catch {}
-      })(),
-    );
-  }
-
-  // 4. ADJUSTMENT
-  const adjustmentIds = byType.get('ADJUSTMENT') || [];
-  if (adjustmentIds.length) {
-    queries.push(
-      (async () => {
-        try {
-          const rows = await dataSource.query(
-            `SELECT id, voucher_no AS no FROM garage_stock_adjustments WHERE id = ANY($1)`,
-            [adjustmentIds],
-          );
-          for (const row of rows) {
-            docMap.set(`ADJUSTMENT:${row.id}`, row.no);
-          }
-        } catch {}
-      })(),
-    );
-  }
-
-  await Promise.all(queries);
+  await Promise.all(
+    [...byType].map(async ([type, ids]) => {
+      const { table, no } = DOCUMENT_NUMBER_SOURCES[type];
+      const rows: { id: string; no: string }[] = await dataSource.query(
+        `SELECT "id", "${no}" AS "no" FROM "${table}" WHERE "id" = ANY($1::uuid[])`,
+        [[...ids]],
+      );
+      for (const row of rows) docMap.set(`${type}:${row.id}`, row.no);
+    }),
+  );
   return docMap;
 }

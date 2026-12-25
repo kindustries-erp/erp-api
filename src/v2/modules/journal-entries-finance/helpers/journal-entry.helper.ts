@@ -75,7 +75,7 @@ export function pinLineDimensions(
 /** Phần của nguồn quyết định chi nhánh và sổ của dòng (vế ghim, TK chuyển giữa sổ). */
 export type BookDimensions = Pick<
   PostingSource,
-  'pinnedDimensions' | 'bookTransferAccountId'
+  'pinnedDimensions' | 'bookTransferAccountId' | 'linesCarryBranch'
 >;
 
 /** Chia chi nhánh → ghim vế tiền → cân từng (chi nhánh, Y). Chạy trước khi chọn TK con. */
@@ -85,7 +85,9 @@ export const booksOf = (
 ): PostingLine[] =>
   balanceBooks(
     pinLineDimensions(
-      splitLinesByBranch(lines, source.branchIds),
+      source.linesCarryBranch
+        ? lines
+        : splitLinesByBranch(lines, source.branchIds),
       source.pinnedDimensions,
     ),
     source.bookTransferAccountId,

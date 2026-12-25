@@ -164,7 +164,7 @@ export class GarageProcurementProcessService extends AbstractProcurementFlowServ
       items: receipt.garageProcurementOrderId ? toFulfilmentItems(lines) : [],
       stock: {
         ...toStockDocument(receipt, meta.actorId),
-        lines: toStockLines(lines),
+        lines: toStockLines(lines, receipt.warehouseId),
       },
     });
     receipt.lines = lines;

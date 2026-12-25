@@ -40,6 +40,7 @@ export function toGarageGoodsReceiptResponse(
     supplierName: entity.supplierName ?? undefined,
     branchId: entity.branchId ?? undefined,
     branchName: entity.branchName ?? undefined,
+    warehouseId: entity.warehouseId ?? null,
     totalAmount:
       entity.totalAmount == null ? undefined : Number(entity.totalAmount),
     status: entity.status,
@@ -69,6 +70,7 @@ export function toGarageGoodsReceiptEntityFields(
     supplierName: dto.supplierName,
     branchId: dto.branchId,
     branchName: dto.branchName,
+    warehouseId: dto.warehouseId,
     totalAmount:
       dto.totalAmount === undefined ? undefined : String(dto.totalAmount),
     status: dto.status,

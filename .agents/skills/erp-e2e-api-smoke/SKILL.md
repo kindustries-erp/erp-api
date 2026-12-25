@@ -172,3 +172,7 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 ### Smoke `garage-invoice-accrual` (2026-12-25, KINDU-6234)
 
 `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-invoice-accrual` (14 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-offset`). API phải chạy với `GARAGE_INVOICE_ACCRUAL_FROM` và `GARAGE_CASE_STOCK_ISSUE_FROM` không muộn hơn hôm nay. Kiểm phiếu nhập ghi 335, hóa đơn lệch giá và khớp giá, phiếu dịch vụ ghi 3387, hóa đơn bán tất toán, gỡ hóa đơn, bảng số dư chờ hóa đơn; cuối bài không còn bút toán hiệu lực của chứng từ thử.
+
+### Smoke nhiều kho và điều chuyển Garage (2026-12-25, KINDU-6243)
+
+`GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-warehouses` (21 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-stock`). Kiểm: danh mục kho, nhập mặc định vào kho chính, chuyển trong chi nhánh, xuất lấy kho xưởng trước, gửi và nhận khác chi nhánh kèm bút toán, hủy trả hàng về. Tự dọn; còn lại phiếu đã hủy và dòng sổ của mã thử.

@@ -36,6 +36,8 @@ export interface StockLineVoucherHeader extends BaseStockVoucherEntity {
   voucherNo: string;
   voucherDate: Date;
   branchId?: string | null;
+  /** Kho nhận hoặc kho lấy hàng của cả phiếu; trống thì theo kho mặc định của sổ. */
+  warehouseId?: string | null;
   totalAmount?: string | null;
 }
 
@@ -85,6 +87,7 @@ export abstract class AbstractStockLineVoucherCommandService<
         isDeleted: false,
         extraData: (extraData as Record<string, unknown> | undefined) ?? {},
       } as DeepPartial<H>);
+      await this.prepareHeader(manager, entity);
       const saved = await manager.save(this.headerEntity, entity);
       await this.replaceLines(
         manager,
@@ -100,6 +103,7 @@ export abstract class AbstractStockLineVoucherCommandService<
     id: string,
     data: {
       branchId?: string | null;
+      warehouseId?: string | null;
       lines?: BaseCreateStockVoucherLineDto[];
       extraData?: Record<string, unknown>;
     } & object,
@@ -117,6 +121,7 @@ export abstract class AbstractStockLineVoucherCommandService<
         manager,
         voucher.branchId ?? null,
       );
+      await this.prepareHeader(manager, voucher);
       if (extraData !== undefined) {
         voucher.extraData = mergeExtraData(
           voucher.extraData,
@@ -162,6 +167,8 @@ export abstract class AbstractStockLineVoucherCommandService<
       return;
     }
 
+    // Kho có thể đã ngừng dùng từ lúc lưu nháp.
+    await this.prepareHeader(manager, header);
     const lines = (await manager.getRepository(this.lineEntity).find({
       where: { voucherId: header.id } as never,
       order: { lineNo: 'ASC' } as never,
@@ -176,7 +183,10 @@ export abstract class AbstractStockLineVoucherCommandService<
       this.ledger,
       ctx,
       lines.map((line) => {
-        const move = toStockMoveLine(line, this.transactionType);
+        const move = {
+          ...toStockMoveLine(line, this.transactionType),
+          ...(header.warehouseId && { warehouseId: header.warehouseId }),
+        };
         return bucketOrder && move.direction === 'OUT'
           ? { ...move, bucketOrder }
           : move;
@@ -211,10 +221,6 @@ export abstract class AbstractStockLineVoucherCommandService<
     });
   }
 
-  /**
-   * CUSTOM: chuẩn bị dòng trước khi ghi, trong cùng transaction (ví dụ chuẩn hóa mã hàng theo danh mục).
-   * Không đổi số lượng hay giá. Mặc định trả nguyên dòng.
-   */
   /** Thứ tự ngăn lấy hàng của các dòng xuất trong chứng từ này; mặc định theo cấu hình sổ. */
   protected issueBucketOrder(
     _manager: EntityManager,
@@ -223,11 +229,20 @@ export abstract class AbstractStockLineVoucherCommandService<
     return Promise.resolve(undefined);
   }
 
+  /**
+   * CUSTOM: chuẩn bị dòng trước khi ghi, trong cùng transaction (ví dụ chuẩn hóa mã hàng theo danh mục).
+   * Không đổi số lượng hay giá. Mặc định trả nguyên dòng.
+   */
   protected prepareLines(
     _manager: EntityManager,
     lines: BaseCreateStockVoucherLineDto[],
   ): Promise<BaseCreateStockVoucherLineDto[]> {
     return Promise.resolve(lines);
+  }
+
+  /** CUSTOM: kiểm hoặc bổ sung phần đầu phiếu trước khi lưu nháp và trước khi ghi sổ (ví dụ kho phải thuộc chi nhánh). */
+  protected prepareHeader(_manager: EntityManager, _header: H): Promise<void> {
+    return Promise.resolve();
   }
 
   /** CUSTOM: chi nhánh ghi trên chứng từ khi lưu nháp (ví dụ họ có chi nhánh mặc định). Mặc định giữ nguyên. */

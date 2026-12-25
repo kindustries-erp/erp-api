@@ -34,6 +34,7 @@ export function toFulfilmentItems(
 /** Dòng phiếu nhập → dòng nhập sổ tồn. Dòng thiếu mã hàng dùng tên hàng làm mã; cờ hóa đơn quyết định ngăn tồn. */
 export function toStockLines(
   lines: GarageGoodsReceiptLine[],
+  warehouseId?: string | null,
 ): ProcurementFlowStockLine[] {
   return lines.map((line) => ({
     itemCode: line.itemCode || line.itemName,
@@ -42,6 +43,7 @@ export function toStockLines(
     qty: Number(line.qtyReceived || 0),
     unitCost: Number(line.unitCost || 0),
     invoiceFlag: line.hasInvoice === false ? 0 : 1,
+    ...(warehouseId && { warehouseId }),
   }));
 }
 
@@ -104,7 +106,7 @@ const STILL_IN_EFFECT = `(
 ) <> 0`;
 
 /**
- * Lý do chặn hoàn nhập, hoặc null nếu hàng chưa dùng: sau lúc ghi sổ phiếu không có phiếu xuất/điều chỉnh
+ * Lý do chặn hoàn nhập, hoặc null nếu hàng chưa dùng: sau lúc ghi sổ phiếu không có phiếu xuất/điều chỉnh/chuyển chi nhánh
  * nào còn hiệu lực của cùng mã hàng, ngăn hóa đơn và chi nhánh trong sổ garage_stock_transactions.
  * Phiếu xuất/điều chỉnh đã hủy (kho đã hoàn đủ) không tính là đã dùng hàng.
  */
@@ -133,7 +135,7 @@ export async function findReverseBlockedReason(
   const qb = repo
     .createQueryBuilder('t')
     .where("t.invoiceFlag || ':' || t.itemCode IN (:...buckets)", { buckets })
-    .andWhere("t.transactionType IN ('ISSUE', 'ADJUSTMENT')")
+    .andWhere("t.transactionType IN ('ISSUE', 'ADJUSTMENT', 'TRANSFER_BRANCH')")
     .andWhere('t.createdAt > :at', { at: posted.at })
     .andWhere(STILL_IN_EFFECT);
   if (receipt.branchId) {

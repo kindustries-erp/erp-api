@@ -10,6 +10,12 @@ const LINE = '22222222-2222-4222-8222-222222222222';
 
 type Row = Record<string, any>;
 
+const WAREHOUSES = [
+  { id: 'main', purpose: 'MAIN', isDefault: true },
+  { id: 'defect', purpose: 'DEFECT', isDefault: false },
+  { id: 'transit', purpose: 'TRANSIT', isDefault: false },
+];
+
 const invoiceOf = (over: Row = {}) => ({
   id: 'inv1',
   direction: 'IN',
@@ -37,6 +43,8 @@ function build(
     postError?: Error;
     reverseError?: Error;
     onHand?: string;
+    movedAway?: string;
+    used?: string;
   } = {},
 ) {
   const receipt =
@@ -63,7 +71,14 @@ function build(
       if (sql.includes('pg_advisory_xact_lock')) return [];
       if (sql.includes('"finance_invoice_items" WHERE')) return [{ id: 'ii1' }];
       if (sql.includes('AS "onHand"'))
-        return [{ onHand: setup.onHand ?? '10' }];
+        return [
+          {
+            onHand: setup.onHand ?? '10',
+            movedAway: setup.movedAway ?? '0',
+            used: setup.used ?? '0',
+          },
+        ];
+      if (sql.includes('"garage_warehouses"')) return WAREHOUSES;
       return receipt ? [receipt] : [];
     }),
     save: jest.fn(async (_e: unknown, row: unknown) => row),
@@ -74,7 +89,13 @@ function build(
   const engine = {
     post: jest.fn(async (..._args: any[]) => {
       if (setup.postError) throw setup.postError;
-      return [{ appliedUnitCost: 90 }];
+      const [line] = _args[3];
+      return [
+        {
+          appliedUnitCost: 90,
+          allocations: [{ warehouseId: 'main', qty: line.qty, unitCost: 90 }],
+        },
+      ];
     }),
     reverse: jest.fn(async (..._args: any[]) => {
       if (setup.reverseError) throw setup.reverseError;
@@ -119,12 +140,14 @@ describe('InvoiceReceiptOffsetService', () => {
         direction: 'OUT',
         invoiceFlag: 0,
         transactionType: 'ADJUSTMENT',
+        warehouseOrder: ['main', 'defect'],
       });
       expect(incoming).toMatchObject({
         qty: 3,
         direction: 'IN',
         invoiceFlag: 1,
         unitCost: 90,
+        warehouseId: 'main',
       });
       expect(link).toMatchObject({
         offsetReceiptLineId: LINE,
@@ -206,6 +229,20 @@ describe('InvoiceReceiptOffsetService', () => {
       });
       expect(link).toMatchObject({ offsetQty: '3', offsetIssuedQty: '2' });
       expect(link.offsetPostingId).toBeTruthy();
+    });
+
+    it('hàng đã điều chuyển đi mà chưa xuất dùng: chặn, không ghi nhầm là đã xuất', async () => {
+      const { service, manager, engine } = build({
+        onHand: '1',
+        movedAway: '2',
+        used: '0',
+      });
+      const link = linkOf();
+      await expect(
+        service.apply(manager, link, invoiceOf(), dto(), ACTOR),
+      ).rejects.toThrow('đang chuyển hoặc đã sang chi nhánh khác');
+      expect(engine.post).not.toHaveBeenCalled();
+      expect(link.offsetPostingId).toBeNull();
     });
 
     it('hàng đã xuất hết: không đụng sổ kho nhưng vẫn ghi nhận phần bù', async () => {

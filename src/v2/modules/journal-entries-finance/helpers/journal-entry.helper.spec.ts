@@ -2,6 +2,7 @@ import {
   entryNoPrefix,
   linesSignature,
   mergeLines,
+  partitionDraft,
   pinLineDimensions,
   splitLinesByBranch,
 } from './journal-entry.helper';
@@ -93,6 +94,24 @@ describe('journal-entry.helper', () => {
     ]);
     expect(linesSignature(lines)).not.toBe(
       linesSignature(lines.map(({ partnerId: _p, ...rest }) => rest)),
+    );
+  });
+
+  it('dòng đã mang chi nhánh riêng (điều chuyển) thì giữ nguyên, không chia đều', () => {
+    const transfer = [
+      { accountId: '156', debit: 100, credit: 0, branchId: 'b' },
+      { accountId: '1388', debit: 0, credit: 100, branchId: 'b' },
+      { accountId: '1388', debit: 100, credit: 0, branchId: 'a' },
+      { accountId: '156', debit: 0, credit: 100, branchId: 'a' },
+    ].map((l) => ({ ...l, description: 'x', invoiceFlag: 1 as const }));
+    const [part, ...rest] = partitionDraft(
+      { lines: transfer, warnings: [], fingerprint: 'f' },
+      { branchIds: ['a', 'b'], linesCarryBranch: true },
+    );
+    expect(rest).toHaveLength(0);
+    expect(part.lines).toHaveLength(4);
+    expect(part.lines).toEqual(
+      expect.arrayContaining(transfer.map((l) => expect.objectContaining(l))),
     );
   });
 });

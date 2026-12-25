@@ -132,15 +132,16 @@ function buildPrebuilt(
   for (const line of source.lines ?? []) {
     const value = cents(line.amount);
     if (value <= 0) continue;
-    lines.push(
-      toLine(
+    lines.push({
+      ...toLine(
         line.side,
         line.accountId ?? tempAccountFor(source, defaults),
         value,
         line.description ?? source.description,
         line.invoiceFlag ?? source.invoiceFlag ?? null,
       ),
-    );
+      ...(line.branchId && { branchId: line.branchId }),
+    });
   }
   return finish(lines, warnings, defaults);
 }
@@ -325,7 +326,9 @@ export function fingerprintSource(
       source.lines
         .map((l) => {
           const flag = dimensional && l.invoiceFlag != null;
-          const base = `${l.side}:${l.accountId}:${cents(l.amount)}`;
+          const base = `${l.side}:${l.accountId}:${cents(l.amount)}${
+            l.branchId ? `:${l.branchId}` : ''
+          }`;
           return flag ? `${base}:${l.invoiceFlag}` : base;
         })
         .sort(),
