@@ -20,10 +20,10 @@ import {
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { GarageGoodsReceipt } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt.entity';
 import { GarageGoodsReceiptLine } from '@/v2/modules/goods-receipts-garage/entities/garage-goods-receipt-line.entity';
-import { settleReceiptSupplier } from '@/v2/modules/goods-receipts-garage/helpers/garage-receipt-supplier.helper';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import { GarageProcurementOrderFulfilmentService } from '@/v2/modules/procurement-orders-garage/services/procurement-order-fulfilment.service';
 import { lockOrderBalances } from '../helpers/garage-order-balances.reader';
+import { settleReceiptSupplier } from '../helpers/garage-receipt-supplier-settle.helper';
 import {
   assertGoodsUnused,
   assertReceiptMatchesOrder,

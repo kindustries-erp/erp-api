@@ -218,7 +218,7 @@ Kế toán làm theo cả phiếu, dữ liệu vẫn lưu theo món trong `goods
 ## Nhà cung cấp của phiếu và số so với đơn mua (2026-12-25, KINDU-6337)
 
 - Đơn mua được phép chỉ gõ tên nhà cung cấp. Phiếu nhập của đơn đó lưu nháp được, nhưng **nhập kho bị chặn (400) cho tới khi có nhà cung cấp trong danh mục**, vì 331 không gắn được với ai.
-- `helpers/garage-receipt-supplier.helper.ts`: `draftReceiptSupplier` (lưu nháp, nhận `supplierId` người dùng chọn khi đơn chưa có) và `settleReceiptSupplier` (trước khi ghi sổ). Lựa chọn trên phiếu ghi ngược về đơn mua khi nhập kho. Phiếu và đơn cùng có nhà cung cấp mà khác nhau thì vẫn 400.
+- `helpers/garage-receipt-supplier.helper.ts`: `draftReceiptSupplier` (lưu nháp, nhận `supplierId` người dùng chọn khi đơn chưa có) còn `settleReceiptSupplier` (trước khi ghi sổ) nằm ở `procurement-process-garage/helpers/`, vì process không được import ngược module phiếu nhập (`v2-layer-boundary.spec.ts`). Lựa chọn trên phiếu ghi ngược về đơn mua khi nhập kho. Phiếu và đơn cùng có nhà cung cấp mà khác nhau thì vẫn 400.
 - Có mã mà thiếu tên thì lấy tên từ danh mục (`fillSupplierNames`, module đơn mua Garage).
 - Response chi tiết thêm `orderSupplierPicked` (đơn đã chọn từ danh mục), `orderGoodsAmount` (tiền các dòng hàng của đơn, không tính dịch vụ), `orderReceivedAmount` (đã nhận ở phiếu khác). Tổng đơn (`orderTotalAmount`) gồm cả dịch vụ nên không dùng để so với phiếu nhập.
 - Sửa phiếu nháp thay toàn bộ dòng. DTO dòng không nhận `id`, gửi kèm thì 400.
