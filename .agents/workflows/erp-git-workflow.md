@@ -1,5 +1,5 @@
 ---
-description: Quy trình Git chuẩn Master-First & Branch Sync (Test-First Guard, Knowledge Sync Guard, Push erp-master, Downstream Sync) trong ERP
+description: Quy trình Git chuẩn Master-First & Branch Sync (Audit Guard, Test-First Guard, Knowledge Sync Guard, Push erp-master, Downstream Sync) trong ERP
 ---
 
 # 🐙 ERP Git Workflow (`/erp-git-workflow`)
@@ -27,6 +27,11 @@ Workflow này hướng dẫn quy trình chuẩn và an toàn tuyệt đối cho 
 7. **Remote & Branch chuẩn**:
    - Remote: `github-industries` (fallback `origin`).
    - Main branch: `erp-master`.
+8. **🔎 Audit Guard (BẮT BUỘC trước mọi commit và push)**:
+   - Chạy `/erp-local-changes-audit` của đúng repo trên thay đổi local, theo mục "Chế độ trước commit" của workflow đó. Có FAIL thì sửa rồi audit lại phần đã sửa; hết FAIL mới commit và push.
+   - Yêu cầu commit hoặc push của người dùng đã bao gồm đồng ý sửa lỗi audit nằm trong diff. Lỗi phải đổi nghiệp vụ, contract API, schema hoặc dữ liệu DB, hay tách file lớn ngoài diff thì dừng và hỏi.
+   - Miễn: không có thay đổi local và mọi commit chờ push đã audit; merge `erp-master` xuống nhánh downstream không có conflict. Commit tạm trước khi pull/rebase thì audit trước khi push.
+   - Sửa code sau khi audit thì audit lại phần vừa sửa. `--no-verify` và `SKIP_TESTS=1` không miễn bước này.
 
 ---
 
@@ -36,10 +41,14 @@ Workflow này hướng dẫn quy trình chuẩn và an toàn tuyệt đối cho 
 graph TD
     A["1. cd vào repo con (./erp-api hoặc ./erp-web)"] --> B["2. Xác nhận đang ở nhánh erp-master"]
     B --> C["3. git status -s & Review diff"]
-    C --> D["4. 🛡️ Knowledge Sync: Cập nhật SKILL.md nếu sửa DB/API/DTO"]
-    D --> E["5. 🧪 pre-commit tự chạy lint + test liên quan (không chạy full test)"]
-    E --> F["6. git add file code + SKILL.md"]
-    F --> G["7. git commit -m 'type(scope): message'"]
+    C --> D["4. 🔎 Audit Guard: /erp-local-changes-audit"]
+    D --> D1{"Còn FAIL?"}
+    D1 -- Có --> D2["Sửa rồi audit lại"]
+    D2 --> D
+    D1 -- Không --> E["5. 🛡️ Knowledge Sync: Cập nhật SKILL.md nếu sửa DB/API/DTO"]
+    E --> F["6. 🧪 pre-commit tự chạy lint + test liên quan (không chạy full test)"]
+    F --> G["7. git add file code + SKILL.md"]
+    G --> H["8. git commit -m 'type(scope): message'"]
 ```
 
 ### Các bước thực hiện:
@@ -55,16 +64,18 @@ git checkout erp-master
 git status -s
 git diff
 
-# Bước 4: Rà soát & cập nhật SKILL.md module tương ứng (nếu có đổi DB/API/Logic)
+# Bước 4: Audit Guard: chạy /erp-local-changes-audit, sửa hết FAIL rồi mới đi tiếp
+
+# Bước 5: Rà soát & cập nhật SKILL.md module tương ứng (nếu có đổi DB/API/Logic)
 # file: .agents/skills/modules/<module-name>/SKILL.md
 
-# Bước 5: Test nhanh các file thay đổi (Husky pre-commit đã tự động chạy lint-staged < 2s)
+# Bước 6: Test nhanh các file thay đổi (Husky pre-commit đã tự động chạy lint-staged < 2s)
 # Backend:
 bunx jest --findRelatedTests <file>
 # Frontend:
 bunx vitest related <file> --run
 
-# Bước 6: Stage files & Commit chuẩn Conventional Commits
+# Bước 7: Stage files & Commit chuẩn Conventional Commits
 git add <danh_sach_file>
 git commit -m "feat(module): mô tả ngắn gọn nội dung thay đổi"
 ```
@@ -123,7 +134,8 @@ git checkout erp-master
 
 REMOTE_NAME=$(git remote | grep -w github-industries || echo "origin")
 
-# 2. Lưu thay đổi; pre-commit tự chạy lint-staged + test liên quan
+# 2. Audit Guard: chạy /erp-local-changes-audit và sửa hết FAIL TRƯỚC khi chạy đoạn dưới
+#    Lưu thay đổi; pre-commit tự chạy lint-staged + test liên quan
 if [ -n "$(git status -s)" ]; then
   git add -A
   git commit -m "feat/fix/chore: mô tả thay đổi"
@@ -203,6 +215,7 @@ git checkout erp-master
 - [ ] Mọi thay đổi mã nguồn ban đầu được thực hiện và kiểm thử trên **`erp-master`**.
 - [ ] Chạy lệnh Git bên trong `./erp-api` hoặc `./erp-web` (Không chạy ở workspace root).
 - [ ] Không có file nhạy cảm (`.env`, secret) trong commit.
+- [ ] **Audit Guard**: đã chạy `/erp-local-changes-audit` trên diff, đã sửa hết FAIL trước khi commit và push.
 - [ ] Đã cập nhật file `SKILL.md` của module bị ảnh hưởng.
 - [ ] `pre-commit` pass khi commit (lint + test liên quan).
 - [ ] `pre-push` pass khi push (`type:check`).

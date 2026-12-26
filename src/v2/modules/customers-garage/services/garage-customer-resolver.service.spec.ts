@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { ensurePartnerForGarageCustomer } from '../helpers/garage-customer-partner';
 import {
   GarageCustomerResolverService,
   nextGarageCustomerCode,
@@ -36,7 +37,11 @@ jest.mock('../helpers/garage-customer-partner', () => ({
   ),
 }));
 
+const ensurePartner = jest.mocked(ensurePartnerForGarageCustomer);
+
 describe('GarageCustomerResolverService', () => {
+  beforeEach(() => ensurePartner.mockClear());
+
   const service = new GarageCustomerResolverService();
 
   it('SĐT đã có khách thì dùng lại, không tạo mới', async () => {
@@ -48,6 +53,8 @@ describe('GarageCustomerResolverService', () => {
 
     expect(result.id).toBe('c1');
     expect(query).not.toHaveBeenCalled();
+    // Khách cũ chưa nối danh mục thì được nối ngay khi lập phiếu.
+    expect(ensurePartner).toHaveBeenCalledTimes(1);
   });
 
   it('SĐT chưa có thì tạo khách mã KHG kế tiếp với SĐT dạng 84', async () => {
@@ -175,6 +182,7 @@ describe('GarageCustomerResolverService', () => {
           actorId: 'u1',
         }),
       ).resolves.toBe(claimed);
+      expect(ensurePartner).toHaveBeenCalledWith(expect.anything(), claimed);
 
       expect(query).toHaveBeenCalledTimes(1);
       const [sql, params] = query.mock.calls[0];

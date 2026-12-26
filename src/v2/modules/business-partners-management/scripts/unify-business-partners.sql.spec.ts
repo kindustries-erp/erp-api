@@ -1,4 +1,8 @@
-import { UNIFY_STEPS } from './unify-business-partners.sql';
+import {
+  JOURNAL_STEPS,
+  PARTNER_STEPS,
+  UNIFY_STEPS,
+} from './unify-business-partners.sql';
 
 describe('unify-business-partners.sql', () => {
   const keys = UNIFY_STEPS.map((step) => step.key);
@@ -36,6 +40,18 @@ describe('unify-business-partners.sql', () => {
     expect(sql).toContain('GROUP BY 1, 2');
     expect(sql).toContain('PARTITION BY k.code');
     expect(sql).toContain("|| '-' || m.code");
+  });
+
+  it('khóa phiếu đã thuộc khách Garage thì không tạo đối tác thứ hai; trùng mã khác tên thì để người xem', () => {
+    const sql = sqlOf('caseCustomers');
+    expect(sql).toContain('o.business_partner_id IS NOT NULL');
+    expect(sql).toContain("k.account_key = 'MAIN'");
+    expect(sqlOf('debtSuppliers')).toContain('FROM garage_customers g');
+  });
+
+  it('dựng xong danh mục mới điền bút toán', () => {
+    expect(PARTNER_STEPS.every((s) => !s.key.startsWith('journal'))).toBe(true);
+    expect(JOURNAL_STEPS.every((s) => s.key.startsWith('journal'))).toBe(true);
   });
 
   it('không sửa phiếu, không sửa mã khách, không tự liên kết đối tác', () => {

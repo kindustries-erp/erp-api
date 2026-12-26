@@ -54,6 +54,7 @@ Mandatory reading order when working on a specific family:
 - **Verify Runtime**: Read the actual `.env` before making changes (no outdated assumptions).
 
 ### Pre-Commit/Push Checklist
+- **Audit trước (ERP, bắt buộc)**: chạy `/erp-local-changes-audit` của đúng repo trên diff và sửa hết FAIL, rồi mới commit và push. Chi tiết: "Audit Guard" trong `/erp-git-workflow`.
 - **Commit** (`pre-commit`, lint-staged): eslint --fix + prettier trên file staged, cộng test liên quan (`jest --findRelatedTests` / `vitest related`). Bypass khẩn cấp: `git commit --no-verify`.
 - **Push** (`pre-push`): chỉ `bun run type:check`. Bypass: `SKIP_TESTS=1`.
 - **Full test / build / check:ci**: chạy ở GitHub CI (pipeline từng repo), không chạy tự động ở local. Chạy tay khi cần: `bun run verify:final` (ERP) hoặc `bun run check:ci`.
@@ -110,8 +111,9 @@ Repo-level workflows (e.g. `erp/erp-web/.agents/workflows/standardize-drawer.md`
 ### Scenario 2: Committing & Pushing Code (ERP)
 1. Load `/erp-git-workflow` workflow.
 2. Ensure you're on `erp-master`.
-3. Commit (pre-commit lint + test liên quan), then `git pull --rebase github-industries erp-master`.
-4. Push (pre-push type-check). Full test/build chạy trên GitHub CI sau khi push.
+3. Run `/erp-local-changes-audit` on the diff and fix every FAIL. No commit or push before it passes.
+4. Commit (pre-commit lint + test liên quan), then `git pull --rebase github-industries erp-master`.
+5. Push (pre-push type-check). Full test/build chạy trên GitHub CI sau khi push.
 
 ### Scenario 3: Building a Data Table (ERP Web)
 1. Load `/standardize-table` workflow.

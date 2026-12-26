@@ -1,6 +1,6 @@
 ---
 name: erp-git-workflow
-description: Quy trình chuẩn cho thao tác Git (commit, pull, push, rebase resolve) trong workspace ERP (erp-api và erp-web). Hỗ trợ relative paths đa workspace, tự động commit local changes trước khi pull rebase, bắt buộc chạy unit tests và fix lỗi trước khi commit/push, và quy trình commit -> pull --rebase -> resolve -> push an toàn.
+description: Quy trình chuẩn cho thao tác Git (commit, pull, push, rebase resolve) trong workspace ERP (erp-api và erp-web). Hỗ trợ relative paths đa workspace, tự động commit local changes trước khi pull rebase, bắt buộc chạy erp-local-changes-audit và sửa lỗi, chạy unit tests và fix lỗi trước khi commit/push, và quy trình commit -> pull --rebase -> resolve -> push an toàn.
 ---
 
 # ERP Git Workflow (Commit, Pull, Push & Conflict Resolution)
@@ -31,21 +31,29 @@ Skill này định nghĩa quy trình chuẩn chỉnh và an toàn tuyệt đối
    - Khi kéo code về phải luôn dùng `git pull --rebase` để lịch sử commit tuyến tính, rõ ràng.
 7. **Đồng bộ Tri thức Module Bắt buộc (Module Knowledge Sync Mandatory)**:
    - Mọi lần commit code có tác động tới Database Schema, DTOs, API Endpoints, Permissions hoặc Business Logic của một module **BẮT BUỘC** phải rà soát và cập nhật/xóa bớt nội dung tương ứng trong `.agents/skills/modules/<module-name>/SKILL.md` trước khi commit.
+8. **🔎 Audit Guard (BẮT BUỘC trước mọi commit và push)**:
+   - Chạy `/erp-local-changes-audit` của đúng repo trên thay đổi local, theo mục "Chế độ trước commit" của workflow đó. Có FAIL thì sửa rồi audit lại phần đã sửa; hết FAIL mới commit và push.
+   - Yêu cầu commit hoặc push của người dùng đã bao gồm đồng ý sửa lỗi audit nằm trong diff. Lỗi phải đổi nghiệp vụ, contract API, schema hoặc dữ liệu DB, hay tách file lớn ngoài diff thì dừng và hỏi.
+   - Miễn: không có thay đổi local và mọi commit chờ push đã audit; merge `erp-master` xuống nhánh downstream không có conflict. Commit tạm trước khi pull/rebase thì audit trước khi push.
+   - Sửa code sau khi audit thì audit lại phần vừa sửa. `--no-verify` và `SKIP_TESTS=1` không miễn bước này.
 
 ---
 
-## 2. Quy trình Commit Code (Có Test Guard & Module Knowledge Sync Guard)
+## 2. Quy trình Commit Code (Có Audit Guard, Module Knowledge Sync Guard & Test Guard)
 
 Khi người dùng yêu cầu **"commit code"** hoặc khi cần lưu lại thay đổi trước khi pull/push:
 
 ```mermaid
 graph TD
     A["1. cd vào repo con (./erp-api hoặc ./erp-web)"] --> B["2. git status -s & Review diff"]
-    B --> C["3. 🛡️ Module Knowledge Sync Guard: Dò quét & cập nhật SKILL.md"]
-    C --> D["4. 🧪 Run Unit Test: bunx jest --forceExit / bun run test (FIX HẾT LỖI)"]
-    D --> E["5. git add file code + file SKILL.md đã cập nhật"]
-    E --> F["6. Đặt commit message chuẩn Conventional Commits"]
-    F --> G["7. git commit (pre-commit hook tự động chạy lint-staged)"]
+    B --> C["3. 🔎 Audit Guard: /erp-local-changes-audit"]
+    C --> C1{"Còn FAIL?"}
+    C1 -- Có --> C2["Sửa rồi audit lại"]
+    C2 --> C
+    C1 -- Không --> D["4. 🛡️ Module Knowledge Sync Guard: Dò quét & cập nhật SKILL.md"]
+    D --> E["5. 🧪 Run Unit Test: bunx jest --forceExit / bun run test (FIX HẾT LỖI)"]
+    E --> F["6. git add file code + file SKILL.md đã cập nhật"]
+    F --> G["7. Đặt commit message chuẩn Conventional Commits rồi git commit (pre-commit hook tự động chạy lint-staged)"]
 ```
 
 ### Các bước thực hiện chi tiết:
@@ -62,7 +70,12 @@ git diff
 ```
 Đảm bảo chỉ sửa đúng phạm vi task, không sót code rác/debug, không vô tình thêm `.env` hay file tạm.
 
-#### Bước 3: 🛡️ Module Knowledge Sync Guard (Bắt buộc)
+#### Bước 3: 🔎 Audit Guard (Bắt buộc)
+1. Chạy `/erp-local-changes-audit` của repo trên diff hiện tại (Claude Code chạy kèm `code-review`).
+2. Có FAIL hoặc finding đã xác minh: sửa, thêm test nếu là logic, rồi audit lại phần vừa sửa.
+3. Hết FAIL mới sang bước 4. Trường hợp phải dừng hỏi và trường hợp được miễn: xem mục 1, nguyên tắc 8.
+
+#### Bước 4: 🛡️ Module Knowledge Sync Guard (Bắt buộc)
 Trước khi stage file, Agent / Kỹ sư **BẮT BUỘC** thực hiện rà soát tri thức:
 1. **Xác định Domain/Module**: Nhận diện module bị ảnh hưởng từ danh sách file thay đổi (vd: `src/inventory-core/`, `src/bom-core/`, `src/app-config/`, v.v.).
 2. **Dò tìm file Skill tương ứng**: Kiểm tra file `.agents/skills/modules/<module-name>/SKILL.md` tại cả `erp-api` và `erp-web`.
@@ -76,7 +89,7 @@ Trước khi stage file, Agent / Kỹ sư **BẮT BUỘC** thực hiện rà so�
    - Nếu có thay đổi $\to$ Cập nhật trực tiếp vào file `SKILL.md` của module đó.
    - Nếu là module mới hoàn toàn chưa có skill $\to$ Sử dụng skill `scan-module-knowledge` để tạo mới và đăng ký vào Current-Truth.
 
-#### Bước 4: 🧪 Run Unit Test & Fix lỗi (Bắt buộc trước khi Commit)
+#### Bước 5: 🧪 Run Unit Test & Fix lỗi (Bắt buộc trước khi Commit)
 Chạy test suite và sửa toàn bộ lỗi phát sinh:
 - **Trong `erp-api`**:
   ```bash
@@ -88,13 +101,13 @@ Chạy test suite và sửa toàn bộ lỗi phát sinh:
   ```
 Nếu có test failed $\to$ Điều chỉnh code hoặc cập nhật test assertion tương ứng để 100% tests passed.
 
-#### Bước 5: Stage files
+#### Bước 6: Stage files
 ```bash
 # Stage cả file mã nguồn và file SKILL.md liên quan đã cập nhật
 git add <danh_sach_file_code> <danh_sach_file_skill_md>
 ```
 
-#### Bước 6: Commit với format chuẩn (Conventional Commits)
+#### Bước 7: Commit với format chuẩn (Conventional Commits)
 ```bash
 git commit -m "<type>(<scope>): <mô tả ngắn gọn>"
 ```
@@ -181,7 +194,7 @@ cd ./erp-api # hoặc cd ./erp-web
 CURRENT_BRANCH=$(git branch --show-current)
 REMOTE_NAME=$(git remote | grep -w github-industries || echo "origin")
 
-# 2. Rà soát Module Skills, Chạy Unit Tests và Commit nếu còn dirty changes
+# 2. Audit Guard (/erp-local-changes-audit, sửa hết FAIL), rà soát Module Skills, Chạy Unit Tests và Commit nếu còn dirty changes
 if [ -n "$(git status -s)" ]; then
   # Chạy test trước khi commit
   if [ -f "jest.config.ts" ] || [ -f "jest.config.js" ]; then
@@ -209,6 +222,7 @@ git push $REMOTE_NAME $CURRENT_BRANCH
 
 - [ ] Đường dẫn sử dụng là tương đối (`./erp-api` hoặc `./erp-web`), không phụ thuộc workspace root tuyệt đối.
 - [ ] Không có file `.env` hay secret nào bị lọt vào staging/commit.
+- [ ] **Audit Guard**: đã chạy `/erp-local-changes-audit` trên diff, đã sửa hết FAIL trước khi commit và push.
 - [ ] **Module Knowledge Sync Guard**: Đã rà soát và cập nhật/xóa bớt nội dung trong `SKILL.md` của các module bị ảnh hưởng.
 - [ ] **Test Guard**: `pre-commit` pass khi commit; `pre-push` (type:check) pass khi push; CI GitHub của commit đã push xanh (test, check, build).
 - [ ] Mọi local changes đều đã được commit an toàn trước khi pull rebase.

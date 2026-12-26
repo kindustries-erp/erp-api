@@ -1,4 +1,10 @@
 import {
+  GARAGE_CUSTOMER_KEYS_SQL,
+  LINK_GARAGE_CUSTOMER_STEPS,
+  MAIN_ACCOUNT_KEY,
+  type PartnerLinkStep,
+} from '../../customers-garage/helpers/garage-customer-link.sql';
+import {
   activePartnerSql,
   partnerByTaxCodeSql,
   partnerOfGarageCaseSql,
@@ -13,61 +19,13 @@ const SCOPES = 'business_partner_scopes_management';
 const IMPORT_TAG = (source: string) =>
   `jsonb_build_object('createdFrom', 'GARAGE', 'importSource', '${source}')`;
 
-export interface UnifyStep {
-  key: string;
-  label: string;
-  sql: string;
-}
-
-/** Khách Garage (`garage_customers`) trùng MST với đối tác sẵn có: nối vào đối tác đó, không tạo bản trùng. */
-const LINK_GARAGE_CUSTOMERS_BY_TAX = `
-  UPDATE garage_customers g
-     SET business_partner_id = b.id
-    FROM ${PARTNERS} b
-   WHERE g.is_deleted = false AND g.business_partner_id IS NULL
-     AND NULLIF(TRIM(g.tax_code), '') IS NOT NULL
-     AND b.is_deleted = false AND b.tax_code = TRIM(g.tax_code)`;
-
-/** Khách Garage còn lại: tạo đối tác giữ mã khách (mã đã có ở danh mục gốc thì thêm hậu tố `-G`). */
-const CREATE_PARTNERS_FOR_GARAGE_CUSTOMERS = `
-  WITH todo AS (
-    SELECT g.id AS customer_id, gen_random_uuid() AS partner_id, g.code, g.name, g.customer_type,
-           NULLIF(TRIM(g.tax_code), '') AS tax_code, g.phone, g.email, g.address
-      FROM garage_customers g
-     WHERE g.is_deleted = false AND g.business_partner_id IS NULL
-  ), created AS (
-    INSERT INTO ${PARTNERS} (id, code, name, partner_type, tax_code, phone, email, address, extra_data)
-    SELECT t.partner_id,
-           CASE WHEN EXISTS (SELECT 1 FROM ${PARTNERS} b WHERE b.is_deleted = false AND lower(b.code) = lower(t.code))
-                THEN t.code || '-G' ELSE t.code END,
-           t.name,
-           CASE WHEN t.customer_type IN ('SUPPLIER', 'OUTSOURCE') THEN 'VENDOR' ELSE 'CUSTOMER' END,
-           t.tax_code, t.phone, t.email, t.address, ${IMPORT_TAG('garage-customers')}
-      FROM todo t
-    RETURNING id
-  )
-  UPDATE garage_customers g
-     SET business_partner_id = t.partner_id
-    FROM todo t
-   WHERE g.id = t.customer_id AND (SELECT count(*) FROM created) >= 0`;
-
-/** Mọi đối tác đã nối khách Garage phải có dòng phân hệ Garage (mã phân hệ là mã khách). */
-const SCOPES_FOR_GARAGE_CUSTOMERS = `
-  INSERT INTO ${SCOPES} (partner_id, group_key, role, account_key, local_code)
-  SELECT DISTINCT ON (g.business_partner_id) g.business_partner_id, 'GARAGE',
-         CASE WHEN g.customer_type IN ('SUPPLIER', 'OUTSOURCE') THEN 'VENDOR' ELSE 'CUSTOMER' END,
-         NULL, g.code
-    FROM garage_customers g
-   WHERE g.is_deleted = false AND g.business_partner_id IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM ${SCOPES} s
-                      WHERE s.is_deleted = false AND s.group_key = 'GARAGE'
-                        AND (s.partner_id = g.business_partner_id
-                             OR (coalesce(s.account_key, '') = '' AND s.local_code = g.code)))
-   ORDER BY g.business_partner_id, g.created_at`;
+export type UnifyStep = PartnerLinkStep;
 
 /**
  * Khách trên phiếu dịch vụ (tài khoản KGara + mã): mỗi khóa chưa có ở phân hệ Garage thành một đối tác.
  * Cùng mã ở hai tài khoản là hai khách, khi đó mã đối tác có tiền tố tài khoản.
+ * Khóa của khách Garage đã nối danh mục thì không tạo thêm đối tác.
+ * Khóa `MAIN` trùng mã một khách Garage mà khác tên thì bỏ qua, chờ người xem (danh sách xem tay của script).
  */
 const PARTNERS_FOR_CASE_CUSTOMERS = `
   WITH keys AS (
@@ -84,6 +42,12 @@ const PARTNERS_FOR_CASE_CUSTOMERS = `
                         WHERE s.is_deleted = false AND s.group_key = 'GARAGE'
                           AND coalesce(s.account_key, '') = coalesce(k.account_key, '')
                           AND s.local_code = k.code)
+       AND NOT EXISTS (SELECT 1 FROM ${GARAGE_CUSTOMER_KEYS_SQL} o
+                        WHERE o.business_partner_id IS NOT NULL AND o.local_code = k.code
+                          AND coalesce(o.account_key, '') = coalesce(k.account_key, ''))
+       AND NOT (k.account_key = '${MAIN_ACCOUNT_KEY}'
+                AND EXISTS (SELECT 1 FROM garage_customers g
+                             WHERE g.is_deleted = false AND g.code = k.code))
   ), created AS (
     INSERT INTO ${PARTNERS} (id, code, name, partner_type, extra_data)
     SELECT m.partner_id,
@@ -113,6 +77,8 @@ const PARTNERS_FOR_DEBT_SUPPLIERS = `
      WHERE NOT EXISTS (SELECT 1 FROM ${SCOPES} s
                         WHERE s.is_deleted = false AND s.group_key = 'GARAGE'
                           AND coalesce(s.account_key, '') = '' AND s.local_code = k.code)
+       AND NOT EXISTS (SELECT 1 FROM garage_customers g
+                        WHERE g.is_deleted = false AND g.code = k.code)
   ), created AS (
     INSERT INTO ${PARTNERS} (id, code, name, partner_type, extra_data)
     SELECT m.partner_id,
@@ -127,23 +93,9 @@ const PARTNERS_FOR_DEBT_SUPPLIERS = `
     FROM missing m
    WHERE (SELECT count(*) FROM created) >= 0`;
 
-/** Thứ tự bắt buộc: nối khách Garage trước, rồi khách trên phiếu, cuối cùng mới điền bút toán. */
-export const UNIFY_STEPS: UnifyStep[] = [
-  {
-    key: 'garageCustomersByTax',
-    label: 'Khách Garage nối vào đối tác sẵn có theo MST',
-    sql: LINK_GARAGE_CUSTOMERS_BY_TAX,
-  },
-  {
-    key: 'garageCustomersCreated',
-    label: 'Khách Garage tạo đối tác mới',
-    sql: CREATE_PARTNERS_FOR_GARAGE_CUSTOMERS,
-  },
-  {
-    key: 'garageCustomerScopes',
-    label: 'Dòng phân hệ Garage cho khách Garage',
-    sql: SCOPES_FOR_GARAGE_CUSTOMERS,
-  },
+/** Bước 1: dựng danh mục. Nối khách Garage trước, rồi mới tới khách trên phiếu. */
+export const PARTNER_STEPS: UnifyStep[] = [
+  ...LINK_GARAGE_CUSTOMER_STEPS,
   {
     key: 'caseCustomers',
     label: 'Khách trên phiếu dịch vụ (tài khoản + mã) tạo đối tác',
@@ -154,6 +106,10 @@ export const UNIFY_STEPS: UnifyStep[] = [
     label: 'Nhà cung cấp trong sổ công nợ Garage tạo đối tác',
     sql: PARTNERS_FOR_DEBT_SUPPLIERS,
   },
+];
+
+/** Bước 2: điền đối tượng cho bút toán, chạy sau khi danh mục đã đủ (kể cả đối tác tạo từ hóa đơn). */
+export const JOURNAL_STEPS: UnifyStep[] = [
   {
     key: 'journalInvoice',
     label: 'Bút toán hóa đơn nhận đối tượng',
@@ -220,3 +176,6 @@ export const UNIFY_STEPS: UnifyStep[] = [
     sql: STAMP_JOURNAL_PARTNER_LINES_SQL,
   },
 ];
+
+/** Toàn bộ câu lệnh theo thứ tự chạy. Đối tác từ hóa đơn được tạo giữa hai nhóm. */
+export const UNIFY_STEPS: UnifyStep[] = [...PARTNER_STEPS, ...JOURNAL_STEPS];

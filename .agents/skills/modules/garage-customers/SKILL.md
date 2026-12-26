@@ -516,6 +516,7 @@ Màn hình `garage-debts` (`src/modules/garage/pages/GarageDebts.tsx`) áp dụn
 
 ## Nối với danh mục đối tác gốc (2026-12-24, KINDU-6175)
 
-- `garage_customers.business_partner_id` trỏ về `business_partners_management`. Mọi khách Garage tạo/sửa qua API đều được nối (`helpers/garage-customer-partner.ts`): trùng MST thì dùng đối tác sẵn có, không thì tạo đối tác giữ mã khách (mã trùng thêm `-G`) và dòng phân hệ `GARAGE`.
+- `garage_customers.business_partner_id` trỏ về `business_partners_management`. Mọi khách Garage tạo/sửa qua API đều được nối (`helpers/garage-customer-partner.ts`): đã có đối tác giữ khóa của khách thì nối vào đó, trùng MST thì dùng đối tác sẵn có, không thì tạo đối tác giữ mã khách (mã trùng thêm `-G`) và dòng phân hệ `GARAGE`. Lập phiếu với khách cũ chưa nối cũng nối luôn (`GarageCustomerResolverService`).
+- **Khóa phân hệ** (`account_key` + `local_code`) là tài khoản + mã KGara gốc (`extra_data.kgaraAccountKey`/`kgaraCode`) nếu khách có lưu đủ cả hai, không thì mã khách và tài khoản trống. Phiếu cũ tra đối tác theo khóa này, nên không ghi mã `OJ` hiện tại của khách vào đây. Luồng từng khách: `garageCustomerScopeKey`; theo lô: `helpers/garage-customer-link.sql.ts` (thêm: không lưu khóa mà trùng cả mã và tên với phiếu `MAIN` thì là khách `MAIN`). Đổi một bên phải đổi bên kia. Script import dùng chung các câu lệnh theo lô.
 - Chiều ngược: đối tác được gắn phân hệ `GARAGE` thì `GaragePartnerBridgeService.syncFromPartner` nối khách trùng MST hoặc tạo khách mới.
 - Khách trên phiếu định danh bằng tài khoản KGara + mã; khóa này nằm ở dòng phân hệ của đối tác (`account_key`, `local_code`), không sửa mã trên phiếu. Chi tiết: skill `business-partners-core`.
