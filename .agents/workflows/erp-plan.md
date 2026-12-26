@@ -96,7 +96,7 @@ Soạn `implementation_plan.md`. Khung thiết kế do phụ lục repo quy đ�
    - Quy trình nhiều người làm hoặc nhiều nhánh: thêm lưu đồ theo skill `process-flowchart`.
 3. **Ảnh hiện tại**: lấy ảnh có sẵn trong `erp/erp-web/e2e/.artifacts/`, mở xem để chắc còn đúng giao diện. Chưa có ảnh thì nói rõ trên trang, không chạy E2E ghi dữ liệu ở giai đoạn plan.
 4. **Tự soát**: mở bằng Playwright ở 1440px và 390px, nền sáng và tối; không lỗi JavaScript, không tràn ngang. Nhìn từng ảnh chụp trước khi gửi.
-5. **Gửi**: link web dev (`/e2e/.artifacts/plan-<task-slug>/index.html`, kiểm trả 200) và đường dẫn file. User góp ý thì sửa trang rồi gửi lại, chưa sửa code.
+5. **Gửi**: link `http://<IP Tailscale>:<cổng web>/e2e/.artifacts/plan-<task-slug>/index.html`, kiểm bằng `<title>` của trang chứ không chỉ mã 200. User góp ý thì sửa trang rồi gửi lại, chưa sửa code.
 
 ---
 
@@ -128,7 +128,7 @@ Mẫu task chuẩn:
 2. Verification thật sự kiểm được AC, không chỉ type-check chung.
 3. Mọi `[CẦN LÀM RÕ]` đã được trả lời, hoặc nằm trong Open Questions chờ user quyết.
 4. Plan không mâu thuẫn với skill chuẩn liên quan (`Structure`, thứ tự giao hàng, giới hạn kích thước file, i18n, bảo mật).
-5. Task đổi giao diện hoặc quy trình đã có trang demo HTML, đã tự soát, và nội dung khớp với plan.
+5. Task đổi giao diện hoặc quy trình đã có trang demo HTML, đã tự soát, và nội dung khớp với plan. Phase QC đã có task cho trang E2E, hoặc plan ghi `Trang E2E: N/A (lý do)`.
 6. Ghi một dòng `Consistency Check: đạt` hoặc liệt kê chỗ lệch kèm cách xử lý.
 
 **Trình duyệt:**
@@ -192,7 +192,12 @@ Khi user gõ `tiếp tục`, `continue` hoặc gửi prompt mới:
 
 ### 4. Final Gate, Knowledge-Sync & Walkthrough
 - **E2E (khi task chạm luồng nhiều bước)**: chạy skill E2E của repo trên môi trường đang chạy, trước khi báo hoàn tất. erp-api: `erp-e2e-api-smoke`. erp-web: `erp-e2e-playwright`. Ghi PASS hoặc FAIL theo lần chạy hiện tại.
-- **Hướng dẫn sử dụng có hình**: task thêm hoặc đổi thao tác của người dùng thì phase QC có một task riêng cho tài liệu này. Ảnh chụp từng bước từ E2E đã PASS, lời giải thích chi tiết kèm ví dụ xuyên suốt. Làm theo `erp/erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`. Không đổi thao tác thì ghi `Hướng dẫn: N/A (lý do)` trong plan.
+- **E2E trả về trang HTML (bắt buộc)**: task thêm tính năng, hoặc đổi thao tác hay quy trình của người dùng, thì E2E giao diện phải trả về **một file `index.html` dạng lưu đồ** gồm sơ đồ, từng bước có ảnh đánh số khớp thao tác, kết quả, ví dụ có số, trường hợp bị chặn và kết quả kiểm tra của chính lần chạy đó. Làm bằng khung `e2e/flow-page.mjs`, theo `erp/erp-web/.agents/skills/e2e-flow-page/SKILL.md`.
+  - Phase QC có một task riêng cho trang này. **Chưa có trang đạt script soát, hoặc chưa nhìn từng ảnh, thì chưa được chuyển task đó sang `Done` và chưa được báo hoàn tất.**
+  - Tin báo xong mở đầu bằng link `http://<IP Tailscale>:<cổng web>/e2e/.artifacts/<tên>/index.html`. Không gửi `localhost`, đường dẫn file hay file Markdown thay cho trang.
+  - E2E trượt thì không gửi trang; báo bước trượt và sửa trước.
+  - Miễn trang khi: sửa lỗi không đổi thao tác, E2E chỉ gọi API, refactor, migration, CI. Ghi `Trang E2E: N/A (lý do)` trong plan.
+  - Script E2E cũ chưa dùng khung này: chuyển khi task chạm tới luồng của nó, không viết lại hàng loạt.
 - **Nạp `E2E_PASSWORD`**: nếu shell chưa có biến này, đọc dòng `E2E_PASSWORD=` trong `erp/erp-api/.env` và nạp vào tiến trình chạy script. Không in giá trị ra log, không ghi vào repo, không hỏi lại user nếu `.env` đã có. Trước khi ghi DB, chạy `SELECT current_database();` và báo tên DB. Không chạy E2E trên DB production.
 - **Final Gate**: phụ lục repo quy định lệnh và thứ tự (thường: commit → `git pull --rebase` → push → xác nhận CI xanh trên commit cuối).
 - **Knowledge & Skill Sync**: cập nhật Module Skill tương ứng liền sau khi xong task. Nếu là module mới thì tạo skill và gắn vào `*-truth` của repo. Không để tri thức chỉ nằm trong commit.
@@ -213,7 +218,7 @@ Track: [T1 / T2 / N/A]
 Structure: [/erp-ui-structure | /erp-api-structure | N/A (lý do)]
 Consistency Check: [đạt / chỗ lệch và cách xử lý]
 Demo: [link trang HTML / N/A (lý do)]
-Hướng dẫn: [tên tài liệu / N/A (lý do)]
+Trang E2E: [tên trang trong e2e/.artifacts, chốt link khi xong / N/A (lý do)]
 Plane: [KINDU-xx / không theo dõi]
 
 ## 🔎 Tiền lệ trên Plane
@@ -263,8 +268,8 @@ Plane: [KINDU-xx / không theo dõi]
 ## 🧪 Bằng chứng xác thực
 - [Lệnh] ➔ `PASS (...)`
 
-## 📖 Hướng dẫn sử dụng
-- Link `HUONG-DAN-<CHU-DE>.md` kèm ảnh từng bước (hoặc: N/A, lý do).
+## 📖 Trang E2E có hình
+- Link `http://<IP Tailscale>:<cổng web>/e2e/.artifacts/<tên>/index.html`, số kiểm tra đạt, các lưu đồ trong trang (hoặc: N/A, lý do).
 
 ## 🧠 Tri thức & Skill đồng bộ
 - **Module Skill**: đã cập nhật `[path]` (hoặc: không có thay đổi contract/component).

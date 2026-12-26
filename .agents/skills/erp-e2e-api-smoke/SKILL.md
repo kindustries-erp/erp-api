@@ -63,7 +63,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Báo số kiểm tra PASS/FAIL lấy từ lần chạy hiện tại (ví dụ `TOTAL 55, FAILED 0`), kèm scope đã chạy.
 - Nếu không chạy được (thiếu API, thiếu mật khẩu), nói rõ là chưa chạy và lý do.
 
-- Thay đổi có màn hình đi kèm thì phần hướng dẫn có hình làm ở E2E web: `erp/erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`. Chỉ có API thì giải thích bằng một ví dụ request và response thật, đã bỏ token và dữ liệu khách.
+- Thay đổi có màn hình đi kèm thì E2E web phải trả về trang HTML dạng lưu đồ: `erp/erp-web/.agents/skills/e2e-flow-page/SKILL.md`. Chỉ có API thì ghi `Trang E2E: N/A (chỉ API)` và giải thích bằng một ví dụ request và response thật, đã bỏ token và dữ liệu khách.
 
 ## 5. Thêm smoke mới
 
