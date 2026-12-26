@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { OperatingExpenseGarage } from '../../operating-expenses-garage/entities/operating-expense-garage.entity';
+import { garageDepreciation } from '../../operating-expenses-garage/helpers/garage-depreciation';
+import {
+  DEPRECIATION_KEY,
+  isAutoDepreciation,
+} from '../../operating-expenses-garage/rules/opex-write.rules';
 import { isFinancialCategoryKey } from '../../operating-expenses-garage/rules/cost-group.rules';
 import type {
   PeriodMonthRef,
@@ -73,6 +78,28 @@ export class PeriodOpexSummaryService {
         },
         order: { createdAt: 'ASC' },
       });
-    return summarizeOpexRows(rows);
+    if (!isAutoDepreciation(DEPRECIATION_KEY, ref.year)) {
+      return summarizeOpexRows(rows);
+    }
+    // Từ 01/2027 khấu hao lấy số đã chốt ở sổ tài sản, bỏ mọi dòng nhập tay để không trừ hai lần.
+    const month = `${ref.year}-${String(ref.month).padStart(2, '0')}`;
+    const [auto] = await garageDepreciation(
+      this.dataSource.manager,
+      month,
+      month,
+    );
+    return summarizeOpexRows([
+      ...rows.filter((r) => r.categoryKey !== DEPRECIATION_KEY),
+      ...(auto
+        ? [
+            {
+              categoryKey: DEPRECIATION_KEY,
+              categoryName: 'Khấu hao và phân bổ CCDC',
+              amount: String(auto.amount),
+              note: 'Từ sổ tài sản',
+            },
+          ]
+        : []),
+    ]);
   }
 }

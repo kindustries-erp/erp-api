@@ -16,6 +16,7 @@ import { resolveCostGroup } from '../rules/cost-group.rules';
 import {
   assertAmounts,
   assertNotAutoCommission,
+  assertNotAutoDepreciation,
   assertNotVoucherSourced,
 } from '../rules/opex-write.rules';
 import { periodStartOf } from '../rules/recurrence.rules';
@@ -52,6 +53,7 @@ export class OperatingExpenseGarageCommandService {
       isDeleted: false,
     });
     this.applyDerived(entity);
+    assertNotAutoDepreciation(entity.categoryKey, entity.periodYear);
     assertAmounts(entity.amount, entity.ojAmount);
     await assertBranchIdsExist(this.repo.manager, entity.branchIds);
     return this.repo.save(entity);
@@ -73,6 +75,7 @@ export class OperatingExpenseGarageCommandService {
     }
     entity.updatedBy = actorId ?? entity.updatedBy ?? null;
     this.applyDerived(entity);
+    assertNotAutoDepreciation(entity.categoryKey, entity.periodYear);
     assertAmounts(entity.amount, entity.ojAmount);
     return this.repo.save(entity);
   }

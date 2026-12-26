@@ -8,6 +8,8 @@ import { AUTO_COMMISSION_CATEGORY_KEYS } from './cost-group.rules';
 export const OPEX_WRITE_ERRORS = {
   autoCommission:
     'Hoa hồng Sale và Hoa hồng Dịch vụ do hệ thống tự tính từ P&L, không tạo hay sửa tay được. Dùng mục "Hoa hồng khác" để điều chỉnh.',
+  autoDepreciation:
+    'Từ tháng 01/2027 khấu hao lấy từ sổ tài sản, không nhập tay được.',
   voucherSourced:
     'Khoản chi này ghi nhận từ phiếu chi garage, vui lòng sửa tại Thu chi garage.',
   ojExceedsAmount: 'Số tiền OJ phải cùng dấu và không lớn hơn số tiền chi phí.',
@@ -23,6 +25,27 @@ export function assertNotAutoCommission(
 ): void {
   if (categoryKeys.some(isAutoCommissionCategory)) {
     throw new BadRequestException(OPEX_WRITE_ERRORS.autoCommission);
+  }
+}
+
+/** Từ kỳ này khấu hao do sổ tài sản tính; các kỳ trước giữ số nhập tay. */
+export const AUTO_DEPRECIATION_FROM_YEAR = 2027;
+export const DEPRECIATION_KEY = 'KHAU_HAO';
+
+export const isAutoDepreciation = (
+  categoryKey: string | null | undefined,
+  periodYear: number | string | null | undefined,
+): boolean =>
+  categoryKey === DEPRECIATION_KEY &&
+  Number(periodYear) >= AUTO_DEPRECIATION_FROM_YEAR;
+
+/** Chặn nhập tay khấu hao từ 01/2027 để lãi lỗ không trừ hai lần. */
+export function assertNotAutoDepreciation(
+  categoryKey: string | null | undefined,
+  periodYear: number | string | null | undefined,
+): void {
+  if (isAutoDepreciation(categoryKey, periodYear)) {
+    throw new BadRequestException(OPEX_WRITE_ERRORS.autoDepreciation);
   }
 }
 

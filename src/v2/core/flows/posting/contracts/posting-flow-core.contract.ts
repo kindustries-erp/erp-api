@@ -42,6 +42,9 @@ export const JOURNAL_SOURCE_TYPES = [
   'SERVICE_CASE',
   'PURCHASE_ACCEPTANCE',
   'GARAGE_PAYMENT',
+  'ASSET_RECEIPT',
+  'ASSET_DEPRECIATION',
+  'ASSET_MOVEMENT',
 ] as const;
 export type JournalSourceType = (typeof JOURNAL_SOURCE_TYPES)[number];
 
@@ -63,6 +66,10 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   // Mua hàng Garage không qua kho và phiếu chi theo đơn mua: cùng nhóm tự sinh bút toán với kho.
   PURCHASE_ACCEPTANCE: 'STOCK',
   GARAGE_PAYMENT: 'STOCK',
+  // Tài sản và CCDC: ghi tăng, khấu hao và phân bổ, điều chuyển và thanh lý cũng tự sinh bút toán.
+  ASSET_RECEIPT: 'STOCK',
+  ASSET_DEPRECIATION: 'STOCK',
+  ASSET_MOVEMENT: 'STOCK',
   MANUAL: null,
 };
 
@@ -109,7 +116,9 @@ export type PostingWarningCode =
   /** Đơn mua của phiếu nhập được bù đã có phiếu chi: công nợ đã trả nằm ở sổ không hóa đơn, kế toán tự chuyển. */
   | 'OFFSET_RECEIPT_PAID'
   /** Đơn giá hóa đơn mua khác đơn giá phiếu nhập: phần chênh nằm lại trên TK treo chờ hóa đơn. */
-  | 'ACCRUAL_PRICE_DIFF';
+  | 'ACCRUAL_PRICE_DIFF'
+  /** Tiền trước thuế của hóa đơn khác giá trị đơn mua tài sản: giá gốc trên thẻ cần kế toán điều chỉnh. */
+  | 'ASSET_PRICE_DIFF';
 
 /** Cờ hóa đơn (phần `Y` của mã tài khoản con): 1 có hóa đơn, 0 không hóa đơn. */
 export type PostingInvoiceFlag = 0 | 1;

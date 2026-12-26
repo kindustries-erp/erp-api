@@ -27,6 +27,10 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
   { resource: 'activity_logs', label: 'Activity Logs' },
   { resource: 'email_ingest', label: 'Email Ingest / Hộp thư' },
   { resource: 'journal_entries', label: 'Journal Entries (Kế toán)' },
+  {
+    resource: ErpResource.FIXED_ASSETS,
+    label: 'Tài sản cố định và công cụ dụng cụ',
+  },
   { resource: 'garage', label: 'Garage (Xưởng dịch vụ)' },
   {
     resource: ErpResource.GARAGE_WORKSHOP,

@@ -52,6 +52,11 @@ export class OperatingExpensesGarageService {
     );
   }
 
+  /** Khấu hao theo tháng của Garage, lấy từ kỳ đã chốt ở sổ tài sản. */
+  depreciation(from: string, to: string) {
+    return this.query.depreciation(from, to);
+  }
+
   async findOne(id: string) {
     return {
       message: 'Lấy thông tin thành công',

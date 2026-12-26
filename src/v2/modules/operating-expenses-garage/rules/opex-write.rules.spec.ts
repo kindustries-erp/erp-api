@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   assertAmounts,
   assertNotAutoCommission,
+  assertNotAutoDepreciation,
   assertNotVoucherSourced,
   isAutoCommissionCategory,
   OPEX_WRITE_ERRORS,
@@ -20,6 +21,14 @@ describe('opex-write.rules', () => {
       assertNotAutoCommission('HOA_HONG_KHAC', undefined, null),
     ).not.toThrow();
     expect(isAutoCommissionCategory('HHBH')).toBe(false);
+  });
+
+  it('khóa nhập tay khấu hao từ 01/2027, giữ các kỳ trước', () => {
+    expect(() => assertNotAutoDepreciation('KHAU_HAO', 2027)).toThrow(
+      OPEX_WRITE_ERRORS.autoDepreciation,
+    );
+    expect(() => assertNotAutoDepreciation('KHAU_HAO', 2026)).not.toThrow();
+    expect(() => assertNotAutoDepreciation('NHAN_SU', 2027)).not.toThrow();
   });
 
   it('chặn dòng sinh từ phiếu chi', () => {

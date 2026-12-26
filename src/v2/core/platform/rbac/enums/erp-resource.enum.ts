@@ -15,6 +15,8 @@ export enum ErpResource {
   ACTIVITY_LOGS = 'activity_logs',
   EMAIL_INGEST = 'email_ingest',
   JOURNAL_ENTRIES = 'journal_entries',
+  /** Tài sản cố định và công cụ dụng cụ; `approve` để chốt, bỏ chốt khấu hao và hủy phiếu biến động. */
+  FIXED_ASSETS = 'fixed_assets',
   GARAGE = 'garage',
   /** Trang tiến độ xưởng: xem board/nhật ký (`read`), ghi công đoạn và nhật ký (`update`). */
   GARAGE_WORKSHOP = 'garage_workshop',

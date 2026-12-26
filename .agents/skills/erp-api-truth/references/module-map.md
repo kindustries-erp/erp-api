@@ -51,6 +51,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `erp-users` | Module tri thức Quản lý Người dùng & Tài khoản Hệ thống (ERP Users / User Management) trong erp-api (V1: users & users-admin; V2: users-mana… |
 | `file-attachments` | Module backend file đính kèm dùng chung (v2) tại /api/v2/file-attachments-management và /api/v2/invoices/:id/attachments, bảng file_attachme… |
 | `financial-statements-finance` | Báo cáo tài chính V2 chỉ đọc từ bút toán V2 - cân đối số phát sinh, B02 (KQKD) và B01 (CĐKT) theo TT200 hoặc TT133, bút toán số dư đầu kỳ |
+| `fixed-assets-finance` | Module tri thức Tài sản cố định và công cụ dụng cụ V2 trong erp-api (src/v2/modules/fixed-assets-finance, API /api/v2/fixed-assets-finance) … |
 | `garage-bank-reconciliation` | Module tri thức Đối Soát Sao Kê Ngân Hàng Với Phiếu Dịch Vụ Garage & Tạo Phiếu Thu Xưởng (Bank Statement to Garage Case Reconciliation & Cas… |
 | `garage-cases` | Module tri thức Quản lý Vụ việc Dịch vụ Garage & Sửa chữa xe (Garage Cases, Service Lines, Receivables, Payables, Auto-Sync & Gross Profit A… |
 | `garage-cashflow` | Module tri thức Quản lý Thu Chi Xưởng (Garage Cashflow) trong erp-api (kgara-api-core) |
@@ -80,6 +81,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `operating-expenses` | Module tri thức Quản lý Chi phí Vận hành (Operating Expenses), Hạch toán Trích trước & Tất toán Hóa đơn chống Double Chi phí trong erp-api (… |
 | `posting-flow-finance` | Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy |
 | `posting-rules-finance` | Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn và dòng tiền |
+| `procurement-orders-erp` | Module tri thức Đơn mua chung V2 trong erp-api (src/v2/modules/procurement-orders-erp, API /api/v2/procurement-orders-erp) dùng để mua tài s… |
 | `procurement-process-garage` | Orchestrator chuỗi mua garage (PR → PO → nhận hàng GR → sổ tồn garage_stock_*, kèm thông báo sau commit) |
 | `production-core` | Module tri thức Quản lý Lệnh sản xuất (Production Orders / Manufacturing Orders) trong erp-api |
 | `purchasing-report-dashboard` | Module tri thức Dashboard & Báo cáo Mua hàng trong erp-api (reports-core) |

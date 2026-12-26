@@ -129,6 +129,7 @@ export abstract class AbstractProcurementOrderFulfilmentService<
         acceptedAt: now,
         note: item.note ?? null,
         isVoided: false,
+        ...this.acceptanceFields(item),
       } as DeepPartial<A>);
     }
     await manager.save(this.lineEntity, lines);
@@ -175,6 +176,11 @@ export abstract class AbstractProcurementOrderFulfilmentService<
   }
 
   protected abstract acceptanceForeignKey(): string;
+
+  /** Cột riêng của biên bản ở họ con (ví dụ tình trạng hóa đơn). Mặc định không có. */
+  protected acceptanceFields(_item: FulfilmentItem): Record<string, unknown> {
+    return {};
+  }
 
   protected async lockHeader(manager: EntityManager, id: string): Promise<H> {
     const header = await manager.findOne(this.headerEntity, {
