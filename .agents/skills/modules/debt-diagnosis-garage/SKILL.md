@@ -12,10 +12,19 @@ description: Chat tra cứu theo biển số vì sao xe garage còn công nợ (
 | `POST /ask` `{ question }` | Chỉ đọc. Chỉ nhận biển số xe trong câu hỏi. Trả `DIAGNOSIS`, `CHOICES` (câu hỏi có nhiều biển số) hoặc `NOT_FOUND` |
 | `POST /confirmations` `{ caseId, managementId, party }` | Ghi nhận dòng tiền đúng là của khách hoặc bảo hiểm |
 | `DELETE /confirmations/:id` | Bỏ xác nhận, xóa mềm |
+| `POST /receipts` `{ managementId, party, caseSplits, partnerName, paymentContent?, note?, qr*?, dryRun? }` | Lập phiếu thu từ dòng tiền. Quyền `garage_cashflow:create`, bắt buộc `Idempotency-Key`, trả `FlowResult` |
 
 Xác nhận lưu ở `debt_diagnosis_confirmations_garage`, không đổi công nợ, phiếu thu, cấn trừ.
 
 Mã phiếu và tên khách không được nhận (`helpers/question-subject.rules.ts`), module không gọi AI. Phiếu không có biển số không hỏi được.
+
+### Lập phiếu thu từ dòng tiền (`services/debt-diagnosis-receipt.service.ts`)
+
+- Một transaction: kiểm dòng chưa dùng, khóa khoản nợ, `recordVoucherWithin`, `linkWithin`, rồi kiểm lại sau khi dòng tiền đã khóa.
+- Số tiền, ngày, phương thức server lấy theo dòng tiền, không nhận từ client. Người dùng chỉ chọn cách chia, đối tượng, nội dung, ghi chú, thông tin chuyển khoản.
+- Một dòng tiền chỉ lập một phiếu thu (409 kèm mã phiếu đang gắn). Kiểm cả liên kết V2 `cashflow_management_id` và V1 `erp_bank_transaction_id`; bỏ V1 thì một khoản tiền bị ghi thu hai lần.
+- Mỗi phiếu dịch vụ chia tối đa bằng số còn nợ của đúng bên trả (400). Còn tiền chưa chia thì bắt buộc `note` (400). Dòng chuyển vốn nội bộ bị chặn.
+- `ask` trả thêm: `receipts[].unallocated` (tiền phiếu thu chưa chia), `sourceType` và `bankAccountId` của dòng tiền (tài khoản công ty nhận tiền), `receiptCodes` (mọi phiếu còn hiệu lực đang gắn dòng tiền, cùng điều kiện với lệnh `POST /receipts`; khác `usedByCaseCodes` chỉ tính phiếu dịch vụ khác).
 
 ## 2. Thứ tự kiểm tra (`helpers/diagnosis.rules.ts`, hàm thuần)
 

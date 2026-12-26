@@ -9,6 +9,7 @@ import {
   DIAGNOSIS_DEBTS_SQL,
   DIAGNOSIS_INVOICES_SQL,
   DIAGNOSIS_LINE_USAGE_SQL,
+  DIAGNOSIS_LINE_VOUCHERS_SQL,
   DIAGNOSIS_RECEIPTS_SQL,
   DIAGNOSIS_SUBJECTS_SQL,
 } from '../helpers/diagnosis.sql';
@@ -29,13 +30,17 @@ const DAYS_BEFORE_CASE = 60;
 type OfCase<T> = T & { case_id: string };
 type RawLine = Omit<
   DiagnosisBankLine,
-  'usedByOthers' | 'usedByCaseCodes' | 'confirmation'
+  'usedByOthers' | 'usedByCaseCodes' | 'receiptCodes' | 'confirmation'
 >;
 interface UsageRow {
   line_id: string;
   case_id: string;
   case_code: string | null;
   amount: number;
+}
+interface LineVoucherRow {
+  line_id: string;
+  code: string;
 }
 interface ConfirmationRow {
   id: string;
@@ -95,9 +100,17 @@ export class DebtDiagnosisReaderService {
       daysBefore(firstDay, DAYS_BEFORE_CASE),
       pinned,
     ]);
-    const usage = await this.rows<UsageRow>(DIAGNOSIS_LINE_USAGE_SQL, [
-      lines.map((l) => l.id),
+    const lineIds = lines.map((l) => l.id);
+    const [usage, vouchers] = await Promise.all([
+      this.rows<UsageRow>(DIAGNOSIS_LINE_USAGE_SQL, [lineIds]),
+      this.rows<LineVoucherRow>(DIAGNOSIS_LINE_VOUCHERS_SQL, [lineIds]),
     ]);
+    const linked = lines.map((l) => ({
+      ...l,
+      receiptCodes: vouchers
+        .filter((v) => v.line_id === l.id)
+        .map((v) => v.code),
+    }));
     const byId = new Map(found.map((c) => [c.id, c]));
     return caseIds.flatMap((id) => {
       const c = byId.get(id);
@@ -108,7 +121,7 @@ export class DebtDiagnosisReaderService {
           debts: ofCase(debts, id),
           invoices: ofCase(invoices, id),
           receipts: ofCase(receipts, id),
-          bankLines: this.linesOf(c, lines, usage, confirmations, pinned),
+          bankLines: this.linesOf(c, linked, usage, confirmations, pinned),
         },
       ];
     });
@@ -116,7 +129,7 @@ export class DebtDiagnosisReaderService {
 
   private linesOf(
     c: DiagnosisCase,
-    lines: RawLine[],
+    lines: (RawLine & { receiptCodes: string[] })[],
     usage: UsageRow[],
     confirmations: ConfirmationRow[],
     pinned: string[],

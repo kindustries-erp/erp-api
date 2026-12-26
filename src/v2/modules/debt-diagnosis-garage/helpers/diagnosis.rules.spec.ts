@@ -9,6 +9,7 @@ const line = (over: Partial<DiagnosisBankLine>): DiagnosisBankLine => ({
   id: 'l1',
   code: 'BNK-1',
   sourceType: 'BANK',
+  bankAccountId: null,
   date: '2026-10-20',
   amount: 3_500_000,
   senderName: 'PHAM VAN TAN\rVIB',
@@ -16,6 +17,7 @@ const line = (over: Partial<DiagnosisBankLine>): DiagnosisBankLine => ({
   isInternal: false,
   usedByOthers: 0,
   usedByCaseCodes: [],
+  receiptCodes: [],
   confirmation: null,
   ...over,
 });
@@ -26,6 +28,7 @@ const receipt = (over: Partial<DiagnosisReceipt>): DiagnosisReceipt => ({
   date: '2026-10-20',
   amount: 3_500_000,
   method: 'Chuyển khoản',
+  unallocated: 0,
   linkedLineId: null,
   ...over,
 });

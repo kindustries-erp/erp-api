@@ -74,6 +74,8 @@ export interface DiagnosisReceipt {
   date: string | null;
   amount: number;
   method: string | null;
+  /** Phần tiền của phiếu thu chưa chia cho phiếu dịch vụ nào. */
+  unallocated: number;
   /** Dòng tiền đã gắn ở V2 hoặc V1. */
   linkedLineId: string | null;
 }
@@ -82,6 +84,8 @@ export interface DiagnosisBankLine {
   id: string;
   code: string | null;
   sourceType: string;
+  /** Tài khoản công ty nhận tiền; null khi là sổ quỹ. */
+  bankAccountId: string | null;
   date: string;
   amount: number;
   senderName: string | null;
@@ -90,6 +94,8 @@ export interface DiagnosisBankLine {
   /** Tiền trên dòng này đã được phiếu thu của phiếu dịch vụ khác dùng. */
   usedByOthers: number;
   usedByCaseCodes: string[];
+  /** Mọi phiếu còn hiệu lực đang gắn dòng này; có thì không lập thêm phiếu thu. */
+  receiptCodes: string[];
   confirmation: {
     id: string;
     party: DiagnosisParty;
@@ -109,6 +115,8 @@ export interface DiagnosisInput {
 export interface BankLineView {
   id: string;
   code: string | null;
+  sourceType: string;
+  bankAccountId: string | null;
   date: string;
   amount: number;
   /** Phần còn lại sau khi trừ các phiếu dịch vụ khác đã dùng. */
@@ -118,6 +126,8 @@ export interface BankLineView {
   signals: BankLineSignal[];
   strength: BankLineStrength;
   usedByCaseCodes: string[];
+  /** Mọi phiếu còn hiệu lực đang gắn dòng này; có thì không lập thêm phiếu thu. */
+  receiptCodes: string[];
   confirmation: DiagnosisBankLine['confirmation'];
 }
 
@@ -127,6 +137,7 @@ export interface ReceiptView {
   date: string | null;
   amount: number;
   method: string | null;
+  unallocated: number;
   evidence: ReceiptEvidence;
   bankLine: BankLineView | null;
 }

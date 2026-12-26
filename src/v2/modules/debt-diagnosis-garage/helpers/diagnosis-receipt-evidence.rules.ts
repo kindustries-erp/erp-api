@@ -46,6 +46,7 @@ export function findEvidence(
     date: r.date,
     amount: r.amount,
     method: r.method,
+    unallocated: r.unallocated,
   });
   // Phiếu đã gắn sẵn giữ chỗ trước, phiếu chưa gắn mới dò trong phần còn lại.
   const views = new Map<string, ReceiptView>();
@@ -93,6 +94,7 @@ export const receiptsWithoutBank = (
       date: r.date,
       amount: r.amount,
       method: r.method,
+      unallocated: r.unallocated,
       evidence: 'NOT_REQUIRED',
       bankLine: null,
     }));

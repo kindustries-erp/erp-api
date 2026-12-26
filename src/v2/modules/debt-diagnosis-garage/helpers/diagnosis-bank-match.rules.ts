@@ -87,6 +87,8 @@ export function toBankLineView(
   return {
     id: line.id,
     code: line.code,
+    sourceType: line.sourceType,
+    bankAccountId: line.bankAccountId,
     date: line.date,
     amount: line.amount,
     available: Math.max(0, line.amount - line.usedByOthers),
@@ -95,6 +97,7 @@ export function toBankLineView(
     signals,
     strength: strengthOf(signals),
     usedByCaseCodes: line.usedByCaseCodes,
+    receiptCodes: line.receiptCodes,
     confirmation: line.confirmation,
   };
 }

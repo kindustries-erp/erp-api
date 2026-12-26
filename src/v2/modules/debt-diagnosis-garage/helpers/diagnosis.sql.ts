@@ -98,6 +98,7 @@ SELECT sh.case_id, v.id, v.voucher_code AS code,
        CASE WHEN v.payer_type = 'BH' THEN 'INSURER' ELSE 'CUSTOMER' END AS party,
        to_char(v.trans_date, 'YYYY-MM-DD') AS date, sh.amount::float8 AS amount,
        v.payment_method AS method,
+       (v.amount - (SELECT sum(x.amount) FROM shares x WHERE x.voucher_id = v.id))::float8 AS unallocated,
        coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) AS "linkedLineId"
   FROM shares sh
   JOIN cashflow_vouchers_garage v ON v.id = sh.voucher_id AND v.is_deleted = false
@@ -109,6 +110,7 @@ SELECT sh.case_id, v.id, v.voucher_code AS code,
 /** Dòng tiền vào từ ngày $2 (và các dòng $3 đã gắn, đã xác nhận). $1 chi nhánh. */
 export const DIAGNOSIS_BANK_LINES_SQL = `
 SELECT m.id, m.voucher_code AS code, m.source_type AS "sourceType",
+       m.bank_account_id AS "bankAccountId",
        to_char(m.trans_date, 'YYYY-MM-DD') AS date, m.credit_amount::float8 AS amount,
        m.correspondent_name AS "senderName", m.description,
        (coalesce(m.cashflow_purpose, '') = 'INTERNAL_TRANSFER'
@@ -133,6 +135,19 @@ SELECT coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) AS line_id,
  WHERE v.is_deleted = false AND v.voucher_type = 'RECEIPT' AND v.status = 'PAID'
    AND coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) = ANY($1::uuid[])
  GROUP BY 1, 2, 3`;
+
+/**
+ * Phiếu garage còn hiệu lực đang gắn các dòng tiền $1, kể cả của chính phiếu đang xem và phiếu chưa chia
+ * cho phiếu dịch vụ nào. Cùng điều kiện với `RECEIPT_LINE_VOUCHERS_SQL`: có phiếu thì không lập thêm.
+ */
+export const DIAGNOSIS_LINE_VOUCHERS_SQL = `
+SELECT coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) AS line_id,
+       v.voucher_code AS code
+  FROM cashflow_vouchers_garage v
+  LEFT JOIN kgara_cashflow_vouchers k ON k.id = v.id
+ WHERE v.is_deleted = false AND v.status <> 'CANCELLED'
+   AND coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) = ANY($1::uuid[])
+ ORDER BY v.voucher_code`;
 
 /** Xác nhận còn hiệu lực của phiếu $1. */
 export const DIAGNOSIS_CONFIRMATIONS_SQL = `
