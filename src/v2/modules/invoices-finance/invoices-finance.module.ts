@@ -17,11 +17,13 @@ import { InvoicePartnerDebtController } from './controllers/invoice-partner-debt
 import { InvoiceFilesZipController } from './controllers/invoice-files-zip.controller';
 import { InvoiceDocumentsController } from './controllers/invoice-documents.controller';
 import { InvoiceAdjustmentMatchController } from './controllers/invoice-adjustment-match.controller';
+import { InvoiceOverviewController } from './controllers/invoice-overview.controller';
 import { InvoiceFileOwnerPolicy } from './helpers/invoice-file-owner.policy';
 import { InvoiceAdjustedLinesService } from './services/invoice-adjusted-lines.service';
 import { InvoiceAdjustmentMatchFlowService } from './services/invoice-adjustment-match-flow.service';
 import { InvoiceAdjustmentMatchQueryService } from './services/invoice-adjustment-match-query.service';
 import { InvoiceLinesExportJobsService } from './services/invoice-lines-export-jobs.service';
+import { InvoiceOverviewService } from './services/invoice-overview.service';
 import { InvoicePartnerDebtService } from './services/invoice-partner-debt.service';
 import { InvoiceFilesZipService } from './services/invoice-files-zip.service';
 import { InvoiceLineItemsQueryService } from './services/invoice-line-items-query.service';
@@ -50,6 +52,7 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoicePartnerDebtController,
     InvoiceFilesZipController,
     InvoiceAdjustmentMatchController,
+    InvoiceOverviewController,
     FinanceInvoiceController,
     InvoiceAttachmentsController,
     InvoiceDocumentsController,
@@ -64,6 +67,7 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoiceLinesQueryService,
     InvoiceLineItemsQueryService,
     InvoiceLinesExportJobsService,
+    InvoiceOverviewService,
     InvoicePartnerDebtService,
     InvoiceFilesZipService,
     InvoiceRelationQueryService,

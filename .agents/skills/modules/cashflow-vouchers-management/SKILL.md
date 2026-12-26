@@ -88,3 +88,10 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - B03 nhận `regime?` (trống thì theo hồ sơ công ty, mặc định TT133) và trả `form` `B03-DN` (TT200) hoặc `B03-DNN` (TT133); cùng mã chỉ tiêu (KINDU-5972).
 - `GET reports/b03?year=&branchId=` (`CashflowB03ReportService`, `helpers/cashflow-b03.sql.ts`, `helpers/cashflow-b03-report.helper.ts`): chỉ tiêu × 12 tháng, tổng 20/30/40/50, 60 = số dư đầu năm từ `masterBalancesSql`, 70 = 60 + 50 + chưa phân loại; `INTERNAL_TRANSFER` tách dòng riêng.
 - Smoke: `test/smoke/cashflow-money-books.smoke.mjs` (CÓ GHI DB, cần `CASHFLOW_BOOKS_SMOKE_WRITE=1`; trả lại dữ liệu cuối bài). 15/15 PASS ngày 2026-12-22 trên `erp_demo`.
+
+## Tổng quan và theo đối tượng (2026-12-26, KINDU-6439)
+
+- `GET overview`, `GET partners`, `GET partners/detail` (`CashflowOverviewController`, đăng ký trước route `:id`). Kỳ nhận qua `PeriodCompareDto`. Chỉ tính nguồn tiền người dùng có quyền.
+- Thu chi bỏ `INTERNAL_TRANSFER`; số dư giữ cả chuyển nội bộ, khớp B03 60/70.
+- Khóa đối tượng: `id_<uuid>` (đã gắn danh mục), `name_<tên>`, `blank` (không có tên). `GET /?partnerKey=` + `date_from`/`date_to` trả đúng các giao dịch của dòng đó, cũng bỏ chuyển nội bộ.
+- Smoke chỉ đọc: `test/smoke/finance-overview-v2.smoke.mjs` (31 kiểm tra).

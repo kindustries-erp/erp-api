@@ -13,6 +13,7 @@ import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/post
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
 import { CashflowImportFacade } from './cashflow-import.facade';
+import { CashflowOverviewFacade } from './cashflow-overview.facade';
 import { CashflowMastersLookupModule } from './cashflow-masters-lookup.module';
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
@@ -22,6 +23,7 @@ import { CashflowManagementExportController } from './controllers/cashflow-manag
 import { CashflowManagementReadController } from './controllers/cashflow-management-read.controller';
 import { CashflowMasterBalancesController } from './controllers/cashflow-master-balances.controller';
 import { CashflowMastersController } from './controllers/cashflow-masters.controller';
+import { CashflowOverviewController } from './controllers/cashflow-overview.controller';
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
@@ -34,6 +36,8 @@ import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowStatementGapService } from './services/cashflow-statement-gap.service';
 import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowMasterService } from './services/cashflow-master.service';
+import { CashflowOverviewService } from './services/cashflow-overview.service';
+import { CashflowPartnerFlowService } from './services/cashflow-partner-flow.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
@@ -84,6 +88,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementExportController,
     CashflowImportController,
     CashflowManagementCommandController,
+    CashflowOverviewController,
     CashflowManagementReadController,
   ],
   providers: [
@@ -91,6 +96,9 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementDetailService,
     CashflowAnalyticsService,
     CashflowB03ReportService,
+    CashflowOverviewService,
+    CashflowPartnerFlowService,
+    CashflowOverviewFacade,
     CashflowSourceAccessService,
     CashflowVouchersManagementFacade,
     CashflowVouchersManagementWriteFacade,

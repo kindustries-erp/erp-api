@@ -1,6 +1,13 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsArray, IsIn, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 import { TableQueryDto } from '@/common/dto/table-query.dto';
 
@@ -52,6 +59,14 @@ export class QueryCashflowManagementDto extends TableQueryDto {
   @IsOptional()
   @IsUUID()
   partnerId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Khóa đối tượng từ `partners`; bỏ chuyển nội bộ',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  partnerKey?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

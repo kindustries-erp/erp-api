@@ -27,6 +27,7 @@ import {
   PAGE_NETTED_SQL,
 } from '../helpers/cashflow-management-links.sql';
 import { toCashflowManagementRow } from '../helpers/cashflow-management.mapper';
+import { PARTNER_FLOW_LIST_SQL } from '../helpers/cashflow-partner-flow.sql';
 
 export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
   /** Chi nhánh từ header `x-erp-branch-id`. */
@@ -37,6 +38,8 @@ export interface CashflowManagementListQuery extends CashflowVoucherListQuery {
   bankAccountId?: string;
   cashBookId?: string;
   partnerId?: string;
+  /** Khóa đối tượng của tab Theo đối tượng: khớp đúng số liệu tab đó (bỏ chuyển nội bộ). */
+  partnerKey?: string;
   categoryId?: string;
   importBatchId?: string;
   date_from?: string;
@@ -110,6 +113,9 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
       if (typeof value === 'string' && value) {
         qb.andWhere(`${column} = :cfm_${key}`, { [`cfm_${key}`]: value });
       }
+    }
+    if (q.partnerKey) {
+      qb.andWhere(PARTNER_FLOW_LIST_SQL, { cfmPartnerKey: q.partnerKey });
     }
     if (q.date_from) {
       qb.andWhere('v.trans_date >= :cfmFrom', { cfmFrom: q.date_from });
