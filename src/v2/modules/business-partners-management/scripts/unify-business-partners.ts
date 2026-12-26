@@ -3,11 +3,13 @@
  *
  * Đưa dữ liệu cũ về danh mục đối tác dùng chung (`business_partners_management`):
  *  1. Khách Garage (`garage_customers`) nối về danh mục gốc: trùng MST thì nối, còn lại tạo đối tác giữ mã khách.
+ *     Khóa phân hệ là tài khoản + mã KGara gốc, để phiếu cũ tra ra đúng khách (`garage-customer-link.sql.ts`).
  *  2. Khách trên phiếu dịch vụ (tài khoản KGara + mã) và nhà cung cấp trong sổ công nợ Garage thành đối tác
  *     có dòng phân hệ Garage. Không sửa phiếu, không sửa mã khách.
- *  3. Bút toán cũ nhận đối tượng của chứng từ nguồn; dòng 131/331 ghi theo.
+ *  3. MST trên hóa đơn chưa có đối tác thì tạo đối tác (`create-invoice-partners.ts`).
+ *  4. Bút toán cũ nhận đối tượng của chứng từ nguồn; dòng 131/331 ghi theo.
  * Không tự liên kết các đối tác trùng tên: việc đó do người dùng duyệt trên màn hình Đối tác.
- * MST trên hóa đơn chưa có đối tác: chạy `POST /api/v2/business-partners/sync-from-invoices` trước script này.
+ * Khách Garage trùng mã phiếu MAIN mà khác tên thì không tự ghép; xem danh sách bằng --review=<file.csv>.
  * Chạy lại an toàn: bước nào cũng bỏ qua dòng đã xử lý.
  * Cần migration CreateBusinessPartnerScopesLinks20261224140000 và AddJournalEntryPartner20261224141000.
  *
@@ -18,6 +20,8 @@
  *   bun src/v2/modules/business-partners-management/scripts/unify-business-partners.ts .env
  *   bun src/v2/modules/business-partners-management/scripts/unify-business-partners.ts .env --apply --confirm=<tên DB>
  */
+import * as fs from 'fs';
+
 import {
   describeScriptEnv,
   getWriteGuard,
@@ -26,10 +30,33 @@ import {
   type WriteGuard,
 } from '../../../../common/scripts/load-script-env';
 import { withPgSession } from '../../../../common/scripts/script-db';
-import { UNIFY_STEPS } from './unify-business-partners.sql';
+import { GARAGE_CUSTOMERS_TO_REVIEW_SQL } from '../../customers-garage/helpers/garage-customer-link.sql';
+import { createInvoicePartners } from './create-invoice-partners';
+import {
+  JOURNAL_STEPS,
+  PARTNER_STEPS,
+  type UnifyStep,
+} from './unify-business-partners.sql';
 
 const argOf = (argv: string[], name: string) =>
   argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+interface ReviewRow {
+  code: string;
+  customer_name: string;
+  case_names: string | null;
+}
+
+const csvCell = (v: string | null) => `"${(v ?? '').replace(/"/g, '""')}"`;
+function writeReviewCsv(file: string, rows: ReviewRow[]) {
+  const lines = [
+    'Mã khách,Tên khách Garage,Tên trên phiếu cùng mã',
+    ...rows.map((r) =>
+      [r.code, r.customer_name, r.case_names].map(csvCell).join(','),
+    ),
+  ];
+  fs.writeFileSync(file, '\uFEFF' + lines.join('\n'));
+}
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -53,10 +80,19 @@ async function main() {
       );
       console.log(`current_database(): ${db.rows[0].db}`);
       const counts: Record<string, number> = {};
-      for (const step of UNIFY_STEPS) {
-        const res = await client.query(step.sql);
-        counts[step.label] = res.rowCount ?? 0;
-      }
+      const run = async (steps: UnifyStep[]) => {
+        for (const step of steps) {
+          const res = await client.query(step.sql);
+          counts[step.label] = res.rowCount ?? 0;
+        }
+      };
+      await run(PARTNER_STEPS);
+      counts['MST trên hóa đơn tạo đối tác'] =
+        await createInvoicePartners(client);
+      await run(JOURNAL_STEPS);
+      const review = await client.query<ReviewRow>(
+        GARAGE_CUSTOMERS_TO_REVIEW_SQL,
+      );
       const left = await client.query<{ name: string; n: string }>(`
         SELECT 'Dòng 131/331 chưa có đối tượng' AS name, count(*)::text AS n
           FROM journal_entry_lines_finance l
@@ -67,12 +103,18 @@ async function main() {
         UNION ALL
         SELECT 'Khách Garage chưa nối danh mục gốc', count(*)::text
           FROM garage_customers WHERE is_deleted = false AND business_partner_id IS NULL`);
-      return { counts, left: left.rows };
+      return { counts, left: left.rows, review: review.rows };
     },
   );
 
   console.table(result.counts);
   for (const row of result.left) console.log(`${row.name}: ${row.n}`);
+  console.log(`Khách trùng mã khác tên, cần xem tay: ${result.review.length}`);
+  const reviewFile = argOf(argv, 'review');
+  if (reviewFile) {
+    writeReviewCsv(reviewFile, result.review);
+    console.log(`Đã xuất danh sách xem tay: ${reviewFile}`);
+  }
   console.log(
     outcome === 'COMMITTED'
       ? 'ĐÃ GHI (COMMIT).'

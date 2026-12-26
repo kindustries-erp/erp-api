@@ -7,7 +7,10 @@ import {
 
 import { GarageCustomer } from '../entities/garage-customer.entity';
 import { GarageCustomerType } from '../enums/garage-customer-type.enum';
-import { ensurePartnerForGarageCustomer } from './garage-customer-partner';
+import {
+  ensurePartnerForGarageCustomer,
+  garageCustomerScopeKey,
+} from './garage-customer-partner';
 
 describe('ensurePartnerForGarageCustomer', () => {
   const customer = (over: Partial<GarageCustomer> = {}) =>
@@ -27,13 +30,21 @@ describe('ensurePartnerForGarageCustomer', () => {
   const manager = (found: {
     byTax?: Partial<BusinessPartner>;
     byCode?: Partial<BusinessPartner>;
+    byId?: Partial<BusinessPartner>;
     scope?: Partial<BusinessPartnerScope>;
+    /** Dòng phân hệ đang giữ khóa tài khoản + mã của khách. */
+    keyOwner?: Partial<BusinessPartnerScope>;
   }) => {
     const saved: Array<{ entity: unknown; value: Record<string, unknown> }> =
       [];
     const m = {
       findOne: jest.fn((entity: unknown, options: { where: object }) => {
-        if (entity === BusinessPartnerScope) return found.scope ?? null;
+        if (entity === BusinessPartnerScope)
+          return (
+            ('localCode' in options.where ? found.keyOwner : found.scope) ??
+            null
+          );
+        if ('id' in options.where) return found.byId ?? null;
         return 'taxCode' in options.where
           ? (found.byTax ?? null)
           : (found.byCode ?? null);
@@ -101,5 +112,41 @@ describe('ensurePartnerForGarageCustomer', () => {
       partnerType: 'VENDOR',
     });
     expect(saved[1].value).toMatchObject({ role: 'VENDOR' });
+  });
+
+  it('khách có tài khoản và mã KGara gốc: phân hệ giữ đúng khóa trên phiếu cũ', async () => {
+    const { m, saved } = manager({});
+    await ensurePartnerForGarageCustomer(
+      m,
+      customer({
+        code: 'KHG-0009',
+        extraData: { kgaraAccountKey: 'OJ', kgaraCode: 'KH00012' },
+      }),
+    );
+    expect(saved[0].value).toMatchObject({ code: 'KHG-0009' });
+    expect(saved[1].value).toMatchObject({
+      accountKey: 'OJ',
+      localCode: 'KH00012',
+    });
+  });
+
+  it('khóa đã có đối tác giữ (tạo từ phiếu trước đó): nối vào đó, không tạo thêm', async () => {
+    const { m, saved } = manager({
+      keyOwner: { partnerId: 'p-case' },
+      byId: { id: 'p-case' },
+      scope: { id: 's1' },
+    });
+    const result = await ensurePartnerForGarageCustomer(m, customer());
+    expect(result.businessPartnerId).toBe('p-case');
+    expect(saved.map((row) => row.entity)).toEqual([GarageCustomer]);
+  });
+
+  it('khóa thiếu một nửa (chỉ có tài khoản hoặc chỉ có mã) thì dùng mã khách', () => {
+    expect(
+      garageCustomerScopeKey({
+        code: 'KHG-1',
+        extraData: { kgaraAccountKey: 'OJ' },
+      }),
+    ).toEqual({ accountKey: null, localCode: 'KHG-1' });
   });
 });

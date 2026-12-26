@@ -63,12 +63,12 @@ export class GarageCustomerResolverService {
       const claimed = existing
         ? null
         : await this.claimPhone(m, input.expectedId, phone, input.actorId);
-      if (claimed) return claimed;
+      if (claimed) return this.withPartner(m, claimed);
       throw new BadRequestException(
         'Số điện thoại không khớp khách hàng đã chọn',
       );
     }
-    if (existing) return existing;
+    if (existing) return this.withPartner(m, existing);
 
     const name = input.name.trim();
     if (!name) throw new BadRequestException('Thiếu tên khách hàng');
@@ -81,11 +81,18 @@ export class GarageCustomerResolverService {
     );
     const saved = await this.findByPhone(m, phone);
     if (!saved) throw new BadRequestException('Không tạo được khách hàng');
-    // Khách tạo từ phiếu cũng phải có ở danh mục đối tác gốc.
-    return (await ensurePartnerForGarageCustomer(
+    return this.withPartner(m, saved);
+  }
+
+  /** Khách dùng trên phiếu, mới hay cũ, đều phải có ở danh mục đối tác gốc. */
+  private withPartner(
+    m: EntityManager,
+    customer: GarageCustomerWithPhone,
+  ): Promise<GarageCustomerWithPhone> {
+    return ensurePartnerForGarageCustomer(
       m,
-      saved,
-    )) as GarageCustomerWithPhone;
+      customer,
+    ) as Promise<GarageCustomerWithPhone>;
   }
 
   /**

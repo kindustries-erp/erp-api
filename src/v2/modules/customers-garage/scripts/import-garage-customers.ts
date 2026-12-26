@@ -5,7 +5,8 @@
  * Giữ mã KH của file, loại khách theo "Tên nhóm" (xem `customerTypeOf`). SĐT trống/sai định dạng vẫn thêm
  * với `phone = null` (SĐT gốc lưu ở `extra_data.rawPhone`). Bỏ qua dòng trùng mã/SĐT/MST (trong file hoặc với
  * khách chưa xóa). Chạy lại an toàn: dòng đã import bị bỏ vì trùng mã.
- * Cần migration AllowGarageCustomersNullPhone20261218120000.
+ * Nhập xong nối luôn về danh mục đối tác gốc, trong cùng transaction.
+ * Cần migration AllowGarageCustomersNullPhone20261218120000 và CreateBusinessPartnerScopesLinks20261224140000.
  * File .xls cũ: mở bằng Excel rồi "Save As" .xlsx.
  *
  * Env: <.env.xxx> (tham số vị trí) | --env=<file> | --target=<tenant>-<stage> | ENV_FILE | .env
@@ -27,6 +28,7 @@ import {
   type WriteGuard,
 } from '../../../../common/scripts/load-script-env';
 import { withPgSession } from '../../../../common/scripts/script-db';
+import { LINK_GARAGE_CUSTOMER_STEPS } from '../helpers/garage-customer-link.sql';
 import {
   type ExistingCustomerKeys,
   KGARA_PARTNER_COLUMNS,
@@ -145,6 +147,11 @@ async function main() {
             JSON.stringify(c.extraData),
           ],
         );
+      }
+      // Khách vừa nhập (và khách cũ chưa nối) phải có ở danh mục đối tác gốc.
+      for (const step of LINK_GARAGE_CUSTOMER_STEPS) {
+        const res = await client.query(step.sql);
+        console.log(`${step.label}: ${res.rowCount ?? 0}`);
       }
       return planned;
     },
