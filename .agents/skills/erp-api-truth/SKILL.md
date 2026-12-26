@@ -5,7 +5,7 @@ description: Ngữ cảnh hiện hành của erp-api (backend NestJS của ERP) 
 
 # ERP API — Current Truth
 
-Chỉ dùng trong repo `erp/erp-api`. Skill này chỉ giữ ngữ cảnh ngắn và các rule đã kiểm chứng. Chi tiết nằm ở file được trỏ tới, không sao chép lại.
+Chỉ dùng trong repo `erp/erp-api`. Chi tiết nằm ở file được trỏ tới.
 
 ## 1. Đọc theo thứ tự
 

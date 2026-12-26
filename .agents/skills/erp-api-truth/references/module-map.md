@@ -30,6 +30,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `cashflow-vouchers-management` | Module dòng tiền V2 (api/v2/cashflow-vouchers-management) - sao kê ngân hàng và sổ quỹ trên bảng cashflow_vouchers_management, kế thừa cashf… |
 | `company-profile-management` | Hồ sơ công ty V2 (API): singleton `company_profile_management`, core `company-profile-core`, route `/api/v2/company-profile-management`, mir… |
 | `customer-care-garage` | Chăm sóc khách garage qua Zalo OA (ZBS template gửi theo SĐT) |
+| `debt-diagnosis-garage` | Chat tra cứu theo biển số vì sao xe garage còn công nợ (src/v2/modules/debt-diagnosis-garage, API /api/v2/debt-diagnosis-garage) |
 | `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abst… |
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
 | `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), ana… |
