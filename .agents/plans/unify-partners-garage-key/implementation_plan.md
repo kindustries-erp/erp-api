@@ -21,12 +21,13 @@ Consistency Check: đạt. Plane: chưa tạo được (mất kết nối 2026-1
 - [x] 3.1.1 Test trên DB thử
 - [x] 3.1.2 `erp_greenway_staging`: chạy thử, sao lưu, ghi, đối chiếu
 - [x] 3.2.1 Skill module, note AFFiNE
-- [x] 3.3.1 `erp_greenway_production`: chỉ chạy thử rồi ROLLBACK. Dừng chờ duyệt riêng mới ghi.
+- [x] 3.3.1 `erp_greenway_production`: chạy thử rồi ROLLBACK, sau đó ghi thật khi anh duyệt riêng.
 
 Hoàn tác: khôi phục từ bản sao lưu liouni-db.
 
 ## ⏸️ Session Checkpoint (2026-12-26)
-- Code và test xong, chưa commit. Staging đã ghi: 343 lên 700 đối tác, 212/212 khách còn hiệu lực đã nối, 815/822 phiếu ra đối tác.
+- Code đã push `erp-master` (`04a48f34`). Staging đã ghi: 343 lên 700 đối tác, 212/212 khách còn hiệu lực đã nối, 815/822 phiếu ra đối tác.
 - Sao lưu staging: `/home/lio/db-backups/erp_greenway_staging/2026-12-26/erp_greenway_staging-072657-truoc-ghep-doi-tac.dump`.
-- Production chỉ chạy thử: nối 59, tạo 422 + 1 + 43 đối tác, 265/322 bút toán có đối tượng, 57 bút toán không có MST.
-- Còn lại: anh duyệt commit/push, rồi duyệt ghi production; bổ sung task Plane.
+- Production đã ghi 2026-12-26 (anh duyệt): nối 59, tạo 422 + 1 + 43 đối tác, 265/322 bút toán có đối tượng, 57 bút toán không có MST.
+- Sao lưu production: `ops-01:/opt/backups/erp-infra/erp_greenway_production/2026-12-26/erp_greenway_production-073712.dump`.
+- Còn lại: sync code xuống nhánh greenway khi anh yêu cầu; 57 bút toán không MST gán tay; bổ sung task Plane.
