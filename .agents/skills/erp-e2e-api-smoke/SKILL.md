@@ -185,3 +185,7 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 ## Smoke phiếu nhập ba trạng thái hóa đơn (2026-12-25, KINDU-6266)
 
 `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-receipt-invoice` (32 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-offset`). Kiểm: nhập kho không khai hóa đơn, tự khớp khi hóa đơn về sau và về trước, khớp một phần và vượt số, lệch giá 4%, chốt và bỏ chốt khi hàng đã xuất một phần, hóa đơn thay thế bù phần đã chốt, hai lệnh khớp song song, hủy phiếu đã khớp; nhóm H: chọn một hóa đơn cho phiếu ba món, nhớ tên, một món lỗi thì hủy hết, một phiếu hai hóa đơn, hai phiếu một hóa đơn, tự khớp cả phiếu. API tắt `GARAGE_INVOICE_ACCRUAL_FROM` thì bỏ qua kiểm 335.
+
+## Smoke gắn sao kê vào phiếu thu chi Garage (2026-12-27, KINDU-6514)
+
+`STATEMENT_LINK_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-statement-link` (27 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn; env như trên). Kiểm: thứ tự gợi ý, tìm theo mã, số tiền, nội dung không cần dấu, biển số viết liền, phân trang, gắn, gỡ, hai phiếu chung một dòng, vượt tiền 400, gắn dòng khác 409, phiếu chi theo đơn mua rút bút toán khi gắn và có lại khi gỡ. Dòng tiền thử tạo bằng một lô import sổ quỹ để hoàn tác qua API. Quyền nguồn (403) do unit test kiểm.

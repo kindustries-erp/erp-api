@@ -41,10 +41,12 @@ import { GarageDebtOriginService } from './services/garage-debt-origin.service';
 import { GarageDebtSettlementService } from './services/garage-debt-settlement.service';
 import { GarageDebtsFlowEventsService } from './services/garage-debts-flow-events.service';
 import { GarageDebtsFlowService } from './services/garage-debts-flow.service';
+import { GarageManagementCandidatesService } from './services/garage-management-candidates.service';
 import { GarageVoucherAllocationService } from './services/garage-voucher-allocation.service';
 import { GarageVoucherCaseSplitService } from './services/garage-voucher-case-split.service';
 import { GarageVoucherCodeService } from './services/garage-voucher-code.service';
 import { GarageVoucherManagementLinkService } from './services/garage-voucher-management-link.service';
+import { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 import { NATIVE_CASE_DEBT_SYNC } from '@/v2/modules/cases-garage/helpers/native-case-debt.notify';
 import { NativeCaseDebtSyncService } from './services/native-case-debt-sync.service';
 import { SupplierDebtQueryService } from './services/supplier-debt-query.service';
@@ -112,6 +114,8 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     GarageDebtsFlowService,
     GarageDebtAllocationFlowService,
     GarageVoucherManagementLinkService,
+    CashflowSourceAccessService,
+    GarageManagementCandidatesService,
     NativeCaseDebtSyncService,
     { provide: NATIVE_CASE_DEBT_SYNC, useExisting: NativeCaseDebtSyncService },
   ],
