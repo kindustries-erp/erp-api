@@ -7,7 +7,15 @@ function make(count: number) {
       getCount: async () => count,
     }),
   };
-  return new GarageVoucherCodeService(repo as never);
+  const manager = { getRepository: () => repo } as never;
+  const service = new GarageVoucherCodeService();
+  return {
+    next: (
+      type: 'RECEIPT' | 'PAYMENT',
+      date: string,
+      isTaken: (code: string) => Promise<boolean>,
+    ) => service.next(manager, type, date, isTaken),
+  };
 }
 
 describe('GarageVoucherCodeService', () => {

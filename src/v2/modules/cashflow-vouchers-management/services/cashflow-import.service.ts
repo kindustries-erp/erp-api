@@ -96,6 +96,7 @@ export class CashflowImportService {
     }
 
     return this.dataSource.transaction(async (manager) => {
+      await this.codes.lockSeries(manager, read.account.sourceType);
       await this.lockAccount(manager, read.account);
       if (target.branchId) await this.assertBranch(manager, target.branchId);
       const plan = planImport(

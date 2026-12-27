@@ -35,6 +35,8 @@ function setup({ lines = [line], used = [[], []] as { code: string }[][] }) {
       calls.push(`kiểm trừ ${String(params[1])}`);
       return Promise.resolve(left.shift() ?? []);
     }
+    if (sql.includes('pg_advisory_xact_lock'))
+      calls.push(`khóa ${String(params[0])}`);
     if (sql === LOCK_RECEIPT_DEBTS_SQL) calls.push('khóa nợ');
     if (sql !== RECEIPT_DEBTS_SQL) return Promise.resolve([]);
     return Promise.resolve([
@@ -86,10 +88,11 @@ function setup({ lines = [line], used = [[], []] as { code: string }[][] }) {
 }
 
 describe('DebtDiagnosisReceiptService', () => {
-  it('khóa nợ, ghi phiếu, gắn dòng tiền rồi kiểm lại trong một transaction', async () => {
+  it('khóa dãy số trước nợ, ghi phiếu, gắn dòng tiền rồi kiểm lại trong một transaction', async () => {
     const s = setup({});
     const out = await s.service.create('b1', dto, META);
     expect(s.calls).toEqual([
+      'khóa PT-GARA',
       'kiểm trừ null',
       'khóa nợ',
       'ghi phiếu',

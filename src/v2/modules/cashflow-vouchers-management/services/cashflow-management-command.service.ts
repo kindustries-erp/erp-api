@@ -121,6 +121,7 @@ export class CashflowManagementCommandService extends AbstractCashflowVoucherCom
     const amount = dto.amount.toFixed(2);
 
     return this.dataSource.transaction(async (manager) => {
+      await this.codeService.lockSeries(manager, dto.sourceType);
       await this.assertRefs(manager, {
         branch: dto.branchIds,
         partner: dto.partnerId ? [dto.partnerId] : [],

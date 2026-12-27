@@ -8,6 +8,7 @@ import {
 import type { DebtFlowEvent } from '@/v2/core/flows/debts';
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import type { CashflowVoucherGarageRow } from '@/v2/modules/cashflow-garage/dto/cashflow-voucher-garage.types';
+import { lockGarageVoucherSeries } from '@/v2/modules/cashflow-garage/helpers/garage-voucher-code.helper';
 import { GarageDebtsFlowEventsService } from '@/v2/modules/cashflow-garage/services/garage-debts-flow-events.service';
 import { GarageDebtsFlowService } from '@/v2/modules/cashflow-garage/services/garage-debts-flow.service';
 import { GarageVoucherManagementLinkService } from '@/v2/modules/cashflow-garage/services/garage-voucher-management-link.service';
@@ -27,7 +28,7 @@ import {
 
 /**
  * Lập phiếu thu từ một dòng tiền trong chat: ghi phiếu, trừ nợ các phiếu dịch vụ và gắn dòng tiền trong
- * MỘT transaction. Thứ tự khóa theo luồng có sẵn: khoản nợ rồi tới dòng tiền.
+ * MỘT transaction. Thứ tự khóa: dãy số phiếu, khoản nợ rồi tới dòng tiền.
  */
 @Injectable()
 export class DebtDiagnosisReceiptService extends AbstractFlow<DebtFlowEvent> {
@@ -53,6 +54,8 @@ export class DebtDiagnosisReceiptService extends AbstractFlow<DebtFlowEvent> {
         payload: { branchId, dto },
       },
       async ({ manager, emit }) => {
+        // Khóa dãy số trước công nợ, cùng thứ tự với lệnh tạo phiếu thu thường
+        await lockGarageVoucherSeries(manager, ['RECEIPT']);
         const line = await this.findLine(manager, dto.managementId, branchId);
         await this.assertUnused(manager, line);
         const caseIds = dto.caseSplits.map((s) => s.caseId);

@@ -11,7 +11,7 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 `GET /` (list), `GET column-options`, `GET partners` (khai báo trước `:id`), `GET dashboard`, `GET duplicate-check`, `GET :id/allocations`, `GET :id`. Xuất Excel nền (controller riêng `export/excel`): `POST background`, `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Route ghi (POST/PATCH/status/cancel) do `debts-flow-garage` cung cấp trên cùng prefix.
 
 ## 2. Thành phần
-- `GarageVoucherCodeService`: mã `PT|PC-GARA-yymmdd-NNN`.
+- `GarageVoucherCodeService`: mã `PT|PC-GARA-yymmdd-NNN`, đếm bằng `manager` của transaction. `lockGarageVoucherSeries` khóa dãy phiếu thu, phiếu chi; lệnh khóa công nợ hoặc tạo nhiều phiếu (áp đối chiếu, lập phiếu thu từ chẩn đoán) phải gọi trước tiên (KINDU-6477).
 - `CashflowVoucherGarageCommandService` (kế thừa abstract command), `-QueryService`, `-InsightService` (dashboard, kiểm trùng).
 - `CashflowVoucherGarageAllocationService` (`GET :id/allocations`): phiếu không có hoặc khác chi nhánh → 404; đọc `debt_allocations_garage` JOIN `debts_garage` (+ mã phiếu DV) bằng SQL `helpers/voucher-allocations.sql.ts`, gồm cả dòng đã đảo (`reversedAt`) và dòng đảo (`reversalOfId`). Cột `date` phải đọc `::text` trong raw SQL, nếu không driver pg đổi thành Date giờ máy chủ và lùi một ngày ở múi +07.
 - `CashflowVoucherGarageExportService` + `export/cashflow-workbook.builder.ts`: job nền trên `export-jobs-core`, dùng lại bộ lọc của list (`findForExport` ở `AbstractCashflowVoucherQueryService`, giới hạn dòng). Trạng thái job trong history viết hoa (`COMPLETED`).

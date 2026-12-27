@@ -266,11 +266,19 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
         managementId: 'm1',
       },
     ]);
+    const query = jest.spyOn(db.manager, 'query');
     const { data: out } = await service.apply(
       id,
       ['create:3', 'create:4'],
       caller,
     );
+    // Khóa đủ hai dãy số từ đầu, dù phiếu đầu tiên chỉ cần dãy phiếu thu
+    expect(
+      query.mock.calls
+        .filter(([sql]) => sql.includes('pg_advisory_xact_lock'))
+        .slice(0, 2)
+        .map(([, params]) => params),
+    ).toEqual([['PC-GARA'], ['PT-GARA']]);
     expect(out.applied).toBe(2);
     const [receipt, payment] = db.vouchers();
     expect(receipt).toMatchObject({
