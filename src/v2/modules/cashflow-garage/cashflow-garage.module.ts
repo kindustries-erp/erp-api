@@ -7,6 +7,7 @@ import { CashflowVoucherCommandsController } from './controllers/cashflow-vouche
 import { CashflowVouchersGarageExportController } from './controllers/cashflow-vouchers-garage-export.controller';
 import { CashflowVouchersGarageController } from './controllers/cashflow-vouchers-garage.controller';
 import { DebtAllocationsController } from './controllers/debt-allocations.controller';
+import { DebtsExcessGarageController } from './controllers/debts-excess-garage.controller';
 import { DebtsExportController } from './controllers/debts-export.controller';
 import { DebtsGarageController } from './controllers/debts-garage.controller';
 import { DebtsLedgerController } from './controllers/debts-ledger.controller';
@@ -27,6 +28,7 @@ import { CashflowVoucherGarageExportService } from './services/cashflow-voucher-
 import { CashflowVoucherGarageInsightService } from './services/cashflow-voucher-garage-insight.service';
 import { CashflowVoucherGarageQueryService } from './services/cashflow-voucher-garage-query.service';
 import { CustomerDebtQueryService } from './services/customer-debt-query.service';
+import { DebtExcessCasesService } from './services/debt-excess-cases.service';
 import { DebtGroupDetailService } from './services/debt-group-detail.service';
 import { DebtLedgerQueryService } from './services/debt-ledger-query.service';
 import { DebtPartyService } from './services/debt-party.service';
@@ -74,6 +76,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     DebtsLedgerController,
     DebtAllocationsController,
     DebtsGarageController,
+    DebtsExcessGarageController,
   ],
   providers: [
     GarageVoucherCodeService,
@@ -90,6 +93,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     SupplierDebtQueryService,
     DebtsAnalyticsService,
     TimeHorizonCasesService,
+    DebtExcessCasesService,
     DebtsExportJobsService,
     DebtLedgerQueryService,
     DebtPartyService,

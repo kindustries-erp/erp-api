@@ -87,4 +87,31 @@ describe('buildAnalyticsResponse', () => {
     );
     expect(h.criticalOverdue90Plus.receivable).toBe(40);
   });
+
+  it('thu dư, chi dư, chi vượt phần NCC lấy đúng chiều; API cũ thiếu cột thì 0', () => {
+    const res = buildAnalyticsResponse(
+      { overpaid: '150', overpaid_count: 2 },
+      {
+        overpaid: '60',
+        overpaid_count: '3',
+        supplier_excess: '900',
+        supplier_excess_count: 4,
+      },
+      [],
+      [],
+      [],
+    );
+    expect(res.summary).toMatchObject({
+      overCollected: 150,
+      overCollectedCount: 2,
+      overPaid: 60,
+      overPaidCount: 3,
+      supplierExcess: 900,
+      supplierExcessCount: 4,
+    });
+    expect(buildAnalyticsResponse({}, {}, [], [], []).summary).toMatchObject({
+      overCollected: 0,
+      supplierExcessCount: 0,
+    });
+  });
 });

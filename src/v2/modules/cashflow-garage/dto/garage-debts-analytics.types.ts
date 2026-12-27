@@ -60,6 +60,15 @@ export interface GarageDebtsAnalyticsResponse {
     netBalance: number;
     collectionRate: number;
     paymentRate: number;
+    /** Thu dư: phần đã thu vượt số phải thu, cộng theo từng dòng nợ. */
+    overCollected: number;
+    overCollectedCount: number;
+    /** Chi dư: phần đã trả vượt số phải trả, không gồm `supplierExcess`. */
+    overPaid: number;
+    overPaidCount: number;
+    /** Chi vượt phần NCC ở phiếu có dòng hoa hồng; không nằm trong `paidPayable`. */
+    supplierExcess: number;
+    supplierExcessCount: number;
   };
   agingComparison: GarageAgingComparisonItem[];
   timeHorizons: {
