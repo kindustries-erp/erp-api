@@ -54,10 +54,7 @@ export class InventoryMovementsGarageReceiptsService {
     actor: StockVoucherActor,
     dto: CreateInventoryMovementsGarageReceiptDto,
   ) {
-    const voucherNo =
-      dto.voucherNo?.trim() ||
-      (await this.query.nextVoucherNo(dto.voucherDate));
-    const saved = await this.command.createDraft(actor, { ...dto, voucherNo });
+    const saved = await this.command.createDraft(actor, dto);
     return {
       message: 'Tạo phiếu nhập kho thành công',
       data: await this.findOne(saved.id),

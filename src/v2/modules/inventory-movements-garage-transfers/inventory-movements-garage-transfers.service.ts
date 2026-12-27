@@ -73,10 +73,7 @@ export class InventoryMovementsGarageTransfersService {
     actor: StockVoucherActor,
     dto: CreateInventoryMovementsGarageTransferDto,
   ) {
-    const voucherNo =
-      dto.voucherNo?.trim() ||
-      (await this.query.nextVoucherNo(dto.voucherDate));
-    const saved = await this.command.createDraft(actor, { ...dto, voucherNo });
+    const saved = await this.command.createDraft(actor, dto);
     return {
       message: 'Tạo phiếu điều chuyển kho thành công',
       data: await this.findOne(saved.id),

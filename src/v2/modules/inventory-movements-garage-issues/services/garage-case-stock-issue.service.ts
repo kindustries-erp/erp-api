@@ -1,3 +1,4 @@
+import { isDocumentNoConflict } from '@/common/numbering/document-no-conflict';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import {
   BadRequestException,
@@ -32,7 +33,6 @@ import {
 import { findCaseIssueBlocker } from '../helpers/case-stock-issue.blocker';
 import { readIssuePending } from '../helpers/garage-issue-source.mapper';
 import { InventoryMovementsGarageIssueCommandService } from './inventory-movements-garage-issue-command.service';
-import { InventoryMovementsGarageIssueQueryService } from './inventory-movements-garage-issue-query.service';
 
 /** Phiếu xuất kho liên kết của một phiếu dịch vụ, trả ở chi tiết phiếu. */
 export interface CaseStockIssueRef {
@@ -76,17 +76,6 @@ const UUID_RE =
 
 const VOUCHER_NO_ATTEMPTS = 3;
 
-/** Lỗi unique của số phiếu (`ux_garage_stock_issues_voucher_no`), không phải unique một phiếu sống mỗi nguồn. */
-function isVoucherNoConflict(error: unknown): boolean {
-  const driver = (
-    error as { driverError?: { code?: string; constraint?: string } }
-  )?.driverError;
-  return (
-    driver?.code === '23505' &&
-    String(driver.constraint ?? '').includes('voucher_no')
-  );
-}
-
 /**
  * Giữ phiếu xuất kho của một phiếu dịch vụ khớp với trạng thái và dòng phụ tùng của phiếu.
  * Chạy trong transaction của lệnh phiếu dịch vụ. Phiếu xuất lấy hàng ở kho của chi nhánh ghi trên phiếu
@@ -100,7 +89,6 @@ export class GarageCaseStockIssueService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly command: InventoryMovementsGarageIssueCommandService,
-    private readonly query: InventoryMovementsGarageIssueQueryService,
     @Inject(GARAGE_ITEM_CATALOG) private readonly catalog: GarageItemCatalog,
     private readonly bus: FlowEventBus,
   ) {}
@@ -341,7 +329,7 @@ export class GarageCaseStockIssueService {
     actorId: string | null,
   ): Promise<string> {
     const voucherDate = new Date();
-    // Số phiếu lấy theo max + 1 nên hai lệnh cùng lúc có thể trùng số. Tạo trong savepoint và lấy số lại,
+    // Lõi cấp số có khóa, nhưng người khác vẫn có thể gõ tay đúng số đó. Tạo trong savepoint và lấy số lại,
     // để một lần trùng không làm hỏng transaction của lệnh phiếu dịch vụ.
     for (let attempt = 1; ; attempt++) {
       try {
@@ -349,7 +337,6 @@ export class GarageCaseStockIssueService {
           this.command.createDraft(
             { id: (validUuid(actorId) ?? null) as never, roles: [] },
             {
-              voucherNo: await this.query.nextVoucherNo(voucherDate, savepoint),
               voucherDate,
               ...place,
               partnerName: kase.customer_name,
@@ -364,7 +351,10 @@ export class GarageCaseStockIssueService {
         );
         return saved.id;
       } catch (error) {
-        if (attempt >= VOUCHER_NO_ATTEMPTS || !isVoucherNoConflict(error)) {
+        if (
+          attempt >= VOUCHER_NO_ATTEMPTS ||
+          !isDocumentNoConflict(error, 'voucher_no')
+        ) {
           throw error;
         }
       }

@@ -1,5 +1,8 @@
 import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
-import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
+import {
+  GARAGE_STOCK_VOUCHER_PREFIX,
+  INVENTORY_MOVEMENTS_GARAGE_LEDGER,
+} from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
 import { assertSelectableWarehouse } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -27,6 +30,7 @@ export class InventoryMovementsGarageIssueCommandService extends AbstractStockLi
   protected readonly lineEntity = InventoryMovementsGarageIssueLine;
   protected readonly docType = 'GARAGE_STOCK_ISSUE';
   protected readonly ledger = INVENTORY_MOVEMENTS_GARAGE_LEDGER;
+  protected readonly voucherPrefix = GARAGE_STOCK_VOUCHER_PREFIX.issue;
   protected readonly transactionType: StockTransactionType = 'ISSUE';
 
   constructor(
