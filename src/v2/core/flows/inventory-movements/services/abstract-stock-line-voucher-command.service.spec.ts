@@ -38,6 +38,7 @@ class TestReceiptCommandService extends AbstractStockLineVoucherCommandService<
   protected readonly headerEntity = TestHeader;
   protected readonly lineEntity = TestLine;
   protected readonly docType = 'TEST_DOC';
+  protected readonly voucherPrefix = 'T';
   protected readonly transactionType: StockTransactionType = 'RECEIPT';
   protected readonly ledger = TEST_LEDGER;
   protected resolveDirection(
@@ -77,8 +78,18 @@ function build(lines: Array<Record<string, unknown>>, status = 'DRAFT') {
     delete: jest.fn(async () => undefined),
     create: jest.fn((row: unknown) => row),
   };
+  const numberQuery = {
+    select: () => numberQuery,
+    where: () => numberQuery,
+    orderBy: () => numberQuery,
+    getRawOne: jest.fn(async () => ({ no: 'T-20261106-004' })),
+  };
   const manager = {
-    getRepository: jest.fn(() => lineRepo),
+    query: jest.fn(async () => []),
+    getRepository: jest.fn(() => ({
+      ...lineRepo,
+      createQueryBuilder: () => numberQuery,
+    })),
     save: jest.fn(async (_t: unknown, row: unknown) => row),
     createQueryBuilder: jest.fn(() => ({
       setLock: () => ({
@@ -178,6 +189,34 @@ describe('AbstractStockLineVoucherCommandService', () => {
       lines: [{ itemCode: 'P1', itemName: 'Lọc', qty: 2, unitCost: 10 }],
     })) as unknown as { extraData: unknown };
     expect(saved.extraData).toEqual({});
+  });
+
+  const draft = { voucherDate: new Date('2026-11-06T03:00:00Z'), lines: [] };
+
+  it('không gửi số: khóa rồi cấp số kế tiếp trong chính transaction lưu', async () => {
+    const { service, manager } = build([]);
+    const saved = await service.createDraft(actor, draft);
+    expect(saved.voucherNo).toBe('T-20261106-005');
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining('pg_advisory_xact_lock'),
+      ['T-20261106-'],
+    );
+    expect(manager.query.mock.invocationCallOrder[0]).toBeLessThan(
+      manager.save.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('gõ số riêng: giữ số đó, không khóa; trùng thì báo 409', async () => {
+    const { service, manager } = build([]);
+    const typed = { ...draft, voucherNo: ' TAY-1 ' };
+    expect((await service.createDraft(actor, typed)).voucherNo).toBe('TAY-1');
+    expect(manager.query).not.toHaveBeenCalled();
+    manager.save.mockRejectedValueOnce({
+      driverError: { code: '23505', constraint: 'ux_test_voucher_no' },
+    });
+    await expect(service.createDraft(actor, typed)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 
   it('sửa nháp: extraData merge cấp 1, null xóa key, thiếu field thì giữ nguyên', async () => {

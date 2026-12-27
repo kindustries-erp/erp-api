@@ -108,7 +108,7 @@ function build(setup: Setup = {}) {
     createDraft: jest.fn(async (_actor: unknown, data: any) => {
       state.issue = {
         id: 'new',
-        voucherNo: data.voucherNo,
+        voucherNo: 'GSI-20261222-001',
         status: 'DRAFT',
         createdBy: null,
         extraData: data.extraData,
@@ -136,7 +136,6 @@ function build(setup: Setup = {}) {
       },
     ),
   };
-  const query = { nextVoucherNo: jest.fn(async () => 'GSI-20261222-001') };
   const catalog = {
     match: jest.fn(async (lines: Array<{ itemCode: string }>) =>
       lines.map((line) =>
@@ -157,7 +156,6 @@ function build(setup: Setup = {}) {
   const service = new GarageCaseStockIssueService(
     { manager } as never,
     command as never,
-    query as never,
     catalog as never,
     bus as never,
   );
@@ -165,7 +163,7 @@ function build(setup: Setup = {}) {
     actorId: string | null = ACTOR,
     options?: { warehouseId?: string | null },
   ) => service.syncCase(manager as never, CASE_ID, actorId, options);
-  return { service, sync, manager, command, query, catalog, state, bus };
+  return { service, sync, manager, command, catalog, state, bus };
 }
 
 describe('GarageCaseStockIssueService.syncCase', () => {
@@ -229,18 +227,14 @@ describe('GarageCaseStockIssueService.syncCase', () => {
   });
 
   it('đủ tồn: tạo phiếu xuất gắn phiếu dịch vụ ở chi nhánh của phiếu rồi ghi sổ trong savepoint', async () => {
-    const { sync, manager, command, query } = build({
+    const { sync, manager, command } = build({
       lines: [partLine('PT-000001', 2), partLine('PT-000001', 1)],
     });
     const result = await sync();
-    expect(query.nextVoucherNo).toHaveBeenCalledWith(
-      expect.any(Date),
-      'savepoint',
-    );
     expect(command.createDraft).toHaveBeenCalledWith(
       { id: ACTOR, roles: [] },
       expect.objectContaining({
-        voucherNo: 'GSI-20261222-001',
+        voucherDate: expect.any(Date),
         branchId: BRANCH,
         sourceType: 'GARAGE_CASE',
         sourceId: CASE_ID,
@@ -418,7 +412,7 @@ describe('GarageCaseStockIssueService.syncCase', () => {
   });
 
   it('trùng số phiếu: lấy số lại trong savepoint mới, lệnh phiếu dịch vụ không hỏng', async () => {
-    const { sync, command, query } = build();
+    const { sync, command } = build();
     command.createDraft.mockRejectedValueOnce({
       driverError: {
         code: '23505',
@@ -426,7 +420,10 @@ describe('GarageCaseStockIssueService.syncCase', () => {
       },
     });
     const result = await sync();
-    expect(query.nextVoucherNo).toHaveBeenCalledTimes(2);
+    // Không gửi số: lõi tự cấp lại ở lần sau
+    expect(command.createDraft.mock.calls[1][1]).not.toHaveProperty(
+      'voucherNo',
+    );
     expect(command.createDraft).toHaveBeenCalledTimes(2);
     expect(result.issue).toMatchObject({ id: 'new', status: 'POSTED' });
   });
@@ -560,7 +557,6 @@ describe('GarageCaseStockIssueService.publishChanged', () => {
     const bus = { publish: jest.fn() };
     const service = new GarageCaseStockIssueService(
       dataSource as never,
-      {} as never,
       {} as never,
       {} as never,
       bus as never,

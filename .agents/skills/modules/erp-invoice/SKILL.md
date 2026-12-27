@@ -917,3 +917,8 @@ Script sửa mã đã gán sai: `src/erp-invoices-core/scripts/fix-vinfast-item-
 - Khớp theo `code` của `category_id` (`categories_management`); không khớp thì dùng quy tắc `*` và `isFallback=true`. Cột `invoice_category` không dùng.
 - Quản lý quy tắc: `GET|POST|PATCH :ruleId|DELETE :ruleId` tại `/api/v2/invoices/account-mappings` (đọc: `INVOICES` READ; ghi: `ACCOUNTING_CONFIGS`). Controller đăng ký trước controller có `:id`.
 - Code: `services/invoice-suggestion.service.ts`, `services/invoice-rule-*.service.ts`. Chi tiết dữ liệu: skill `settings-accounts` mục 0.
+
+## Tổng quan hóa đơn V2 (2026-12-26, KINDU-6439)
+
+- `GET /api/v2/invoices/overview?date_from&date_to&compare_from&compare_to` (`InvoiceOverviewController`, đăng ký trước route `:id`; SQL ở `helpers/invoice-overview.sql.ts`): `totals`, `compare`, `months` (12 tháng), `customers`, `suppliers` (top 5 trước thuế + `others`). Lọc theo chi nhánh như danh sách.
+- Smoke chỉ đọc: `test/smoke/finance-overview-v2.smoke.mjs`.

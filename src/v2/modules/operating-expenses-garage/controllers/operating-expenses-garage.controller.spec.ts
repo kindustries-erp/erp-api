@@ -38,6 +38,7 @@ describe('OperatingExpensesGarageController', () => {
     const expected: Record<string, ErpAction> = {
       findAll: ErpAction.READ,
       columnOptions: ErpAction.READ,
+      depreciation: ErpAction.READ,
       findOne: ErpAction.READ,
       create: ErpAction.CREATE,
       applyRecurring: ErpAction.UPDATE,

@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
 import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
 import { CreateGarageGoodsReceiptDto } from '../dto/create-garage-goods-receipt.dto';
@@ -24,6 +24,7 @@ describe('GarageGoodsReceiptCommandService', () => {
     cancelReceipt: jest.Mock;
     saveAndPost: jest.Mock;
   };
+  let managerQuery: jest.Mock;
   let dataSource: { transaction: jest.Mock };
   let voucherEngine: BaseVoucherEngineService;
   let service: GarageGoodsReceiptCommandService;
@@ -71,6 +72,9 @@ describe('GarageGoodsReceiptCommandService', () => {
       branchId: 'br-1',
       branchName: 'Chi nhánh đơn',
     };
+    managerQuery = jest
+      .fn()
+      .mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]);
     const manager = {
       getRepository: jest.fn((entityClass) => {
         if (entityClass === GarageGoodsReceipt) return repo;
@@ -84,7 +88,7 @@ describe('GarageGoodsReceiptCommandService', () => {
       }),
       save: jest.fn((_entityClass, value) => Promise.resolve(value)),
       // Chi nhánh mặc định của garage.
-      query: jest.fn().mockResolvedValue([{ id: 'pq', name: 'Phổ Quang' }]),
+      query: managerQuery,
     };
 
     dataSource = {
@@ -100,6 +104,40 @@ describe('GarageGoodsReceiptCommandService', () => {
       flow as never,
       itemResolver as never,
     );
+  });
+
+  const plain = {
+    receiptDate: '2026-11-03T00:00:00.000Z',
+    lines: [],
+  } as unknown as CreateGarageGoodsReceiptDto;
+
+  it('không gửi số: khóa rồi cấp số kế tiếp trong chính transaction lưu', async () => {
+    const query = {
+      select: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      orderBy: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({ no: 'GGR-20261103-004' }),
+    };
+    repo.createQueryBuilder.mockReturnValue(query);
+    const saved = await service.create(plain);
+    expect(saved.receiptNo).toBe('GGR-20261103-005');
+    expect(managerQuery).toHaveBeenCalledWith(
+      expect.stringContaining('pg_advisory_xact_lock'),
+      ['GGR-20261103-'],
+    );
+  });
+
+  it('số gõ tay bị trùng: trả 409, không phải lỗi 500', async () => {
+    repo.save.mockRejectedValueOnce({
+      driverError: {
+        code: '23505',
+        constraint: 'UQ_garage_goods_receipts_receipt_no',
+      },
+    });
+    await expect(
+      service.create({ ...plain, receiptNo: 'GGR-20261103-001' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it('đơn mua trống chi nhánh: phiếu nhập lấy chi nhánh mặc định của garage', async () => {

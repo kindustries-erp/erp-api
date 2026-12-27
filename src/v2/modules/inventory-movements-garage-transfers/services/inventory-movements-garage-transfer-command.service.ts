@@ -16,7 +16,10 @@ import {
 import type { BaseCreateStockVoucherLineDto } from '@/v2/core/flows/inventory-movements/dto/base-stock-voucher-line.dto';
 import { ApprovalEventService } from '@/v2/modules/approval-management/services/approval-event.service';
 import { resolveGarageBranch } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
-import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
+import {
+  GARAGE_STOCK_VOUCHER_PREFIX,
+  INVENTORY_MOVEMENTS_GARAGE_LEDGER,
+} from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
 import { GarageLineItemResolver } from '@/v2/modules/items-garage/services/garage-line-item-resolver.service';
 import {
   findSelectableWarehouse,
@@ -54,6 +57,7 @@ export class InventoryMovementsGarageTransferCommandService extends AbstractStoc
   protected readonly lineEntity = InventoryMovementsGarageTransferLine;
   protected readonly docType = GARAGE_STOCK_TRANSFER_DOCUMENT;
   protected readonly ledger = INVENTORY_MOVEMENTS_GARAGE_LEDGER;
+  protected readonly voucherPrefix = GARAGE_STOCK_VOUCHER_PREFIX.transfer;
   protected readonly transactionType: StockTransactionType = 'TRANSFER';
   protected override readonly transitions: StockVoucherTransitions = {
     send: { from: ['DRAFT'], to: 'SENT' },

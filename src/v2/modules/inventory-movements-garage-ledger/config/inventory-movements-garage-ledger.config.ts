@@ -11,6 +11,14 @@ import { InventoryMovementsGarageCostLayer } from '../entities/inventory-movemen
 import { InventoryMovementsGarageTransaction } from '../entities/inventory-movements-garage-transaction.entity';
 import { InventoryMovementsGarageWarehouseBalance } from '../entities/inventory-movements-garage-warehouse-balance.entity';
 
+/** Tiền tố số phiếu kho Garage, dùng chung cho lúc cấp số thật và lúc xem số dự kiến. */
+export const GARAGE_STOCK_VOUCHER_PREFIX = {
+  receipt: 'GSR',
+  issue: 'GSI',
+  adjustment: 'GSA',
+  transfer: 'GST',
+} as const;
+
 /**
  * Cấu hình sổ tồn của Garage: bảng riêng garage_stock_*, phạm vi GARAGE, bình quân gia quyền.
  * Bảng tồn lấy dòng từ danh mục items_garage (mã đang dùng), số dư nối theo mã hàng.

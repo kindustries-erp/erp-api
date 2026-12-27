@@ -1,3 +1,4 @@
+import { GARAGE_STOCK_VOUCHER_PREFIX } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { BaseVoucherEngineService } from '@/v2/core/data/goods-receipts/services/base-voucher-engine.service';
@@ -12,7 +13,7 @@ export class InventoryMovementsGarageReceiptQueryService extends AbstractStockLi
 > {
   protected readonly headerEntity = InventoryMovementsGarageReceipt;
   protected readonly lineEntity = InventoryMovementsGarageReceiptLine;
-  protected readonly voucherPrefix = 'GSR';
+  protected readonly voucherPrefix = GARAGE_STOCK_VOUCHER_PREFIX.receipt;
 
   constructor(dataSource: DataSource, voucherEngine: BaseVoucherEngineService) {
     super(dataSource, voucherEngine);

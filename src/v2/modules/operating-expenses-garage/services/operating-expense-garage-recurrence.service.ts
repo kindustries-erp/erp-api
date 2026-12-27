@@ -18,7 +18,9 @@ import { resolveCostGroup } from '../rules/cost-group.rules';
 import {
   assertAmounts,
   assertNotAutoCommission,
+  assertNotAutoDepreciation,
   assertNotVoucherSourced,
+  isAutoDepreciation,
 } from '../rules/opex-write.rules';
 import {
   Period,
@@ -71,13 +73,15 @@ export class OperatingExpenseGarageRecurrenceService {
       row.recurrenceType = row.recurrenceType ?? OpexRecurrenceType.MONTHLY;
       row.costGroup = resolveCostGroup(row.categoryKey);
       row.updatedBy = actorId ?? row.updatedBy ?? null;
+      assertNotAutoDepreciation(row.categoryKey, row.periodYear);
       assertAmounts(row.amount, row.ojAmount);
       const saved = await repo.save(row);
 
       const periods = planRecurrencePeriods(saved, dto.scope, {
         untilYear: dto.recurrenceUntilYear,
         untilMonth: dto.recurrenceUntilMonth,
-      });
+        // Chuỗi lặp khấu hao dừng ở 12/2026, từ 01/2027 sổ tài sản tính.
+      }).filter((p) => !isAutoDepreciation(saved.categoryKey, p.year));
       let updated = 1;
       let created = 0;
       for (const period of periods) {

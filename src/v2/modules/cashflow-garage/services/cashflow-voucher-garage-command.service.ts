@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import { AbstractCashflowVoucherCommandService } from '@/v2/core/data/cashflow-vouchers';
 import type {
   CreateGarageCashflowVoucherInput,
   UpdateGarageCashflowVoucherInput,
 } from '../dto/cashflow-voucher-garage.types';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
+import { lockGarageVoucherSeries } from '../helpers/garage-voucher-code.helper';
 import { GarageVoucherCodeService } from './garage-voucher-code.service';
 
 /**
@@ -21,6 +23,13 @@ export class CashflowVoucherGarageCommandService extends AbstractCashflowVoucher
 
   constructor(protected readonly codes: GarageVoucherCodeService) {
     super();
+  }
+
+  protected override lockSeries(
+    manager: EntityManager,
+    input: CreateGarageCashflowVoucherInput,
+  ): Promise<void> {
+    return lockGarageVoucherSeries(manager, [input.voucherType]);
   }
 
   /** Phiếu garage mặc định bên trả là khách hàng (KH), như V1. */

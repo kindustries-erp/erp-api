@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
+import { lockDocumentSeries } from '@/common/numbering/document-numbering';
 import type { CashflowManagementSourceType } from '../entities/cashflow-voucher-management.entity';
 
 const PREFIX: Record<CashflowManagementSourceType, string> = {
@@ -18,10 +19,21 @@ export function managementCodePrefix(
 
 /**
  * Sinh mã `BNK|CSH-yyyymmdd-NNNN` (cùng quy tắc với backfill): số tiếp theo trong ngày theo nguồn,
- * bỏ qua mã đã có hoặc đã cấp trong cùng lô (`reserved`). Unique index chặn trùng khi ghi đồng thời.
+ * bỏ qua mã đã có hoặc đã cấp trong cùng lô (`reserved`). Gọi `lockSeries` trước.
  */
 @Injectable()
 export class ManagementVoucherCodeService {
+  /**
+   * Khóa dãy số của nguồn tới hết transaction. Gọi trước mọi khóa khác: import khóa tài khoản trước
+   * thì khóa chéo với lệnh nhập tay vào cùng tài khoản.
+   */
+  lockSeries(
+    manager: EntityManager,
+    sourceType: CashflowManagementSourceType,
+  ): Promise<void> {
+    return lockDocumentSeries(manager, [PREFIX[sourceType]]);
+  }
+
   async next(
     manager: EntityManager,
     sourceType: CashflowManagementSourceType,

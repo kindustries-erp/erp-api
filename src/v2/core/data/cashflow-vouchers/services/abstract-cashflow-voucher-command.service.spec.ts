@@ -51,6 +51,28 @@ const input = {
 };
 
 describe('AbstractCashflowVoucherCommandService', () => {
+  it('khóa dãy số trước khi lấy số, và khóa cả khi người dùng tự gõ mã', async () => {
+    const calls: string[] = [];
+    class Locking extends TestCommand {
+      protected override lockSeries() {
+        calls.push('khóa');
+        return Promise.resolve();
+      }
+      protected override readonly codes = {
+        next: jest.fn(() => {
+          calls.push('lấy số');
+          return Promise.resolve('PT-1');
+        }),
+      };
+    }
+    await new Locking().create(fakeManager([]), input);
+    await new Locking().create(fakeManager([]), {
+      ...input,
+      voucherCode: 'TAY-1',
+    });
+    expect(calls).toEqual(['khóa', 'lấy số', 'khóa']);
+  });
+
   it('create sinh mã, mặc định PENDING/MANUAL, số tiền 2 chữ số, không đặt trường riêng module con', async () => {
     const rows: Row[] = [];
     const out = await new TestCommand().create(fakeManager(rows), input);

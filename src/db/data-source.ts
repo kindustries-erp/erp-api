@@ -132,6 +132,7 @@ import { VehicleReceptionGarage } from '@/v2/modules/cases-garage/entities/vehic
 import { VehicleReceptionCheckGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception-check.entity';
 import { VehicleReceptionPhotoGarage } from '@/v2/modules/cases-garage/entities/vehicle-reception-photo.entity';
 import { CommissionSettlementGarage } from '@/v2/modules/cashflow-garage/entities/commission-settlement-garage.entity';
+import { DebtDiagnosisConfirmationGarage } from '@/v2/modules/debt-diagnosis-garage/entities/debt-diagnosis-confirmation-garage.entity';
 import { ApprovalEvent } from '@/v2/modules/approval-management/entities/approval-event.entity';
 import { ApprovalSetting } from '@/v2/modules/approval-management/entities/approval-setting.entity';
 import { ProcurementRequest } from '@/v2/modules/procurement-requests-erp/entities/procurement-request.entity';
@@ -311,6 +312,7 @@ const entities = [
   VehicleReceptionCheckGarage,
   VehicleReceptionPhotoGarage,
   CommissionSettlementGarage,
+  DebtDiagnosisConfirmationGarage,
   CaseGarage,
   CaseInvoiceLinkGarage,
   CaseInvoiceLineGarage,

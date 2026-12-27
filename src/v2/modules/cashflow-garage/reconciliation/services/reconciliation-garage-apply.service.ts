@@ -12,6 +12,7 @@ import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 
 import type { CreateCashflowVoucherGarageDto } from '../../dto/create-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../../entities/cashflow-voucher-garage.entity';
+import { lockGarageVoucherSeries } from '../../helpers/garage-voucher-code.helper';
 import { GarageDebtsFlowEventsService } from '../../services/garage-debts-flow-events.service';
 import {
   GarageDebtsFlowService,
@@ -152,6 +153,11 @@ export class ReconciliationGarageApplyService extends AbstractFlow<DebtFlowEvent
         context.issues.push(...stale);
         return { data: { batchId: batch.id, applied: 0, voucherIds: [] } };
       }
+      // Khóa đủ dãy số trước khi đụng công nợ: tạo xen kẽ phiếu thu, phiếu chi có thể khóa chéo với lệnh khác
+      await lockGarageVoucherSeries(
+        manager,
+        selected.flatMap((c) => (c.draft ? [c.draft.voucherType] : [])),
+      );
       const created = await this.existingByRow(manager, batch.id);
       for (const change of selected) {
         if (change.kind === 'LINK_ADD') {

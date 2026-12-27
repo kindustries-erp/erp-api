@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { nextDocumentNo } from '@/common/numbering/document-numbering';
+import { saveWithTypedNo } from '@/common/numbering/document-no-conflict';
 import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
 import { GarageGoodsReceiptLine } from '../entities/garage-goods-receipt-line.entity';
 import { CreateGarageGoodsReceiptDto } from '../dto/create-garage-goods-receipt.dto';
@@ -40,6 +42,7 @@ export class GarageGoodsReceiptCommandService {
     private readonly itemResolver: GarageLineItemResolver,
   ) {}
 
+  /** Số dự kiến để hiện trên form; số thật cấp lúc lưu trong `create`. */
   async generateDailyReceiptNo(orderDate?: string): Promise<string> {
     return this.voucherEngine.generateDailyVoucherNo(
       this.repo,
@@ -60,10 +63,6 @@ export class GarageGoodsReceiptCommandService {
       async (manager) => {
         const receiptRepo = manager.getRepository(GarageGoodsReceipt);
         const lineRepo = manager.getRepository(GarageGoodsReceiptLine);
-
-        const receiptNo =
-          dto.receiptNo?.trim() ||
-          (await this.generateDailyReceiptNo(dto.receiptDate));
 
         const { lines: rawLines = [], ...rawHeader } = dto;
         // Chuẩn hóa mã hàng theo danh mục garage, cùng transaction với việc ghi dòng
@@ -88,7 +87,6 @@ export class GarageGoodsReceiptCommandService {
           : rawHeader;
         const entityFields = toGarageGoodsReceiptEntityFields({
           ...(headerDto as typeof rawHeader),
-          receiptNo,
           status: headerDto.status || 'DRAFT',
           paymentStatus: headerDto.paymentStatus || 'UNPAID',
         });
@@ -139,7 +137,12 @@ export class GarageGoodsReceiptCommandService {
           receipt.branchId,
           receipt.warehouseId,
         );
-        const savedReceipt = await receiptRepo.save(receipt);
+        const savedReceipt = await this.saveNumbered(
+          manager,
+          receipt,
+          dto.receiptNo?.trim(),
+          dto.receiptDate,
+        );
 
         for (const line of lineEntities) {
           line.garageGoodsReceiptId = savedReceipt.id;
@@ -150,6 +153,30 @@ export class GarageGoodsReceiptCommandService {
         return savedReceipt;
       },
     );
+  }
+
+  /** Cấp số sát lúc lưu để giữ khóa ngắn; người dùng tự gõ số thì dùng số đó. */
+  private async saveNumbered(
+    manager: EntityManager,
+    receipt: GarageGoodsReceipt,
+    typedNo: string | undefined,
+    receiptDate?: string,
+  ): Promise<GarageGoodsReceipt> {
+    const receiptRepo = manager.getRepository(GarageGoodsReceipt);
+    if (typedNo) {
+      receipt.receiptNo = typedNo;
+      return saveWithTypedNo('receipt_no', typedNo, () =>
+        receiptRepo.save(receipt),
+      );
+    }
+    receipt.receiptNo = await nextDocumentNo(
+      manager,
+      GarageGoodsReceipt,
+      'receiptNo',
+      'GGR',
+      receiptDate,
+    );
+    return receiptRepo.save(receipt);
   }
 
   /**
@@ -278,7 +305,9 @@ export class GarageGoodsReceiptCommandService {
           receipt.lines = lineEntities;
         }
 
-        return receiptRepo.save(receipt);
+        return saveWithTypedNo('receipt_no', receipt.receiptNo, () =>
+          receiptRepo.save(receipt),
+        );
       },
     );
   }

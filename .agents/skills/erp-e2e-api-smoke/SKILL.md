@@ -63,7 +63,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 - Báo số kiểm tra PASS/FAIL lấy từ lần chạy hiện tại (ví dụ `TOTAL 55, FAILED 0`), kèm scope đã chạy.
 - Nếu không chạy được (thiếu API, thiếu mật khẩu), nói rõ là chưa chạy và lý do.
 
-- Thay đổi có màn hình đi kèm thì phần hướng dẫn có hình làm ở E2E web: `erp/erp-web/.agents/skills/erp-e2e-playwright/references/user-guide.md`. Chỉ có API thì giải thích bằng một ví dụ request và response thật, đã bỏ token và dữ liệu khách.
+- Thay đổi có màn hình đi kèm thì E2E web phải trả về trang HTML dạng lưu đồ: `erp/erp-web/.agents/skills/e2e-flow-page/SKILL.md`. Chỉ có API thì ghi `Trang E2E: N/A (chỉ API)` và giải thích bằng một ví dụ request và response thật, đã bỏ token và dữ liệu khách.
 
 ## 5. Thêm smoke mới
 
@@ -176,6 +176,10 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 ### Smoke nhiều kho và điều chuyển Garage (2026-12-25, KINDU-6243)
 
 `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-warehouses` (21 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-stock`). Kiểm: danh mục kho, nhập mặc định vào kho chính, chuyển trong chi nhánh, xuất lấy kho xưởng trước, gửi và nhận khác chi nhánh kèm bút toán, hủy trả hàng về. Tự dọn; còn lại phiếu đã hủy và dòng sổ của mã thử.
+
+`GARAGE_VOUCHER_NO_WRITE=1 bun run test:smoke:garage-voucher-no` (21 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn; cần `E2E_PASSWORD`, `SMOKE_DATABASE_URL`). Kiểm: tạo 10 phiếu cùng lúc cho phiếu nhập mua hàng, nhập, xuất, điều chỉnh, điều chuyển kho, đủ 10 số khác nhau; số tự gõ được giữ, trùng thì 409.
+
+`CASHFLOW_VOUCHER_NO_WRITE=1 bun run test:smoke:cashflow-voucher-no` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn; env như trên). Kiểm: 15 lệnh cùng lúc (nhiều hơn 10 kết nối DB của API) cho phiếu thu, phiếu chi Garage, dòng ngân hàng, dòng sổ quỹ; hai lệnh cùng gõ một mã; hai người import cùng ngày; import lẫn nhập tay để bắt khóa chéo; thời gian chờ khi import 500 dòng. Phiếu thu chi thử còn lại ở trạng thái Đã hủy.
 
 ## Smoke phiếu nhập ba trạng thái hóa đơn (2026-12-25, KINDU-6266)
 

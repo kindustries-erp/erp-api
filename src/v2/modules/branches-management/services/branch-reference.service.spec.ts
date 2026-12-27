@@ -12,7 +12,7 @@ describe('BranchReferenceService', () => {
   it('trả rỗng khi không bảng nào tham chiếu', async () => {
     dataSource.query.mockResolvedValue([{ count: '0' }]);
     expect(await service.findReferences('b1')).toEqual([]);
-    expect(dataSource.query).toHaveBeenCalledTimes(12);
+    expect(dataSource.query).toHaveBeenCalledTimes(15);
   });
 
   it('chỉ trả các bảng còn tham chiếu kèm số dòng, id đi qua tham số', async () => {

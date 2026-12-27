@@ -20,6 +20,7 @@ Vị trí: `src/v2/core/data/cashflow-vouchers`. Không phụ thuộc garage; mo
 
 ## 2b. Lệnh và truy vấn (Phase 2)
 - `AbstractCashflowVoucherCommandService`: `create`, `updateDraft`, `updateActive`, `lock`, `changeStatus` (khóa `pessimistic_write`). `normalizeBranchColumns`: `branchId = branchIds[0] ?? branchId`, `branchIds` luôn chứa `branchId`. Giá trị mặc định riêng ngành đặt ở hook `protected defaults(input)` của module con (garage: `payerType = 'KH'`); lõi không biết `payerType`.
+- **Cấp mã** (2026-12-27, KINDU-6477): `create` gọi `lockSeries` trước khi lấy số hoặc kiểm mã tự gõ, rồi `CashflowVoucherCodePort.next(manager, ...)`. Đếm số phải dùng `manager` của transaction; dùng repository riêng là xin thêm kết nối khi đang giữ một kết nối, 10 người lưu cùng lúc sẽ treo cả API. Thứ tự khóa của mọi luồng: **dãy số, rồi tài khoản hoặc công nợ, rồi dòng tiền** (`lockDocumentSeries` ở `src/common/numbering/document-numbering.ts`).
 - `helpers/voucher-branch.helper.ts` (`normalizeBranchColumns`, `applyVoucherBranchScope`, `VOUCHER_BRANCH_BLANK`): lọc theo `branchId` đơn hoặc `branchIds[]` (khớp `branch_id` hoặc phần tử `branch_ids`), hỗ trợ `__BLANK__`.
 - Contract: `CreateCashflowVoucherInput` chỉ có trường đa ngành; garage mở rộng bằng `CreateGarageCashflowVoucherInput`. Bảng chuyển trạng thái `CASHFLOW_VOUCHER_TRANSITIONS`: EXPECTED→PENDING/APPROVED/PAID/CANCELLED, PENDING→APPROVED/PAID/CANCELLED, APPROVED→PAID/CANCELLED, PAID→CANCELLED. Cổng sinh mã `CashflowVoucherCodePort`.
 - `AbstractCashflowVoucherQueryService`: list phân trang, column-options.

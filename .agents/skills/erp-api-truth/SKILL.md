@@ -5,7 +5,7 @@ description: Ngữ cảnh hiện hành của erp-api (backend NestJS của ERP) 
 
 # ERP API — Current Truth
 
-Chỉ dùng trong repo `erp/erp-api`. Skill này chỉ giữ ngữ cảnh ngắn và các rule đã kiểm chứng. Chi tiết nằm ở file được trỏ tới, không sao chép lại.
+Chỉ dùng trong repo `erp/erp-api`. Chi tiết nằm ở file được trỏ tới.
 
 ## 1. Đọc theo thứ tự
 
@@ -46,7 +46,7 @@ Chỉ dùng trong repo `erp/erp-api`. Skill này chỉ giữ ngữ cảnh ngắn
   - Build: `bun run build`
   - Build & push image
   - Deploy qua Komodo
-- CI: `erp-master` check/test/build song song, deploy chờ đủ; downstream không test.
+- CI: `erp-master` check/test/build song song, deploy chờ check và build image, không chờ test (từ 2026-12-26, giống erp-web), nên phải tự xem kết quả test sau khi push; downstream không test.
 - Chi tiết luồng commit, pull, push: skill `erp-git-workflow`.
 - Chỉ commit/push khi user yêu cầu.
 

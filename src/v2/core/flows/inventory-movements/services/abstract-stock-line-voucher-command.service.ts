@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { DataSource, DeepPartial, EntityManager, EntityTarget } from 'typeorm';
+import { nextDocumentNo } from '@/common/numbering/document-numbering';
+import { saveWithTypedNo } from '@/common/numbering/document-no-conflict';
 import { ApprovalEventRecorder } from '@/v2/core/engines/approval/approval-event.recorder';
 import { runInOptionalTransaction } from '@/v2/core/platform/base/helpers/run-in-optional-transaction.util';
 import {
@@ -54,6 +56,8 @@ export abstract class AbstractStockLineVoucherCommandService<
   protected abstract readonly transactionType: StockTransactionType;
   /** Sổ tồn mà chứng từ này ghi vào. */
   protected abstract readonly ledger: StockLedgerConfig;
+  /** Tiền tố số phiếu, ví dụ `GSR`. */
+  protected abstract readonly voucherPrefix: string;
   /** Chiều của một dòng khi tạo: cố định với nhập (IN) và xuất (OUT), lấy từ đầu vào với điều chỉnh. */
   protected abstract resolveDirection(
     dto: BaseCreateStockVoucherLineDto,
@@ -67,7 +71,7 @@ export abstract class AbstractStockLineVoucherCommandService<
     super(dataSource, events);
   }
 
-  /** Tạo nháp: header và dòng trong một transaction. */
+  /** Tạo nháp: header và dòng trong một transaction. Không gửi `voucherNo` thì số được cấp có khóa ngay trước khi lưu. */
   override async createDraft(
     actor: StockVoucherActor,
     data: object,
@@ -88,7 +92,11 @@ export abstract class AbstractStockLineVoucherCommandService<
         extraData: (extraData as Record<string, unknown> | undefined) ?? {},
       } as DeepPartial<H>);
       await this.prepareHeader(manager, entity);
-      const saved = await manager.save(this.headerEntity, entity);
+      const saved = await this.saveNumbered(
+        manager,
+        entity,
+        (header.voucherNo as string | undefined)?.trim(),
+      );
       await this.replaceLines(
         manager,
         saved,
@@ -96,6 +104,27 @@ export abstract class AbstractStockLineVoucherCommandService<
       );
       return manager.save(this.headerEntity, saved);
     });
+  }
+
+  private async saveNumbered(
+    manager: EntityManager,
+    entity: H,
+    typedNo: string | undefined,
+  ): Promise<H> {
+    if (typedNo) {
+      entity.voucherNo = typedNo;
+      return saveWithTypedNo('voucher_no', typedNo, () =>
+        manager.save(this.headerEntity, entity),
+      );
+    }
+    entity.voucherNo = await nextDocumentNo<StockLineVoucherHeader>(
+      manager,
+      this.headerEntity,
+      'voucherNo',
+      this.voucherPrefix,
+      entity.voucherDate,
+    );
+    return manager.save(this.headerEntity, entity);
   }
 
   /** Sửa nháp: chỉ khi còn DRAFT. Dòng được thay toàn bộ nếu có gửi lên. */
@@ -131,7 +160,9 @@ export abstract class AbstractStockLineVoucherCommandService<
       if (lines !== undefined) {
         await this.replaceLines(manager, voucher, lines);
       }
-      return manager.save(this.headerEntity, voucher);
+      return saveWithTypedNo('voucher_no', voucher.voucherNo, () =>
+        manager.save(this.headerEntity, voucher),
+      );
     });
   }
 

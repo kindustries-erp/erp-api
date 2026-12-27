@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import type {
   CashflowVoucherCodePort,
   CashflowVoucherType,
@@ -11,21 +10,21 @@ import {
   voucherCodePrefix,
 } from '../helpers/garage-voucher-code.helper';
 
-/** Sinh mã `PT/PC-GARA-yymmdd-NNN`: lấy số thứ tự tiếp theo trong ngày, bỏ qua mã đã bị chiếm. */
+/**
+ * Sinh mã `PT/PC-GARA-yymmdd-NNN`: lấy số thứ tự tiếp theo trong ngày, bỏ qua mã đã bị chiếm.
+ * Phải đếm bằng `manager` của transaction: xin thêm kết nối khi đang giữ một kết nối làm cạn pool, treo cả API.
+ */
 @Injectable()
 export class GarageVoucherCodeService implements CashflowVoucherCodePort {
-  constructor(
-    @InjectRepository(CashflowVoucherGarage)
-    private readonly vouchers: Repository<CashflowVoucherGarage>,
-  ) {}
-
   async next(
+    manager: EntityManager,
     voucherType: CashflowVoucherType,
     transDate: string,
     isTaken: (code: string) => Promise<boolean>,
   ): Promise<string> {
     const prefix = voucherCodePrefix(voucherType, transDate);
-    const used = await this.vouchers
+    const used = await manager
+      .getRepository(CashflowVoucherGarage)
       .createQueryBuilder('v')
       .where('v.voucher_code LIKE :like', { like: `${prefix}-%` })
       .getCount();

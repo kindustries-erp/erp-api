@@ -43,6 +43,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Luồng: `CashflowImportReaderService` đọc file, `planImport` (`import/statement-import.planner.ts`, hàm thuần) so với DB, rồi `import/preview` trả kết quả hoặc `import` ghi. Hai đường dùng chung planner; `import` khóa tài khoản và tính lại, không tin kết quả từ client.
 - Multipart: `files` (tối đa 5, mỗi tệp 10 MB, `.xlsx`/`.csv`), `bankAccountId` hoặc `cashBookId`, `branchId` tùy chọn; `import` thêm `skipKeys` (chuỗi JSON mảng khóa). **Không nhận `sourceType`** (400).
 - Nhận dạng: có cặp header "Tiền vào" + "Tiền ra" là file mẫu (dùng cho mọi ngân hàng và sổ quỹ); còn lại theo mã ngân hàng (TCB, BIDV) hoặc `parseCashXlsx`. Ngân hàng khác không dùng file mẫu thì báo lỗi.
+- Mã `BNK`, `CSH`: `ManagementVoucherCodeService.lockSeries` khóa dãy số theo nguồn ở đầu transaction, trước khi khóa tài khoản, cho cả `POST manual` và `import`. Hai người import cùng ngày thì người sau chờ người trước xong, không còn báo 409 vì trùng mã.
 - File mẫu dựng ở `statement-template.builder.ts`; cột khai ở `statement-template.schema.ts`. Dòng sai trong file mẫu chặn cả lần import. Dòng có tiền mà parser ngân hàng không đọc được là cảnh báo (`issues`), không ghi.
 - Trạng thái dòng: `DUPLICATE` (cùng số tham chiếu, chiều, số tiền), `UPDATE` (cùng số tham chiếu và chiều, mỗi bên còn một dòng, số khác), `SUSPECT` (cùng ngày, chiều, số tiền, khác khóa, ít nhất một bên thiếu số tham chiếu hoặc là nhập tay), còn lại `NEW`. Các tệp trong một lần được gộp, dòng chung ghi một lần. API vẫn ghi `SUSPECT` nếu client không gửi khóa trong `skipKeys`; giao diện mặc định gửi bỏ qua.
 - Số dư tài khoản = số dư đầu kỳ + thu − chi của dòng chưa xóa, **không** lấy cột `balance` trong file. `balanceCheck` chỉ cảnh báo khi số dư trong file đứt quãng hoặc số cuối lệch số tự tính.
@@ -88,3 +89,10 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - B03 nhận `regime?` (trống thì theo hồ sơ công ty, mặc định TT133) và trả `form` `B03-DN` (TT200) hoặc `B03-DNN` (TT133); cùng mã chỉ tiêu (KINDU-5972).
 - `GET reports/b03?year=&branchId=` (`CashflowB03ReportService`, `helpers/cashflow-b03.sql.ts`, `helpers/cashflow-b03-report.helper.ts`): chỉ tiêu × 12 tháng, tổng 20/30/40/50, 60 = số dư đầu năm từ `masterBalancesSql`, 70 = 60 + 50 + chưa phân loại; `INTERNAL_TRANSFER` tách dòng riêng.
 - Smoke: `test/smoke/cashflow-money-books.smoke.mjs` (CÓ GHI DB, cần `CASHFLOW_BOOKS_SMOKE_WRITE=1`; trả lại dữ liệu cuối bài). 15/15 PASS ngày 2026-12-22 trên `erp_demo`.
+
+## Tổng quan và theo đối tượng (2026-12-26, KINDU-6439)
+
+- `GET overview`, `GET partners`, `GET partners/detail` (`CashflowOverviewController`, đăng ký trước route `:id`). Kỳ nhận qua `PeriodCompareDto`. Chỉ tính nguồn tiền người dùng có quyền.
+- Thu chi bỏ `INTERNAL_TRANSFER`; số dư giữ cả chuyển nội bộ, khớp B03 60/70.
+- Khóa đối tượng: `id_<uuid>` (đã gắn danh mục), `name_<tên>`, `blank` (không có tên). `GET /?partnerKey=` + `date_from`/`date_to` trả đúng các giao dịch của dòng đó, cũng bỏ chuyển nội bộ.
+- Smoke chỉ đọc: `test/smoke/finance-overview-v2.smoke.mjs` (31 kiểm tra).

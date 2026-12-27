@@ -74,6 +74,15 @@ describe('CashflowManagementQueryService', () => {
     expect(sql).toMatch(/"v"\."trans_date" <= \$\d/);
   });
 
+  it('partnerKey lọc theo khóa đối tượng, bỏ chuyển nội bộ và tài khoản đã xóa', async () => {
+    await service.findPage({ partnerKey: "name_o'brien" });
+    const { sql, params } = cap.calls[0];
+    expect(params).toContain("name_o'brien");
+    expect(sql).not.toContain("name_o'brien");
+    expect(sql).toContain("IS DISTINCT FROM 'INTERNAL_TRANSFER'");
+    expect(sql).toContain('finance_bank_accounts pba');
+  });
+
   it('sourceType ngoài BANK/CASH bị bỏ qua, OUT lọc debit', async () => {
     await service.findPage({
       sourceType: "BANK' OR 1=1",

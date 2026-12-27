@@ -1,4 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  PROCUREMENT_ORDER_LINE_TYPES,
+  type ProcurementOrderLineType,
+} from '../contracts/procurement-line-type.contract';
 import { ApprovalSummaryDto } from '@/v2/core/engines/approval/dto/approval-summary.dto';
 
 export class ProcurementOrderLineResponseDto {
@@ -6,10 +10,8 @@ export class ProcurementOrderLineResponseDto {
   @ApiProperty({ type: 'object', additionalProperties: true })
   extraData: Record<string, unknown>;
   @ApiProperty() lineNo: number;
-  @ApiProperty({ enum: ['GOODS', 'SERVICE', 'EXPENSE'] }) lineType:
-    | 'GOODS'
-    | 'SERVICE'
-    | 'EXPENSE';
+  @ApiProperty({ enum: PROCUREMENT_ORDER_LINE_TYPES })
+  lineType: ProcurementOrderLineType;
   @ApiProperty({ nullable: true }) itemId: string | null;
   @ApiProperty({ nullable: true }) itemCode: string | null;
   @ApiProperty({ nullable: true }) itemName: string | null;

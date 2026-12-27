@@ -1,4 +1,5 @@
 import { Column, Index } from 'typeorm';
+import type { ProcurementOrderLineType } from '../contracts/procurement-line-type.contract';
 import { CoreAuditedEntity } from '../../../platform/base/entities/core-audited.entity';
 
 /**
@@ -11,7 +12,7 @@ export abstract class BaseProcurementOrderLineEntity extends CoreAuditedEntity {
   lineNo: number;
 
   @Column({ type: 'varchar', length: 16, name: 'line_type' })
-  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
+  lineType: ProcurementOrderLineType;
 
   @Index()
   @Column({ type: 'uuid', name: 'item_id', nullable: true })

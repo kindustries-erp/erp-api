@@ -6,6 +6,9 @@ import type {
   PostingSourcePort,
   PostingSyncRange,
 } from '@/v2/core/flows/posting';
+import { AssetDepreciationPostingAdapter } from './stock/asset-depreciation-posting.adapter';
+import { AssetMovementPostingAdapter } from './stock/asset-movement-posting.adapter';
+import { AssetReceiptPostingAdapter } from './stock/asset-receipt-posting.adapter';
 import { GarageOrderPaymentPostingAdapter } from './stock/garage-order-payment-posting.adapter';
 import { GoodsReceiptPostingAdapter } from './stock/goods-receipt-posting.adapter';
 import { ProcurementAcceptancePostingAdapter } from './stock/procurement-acceptance-posting.adapter';
@@ -22,7 +25,7 @@ import {
 /**
  * Cổng nguồn của nhóm `STOCK`: phiếu xuất, phiếu nhập hàng mua, nhập khác, điều chỉnh, phiếu dịch vụ
  * không hóa đơn, xác nhận nhận hàng không qua kho và phiếu chi theo đơn mua Garage,
- * và lần chốt phiếu nhập không có hóa đơn. Id là uuid nên truyền id của loại nào cũng chỉ đúng một nguồn trả kết quả.
+ * lần chốt phiếu nhập không có hóa đơn lần nhận tài sản của đơn mua chung, kỳ khấu hao và phiếu biến động tài sản. Id là uuid nên truyền id của loại nào cũng chỉ đúng một nguồn trả kết quả.
  */
 @Injectable()
 export class StockPostingSourceAdapter implements PostingSourcePort {
@@ -39,6 +42,9 @@ export class StockPostingSourceAdapter implements PostingSourcePort {
     orderPayments: GarageOrderPaymentPostingAdapter,
     transfers: StockTransferPostingAdapter,
     noInvoices: ReceiptNoInvoicePostingAdapter,
+    assetReceipts: AssetReceiptPostingAdapter,
+    assetDepreciations: AssetDepreciationPostingAdapter,
+    assetMovements: AssetMovementPostingAdapter,
   ) {
     this.adapters = [
       issues,
@@ -50,6 +56,9 @@ export class StockPostingSourceAdapter implements PostingSourcePort {
       orderPayments,
       transfers,
       noInvoices,
+      assetReceipts,
+      assetDepreciations,
+      assetMovements,
     ] as unknown as StockDocumentPostingBase<never>[];
   }
 
