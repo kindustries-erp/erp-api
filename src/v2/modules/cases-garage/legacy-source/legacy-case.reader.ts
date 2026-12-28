@@ -88,7 +88,6 @@ ORDER BY l.created_at DESC, l.id`;
 interface LedgerRow extends Record<keyof CaseReceivableLedger, string> {
   caseId: string;
   native: boolean;
-  insurerSettled: string;
 }
 
 const money = (value: string) => Math.round((Number(value) || 0) * 100) / 100;
@@ -99,6 +98,9 @@ const toLedger = (row: LedgerRow): CaseReceivableLedger => ({
   overCollected: money(row.overCollected),
   customerOutstanding: money(row.customerOutstanding),
   insurerOutstanding: money(row.insurerOutstanding),
+  insurerOriginal: money(row.insurerOriginal),
+  insurerSettled: money(row.insurerSettled),
+  insurerOverCollected: money(row.insurerOverCollected),
 });
 
 /** Cùng cách chọn dòng lãi gộp với projector: theo mã hồ sơ, hoặc số chứng từ cùng đơn vị KGara. */

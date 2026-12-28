@@ -21,6 +21,10 @@ import {
 } from '../helpers/case-stock-issue.notify';
 import type { InvoiceLinesSummary } from '../helpers/case-invoice-lines.helper';
 import { loadInvoiceLinesSummary } from '../helpers/case-invoice-lines.store';
+import {
+  type CasePayerMoneySplit,
+  resolvePayerMoney,
+} from '../rules/case-receivable-ledger.rules';
 import { CaseConfigQueryService } from './case-config-query.service';
 import { CaseListEnrichmentService } from './case-list-enrichment.service';
 
@@ -35,6 +39,8 @@ export type CaseDetail = CaseListItem & {
   stockIssue: CaseStockIssueRef | null;
   /** Tổng dòng xuất hóa đơn so với tổng phiếu (chế độ tắt: `enabled=false`, `matched=true`). */
   invoiceLinesSummary: InvoiceLinesSummary;
+  /** Tiền từng bên theo sổ công nợ, dùng cho bản in; null khi phiếu chưa có khoản nợ hoặc sổ lệch. */
+  payerCollection: CasePayerMoneySplit | null;
 };
 
 /**
@@ -115,8 +121,9 @@ export class CaseDetailQueryService {
         ? this.enrichment.journalItems(row.id)
         : null,
     ]);
+    const settlement = sums.get(row.id);
     const item = toCaseListItem(row, {
-      settlement: sums.get(row.id),
+      settlement,
       links: links.get(row.id),
       category: row.categoryId ? (cats.get(row.categoryId) ?? null) : null,
       ojInvoicedIds,
@@ -134,6 +141,11 @@ export class CaseDetailQueryService {
       quoteDetail: row.quoteDetail ?? null,
       stockIssue,
       invoiceLinesSummary,
+      payerCollection: resolvePayerMoney(
+        item.totalAmountWithTax,
+        settlement?.receipts ?? 0,
+        settlement?.ledger,
+      ),
     };
   }
 }

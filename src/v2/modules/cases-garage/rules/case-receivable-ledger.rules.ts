@@ -17,11 +17,28 @@ export interface CaseReceivableLedger {
   overCollected: number;
   customerOutstanding: number;
   insurerOutstanding: number;
+  /** Phần của bảo hiểm trong `original`, `settled`, `overCollected`; còn lại là khách. */
+  insurerOriginal: number;
+  insurerSettled: number;
+  insurerOverCollected: number;
 }
 
 export interface CaseLedgerCollection extends CaseCollection {
   /** Còn thu từng bên theo sổ; null khi sổ không dùng được, người gọi tự tính theo phần chia. */
   byPayer: { customer: number; insurer: number } | null;
+}
+
+/** Tiền của một bên theo sổ công nợ. */
+export interface CasePayerMoney {
+  due: number;
+  paid: number;
+  outstanding: number;
+  overCollected: number;
+}
+
+export interface CasePayerMoneySplit {
+  customer: CasePayerMoney;
+  insurer: CasePayerMoney;
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -60,5 +77,28 @@ export function resolveLedgerCollection(
           insurer: ledger.insurerOutstanding,
         }
       : null,
+  };
+}
+
+/** Phải thu, đã thu, còn thu, thu dư từng bên theo sổ, ở mọi trạng thái phiếu; null khi sổ không dùng được. */
+export function resolvePayerMoney(
+  totalWithTax: number | null,
+  receipts: number,
+  ledger?: CaseReceivableLedger,
+): CasePayerMoneySplit | null {
+  if (!usable(ledger, totalWithTax ?? 0, receipts)) return null;
+  return {
+    customer: {
+      due: round2(ledger.original - ledger.insurerOriginal),
+      paid: round2(ledger.settled - ledger.insurerSettled),
+      outstanding: ledger.customerOutstanding,
+      overCollected: round2(ledger.overCollected - ledger.insurerOverCollected),
+    },
+    insurer: {
+      due: ledger.insurerOriginal,
+      paid: ledger.insurerSettled,
+      outstanding: ledger.insurerOutstanding,
+      overCollected: ledger.insurerOverCollected,
+    },
   };
 }

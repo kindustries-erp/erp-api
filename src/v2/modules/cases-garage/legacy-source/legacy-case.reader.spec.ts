@@ -62,7 +62,9 @@ describe('LegacyCaseReader', () => {
                 native: true,
                 original: '5400000.00',
                 settled: '3500000.00',
+                insurerOriginal: '2160000.00',
                 insurerSettled: '0',
+                insurerOverCollected: '0',
                 overCollected: '260000.00',
                 customerOutstanding: '0',
                 insurerOutstanding: '2160000.00',
@@ -83,6 +85,9 @@ describe('LegacyCaseReader', () => {
         overCollected: 260_000,
         customerOutstanding: 0,
         insurerOutstanding: 2_160_000,
+        insurerOriginal: 2_160_000,
+        insurerSettled: 0,
+        insurerOverCollected: 0,
       },
     });
     expect(sums.get('g1')).toMatchObject({
