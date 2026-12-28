@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  garageDepreciation,
+  type GarageDepreciationRow,
+} from '../helpers/garage-depreciation';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 
@@ -50,6 +54,10 @@ export class OperatingExpenseGarageQueryService {
   ) {}
 
   /** `headerBranchId`: chi nhánh đang chọn (header `x-erp-branch-id`), ưu tiên hơn `query.branchId`. */
+  depreciation(from: string, to: string): Promise<GarageDepreciationRow[]> {
+    return garageDepreciation(this.repo.manager, from, to);
+  }
+
   async findAll(
     query: QueryOperatingExpenseGarageDto,
     headerBranchId?: string,

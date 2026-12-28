@@ -20,7 +20,8 @@ describe('CashflowVoucherGarageCommandService', () => {
       exists: async () => false,
       save: async (r: Record<string, unknown>) => r,
     };
-    const manager = { getRepository: () => repo } as never;
+    const query = jest.fn(async () => []);
+    const manager = { getRepository: () => repo, query } as never;
     const base = {
       voucherType: 'RECEIPT' as const,
       transDate: '2026-12-10',
@@ -30,6 +31,10 @@ describe('CashflowVoucherGarageCommandService', () => {
       payerType: 'KH',
       branchIds: [],
     });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('pg_advisory_xact_lock'),
+      ['PT-GARA'],
+    );
     expect(
       await svc.create(manager, { ...base, payerType: 'BH', branchId: 'B1' }),
     ).toMatchObject({ payerType: 'BH', branchId: 'B1', branchIds: ['B1'] });

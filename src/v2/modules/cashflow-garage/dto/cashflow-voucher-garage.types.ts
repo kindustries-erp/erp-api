@@ -3,6 +3,8 @@ import type {
   UpdateCashflowVoucherInput,
 } from '@/v2/core/data/cashflow-vouchers';
 
+import type { VoucherDebtLine } from '../helpers/voucher-debt-lines.rules';
+
 /** Dữ liệu tạo phiếu thu chi garage: trường đa ngành của lõi + trường riêng garage. */
 export interface CreateGarageCashflowVoucherInput extends CreateCashflowVoucherInput {
   /** Đơn vị KGara (chỉ phiếu gắn vụ việc KGara); null với phiếu nhập ở ERP. */
@@ -10,6 +12,8 @@ export interface CreateGarageCashflowVoucherInput extends CreateCashflowVoucherI
   caseId?: string | null;
   licensePlate?: string | null;
   paymentContent?: string | null;
+  /** Lý do của phần tiền không thuộc khoản nợ nào. */
+  otherNote?: string | null;
   /** KH hoặc BH; mặc định KH. */
   payerType?: string;
 }
@@ -27,13 +31,38 @@ export interface CashflowVoucherCaseSplitRow {
   caseId: string;
   caseCode: string | null;
   licensePlate: string | null;
+  /** Phần trừ công nợ. */
   amount: number;
+  /** Tiền khác của phiếu DV này, không trừ công nợ. */
+  otherAmount: number;
+  otherNote: string | null;
   /** Doanh thu phiếu DV (tổng tiền có thuế), để chia theo tỷ trọng. */
   revenue: number;
   /** Còn phải thu (KH + BH) hiện tại của phiếu DV. */
   receivableBalance: number;
   /** Còn phải trả NCC hiện tại của phiếu DV. */
   payableBalance: number;
+  /** Khoản nợ người dùng đã chọn; null = hệ thống tự chia. */
+  debtLines: VoucherDebtLine[] | null;
+  /** Phiếu DV có hóa đơn thuế hoặc khách muốn xuất hóa đơn. */
+  hasInvoice: boolean;
+}
+
+/** Một khoản phải thu, phải trả của phiếu DV để chọn khi lập phiếu (`GET vouchers/case-debt-lines`). */
+export interface VoucherCaseDebtLineRow {
+  debtId: string;
+  direction: 'RECEIVABLE' | 'PAYABLE';
+  partyType: string;
+  partyKey: string;
+  partyCode: string;
+  partyName: string | null;
+  originalAmount: number;
+  /** Đã trừ bởi các phiếu khác. */
+  settledAmount: number;
+  /** Còn nợ khi chưa tính phiếu đang sửa. */
+  balance: number;
+  /** Phần phiếu đang sửa đã trừ vào khoản này. */
+  voucherAmount: number;
 }
 
 export interface CashflowVoucherGarageRow {
@@ -55,6 +84,8 @@ export interface CashflowVoucherGarageRow {
   partnerName: string | null;
   payerType: string;
   note: string | null;
+  /** Lý do của phần tiền Khác (không trừ công nợ). */
+  otherNote: string | null;
   source: string;
   createdBy: string | null;
   isAutoExpected: boolean;
@@ -74,6 +105,15 @@ export interface CashflowVoucherGarageRow {
   warnings: string[];
   /** Chỉ có ở `GET :id`: phiếu cấn vào nhiều phiếu DV; rỗng khi không chia. */
   caseSplits?: CashflowVoucherCaseSplitRow[];
+  /** Chỉ có khi lọc danh sách theo `caseId`: phần của riêng phiếu DV đó trong phiếu. */
+  caseShare?: CashflowVoucherCaseShareRow;
+}
+
+/** Phần tiền của một phiếu thu chi dành cho một phiếu DV. */
+export interface CashflowVoucherCaseShareRow {
+  amount: number;
+  otherAmount: number;
+  otherNote: string | null;
 }
 
 /** Số tổng của kỳ lọc (phiếu đã hủy không tính). */

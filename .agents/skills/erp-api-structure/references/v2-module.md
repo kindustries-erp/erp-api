@@ -215,7 +215,7 @@ bunx plop api-voucher-v2
 - **DTOs**: Create, Update, Query, Response DTOs kế thừa trực tiếp từ `@/v2/core/data/goods-receipts/dto/`, loại bỏ mã lặp class-validator & Swagger annotations.
 - **Helpers**: Mapper hai chiều Header + nested Lines (tự tính tổng dòng hàng).
 - **Core Engine Integration**: Tự động kết nối `BaseVoucherEngineService` (`@/v2/core/data/goods-receipts`):
-  - Sinh mã theo ngày: `generateDailyVoucherNo` (`PREFIX-YYYYMMDD-001`).
+  - Sinh mã theo ngày (`PREFIX-YYYYMMDD-001`): `nextDocumentNo` trong transaction lưu, ngay trước `save`; số người dùng tự gõ thì lưu qua `saveWithTypedNo` để trùng trả 409. `generateDailyVoucherNo` không khóa, chỉ dùng cho API xem số dự kiến.
   - Kiểm tra trạng thái: `validateVoucherTransition` (`DRAFT` -> `POSTED` -> `CANCELLED`).
   - Xóa mềm: Chỉ cho phép xóa khi ở trạng thái `DRAFT`.
   - Transaction an toàn: Lưu cả Header và Lines trong một transaction.

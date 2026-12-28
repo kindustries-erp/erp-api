@@ -26,6 +26,7 @@ import { CasesGarageConfigController } from './controllers/cases-garage-config.c
 import { CasesGarageSyncController } from './controllers/cases-garage-sync.controller';
 import { CaseSyncService } from './services/case-sync.service';
 import { CaseExportService } from './services/case-export.service';
+import { CaseProfitReportExportService } from './services/case-profit-report-export.service';
 import { CaseExportJobsService } from './services/case-export-jobs.service';
 import { CasesGarageExportController } from './controllers/cases-garage-export.controller';
 import { LegacyCaseExportReader } from './legacy-source/legacy-case-export.reader';
@@ -148,6 +149,7 @@ import { FilesModule } from '@/files/files.module';
     CaseSyncService,
     LegacyCaseExportReader,
     CaseExportService,
+    CaseProfitReportExportService,
     CaseExportJobsService,
     CaseListEnrichmentService,
     CaseListQueryService,

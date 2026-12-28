@@ -77,6 +77,30 @@ describe('CashflowVoucherGarageQueryService', () => {
     );
   });
 
+  it('lọc theo phiếu DV: gồm cả phiếu chia nhiều phiếu DV, trả phần của riêng phiếu DV đó', async () => {
+    const repo = cap.dataSource.getRepository(CashflowVoucherGarage);
+    const row = { id: 'v1', amount: 900 } as never;
+    const whole = { id: 'v2', amount: 100 } as never;
+    const page = jest
+      .spyOn(AbstractCashflowVoucherQueryService.prototype, 'findPage')
+      .mockResolvedValue({ items: [row, whole] } as never);
+    const query = jest
+      .spyOn(repo.manager, 'query')
+      .mockResolvedValue([
+        { voucherId: 'v1', amount: 300, otherAmount: 50, otherNote: 'Phí cẩu' },
+      ]);
+    const { items } = await service.findPage({ caseId: 'c2' });
+    page.mockRestore();
+    query.mockRestore();
+    expect(items.map((i) => i.caseShare)).toEqual([
+      { amount: 300, otherAmount: 50, otherNote: 'Phí cẩu' },
+      { amount: 100, otherAmount: 0, otherNote: null },
+    ]);
+
+    await service.findPage({ caseId: 'c2' });
+    expect(cap.calls[0].sql).toContain('cashflow_voucher_case_splits_garage');
+  });
+
   it('findOne: phiếu khác chi nhánh coi như không tồn tại', async () => {
     cap.respond(() => []);
     await expect(service.findOne('b1', 'v1')).rejects.toThrow(
@@ -137,10 +161,14 @@ describe('CashflowVoucherGarageQueryService', () => {
         caseId: 'c1',
         caseCode: 'PDV1',
         licensePlate: '30A-1',
+        otherAmount: 0,
+        otherNote: null,
         amount: 200,
         revenue: 1000,
         receivableBalance: 800,
         payableBalance: 0,
+        debtLines: null,
+        hasInvoice: false,
       },
     ]);
     jest.restoreAllMocks();

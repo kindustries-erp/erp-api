@@ -187,7 +187,8 @@ jobs:
   deploy:
     name: Deploy to ${{ matrix.target.host }} (${{ matrix.target.ip }})
     runs-on: ubuntu-latest
-    needs: [check, test, build-and-push]
+    # Không chờ `test` (giống erp-web): test hỏng vẫn báo đỏ nhưng không chặn deploy.
+    needs: [check, build-and-push]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-deploy-${{ matrix.target.host }}

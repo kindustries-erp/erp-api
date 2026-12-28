@@ -25,6 +25,9 @@ const REFERENCING_TABLES: ReadonlyArray<{
     live: 'is_deleted = false',
     match: '$1 = ANY(branch_ids)',
   },
+  { table: 'proc_orders_erp', live: 'is_deleted = false' },
+  { table: 'fixed_assets_finance', live: 'is_deleted = false' },
+  { table: 'fixed_asset_allocations_finance' },
   { table: 'debts_garage', live: 'is_deleted = false' },
   { table: 'debt_allocations_garage' },
   // Phiếu thu chi lõi cashflow-vouchers-core: chi nhánh chính `branch_id` + mảng `branch_ids`

@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { IsNull, type EntityManager } from 'typeorm';
 import { toMoney } from '@/v2/core/flows/debts';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
-import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
+import {
+  GarageVoucherCaseSplitService,
+  type VoucherCaseShare,
+} from '../services/garage-voucher-case-split.service';
 import { DebtAllocationGarage } from '../entities/debt-allocation-garage.entity';
 import { DebtGarage } from '../entities/debt-garage.entity';
 import { GarageDebtLedgerProjector } from '../services/garage-debt-ledger.projector';
@@ -12,6 +15,13 @@ import {
   planVoucherAllocation,
   type PlannedAllocation,
 } from '../helpers/voucher-allocation.planner';
+
+import type { CaseSplitInput } from '../helpers/voucher-case-split.rules';
+import {
+  assertDebtLineBalances,
+  assertVoucherDebtLines,
+  planPickedAllocation,
+} from '../helpers/voucher-debt-lines.rules';
 
 /** Quy tắc V1: phiếu thu trừ nợ khi không phải dự thu/hủy; phiếu chi chỉ khi PAID và không thuộc nhóm opex/hoa hồng. */
 export function voucherSettlesDebt(v: CashflowVoucherGarage): boolean {
@@ -49,12 +59,14 @@ export class GarageVoucherAllocationService {
     if (!voucherSettlesDebt(voucher)) return 0;
     const plan: PlannedAllocation[] = [];
     for (const share of await this.splits.sharesOf(manager, voucher)) {
+      if (share.amount <= 0) continue;
       plan.push(
         ...(await this.planForCase(
           manager,
           voucher,
           share.caseId,
           share.amount,
+          share.debtLines,
         )),
       );
     }
@@ -88,26 +100,57 @@ export class GarageVoucherAllocationService {
     voucher: CashflowVoucherGarage,
     caseId: string,
     amount: number,
+    debtLines?: VoucherCaseShare['debtLines'],
   ): Promise<PlannedAllocation[]> {
+    const candidates = await this.candidatesOf(manager, caseId);
+    const source = {
+      voucherType: voucher.voucherType,
+      payerType: voucher.payerType,
+      candidates,
+    };
+    return debtLines?.length
+      ? planPickedAllocation({ ...source, lines: debtLines })
+      : planVoucherAllocation({ ...source, amount: toMoney(amount) });
+  }
+
+  /**
+   * Kiểm khoản nợ người dùng chọn trên phiếu vừa ghi, TRƯỚC khi áp phân bổ (sai thì cả lệnh rollback).
+   * `sent` là bộ chia của lần lưu này (kèm xác nhận ghi dư); lệnh sửa không gửi bộ chia thì khoản đã lưu
+   * không so lại với số còn nợ.
+   */
+  async assertDebtLines(
+    manager: EntityManager,
+    voucher: CashflowVoucherGarage,
+    sent?: CaseSplitInput[],
+  ): Promise<void> {
+    const splits = await this.splits.listForVoucher(manager, voucher.id);
+    assertVoucherDebtLines({ ...voucher, splits });
+    for (const { caseId, debtLines } of sent ?? []) {
+      if (debtLines?.length)
+        assertDebtLineBalances(
+          debtLines,
+          await this.candidatesOf(manager, caseId),
+        );
+    }
+  }
+
+  /** Dựng nợ gốc rồi đọc các khoản còn hiệu lực của phiếu DV. */
+  private async candidatesOf(manager: EntityManager, caseId: string) {
     await this.projector.projectCase(manager, caseId);
     const debts = await manager.getRepository(DebtGarage).find({
       // Công nợ thuộc vụ việc; không lọc theo UUID KGara (GR/GN dùng chung UUID).
       where: { caseId, isDeleted: false },
       order: { id: 'ASC' },
     });
-    return planVoucherAllocation({
-      voucherType: voucher.voucherType,
-      payerType: voucher.payerType,
-      amount: toMoney(amount),
-      candidates: debts
-        .filter((d) => d.status !== 'VOID')
-        .map((d) => ({
-          id: d.id,
-          direction: d.direction,
-          partyType: d.partyType,
-          balance: toMoney(d.balanceAmount),
-        })),
-    });
+    return debts
+      .filter((d) => d.status !== 'VOID')
+      .map((d) => ({
+        id: d.id,
+        direction: d.direction,
+        partyType: d.partyType,
+        partyKey: d.partyKey,
+        balance: toMoney(d.balanceAmount),
+      }));
   }
 
   /**

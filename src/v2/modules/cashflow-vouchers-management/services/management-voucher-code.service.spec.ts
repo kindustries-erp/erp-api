@@ -3,6 +3,21 @@ import type { EntityManager } from 'typeorm';
 import { ManagementVoucherCodeService } from './management-voucher-code.service';
 
 describe('ManagementVoucherCodeService', () => {
+  it.each([
+    ['BANK', 'BNK'],
+    ['CASH', 'CSH'],
+  ] as const)('khóa dãy số riêng của %s', async (source, key) => {
+    const query = jest.fn().mockResolvedValue([]);
+    await new ManagementVoucherCodeService().lockSeries(
+      { query } as unknown as EntityManager,
+      source,
+    );
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('pg_advisory_xact_lock'),
+      [key],
+    );
+  });
+
   it('đánh số tiếp theo trong ngày theo nguồn, bỏ mã đã có và mã đã cấp trong lô', async () => {
     const manager = {
       query: jest.fn((sql: string, params: unknown[]) => {

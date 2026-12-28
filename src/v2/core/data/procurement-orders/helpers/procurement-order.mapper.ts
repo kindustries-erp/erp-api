@@ -1,3 +1,4 @@
+import type { ProcurementOrderLineType } from '../contracts/procurement-line-type.contract';
 import {
   ProcurementOrderLineResponseDto,
   ProcurementOrderResponseDto,
@@ -31,7 +32,7 @@ export interface OrderLineLike {
   id: string;
   extraData: Record<string, unknown> | null;
   lineNo: number;
-  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
+  lineType: ProcurementOrderLineType;
   itemId: string | null;
   itemCode: string | null;
   itemName: string | null;

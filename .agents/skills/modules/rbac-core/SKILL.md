@@ -268,3 +268,8 @@ Các tài nguyên được gom thành 9 nhóm nghiệp vụ chính:
 - Lưu quyền (`PATCH /api/v2/rbac-roles/:roleId/permissions`): `normalizeGrantConditions` kiểm `branchIds` là mảng UUID của chi nhánh còn tồn tại, sai thì 400 và quyền cũ giữ nguyên (kiểm trước khi xóa).
 - Smoke: `bun run test:smoke:rbac-branch-scope` (52 kiểm tra, tự tạo và dọn vai trò, tài khoản `ai-test-branch-*`).
 - Cập nhật 2026-12-24 (KINDU-6134): `api/v2/invoice-debts-finance` (công nợ V2 theo đối tác) gắn `@BranchScoped()` ở mức controller; người bị giới hạn chi nhánh chỉ thấy công nợ của hóa đơn gắn chi nhánh mình, gửi chi nhánh khác bị 403.
+
+## Danh sách tài nguyên cho ma trận quyền (2026-12-26, KINDU-6419)
+
+- `available-resources.data.ts` xếp theo phân hệ, tên tiếng Việt. `actions` có `approve`/`reject` cho `journal_entries`, đơn mua và đề nghị mua, chỉ `approve` cho `fixed_assets`. Spec cùng thư mục chặn trùng tài nguyên và tài nguyên không có trong enum.
+- Thêm tài nguyên ở đây thì thêm vào nhóm ở web (`rbac-roles/domain/data/permissionGroups.data.ts`) và cân nhắc 15 vai trò mẫu (`roleTemplates.data.ts`). Vai trò mẫu chỉ có ở web, API không có bảng hay endpoint riêng.

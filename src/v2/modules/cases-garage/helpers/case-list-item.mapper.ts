@@ -11,6 +11,7 @@ import {
   resolveCollection,
   resolvePayable,
 } from '../rules/case-money.rules';
+import { resolveLedgerCollection } from '../rules/case-receivable-ledger.rules';
 import {
   CaseSettlementSums,
   resolveReadWarnings,
@@ -60,10 +61,11 @@ export function toCaseListItem(
   x: CaseListExtras = {},
 ): CaseListItem {
   const { services: _services, ...base } = toCaseResponse(c);
-  const collection = resolveCollection(
+  const collection = resolveLedgerCollection(
     c.status,
     base.totalAmountWithTax,
     x.settlement?.receipts ?? 0,
+    x.settlement?.ledger,
   );
   const commissionPaid = x.settlement?.commissionPaid ?? 0;
   const supplierExcess = x.settlement?.supplierExcess ?? 0;
@@ -78,8 +80,14 @@ export function toCaseListItem(
   const receipts = x.settlement?.receipts ?? 0;
   const insurerPaid = x.settlement?.insurerReceipts ?? 0;
   const customerPaid = Math.round((receipts - insurerPaid) * 100) / 100;
-  const payerOutstanding = (due: number | null, paid: number) =>
-    due === null ? null : resolveCollection(c.status, due, paid).outstanding;
+  const payerOutstanding = (
+    due: number | null,
+    paid: number,
+    ledger: number | undefined,
+  ) =>
+    due === null
+      ? null
+      : (ledger ?? resolveCollection(c.status, due, paid).outstanding);
   return {
     ...base,
     margin: marginPercent(base),
@@ -93,8 +101,13 @@ export function toCaseListItem(
     customerOutstandingAmount: payerOutstanding(
       customerReceivable,
       customerPaid,
+      collection.byPayer?.customer,
     ),
-    insurerOutstandingAmount: payerOutstanding(insurerReceivable, insurerPaid),
+    insurerOutstandingAmount: payerOutstanding(
+      insurerReceivable,
+      insurerPaid,
+      collection.byPayer?.insurer,
+    ),
     agingDays: debtAgeDays(
       c.status,
       c.completedAt,

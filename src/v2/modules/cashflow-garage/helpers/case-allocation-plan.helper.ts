@@ -163,7 +163,7 @@ export function buildWantedLegacyAllocations(input: {
 /**
  * Tiền chi thường có thể chuyển sang dòng hoa hồng khi cần `needed`: ưu tiên phần LEGACY; thiếu thì
  * trả về các phân bổ NATIVE của phiếu chi (mới nhất trước) phải đảo để chia lại theo settlement.
- * Phân bổ thủ công không gắn phiếu được giữ nguyên.
+ * Phân bổ thủ công không gắn phiếu, và phiếu người dùng đã chọn rõ khoản nợ, được giữ nguyên.
  */
 export function planRegularRelease(input: {
   settlements: CaseSettlementLine[];
@@ -172,7 +172,7 @@ export function planRegularRelease(input: {
   needed: number;
 }): { movable: number; releaseIds: string[] } {
   const payments = input.settlements
-    .filter((s) => s.settlementType === 'PAYMENT')
+    .filter((s) => s.settlementType === 'PAYMENT' && !s.picked)
     .sort(byPaidOrder)
     .reverse();
   const payableIds = new Set(

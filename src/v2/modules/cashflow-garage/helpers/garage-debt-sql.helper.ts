@@ -109,7 +109,16 @@ export function dueWithinDaysColumn(
 }
 
 /**
- * Số "đã chi" được tính của một dòng sổ nợ phải trả (bí danh `d`): dòng NCC của phiếu đã tách hoa hồng
- * chỉ tính tới số phải trả của dòng; phần phân bổ vượt là "chi vượt phần NCC".
+ * "Chi vượt phần NCC" của một dòng sổ nợ (bí danh `d`): dòng NCC của phiếu đã tách hoa hồng mà phân bổ quá
+ * số phải trả của dòng. Không phải chi dư: thường là tiền hoa hồng ghi vào NCC, hoa hồng vẫn còn nợ.
  */
-export const LEDGER_COUNTED_PAID_SQL = `(d.settled_amount - CASE WHEN d.direction = 'PAYABLE' AND d.party_type = 'SUPPLIER' AND d.settled_amount > d.original_amount AND EXISTS (SELECT 1 FROM debts_garage cl WHERE cl.case_id = d.case_id AND cl.direction = 'PAYABLE' AND cl.party_type IN ('COMMISSION_BROKER', 'COMMISSION_ASSESSOR') AND cl.status <> 'VOID' AND cl.is_deleted = false) THEN d.settled_amount - d.original_amount ELSE 0 END)`;
+export const LEDGER_SUPPLIER_EXCESS_SQL = `(CASE WHEN d.direction = 'PAYABLE' AND d.party_type = 'SUPPLIER' AND d.settled_amount > d.original_amount AND EXISTS (SELECT 1 FROM debts_garage cl WHERE cl.case_id = d.case_id AND cl.direction = 'PAYABLE' AND cl.party_type IN ('COMMISSION_BROKER', 'COMMISSION_ASSESSOR') AND cl.status <> 'VOID' AND cl.is_deleted = false) THEN d.settled_amount - d.original_amount ELSE 0 END)`;
+
+/** Số "đã thu/đã chi" được tính của một dòng sổ nợ (bí danh `d`): đã bỏ phần chi vượt phần NCC. */
+export const LEDGER_COUNTED_PAID_SQL = `(d.settled_amount - ${LEDGER_SUPPLIER_EXCESS_SQL})`;
+
+/**
+ * Thu dư (phải thu) hoặc chi dư (phải trả) của một dòng: phần đã tính vượt số gốc, không bù sang dòng khác.
+ * Nhờ vậy `phát sinh − đã thu/chi + dư = còn nợ` ở mọi mức gộp.
+ */
+export const LEDGER_OVERPAID_SQL = `GREATEST(${LEDGER_COUNTED_PAID_SQL} - GREATEST(d.original_amount, 0), 0)`;

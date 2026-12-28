@@ -108,7 +108,7 @@ Các nghiệp vụ trọng tâm:
 Module `garage-goods-receipts` (`src/v2/modules/goods-receipts-garage/`) sử dụng cơ chế **Mô hình 2 (Bảng DB riêng biệt, Kế thừa Engine ở Tầng Code)**:
 - **DB riêng biệt**: Dùng các bảng `goods_receipts_garage`, `goods_receipt_lines_garage`; tồn nằm ở sổ `garage_stock_*`.
 - **Tái sử dụng Engine từ V2 Core**: Inject `BaseVoucherEngineService` từ `src/v2/core/data/goods-receipts/`:
-  - `generateDailyReceiptNo`: Tự động sinh mã `GGR-YYYYMMDD-XXX`.
+  - Số phiếu `GGR-YYYYMMDD-XXX` cấp lúc lưu bằng `nextDocumentNo` (khóa theo tiền tố và ngày, trong transaction của `create`) khi client không gửi `receiptNo`. `generateDailyReceiptNo` chỉ phục vụ `next-code`, là số dự kiến để hiện trên form. Số tự gõ bị trùng trả 409.
   - `sumLineAmounts`: Tính tổng tiền chi tiết từ các dòng hàng.
   - `validateVoucherTransition`: Xác thực chuyển trạng thái DRAFT -> POSTED -> CANCELLED và chặn sửa/xóa khi không hợp lệ.
   - Ghi tồn: `post`/`cancel` giao cho `GarageProcurementProcessService` (module `procurement-process-garage`), không tự ghi tồn.

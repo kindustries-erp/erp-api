@@ -21,13 +21,16 @@ function make() {
   };
   const allocations = { findByVoucher: jest.fn().mockResolvedValue([]) };
   const partners = { search: jest.fn().mockResolvedValue([]) };
+  const debtLines = { find: jest.fn().mockResolvedValue([]) };
   return {
     controller: new CashflowVouchersGarageController(
       query as never,
       insight as never,
       allocations as never,
       partners as never,
+      debtLines as never,
     ),
+    debtLines,
     partners,
     query,
     insight,
@@ -53,6 +56,7 @@ describe('CashflowVouchersGarageController', () => {
       'detail',
       'allocationsOf',
       'partnerSuggestions',
+      'caseDebtLines',
     ]) {
       expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, proto[name])).toEqual(
         read,
@@ -118,5 +122,11 @@ describe('CashflowVouchersGarageController', () => {
     expect(partners.search).toHaveBeenCalledWith('ncc', 10);
     await controller.partnerSuggestions({ search: '01', limit: 5 });
     expect(partners.search).toHaveBeenLastCalledWith('01', 5);
+  });
+
+  it('case-debt-lines: truyền chi nhánh, phiếu dịch vụ và phiếu đang sửa', async () => {
+    const { controller, debtLines } = make();
+    await controller.caseDebtLines('c1', 'B1', 'v1');
+    expect(debtLines.find).toHaveBeenCalledWith('B1', 'c1', 'v1');
   });
 });

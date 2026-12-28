@@ -40,6 +40,7 @@ import { CashflowPartnerGarageService } from '../services/cashflow-partner-garag
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { resolveVoucherQrFields } from '../helpers/garage-voucher-qr.helper';
+import { writeVoucherManagement } from '../helpers/voucher-management.writer';
 import { planOrderPayment } from '../helpers/voucher-order-payment.helper';
 import { syncGarageOrderPaymentStatus } from '../../procurement-orders-garage/helpers/garage-order-payment.helper';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
@@ -181,7 +182,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
     options: RecordVoucherOptions = {},
   ): Promise<VoucherWritten> {
     // Nhiều phiếu DV: phiếu DV đầu là `caseId` của phiếu, tổng chia ≤ số tiền (kiểm trước khi ghi).
-    const { caseSplits: _splits, ...input } = dto;
+    const { caseSplits: _splits, managementVoucherId, ...input } = dto;
     const split = this.caseSplits.planCreate(dto);
     const caseId = split.caseId ?? undefined;
     // Mặc định như V1: phiếu thu đã thu, phiếu chi chờ duyệt.
@@ -223,6 +224,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
     })) as CashflowVoucherGarage;
     if (split.splits.length)
       await this.caseSplits.replace(manager, voucher.id, split.splits);
+    await this.allocations.assertDebtLines(manager, voucher, split.splits);
     await this.allocations.applyForVoucher(manager, voucher, actorId);
     await syncOpexFromGarageVoucher(manager, voucher, actorId);
     const caseIds = await this.caseSplits.caseIdsOf(manager, voucher);
@@ -230,6 +232,12 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
     await syncCaseCollection(manager, caseIds);
     await syncGarageOrderPaymentStatus(manager, voucher.procurementOrderId);
     await this.partners.upsertFromVoucher(manager, voucher);
+    await writeVoucherManagement(
+      manager,
+      voucher,
+      managementVoucherId ?? undefined,
+      branchId,
+    );
     this.notify(emit, voucher.id, caseIds);
     return { voucher, caseIds };
   }
@@ -252,7 +260,8 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       )) as CashflowVoucherGarage;
       const oldCaseIds = await this.caseSplits.caseIdsOf(manager, before);
       const partnerBefore = partnerSignature(before);
-      const { caseSplits: _splits, ...input } = dto;
+      const { caseSplits: _splits, managementVoucherId, ...input } = dto;
+      const { amount, voucherType } = before;
       const split = await this.caseSplits.planUpdate(manager, before, dto);
       const patch = Object.fromEntries(
         Object.entries({
@@ -283,6 +292,7 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       )) as CashflowVoucherGarage;
       if (split.splits)
         await this.caseSplits.replace(manager, id, split.splits);
+      await this.allocations.assertDebtLines(manager, updated, split.splits);
       await this.allocations.syncForVoucher(manager, updated, actorId);
       await syncOpexFromGarageVoucher(manager, updated, actorId);
       const caseIds = [
@@ -297,6 +307,13 @@ export class GarageDebtsFlowService extends AbstractFlow<DebtFlowEvent> {
       // Danh bạ chỉ ghi khi đổi đối tượng hoặc tài khoản nhận (sửa số tiền không tính là một lần dùng).
       if (partnerSignature(updated) !== partnerBefore)
         await this.partners.upsertFromVoucher(manager, updated);
+      await writeVoucherManagement(
+        manager,
+        updated,
+        managementVoucherId,
+        branchId,
+        { amount, voucherType },
+      );
       this.notify(emit, id, caseIds);
       return { voucher: updated, caseIds };
     });

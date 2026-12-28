@@ -1,3 +1,5 @@
+import { LEDGER_OUTSTANDING_SQL } from '@/v2/modules/cases-garage/helpers/case-query.money';
+
 /** Ngày phát sinh PDV theo giờ Việt Nam. */
 const CASE_DAY = `(coalesce(c.issued_at, c.received_at, c.created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
@@ -12,7 +14,7 @@ SELECT c.id, c.case_code AS code, c.account_key, c.branch_id, c.status,
        to_char(${CASE_DAY}, 'YYYY-MM-DD') AS case_date,
        coalesce(c.total_amount_with_tax, 0)::float8 AS case_total,
        coalesce(c.paid_amount, 0)::float8 AS received,
-       coalesce(c.outstanding_amount, 0)::float8 AS outstanding
+       coalesce(${LEDGER_OUTSTANDING_SQL}, c.outstanding_amount, 0)::float8 AS outstanding
   FROM cases_garage c
  WHERE c.is_deleted = false AND c.external_deleted_at IS NULL
    AND ($1::date IS NULL OR ${CASE_DAY} >= $1::date)
@@ -30,7 +32,7 @@ export const RECONCILIATION_GARAGE_VOUCHERS_SQL = `
 WITH shares AS (
   SELECT s.case_id, s.voucher_id, s.amount
     FROM cashflow_voucher_case_splits_garage s
-   WHERE s.is_deleted = false AND s.case_id = ANY($1::uuid[])
+   WHERE s.is_deleted = false AND s.amount > 0 AND s.case_id = ANY($1::uuid[])
   UNION ALL
   SELECT v.case_id, v.id, v.amount
     FROM cashflow_vouchers_garage v

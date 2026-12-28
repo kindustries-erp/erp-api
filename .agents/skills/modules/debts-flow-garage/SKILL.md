@@ -18,6 +18,10 @@ Mẫu `procurement-process-garage`. Đăng ký ở `app.module.ts`. Plan: `.agen
   - Vi phạm luật phân bổ (dòng hoa hồng, phiếu chưa PAID, phiếu 6.x, vượt số tiền phiếu, vượt số dư) là 400 mã `ALLOCATION_RULE`; chạy thử thì `data` null và `remaining` âm cho biết vượt bao nhiêu. Phân bổ đã đảo là 409.
   - Khóa trong sổ `debt_allocations_garage` có tiền tố `manual:` / `manual-reverse:`, nên cùng một khóa dùng cho phân bổ rồi đảo không đụng nhau. `note` chỉ nằm ở audit log, sổ không có cột ghi chú.
 - `POST/DELETE api/v2/cashflow-garage/vouchers/:id/management-link` (controller `garage-management-link.controller.ts`, quyền `GARAGE_CASHFLOW:UPDATE`, AuditLog MANAGEMENT_LINK/UNLINK): gắn/gỡ phiếu garage với một dòng sao kê/sổ quỹ V2. Bắt buộc `Idempotency-Key`, trả `FlowResult`: `data` là dòng phiếu, `balances` là dòng tiền (`ref.type` = `CASHFLOW`, `used` là tiền các phiếu garage đang gắn). Vi phạm điều kiện gắn là 400 mã `MANAGEMENT_LINK_RULE`; phiếu đang gắn dòng khác 409; `note` chỉ nằm ở audit log.
+  - Từ 2026-12-27 (KINDU-6514): gắn, gỡ cần thêm quyền đọc nguồn của dòng (`BANK_STATEMENTS` hoặc `CASH_STATEMENTS`), thiếu là 403. Kiểm ở controller (`GarageManagementCandidatesService.assertCanLink/assertCanUnlink`); `linkWithin` của luồng Excel và "Vì sao còn nợ" không đổi.
+- `GET vouchers/:id/management-link` (`GARAGE_CASHFLOW:READ`): `{ linked, line, sources, suggestionCount, affectsPosting }`; `line` null khi không có quyền nguồn hoặc dòng đã xóa.
+- `GET vouchers/:id/management-candidates?search&page&pageSize` (`GARAGE_CASHFLOW:UPDATE` + ít nhất một quyền nguồn): dòng cùng chiều, `isMatch` khi phần còn lại bằng số tiền phiếu, lệch tối đa 3 ngày, đúng nguồn theo hình thức và không phải chuyển nội bộ; `selectable` khi còn đủ tiền. `search` không cần dấu; số tiền phải đủ số; biển số, mã nhận cả dạng viết liền. SQL ở `helpers/garage-management-candidates.sql.ts`, `REMAINING` phải khớp `used_by_others` của `garage-management-link.sql.ts`. Chỉ đọc bảng V2.
+- Smoke: `STATEMENT_LINK_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-statement-link` (34 kiểm tra, có ghi, tự dọn).
 
 ## 2. Luồng
 - `GarageDebtsFlowService` (`recordVoucher`, `updateVoucher`, `changeVoucherStatus`) và `GarageDebtAllocationFlowService` (`allocate`, `reverseAllocation`): mỗi lệnh một transaction (`AbstractFlow.run`, `core/flows/base`): ghi phiếu, phân bổ, opex (`syncOpexFromGarageVoucher`), dựng lại phải trả (`resyncPayable`) và đã thu, còn thu của vụ việc đồng bộ KGara (`cases-garage/helpers/case-collection.sync.ts`, khóa dòng vụ việc, giữ cột sửa đè; phiếu NATIVE lấy đã thu từ sổ nợ V2 qua `native-case-debt-sync`). Cổng sự kiện sau commit (`GarageDebtsFlowEventsService`) hiện không có nơi nghe, không gọi V1.
@@ -97,3 +101,23 @@ Mẫu `procurement-process-garage`. Đăng ký ở `app.module.ts`. Plan: `.agen
 - `link-garage-receipts-to-bank-and-invoices.ts`: bộ `t12e` (Copy3 ACTR, HĐ 2168). `CONVERT_EXPECTED` gắn sao kê trước khi chuyển PAID (guard `garage-receipt-evidence.guard.ts`), gỡ lại nếu chuyển PAID lỗi.
 - `DuplicateTarget.keepVoucherCode` tùy chọn; cờ `onCancelledCase: true` hủy phiếu PAID nằm trên phiếu dịch vụ CANCELLED không cần phiếu giữ (`VoucherRow.caseStatus`). Production đã hủy `PC-GARA-261207-130` (chi 173.020, `GR-PDV2608-0057`) ngày 2026-12-11; `ON_CANCELLED_CASE 0`.
 - `scripts/unlink-garage-vouchers-from-management.ts` (dry-run mặc định, `--apply --confirm=<DB>`, file revert `revert-unlink-*.json`): gỡ liên kết sao kê/dòng tiền của phiếu trong `helpers/garage-unlink-management.targets.ts` qua `GarageVoucherManagementLinkService.unlink` (xóa `cashflow_management_id`, mirror KGara). Hàm thuần `planUnlinks` ở `helpers/garage-unlink-management.plan.ts` chỉ gỡ khi phiếu PAID đang gắn đúng dòng dự kiến. Production đã gỡ `PC-GARA-261020-978` (chi 2.950.000, `GR-PDV2609-0059`) khỏi dòng sao kê tiền về POS 28.273.380 ngày 2026-12-11; phiếu giữ PAID, công nợ không đổi; script kiểm ra `OVERLINK 0`, `ON_CANCELLED_CASE 0`.
+
+## Chọn khoản nợ và ô Khác (2026-12-27, KINDU-6519)
+
+- Migration `20261227100000-garage-voucher-debt-lines`: `cashflow_voucher_case_splits_garage.debt_lines` (jsonb) và `cashflow_vouchers_garage.other_note`, đều cho rỗng. Rỗng là tự chia như cũ. Tiền Khác = số tiền phiếu trừ tổng dòng chia, không lưu lặp.
+- Lưu theo loại đối tượng và `partyKey`, không theo id dòng nợ, vì dòng nợ có thể VOID rồi dựng lại.
+- `GET vouchers/case-debt-lines?caseId=&voucherId=` (`VoucherCaseDebtLinesService`, khai báo trước `vouchers/:id`): gốc, đã trả, còn nợ; có `voucherId` thì cộng lại phần phiếu đó đã trừ.
+- Luật ở `helpers/voucher-debt-lines.rules.ts`: tổng khoản bằng số tiền dòng chia, đúng chiều, không trùng, không trộn hoa hồng với NCC, Khác phải có lý do. Chỉ bắt lý do khi client gửi `debtLines`.
+- `planForCase` trừ đúng khoản đã chọn; khoản không còn thì phần đó tự chia. `planRegularRelease` không rút tiền khỏi phiếu đã chọn rõ khoản.
+- Tạo, sửa phiếu nhận `managementVoucherId` (`helpers/voucher-management.writer.ts`) để gắn, đổi, gỡ dòng sao kê trong cùng transaction; điều kiện và quyền như `management-link`.
+- Smoke: `DEBT_LINES_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-debt-lines` (21 kiểm tra); `garage-voucher-statement-link` nay có 34.
+
+### Thu dư, Chi dư và Khác theo phiếu dịch vụ (2026-12-28)
+
+- Khoản khách, bảo hiểm, vật tư kho, NCC nhập quá còn nợ thì phải gửi `acceptOver: true`; thiếu thì 400 và không ghi gì. Hoa hồng không bao giờ được vượt. `assertDebtLines` kiểm trên bộ chia vừa gửi, không đọc lại từ DB vì cờ này không lưu.
+- Migration `20261228100000-garage-voucher-case-other`: dòng chia có `other_amount`, `other_note` (bắt buộc khi số tiền lớn hơn 0). `amount` vẫn chỉ là phần trừ nợ và có thể bằng 0, nên câu SQL mới đọc bảng này phải bỏ dòng `amount = 0` khi tính nợ. `down` dừng nếu đã có dòng dùng `other_amount`.
+- Khác chung = số tiền phiếu trừ tổng (`amount` + `other_amount`). Nội dung không trừ nợ không nhận Khác theo phiếu.
+- Phiếu chi Đã duyệt, Đã chi: tổng `other_amount` ghi một dòng Giá vốn nhóm `CHI_NGOAI_PHIEU_DV` (`voucher-opex.sync.ts`), không trừ vào lãi từng xe. Phiếu thu không tự ghi doanh thu.
+- Danh sách phiếu lọc `caseId` theo cả dòng chia, trả `caseShare` là phần của đúng phiếu dịch vụ đó.
+- `outstandingAmount`, `overCollectedAmount` của phiếu dịch vụ lấy theo sổ công nợ từng bên (KINDU-6550), xem skill `cases-garage` mục 4b. Theo người trả ghi trên phiếu thu thì đọc `GET cases-garage/:id/financial-summary` (`receivable.payers[]`).
+- Smoke: `CASE_OTHER_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-case-other` (24 kiểm tra).

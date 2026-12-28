@@ -55,6 +55,7 @@ for (const p of [
   'cashflow-garage/debts/customers',
   'cashflow-garage/debts/suppliers',
   'cashflow-garage/debts/overview',
+  'cashflow-garage/debts/overview/excess/over-paid/cases',
   'cases-garage',
   'cases-garage/services',
   'cases-garage/gross-profit-report',
@@ -195,6 +196,50 @@ check(
   'overview: ròng = còn phải thu − còn phải trả',
   num(M.netBalance) === num(M.remainingReceivable) - num(M.remainingPayable),
   `${M.netBalance}`,
+);
+// Thu dư, chi dư, chi vượt phần NCC (KINDU-4960): công thức số dư và danh sách phiếu khớp thẻ.
+check(
+  'overview: phát sinh − đã thu/trả + dư = còn nợ (cả hai chiều)',
+  num(M.totalReceivable - M.paidReceivable + M.overCollected) ===
+    num(M.remainingReceivable) &&
+    num(M.totalPayable - M.paidPayable + M.overPaid) ===
+      num(M.remainingPayable),
+  JSON.stringify(M),
+);
+for (const [kind, key] of [
+  ['over-collected', 'overCollected'],
+  ['over-paid', 'overPaid'],
+  ['supplier-excess', 'supplierExcess'],
+]) {
+  const r = await get(
+    `/api/v2/cashflow-garage/debts/overview/excess/${kind}/cases?pageSize=200`,
+  );
+  const s = r.body?.extraData?.summary ?? {};
+  const list = rows(r.body);
+  console.log(`INFO ${kind}: ${num(M[key])} / ${M[`${key}Count`]} phiếu`);
+  check(
+    `excess ${kind}: tổng và số phiếu = thẻ tổng quan`,
+    r.status === 200 &&
+      num(s.excessAmount) === num(M[key]) &&
+      s.caseCount === M[`${key}Count`] &&
+      r.body?.pagination?.total === s.caseCount,
+    `${r.status} ${s.excessAmount}/${M[key]} ${s.caseCount}/${M[`${key}Count`]}`,
+  );
+  check(
+    `excess ${kind}: mỗi phiếu có số vượt > 0, bằng đã thu/trả − phát sinh, giảm dần`,
+    list.every(
+      (x, i) =>
+        x.excessAmount > 0 &&
+        num(x.paidAmount - x.totalAmount) === num(x.excessAmount) &&
+        (i === 0 || list[i - 1].excessAmount >= x.excessAmount),
+    ),
+    JSON.stringify(list.slice(0, 2)),
+  );
+}
+check(
+  'excess kind lạ -> 400',
+  (await get('/api/v2/cashflow-garage/debts/overview/excess/abc/cases'))
+    .status === 400,
 );
 check(
   'analytics top mặc định theo xe',

@@ -61,6 +61,8 @@ export type MoneySet = Record<V1DiffField, unknown>;
 export interface V1DiffSources {
   status: string;
   receipts: number;
+  /** Thu dư theo từng bên; bên kia còn nợ thì còn phải thu lớn hơn `tổng − đã thu`. */
+  overCollected?: number;
   /** Chiết khấu TK 521 trên bút toán lãi gộp. */
   discount: number;
   /** HH chung của phiếu hoàn thành (KGara `TienFeedback`), nằm trong chi phí V2. */
@@ -109,7 +111,10 @@ function cause(
     return toAmount(v2[field]) === null ? 'NOT_COMPLETED' : UNEXPLAINED;
   }
   if (field === 'outstanding') {
-    return same(v2.outstanding, Math.max(0, zero(v2.total) - src.receipts))
+    return same(
+      v2.outstanding,
+      Math.max(0, zero(v2.total) - src.receipts + (src.overCollected ?? 0)),
+    )
       ? 'ERP_RECEIPTS_ONLY'
       : UNEXPLAINED;
   }

@@ -23,6 +23,7 @@ export function toCashflowVoucherRow(
     partnerName: v.partnerName ?? null,
     payerType: v.payerType,
     note: v.note ?? null,
+    otherNote: v.otherNote ?? null,
     source: v.source,
     createdBy: v.createdBy ?? null,
     isAutoExpected: v.isAutoExpected,

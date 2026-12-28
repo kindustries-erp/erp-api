@@ -36,6 +36,11 @@ import {
   partnerByTaxCodeSql,
   partnerOfGarageCaseSql,
 } from '../helpers/posting-partner.sql';
+import {
+  ASSET_ORDERS_SQL,
+  type AssetOrderRow,
+  withAssetOrder,
+} from '../helpers/asset-order-invoice';
 import type { InvoiceOffsetRow } from '../helpers/invoice-offset.mapper';
 
 /** `$1` là trạng thái thuế không còn hiệu lực. Hóa đơn điều chỉnh âm không hạch toán tự động. */
@@ -160,7 +165,32 @@ export class InvoicePostingSourceAdapter implements PostingSourcePort {
     return (await this.build(manager, rows))[0] ?? null;
   }
 
+  /** Dựng nguồn hóa đơn rồi thay phần tài sản của đơn mua chung bằng TK treo chờ hóa đơn. */
   private async build(
+    manager: EntityManager,
+    rows: InvoiceSourceRow[],
+  ): Promise<PostingSource[]> {
+    const sources = await this.buildBase(manager, rows);
+    const purchaseIds = rows
+      .filter((r) => r.direction === 'IN')
+      .map((r) => r.id);
+    if (!purchaseIds.length) return sources;
+    const orders: AssetOrderRow[] = await manager.query(ASSET_ORDERS_SQL, [
+      purchaseIds,
+    ]);
+    if (!orders?.length) return sources;
+    const { purchaseAccrualId } = await this.rules.defaults(manager);
+    const orderOf = new Map(orders.map((o) => [o.invoice_id, o]));
+    return sources.map((source) =>
+      withAssetOrder(
+        source,
+        orderOf.get(source.sourceId),
+        purchaseAccrualId ?? null,
+      ),
+    );
+  }
+
+  private async buildBase(
     manager: EntityManager,
     rows: InvoiceSourceRow[],
   ): Promise<PostingSource[]> {

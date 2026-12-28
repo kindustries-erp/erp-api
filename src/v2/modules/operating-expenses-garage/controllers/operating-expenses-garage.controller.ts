@@ -27,6 +27,7 @@ import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   ApplyRecurringOperatingExpenseGarageDto,
+  GarageDepreciationQueryDto,
   CreateOperatingExpenseGarageDto,
   OperatingExpenseGarageListResponseDto,
   QueryOperatingExpenseGarageDto,
@@ -89,6 +90,13 @@ export class OperatingExpensesGarageController {
       filters,
       branchId,
     );
+  }
+
+  @RequirePermissions(perm(ErpAction.READ))
+  @ApiOperation({ summary: 'Khấu hao theo tháng từ sổ tài sản, chỉ đọc' })
+  @Get('depreciation')
+  depreciation(@Query() query: GarageDepreciationQueryDto) {
+    return this.service.depreciation(query.from, query.to);
   }
 
   @RequirePermissions(perm(ErpAction.READ))

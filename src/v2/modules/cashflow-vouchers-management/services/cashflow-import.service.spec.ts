@@ -115,6 +115,7 @@ function setup(
   };
   let seq = 0;
   const codes = {
+    lockSeries: jest.fn(() => Promise.resolve()),
     next: jest.fn(() =>
       Promise.resolve(`BNK-20261201-${String(++seq).padStart(4, '0')}`),
     ),
@@ -162,11 +163,17 @@ describe('CashflowImportService.import', () => {
         row({ creditAmount: 0 }),
       ]),
     );
-    const { svc, saved, batches, manager, dataSource } = setup();
+    const { svc, saved, batches, manager, codes, dataSource } = setup();
     const res = await svc.import(
       [file],
       { bankAccountId: ACC, branchId: BRANCH },
       'u1',
+    );
+
+    // Khóa dãy số trước khóa tài khoản, nếu không sẽ khóa chéo với lệnh nhập tay
+    expect(codes.lockSeries).toHaveBeenCalledWith(manager, 'BANK');
+    expect(codes.lockSeries.mock.invocationCallOrder[0]).toBeLessThan(
+      manager.query.mock.invocationCallOrder[0],
     );
 
     expect(parse).toHaveBeenCalledWith(
@@ -370,6 +377,23 @@ describe('CashflowImportService.rollbackBatch', () => {
       usage: { netOffs: 1 },
     });
     await expect(svc.rollbackBatch('x')).rejects.toThrow('cấn trừ: 1');
+  });
+
+  it('chặn khi dòng trong lô có tệp đính kèm, không xóa dòng nào', async () => {
+    const { svc, manager } = setup({
+      batch: [{ id: 'a', inScope: true }],
+      usage: { attachments: 2 },
+    });
+    await expect(svc.rollbackBatch('x')).rejects.toThrow(
+      '2 dòng đang có tệp đính kèm',
+    );
+    const sqls = manager.query.mock.calls.map(([sql]) => sql);
+    expect(sqls.join()).toContain(
+      "f.owner_type = 'CASHFLOW_MANAGEMENT_VOUCHER'",
+    );
+    expect(sqls.some((sql) => sql.includes('SET is_deleted = true'))).toBe(
+      false,
+    );
   });
 
   it('chặn khi dòng trong lô còn bút toán', async () => {

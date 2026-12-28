@@ -31,6 +31,25 @@ const toPartner = (r: Row): GarageTopDebtPartner => ({
   caseCount: Number(r.case_count) || 0,
 });
 
+/** Số tổng khi chưa có dữ liệu. */
+export const EMPTY_DEBTS_SUMMARY: GarageDebtsAnalyticsResponse['summary'] = {
+  totalReceivable: 0,
+  paidReceivable: 0,
+  remainingReceivable: 0,
+  totalPayable: 0,
+  paidPayable: 0,
+  remainingPayable: 0,
+  netBalance: 0,
+  collectionRate: 0,
+  paymentRate: 0,
+  overCollected: 0,
+  overCollectedCount: 0,
+  overPaid: 0,
+  overPaidCount: 0,
+  supplierExcess: 0,
+  supplierExcessCount: 0,
+};
+
 /** Ghép kết quả 5 truy vấn thành response analytics. */
 export function buildAnalyticsResponse(
   r: Row,
@@ -57,6 +76,12 @@ export function buildAnalyticsResponse(
       netBalance: num(r.remaining) - num(p.remaining),
       collectionRate: rate(num(r.paid), num(r.total)),
       paymentRate: rate(num(p.paid), num(p.total)),
+      overCollected: num(r.overpaid),
+      overCollectedCount: Number(r.overpaid_count) || 0,
+      overPaid: num(p.overpaid),
+      overPaidCount: Number(p.overpaid_count) || 0,
+      supplierExcess: num(p.supplier_excess),
+      supplierExcessCount: Number(p.supplier_excess_count) || 0,
     },
     agingComparison: buildAgingComparison(rt, pt),
     timeHorizons: {
