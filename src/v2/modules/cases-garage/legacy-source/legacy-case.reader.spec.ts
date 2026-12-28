@@ -52,18 +52,48 @@ describe('LegacyCaseReader', () => {
     expect(rows).toEqual([{ id: 'a1', amount: 2_000_000, payerType: 'KH' }]);
   });
 
-  it('settlementSums: phiếu NATIVE lấy đã thu từ sổ nợ V2', async () => {
-    const query = jest
-      .fn()
-      .mockImplementation((sql: string) =>
-        Promise.resolve(
-          sql.includes("cg.origin = 'NATIVE'")
-            ? [{ caseId: 'n1', receipts: '2000000.00' }]
-            : [],
-        ),
-      );
-    const sums = await reader({ query }).settlementSums(['n1', 'k1']);
-    expect(sums.get('n1')).toMatchObject({ receipts: 2_000_000, payments: 0 });
+  it('settlementSums: sổ nợ đọc cho mọi phiếu, chỉ phiếu NATIVE lấy đã thu từ đó', async () => {
+    const query = jest.fn().mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes("cg.origin = 'NATIVE'")
+          ? [
+              {
+                caseId: 'n1',
+                native: true,
+                original: '5400000.00',
+                settled: '3500000.00',
+                insurerOriginal: '2160000.00',
+                insurerSettled: '0',
+                insurerOverCollected: '0',
+                overCollected: '260000.00',
+                customerOutstanding: '0',
+                insurerOutstanding: '2160000.00',
+              },
+              { caseId: 'g1', native: false, settled: '900.00' },
+            ]
+          : [],
+      ),
+    );
+    const sums = await reader({ query }).settlementSums(['n1', 'g1', 'k1']);
+    expect(sums.get('n1')).toMatchObject({
+      receipts: 3_500_000,
+      insurerReceipts: 0,
+      payments: 0,
+      ledger: {
+        original: 5_400_000,
+        settled: 3_500_000,
+        overCollected: 260_000,
+        customerOutstanding: 0,
+        insurerOutstanding: 2_160_000,
+        insurerOriginal: 2_160_000,
+        insurerSettled: 0,
+        insurerOverCollected: 0,
+      },
+    });
+    expect(sums.get('g1')).toMatchObject({
+      receipts: 0,
+      ledger: { settled: 900 },
+    });
     expect(sums.has('k1')).toBe(false);
   });
 

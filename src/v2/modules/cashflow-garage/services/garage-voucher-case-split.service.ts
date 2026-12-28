@@ -13,6 +13,7 @@ export interface VoucherCaseShare {
   caseId: string;
   amount: number;
   splitId: string | null;
+  debtLines?: CaseSplitInput['debtLines'];
 }
 
 /** Kết quả chuẩn bị khi sửa phiếu: `splits` undefined = giữ nguyên các dòng đang có. */
@@ -20,6 +21,10 @@ export interface CaseSplitUpdatePlan {
   caseId?: string | null;
   splits?: CaseSplitInput[];
 }
+
+/** `acceptOver` chỉ là xác nhận của lần lưu, không ghi lại. */
+const storedDebtLines = (lines: CaseSplitInput['debtLines']) =>
+  lines?.length ? lines.map(({ acceptOver: _ok, ...line }) => line) : null;
 
 /**
  * Cấn trừ một phiếu thu chi garage vào nhiều phiếu dịch vụ (`cashflow_voucher_case_splits_garage`).
@@ -80,6 +85,9 @@ export class GarageVoucherCaseSplitService {
           voucherId,
           caseId: s.caseId,
           amount: toMoney(s.amount).toFixed(2),
+          debtLines: storedDebtLines(s.debtLines),
+          otherAmount: toMoney(s.otherAmount ?? 0).toFixed(2),
+          otherNote: s.otherAmount ? s.otherNote?.trim() || null : null,
           sortOrder: i,
         }),
       );
@@ -101,10 +109,14 @@ export class GarageVoucherCaseSplitService {
       id: r.id,
       caseId: r.caseId,
       amount: toMoney(r.amount),
+      ...(r.debtLines?.length ? { debtLines: r.debtLines } : {}),
+      ...(toMoney(r.otherAmount ?? 0) > 0
+        ? { otherAmount: toMoney(r.otherAmount), otherNote: r.otherNote }
+        : {}),
     }));
   }
 
-  /** Phần tiền theo từng phiếu DV: có dòng chia thì theo dòng, không thì cả phiếu vào `caseId`. */
+  /** Phần trừ nợ theo từng phiếu DV (0 khi dòng chỉ có tiền khác): có dòng chia thì theo dòng, không thì cả phiếu vào `caseId`. */
   async sharesOf(
     manager: EntityManager,
     voucher: CashflowVoucherGarage,

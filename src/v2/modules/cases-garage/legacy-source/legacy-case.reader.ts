@@ -9,9 +9,10 @@ import {
   CaseSettlementSums,
   summarizeSettlements,
 } from '../rules/case-settlement.rules';
+import type { CaseReceivableLedger } from '../rules/case-receivable-ledger.rules';
 import { findOjInvoicedCaseIds } from '../rules/case-oj-debt.rules';
 import { LEGACY_PAID_EXTRAS_BY_CASE_SQL } from './legacy-case-commission.sql';
-import { NATIVE_RECEIPT_SUMS_BY_CASE_SQL } from '../helpers/case-native-settlement.sql';
+import { RECEIVABLE_LEDGER_BY_CASE_SQL } from '../helpers/case-receivable-ledger.sql';
 import {
   type CaseSettlementDetail,
   readCaseSettlements,
@@ -84,6 +85,24 @@ LEFT JOIN LATERAL (
 WHERE l.case_id = $1
 ORDER BY l.created_at DESC, l.id`;
 
+interface LedgerRow extends Record<keyof CaseReceivableLedger, string> {
+  caseId: string;
+  native: boolean;
+}
+
+const money = (value: string) => Math.round((Number(value) || 0) * 100) / 100;
+
+const toLedger = (row: LedgerRow): CaseReceivableLedger => ({
+  original: money(row.original),
+  settled: money(row.settled),
+  overCollected: money(row.overCollected),
+  customerOutstanding: money(row.customerOutstanding),
+  insurerOutstanding: money(row.insurerOutstanding),
+  insurerOriginal: money(row.insurerOriginal),
+  insurerSettled: money(row.insurerSettled),
+  insurerOverCollected: money(row.insurerOverCollected),
+});
+
 /** Cùng cách chọn dòng lãi gộp với projector: theo mã hồ sơ, hoặc số chứng từ cùng đơn vị KGara. */
 const CASE_JOURNAL_SQL = `
 SELECT p.raw_data->'journal_items' AS "journalItems"
@@ -111,9 +130,10 @@ export class LegacyCaseReader {
     ids: string[],
   ): Promise<Map<string, CaseSettlementSums>> {
     if (!ids.length) return new Map();
-    const nativeReceipts: Promise<
-      { caseId: string; receipts: string; insurerReceipts: string }[]
-    > = this.links.query(NATIVE_RECEIPT_SUMS_BY_CASE_SQL, [ids]);
+    const ledgers: Promise<LedgerRow[]> = this.links.query(
+      RECEIVABLE_LEDGER_BY_CASE_SQL,
+      [ids],
+    );
     const paidExtras: Promise<
       { caseId: string; commissionPaid: string; supplierExcess: string }[]
     > = this.links.query(LEGACY_PAID_EXTRAS_BY_CASE_SQL, [ids]);
@@ -135,13 +155,15 @@ export class LegacyCaseReader {
         supplierExcess: Number(row.supplierExcess) || 0,
       });
     }
-    // Phiếu NATIVE không có cấn trừ V1: đã thu lấy từ sổ nợ V2.
-    for (const row of await nativeReceipts) {
+    // Phiếu NATIVE không có cấn trừ V1: đã thu cũng lấy từ sổ nợ V2.
+    for (const row of await ledgers) {
       sums.set(row.caseId, {
         ...(sums.get(row.caseId) ?? summarizeSettlements([])),
-        receipts: Math.round((Number(row.receipts) || 0) * 100) / 100,
-        insurerReceipts:
-          Math.round((Number(row.insurerReceipts) || 0) * 100) / 100,
+        ...(row.native && {
+          receipts: money(row.settled),
+          insurerReceipts: money(row.insurerSettled),
+        }),
+        ledger: toLedger(row),
       });
     }
     return sums;

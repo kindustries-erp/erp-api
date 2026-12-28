@@ -64,7 +64,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 
 ## 5. Kiểm thử
 - Jest: `bunx jest src/v2/modules/cashflow-vouchers-management`.
-- Smoke (CÓ GHI DB, không chạy production): `test/smoke/cashflow-vouchers-management.smoke.mjs` phần A (đọc), B (tạo tay → import → rollback), C (link HĐ), D (link phiếu garage). Dòng thử bị xóa mềm. Có thêm mục C2b (xuất Excel kèm hóa đơn LINK). Mục B7 kiểm file mẫu, kiểm tra không ghi, hai tệp chồng ngày, nghi trùng, số dư, lịch sử và tải file gốc. Mục B8 kiểm khoảng thiếu: import hở, bù, hoàn tác lô bù (dùng ngày 03–05/12/2026). Kết quả 2026-12-18 trên `erp_demo`: 81/81.
+- Smoke (CÓ GHI DB, không chạy production): `test/smoke/cashflow-vouchers-management.smoke.mjs` phần A (đọc), B (tạo tay → import → rollback), C (link HĐ), D (link phiếu garage). Dòng thử bị xóa mềm. Có thêm mục C2b (xuất Excel kèm hóa đơn LINK). Mục B7 kiểm file mẫu, kiểm tra không ghi, hai tệp chồng ngày, nghi trùng, số dư, lịch sử và tải file gốc. Mục B8 kiểm khoảng thiếu: import hở, bù, hoàn tác lô bù (dùng ngày 03–05/12/2026). Lọc và column-options số hóa đơn: A6 báo BỎ QUA khi DB không có dòng tiền gắn hóa đơn, C2c kiểm trên dòng vừa link. B3 theo luật nhóm suy từ mục đích: chỉ chặn mục đích sai chiều thu chi. Kết quả 2026-12-27 trên `erp_demo`: 88/88, bỏ qua 1 (chỉ đọc: 24/24, bỏ qua 1). Dòng B2 tạo tay không tự dọn: xóa mềm theo id in ở cuối.
 
 ## 6. Tài khoản gợi ý theo phân loại (2026-12-13)
 
@@ -96,3 +96,10 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Thu chi bỏ `INTERNAL_TRANSFER`; số dư giữ cả chuyển nội bộ, khớp B03 60/70.
 - Khóa đối tượng: `id_<uuid>` (đã gắn danh mục), `name_<tên>`, `blank` (không có tên). `GET /?partnerKey=` + `date_from`/`date_to` trả đúng các giao dịch của dòng đó, cũng bỏ chuyển nội bộ.
 - Smoke chỉ đọc: `test/smoke/finance-overview-v2.smoke.mjs` (31 kiểm tra).
+
+## Đính kèm (2026-12-27, KINDU-6519)
+
+- `GET|POST :id/attachments`, `GET|DELETE :id/attachments/:fileId…` (`CashflowManagementAttachmentsController`, `CashflowAttachmentsFacade`), owner `CASHFLOW_MANAGEMENT_VOUCHER` của `file-attachments`, tối đa 3 tệp. Không có migration.
+- Xem cần quyền đọc, thêm và xóa cần quyền sửa của đúng nguồn (ngân hàng hoặc sổ quỹ) và đúng chi nhánh: `cashflow-management-file-owner.policy.ts`.
+- Hoàn tác lô bị chặn khi có dòng còn tệp đính kèm.
+- Smoke: `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn).

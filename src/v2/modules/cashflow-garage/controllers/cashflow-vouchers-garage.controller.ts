@@ -26,13 +26,15 @@ import { CashflowPartnerGarageService } from '../services/cashflow-partner-garag
 import { CashflowVoucherGarageAllocationService } from '../services/cashflow-voucher-garage-allocation.service';
 import { CashflowVoucherGarageInsightService } from '../services/cashflow-voucher-garage-insight.service';
 import { CashflowVoucherGarageQueryService } from '../services/cashflow-voucher-garage-query.service';
+import { VoucherCaseDebtLinesService } from '../services/voucher-case-debt-lines.service';
 
 const CASHFLOW = ErpResource.GARAGE_CASHFLOW;
 const READ = { resource: CASHFLOW, action: ErpAction.READ };
 
 /**
  * Phiếu thu chi garage v2 (chỉ đọc). Lệnh ghi đi qua orchestrator `debts-flow-garage`.
- * Route cố định (`column-options`, `dashboard`, `stats`, `duplicate-check`, `partners`) đứng trước `:id`.
+ * Route cố định (`column-options`, `dashboard`, `stats`, `duplicate-check`, `partners`,
+ * `case-debt-lines`) đứng trước `:id`.
  */
 @ApiTags('cashflow-garage')
 @ApiBearerAuth()
@@ -44,6 +46,7 @@ export class CashflowVouchersGarageController {
     private readonly insight: CashflowVoucherGarageInsightService,
     private readonly allocations: CashflowVoucherGarageAllocationService,
     private readonly partners: CashflowPartnerGarageService,
+    private readonly debtLines: VoucherCaseDebtLinesService,
   ) {}
 
   @RequirePermissions(READ)
@@ -133,6 +136,20 @@ export class CashflowVouchersGarageController {
   @Get('vouchers/partners')
   partnerSuggestions(@Query() q: QueryCashflowPartnerGarageDto) {
     return this.partners.search(q.search, q.limit ?? 10);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary: 'Các khoản nợ của phiếu dịch vụ để chọn khi lập phiếu',
+  })
+  @Get('vouchers/case-debt-lines')
+  caseDebtLines(
+    @Query('caseId', ParseUUIDPipe) caseId: string,
+    @CurrentBranchId() branchId: string | undefined,
+    @Query('voucherId', new ParseUUIDPipe({ optional: true }))
+    voucherId?: string,
+  ) {
+    return this.debtLines.find(branchId, caseId, voucherId);
   }
 
   @RequirePermissions(READ)

@@ -12,12 +12,14 @@ import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/post
 
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
+import { CashflowAttachmentsFacade } from './cashflow-attachments.facade';
 import { CashflowImportFacade } from './cashflow-import.facade';
 import { CashflowOverviewFacade } from './cashflow-overview.facade';
 import { CashflowMastersLookupModule } from './cashflow-masters-lookup.module';
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
 import { CashflowImportController } from './controllers/cashflow-import.controller';
+import { CashflowManagementAttachmentsController } from './controllers/cashflow-management-attachments.controller';
 import { CashflowManagementCommandController } from './controllers/cashflow-management-command.controller';
 import { CashflowManagementExportController } from './controllers/cashflow-management-export.controller';
 import { CashflowManagementReadController } from './controllers/cashflow-management-read.controller';
@@ -29,6 +31,7 @@ import { CashflowVoucherManagement } from './entities/cashflow-voucher-managemen
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
 import { CashflowB03ReportService } from './services/cashflow-b03-report.service';
 import { CashflowImportFileOwnerPolicy } from './helpers/cashflow-import-file-owner.policy';
+import { CashflowManagementFileOwnerPolicy } from './helpers/cashflow-management-file-owner.policy';
 import { CashflowImportBatchService } from './services/cashflow-import-batch.service';
 import { CashflowImportPreviewService } from './services/cashflow-import-preview.service';
 import { CashflowImportReaderService } from './services/cashflow-import-reader.service';
@@ -88,6 +91,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementExportController,
     CashflowImportController,
     CashflowManagementCommandController,
+    CashflowManagementAttachmentsController,
     CashflowOverviewController,
     CashflowManagementReadController,
   ],
@@ -111,6 +115,8 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowImportBatchService,
     CashflowStatementGapService,
     CashflowImportFileOwnerPolicy,
+    CashflowManagementFileOwnerPolicy,
+    CashflowAttachmentsFacade,
     CashflowMasterService,
     CashflowMasterBalanceService,
     CashflowPostingService,

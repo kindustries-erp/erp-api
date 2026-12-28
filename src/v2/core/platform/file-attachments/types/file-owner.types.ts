@@ -9,6 +9,8 @@ export const FileOwnerType = {
   GARAGE_CASE_RECONCILIATION: 'GARAGE_CASE_RECONCILIATION',
   /** File sao kê gốc của một lần import (dòng tiền v2). */
   CASHFLOW_IMPORT_BATCH: 'CASHFLOW_IMPORT_BATCH',
+  /** Chứng từ kèm một dòng sao kê hoặc phiếu sổ quỹ (dòng tiền v2). */
+  CASHFLOW_MANAGEMENT_VOUCHER: 'CASHFLOW_MANAGEMENT_VOUCHER',
 } as const;
 export type FileOwnerType = (typeof FileOwnerType)[keyof typeof FileOwnerType];
 

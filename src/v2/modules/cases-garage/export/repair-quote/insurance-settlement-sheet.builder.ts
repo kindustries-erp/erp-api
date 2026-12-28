@@ -1,10 +1,8 @@
 import type * as ExcelJS from 'exceljs';
 import { INSURANCE_SETTLEMENT_COMPANY } from './insurance-settlement-company.config';
-import type {
-  QuotePartyAmounts,
-  RepairQuoteInsurance,
-} from './repair-quote-insurance.model';
+import type { RepairQuoteInsurance } from './repair-quote-insurance.model';
 import type { RepairQuoteModel } from './repair-quote.model';
+import { putPayerSplit, type SplitColumns } from './repair-quote-split.builder';
 import {
   ALL,
   estimateRowHeight,
@@ -43,6 +41,14 @@ const LABEL_SPAN = 7;
 const COLS = WIDTHS_PT.length;
 const FONT = 'Times New Roman';
 
+/** Vị trí bảng chia theo bên trả, thẳng mép phải bảng hạng mục. */
+const SPLIT_COLUMNS: SplitColumns = {
+  internal: [3, 1],
+  customer: [4, 4],
+  insurer: [8, 2],
+  total: [10, 2],
+};
+
 const cell: CellStyle = { border: ALL, wrap: true };
 const center: CellStyle = { ...cell, align: 'center' };
 const money: CellStyle = { ...cell, align: 'right', numFmt: MONEY };
@@ -57,7 +63,7 @@ export function buildInsuranceSettlementSheet(
   setupQuotePage(sheet, INSURANCE_SETTLEMENT_COLUMN_WIDTHS);
   let r = putHeading(g, party, insurance.insurerName);
   r = putLines(g, r + 1, insurance);
-  r = putSplit(g, r + 2, insurance.split);
+  r = putPayerSplit(g, r + 2, insurance, SPLIT_COLUMNS);
   putSigners(g, r + 2, party.advisorName);
 }
 
@@ -203,36 +209,6 @@ function putLines(
     g.put(r, COL.price, value, { ...head, numFmt }, 4);
   }
   return r;
-}
-
-/** Bảng chia theo bên trả, thẳng mép phải cột Tổng thành; trả về dòng cuối. */
-function putSplit(
-  g: QuoteGrid,
-  top: number,
-  split: RepairQuoteInsurance['split'],
-): number {
-  const style: CellStyle = { ...center, bold: true, italic: true };
-  const columns: [string, QuotePartyAmounts, number, number][] = [
-    ['Nội bộ thanh toán', split.internal, 3, 1],
-    ['Khách hàng thanh toán', split.customer, 4, 4],
-    ['BH thanh toán', split.insurer, 8, 2],
-    ['Tổng thành', split.total, 10, 2],
-  ];
-  const rows: [string, keyof QuotePartyAmounts][] = [
-    ['Thành tiền', 'preTax'],
-    ['Thuế', 'tax'],
-    ['Tổng cộng', 'afterTax'],
-  ];
-  g.put(top, 1, null, style, 2);
-  for (const [label, , col, span] of columns)
-    g.put(top, col, label, style, span);
-  rows.forEach(([label, key], i) => {
-    const r = top + i + 1;
-    g.put(r, 1, label, { ...style, align: 'right' }, 2);
-    for (const [, amounts, col, span] of columns)
-      g.put(r, col, amounts[key], { ...style, numFmt: MONEY }, span);
-  });
-  return top + rows.length;
 }
 
 function putSigners(g: QuoteGrid, top: number, advisorName: string): void {

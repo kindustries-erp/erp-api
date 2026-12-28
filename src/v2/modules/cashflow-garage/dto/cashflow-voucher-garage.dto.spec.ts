@@ -26,7 +26,7 @@ describe('CreateCashflowVoucherGarageDto', () => {
     );
   });
 
-  it('từ chối số tiền không dương, loại phiếu lạ, ngày sai, payer lạ, caseId không phải UUID', () => {
+  it('từ chối số tiền âm, loại phiếu lạ, ngày sai, payer lạ, caseId không phải UUID', () => {
     for (const bad of [
       { amount: 0 },
       { amount: -5 },
@@ -125,13 +125,14 @@ describe('caseSplits', () => {
     );
   });
 
-  it('từ chối phiếu DV trùng, số tiền không dương, id sai, quá 20 dòng', () => {
+  it('từ chối phiếu DV trùng, số tiền âm, id sai, quá 20 dòng', () => {
     for (const caseSplits of [
       [
         { caseId: c1, amount: 1 },
         { caseId: c1, amount: 2 },
       ],
-      [{ caseId: c1, amount: 0 }],
+      [{ caseId: c1, amount: -1 }],
+      [{ caseId: c1, amount: 1, otherAmount: -1 }],
       [{ caseId: 'abc', amount: 1 }],
       Array.from({ length: 21 }, (_, i) => ({
         caseId: `${String(i).padStart(8, '0')}-1111-4111-8111-111111111111`,

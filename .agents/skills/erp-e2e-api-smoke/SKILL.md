@@ -49,6 +49,7 @@ Trước khi chạy: xác nhận `DATABASE_URL` trong `.env` không phải produ
 ## 3b. Chi nhánh trong smoke Garage V2
 
 - Từ 2026-11-25, Garage V2 (`cases-garage`, `debts-garage`, `debts-flow-garage`, `cashflow-vouchers-garage`) nhận header tùy chọn `x-erp-branch-id` = `branches_management.id`; header `x-kgara-branch-id` không còn tác dụng ở V2 (V1 vẫn dùng).
+- Thu dư, chi dư, chi vượt phần NCC (2026-12-27, KINDU-4960): `garage-debts-v2` (57 kiểm tra) so thẻ với danh sách và công thức còn nợ; `garage-v2-branch-scope` (34 kiểm tra, có ghi, chỉ DB demo/test) so thẻ với danh sách theo từng chi nhánh.
 - Env: `E2E_ERP_BRANCH_ID` / `E2E_ERP_OTHER_BRANCH_ID` (`cases-garage-v2`, `garage-workshop`, bỏ trống là không chi nhánh), `E2E_SYNC_BRANCH` (id ERP), `E2E_BRANCH_ID` (`garage-debts-v2`, tùy chọn; so V1/V2 thì chạy không chi nhánh vì V1 không lọc theo chi nhánh ERP).
 - Staging `erp_greenway_staging` (từ 2026-11-28 là bản sao production, id chi nhánh đổi): PQ `6d37f290-b465-4af1-91b6-265ced4b30bb` (đang chứa toàn bộ xe), GR `24a3223b-fb69-4266-bae4-ba7dac601be6`, GN `0155ec21-e974-4591-abd3-0891ebee6d0b`. `garage-v2-branch-scope` cần chi nhánh A có xe: dùng `E2E_ERP_BRANCH_IDS=<PQ>,<GR>`. Id có thể đổi sau mỗi lần ghi đè DB; kiểm lại bằng `SELECT id, code FROM branches_management`.
 - `garage-kgara-commission` (hoa hồng KGara theo đơn, task 4.3.1): mặc định chỉ đọc (16 kiểm: ca HH chung `GR-PDV2610-0004` V1 = V2 và số chuẩn, khách + bảo hiểm + chưa phân bên = tổng, sổ nợ NCC không gồm HH chung; ca môi giới đã trả `GR-PDV2610-0001`; Excel V1 có 3 cột hoa hồng). `-- --write` thêm 9 kiểm: phiếu 6.1 không gắn phiếu dịch vụ hoặc gắn phiếu không có HH môi giới bị 400; phiếu 6.1 Đã chi 100.000 trừ đúng dòng `COMMISSION_BROKER`, NCC không đổi; xóa thì trở lại. Xóa phiếu V1 để lại bản sao V2 `CANCELLED` và cặp phân bổ/đảo trong `debt_allocations_garage` (thiết kế chỉ ghi thêm), số dư không đổi. Env: `E2E_COMMISSION_CASE`, `E2E_COMMISSION_PAID_CASE`. Staging qua Tailscale: `E2E_API_URL=http://100.75.67.115:10013`.
@@ -184,3 +185,14 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 ## Smoke phiếu nhập ba trạng thái hóa đơn (2026-12-25, KINDU-6266)
 
 `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-receipt-invoice` (32 kiểm tra, CÓ GHI DB dev/demo; env như `garage-invoice-offset`). Kiểm: nhập kho không khai hóa đơn, tự khớp khi hóa đơn về sau và về trước, khớp một phần và vượt số, lệch giá 4%, chốt và bỏ chốt khi hàng đã xuất một phần, hóa đơn thay thế bù phần đã chốt, hai lệnh khớp song song, hủy phiếu đã khớp; nhóm H: chọn một hóa đơn cho phiếu ba món, nhớ tên, một món lỗi thì hủy hết, một phiếu hai hóa đơn, hai phiếu một hóa đơn, tự khớp cả phiếu. API tắt `GARAGE_INVOICE_ACCRUAL_FROM` thì bỏ qua kiểm 335.
+
+## Smoke gắn sao kê vào phiếu thu chi Garage (2026-12-27, KINDU-6514)
+
+`STATEMENT_LINK_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-statement-link` (34 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn; env như trên). Kiểm: thứ tự gợi ý, tìm theo mã, số tiền, nội dung không cần dấu, biển số viết liền, phân trang, gắn, gỡ, hai phiếu chung một dòng, vượt tiền 400, gắn dòng khác 409, phiếu chi theo đơn mua rút bút toán khi gắn và có lại khi gỡ. Dòng tiền thử tạo bằng một lô import sổ quỹ để hoàn tác qua API. Quyền nguồn (403) do unit test kiểm.
+
+## Smoke chọn khoản nợ và đính kèm sao kê (2026-12-27, KINDU-6519)
+
+- `DEBT_LINES_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-debt-lines` (21 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): trừ đúng khoản đã chọn, ô Khác có lý do, vượt còn nợ, hủy phiếu thì nợ về như cũ.
+- `CASE_OTHER_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-case-other` (24 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): Thu dư, Chi dư cần `acceptOver`, Khác theo phiếu dịch vụ, Giá vốn theo phần chi Khác, phiếu chia nhiều phiếu dịch vụ.
+- `COLLECTION_SPLIT_SMOKE_WRITE=1 bun run test:smoke:garage-case-collection-split` (9 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): khách trả dư mà bảo hiểm còn nợ thì danh sách, bộ lọc, tab Tài chính, công nợ theo khách và Excel cùng số.
+- `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): tải 3 tệp, chặn tệp thứ tư, xem, xóa, chặn hoàn tác lô còn tệp.

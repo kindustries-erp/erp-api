@@ -13,7 +13,12 @@ function makeVoucher() {
     updateVoucher: jest.fn().mockResolvedValue({}),
     changeVoucherStatus: jest.fn().mockResolvedValue({}),
   };
-  return { c: new CashflowVoucherCommandsController(flow as never), flow };
+  const lines = { assertCanSave: jest.fn().mockResolvedValue(undefined) };
+  return {
+    c: new CashflowVoucherCommandsController(flow as never, lines as never),
+    flow,
+    lines,
+  };
 }
 function makeAlloc() {
   const flow = {
@@ -70,6 +75,19 @@ describe('CashflowVoucherCommandsController', () => {
       input,
       metaOf({ dryRun: true }),
     );
+  });
+
+  it('kèm dòng sao kê: kiểm quyền nguồn trước, thiếu quyền thì không ghi phiếu', async () => {
+    const { c, flow, lines } = makeVoucher();
+    const dto = { amount: 1, managementVoucherId: 'm1' } as never;
+    await c.create(dto, 'k', 'B1', req);
+    expect(lines.assertCanSave).toHaveBeenCalledWith('u1', 'B1', null, 'm1');
+    await c.update(ID, dto, 'k', 'B1', req);
+    expect(lines.assertCanSave).toHaveBeenLastCalledWith('u1', 'B1', ID, 'm1');
+    flow.recordVoucher.mockClear();
+    lines.assertCanSave.mockRejectedValue(new Error('403'));
+    await expect(c.create(dto, 'k', 'B1', req)).rejects.toThrow('403');
+    expect(flow.recordVoucher).not.toHaveBeenCalled();
   });
 
   it('đổi trạng thái, hủy: note là lý do; hủy dùng trạng thái CANCELLED', async () => {

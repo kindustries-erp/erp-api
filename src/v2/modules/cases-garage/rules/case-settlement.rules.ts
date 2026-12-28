@@ -9,6 +9,7 @@ import {
   resolveCollection,
   toAmount,
 } from './case-money.rules';
+import type { CaseReceivableLedger } from './case-receivable-ledger.rules';
 
 export enum CaseReadWarning {
   /** Một khoản thu nhập tay và một khoản cấn trừ ngân hàng cùng số tiền. */
@@ -37,6 +38,8 @@ export interface CaseSettlementSums {
   supplierExcess: number;
   duplicateReceipt: boolean;
   paymentAmounts: number[];
+  /** Sổ công nợ phải thu của phiếu; không có khoản nợ thì bỏ trống. */
+  ledger?: CaseReceivableLedger;
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;

@@ -216,6 +216,49 @@ describe('toCaseListItem', () => {
     });
   });
 
+  describe('sổ công nợ tính riêng từng bên', () => {
+    const split = header({
+      totalAmountWithTax: '5400000.00',
+      customerReceivableAmount: '3240000.00',
+      insurerReceivableAmount: '2160000.00',
+      completedAt: new Date('2026-11-01T00:00:00Z'),
+    });
+    const ledger = {
+      original: 5_400_000,
+      settled: 3_500_000,
+      overCollected: 260_000,
+      customerOutstanding: 0,
+      insurerOutstanding: 2_160_000,
+    };
+    const read = (over = {}) =>
+      toCaseListItem(split, {
+        settlement: sums({
+          receipts: 3_500_000,
+          insurerReceipts: 0,
+          ledger: { ...ledger, ...over },
+        }),
+      });
+
+    it('khách trả dư không che số bảo hiểm còn nợ', () => {
+      const item = read();
+      expect(item).toMatchObject({
+        paidAmount: 3_500_000,
+        outstandingAmount: 2_160_000,
+        overCollectedAmount: 260_000,
+        customerOutstandingAmount: 0,
+        insurerOutstandingAmount: 2_160_000,
+      });
+      expect(item.agingDays).toBeGreaterThan(0);
+    });
+
+    it('sổ lệch tổng phiếu thì giữ cách tính trên cả phiếu', () => {
+      expect(read({ original: 5_000_000 })).toMatchObject({
+        outstandingAmount: 1_900_000,
+        overCollectedAmount: 0,
+      });
+    });
+  });
+
   it('còn thu theo bên để trống khi chưa có phần phải thu của bên đó', () => {
     expect(toCaseListItem(header())).toMatchObject({
       customerOutstandingAmount: null,

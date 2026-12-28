@@ -83,7 +83,7 @@ SELECT DISTINCT ON (h.case_id, coalesce(h.serial_no, ''), h.invoice_no)
 const RECEIPT_SHARES = `
   SELECT s.case_id, s.voucher_id, s.amount
     FROM cashflow_voucher_case_splits_garage s
-   WHERE s.is_deleted = false
+   WHERE s.is_deleted = false AND s.amount > 0
   UNION ALL
   SELECT v.case_id, v.id, v.amount
     FROM cashflow_vouchers_garage v

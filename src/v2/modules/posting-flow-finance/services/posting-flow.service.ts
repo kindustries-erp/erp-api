@@ -21,6 +21,15 @@ const STOCK_SYNC_FROM = '1900-01-01';
 const STOCK_SYNC_TO = '2999-12-31';
 
 /**
+ * Nguồn có thể mất hiệu lực rồi có lại: phiếu dịch vụ gắn rồi bỏ hóa đơn bán, phiếu chi theo đơn mua gắn rồi
+ * gỡ sao kê.
+ */
+const REVIVABLE_SOURCES: ReadonlySet<JournalSourceType> = new Set([
+  'SERVICE_CASE',
+  'GARAGE_PAYMENT',
+]);
+
+/**
  * Ghép nguồn hóa đơn, dòng tiền và nhóm kho garage vào lõi điều phối hạch toán.
  * Nghe `DOCUMENT_CHANGED` để dựng lại bút toán của chứng từ vừa đổi.
  */
@@ -205,8 +214,9 @@ export class PostingFlowService
     const live = await this.journal.findLive(manager, type, id);
     if (!live.length) return;
     if (await this.stock.load(manager, type, id)) return;
-    if (type === 'SERVICE_CASE' && live.every((e) => e.status === 'PENDING')) {
-      // Gỡ hẳn thay vì từ chối: bỏ hóa đơn khỏi phiếu thì bút toán phải sinh lại được.
+    const revivable = REVIVABLE_SOURCES.has(type);
+    if (revivable && live.every((e) => e.status === 'PENDING')) {
+      // Gỡ hẳn thay vì từ chối: nguồn có hiệu lực lại thì bút toán phải sinh lại được.
       await this.journals.unpostSource(manager, type, id, actorId);
       return;
     }
@@ -217,8 +227,8 @@ export class PostingFlowService
         }
         continue;
       }
-      if (type === 'SERVICE_CASE') {
-        // Bút toán cặp đã ghi sổ: phần chờ duyệt vẫn gỡ hẳn để sinh lại được khi bỏ hóa đơn.
+      if (revivable) {
+        // Bút toán cặp đã ghi sổ: phần chờ duyệt vẫn gỡ hẳn để sinh lại được.
         await this.journal.discard(manager, entry.id);
         continue;
       }

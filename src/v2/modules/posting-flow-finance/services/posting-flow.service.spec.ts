@@ -19,7 +19,7 @@ function setup() {
   const load = jest.fn().mockResolvedValue(null);
   const stock = {
     scope: 'STOCK',
-    sourceTypes: ['STOCK_ISSUE', 'SERVICE_CASE'],
+    sourceTypes: ['STOCK_ISSUE', 'SERVICE_CASE', 'GARAGE_PAYMENT'],
     find: jest.fn().mockResolvedValue([]),
     load: jest.fn().mockResolvedValue(null),
   };
@@ -165,6 +165,21 @@ describe('PostingFlowService: phiếu xuất kho (STOCK)', () => {
       manager,
       'SERVICE_CASE',
       'c1',
+      'u',
+    );
+    expect(journal.reject).not.toHaveBeenCalled();
+  });
+
+  it('phiếu chi theo đơn mua vừa gắn sao kê: bút toán chờ duyệt bị gỡ hẳn, gỡ sao kê thì sinh lại được', async () => {
+    const { service, journal, manager } = setup();
+    journal.findLive.mockImplementation(async (_m, type) =>
+      type === 'GARAGE_PAYMENT' ? [{ id: 'e3', status: 'PENDING' }] : [],
+    );
+    await service.syncStockQuietly(['v1'], 'u');
+    expect(journal.unpostSource).toHaveBeenCalledWith(
+      manager,
+      'GARAGE_PAYMENT',
+      'v1',
       'u',
     );
     expect(journal.reject).not.toHaveBeenCalled();

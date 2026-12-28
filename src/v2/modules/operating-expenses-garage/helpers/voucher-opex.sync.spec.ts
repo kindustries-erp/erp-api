@@ -1,16 +1,23 @@
 import type { EntityManager } from 'typeorm';
 
+import { CashflowVoucherCaseSplitGarage } from '../../cashflow-garage/entities/cashflow-voucher-case-split-garage.entity';
 import { OpexSource } from '../entities/operating-expense-garage.enums';
 import {
   OpexSourceVoucher,
   syncOpexFromGarageVoucher,
 } from './voucher-opex.sync';
 
-function fakeManager(rows: Array<Record<string, unknown>> = []) {
+function fakeManager(
+  rows: Array<Record<string, unknown>> = [],
+  splits: Array<Record<string, unknown>> = [],
+) {
   const save = jest.fn((row: Record<string, unknown>) => Promise.resolve(row));
   const find = jest.fn().mockResolvedValue(rows);
   const manager = {
-    getRepository: () => ({ find, save }),
+    getRepository: (entity: unknown) =>
+      entity === CashflowVoucherCaseSplitGarage
+        ? { find: jest.fn().mockResolvedValue(splits) }
+        : { find, save },
   } as unknown as EntityManager;
   return { manager, save, find };
 }
@@ -66,6 +73,31 @@ describe('syncOpexFromGarageVoucher', () => {
       amount: '90.00',
       source: OpexSource.NATIVE,
     });
+  });
+
+  const others = [{ otherAmount: '100.00' }, { otherAmount: '50.00' }];
+
+  it('nội dung có trừ nợ: chỉ tiền khác của các phiếu DV vào giá vốn', async () => {
+    const { manager, save } = fakeManager([], others);
+    await syncOpexFromGarageVoucher(
+      manager,
+      voucher({ paymentContent: '9. Phụ tùng / vật tư' }),
+    );
+    expect(save.mock.calls).toHaveLength(1);
+    expect(save.mock.calls[0][0]).toMatchObject({
+      categoryKey: 'CHI_NGOAI_PHIEU_DV',
+      amount: '150.00',
+    });
+  });
+
+  it('nội dung 12: ghi cả phiếu một lần, không cộng thêm tiền khác', async () => {
+    const { manager, save } = fakeManager([], others);
+    await syncOpexFromGarageVoucher(
+      manager,
+      voucher({ paymentContent: '12. Chi ngoài phiếu dịch vụ' }),
+    );
+    expect(save.mock.calls).toHaveLength(1);
+    expect(save.mock.calls[0][0]).toMatchObject({ amount: '250000.00' });
   });
 
   it.each([
