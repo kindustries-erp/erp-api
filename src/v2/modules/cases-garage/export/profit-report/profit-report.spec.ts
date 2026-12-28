@@ -20,6 +20,8 @@ const item = (over: Record<string, unknown> = {}) =>
     revenue: 2000,
     cost: 1750,
     profit: 250,
+    discountAmount: null,
+    preTaxAmount: 2000,
     ...over,
   }) as never;
 
@@ -34,6 +36,40 @@ describe('buildProfitReportModel', () => {
     ]);
     expect(model.caseCount).toBe(1);
     expect(model.totals).toEqual({ revenue: 2000, cost: 1750, profit: 250 });
+  });
+
+  it('doanh thu đã trừ chiết khấu: cộng chiết khấu vào doanh thu và chi phí, lãi gộp giữ nguyên', () => {
+    const model = buildProfitReportModel([
+      item({
+        revenue: 4320000,
+        cost: 450000,
+        profit: 3870000,
+        discountAmount: 1080000,
+        preTaxAmount: 4320000,
+      }),
+    ]);
+    expect(model.totals).toEqual({
+      revenue: 5400000,
+      cost: 1530000,
+      profit: 3870000,
+    });
+  });
+
+  it('doanh thu chưa trừ chiết khấu: chi phí đã gồm chiết khấu nên không cộng lần hai', () => {
+    const model = buildProfitReportModel([
+      item({
+        revenue: 12509000,
+        cost: 1250900,
+        profit: 11258100,
+        discountAmount: 1250900,
+        preTaxAmount: 11258100,
+      }),
+    ]);
+    expect(model.totals).toEqual({
+      revenue: 12509000,
+      cost: 1250900,
+      profit: 11258100,
+    });
   });
 
   it('gom tháng theo giờ Việt Nam', () => {

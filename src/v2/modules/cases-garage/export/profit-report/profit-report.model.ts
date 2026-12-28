@@ -41,9 +41,11 @@ type ProfitCase = Pick<
   | 'completedAt'
   | 'cost'
   | 'customerName'
+  | 'discountAmount'
   | 'excludeFromReports'
   | 'issuedAt'
   | 'licensePlate'
+  | 'preTaxAmount'
   | 'profit'
   | 'revenue'
   | 'vehicleModelName'
@@ -101,6 +103,23 @@ function add(total: ProfitTotals, row: ProfitTotals): void {
   total.profit += row.profit;
 }
 
+/**
+ * Số tiền theo cách trình bày của mẫu 02-DTCP: doanh thu chưa trừ chiết khấu, chiết khấu nằm trong
+ * chi phí, lãi gộp giữ nguyên. Doanh thu V2 đã trừ chiết khấu (bằng tiền chưa thuế sau chiết khấu)
+ * mới cộng lại; doanh thu còn nguyên chiết khấu thì chi phí đã gồm khoản này, cộng nữa là tính hai lần.
+ */
+function profitAmounts(c: ProfitCase): ProfitTotals {
+  const revenue = c.revenue ?? 0;
+  const isNet =
+    c.preTaxAmount !== null && Math.abs(revenue - c.preTaxAmount) < 1;
+  const discount = isNet ? (c.discountAmount ?? 0) : 0;
+  return {
+    revenue: revenue + discount,
+    cost: (c.cost ?? 0) + discount,
+    profit: c.profit ?? 0,
+  };
+}
+
 /** Gom phiếu theo tháng hoàn thành, giữ thứ tự đầu vào; bỏ phiếu OJ và phiếu loại khỏi báo cáo. */
 export function buildProfitReportModel(cases: ProfitCase[]): ProfitReportModel {
   const months = new Map<string, ProfitReportMonth>();
@@ -116,9 +135,7 @@ export function buildProfitReportModel(cases: ProfitCase[]): ProfitReportModel {
       customerName:
         c.voucherCustomerName?.trim() || c.customerName?.trim() || '',
       caseName: profitCaseName(c),
-      revenue: c.revenue ?? 0,
-      cost: c.cost ?? 0,
-      profit: c.profit ?? 0,
+      ...profitAmounts(c),
     };
     const month = months.get(label) ?? { label, totals: zero(), rows: [] };
     months.set(label, month);

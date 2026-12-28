@@ -9,7 +9,7 @@ import { buildProfitReportWorkbook } from '../export/profit-report/profit-report
 import type { CaseExportFile } from './case-export.service';
 import { CaseListQueryService } from './case-list-query.service';
 
-/** Xuất "Báo cáo lợi nhuận chi tiết" (mẫu 02-DTCP). Số tiền là số V2, khớp danh sách phiếu dịch vụ. */
+/** Xuất "Báo cáo lợi nhuận chi tiết" (mẫu 02-DTCP). Lãi gộp là số V2; doanh thu, chi phí gồm cả chiết khấu. */
 @Injectable()
 export class CaseProfitReportExportService {
   constructor(private readonly list: CaseListQueryService) {}
