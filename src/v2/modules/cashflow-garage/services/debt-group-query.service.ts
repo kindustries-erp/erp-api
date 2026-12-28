@@ -1,5 +1,8 @@
 import { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
-import type { TableColumnMap } from '@/common/utils/table-query';
+import type {
+  TableColumnMap,
+  TableSortDefault,
+} from '@/common/utils/table-query';
 import {
   AbstractDebtQueryService,
   type DebtListQuery,
@@ -139,6 +142,15 @@ export abstract class DebtGroupQueryService extends AbstractDebtQueryService<
       return { ...this.columns, groupLabel: col('g.customer_filter', 'text') };
     }
     return this.columns;
+  }
+
+  /** Gộp theo tháng thì xếp theo thời gian, tháng cũ trước. */
+  protected override resolveDefaultSort(
+    query: DebtListQuery,
+  ): TableSortDefault {
+    return (query as DebtGroupListQuery).groupBy === 'month'
+      ? { sql: 'g.group_key', direction: 'ASC' }
+      : this.defaultSort;
   }
 
   protected createBaseQuery(

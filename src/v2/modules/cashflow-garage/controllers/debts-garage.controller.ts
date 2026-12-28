@@ -19,7 +19,7 @@ import {
   QueryGarageDebtDto,
 } from '../dto/query-garage-debt.dto';
 import { QueryTimeHorizonCasesDto } from '../dto/query-time-horizon-cases.dto';
-import { assertGroupBy } from '../helpers/debt-group.sql';
+import { assertGroupBy, DEBT_SHARED_GROUP_BY } from '../helpers/debt-group.sql';
 import { EMPTY_DEBTS_SUMMARY } from '../helpers/garage-debts-analytics.mapper';
 import { parseOptionsFilters } from '../helpers/column-options-filters.helper';
 import { CustomerDebtQueryService } from '../services/customer-debt-query.service';
@@ -223,7 +223,9 @@ export class DebtsGarageController {
       branchId,
       dateFrom,
       dateTo,
-      groupBy: groupBy ? assertGroupBy(groupBy) : undefined,
+      groupBy: groupBy
+        ? assertGroupBy(groupBy, DEBT_SHARED_GROUP_BY)
+        : undefined,
     });
     return toV2OverviewResponse(
       { ...EMPTY_DEBTS_SUMMARY, ...data.summary },

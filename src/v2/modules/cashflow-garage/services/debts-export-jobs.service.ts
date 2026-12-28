@@ -60,6 +60,7 @@ const GROUP_TEXT: Record<DebtGroupBy, string> = {
   vehicle: 'theo xe',
   customer: 'theo khách hàng',
   party: 'theo đối tượng',
+  month: 'theo tháng',
 };
 
 export function debtExportFileName(

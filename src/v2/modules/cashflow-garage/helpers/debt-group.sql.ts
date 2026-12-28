@@ -4,9 +4,15 @@ import { BadRequestException } from '@nestjs/common';
  * Cách gộp công nợ garage V2 (phải thu và phải trả dùng chung). Bí danh: `d` = `debts_garage`,
  * `cg` = `cases_garage` (LEFT JOIN theo `d.case_id`). Mọi SQL ở đây cố định, không lấy từ input.
  */
-export const DEBT_GROUP_BY = ['vehicle', 'customer', 'party'] as const;
+export const DEBT_GROUP_BY = ['vehicle', 'customer', 'party', 'month'] as const;
 export type DebtGroupBy = (typeof DEBT_GROUP_BY)[number];
 export type DebtDirection = 'RECEIVABLE' | 'PAYABLE';
+
+/** Cách gộp dùng được cho cả hai chiều và Tổng quan; `month` chỉ có ở phải thu. */
+export const DEBT_SHARED_GROUP_BY = ['vehicle', 'customer', 'party'] as const;
+
+/** Tháng của ngày tính nợ, dạng `YYYY-MM` (sắp theo chữ là đúng thứ tự thời gian). */
+const MONTH_SQL = `TO_CHAR(d.due_base_date, 'YYYY-MM')`;
 
 /** Khoản không gắn được nhóm thì đứng riêng theo phiếu (hoặc theo dòng nợ nếu không có phiếu). */
 const CASE_FALLBACK = `'case:' || COALESCE(d.case_id::text, d.id::text)`;
@@ -20,6 +26,7 @@ const GROUP_KEY_SQL: Record<DebtGroupBy, string> = {
   customer: `COALESCE(cg.account_key, '') || '|' || COALESCE(NULLIF(TRIM(cg.customer_code), ''), ${CASE_FALLBACK})`,
   // NCC gia công chỉ có tên (party_key `name:<tên>`) cùng mã chưa xác định: tách theo party_key.
   party: `d.party_type || '|' || COALESCE(NULLIF(TRIM(d.party_code), ''), d.partner_id::text, ${CASE_FALLBACK}) || CASE WHEN d.party_key LIKE 'name:%' THEN '|' || d.party_key ELSE '' END`,
+  month: MONTH_SQL,
 };
 
 /** Mã giữ chỗ của dòng nợ chưa gán đối tác (hoặc phần vật tư kho) và tên đọc được. */
@@ -42,15 +49,29 @@ const GROUP_LABEL_SQL: Record<DebtGroupBy, string> = {
   vehicle: `COALESCE(MAX(${PLATE_SQL}), '')`,
   customer: `COALESCE(MAX(NULLIF(TRIM(cg.customer_name), '')), MAX(CASE WHEN d.party_type = 'CUSTOMER' THEN d.party_name END), '')`,
   party: `COALESCE(MAX(${PARTY_DISPLAY_SQL}), MAX(d.party_code), '')`,
+  month: `MAX(${MONTH_SQL})`,
 };
 
 /** Kiểm cách gộp trước khi ghép SQL; giá trị lạ thì lỗi (không bao giờ ghép chuỗi từ input). */
-export function assertGroupBy(by: unknown): DebtGroupBy {
-  if (!(DEBT_GROUP_BY as readonly unknown[]).includes(by)) {
+export function assertGroupBy(
+  by: unknown,
+  allowed: readonly DebtGroupBy[] = DEBT_GROUP_BY,
+): DebtGroupBy {
+  if (!(allowed as readonly unknown[]).includes(by)) {
     throw new BadRequestException('Cách gộp công nợ không hợp lệ.');
   }
   return by as DebtGroupBy;
 }
+
+/** Cách gộp hợp lệ của một chiều: gộp theo tháng chỉ có ở phải thu. */
+export const assertDirectionGroupBy = (
+  direction: DebtDirection,
+  by: unknown,
+): DebtGroupBy =>
+  assertGroupBy(
+    by,
+    direction === 'RECEIVABLE' ? DEBT_GROUP_BY : DEBT_SHARED_GROUP_BY,
+  );
 
 export const groupKeySql = (by: DebtGroupBy) =>
   GROUP_KEY_SQL[assertGroupBy(by)];

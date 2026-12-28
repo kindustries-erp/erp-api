@@ -27,7 +27,7 @@ export class QueryGarageDebtDto extends TableQueryDto {
 
   @ApiPropertyOptional({
     description:
-      'Cách gộp: vehicle (mặc định, theo biển số), customer (tài khoản KGara + mã khách), party (đối tượng: khách, bảo hiểm, NCC, hoa hồng)',
+      'Cách gộp: vehicle (mặc định, theo biển số), customer (tài khoản KGara + mã khách), party (đối tượng: khách, bảo hiểm, NCC, hoa hồng), month (tháng của ngày tính nợ, chỉ phải thu)',
     enum: DEBT_GROUP_BY,
   })
   @IsOptional()

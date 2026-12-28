@@ -1,6 +1,7 @@
 import type { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { toMoney } from '@/v2/core/flows/debts';
 import {
+  assertDirectionGroupBy,
   groupKeySql,
   PARTY_DISPLAY_SQL,
   PLATE_SQL,
@@ -46,6 +47,7 @@ export function buildDebtGroupAllocationsQuery(
   scope: LedgerReadScope,
   f: DebtGroupAllocationFilter,
 ): SelectQueryBuilder<ObjectLiteral> {
+  assertDirectionGroupBy(f.direction, f.groupBy);
   const qb = ds.createQueryBuilder();
   ledgerWhere(qb, f.direction, scope);
   return qb

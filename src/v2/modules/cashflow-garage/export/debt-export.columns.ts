@@ -14,6 +14,7 @@ const GROUP_HEADER: Record<DebtGroupBy, string> = {
   vehicle: 'Biển số',
   customer: 'Khách hàng',
   party: 'Đối tượng',
+  month: 'Tháng',
 };
 
 const money = (
