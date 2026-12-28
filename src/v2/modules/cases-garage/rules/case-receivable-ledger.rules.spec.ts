@@ -1,5 +1,8 @@
 import { CaseStatus } from '../entities/case-garage.enums';
-import { resolveLedgerCollection } from './case-receivable-ledger.rules';
+import {
+  resolveLedgerCollection,
+  resolvePayerMoney,
+} from './case-receivable-ledger.rules';
 
 const TOTAL = 5_400_000;
 const PAID = 3_500_000;
@@ -9,6 +12,9 @@ const ledger = {
   overCollected: 260_000,
   customerOutstanding: 0,
   insurerOutstanding: 2_160_000,
+  insurerOriginal: 2_160_000,
+  insurerSettled: 0,
+  insurerOverCollected: 0,
 };
 const DONE = CaseStatus.COMPLETED;
 const whole = { outstanding: 1_900_000, overCollected: 0, byPayer: null };
@@ -50,5 +56,30 @@ describe('resolveLedgerCollection', () => {
       overCollected: 260_000,
       byPayer: null,
     });
+  });
+});
+
+describe('resolvePayerMoney', () => {
+  it('tách phải thu, đã thu, còn thu, thu dư từng bên', () => {
+    expect(resolvePayerMoney(TOTAL, PAID, ledger)).toEqual({
+      customer: {
+        due: 3_240_000,
+        paid: PAID,
+        outstanding: 0,
+        overCollected: 260_000,
+      },
+      insurer: {
+        due: 2_160_000,
+        paid: 0,
+        outstanding: 2_160_000,
+        overCollected: 0,
+      },
+    });
+  });
+
+  it('không có khoản nợ hoặc sổ lệch thì null', () => {
+    expect(resolvePayerMoney(TOTAL, PAID)).toBeNull();
+    expect(resolvePayerMoney(TOTAL + 2, PAID, ledger)).toBeNull();
+    expect(resolvePayerMoney(TOTAL, PAID - 2, ledger)).toBeNull();
   });
 });

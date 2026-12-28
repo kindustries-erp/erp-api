@@ -1,5 +1,6 @@
 // Smoke Thu dư và Còn phải thu tính riêng khách, bảo hiểm (KINDU-6550): khách trả dư mà bảo hiểm còn nợ thì
-// danh sách, bộ lọc, tab Tài chính, công nợ theo khách và file Excel cùng một số; hủy phiếu thì về như cũ.
+// danh sách, bộ lọc, tab Tài chính, công nợ theo khách, file Excel danh sách, Excel báo giá và Excel quyết toán
+// (KINDU-6557) cùng một số; hủy phiếu thì về như cũ.
 // CÓ GHI DB nên cần COLLECTION_SPLIT_SMOKE_WRITE=1; chỉ chạy trên dev/demo, KHÔNG staging hay production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD (bắt buộc).
 import { randomUUID } from 'node:crypto';
@@ -155,6 +156,28 @@ function readSheet(ws, code) {
   return { outstanding: num(cols.outstanding), over: num(cols.over) };
 }
 
+/** Các dòng Đã TT, Còn phải TT, Thu dư ở bảng chia của Excel báo giá xe bảo hiểm hoặc quyết toán lệnh. */
+async function printedPayments(c, kind) {
+  const file = await raw('GET', `${CASES}/${c.id}/export/${kind}`);
+  if (!file.ok) return { error: file.status };
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const rows = {};
+  wb.worksheets[0].eachRow((row) => {
+    const label = textOf(row.getCell(1));
+    if (!['Đã TT', 'Còn phải TT', 'Thu dư'].includes(label)) return;
+    const values = [];
+    row.eachCell((cell, col) => {
+      if (col > 1 && (!cell.isMerged || cell.master === cell))
+        values.push(cell.value);
+    });
+    rows[label] = values;
+  });
+  return rows;
+}
+const nearAll = (a, b) =>
+  a?.length === b.length && a.every((v, i) => near(Number(v), b[i]));
+
 let voucherId = null;
 try {
   const c = await findCase();
@@ -236,11 +259,49 @@ try {
     JSON.stringify(excel),
   );
 
+  const split = (await call('GET', `${CASES}/${c.id}`)).d?.payerCollection;
+  check(
+    'Chi tiết phiếu trả tiền từng bên theo sổ',
+    near(split?.customer.overCollected, after.over) &&
+      near(split?.insurer.outstanding, after.insurer) &&
+      near(split?.customer.paid + split?.insurer.paid, after.paid),
+    JSON.stringify(split),
+  );
+  for (const [kind, name] of [
+    ['repair-quote', 'Excel báo giá'],
+    ['insurance-settlement', 'Excel quyết toán'],
+  ]) {
+    const rows = await printedPayments(c, kind);
+    check(
+      `${name}: Đã TT, Còn phải TT, Thu dư tách từng bên`,
+      nearAll(rows['Đã TT'], [
+        0,
+        split.customer.paid,
+        split.insurer.paid,
+        after.paid,
+      ]) &&
+        nearAll(rows['Còn phải TT'], [
+          0,
+          0,
+          after.insurer,
+          after.outstanding,
+        ]) &&
+        nearAll(rows['Thu dư'], [0, after.over, 0, after.over]),
+      JSON.stringify(rows),
+    );
+  }
+
   await call('POST', `${VOUCHERS}/${voucherId}/cancel`);
   check(
     'Hủy phiếu: mọi số về như cũ',
     same(await moneyOf(c), before) && (await customerDebt(c)) === debtBefore,
     JSON.stringify([before, await moneyOf(c)]),
+  );
+  const cleared = await printedPayments(c, 'insurance-settlement');
+  check(
+    'Hủy phiếu: Excel quyết toán hết dòng Thu dư',
+    !!cleared['Đã TT'] && !cleared['Thu dư'],
+    JSON.stringify(cleared),
   );
 } catch (error) {
   check('Chạy hết kịch bản', false, error?.stack);

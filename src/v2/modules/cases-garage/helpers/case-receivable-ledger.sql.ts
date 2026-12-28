@@ -18,8 +18,10 @@ const sumWhen = (condition: string, value: string) =>
 export const RECEIVABLE_LEDGER_BY_CASE_SQL = `
 SELECT d.case_id AS "caseId", cg.origin = 'NATIVE' AS "native",
   SUM(d.original_amount) AS "original", SUM(d.settled_amount) AS "settled",
+  ${sumWhen(INSURER_LINE, 'd.original_amount')} AS "insurerOriginal",
   ${sumWhen(INSURER_LINE, 'd.settled_amount')} AS "insurerSettled",
   SUM(${LINE_OVER}) AS "overCollected",
+  ${sumWhen(INSURER_LINE, LINE_OVER)} AS "insurerOverCollected",
   ${sumWhen(`NOT (${INSURER_LINE})`, LINE_OUTSTANDING)} AS "customerOutstanding",
   ${sumWhen(INSURER_LINE, LINE_OUTSTANDING)} AS "insurerOutstanding"
 FROM debts_garage d

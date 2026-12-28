@@ -25,6 +25,9 @@ describe('summarizeCustomerDebt', () => {
       overCollected: 10,
       customerOutstanding: 0,
       insurerOutstanding: 40,
+      insurerOriginal: 0,
+      insurerSettled: 0,
+      insurerOverCollected: 0,
     };
     expect(
       summarizeCustomerDebt([row({ receipts: 70, ledger })], NOW),

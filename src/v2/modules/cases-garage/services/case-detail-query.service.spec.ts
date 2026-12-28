@@ -106,6 +106,44 @@ describe('CaseDetailQueryService', () => {
     expect(item).not.toHaveProperty('rawData');
   });
 
+  it('trả tiền từng bên theo sổ khi sổ khớp; không có sổ thì null', async () => {
+    const { service, enrichment } = makeService({
+      id: 'c1',
+      origin: 'NATIVE',
+      totalAmountWithTax: '500',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      services: [],
+    });
+    expect((await service.findById('b1', 'c1')).payerCollection).toBeNull();
+    enrichment.settlementSums.mockResolvedValue(
+      new Map([
+        [
+          'c1',
+          {
+            receipts: 350,
+            payments: 0,
+            paymentAmounts: [],
+            ledger: {
+              original: 500,
+              settled: 350,
+              overCollected: 50,
+              customerOutstanding: 0,
+              insurerOutstanding: 200,
+              insurerOriginal: 200,
+              insurerSettled: 0,
+              insurerOverCollected: 0,
+            },
+          },
+        ],
+      ]),
+    );
+    expect((await service.findById('b1', 'c1')).payerCollection).toEqual({
+      customer: { due: 300, paid: 350, outstanding: 0, overCollected: 50 },
+      insurer: { due: 200, paid: 0, outstanding: 200, overCollected: 0 },
+    });
+  });
+
   it('phiếu KGara lấy tiền GCN của dòng từ bút toán; phiếu nhập tay không đọc bút toán', async () => {
     const row = (origin: string) => ({
       id: 'c1',
