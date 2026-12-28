@@ -14,7 +14,7 @@ export interface GarageCustomerResponse {
   customerType: GarageCustomerType;
   /** CCCD, chỉ khách cá nhân. */
   identityNumber: string | null;
-  /** MST, chỉ khách công ty. */
+  /** MST, mọi loại khách. */
   taxCode: string | null;
   notes: string | null;
   /** Đối tác tương ứng ở danh mục gốc; `null` với khách cũ chưa nối. */
