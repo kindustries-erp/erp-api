@@ -63,6 +63,13 @@ const GROUP_TEXT: Record<DebtGroupBy, string> = {
   month: 'theo tháng',
 };
 
+/** Phải trả không gộp theo tháng: xuất "Cả hai" khi đang xem theo tháng thì phải trả gộp theo xe. */
+const exportGroupBy = (
+  direction: DebtDirection,
+  groupBy: DebtGroupBy = 'vehicle',
+): DebtGroupBy =>
+  direction === 'PAYABLE' && groupBy === 'month' ? 'vehicle' : groupBy;
+
 export function debtExportFileName(
   kind: DebtExportKind,
   now: Date = new Date(),
@@ -138,15 +145,17 @@ export class DebtsExportJobsService implements OnModuleDestroy {
     dto: QueryGarageDebtDto,
     branchId: string | undefined,
   ): Promise<Buffer> {
-    const groupBy = dto.groupBy ?? 'vehicle';
     const sheets: DebtSheetInput[] = [];
     for (const direction of KIND_DIRECTIONS[kind]) {
       const service =
         direction === 'RECEIVABLE' ? this.customers : this.suppliers;
-      const rows = await this.fetchAll(service, dto, branchId);
-      sheets.push({ direction, groupBy, rows });
+      const groupBy = exportGroupBy(direction, dto.groupBy);
+      const sheetDto = { ...dto, groupBy };
+      const rows = await this.fetchAll(service, sheetDto, branchId);
+      const subtitle = describeDebtExport(sheetDto);
+      sheets.push({ direction, groupBy, rows, subtitle });
     }
-    return buildDebtGroupWorkbook(sheets, describeDebtExport(dto));
+    return buildDebtGroupWorkbook(sheets);
   }
 
   /** Đọc hết các trang (trang tối đa của lõi), dừng khi quá giới hạn dòng. */
