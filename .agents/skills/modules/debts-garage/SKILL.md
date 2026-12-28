@@ -1,6 +1,6 @@
 ---
 name: debts-garage
-description: Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng (groupBy, scope), chi tiết nhóm (cases), analytics và time-horizon, xuất Excel nền; tất cả đọc sổ nợ debts_garage, xây trên debts-core. Đọc trước khi sửa công nợ garage.
+description: Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng, phải thu thêm theo tháng (groupBy, scope), chi tiết nhóm (cases), analytics và time-horizon, xuất Excel nền; tất cả đọc sổ nợ debts_garage, xây trên debts-core. Đọc trước khi sửa công nợ garage.
 ---
 
 # debts-garage (api/v2/debts-garage)
@@ -69,3 +69,8 @@ Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhán
 - Đồng bộ lại sổ nợ phải trả: `debts-flow-garage/scripts/resync-garage-payable-costs.ts` (dry-run mặc định; chỉ `projectCase`, không chia lại phân bổ).
 - Theo code, đồng bộ lãi gộp không gọi cổng sổ nợ: chi phí đổi sau đồng bộ lãi gộp chỉ vào sổ nợ ở lần chiếu vụ việc kế tiếp.
 
+## Gộp theo tháng (2026-12-28, KINDU-6567)
+
+- `groupBy=month` chỉ cho phải thu (`customers`, `customers/cases`, `customers/allocations`, `customers/column-options`, xuất `customers`). Phải trả trả 400 (`assertDirectionGroupBy`); `analytics` và `time-horizons` chỉ nhận `DEBT_SHARED_GROUP_BY`.
+- Khóa nhóm `YYYY-MM` từ `d.due_base_date` (ngày hoàn thành phiếu), mặc định xếp tháng cũ trước (`resolveDefaultSort`).
+- Xuất `all` kèm `month`: sheet phải thu theo tháng, sheet phải trả theo xe (`exportGroupBy`).

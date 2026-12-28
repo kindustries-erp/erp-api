@@ -49,6 +49,11 @@ export abstract class AbstractDebtQueryService<
     return this.columns;
   }
 
+  /** Sắp mặc định theo query (mặc định dùng `this.defaultSort`). */
+  protected resolveDefaultSort(_query: DebtListQuery): TableSortDefault {
+    return this.defaultSort;
+  }
+
   /** Truy vấn gốc đã có điều kiện bắt buộc (chi nhánh, chưa xóa, ...). */
   protected abstract createBaseQuery(
     query: DebtListQuery,
@@ -78,7 +83,13 @@ export abstract class AbstractDebtQueryService<
     }
     const columns = this.resolveColumns(query);
     applyTableFilters(qb, parseListFilterPayload(query), columns, 'filter');
-    applyTableSort(qb, query.sort, columns, this.defaultSort, this.tieBreaker);
+    applyTableSort(
+      qb,
+      query.sort,
+      columns,
+      this.resolveDefaultSort(query),
+      this.tieBreaker,
+    );
 
     const summaries = await applyListSummaries(qb, {
       columns: this.summaryColumns,

@@ -119,6 +119,30 @@ describe('DebtsExportJobsService (đọc sổ nợ)', () => {
     expect(formulas.length).toBeGreaterThan(0);
   });
 
+  it('all theo tháng: phải thu theo tháng (MM/YYYY), phải trả vẫn theo xe', async () => {
+    const { service, customers, suppliers } = makeService(1);
+    customers.findPage.mockResolvedValue({
+      items: [
+        row({ groupBy: 'month', groupKey: '2026-08', groupLabel: '2026-08' }),
+      ],
+      pagination: { total: 1 },
+    });
+    const wb = await readWorkbook(
+      await service.build('all', { groupBy: 'month' }, undefined),
+    );
+    const rec = wb.getWorksheet('Phai_thu')!;
+    expect(rec.getCell(3, 2).value).toBe('Tháng');
+    expect(rec.getCell(3, 3).value).toBe('Số phiếu');
+    expect(rec.getCell(4, 2).value).toBe('08/2026');
+    expect(rec.getCell(2, 1).text).toContain('Gộp theo tháng');
+    expect(suppliers.findPage).toHaveBeenCalledWith(
+      expect.objectContaining({ groupBy: 'vehicle' }),
+    );
+    const pay = wb.getWorksheet('Phai_tra')!;
+    expect(pay.getCell(3, 2).value).toBe('Biển số');
+    expect(pay.getCell(2, 1).text).toContain('Gộp theo xe');
+  });
+
   it('đọc hết các trang tới đủ tổng số dòng', async () => {
     const customers = {
       findPage: jest
