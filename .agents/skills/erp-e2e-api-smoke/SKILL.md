@@ -188,4 +188,10 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 
 ## Smoke gắn sao kê vào phiếu thu chi Garage (2026-12-27, KINDU-6514)
 
-`STATEMENT_LINK_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-statement-link` (27 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn; env như trên). Kiểm: thứ tự gợi ý, tìm theo mã, số tiền, nội dung không cần dấu, biển số viết liền, phân trang, gắn, gỡ, hai phiếu chung một dòng, vượt tiền 400, gắn dòng khác 409, phiếu chi theo đơn mua rút bút toán khi gắn và có lại khi gỡ. Dòng tiền thử tạo bằng một lô import sổ quỹ để hoàn tác qua API. Quyền nguồn (403) do unit test kiểm.
+`STATEMENT_LINK_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-statement-link` (34 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn; env như trên). Kiểm: thứ tự gợi ý, tìm theo mã, số tiền, nội dung không cần dấu, biển số viết liền, phân trang, gắn, gỡ, hai phiếu chung một dòng, vượt tiền 400, gắn dòng khác 409, phiếu chi theo đơn mua rút bút toán khi gắn và có lại khi gỡ. Dòng tiền thử tạo bằng một lô import sổ quỹ để hoàn tác qua API. Quyền nguồn (403) do unit test kiểm.
+
+## Smoke chọn khoản nợ và đính kèm sao kê (2026-12-27, KINDU-6519)
+
+- `DEBT_LINES_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-debt-lines` (21 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): trừ đúng khoản đã chọn, ô Khác có lý do, vượt còn nợ, hủy phiếu thì nợ về như cũ.
+- `CASE_OTHER_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-case-other` (24 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): Thu dư, Chi dư cần `acceptOver`, Khác theo phiếu dịch vụ, Giá vốn theo phần chi Khác, phiếu chia nhiều phiếu dịch vụ.
+- `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): tải 3 tệp, chặn tệp thứ tư, xem, xóa, chặn hoàn tác lô còn tệp.

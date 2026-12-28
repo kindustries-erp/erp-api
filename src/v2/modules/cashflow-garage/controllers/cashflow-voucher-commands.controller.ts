@@ -31,6 +31,7 @@ import {
 } from '../dto/create-cashflow-voucher-garage.dto';
 import { ChangeVoucherStatusDto } from '../dto/allocate-debt.dto';
 import { GarageDebtsFlowService } from '../services/garage-debts-flow.service';
+import { GarageManagementCandidatesService } from '../services/garage-management-candidates.service';
 import { actorOf, type RequestWithUser } from './flow-controller.helper';
 
 const perm = (action: ErpAction) => ({
@@ -47,6 +48,7 @@ const audit = (actionType: string) =>
 /**
  * Lệnh ghi phiếu thu chi garage v2. Mỗi lệnh ghi phiếu và phân bổ công nợ trong một transaction.
  * Trả `FlowResult`, bắt buộc header `Idempotency-Key`; lỗi luật nhập phiếu là 400 `{ message, issues }`.
+ * `managementVoucherId` gắn hoặc bỏ dòng sao kê, sổ quỹ trong cùng lệnh; cần thêm quyền nguồn của dòng.
  * `note` khi tạo và sửa là ghi chú của phiếu; khi đổi trạng thái và hủy là lý do.
  */
 @ApiTags('cashflow-garage')
@@ -54,14 +56,17 @@ const audit = (actionType: string) =>
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/cashflow-garage/vouchers')
 export class CashflowVoucherCommandsController {
-  constructor(private readonly flow: GarageDebtsFlowService) {}
+  constructor(
+    private readonly flow: GarageDebtsFlowService,
+    private readonly lines: GarageManagementCandidatesService,
+  ) {}
 
   @RequirePermissions(perm(ErpAction.CREATE))
   @audit('CREATE')
   @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Tạo phiếu thu chi' })
   @Post()
-  create(
+  async create(
     @Body() dto: CreateCashflowVoucherGarageDto,
     @IdempotencyKey() key: string,
     @CurrentBranchId() branchId: string | undefined,
@@ -69,6 +74,12 @@ export class CashflowVoucherCommandsController {
   ) {
     const { dryRun, ...input } = dto;
     const meta = toFlowMeta({ dryRun }, key, actorOf(req));
+    await this.lines.assertCanSave(
+      actorOf(req) ?? '',
+      branchId,
+      null,
+      dto.managementVoucherId,
+    );
     return this.flow.recordVoucher(branchId, input, meta);
   }
 
@@ -77,7 +88,7 @@ export class CashflowVoucherCommandsController {
   @ApiHeader(IDEMPOTENCY_KEY_HEADER)
   @ApiOperation({ summary: 'Sửa phiếu (đảo và áp lại phân bổ nếu đã thu chi)' })
   @Patch(':id')
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCashflowVoucherGarageDto,
     @IdempotencyKey() key: string,
@@ -86,6 +97,12 @@ export class CashflowVoucherCommandsController {
   ) {
     const { dryRun, ...input } = dto;
     const meta = toFlowMeta({ dryRun }, key, actorOf(req));
+    await this.lines.assertCanSave(
+      actorOf(req) ?? '',
+      branchId,
+      id,
+      dto.managementVoucherId,
+    );
     return this.flow.updateVoucher(branchId, id, input, meta);
   }
 

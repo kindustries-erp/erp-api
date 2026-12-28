@@ -18,12 +18,16 @@ import type {
   CaseVoucherCase,
   CaseVoucherRow,
 } from '@/v2/modules/cases-garage/rules/case-voucher-warning.rules';
-import type { CashflowVoucherGarageRow } from '../dto/cashflow-voucher-garage.types';
+import type {
+  CashflowVoucherCaseShareRow,
+  CashflowVoucherGarageRow,
+} from '../dto/cashflow-voucher-garage.types';
 import { GARAGE_VOUCHER_STATUSES } from '../dto/create-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper';
 import {
   toCaseSplitRow,
+  VOUCHER_CASE_SHARES_SQL,
   VOUCHER_CASE_SPLITS_SQL,
   type VoucherCaseSplitSqlRow,
 } from '../helpers/voucher-case-splits.sql';
@@ -133,7 +137,13 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     ) {
       qb.andWhere('v.status = :cfStatus', { cfStatus: q.status });
     }
-    if (q.caseId) qb.andWhere('v.case_id = :cfCase', { cfCase: q.caseId });
+    // Phiếu trả cho nhiều phiếu dịch vụ hiện ở mọi phiếu liên quan, không chỉ phiếu đầu tiên.
+    if (q.caseId)
+      qb.andWhere(
+        `(v.case_id = :cfCase OR EXISTS (SELECT 1 FROM cashflow_voucher_case_splits_garage cfs
+          WHERE cfs.voucher_id = v.id AND cfs.case_id = :cfCase AND cfs.is_deleted = false))`,
+        { cfCase: q.caseId },
+      );
     if (q.date_from)
       qb.andWhere('v.trans_date >= :cfFrom', { cfFrom: q.date_from });
     if (q.date_to) qb.andWhere('v.trans_date <= :cfTo', { cfTo: q.date_to });
@@ -159,7 +169,35 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     query: CashflowVoucherListQuery,
   ): Promise<CashflowVoucherListResult<CashflowVoucherGarageRow>> {
     const page = await super.findPage(query);
-    return { ...page, items: await this.withWarnings(page.items) };
+    const items = await this.withWarnings(page.items);
+    const { caseId } = query as CashflowVoucherGarageListQuery;
+    return {
+      ...page,
+      items: caseId ? await this.withCaseShare(items, caseId) : items,
+    };
+  }
+
+  /** Phần tiền của riêng phiếu dịch vụ đang lọc; phiếu không chia thì cả phiếu thuộc phiếu dịch vụ đó. */
+  private async withCaseShare(
+    rows: CashflowVoucherGarageRow[],
+    caseId: string,
+  ): Promise<CashflowVoucherGarageRow[]> {
+    if (!rows.length) return rows;
+    const shares = (await this.vouchers.manager.query(VOUCHER_CASE_SHARES_SQL, [
+      rows.map((r) => r.id),
+      caseId,
+    ])) as Array<CashflowVoucherCaseShareRow & { voucherId: string }>;
+    const byVoucher = new Map(
+      shares.map(({ voucherId, ...share }) => [voucherId, share]),
+    );
+    return rows.map((row) => ({
+      ...row,
+      caseShare: byVoucher.get(row.id) ?? {
+        amount: row.amount,
+        otherAmount: 0,
+        otherNote: null,
+      },
+    }));
   }
 
   /** Cảnh báo nghi nhập sai theo mọi phiếu (chưa xóa mềm) của các phiếu DV trong trang: hai truy vấn gộp. */

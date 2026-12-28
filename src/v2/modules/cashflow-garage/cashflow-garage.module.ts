@@ -43,6 +43,7 @@ import { GarageDebtsFlowEventsService } from './services/garage-debts-flow-event
 import { GarageDebtsFlowService } from './services/garage-debts-flow.service';
 import { GarageManagementCandidatesService } from './services/garage-management-candidates.service';
 import { GarageVoucherAllocationService } from './services/garage-voucher-allocation.service';
+import { VoucherCaseDebtLinesService } from './services/voucher-case-debt-lines.service';
 import { GarageVoucherCaseSplitService } from './services/garage-voucher-case-split.service';
 import { GarageVoucherCodeService } from './services/garage-voucher-code.service';
 import { GarageVoucherManagementLinkService } from './services/garage-voucher-management-link.service';
@@ -69,11 +70,12 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     ]),
   ],
   controllers: [
+    // Trước controller có `vouchers/:id`, để `vouchers/management-candidates` không bị nhận nhầm là id.
+    GarageManagementLinkController,
     CashflowVouchersGarageExportController,
     CashflowVouchersGarageController,
     CashflowVoucherAttachmentsController,
     CashflowVoucherCommandsController,
-    GarageManagementLinkController,
     DebtsExportController,
     DebtsLedgerController,
     DebtAllocationsController,
@@ -90,6 +92,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     CashflowPartnerGarageService,
     CashflowVoucherFileOwnerPolicy,
     GarageVoucherCaseSplitService,
+    VoucherCaseDebtLinesService,
     CustomerDebtQueryService,
     DebtGroupDetailService,
     SupplierDebtQueryService,

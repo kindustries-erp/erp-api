@@ -33,6 +33,7 @@ const row = (
   paymentContent: 'Thu tiền sửa chữa',
   partnerName: 'Khách A',
   payerType: 'KH',
+  otherNote: null,
   note: null,
   source: 'MANUAL',
   createdBy: null,

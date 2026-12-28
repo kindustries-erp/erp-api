@@ -11,10 +11,15 @@ import type {
   GarageManagementLinkView,
   ManagementLineSource,
 } from '../dto/garage-management-line.types';
-import type { QueryManagementCandidatesDto } from '../dto/query-management-candidates.dto';
+import type {
+  QueryDraftManagementCandidatesDto,
+  QueryManagementCandidatesDto,
+} from '../dto/query-management-candidates.dto';
 import {
+  COUNT_DRAFT_CANDIDATES_SQL,
   COUNT_MANAGEMENT_CANDIDATES_SQL,
   COUNT_MANAGEMENT_MATCHES_SQL,
+  DRAFT_CANDIDATES_SQL,
   LINKED_MANAGEMENT_LINE_SQL,
   MANAGEMENT_CANDIDATES_SQL,
   managementSearchParams,
@@ -80,20 +85,52 @@ export class GarageManagementCandidatesService {
     await this.access.resolveSourceType(userId);
     const sources = await this.access.allowedSources(userId);
     await this.vouchers.findOne(branchId, voucherId);
+    return this.search(
+      [COUNT_MANAGEMENT_CANDIDATES_SQL, MANAGEMENT_CANDIDATES_SQL],
+      [voucherId, branchId ?? null, sources],
+      query,
+    );
+  }
+
+  /** Gợi ý cho phiếu đang soạn: cùng cách xếp hạng, đọc số liệu phiếu từ form thay vì DB. */
+  async draftCandidates(
+    userId: string,
+    branchId: string | undefined,
+    query: QueryDraftManagementCandidatesDto,
+  ): Promise<GarageManagementCandidatesResponse> {
+    await this.access.resolveSourceType(userId);
+    const sources = await this.access.allowedSources(userId);
+    if (query.voucherId) await this.vouchers.findOne(branchId, query.voucherId);
+    const draft = JSON.stringify({
+      id: query.voucherId ?? null,
+      voucher_type: query.voucherType,
+      amount: query.amount ?? null,
+      trans_date: query.transDate ?? null,
+      payment_method: query.paymentMethod ?? null,
+      license_plate: query.licensePlate ?? null,
+    });
+    return this.search(
+      [COUNT_DRAFT_CANDIDATES_SQL, DRAFT_CANDIDATES_SQL],
+      [draft, branchId ?? null, sources],
+      query,
+    );
+  }
+
+  private async search(
+    [countSql, listSql]: [string, string],
+    scope: [string, string | null, ManagementLineSource[]],
+    query: QueryManagementCandidatesDto,
+  ): Promise<GarageManagementCandidatesResponse> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE;
-    const params = [
-      voucherId,
-      branchId ?? null,
-      sources,
-      ...managementSearchParams(query.search),
-    ];
+    const params = [...scope, ...managementSearchParams(query.search)];
     const [total, items] = await Promise.all([
-      this.count(COUNT_MANAGEMENT_CANDIDATES_SQL, params),
-      this.dataSource.query<GarageManagementCandidate[]>(
-        MANAGEMENT_CANDIDATES_SQL,
-        [...params, pageSize, (page - 1) * pageSize],
-      ),
+      this.count(countSql, params),
+      this.dataSource.query<GarageManagementCandidate[]>(listSql, [
+        ...params,
+        pageSize,
+        (page - 1) * pageSize,
+      ]),
     ]);
     return { items, pagination: buildPagination(page, pageSize, total) };
   }
@@ -101,7 +138,7 @@ export class GarageManagementCandidatesService {
   /** Chặn gắn dòng tiền thuộc nguồn người dùng không được xem. */
   async assertCanLink(
     userId: string,
-    voucherId: string,
+    voucherId: string | null,
     managementId: string,
   ): Promise<void> {
     const line = await this.findLine(voucherId, managementId);
@@ -124,8 +161,30 @@ export class GarageManagementCandidatesService {
     else await this.access.resolveSourceType(userId);
   }
 
+  /**
+   * Quyền nguồn khi lưu phiếu kèm `managementVoucherId`: không gửi thì không đổi liên kết nên bỏ qua;
+   * đổi hoặc bỏ dòng đang gắn cần quyền của dòng cũ, gắn cần quyền của dòng mới.
+   */
+  async assertCanSave(
+    userId: string,
+    branchId: string | undefined,
+    voucherId: string | null,
+    managementId: string | null | undefined,
+  ): Promise<void> {
+    if (managementId === undefined) return;
+    if (voucherId) {
+      const { cashflowManagementId: current } = await this.vouchers.findOne(
+        branchId,
+        voucherId,
+      );
+      if ((current ?? null) === managementId) return;
+      if (current) await this.assertCanUnlink(userId, branchId, voucherId);
+    }
+    if (managementId) await this.assertCanLink(userId, voucherId, managementId);
+  }
+
   private async findLine(
-    voucherId: string,
+    voucherId: string | null,
     managementId: string,
   ): Promise<GarageManagementLine | null> {
     const [line] = await this.dataSource.query<GarageManagementLine[]>(

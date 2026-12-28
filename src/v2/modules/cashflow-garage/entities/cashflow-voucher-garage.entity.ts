@@ -38,6 +38,10 @@ export class CashflowVoucherGarage extends BaseCashflowVoucherEntity {
   })
   paymentContent?: string | null;
 
+  /** Lý do của phần tiền không thuộc khoản nợ nào (số tiền phiếu trừ tổng các dòng chia). */
+  @Column({ type: 'varchar', length: 500, name: 'other_note', nullable: true })
+  otherNote?: string | null;
+
   /** Bên trả của phiếu thu: KH hoặc BH (bảo hiểm). */
   @Column({ type: 'varchar', length: 10, name: 'payer_type', default: 'KH' })
   payerType: string;

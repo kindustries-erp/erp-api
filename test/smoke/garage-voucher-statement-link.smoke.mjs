@@ -282,6 +282,76 @@ try {
     cancelled.text,
   );
 
+  // Phiếu đang soạn: tìm dòng, tạo phiếu kèm dòng, đổi dòng, bỏ gắn trong cùng lệnh.
+  const draft = (extra) =>
+    call(
+      'GET',
+      `${VOUCHERS}/management-candidates?voucherType=RECEIPT&pageSize=50&search=${TAG}${extra}`,
+    );
+  const typed = await draft(
+    `&amount=${AMOUNT}&transDate=${dayOf(0)}&paymentMethod=${encodeURIComponent('Tiền mặt')}&licensePlate=${PLATE}`,
+  );
+  check(
+    'Đang soạn: cùng gợi ý như phiếu đã lưu, có biển số đứng đầu',
+    typed.d?.items?.[0]?.id === byKey.plate.id &&
+      typed.d.items.filter((r) => r.isMatch).length === 2,
+    typed.text,
+  );
+  const untyped = await draft('');
+  check(
+    'Đang soạn chưa có số tiền: dòng còn tiền đều chọn được, dòng đã hết thì không',
+    untyped.d?.items?.find((r) => r.id === byKey.small.id)?.selectable &&
+      untyped.d.items.find((r) => r.id === byKey.shared.id)?.selectable ===
+        false &&
+      untyped.d.items.every((r) => !r.isMatch),
+    untyped.text,
+  );
+  const withLine = await createVoucher(AMOUNT, {
+    managementVoucherId: byKey.match.id,
+  });
+  check(
+    'Tạo phiếu kèm dòng sao kê: gắn luôn',
+    (await view(withLine)).d?.line?.id === byKey.match.id,
+  );
+  const patch = (body) => call('PATCH', `${VOUCHERS}/${withLine}`, body);
+  const grown = await patch({ amount: AMOUNT + 1000 });
+  check(
+    'Sửa số tiền phiếu đang gắn vượt dòng: 400',
+    grown.status === 400,
+    grown.text,
+  );
+  const moved = await patch({ managementVoucherId: byKey.old.id });
+  check(
+    'Sửa: đổi sang dòng khác',
+    moved.ok && (await view(withLine)).d?.line?.id === byKey.old.id,
+    moved.text,
+  );
+  const cleared = await patch({ managementVoucherId: null });
+  check(
+    'Sửa: bỏ gắn',
+    cleared.ok && (await view(withLine)).d?.linked === false,
+    cleared.text,
+  );
+  const noMoney = await call('POST', VOUCHERS, {
+    voucherType: 'RECEIPT',
+    status: 'PAID',
+    amount: AMOUNT,
+    transDate: dayOf(0),
+    paymentMethod: 'Tiền mặt',
+    paymentContent: '2. Tất toán',
+    note: `${TAG} REJECT`,
+    managementVoucherId: byKey.small.id,
+  });
+  const leftover = await call(
+    'GET',
+    `${VOUCHERS}?page=1&pageSize=5&search=${encodeURIComponent(`${TAG} REJECT`)}`,
+  );
+  check(
+    'Tạo kèm dòng không đủ tiền: 400 và không có phiếu',
+    noMoney.status === 400 && (leftover.d?.items ?? []).length === 0,
+    `${noMoney.text} ${leftover.text}`,
+  );
+
   // Phiếu chi theo đơn mua: gắn thì bút toán của phiếu rút, gỡ thì có lại.
   const order = await call('POST', ORDERS, {
     orderDate: dayOf(0),

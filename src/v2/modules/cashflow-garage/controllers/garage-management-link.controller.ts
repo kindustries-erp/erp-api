@@ -30,7 +30,10 @@ import {
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { LinkGarageManagementDto } from '../dto/garage-management-link.dto';
-import { QueryManagementCandidatesDto } from '../dto/query-management-candidates.dto';
+import {
+  QueryDraftManagementCandidatesDto,
+  QueryManagementCandidatesDto,
+} from '../dto/query-management-candidates.dto';
 import { GarageManagementCandidatesService } from '../services/garage-management-candidates.service';
 import { GarageVoucherManagementLinkService } from '../services/garage-voucher-management-link.service';
 import { actorOf, type RequestWithUser } from './flow-controller.helper';
@@ -58,6 +61,22 @@ export class GarageManagementLinkController {
     private readonly links: GarageVoucherManagementLinkService,
     private readonly lines: GarageManagementCandidatesService,
   ) {}
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_CASHFLOW,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({
+    summary: 'Gợi ý và tìm dòng sao kê / sổ quỹ cho phiếu đang soạn',
+  })
+  @Get('management-candidates')
+  draftCandidates(
+    @Query() query: QueryDraftManagementCandidatesDto,
+    @CurrentBranchId() branchId: string | undefined,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.lines.draftCandidates(userIdOf(req), branchId, query);
+  }
 
   @RequirePermissions({
     resource: ErpResource.GARAGE_CASHFLOW,

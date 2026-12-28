@@ -12,6 +12,7 @@ describe('GarageManagementLinkController', () => {
   const lines = {
     view: jest.fn().mockResolvedValue('view'),
     candidates: jest.fn().mockResolvedValue('candidates'),
+    draftCandidates: jest.fn().mockResolvedValue('draft'),
     assertCanLink: jest.fn().mockResolvedValue(undefined),
     assertCanUnlink: jest.fn().mockResolvedValue(undefined),
   };
@@ -48,6 +49,14 @@ describe('GarageManagementLinkController', () => {
     ).resolves.toBe('unlinked');
     expect(links.unlink).toHaveBeenCalledWith(undefined, 'g1', meta);
   });
+  it('phiếu đang soạn: truyền người dùng, chi nhánh và số liệu phiếu', async () => {
+    const query = { voucherType: 'RECEIPT' as const, amount: 5 };
+    await expect(
+      controller.draftCandidates(query, 'b1', { user: { sub: 'u1' } }),
+    ).resolves.toBe('draft');
+    expect(lines.draftCandidates).toHaveBeenCalledWith('u1', 'b1', query);
+  });
+
   it('không có quyền xem nguồn của dòng tiền: không gắn, không gỡ', async () => {
     const req = { user: { sub: 'u1' } };
     lines.assertCanLink.mockRejectedValueOnce(new Error('403'));

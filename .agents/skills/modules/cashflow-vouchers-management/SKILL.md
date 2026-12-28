@@ -96,3 +96,10 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Thu chi bỏ `INTERNAL_TRANSFER`; số dư giữ cả chuyển nội bộ, khớp B03 60/70.
 - Khóa đối tượng: `id_<uuid>` (đã gắn danh mục), `name_<tên>`, `blank` (không có tên). `GET /?partnerKey=` + `date_from`/`date_to` trả đúng các giao dịch của dòng đó, cũng bỏ chuyển nội bộ.
 - Smoke chỉ đọc: `test/smoke/finance-overview-v2.smoke.mjs` (31 kiểm tra).
+
+## Đính kèm (2026-12-27, KINDU-6519)
+
+- `GET|POST :id/attachments`, `GET|DELETE :id/attachments/:fileId…` (`CashflowManagementAttachmentsController`, `CashflowAttachmentsFacade`), owner `CASHFLOW_MANAGEMENT_VOUCHER` của `file-attachments`, tối đa 3 tệp. Không có migration.
+- Xem cần quyền đọc, thêm và xóa cần quyền sửa của đúng nguồn (ngân hàng hoặc sổ quỹ) và đúng chi nhánh: `cashflow-management-file-owner.policy.ts`.
+- Hoàn tác lô bị chặn khi có dòng còn tệp đính kèm.
+- Smoke: `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn).

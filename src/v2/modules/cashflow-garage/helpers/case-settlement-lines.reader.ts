@@ -17,6 +17,8 @@ export interface CaseSettlementLine {
   cashflowVoucherId: string;
   payerType: 'KH' | 'BH';
   receiptNumber: string | null;
+  /** Người dùng đã chọn rõ khoản nợ: không rút tiền của dòng này sang khoản khác. */
+  picked?: boolean;
 }
 
 export interface CaseVoucherShare {
@@ -45,7 +47,7 @@ export async function loadCaseVoucherShares(
   const out: CaseVoucherShare[] = [];
   for (const voucher of [...direct, ...others]) {
     for (const share of await splits.sharesOf(manager, voucher)) {
-      if (share.caseId !== caseId) continue;
+      if (share.caseId !== caseId || share.amount <= 0) continue;
       out.push({
         voucher,
         line: {
@@ -61,6 +63,7 @@ export async function loadCaseVoucherShares(
               ? 'BH'
               : 'KH',
           receiptNumber: voucher.voucherCode ?? null,
+          picked: !!share.debtLines?.length,
         },
       });
     }

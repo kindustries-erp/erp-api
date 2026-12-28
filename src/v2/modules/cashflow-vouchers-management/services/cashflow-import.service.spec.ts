@@ -379,6 +379,23 @@ describe('CashflowImportService.rollbackBatch', () => {
     await expect(svc.rollbackBatch('x')).rejects.toThrow('cấn trừ: 1');
   });
 
+  it('chặn khi dòng trong lô có tệp đính kèm, không xóa dòng nào', async () => {
+    const { svc, manager } = setup({
+      batch: [{ id: 'a', inScope: true }],
+      usage: { attachments: 2 },
+    });
+    await expect(svc.rollbackBatch('x')).rejects.toThrow(
+      '2 dòng đang có tệp đính kèm',
+    );
+    const sqls = manager.query.mock.calls.map(([sql]) => sql);
+    expect(sqls.join()).toContain(
+      "f.owner_type = 'CASHFLOW_MANAGEMENT_VOUCHER'",
+    );
+    expect(sqls.some((sql) => sql.includes('SET is_deleted = true'))).toBe(
+      false,
+    );
+  });
+
   it('chặn khi dòng trong lô còn bút toán', async () => {
     const { svc } = setup({
       batch: [{ id: 'a', inScope: true }],

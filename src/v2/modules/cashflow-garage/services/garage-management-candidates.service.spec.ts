@@ -4,8 +4,10 @@ import type { DataSource } from 'typeorm';
 import type { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 
 import {
+  COUNT_DRAFT_CANDIDATES_SQL,
   COUNT_MANAGEMENT_CANDIDATES_SQL,
   COUNT_MANAGEMENT_MATCHES_SQL,
+  DRAFT_CANDIDATES_SQL,
   LINKED_MANAGEMENT_LINE_SQL,
   MANAGEMENT_CANDIDATES_SQL,
   managementSearchParams,
@@ -136,6 +138,57 @@ describe('GarageManagementCandidatesService', () => {
     expect(denied.findOne).not.toHaveBeenCalled();
   });
 
+  it('phiếu đang soạn: số liệu lấy từ form, không đọc phiếu; đang sửa thì kiểm phiếu theo chi nhánh', async () => {
+    const { service, query, findOne } = setup({ sources: ['BANK'] });
+    const base = { voucherType: 'RECEIPT' as const, amount: 5000 };
+    await service.draftCandidates('u', 'b1', base);
+    expect(findOne).not.toHaveBeenCalled();
+    const draft = JSON.stringify({
+      id: null,
+      voucher_type: 'RECEIPT',
+      amount: 5000,
+      trans_date: null,
+      payment_method: null,
+      license_plate: null,
+    });
+    const params = [draft, 'b1', ['BANK'], '', '', ''];
+    expect(query).toHaveBeenCalledWith(COUNT_DRAFT_CANDIDATES_SQL, params);
+    expect(query).toHaveBeenCalledWith(DRAFT_CANDIDATES_SQL, [
+      ...params,
+      10,
+      0,
+    ]);
+    await service.draftCandidates('u', 'b1', { ...base, voucherId: 'g1' });
+    expect(findOne).toHaveBeenCalledWith('b1', 'g1');
+    await expect(
+      setup({ sources: [] }).service.draftCandidates('u', 'b1', base),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('lưu phiếu kèm dòng tiền: chỉ kiểm quyền khi liên kết thật sự đổi', async () => {
+    const save = (
+      sources: Source[],
+      voucherId: string | null,
+      next: string | null | undefined,
+      current: string | null = null,
+    ) =>
+      setup({
+        sources,
+        voucher: { cashflowManagementId: current },
+      }).service.assertCanSave('u', undefined, voucherId, next);
+    await expect(save([], null, undefined)).resolves.toBeUndefined();
+    await expect(save([], 'g1', 'm1', 'm1')).resolves.toBeUndefined();
+    await expect(save([], 'g1', null)).resolves.toBeUndefined();
+    await expect(save(['BANK'], null, 'm1')).resolves.toBeUndefined();
+    await expect(save(['BANK'], 'g1', null, 'm1')).resolves.toBeUndefined();
+    for (const denied of [
+      save(['CASH'], null, 'm1'),
+      save(['CASH'], 'g1', null, 'm1'),
+      save(['CASH'], 'g1', 'm2', 'm1'),
+    ])
+      await expect(denied).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('gắn: 404 khi không có dòng, 403 khi thiếu quyền nguồn', async () => {
     await expect(
       setup().service.assertCanLink('u', 'g1', 'm1'),
@@ -194,6 +247,7 @@ describe('garage-management-candidates.sql', () => {
       MANAGEMENT_CANDIDATES_SQL,
       COUNT_MANAGEMENT_MATCHES_SQL,
       LINKED_MANAGEMENT_LINE_SQL,
+      DRAFT_CANDIDATES_SQL,
     ])
       expect(sql).not.toMatch(/kgara_|erp_bank/);
   });

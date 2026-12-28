@@ -13,6 +13,8 @@ export interface GarageManagementLine {
   remainingAmount: number;
   correspondentName: string | null;
   description: string | null;
+  /** Tài khoản công ty của dòng sao kê; null với sổ quỹ. */
+  bankAccountId: string | null;
 }
 
 export interface GarageManagementCandidate extends GarageManagementLine {

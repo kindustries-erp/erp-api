@@ -10,6 +10,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 
 import { normalizeBranchColumns } from '@/v2/core/data/cashflow-vouchers';
+import { FileOwnerType } from '@/v2/core/platform/file-attachments';
 
 import { CashflowVoucherManagement } from '../entities/cashflow-voucher-management.entity';
 import { FinanceImportBatch } from '../entities/finance-import-batch.entity';
@@ -65,6 +66,9 @@ const BATCH_IN_USE_SQL = `
         AND a.source_id = ANY($1::uuid[])) AS "netOffs",
     (SELECT count(*)::int FROM cashflow_vouchers_garage g
       WHERE g.cashflow_management_id = ANY($1::uuid[]) AND g.is_deleted = false) AS "garageVouchers",
+    (SELECT count(DISTINCT f.owner_id)::int FROM file_attachments f
+      WHERE f.owner_type = '${FileOwnerType.CASHFLOW_MANAGEMENT_VOUCHER}' AND f.owner_id = ANY($1::uuid[])
+        AND f.is_deleted = false) AS "attachments",
     (SELECT count(*)::int FROM journal_entries_finance j
       WHERE j.source_type IN ('BANK', 'CASH') AND j.source_id = ANY($1::uuid[])
         AND j.is_deleted = false AND j.status IN ('PENDING', 'POSTED')) AS "journals"
@@ -155,7 +159,7 @@ export class CashflowImportService {
     });
   }
 
-  /** Xóa mềm cả lô import. Chặn khi lô có dòng đã link hóa đơn, cấn trừ hoặc phiếu garage. */
+  /** Xóa mềm cả lô import. Chặn khi lô có dòng đã link hóa đơn, cấn trừ, phiếu garage hoặc có tệp đính kèm. */
   rollbackBatch(
     importBatchId: string,
     branchId?: string,
@@ -175,12 +179,21 @@ export class CashflowImportService {
       }
       const ids = rows.map((r) => r.id);
       const [usage] = (await manager.query(BATCH_IN_USE_SQL, [ids])) as Record<
-        'invoiceLinks' | 'netOffs' | 'garageVouchers' | 'journals',
+        | 'invoiceLinks'
+        | 'netOffs'
+        | 'garageVouchers'
+        | 'attachments'
+        | 'journals',
         number
       >[];
       if (usage.invoiceLinks || usage.netOffs || usage.garageVouchers) {
         throw new BadRequestException(
           `Lô có dòng đang dùng (link hóa đơn: ${usage.invoiceLinks}, cấn trừ: ${usage.netOffs}, phiếu garage: ${usage.garageVouchers}). Gỡ liên kết trước khi rollback.`,
+        );
+      }
+      if (usage.attachments) {
+        throw new BadRequestException(
+          `Lô có ${usage.attachments} dòng đang có tệp đính kèm. Xóa tệp trước khi rollback.`,
         );
       }
       if (usage.journals) {

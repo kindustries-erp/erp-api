@@ -83,6 +83,9 @@
     "test:smoke:garage-v2-standalone": "node test/smoke/garage-v2-standalone.smoke.mjs",
     "test:smoke:posting-refresh": "node test/smoke/posting-refresh.smoke.mjs",
     "test:smoke:approvals-inbox": "node test/smoke/approvals-inbox.smoke.mjs",
+    "test:smoke:cashflow-management-attachments": "node test/smoke/cashflow-management-attachments.smoke.mjs",
+    "test:smoke:garage-voucher-debt-lines": "node test/smoke/garage-voucher-debt-lines.smoke.mjs",
+    "test:smoke:garage-voucher-case-other": "node test/smoke/garage-voucher-case-other.smoke.mjs",
     "test:smoke:garage-voucher-statement-link": "node test/smoke/garage-voucher-statement-link.smoke.mjs",
     "test:smoke:garage-order-payment": "node test/smoke/garage-order-payment.smoke.mjs",
     "test:smoke:spreadsheet-personal": "node test/smoke/spreadsheet-personal.smoke.mjs"
