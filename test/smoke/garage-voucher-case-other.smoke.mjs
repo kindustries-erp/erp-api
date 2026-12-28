@@ -104,7 +104,7 @@ async function findCases(type, count) {
           const line = lines.find(
             (l) => l.partyType === type && l.balance > 10 * OVER,
           );
-          // Cột Thu dư tính trên cả phiếu dịch vụ: bên kia còn nợ thì bù mất phần dư.
+          // Phiếu sổ lệch tổng vẫn tính Thu dư trên cả phiếu: bên kia còn nợ thì bù mất phần dư.
           if (
             type === 'CUSTOMER' &&
             lines.some(

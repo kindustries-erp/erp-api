@@ -77,6 +77,13 @@ describe('applyCaseSpecialFilters: tình trạng thu/chi', () => {
     expect(where({ einvoices: ["x' OR 1=1", 'toString'] })).toEqual([]);
   });
 
+  it('có phần dư từng bên: OVER theo phần dư, PARTIAL gồm phiếu một bên dư một bên nợ', () => {
+    const sql = (v: string) => paymentStatusSql('p', 't', [v], 'o');
+    expect(sql('OVER')).toBe('((o > 0))');
+    expect(sql('PARTIAL')).toBe('((p > 0 AND t - p + o > 0))');
+    expect(sql('PAID')).toBe('((t > 0 AND p = t AND o <= 0))');
+  });
+
   it('receivableStatus so đã thu với tổng phải thu', () => {
     const [sql] = where({ receivableStatus: ['PARTIAL'] });
     expect(sql).toContain('COALESCE("c"."total_amount_with_tax", 0)');

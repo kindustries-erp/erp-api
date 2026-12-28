@@ -194,4 +194,5 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 
 - `DEBT_LINES_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-debt-lines` (21 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): trừ đúng khoản đã chọn, ô Khác có lý do, vượt còn nợ, hủy phiếu thì nợ về như cũ.
 - `CASE_OTHER_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-case-other` (24 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): Thu dư, Chi dư cần `acceptOver`, Khác theo phiếu dịch vụ, Giá vốn theo phần chi Khác, phiếu chia nhiều phiếu dịch vụ.
+- `COLLECTION_SPLIT_SMOKE_WRITE=1 bun run test:smoke:garage-case-collection-split` (9 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): khách trả dư mà bảo hiểm còn nợ thì danh sách, bộ lọc, tab Tài chính, công nợ theo khách và Excel cùng số.
 - `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): tải 3 tệp, chặn tệp thứ tư, xem, xóa, chặn hoàn tác lô còn tệp.

@@ -1,5 +1,9 @@
 import { CaseStatus } from '../entities/case-garage.enums';
-import { debtAgeDays, resolveCollection } from '../rules/case-money.rules';
+import { debtAgeDays } from '../rules/case-money.rules';
+import {
+  type CaseReceivableLedger,
+  resolveLedgerCollection,
+} from '../rules/case-receivable-ledger.rules';
 
 /** Một phiếu của khách, đủ để tính thẻ tổng. */
 export interface CustomerDebtCase {
@@ -9,6 +13,7 @@ export interface CustomerDebtCase {
   excludeFromDebt: boolean | null;
   excludeFromReports: boolean | null;
   receipts: number;
+  ledger?: CaseReceivableLedger;
 }
 
 export interface CustomerDebtAging {
@@ -72,7 +77,12 @@ export function summarizeCustomerDebt(
   for (const c of cases) {
     if (!countsTowardCustomerDebt(c)) continue;
     const amount = Number(c.totalAmountWithTax ?? 0);
-    const collection = resolveCollection(c.status, amount, c.receipts);
+    const collection = resolveLedgerCollection(
+      c.status,
+      amount,
+      c.receipts,
+      c.ledger,
+    );
     const owed = collection.outstanding ?? 0;
     caseCount += 1;
     total = round2(total + amount);

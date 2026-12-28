@@ -119,5 +119,5 @@ Mẫu `procurement-process-garage`. Đăng ký ở `app.module.ts`. Plan: `.agen
 - Khác chung = số tiền phiếu trừ tổng (`amount` + `other_amount`). Nội dung không trừ nợ không nhận Khác theo phiếu.
 - Phiếu chi Đã duyệt, Đã chi: tổng `other_amount` ghi một dòng Giá vốn nhóm `CHI_NGOAI_PHIEU_DV` (`voucher-opex.sync.ts`), không trừ vào lãi từng xe. Phiếu thu không tự ghi doanh thu.
 - Danh sách phiếu lọc `caseId` theo cả dòng chia, trả `caseShare` là phần của đúng phiếu dịch vụ đó.
-- `overCollected` của phiếu dịch vụ tính trên cả phiếu (đã thu trừ tổng phải thu), nên khách trả dư mà bảo hiểm còn nợ thì cột Thu dư vẫn bằng 0. Dư theo từng bên đọc ở `GET cases-garage/:id/financial-summary` (`receivable.payers[].overCollected`).
+- `outstandingAmount`, `overCollectedAmount` của phiếu dịch vụ lấy theo sổ công nợ từng bên (KINDU-6550), xem skill `cases-garage` mục 4b. Theo người trả ghi trên phiếu thu thì đọc `GET cases-garage/:id/financial-summary` (`receivable.payers[]`).
 - Smoke: `CASE_OTHER_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-case-other` (24 kiểm tra).

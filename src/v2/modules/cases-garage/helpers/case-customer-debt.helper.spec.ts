@@ -18,6 +18,19 @@ const row = (over: Partial<CustomerDebtCase> = {}): CustomerDebtCase => ({
 });
 
 describe('summarizeCustomerDebt', () => {
+  it('còn nợ theo sổ từng bên: tiền dư của khách không trừ vào nợ bảo hiểm', () => {
+    const ledger = {
+      original: 100,
+      settled: 70,
+      overCollected: 10,
+      customerOutstanding: 0,
+      insurerOutstanding: 40,
+    };
+    expect(
+      summarizeCustomerDebt([row({ receipts: 70, ledger })], NOW),
+    ).toMatchObject({ collected: 70, outstanding: 40 });
+  });
+
   it('chia nhóm tuổi nợ đúng ranh giới 30/60/90 và lấy tuổi lớn nhất', () => {
     const out = summarizeCustomerDebt(
       [0, 30, 31, 60, 61, 90, 91].map((d, i) =>

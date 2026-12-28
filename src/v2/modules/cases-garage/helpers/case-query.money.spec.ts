@@ -88,6 +88,21 @@ describe('case-query.money', () => {
     expect(sql.indexOf(OVER_PAID_SQL)).toBeGreaterThan(fence);
   });
 
+  it('còn thu, thu dư ưu tiên sổ nợ từng khoản khi sổ khớp tổng và khớp đã thu', () => {
+    for (const sql of [
+      OUTSTANDING_SQL,
+      OVER_COLLECTED_SQL,
+      CUSTOMER_OUTSTANDING_SQL,
+      INSURER_OUTSTANDING_SQL,
+    ]) {
+      expect(sql).toContain('HAVING COUNT(*) > 0');
+      expect(sql).toContain('ABS(SUM(d.original_amount)');
+      expect(sql).toContain('ABS(SUM(d.settled_amount)');
+      // Lặp nguồn đã thu là vượt ngưỡng JIT của Postgres, danh sách chậm vài giây.
+      expect(sql.split("st.settlement_type = 'RECEIPT'")).toHaveLength(2);
+    }
+  });
+
   it('còn thu chỉ có ở phiếu hoàn thành; thu dư không phụ thuộc trạng thái', () => {
     expect(OUTSTANDING_SQL).toMatch(
       /^CASE WHEN "c"."status" = 'COMPLETED' THEN .* END$/,

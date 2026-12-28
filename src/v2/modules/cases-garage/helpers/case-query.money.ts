@@ -16,6 +16,11 @@ import { VN_TIME_ZONE } from '@/v2/core/platform/base/helpers/vn-time.util';
 import { CaseReadWarning } from '../rules/case-settlement.rules';
 import { casePayableCostSql } from './case-payable.sql';
 import {
+  LEDGER_VALUE,
+  ledgerFirstSql,
+  payerReceiptsSourceSql,
+} from './case-receivable-ledger.sql';
+import {
   NATIVE_RECEIPT_SUM_SQL,
   nativePayerReceiptSumSql,
 } from './case-native-settlement.sql';
@@ -40,8 +45,29 @@ const TOTAL_SQL = 'COALESCE("c"."total_amount_with_tax", 0)';
 export const PAID_SQL = money(
   `CASE WHEN "c"."origin" = 'NATIVE' THEN COALESCE(${NATIVE_RECEIPT_SUM_SQL}, 0) ELSE COALESCE(${legacySettledSumSql('RECEIPT')}, 0) END`,
 );
-export const OUTSTANDING_SQL = whenCompleted(excess(TOTAL_SQL, PAID_SQL));
-export const OVER_COLLECTED_SQL = excess(PAID_SQL, TOTAL_SQL);
+/** Theo sổ nợ từng bên; sổ không dùng được thì tính trên cả phiếu. */
+const LEDGER_PAID = '"lp"."paid"';
+const wholeCase = (value: string, whole: string) =>
+  money(
+    ledgerFirstSql(
+      value,
+      TOTAL_SQL,
+      `(SELECT ${PAID_SQL} AS "paid" OFFSET 0)`,
+      whole,
+    ),
+  );
+/** Còn phải thu theo sổ nợ, NULL khi sổ không dùng được; cho nơi có số dự phòng riêng. */
+export const LEDGER_OUTSTANDING_SQL = wholeCase(
+  LEDGER_VALUE.outstanding,
+  'NULL',
+);
+export const OUTSTANDING_SQL = whenCompleted(
+  wholeCase(LEDGER_VALUE.outstanding, excess(TOTAL_SQL, LEDGER_PAID)),
+);
+export const OVER_COLLECTED_SQL = wholeCase(
+  LEDGER_VALUE.overCollected,
+  excess(LEDGER_PAID, TOTAL_SQL),
+);
 
 /** Đã thu một bên (khách / bảo hiểm), cùng nguồn với `PAID_SQL`. */
 const payerPaidSql = (insurer: boolean) =>
@@ -50,17 +76,21 @@ const payerPaidSql = (insurer: boolean) =>
   );
 export const CUSTOMER_PAID_SQL = payerPaidSql(false);
 export const INSURER_PAID_SQL = payerPaidSql(true);
-/** Còn thu một bên như `resolvePayerSplit`: chỉ phiếu hoàn thành và có số phải thu của bên đó. */
-const payerOutstandingSql = (dueColumn: string, paidSql: string) =>
-  `CASE WHEN "c"."status" = 'COMPLETED' AND "c"."${dueColumn}" IS NOT NULL THEN ${excess(`"c"."${dueColumn}"`, paidSql)} END`;
-export const CUSTOMER_OUTSTANDING_SQL = payerOutstandingSql(
-  'customer_receivable_amount',
-  CUSTOMER_PAID_SQL,
-);
-export const INSURER_OUTSTANDING_SQL = payerOutstandingSql(
-  'insurer_receivable_amount',
-  INSURER_PAID_SQL,
-);
+/** Còn thu một bên: chỉ phiếu hoàn thành và có số phải thu của bên đó; ưu tiên sổ nợ như số cả phiếu. */
+const payerOutstandingSql = (insurer: boolean) => {
+  const due = `"c"."${insurer ? 'insurer' : 'customer'}_receivable_amount"`;
+  const value = ledgerFirstSql(
+    insurer
+      ? LEDGER_VALUE.insurerOutstanding
+      : LEDGER_VALUE.customerOutstanding,
+    TOTAL_SQL,
+    payerReceiptsSourceSql(insurer),
+    excess(due, '"lp"."side"'),
+  );
+  return `CASE WHEN "c"."status" = 'COMPLETED' AND ${due} IS NOT NULL THEN ${money(value)} END`;
+};
+export const CUSTOMER_OUTSTANDING_SQL = payerOutstandingSql(false);
+export const INSURER_OUTSTANDING_SQL = payerOutstandingSql(true);
 /** Ngày lịch theo giờ Việt Nam của một biểu thức `timestamptz`. */
 const vnDay = (expr: string) =>
   `((${expr}) AT TIME ZONE '${VN_TIME_ZONE}')::date`;

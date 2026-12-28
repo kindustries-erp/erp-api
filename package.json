@@ -86,6 +86,7 @@
     "test:smoke:cashflow-management-attachments": "node test/smoke/cashflow-management-attachments.smoke.mjs",
     "test:smoke:garage-voucher-debt-lines": "node test/smoke/garage-voucher-debt-lines.smoke.mjs",
     "test:smoke:garage-voucher-case-other": "node test/smoke/garage-voucher-case-other.smoke.mjs",
+    "test:smoke:garage-case-collection-split": "node test/smoke/garage-case-collection-split.smoke.mjs",
     "test:smoke:garage-voucher-statement-link": "node test/smoke/garage-voucher-statement-link.smoke.mjs",
     "test:smoke:garage-order-payment": "node test/smoke/garage-order-payment.smoke.mjs",
     "test:smoke:spreadsheet-personal": "node test/smoke/spreadsheet-personal.smoke.mjs"

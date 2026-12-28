@@ -109,8 +109,15 @@ const SUMMARY_FIELDS: Record<string, (row: CaseListItem) => unknown> = {
   paidAmount: (r) => r.paidAmount,
   outstandingAmount: (r) => r.outstandingAmount,
   remainingPayable: (r) => r.remainingPayable,
+  customerOutstandingAmount: (r) => r.customerOutstandingAmount,
+  insurerOutstandingAmount: (r) => r.insurerOutstandingAmount,
   customerReceivableAmount: (r) => r.customerReceivableAmount,
   insurerReceivableAmount: (r) => r.insurerReceivableAmount,
+  partsAmount: (r) => r.partsAmount,
+  serviceAmount: (r) => r.serviceAmount,
+  discountAmount: (r) => r.discountAmount,
+  preTaxAmount: (r) => r.preTaxAmount,
+  vatAmount: (r) => r.vatAmount,
 };
 
 const TAB_FIELDS = [
@@ -190,11 +197,8 @@ async function main(): Promise<number> {
     ErpModuleCategory,
   } = require('../src/module-config/entities/erp_module_category.entity');
   const {
-    KgaraCaseSettlement,
-  } = require('../src/kgara-api-core/entities/kgara_case_settlement.entity');
-  const {
-    KgaraCaseLinkedInvoice,
-  } = require('../src/kgara-api-core/entities/kgara_case_linked_invoice.entity');
+    CaseInvoiceLinkGarage,
+  } = require('../src/v2/modules/cases-garage/entities/case-invoice-link-garage.entity');
   const {
     LegacyCaseReader,
   } = require('../src/v2/modules/cases-garage/legacy-source/legacy-case.reader');
@@ -206,10 +210,10 @@ async function main(): Promise<number> {
   } = require('../src/v2/modules/cases-garage/services/case-list-query.service');
   const {
     CaseDashboardKpiQueryService,
-  } = require('../src/v2/modules/cases-dashboard-garage/services/case-dashboard-kpi-query.service');
+  } = require('../src/v2/modules/cases-garage/services/case-dashboard-kpi-query.service');
   const {
     periodRangesFor,
-  } = require('../src/v2/modules/cases-dashboard-garage/helpers/case-dashboard-range');
+  } = require('../src/v2/modules/cases-garage/helpers/case-dashboard-range');
   const {
     CASE_SUMMARY_KEYS,
   } = require('../src/v2/modules/cases-garage/helpers/case-query.columns');
@@ -231,14 +235,15 @@ async function main(): Promise<number> {
     if (info.ro !== 'on') throw new Error('Phiên chưa ở chế độ chỉ đọc.');
 
     const reader = new LegacyCaseReader(
-      ds.getRepository(KgaraCaseSettlement),
-      ds.getRepository(KgaraCaseLinkedInvoice),
+      ds.getRepository(CaseInvoiceLinkGarage),
     );
     const list = new CaseListQueryService(
       ds.getRepository(CaseGarage),
       new CaseListEnrichmentService(
         reader,
         ds.getRepository(ErpModuleCategory),
+        // Hóa đơn Viettel không tham gia phép kiểm nào.
+        { exportedByDocuments: () => Promise.resolve(new Map()) },
       ),
     );
     const dashboard = new CaseDashboardKpiQueryService(
@@ -302,7 +307,8 @@ async function main(): Promise<number> {
     const months = new Map<string, CaseListItem[]>();
     for (const row of all) {
       if (!row.completedAt) continue;
-      if (row.status === 'CANCELLED' || row.excludeFromReports) continue;
+      if (String(row.status) === 'CANCELLED' || row.excludeFromReports)
+        continue;
       const key = vnMonthKey(new Date(row.completedAt));
       months.set(key, [...(months.get(key) ?? []), row]);
     }
@@ -351,6 +357,7 @@ async function main(): Promise<number> {
         {
           status: row.status,
           receipts: Number(src.v1_receipts),
+          overCollected: row.overCollectedAmount,
           discount: summarizeJournal(src.gp_journal)?.discount ?? 0,
           generalCommission: getCaseCommissions(
             row.status as CaseStatus,

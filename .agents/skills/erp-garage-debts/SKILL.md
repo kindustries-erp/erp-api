@@ -26,6 +26,7 @@ Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-gara
 
 - Người lập phiếu tick khoản nào thì trừ đúng khoản đó: phiếu thu là Khách hàng, Bảo hiểm; phiếu chi là vật tư kho, từng NCC, hoa hồng. Không tick (phiếu cũ, phiếu đối chiếu file, modal trong phiếu dịch vụ) thì hệ thống tự chia.
 - Trả quá số còn nợ thì vẫn ghi vào khoản đó, phần dư là Thu dư hoặc Chi dư; không chuyển sang Khác. Hoa hồng không được chi quá.
+- Còn phải thu và Thu dư của phiếu dịch vụ tính riêng khách, bảo hiểm rồi cộng: tiền dư của bên này không trừ vào nợ của bên kia (KINDU-6550).
 - Tiền không trừ nợ nhưng thuộc một phiếu dịch vụ: ghi ở "Khác của phiếu này" kèm lý do. Phiếu chi thì phần này vào Giá vốn của kỳ, phiếu thu chỉ ghi nhận tiền.
 - Tiền không thuộc phiếu dịch vụ nào: ghi ở ô Khác chung kèm lý do, không trừ nợ, không tự ghi chi phí.
 - Hoa hồng lập phiếu riêng, không chung phiếu với NCC.
