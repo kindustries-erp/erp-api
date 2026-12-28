@@ -31,6 +31,9 @@ describe('ExportCasesDto', () => {
         origin: 'NATIVE',
       }),
     ).resolves.toBeDefined();
+    await expect(
+      check({ mode: 'by-period', template: 'profit' }),
+    ).resolves.toBeDefined();
   });
 
   it.each([
@@ -38,6 +41,7 @@ describe('ExportCasesDto', () => {
     [{ mode: 'x' }],
     [{ mode: 'by-period', date_from: '01/10/2026' }],
     [{ mode: 'by-period', status: 'paid' }],
+    [{ mode: 'by-period', template: 'x' }],
     [{ mode: 'by-period', selectedColumns: ['soChungTu'] }],
     [{ mode: 'by-period', selectedColumns: ['caseCode', 'caseCode'] }],
     [{ mode: 'by-period', branchId: 'b1' }],

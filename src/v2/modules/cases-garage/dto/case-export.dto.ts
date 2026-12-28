@@ -13,6 +13,8 @@ import { CaseOrigin, CaseSource } from '../entities/case-garage.enums';
 import { CASE_SHEET_COLUMN_KEYS } from '../export/cases-sheet.columns';
 
 export const CASE_EXPORT_MODES = ['by-period', 'by-current-filter'] as const;
+/** `cases` = bảng kê phiếu dịch vụ, `profit` = báo cáo lợi nhuận chi tiết (mẫu 02-DTCP). */
+export const CASE_EXPORT_TEMPLATES = ['cases', 'profit'] as const;
 
 const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DAY_MESSAGE = 'Ngày phải theo dạng YYYY-MM-DD';
@@ -23,11 +25,18 @@ const JSON_MAX = 50000;
  * - `by-period`: dùng `date_from`, `date_to`, `date_type`, `classification`, `status`.
  * - `by-current-filter`: cùng tham số với list (`search`, `sort`, `column_*`, `date_ranges`, `origin`,
  *   `date_from`/`date_to` lọc ngày phát sinh).
+ * - `template: 'profit'` chỉ chạy với `by-period`: phiếu Hoàn thành theo ngày hoàn thành, luôn bỏ phiếu OJ;
+ *   các điều kiện khác (phân loại, trạng thái, cột...) không áp dụng.
  */
 export class ExportCasesDto {
   @ApiProperty({ enum: CASE_EXPORT_MODES })
   @IsIn(CASE_EXPORT_MODES)
   mode: (typeof CASE_EXPORT_MODES)[number];
+
+  @ApiPropertyOptional({ enum: CASE_EXPORT_TEMPLATES, default: 'cases' })
+  @IsOptional()
+  @IsIn(CASE_EXPORT_TEMPLATES)
+  template?: (typeof CASE_EXPORT_TEMPLATES)[number];
 
   @ApiPropertyOptional()
   @IsOptional()

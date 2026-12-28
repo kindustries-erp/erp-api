@@ -7,13 +7,20 @@ const DTO: ExportCasesDto = { mode: 'by-current-filter' };
 
 describe('CaseExportJobsService', () => {
   const build = jest.fn();
+  const buildProfit = jest.fn();
   let service: CaseExportJobsService;
 
   beforeEach(() => {
     build
       .mockReset()
       .mockResolvedValue({ buffer: Buffer.from('xlsx'), caseCount: 1 });
-    service = new CaseExportJobsService({ build } as never);
+    buildProfit
+      .mockReset()
+      .mockResolvedValue({ buffer: Buffer.from('profit'), caseCount: 1 });
+    service = new CaseExportJobsService(
+      { build } as never,
+      { build: buildProfit } as never,
+    );
   });
   afterEach(() => {
     service.onModuleDestroy();
@@ -28,6 +35,31 @@ describe('CaseExportJobsService', () => {
     expect(file.buffer.toString()).toBe('xlsx');
     expect(file.fileName).toMatch(/_theo_bo_loc_\d{8}_\d{6}\.xlsx$/);
     expect(() => service.runner.getReadyFile(jobId, 'u2')).toThrow();
+  });
+
+  it('mẫu lợi nhuận dùng bộ dựng riêng, không dùng lại file bảng kê cùng kỳ', async () => {
+    const period: ExportCasesDto = {
+      mode: 'by-period',
+      date_from: '2026-12-01',
+      date_to: '2026-12-31',
+    };
+    const cases = service.start('B1', period, 'u1');
+    await flush();
+    const dto: ExportCasesDto = { ...period, template: 'profit' };
+    const profit = service.start('B1', dto, 'u1');
+    await flush();
+    expect(profit.jobId).not.toBe(cases.jobId);
+    expect(buildProfit).toHaveBeenCalledWith('B1', dto);
+    expect(build).toHaveBeenCalledTimes(1);
+    const file = service.runner.getReadyFile(profit.jobId, 'u1');
+    expect(file.buffer.toString()).toBe('profit');
+    expect(file.fileName).toMatch(/^Bao_cao_loi_nhuan_chi_tiet_/);
+  });
+
+  it('mẫu lợi nhuận từ chối xuất theo bộ lọc hiện tại', () => {
+    expect(() =>
+      service.start('B1', { ...DTO, template: 'profit' }, 'u1'),
+    ).toThrow(BadRequestException);
   });
 
   it('tái dùng file khi chỉ khác thứ tự khóa JSON và thứ tự cột', async () => {
