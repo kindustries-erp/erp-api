@@ -1,5 +1,6 @@
 import type { DebtGroupRow } from '../dto/debt-group-row.dto';
 import type { DebtDirection, DebtGroupBy } from '../helpers/debt-group.sql';
+import type { DebtInvoiceCoverageStatus } from '../helpers/debt-invoice-coverage.sql';
 
 type Cell = string | number | null;
 
@@ -17,6 +18,15 @@ const GROUP_HEADER: Record<DebtGroupBy, string> = {
   month: 'Tháng',
 };
 
+const INVOICE_STATUS_TEXT: Record<DebtInvoiceCoverageStatus, string> = {
+  REVIEW: 'Cần kiểm tra',
+  NOT_REQUIRED: 'Không cần hóa đơn',
+  FULL: 'Đủ',
+  PARTIAL: 'Thiếu',
+  LINKED: 'Đã gắn, chưa cấn',
+  NONE: 'Chưa có',
+};
+
 /** `2026-08` thành `08/2026`. */
 const monthText = (key: string) => key.split('-').reverse().join('/');
 
@@ -26,10 +36,23 @@ const money = (
   width = 16,
 ): DebtExportColumn => ({ header, width, money: true, value: pick });
 
+/** Cột hóa đơn, chỉ có khi người xuất được xem hóa đơn. */
+const INVOICE_COLUMNS: DebtExportColumn[] = [
+  money('Cần hóa đơn', (r) => r.invoiceRequired ?? 0),
+  money('Đã có hóa đơn', (r) => r.invoicedAmount ?? 0),
+  money('Còn thiếu hóa đơn', (r) => r.invoiceMissing ?? 0),
+  {
+    header: 'Tình trạng hóa đơn',
+    width: 18,
+    value: (r) => (r.invoiceStatus ? INVOICE_STATUS_TEXT[r.invoiceStatus] : ''),
+  },
+];
+
 /** Cột Excel theo chiều và cách gộp. Cột tiền có dòng tổng SUM. */
 export function debtExportColumns(
   direction: DebtDirection,
   groupBy: DebtGroupBy,
+  withInvoices = false,
 ): DebtExportColumn[] {
   const receivable = direction === 'RECEIVABLE';
   const label: DebtExportColumn = {
@@ -108,6 +131,7 @@ export function debtExportColumns(
     money(receivable ? 'Tổng phải thu' : 'Tổng phải trả', (r) => r.totalAmount),
     money(receivable ? 'Đã thu' : 'Đã trả', (r) => r.paidAmount),
     money(receivable ? 'Còn phải thu' : 'Còn phải trả', (r) => r.balanceAmount),
+    ...(withInvoices ? INVOICE_COLUMNS : []),
     ...parts,
     money('0–30 ngày', (r) => r.aging0_30, 14),
     money('31–60 ngày', (r) => r.aging31_60, 14),

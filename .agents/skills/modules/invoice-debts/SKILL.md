@@ -7,6 +7,8 @@ description: Module tri thức Quản lý Báo cáo Công nợ Khách hàng & Nh
 
 ## 1. Tổng quan Nghiệp vụ
 
+> 2026-12-29 (KINDU-6679): bản V2 `/invoice-debts-finance` (sổ cái 131/331) của Garage nằm trong tab "Đối chiếu sổ cái" của trang Thu chi & công nợ (`/cashflow-garage?tab=ledger`); URL riêng vẫn chạy. Đào Trí không đổi.
+
 Module Công Nợ Theo Đối Tượng (`invoice-debts`, hiển thị trên Sidebar tại Menu Nhóm **"Hóa đơn"** > Sub-menu **"Công nợ theo đối tượng"**) là phân hệ thuộc nhóm Kế toán & Dòng tiền, cung cấp khả năng theo dõi, đối soát và phân tích tuổi nợ thời gian thực cho cả hai luồng đối tác:
 - **Khách hàng (Phải thu - `CUSTOMER` / Hóa đơn bán ra `OUT`)**: Tổng hợp doanh thu hóa đơn bán ra, số tiền khách hàng đã thanh toán qua cấn trừ sổ quỹ/ngân hàng (`erp_invoice_voucher_netoff`), số dư còn phải thu và tuổi nợ tối đa (`maxAgingDays`).
 - **Nhà cung cấp (Phải trả - `SUPPLIER` / Hóa đơn mua vào `IN`)**: Tổng hợp chi phí hóa đơn mua vào, số tiền doanh nghiệp đã thanh toán cho nhà cung cấp, số dư còn phải trả và cảnh báo nợ quá hạn.

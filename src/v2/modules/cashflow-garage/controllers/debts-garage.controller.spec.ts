@@ -1,7 +1,22 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { DebtsGarageController } from './debts-garage.controller';
+
+const read = (resource: string, branchIds?: string[]) => ({
+  resource,
+  action: ErpAction.READ,
+  ...(branchIds ? { conditions: { branchIds } } : {}),
+});
+const GRANTS: Record<string, unknown[]> = {
+  full: [read(ErpResource.GARAGE_DEBTS), read(ErpResource.INVOICES)],
+  debtsOnly: [read(ErpResource.GARAGE_DEBTS)],
+  oneBranch: [
+    read(ErpResource.GARAGE_DEBTS),
+    read(ErpResource.INVOICES, ['b1']),
+  ],
+};
+const as = (sub: string) => ({ user: { sub } });
 
 function makeController() {
   const customers = {
@@ -22,12 +37,18 @@ function makeController() {
       .mockResolvedValue({ total: null, groups: {}, metrics: {} }),
   };
   const horizons = { findCases: jest.fn().mockResolvedValue({ items: [] }) };
+  const rbac = {
+    getUserPermissions: jest
+      .fn()
+      .mockImplementation(async (id: string) => GRANTS[id] ?? []),
+  };
   const controller = new DebtsGarageController(
     customers as never,
     groupDetail as never,
     suppliers as never,
     analytics as never,
     horizons as never,
+    rbac as never,
   );
   return {
     controller,
@@ -113,7 +134,7 @@ describe('DebtsGarageController', () => {
         search: 'an',
         filters: { columnFilters: { licensePlate: ['51A'] } },
       }),
-      { branchId: 'b1' },
+      expect.objectContaining({ branchId: 'b1', withInvoices: false }),
     );
   });
 
@@ -134,9 +155,13 @@ describe('DebtsGarageController', () => {
     expect(suppliers.findColumnOptions).toHaveBeenCalledWith(
       'groupLabel',
       expect.any(Object),
-      { branchId: 'b1', groupBy: 'customer', scope: 'outstanding' },
+      expect.objectContaining({
+        branchId: 'b1',
+        groupBy: 'customer',
+        scope: 'outstanding',
+      }),
     );
-    expect(() =>
+    await expect(
       controller.customersColumnOptions(
         'groupLabel',
         'b1',
@@ -146,7 +171,7 @@ describe('DebtsGarageController', () => {
         undefined,
         'plate',
       ),
-    ).toThrow(BadRequestException);
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('chi tiết nhóm: phải thu/phải trả đúng chiều, mặc định gộp theo xe, giữ chi nhánh và from/to', async () => {
@@ -178,6 +203,67 @@ describe('DebtsGarageController', () => {
         groupKey: 'SUPPLIER|N1',
       }),
     );
+  });
+
+  it('số hóa đơn chỉ mở cho người có INVOICES:READ, kể cả khi query tự gửi withInvoices', async () => {
+    const { controller, customers, groupDetail } = makeController();
+    const seen = () => customers.findPage.mock.lastCall[0].withInvoices;
+
+    await controller.customersList({}, 'b1', as('full'));
+    expect(seen()).toBe(true);
+    await controller.customersList(
+      { withInvoices: true } as never,
+      'b1',
+      as('debtsOnly'),
+    );
+    expect(seen()).toBe(false);
+    await controller.supplierCases({ groupKey: 'X' }, 'b1', as('full'));
+    expect(groupDetail.findGroupCases.mock.lastCall[0].withInvoices).toBe(true);
+  });
+
+  it('quyền hóa đơn giới hạn chi nhánh: chỉ xem khi lọc đúng chi nhánh đó', async () => {
+    const { controller, suppliers } = makeController();
+    const seen = () => suppliers.findPage.mock.lastCall[0].withInvoices;
+
+    await controller.suppliersList({}, 'b1', as('oneBranch'));
+    expect(seen()).toBe(true);
+    await controller.suppliersList({}, 'b2', as('oneBranch'));
+    expect(seen()).toBe(false);
+    await controller.suppliersList({}, undefined, as('oneBranch'));
+    expect(seen()).toBe(false);
+  });
+
+  it('không xem được hóa đơn mà lọc, sắp, gợi ý theo cột hóa đơn thì 403', async () => {
+    const { controller, customers } = makeController();
+    const user = as('debtsOnly');
+    const filter = JSON.stringify({ invoiceStatus: ['NONE'] });
+
+    await expect(
+      controller.customersList({ column_filters: filter }, 'b1', user),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.customersList({ sort: 'invoiceMissing:desc' }, 'b1', user),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.customersColumnOptions(
+        'invoiceStatus',
+        'b1',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        user,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+    expect(customers.findPage).not.toHaveBeenCalled();
+    await controller.customersList(
+      { column_filters: filter },
+      'b1',
+      as('full'),
+    );
+    expect(customers.findPage).toHaveBeenCalledTimes(1);
   });
 
   it('analytics: groupBy hợp lệ chuyển cho service, giá trị lạ bị từ chối', async () => {

@@ -6,10 +6,13 @@ import type {
   DebtGroupRow,
 } from '../dto/debt-group-row.dto';
 import type { DebtGroupBy } from './debt-group.sql';
+import type { DebtInvoiceCoverageStatus } from './debt-invoice-coverage.sql';
 
 type Raw = Record<string, unknown>;
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => toMoney(v as string | number | null);
+/** Số hóa đơn: null khi người gọi không được xem hóa đơn. */
+const numOrNull = (v: unknown) => (v == null ? null : num(v));
 const date = (v: unknown) =>
   v instanceof Date ? v.toISOString().slice(0, 10) : ((v as string) ?? null);
 
@@ -45,6 +48,10 @@ function toAmounts(r: Raw): DebtAmounts {
     aging31_60: num(r.aging_31_60),
     aging61_90: num(r.aging_61_90),
     agingOver90: num(r.aging_over_90),
+    invoiceRequired: numOrNull(r.invoice_required),
+    invoicedAmount: numOrNull(r.invoiced_amount),
+    invoiceMissing: numOrNull(r.invoice_missing),
+    invoiceStatus: (r.invoice_status as DebtInvoiceCoverageStatus) ?? null,
   };
 }
 
