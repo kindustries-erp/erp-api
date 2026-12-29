@@ -10,7 +10,7 @@ import { internalFlowMeta } from '@/v2/core/flows/base';
 import type { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
 import type { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import type { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
-import { memoryIdempotency } from '../testing/voucher-flow.testing';
+import { memoryIdempotency, noNetting } from '../testing/voucher-flow.testing';
 import { LOCK_MANAGEMENT_FOR_GARAGE_SQL } from '../helpers/garage-management-link.sql';
 import type { GarageDebtsFlowEventsService } from './garage-debts-flow-events.service';
 import {
@@ -132,6 +132,7 @@ function setup(current = voucher(), rows: ManagementRowForGarage[] = [mgmt()]) {
     dataSource,
     events as unknown as GarageDebtsFlowEventsService,
     memoryIdempotency(),
+    noNetting(),
     vouchers as unknown as CashflowVoucherGarageCommandService,
     caseSplits as unknown as GarageVoucherCaseSplitService,
   );

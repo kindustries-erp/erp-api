@@ -68,7 +68,7 @@ export class GarageCustomer extends CoreSoftDeletableEntity {
   })
   identityNumber: string | null;
 
-  /** Mã số thuế, chỉ dùng cho khách công ty. */
+  /** Mã số thuế, dùng cho mọi loại khách. */
   @Column({ type: 'varchar', length: 50, name: 'tax_code', nullable: true })
   taxCode: string | null;
 

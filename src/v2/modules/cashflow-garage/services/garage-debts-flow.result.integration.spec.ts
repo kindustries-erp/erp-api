@@ -7,7 +7,7 @@ import {
 import type { FlowCommandMeta } from '@/v2/core/flows/base';
 
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
-import { memoryIdempotency } from '../testing/voucher-flow.testing';
+import { memoryIdempotency, noNetting } from '../testing/voucher-flow.testing';
 import { CashflowVoucherGarageCommandService } from './cashflow-voucher-garage-command.service';
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import { GarageDebtSettlementService } from './garage-debt-settlement.service';
@@ -26,10 +26,12 @@ function setup() {
     projector as never,
     splits,
   );
+  const netting = noNetting();
   const flow = new GarageDebtsFlowService(
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    netting,
     new CashflowVoucherGarageCommandService({
       next: () => Promise.resolve(`PT-${Math.random()}`),
     } as never),
@@ -43,7 +45,12 @@ function setup() {
   const debt = (caseId: string) =>
     db.seedDebt({ caseId, sourceId: caseId, partyName: 'Khách A' }).id;
   const ids = [debt('case-1'), debt('case-2')];
-  return { db, events, flow, ids };
+  /** Phạm vi từng lệnh giao cho phần cấn sao kê. */
+  const scopes = () =>
+    (netting as { around: jest.Mock }).around.mock.calls.map(
+      (call: unknown[]) => call[2],
+    );
+  return { db, events, flow, ids, netting, scopes };
 }
 
 const meta = (over: Partial<FlowCommandMeta> = {}): FlowCommandMeta => ({
@@ -207,5 +214,37 @@ describe('lệnh phiếu garage trả FlowResult', () => {
     await expect(
       flow.changeVoucherStatus('B1', 'x', 'PAID', meta({ dryRun: true })),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('tạo, sửa, hủy phiếu đều giao đủ chứng từ cho phần cấn sao kê', async () => {
+    const { flow, scopes } = setup();
+    const { data } = await flow.recordVoucher(undefined, receipt(), meta());
+    const { id } = data!;
+    await flow.updateVoucher(undefined, id, { amount: 200 }, meta());
+    await flow.changeVoucherStatus(undefined, id, 'CANCELLED', meta());
+    expect(scopes()).toEqual([
+      {
+        series: ['RECEIPT'],
+        caseIds: ['case-1'],
+        lineIds: [undefined],
+        voucherIds: [null],
+      },
+      { caseIds: [undefined], lineIds: [undefined], voucherIds: [id] },
+      { voucherIds: [id] },
+    ]);
+  });
+
+  it('bước cấn sao kê lỗi thì phiếu và công nợ không được ghi', async () => {
+    const { db, flow, netting } = setup();
+    (netting as { around: jest.Mock }).around.mockImplementationOnce(
+      async (_c: unknown, _m: unknown, _s: unknown, work: () => unknown) => {
+        await work();
+        throw new ConflictException('lỗi cấn');
+      },
+    );
+    await expect(
+      flow.recordVoucher(undefined, receipt(), meta()),
+    ).rejects.toThrow('lỗi cấn');
+    expect(db.vouchers()).toEqual([]);
   });
 });

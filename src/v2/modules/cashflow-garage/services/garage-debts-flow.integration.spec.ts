@@ -11,6 +11,7 @@ import { OperatingExpenseGarage } from '../../operating-expenses-garage/entities
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
   memoryIdempotency,
+  noNetting,
   voucherCommands,
 } from '../testing/voucher-flow.testing';
 import {
@@ -44,6 +45,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers,
     alloc,
     new GarageAllocationSyncService(projector as never, settlement, alloc),
@@ -56,6 +58,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers,
     settlement,
   );

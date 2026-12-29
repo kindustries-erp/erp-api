@@ -29,6 +29,8 @@ const EXCEPTIONS = [
   // Đồng bộ GDT trên V2 mirror hóa đơn về bảng V1 (cùng id) cho các chỗ V1 còn đọc (invoice-gdt-sync-v2).
   'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoices',
   'modules/invoices-finance/legacy-mirror/legacy-invoice-mirror.ts: erp_invoice_items',
+  // Thanh toán theo khoản garage chặn dòng sao kê đã có phiếu ở V1, tránh ghi thu hai lần (KINDU-6622); chỉ đọc.
+  'modules/case-settlement-process-garage/helpers/legacy-statement-voucher.sql.ts: erp_bank_transaction_id',
 ];
 
 /**

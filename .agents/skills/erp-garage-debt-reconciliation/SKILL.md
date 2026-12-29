@@ -1,0 +1,118 @@
+---
+name: erp-garage-debt-reconciliation
+description: Quy trình đối soát công nợ garage theo tháng giữa V1 và V2 - phiếu dịch vụ, hóa đơn, thu chi, sao kê - và xuất trang HTML mỗi phiếu một thẻ tách phần Thu và Chi để kế toán chốt Đúng, Sai, Hỏi lại, kết quả tự lưu và đọc lại được. Dùng khi được yêu cầu rà soát, đối soát công nợ garage, kiểm liên kết hóa đơn hoặc sao kê của phiếu dịch vụ, hoặc gắn lại liên kết ở V2.
+---
+
+# Đối soát công nợ garage
+
+Skill này là quy trình. Quy tắc nghiệp vụ (bên trả, chiết khấu, hoa hồng, sao kê, đường ghi V2) nằm ở `erp-garage-debts`, đọc trước.
+
+## 1. Chạy đối soát (chỉ đọc)
+
+Từ thư mục `erp-api`:
+
+```bash
+TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register -r tsconfig-paths/register \
+  scripts/reconcile-garage-debts.ts .env.<tenant>-<stage> --month=YYYY-MM
+```
+
+- Bắt buộc chỉ rõ file env và tháng. Phiên DB chỉ đọc, script từ chối `--apply`.
+- Tháng tính theo ngày hoàn thành phiếu, giờ Việt Nam. Nợ garage tính từ 2026-07-01.
+- Trang ghi vào `erp-web/e2e/.artifacts/doi-soat-garage-<db>-<tháng>/index.html` (git bỏ qua). Trang có tên khách và số tiền thật: chỉ gửi link Tailscale nội bộ, không đăng ra ngoài.
+- Mỗi lần chạy ra hai trang cùng thư mục: `index.html` (mỗi phiếu một thẻ, gửi link này) và `bang.html` (các bảng chi tiết, tải CSV). Hai trang dùng chung `ket-qua.json`.
+- Dựng lại trang chỉ thay hai file đó, giữ `ket-qua.json` và `nhan-dinh.json`. Không xóa thư mục này khi chưa đọc kết quả: git không giữ bản nào.
+- Script tự thử link. Chỉ gửi khi in `Link: http://<IP Tailscale>:<cổng web>/...`. Báo "chưa trả đúng trang" thì kiểm web dev trước.
+
+## 2. Trang có gì
+
+### Trang theo phiếu (`index.html`)
+
+Mở ra là nhóm "Cần xem". Trên cùng là bảng tổng hợp, mỗi phiếu một dòng; bấm mã phiếu để xuống thẻ. Mỗi thẻ có:
+
+| Phần | Nội dung |
+|---|---|
+| Thu | Phải thu, đã thu, thiếu, dư (có bảo hiểm thì tách khách và bảo hiểm). Mỗi phiếu thu một hàng, ba cột: phiếu thu, sao kê, hóa đơn |
+| Chi | Phải trả, đã chi, thiếu, dư, tiền chi chưa trừ khoản nào. Bảng khoản phải trả (kèm phiếu chi đã trừ), rồi bảng phiếu chi |
+| Hóa đơn đã cấn | Số hóa đơn đã cấn vào từng khoản và số còn thiếu (`modules/debt-invoices-garage`). "chưa cấn" không có nghĩa là chưa xuất hóa đơn; tình trạng xuất xem ở cột hóa đơn của thẻ |
+| Dòng vàng | Điểm cần xem, nằm đúng phần Thu hoặc Chi |
+| Cuối thẻ | Anh chốt và ghi chú, một lần cho cả phiếu |
+
+- Lọc theo nhóm: Hóa đơn, sao kê; Thiếu hóa đơn; Phải thu lệch; Phải trả lệch; Không yêu cầu hóa đơn; Không vướng. Một phiếu có thể ở nhiều nhóm.
+- **Nhận định:** đọc xong các dòng cần xem thì ghi kết luận vào `nhan-dinh.json` cạnh trang, dạng `{"<mã phiếu>": ["<tiêu đề ngắn>", "<căn cứ và việc cần làm>"]}`, rồi chạy lại script. Nhận định thay lý do chấm tự động của hóa đơn và sao kê; điểm thiếu, dư tiền vẫn tự hiện. File có dữ liệu thật, không commit. Viết lại nhận định khi số liệu đổi.
+- Người dùng muốn trang gọn: đưa nhóm và nhận định trước, không bắt đọc hết các bảng.
+
+### Trang bảng (`bang.html`)
+
+| Tab | Nội dung |
+|---|---|
+| Phiếu dịch vụ | Yêu cầu và tình trạng hóa đơn, tiền phiếu, số và tiền từng hóa đơn, từng phiếu thu; KH, BH, phải trả: số phải thu/trả, đã thu/chi, thiếu, dư |
+| Công nợ | Mỗi khoản của mỗi bên một dòng (KH, BH, vật tư kho, từng NCC, hoa hồng), kèm phiếu thu chi đã trừ vào khoản đó |
+| Hóa đơn | Số, nội dung, số tiền hóa đơn; phiếu thu và sao kê đã trả hóa đơn đó; đã có ở V2 chưa, căn cứ; hóa đơn ghi đúng mã phiếu mà chưa gắn |
+| Thu và sao kê | Nội dung và số tiền của phiếu thu, hóa đơn nó trả và dòng sao kê đang gắn, đặt cạnh nhau |
+| Sao kê chưa dùng | Tiền vào có biển số xe của phiếu nhưng chưa phiếu thu nào dùng |
+| Phiếu chi | Loại chi, người nhận, nội dung, số tiền; chưa chấm |
+
+Hóa đơn và phiếu thu được ghép theo cấn trừ V2 hoặc V1; chưa cấn trừ thì ghép theo đúng số tiền trong cùng phiếu dịch vụ (`match.ts`). Ghép chỉ để xem, không phải căn cứ chấm.
+
+**Phiếu thiếu hóa đơn:** bảng Phiếu dịch vụ có bộ lọc Hóa đơn. "Yêu cầu HĐ" lấy từ ô "Khách muốn xuất hóa đơn" (`quote_detail.hasVatInvoice`). Nhóm "Không yêu cầu, chưa xuất" không có nghĩa là không phải xuất: hệ thống không biết nghĩa vụ thuế, kế toán chọn Sai ở phiếu đúng ra phải xuất. Hóa đơn đã xóa, hủy hoặc bị thay thế tính là chưa xuất.
+
+**Từng chỉ tiêu:** Đạt, Không đạt, Không xét; bấm vào ô để xem số đã so. Các bộ lọc khác nhóm kết hợp được với nhau.
+
+**Công nợ theo bên:** lấy từ `debts_garage`, thiếu và dư tính riêng từng khoản, không bù qua lại. "Có thể trừ nhầm khoản" là khi cùng phiếu, cùng chiều có khoản thiếu đúng bằng khoản dư (`reconciliation-debt.rules.ts`). "Chi chưa trừ khoản nào" là phần phiếu chi không có trong `debt_allocations_garage`. Tiền dư không tính là Không đạt.
+
+**Ghim phiếu:** bấm mã phiếu thì mọi bảng chỉ hiện phiếu đó. Phiếu trước, Phiếu sau đi theo thứ tự và bộ lọc của bảng Phiếu dịch vụ. Link giữ bảng và phiếu đang ghim (`#saoke/<mã phiếu>`).
+
+### Chốt kết quả
+
+Trang theo phiếu chốt cho cả phiếu, cùng khóa với bảng Phiếu dịch vụ. Trang bảng có thêm ô chốt từng dòng và cột **Hệ thống chấm** (mục 3).
+
+- Lựa chọn tự lưu vào `ket-qua.json` cạnh trang, qua plugin `erp-web/vite/review-store.plugin.ts`. Plugin chỉ có ở web dev và chỉ nhận thư mục `doi-soat-*`. Không ghi DB.
+- Mất mạng thì trang giữ trong trình duyệt và tự gửi lại. Nhiều máy cùng mở được; cùng một dòng thì lần lưu sau được giữ. Máy đang mở phải tải lại trang mới thấy lựa chọn của máy khác.
+- Trang không có đăng nhập: ai có link đều chốt được, file không ghi tên người chốt.
+- "Đã xem" là ô tick của bản cũ, chưa phải là chốt.
+- Đổi mã lựa chọn thì sửa cả `CHOICES` ở `page.ts` và `card-page.ts`, `VERDICT` ở `review.ts` và `VERDICTS` ở plugin.
+
+## 3. Cách chấm
+
+Code: `src/v2/modules/debt-diagnosis-garage/helpers/reconciliation-grade.rules.ts` (kết luận từng dòng) và `reconciliation-check.rules.ts` (từng chỉ tiêu, tình trạng hóa đơn), đều có spec. Đổi cách chấm thì sửa ở đó, không sửa trong trang.
+
+| Kết luận | Hóa đơn | Sao kê |
+|---|---|---|
+| Đúng | Khớp mã phiếu hoặc biển số, tổng hóa đơn bằng tiền phiếu | Nội dung có biển số, mã phiếu, hoặc số hóa đơn kèm đúng số tiền |
+| Cần xem | Biển số khác, lệch tổng, bị điều chỉnh, chỉ khớp số tiền | Chỉ khớp tên người trả hoặc số tiền; nội dung ghi biển số khác |
+| Sai | Đã hủy, bị thay thế, gắn nhiều phiếu, không khớp gì | Dòng chuyển vốn nội bộ; phiếu thu dùng vượt số tiền của dòng |
+| Thiếu | Có VAT mà chưa gắn hóa đơn | Phiếu có hóa đơn, đã thu mà chưa gắn sao kê |
+
+- Mã `-CopyN` được so theo mã gốc.
+- "Cần xem" chưa phải là sai. Đọc nội dung, tên người mua, tổng nhiều hóa đơn rồi ghi rõ căn cứ khi báo.
+- Dòng nội bộ: trang gợi ý dòng gốc cùng số tiền nếu có. Kiểm lại nội dung trước khi dùng.
+
+## 4. Thứ tự đối soát
+
+1. Kiểm "Sao kê có đến" trên trang. Tháng có tiền về sau ngày đó thì chưa kết luận là chưa thu.
+2. Phiếu: số phiếu, tiền phiếu, đã thu, còn phải thu V1 so V2. Lệch thì tìm nguyên nhân trước khi xét liên kết.
+3. Phiếu "Phải xuất, chưa xuất" và "Không yêu cầu, chưa xuất": gửi kế toán chốt phiếu nào còn phải xuất hóa đơn.
+4. Hóa đơn, rồi sao kê: xử lý Sai, Thiếu, Cần xem. Dòng Đúng vẫn soi vài dòng để thử cách chấm.
+5. Còn phải trả: xem phiếu "Có thể trừ nhầm khoản" trước. Phiếu chi gộp cả vật tư và hoa hồng thường bị trừ hết vào vật tư kho, nên hoa hồng vẫn hiện còn nợ. Kế toán xác nhận trước khi coi là nợ thật. Tiếp đó, lệch V1 thường là chiết khấu hoặc hoa hồng (`erp-garage-debts` mục 3 và 4). Script chưa tính phải trả theo V1.
+6. Báo số Đúng, Cần xem, Sai, Thiếu, kèm link trang. Danh sách cần kế toán xác nhận để riêng.
+7. Người dùng báo soát xong: chạy lại lệnh ở mục 1, thêm `--ket-qua`. Lệnh này đọc `ket-qua.json`, in số đã chốt theo bảng, các dòng Sai, Hỏi lại, có ghi chú, và dòng người chốt Đúng mà hệ thống chấm Sai hoặc Thiếu. Xử lý các dòng đó trước.
+
+## 5. Gắn lại ở V2
+
+Chỉ làm khi người dùng đã duyệt danh sách và cho ghi đúng DB đó. Theo `erp-garage-debts` mục 6 và 7. Riêng việc gắn từ kết quả đối soát:
+
+- Chỉ gắn dòng người dùng chốt **Đúng**: chốt ở phiếu áp dụng cho mọi hóa đơn và phiếu thu của phiếu đó, trừ dòng chốt riêng ở trang bảng hoặc có ghi chú khác. Hệ thống chấm Đúng mà chưa ai chốt thì hỏi. Dòng Sai dùng dòng gốc nếu người dùng đồng ý, không chép từ V1.
+- Chốt trên trang là xác nhận dữ liệu, không phải cho phép ghi DB. Vẫn trình plan và chờ OK.
+- Hóa đơn: `CaseLinkedInvoiceCommandService.link`. Phiếu OJ có thể đổi cờ công nợ khi gắn hóa đơn.
+- Sao kê: `GarageVoucherManagementLinkService.link`. Cấn trừ: `NetoffFlowCommandService.apply`; dòng sao kê cấn đủ tự chuyển sang Có HĐ.
+- Cấn trừ chỉ làm mới bút toán dòng tiền đã có, không tạo mới. Gắn hóa đơn có thể dựng bút toán phiếu dịch vụ nếu DB đó bật trừ kho theo phiếu (`GARAGE_CASE_STOCK_ISSUE_FROM`): kiểm trước khi ghi.
+- Không chạy lại `v1-migration` garage để lấy liên kết: nó đưa cả liên kết sai trở lại.
+- Sau khi ghi: chạy lại script. Cột V2 phải là "Đã gắn", còn phải thu và phải trả không đổi so với trước.
+
+## 6. Hóa đơn đầu vào
+
+Script chỉ đọc hóa đơn đầu ra (`linkType = 'OUT'`). Code cho gắn cả hóa đơn đầu vào (`IN`, V1 và V2) nhưng `erp_greenway_production` ngày 2026-12-28 chưa có liên kết `IN` nào: 197 liên kết V1 đều là `OUT`, `invoice_item_links_garage` và `proc_orders_garage` trống. Phần Chi vì vậy chưa có căn cứ hóa đơn; muốn có thì cấn hóa đơn đầu vào vào khoản thợ ngoài. Hóa đơn đầu vào không ghi mã phiếu và hiếm khi ghi biển số, nên không ghép theo số tiền: một số tiền thường trùng nhiều hóa đơn không liên quan.
+
+## 7. Lần chạy gốc
+
+`erp_greenway_production`, tháng 7/2026, chạy 2026-12-28 (KINDU-6591): 52 phiếu, còn phải thu 15.611.090 ở cả V1 và V2, còn phải trả V2 30.270.370; 27 liên kết hóa đơn (24 đúng, 3 cần xem); 19 phiếu thu có sao kê 115.278.937 (11 đúng, 7 cần xem, 1 sai). V2 chưa gắn liên kết nào. Phải trả: hoa hồng còn thiếu 30.270.370 ở 9 phiếu, cả 9 phiếu đều có vật tư kho dư đúng số đó; tiền chi chưa trừ khoản nào 7.150.332 ở 4 phiếu.

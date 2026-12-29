@@ -33,6 +33,8 @@ export interface NetoffTarget {
 
 export interface NetoffSourcePort {
   readonly sourceType: string;
+  /** Lời báo khi không thấy nguồn; bỏ trống là "Không tìm thấy dòng tiền". */
+  readonly notFoundMessage?: string;
   /** Khóa dòng nguồn (FOR UPDATE) theo thứ tự id. Dòng không thấy thì không trả về. */
   lock(manager: EntityManager, ids: string[]): Promise<NetoffSource[]>;
 }

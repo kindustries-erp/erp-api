@@ -1,11 +1,20 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { DataSource, EntityManager } from 'typeorm';
-import type { CreateCaseLinkedInvoicesDto } from '../dto/case-linked-invoice.dto';
+
+import {
+  AbstractFlow,
+  type FlowCommandMeta,
+  type FlowResult,
+  NO_FLOW_EVENTS,
+} from '@/v2/core/flows/base';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
+
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { buildErpFieldWrite } from '../helpers/case-erp-field.helper';
 import {
+  assertInvoiceNotAllocated,
   CaseInvoiceLink,
   type CaseInvoiceLinkInput,
   deleteCaseInvoiceLink,
@@ -32,39 +41,68 @@ export interface CaseUnlinkResult {
 /**
  * Gắn, gỡ hóa đơn liên kết của phiếu dịch vụ (đồng bộ KGara hoặc tạo ở V2). Ghi bảng V2 `case_invoice_links_garage`;
  * phiếu OJ đổi cờ công nợ trong cùng transaction có khóa phiếu, rồi dựng lại sổ nợ sau khi commit.
- * Tiền V2 không phụ thuộc liên kết nên không tính lại.
+ * Tiền V2 không phụ thuộc liên kết nên không tính lại. Lệnh từ route chống ghi trùng theo `Idempotency-Key`.
  */
 @Injectable()
-export class CaseLinkedInvoiceCommandService {
-  private readonly logger = new Logger(CaseLinkedInvoiceCommandService.name);
+export class CaseLinkedInvoiceCommandService extends AbstractFlow<never> {
+  protected readonly events = NO_FLOW_EVENTS;
 
   constructor(
-    private readonly dataSource: DataSource,
+    protected readonly dataSource: DataSource,
+    protected readonly idempotency: FlowIdempotencyStore,
     private readonly cases: CaseCommandService,
     private readonly moduleRef: ModuleRef,
-  ) {}
-
-  async link(
-    branchId: string | undefined,
-    caseId: string,
-    dto: CreateCaseLinkedInvoicesDto,
-  ): Promise<CaseLinkResult> {
-    const result = await this.dataSource.transaction((m) =>
-      this.linkInTransaction(m, branchId, caseId, dto.items),
-    );
-    await this.afterCommit(caseId, result);
-    return result;
+  ) {
+    super();
   }
 
-  async unlink(
+  link(
+    branchId: string | undefined,
+    caseId: string,
+    items: CaseInvoiceLinkInput[],
+    meta: FlowCommandMeta,
+  ): Promise<FlowResult<CaseLinkResult>> {
+    return this.runCommand(
+      'case-invoice.link',
+      caseId,
+      { branchId, caseId, items },
+      meta,
+      (m) => this.linkInTransaction(m, branchId, caseId, items),
+    );
+  }
+
+  unlink(
     branchId: string | undefined,
     caseId: string,
     linkedId: string,
-  ): Promise<CaseUnlinkResult> {
-    const result = await this.dataSource.transaction((m) =>
-      this.unlinkInTransaction(m, branchId, caseId, linkedId),
+    meta: FlowCommandMeta,
+  ): Promise<FlowResult<CaseUnlinkResult>> {
+    return this.runCommand(
+      'case-invoice.unlink',
+      caseId,
+      { branchId, caseId, linkedId },
+      meta,
+      (m) => this.unlinkInTransaction(m, branchId, caseId, linkedId),
     );
-    await this.afterCommit(caseId, result);
+  }
+
+  /** Việc sau commit chỉ chạy khi lệnh vừa ghi thật: chạy thử và gửi lặp thì không có gì mới. */
+  private async runCommand<
+    T extends { excludeFromDebt: boolean | null; removed?: CaseInvoiceLink },
+  >(
+    operation: string,
+    caseId: string,
+    payload: unknown,
+    meta: FlowCommandMeta,
+    work: (m: EntityManager) => Promise<T>,
+  ): Promise<FlowResult<T>> {
+    const result = await this.run(
+      { operation, meta, payload },
+      async ({ manager }) => ({ data: await work(manager) }),
+    );
+    if (!result.dryRun && !result.replayed) {
+      await this.afterCommit(caseId, result.data);
+    }
     return result;
   }
 
@@ -75,7 +113,7 @@ export class CaseLinkedInvoiceCommandService {
     caseId: string,
     items: CaseInvoiceLinkInput[],
   ): Promise<CaseLinkResult> {
-    return this.run(m, branchId, caseId, async (current) => {
+    return this.withCase(m, branchId, caseId, async (current) => {
       const result = await insertCaseInvoiceLinks(m, caseId, items);
       const excludeFromDebt = result.created.length
         ? await nextOjExcludeFromDebt(m, current)
@@ -91,13 +129,14 @@ export class CaseLinkedInvoiceCommandService {
     caseId: string,
     linkedId: string,
   ): Promise<CaseUnlinkResult> {
-    return this.run(m, branchId, caseId, async (current) => {
+    return this.withCase(m, branchId, caseId, async (current) => {
       const removed = await lockCaseInvoiceLink(m, caseId, linkedId);
       if (!removed) {
         throw new NotFoundException(
           'Không tìm thấy liên kết hóa đơn của vụ việc.',
         );
       }
+      await assertInvoiceNotAllocated(m, caseId, removed.invoiceId);
       await deleteCaseInvoiceLink(m, caseId, linkedId);
       return {
         removed,
@@ -125,7 +164,7 @@ export class CaseLinkedInvoiceCommandService {
     );
   }
 
-  private async run<T extends { excludeFromDebt: boolean | null }>(
+  private async withCase<T extends { excludeFromDebt: boolean | null }>(
     m: EntityManager,
     branchId: string | undefined,
     caseId: string,

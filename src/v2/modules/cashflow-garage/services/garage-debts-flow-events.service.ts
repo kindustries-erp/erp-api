@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { FlowEventPort } from '@/v2/core/flows/base';
-import type { DebtFlowEvent } from '@/v2/core/flows/debts';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
+
+import type { GarageFlowEvent } from '../ports/statement-netting.port';
+import { StatementNettingGate } from './statement-netting.gate';
 
 export const GARAGE_DEBTS_FLOW_EVENTS = {
   voucherChanged: 'GARAGE_VOUCHER_CHANGED',
@@ -14,10 +16,15 @@ export const GARAGE_DEBTS_FLOW_EVENTS = {
  * được báo cho hạch toán để dựng hoặc gỡ bút toán phiếu chi theo đơn mua.
  */
 @Injectable()
-export class GarageDebtsFlowEventsService implements FlowEventPort<DebtFlowEvent> {
-  constructor(private readonly bus: FlowEventBus) {}
+export class GarageDebtsFlowEventsService implements FlowEventPort<GarageFlowEvent> {
+  constructor(
+    private readonly bus: FlowEventBus,
+    private readonly netting: StatementNettingGate,
+  ) {}
 
-  async publish(events: DebtFlowEvent[]): Promise<void> {
+  async publish(events: GarageFlowEvent[]): Promise<void> {
+    // Cấn trừ trước: bút toán của phiếu dựng lại phải thấy trạng thái Có hóa đơn của dòng tiền.
+    await this.netting.publish(events);
     const ids = [
       ...new Set(
         events

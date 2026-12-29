@@ -23,6 +23,9 @@ Lõi: `src/v2/core/flows/netoff`, `src/v2/core/engines/reconciliation`. Plan: `.
 - V1 bị đóng băng: các route ghi cấn trừ và nhập sao kê V1 trả 409 (`accounting-core/helpers/legacy-netoff.helper.ts`, spec `legacy-netoff-boundary.spec.ts`).
 - Số cấn V1 đã được chốt vào sổ V2 một lần (demo, greenway-production, 2026-12-15); cầu V1 và script reconcile đã xóa. Staging và klotus chưa chốt: V1-only pair ở các DB đó sẽ không có trong sổ V2.
 
+- Sổ có hai loại dòng: `CASHFLOW → INVOICE` (module này) và `INVOICE → GARAGE_DEBT` (module `debt-invoices-garage`, không làm giảm công nợ). Câu đọc sổ phải ghi rõ `source_type` hoặc `target_type`; spec `netoff-ledger-scope.spec.ts` chặn câu thiếu. Module khác ghi sổ qua `NetoffLedgerAdapter` đã export; `case-settlement-process-garage` gọi `NetoffFlowCommandService.applyWithin` và `NetoffAfterCommitService`.
+- Dòng `CASHFLOW → INVOICE` còn do lệnh thu chi garage tự ghi, tự đảo qua `StatementNettingService` (module `case-settlement-process-garage`, KINDU-6640). Đảo tay một dòng như vậy thì khoản nợ báo "Chưa cấn với hóa đơn" ở tab Tài chính.
+
 ## 3. Route và quyền
 - `GET sources/:id`, `GET sources/:id/suggestions`, `POST allocations` (`dryRun: true` để xem trước, không còn `/preview`), `POST allocations/:id/reverse` (body `{dryRun?, note?}`, `note` là lý do). Cả hai bắt buộc header `Idempotency-Key`, tối đa 100 ký tự.
 - `GET sources/:id/partner`: đối tượng của dòng, hóa đơn mở cũ trước (tối đa 200, tổng và số lượng tính trên toàn bộ), đề xuất rải số còn lại (`allocateOldestFirst` của lõi), tiền chưa phân bổ theo MST (`null` khi không có MST), `otherPartnerCodes` là HĐ đã cấn với dòng nhưng thuộc đối tượng khác. Tiền thu khớp HĐ bán, tiền chi khớp HĐ mua; khớp MST, không có MST thì theo tên.

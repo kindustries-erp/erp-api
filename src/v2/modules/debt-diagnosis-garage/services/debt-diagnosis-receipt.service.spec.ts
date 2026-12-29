@@ -1,6 +1,9 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { internalFlowMeta } from '@/v2/core/flows/base';
-import { memoryIdempotency } from '@/v2/modules/cashflow-garage/testing/voucher-flow.testing';
+import {
+  memoryIdempotency,
+  noNetting,
+} from '@/v2/modules/cashflow-garage/testing/voucher-flow.testing';
 import {
   LOCK_RECEIPT_DEBTS_SQL,
   RECEIPT_DEBTS_SQL,
@@ -48,10 +51,16 @@ function setup({ lines = [line], used = [[], []] as { code: string }[][] }) {
       },
     ]);
   });
+  const getRepository = () => ({
+    find: () => {
+      calls.push('khóa phiếu DV');
+      return Promise.resolve([]);
+    },
+  });
   let committed = false;
   const dataSource = {
     transaction: async (work: (m: unknown) => Promise<unknown>) => {
-      const result = await work({ query });
+      const result = await work({ query, getRepository });
       committed = true;
       return result;
     },
@@ -74,6 +83,7 @@ function setup({ lines = [line], used = [[], []] as { code: string }[][] }) {
     dataSource as never,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers as never,
     links as never,
   );
@@ -94,6 +104,7 @@ describe('DebtDiagnosisReceiptService', () => {
     expect(s.calls).toEqual([
       'khóa PT-GARA',
       'kiểm trừ null',
+      'khóa phiếu DV',
       'khóa nợ',
       'ghi phiếu',
       'gắn dòng',
