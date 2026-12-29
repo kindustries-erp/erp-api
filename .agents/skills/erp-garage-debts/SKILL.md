@@ -5,7 +5,7 @@ description: Rule nghiệp vụ công nợ, thu chi, hóa đơn và sao kê củ
 
 # Công nợ garage
 
-Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-garage`, `modules/debts-garage`, `modules/cases-garage`, `modules/garage-cashflow`.
+Skill này giữ rule nghiệp vụ. Đối soát theo tháng và xuất trang HTML: skill `erp-garage-debt-reconciliation`. Cách code chạy: `modules/debts-flow-garage`, `modules/debts-garage`, `modules/cases-garage`, `modules/garage-cashflow`.
 
 ## 1. Phân loại phiếu dịch vụ trước khi làm
 
