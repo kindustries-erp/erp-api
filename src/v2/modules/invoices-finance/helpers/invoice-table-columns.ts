@@ -31,6 +31,7 @@ export const VAT_PERCENT_SQL =
 /**
  * Cột lọc, sắp xếp và tổng (whitelist, không nhận biểu thức từ client).
  * `partner` và `taxCode` đổi theo chiều: IN lấy người bán, OUT lấy người mua.
+ * Khách cá nhân không có tên đơn vị, nên `partner` của OUT lấy tên người mua cá nhân.
  */
 export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   createdAt: { sql: 'e.createdAt', type: 'date' },
@@ -52,7 +53,7 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   buyerTaxCode: { sql: 'e.buyerTaxCode', type: 'text' },
   buyer_tax_code: { sql: 'e.buyerTaxCode', type: 'text' },
   partner: {
-    sql: "CASE WHEN e.direction = 'OUT' THEN e.buyerName ELSE e.sellerName END",
+    sql: "CASE WHEN e.direction = 'OUT' THEN COALESCE(NULLIF(TRIM(e.buyerName), ''), e.buyerPersonalName) ELSE e.sellerName END",
     type: 'text',
   },
   taxCode: {

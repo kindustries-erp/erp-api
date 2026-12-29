@@ -52,10 +52,17 @@ export class BaseUpdateCompanyProfileDto {
   @IsOptional()
   note?: string | null;
 
-  @ApiPropertyOptional({ description: 'URL logo' })
+  @ApiPropertyOptional({ description: 'URL logo trên web' })
   @IsString()
   @IsOptional()
   logo?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'URL logo cho bản in, PDF, Excel; gửi null để dùng lại `logo`',
+  })
+  @IsString()
+  @IsOptional()
+  documentLogo?: string | null;
 
   @ExtraDataField()
   extraData?: Record<string, unknown>;
