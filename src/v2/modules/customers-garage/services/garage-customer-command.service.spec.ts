@@ -169,8 +169,9 @@ describe('GarageCustomerCommandService', () => {
     );
   });
 
-  it('create mặc định khách cá nhân, lưu CCCD và bỏ MST', async () => {
-    const { service } = makeService({ findOne: [null, null] });
+  it('create mặc định khách cá nhân, lưu cả CCCD và MST', async () => {
+    // Lần lượt kiểm trùng SĐT, CCCD, MST.
+    const { service } = makeService({ findOne: [null, null, null] });
     const saved = await service.create({
       name: 'An',
       phone: '84912345678',
@@ -181,7 +182,35 @@ describe('GarageCustomerCommandService', () => {
     expect(saved).toMatchObject({
       customerType: GarageCustomerType.INDIVIDUAL,
       identityNumber: '001090012345',
-      taxCode: null,
+      taxCode: '0312345678',
+    });
+  });
+
+  it('create khách cá nhân với MST đã có khách thì 409', async () => {
+    const { service } = makeService({
+      findOne: [null, { code: 'KHG-0009', name: 'Công ty A' }],
+    });
+    await expect(
+      service.create({
+        name: 'An',
+        phone: '84912345678',
+        taxCode: '0312345678',
+      }),
+    ).rejects.toThrow('Mã số thuế đã thuộc khách KHG-0009 - Công ty A');
+  });
+
+  it('update khách cá nhân không gửi MST thì giữ MST đang có', async () => {
+    const current = {
+      id: 'c1',
+      phone: '84900000000',
+      customerType: GarageCustomerType.INDIVIDUAL,
+      taxCode: '0312345678',
+    };
+    const { service } = makeService({ findOne: [current] });
+    const saved = await service.update('c1', { address: '12 Lê Lợi' });
+    expect(saved).toMatchObject({
+      address: '12 Lê Lợi',
+      taxCode: '0312345678',
     });
   });
 
@@ -296,12 +325,13 @@ describe('GarageCustomerCommandService', () => {
     ).rejects.toThrow('Mã số thuế đã thuộc khách khác');
   });
 
-  it('clearOtherTypeFields chỉ xóa field của loại kia', () => {
+  it('clearOtherTypeFields: loại tổ chức xóa CCCD và ngày sinh, cá nhân giữ MST', () => {
+    const fields = { taxCode: '0312345678', email: 'a@b.vn' };
     expect(
-      clearOtherTypeFields(
-        { taxCode: '0312345678', email: 'a@b.vn' },
-        GarageCustomerType.INDIVIDUAL,
-      ),
-    ).toEqual({ taxCode: null, email: 'a@b.vn' });
+      clearOtherTypeFields({ ...fields }, GarageCustomerType.INDIVIDUAL),
+    ).toEqual(fields);
+    expect(
+      clearOtherTypeFields({ ...fields }, GarageCustomerType.COMPANY),
+    ).toEqual({ ...fields, identityNumber: null, birthDate: null });
   });
 });

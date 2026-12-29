@@ -5,7 +5,7 @@ description: Rule nghiệp vụ công nợ, thu chi, hóa đơn và sao kê củ
 
 # Công nợ garage
 
-Skill này giữ rule nghiệp vụ. Cách code chạy: `modules/debts-flow-garage`, `modules/debts-garage`, `modules/cases-garage`, `modules/garage-cashflow`.
+Skill này giữ rule nghiệp vụ. Đối soát theo tháng và xuất trang HTML: skill `erp-garage-debt-reconciliation`. Cách code chạy: `modules/debts-flow-garage`, `modules/debts-garage`, `modules/cases-garage`, `modules/garage-cashflow`.
 
 ## 1. Phân loại phiếu dịch vụ trước khi làm
 
@@ -71,7 +71,7 @@ Khi có sao kê chuyển về thì gắn và cấn trừ sau.
 
 - Phiếu gắn sao kê bằng `cashflow_vouchers_garage.cashflow_management_id` → `cashflow_vouchers_management`. Cột `erp_bank_transaction_id` đã bị xóa. Dịch vụ: `GarageVoucherManagementLinkService.link`.
 - Cấn trừ HĐ: `NetoffFlowCommandService.apply`, ghi `finance_netoff_allocations`. Không ghi `erp_invoice_voucher_netoff`, nên trang V1 không thấy.
-- Từ bản production `4ebe1ebd` (2026-12-17) netoff đọc hóa đơn ở `finance_invoices`. Kiểm bảng này trước: greenway production đang 0 dòng nên chưa cấn trừ được; không ghi vòng vào bảng cũ, báo anh.
+- Từ bản production `4ebe1ebd` (2026-12-17) netoff đọc hóa đơn ở `finance_invoices`. Kiểm bảng này trước khi cấn trừ (greenway production có 5169 dòng ngày 2026-12-28); trống thì báo anh, không ghi vòng vào bảng cũ.
 - Ghi chú phiếu dịch vụ là `cases_garage.internal_notes`; chép ghi chú từ phiếu thu sang qua `CaseConfigCommandService`.
 - Nhập sao kê V2: `CashflowImportService` (tự bỏ dòng trùng, chỉ ghi V2).
 - Từ `4ebe1ebd` V2 không còn tự chép sang V1. Khi anh cần cả hai bên: phiếu thu cùng ID vào `kgara_cashflow_vouchers` kèm `kgara_case_settlements`, ghi chú vào `kgara_cases.erp_notes`, liên kết sao kê ở cả `erp_bank_transaction_id` (V1) và `cashflow_management_id` (V2). Sau đó đọc lại cả hai bên.
@@ -79,6 +79,16 @@ Khi có sao kê chuyển về thì gắn và cấn trừ sau.
 - Dự thu tự sinh khớp số tiền: đổi nội dung `1. KH thanh toán` hoặc `3. BH thanh toán`, lấy ngày sao kê, gắn sao kê, rồi chuyển `PAID`.
 - Nhập sao kê V1 đã bị chặn. Ứng dụng đọc dòng tiền ở `cashflow_vouchers_management`; nếu người dùng cần cả trang V1 thì ghi cùng ID vào `erp_bank_transactions` và đối số dư cả hai bên với sao kê.
 - Script `link-garage-receipts-to-bank-and-invoices.ts` và bộ `--set` không còn dùng (đã xóa ở `erp-master`; bản còn trên nhánh production đọc cột đã xóa).
+
+### Thanh toán theo khoản trong phiếu dịch vụ (KINDU-6622)
+
+Tab Tài chính có một phần "Thanh toán theo khoản". Mỗi khoản hiện Tiền, Sao kê, Hóa đơn và một nút theo việc còn thiếu: Thu tiền, Chi tiền, Bổ sung. Một lần Lưu ghi phiếu, gắn sao kê, cấn hóa đơn và cấn sao kê với hóa đơn, đủ hết hoặc không ghi gì. Gỡ và hủy phiếu cũng ở đây, có danh sách ảnh hưởng trước khi xác nhận. Trang Thu chi, Sao kê, Hóa đơn dùng khi làm hàng loạt. Chi tiết: `modules/case-settlement-process-garage`.
+
+### Cấn hóa đơn theo từng khoản (KINDU-6605)
+
+Thu khách, thu bảo hiểm và chi thợ ngoài cấn được với hóa đơn theo số tiền. Việc này chỉ cho biết khoản nào đã có hóa đơn, không làm giảm công nợ và không thay cấn trừ sao kê. Vật tư kho theo dõi ở đơn mua, hoa hồng không cấn. Chi tiết: `modules/debt-invoices-garage`.
+
+Thu, sửa, gỡ sao kê, hủy phiếu ở trang Thu chi cho cùng kết quả với tab Tài chính (KINDU-6640): sao kê tự cấn với hóa đơn của khoản mà phiếu trả, hủy hoặc gỡ thì phần cấn đi theo. Ở tab Tài chính, nút "Khoản khác" chỉ lập phiếu chi không trừ nợ; phiếu chưa có khoản phải thu thì vẫn thu tạm ứng ở đó. Thu dư lập ở trang Thu chi.
 
 ## 7. Sửa dữ liệu
 

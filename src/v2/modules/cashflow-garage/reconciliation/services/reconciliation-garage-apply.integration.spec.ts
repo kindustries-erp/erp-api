@@ -15,7 +15,10 @@ import { GarageDebtsFlowService } from '../../services/garage-debts-flow.service
 import { GarageVoucherAllocationService } from '../../services/garage-voucher-allocation.service';
 import { GarageVoucherCaseSplitService } from '../../services/garage-voucher-case-split.service';
 import type { GarageVoucherManagementLinkService } from '../../services/garage-voucher-management-link.service';
-import { memoryIdempotency } from '../../testing/voucher-flow.testing';
+import {
+  memoryIdempotency,
+  noNetting,
+} from '../../testing/voucher-flow.testing';
 import {
   createInMemoryLedger,
   type Row,
@@ -90,6 +93,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     new CashflowVoucherGarageCommandService({
       next: async () => `PT-${Math.random()}`,
     } as never),
@@ -185,6 +189,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     flow,
     linkService,
     data as unknown as ReconciliationGarageDataService,

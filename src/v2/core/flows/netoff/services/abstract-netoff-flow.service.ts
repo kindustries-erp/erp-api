@@ -222,7 +222,9 @@ export abstract class AbstractNetoffFlowService extends AbstractFlow<NetoffFlowE
     const rows = await this.source.lock(manager, sourceIds);
     const sources = new Map<string, NetoffSource>(rows.map((r) => [r.id, r]));
     if (sourceIds.some((id) => !sources.has(id))) {
-      throw new NotFoundException('Không tìm thấy dòng tiền');
+      throw new NotFoundException(
+        this.source.notFoundMessage ?? 'Không tìm thấy dòng tiền',
+      );
     }
     const targets = new Map<string, Map<string, NetoffTarget>>();
     for (const [port, ids] of this.targetIds(pairs)) {

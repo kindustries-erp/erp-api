@@ -10,6 +10,7 @@ const build = (enabled: Date | null) => {
   const service = new CaseLinkedInvoiceCommandService(
     {} as never,
     {} as never,
+    {} as never,
     { get: () => stock } as never,
   );
   return { service, stock };

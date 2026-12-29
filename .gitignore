@@ -40,6 +40,8 @@ yarn-error.log*
 !/scripts/restore-cases-garage-backfill.ts
 !/scripts/migrate-v1-invoices-to-finance.ts
 !/scripts/verify-invoice-mirror.ts
+!/scripts/reconcile-garage-debts.ts
+!/scripts/garage-debt-reconciliation/
 backups/
 scratch/
 

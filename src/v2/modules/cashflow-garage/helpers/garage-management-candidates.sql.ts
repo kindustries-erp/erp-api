@@ -92,13 +92,14 @@ const SEARCH = `($4 = '' OR strpos(${fold(TEXT)}, $4) > 0
 const countSql = (voucher: string) => `${linesCte(voucher)}
 SELECT count(*)::int AS count FROM ranked r WHERE ${SEARCH}`;
 
-/** Khớp tốt trước, rồi dòng còn đủ tiền, có biển số hoặc mã phiếu trong nội dung, gần ngày. $7 limit, $8 offset. */
+/** Phiếu đang soạn chưa có ngày thì is_match là NULL: coi như chưa khớp, để dòng đúng tiền vẫn lên trước. Khớp tốt trước, rồi dòng còn đủ tiền, còn đúng số tiền phiếu, có biển số hoặc mã phiếu trong nội dung, gần ngày. $7 limit, $8 offset. */
 const candidatesSql = (voucher: string) => `${linesCte(voucher)}
 SELECT r.id, r."voucherCode", r."sourceType", r."transDate", r.amount, r."correspondentName", r.description,
        r."bankAccountId", r.remaining::float8 AS "remainingAmount", r.selectable, r.is_match AS "isMatch"
   FROM ranked r
  WHERE ${SEARCH}
- ORDER BY r.is_match DESC NULLS LAST, r.selectable DESC, r.mentions DESC NULLS LAST,
+ ORDER BY (r.is_match IS TRUE) DESC, r.selectable DESC,
+          (abs(r.remaining - r.voucher_amount) < ${EPS}) DESC, r.mentions DESC NULLS LAST,
           r.day_gap NULLS LAST, r."voucherCode", r.id
  LIMIT $7 OFFSET $8`;
 

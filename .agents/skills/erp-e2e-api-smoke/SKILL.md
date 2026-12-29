@@ -196,3 +196,7 @@ Smoke `garage-invoice-offset` nay có 23 kiểm tra. Thêm: C3–C5 kho hóa đ�
 - `CASE_OTHER_SMOKE_WRITE=1 bun run test:smoke:garage-voucher-case-other` (24 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): Thu dư, Chi dư cần `acceptOver`, Khác theo phiếu dịch vụ, Giá vốn theo phần chi Khác, phiếu chia nhiều phiếu dịch vụ.
 - `COLLECTION_SPLIT_SMOKE_WRITE=1 bun run test:smoke:garage-case-collection-split` (9 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn, 2026-12-28): khách trả dư mà bảo hiểm còn nợ thì danh sách, bộ lọc, tab Tài chính, công nợ theo khách và Excel cùng số.
 - `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn): tải 3 tệp, chặn tệp thứ tư, xem, xóa, chặn hoàn tác lô còn tệp.
+
+`CASE_SETTLEMENT_SMOKE_WRITE=1 bun run test:smoke:garage-case-settlement` (20 kiểm tra, CÓ GHI rồi tự dọn, chỉ dev/demo, KINDU-6622, KINDU-6640): thanh toán theo khoản: chạy thử, vượt số, một lệnh ghi đủ, gửi lặp, gỡ sao kê, bổ sung cho phiếu đã có, hủy phiếu; sửa tiền, gỡ, gắn, hủy, lập phiếu bằng route Thu chi; hai lệnh song song chung dòng sao kê; dữ liệu về như cũ. Lần chạy 2026-12-29 trên `erp_demo`: 20/20 PASS.
+
+`DEBT_INVOICES_SMOKE_WRITE=1 node test/smoke/garage-debt-invoices.smoke.mjs` (14 kiểm tra, CÓ GHI rồi tự dọn, chỉ dev/demo, KINDU-6605): cấn hóa đơn theo khoản công nợ garage: tìm, chạy thử, vượt số, gửi lặp, công nợ và số cấn sao kê không đổi, tự gắn hóa đơn, chặn gỡ khỏi phiếu, gỡ cấn. Sổ chỉ thêm dòng nên còn dòng đã đảo. Lần chạy 2026-12-28 trên `erp_demo`: 14/14 PASS.

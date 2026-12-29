@@ -50,3 +50,7 @@ Quét chỉ đọc 233 phiếu có phải thu trên `erp_greenway_production_clo
 
 - Phiếu thu Chờ duyệt, Đã duyệt (đã trừ nợ theo `voucherSettlesDebt`) và phân bổ thủ công chưa hiện trong chat; chat chỉ liệt kê phiếu thu `PAID`.
 - `ledgerDifference` (sổ nợ lệch tổng phiếu, 15 dòng ngày 2026-12-25) chỉ cảnh báo, chưa giải thích nguyên nhân.
+
+## 6. Chấm liên kết khi đối soát theo tháng
+
+`helpers/reconciliation-grade.rules.ts` chấm liên kết hóa đơn và sao kê (Đúng, Cần xem, Sai), dùng lại `bankLineSignals`. Chỉ script chỉ đọc `scripts/reconcile-garage-debts.ts` gọi, API không dùng. Quy trình: skill `erp-garage-debt-reconciliation`.

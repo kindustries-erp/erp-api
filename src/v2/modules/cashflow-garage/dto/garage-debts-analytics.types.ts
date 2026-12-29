@@ -1,3 +1,5 @@
+import type { DebtGroupBy } from '../helpers/debt-group.sql';
+
 /** Kiểu response analytics công nợ garage. Hình dạng giữ như V1 để web chuyển route không đổi contract. */
 
 export interface GarageAgingTotals {
@@ -34,7 +36,7 @@ export interface GarageForecastHorizons {
 
 export interface GarageTopDebtPartner {
   /** Cách gộp của dòng (V2, đọc sổ nợ); mở chi tiết bằng `groupBy` + `groupKey`. */
-  groupBy?: 'vehicle' | 'customer' | 'party';
+  groupBy?: DebtGroupBy;
   groupKey?: string;
   /** Biển số của nhóm (V2). */
   licensePlates?: string[];

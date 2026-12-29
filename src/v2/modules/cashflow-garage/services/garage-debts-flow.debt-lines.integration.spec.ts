@@ -6,6 +6,7 @@ import type { VoucherDebtLine } from '../helpers/voucher-debt-lines.rules';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 import {
   memoryIdempotency,
+  noNetting,
   voucherCommands,
 } from '../testing/voucher-flow.testing';
 import { CashflowVoucherGarageCommandService } from './cashflow-voucher-garage-command.service';
@@ -36,6 +37,7 @@ function setup() {
       db.dataSource,
       { publish: jest.fn().mockResolvedValue(undefined) } as never,
       memoryIdempotency(),
+      noNetting(),
       new CashflowVoucherGarageCommandService({
         next: async () => `PC-${Math.random()}`,
       } as never),

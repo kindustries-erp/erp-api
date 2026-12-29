@@ -14,7 +14,11 @@ const GROUP_HEADER: Record<DebtGroupBy, string> = {
   vehicle: 'Biển số',
   customer: 'Khách hàng',
   party: 'Đối tượng',
+  month: 'Tháng',
 };
+
+/** `2026-08` thành `08/2026`. */
+const monthText = (key: string) => key.split('-').reverse().join('/');
 
 const money = (
   header: string,
@@ -31,8 +35,15 @@ export function debtExportColumns(
   const label: DebtExportColumn = {
     header: GROUP_HEADER[groupBy],
     width: 22,
-    value: (r) => r.groupLabel || r.groupKey,
+    value: (r) =>
+      groupBy === 'month' ? monthText(r.groupKey) : r.groupLabel || r.groupKey,
   };
+  const caseCount: DebtExportColumn = {
+    header: 'Số phiếu',
+    width: 9,
+    value: (r) => r.caseCount,
+  };
+  // Một tháng gồm nhiều xe, nhiều khách: không ghi các cột mô tả.
   const context: DebtExportColumn[] = [
     ...(groupBy === 'vehicle'
       ? []
@@ -54,7 +65,6 @@ export function debtExportColumns(
         ]),
     { header: 'Đối tượng', width: 28, value: (r) => r.partyNames },
     { header: 'Tài khoản', width: 10, value: (r) => r.accountKey },
-    { header: 'Số phiếu', width: 9, value: (r) => r.caseCount },
   ];
   const paidWord = receivable ? 'đã thu' : 'đã trả';
   const party = (
@@ -93,7 +103,8 @@ export function debtExportColumns(
   return [
     { header: 'STT', width: 6, value: (_r, i) => i + 1 },
     label,
-    ...context,
+    ...(groupBy === 'month' ? [] : context),
+    caseCount,
     money(receivable ? 'Tổng phải thu' : 'Tổng phải trả', (r) => r.totalAmount),
     money(receivable ? 'Đã thu' : 'Đã trả', (r) => r.paidAmount),
     money(receivable ? 'Còn phải thu' : 'Còn phải trả', (r) => r.balanceAmount),
