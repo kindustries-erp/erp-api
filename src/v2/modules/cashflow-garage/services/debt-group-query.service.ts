@@ -23,6 +23,8 @@ export interface DebtGroupListQuery extends DebtListQuery {
   scope?: 'outstanding' | 'all';
   /** Cách gộp; mặc định theo xe. */
   groupBy?: DebtGroupBy;
+  /** Controller đặt theo quyền `INVOICES:READ`, không lấy từ query. */
+  withInvoices?: boolean;
 }
 
 const col = (sql: string, type: 'text' | 'number' | 'date') => ({ sql, type });
@@ -62,6 +64,10 @@ const COLUMNS: TableColumnMap = {
   aging31_60: col('g.aging_31_60', 'number'),
   aging61_90: col('g.aging_61_90', 'number'),
   agingOver90: col('g.aging_over_90', 'number'),
+  invoiceRequired: col('g.invoice_required', 'number'),
+  invoicedAmount: col('g.invoiced_amount', 'number'),
+  invoiceMissing: col('g.invoice_missing', 'number'),
+  invoiceStatus: col('g.invoice_status', 'text'),
 };
 
 const SUMMARY_KEYS = [
@@ -84,6 +90,9 @@ const SUMMARY_KEYS = [
   'aging31_60',
   'aging61_90',
   'agingOver90',
+  'invoiceRequired',
+  'invoicedAmount',
+  'invoiceMissing',
 ] as const;
 
 /** Kẹp ngày từ về mốc theo dõi. */
@@ -160,6 +169,7 @@ export abstract class DebtGroupQueryService extends AbstractDebtQueryService<
     const qb = buildDebtGroupQuery(this.dataSource, debtLedgerScope(q), {
       direction: this.direction,
       groupBy: q.groupBy ?? 'vehicle',
+      withInvoices: q.withInvoices,
     });
     if (q.scope === 'outstanding') qb.where('g.balance_amount > 0');
     return qb;

@@ -20,6 +20,7 @@ import {
   type DebtDirection,
   type DebtGroupBy,
 } from './debt-group.sql';
+import { invoiceCoverageColumns } from './debt-invoice-coverage.sql';
 import { ledgerWhere, type LedgerReadScope } from './ledger-read.helper';
 
 export interface DebtGroupFilter {
@@ -27,6 +28,8 @@ export interface DebtGroupFilter {
   groupBy: DebtGroupBy;
   /** Có thì chỉ lấy đúng một nhóm (chi tiết). */
   groupKey?: string;
+  /** Người gọi được xem hóa đơn (`INVOICES:READ`); không thì các cột hóa đơn là NULL. */
+  withInvoices?: boolean;
 }
 
 /** Nguồn chung: khoản nợ còn hiệu lực theo chiều, nối phiếu, (tùy chọn) đúng một nhóm. */
@@ -101,6 +104,7 @@ export function buildDebtGroupQuery(
       .addSelect(groupLabelSql(f.groupBy), 'group_label');
     contextColumns(sub);
     amountColumns(sub);
+    invoiceCoverageColumns(sub, f.withInvoices);
     return ledgerSource(sub, scope, f).groupBy(key);
   }, 'g');
 }
@@ -122,6 +126,7 @@ export function buildDebtGroupCasesQuery(
       .addSelect(`COALESCE(MAX(cg.customer_name), '')`, 'customer_name')
       .addSelect(distinctText(PARTY_DISPLAY_SQL), 'party_names');
     amountColumns(sub);
+    invoiceCoverageColumns(sub, f.withInvoices);
     return ledgerSource(sub, scope, f).groupBy(caseKey);
   }, 'g');
 }
@@ -144,6 +149,7 @@ export function buildDebtGroupBreakdownQuery(
     .addSelect(groupLabelSql(by), 'group_label')
     .addSelect('MAX(d.party_type)', 'party_type');
   amountColumns(sub);
+  invoiceCoverageColumns(sub, f.withInvoices);
   return ledgerSource(sub, scope, f)
     .groupBy(key)
     .orderBy('balance_amount', 'DESC')

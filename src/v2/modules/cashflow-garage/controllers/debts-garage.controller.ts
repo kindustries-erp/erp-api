@@ -4,13 +4,18 @@ import {
   Get,
   Param,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { toV2OverviewResponse } from '@/v2/core/platform/base';
 import {
@@ -20,6 +25,10 @@ import {
 } from '../dto/query-garage-debt.dto';
 import { QueryTimeHorizonCasesDto } from '../dto/query-time-horizon-cases.dto';
 import { assertGroupBy, DEBT_SHARED_GROUP_BY } from '../helpers/debt-group.sql';
+import {
+  assertInvoiceColumnsAllowed,
+  canReadDebtInvoices,
+} from '../helpers/debt-invoice-access.helper';
 import { EMPTY_DEBTS_SUMMARY } from '../helpers/garage-debts-analytics.mapper';
 import { parseOptionsFilters } from '../helpers/column-options-filters.helper';
 import { CustomerDebtQueryService } from '../services/customer-debt-query.service';
@@ -32,6 +41,10 @@ const DEBTS_READ = {
   resource: ErpResource.GARAGE_DEBTS,
   action: ErpAction.READ,
 };
+
+interface AuthedRequest {
+  user?: { sub?: string };
+}
 
 /** Mốc thời gian hợp lệ của drawer analytics. */
 export const TIME_HORIZONS = [
@@ -75,6 +88,7 @@ export class DebtsGarageController {
     private readonly suppliers: SupplierDebtQueryService,
     private readonly analytics: DebtsAnalyticsService,
     private readonly horizons: TimeHorizonCasesService,
+    private readonly rbac: RbacAccessService,
   ) {}
 
   @RequirePermissions(DEBTS_READ)
@@ -82,12 +96,15 @@ export class DebtsGarageController {
     summary: 'Công nợ phải thu, gộp theo groupBy (mặc định theo xe)',
   })
   @Get('customers')
-  customersList(
+  async customersList(
     @Query() query: QueryGarageDebtDto,
     @CurrentBranchId() branchId: string | undefined,
+    @Req() req?: AuthedRequest,
   ) {
+    const withInvoices = await this.invoiceAccess(query, branchId, req);
     return this.customers.findPage({
       ...query,
+      withInvoices,
       branchId,
       from: query.date_from,
       to: query.date_to,
@@ -103,8 +120,9 @@ export class DebtsGarageController {
   customerCases(
     @Query() query: QueryDebtGroupCasesDto,
     @CurrentBranchId() branchId: string | undefined,
+    @Req() req?: AuthedRequest,
   ) {
-    return this.groupCases('RECEIVABLE', query, branchId);
+    return this.groupCases('RECEIVABLE', query, branchId, req);
   }
 
   @RequirePermissions(DEBTS_READ)
@@ -122,7 +140,7 @@ export class DebtsGarageController {
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Gợi ý giá trị cột công nợ khách hàng' })
   @Get('customers/column-options')
-  customersColumnOptions(
+  async customersColumnOptions(
     @Query('column') column: string,
     @CurrentBranchId() branchId: string | undefined,
     @Query('search') search?: string,
@@ -131,11 +149,17 @@ export class DebtsGarageController {
     @Query('filters') filters?: string,
     @Query('groupBy') groupBy?: string,
     @Query('scope') scope?: string,
+    @Req() req?: AuthedRequest,
   ) {
+    const withInvoices = await this.invoiceAccess(
+      { column, filters },
+      branchId,
+      req,
+    );
     return this.customers.findColumnOptions(
       column,
       { search, page, pageSize, filters: parseOptionsFilters(filters) },
-      optionsScope(branchId, groupBy, scope),
+      { ...optionsScope(branchId, groupBy, scope), withInvoices },
     );
   }
 
@@ -144,12 +168,15 @@ export class DebtsGarageController {
     summary: 'Công nợ phải trả, gộp theo groupBy (mặc định theo xe)',
   })
   @Get('suppliers')
-  suppliersList(
+  async suppliersList(
     @Query() query: QueryGarageDebtDto,
     @CurrentBranchId() branchId: string | undefined,
+    @Req() req?: AuthedRequest,
   ) {
+    const withInvoices = await this.invoiceAccess(query, branchId, req);
     return this.suppliers.findPage({
       ...query,
+      withInvoices,
       branchId,
       from: query.date_from,
       to: query.date_to,
@@ -165,8 +192,9 @@ export class DebtsGarageController {
   supplierCases(
     @Query() query: QueryDebtGroupCasesDto,
     @CurrentBranchId() branchId: string | undefined,
+    @Req() req?: AuthedRequest,
   ) {
-    return this.groupCases('PAYABLE', query, branchId);
+    return this.groupCases('PAYABLE', query, branchId, req);
   }
 
   @RequirePermissions(DEBTS_READ)
@@ -184,7 +212,7 @@ export class DebtsGarageController {
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Gợi ý giá trị cột công nợ nhà cung cấp' })
   @Get('suppliers/column-options')
-  suppliersColumnOptions(
+  async suppliersColumnOptions(
     @Query('column') column: string,
     @CurrentBranchId() branchId: string | undefined,
     @Query('search') search?: string,
@@ -193,11 +221,17 @@ export class DebtsGarageController {
     @Query('filters') filters?: string,
     @Query('groupBy') groupBy?: string,
     @Query('scope') scope?: string,
+    @Req() req?: AuthedRequest,
   ) {
+    const withInvoices = await this.invoiceAccess(
+      { column, filters },
+      branchId,
+      req,
+    );
     return this.suppliers.findColumnOptions(
       column,
       { search, page, pageSize, filters: parseOptionsFilters(filters) },
-      optionsScope(branchId, groupBy, scope),
+      { ...optionsScope(branchId, groupBy, scope), withInvoices },
     );
   }
 
@@ -273,13 +307,31 @@ export class DebtsGarageController {
     });
   }
 
-  private groupCases(
+  /** Có được xem số hóa đơn không; không mà lọc hoặc sắp theo cột hóa đơn thì 403. */
+  private async invoiceAccess(
+    query: object,
+    branchId: string | undefined,
+    req: AuthedRequest | undefined,
+  ): Promise<boolean> {
+    const visible = await canReadDebtInvoices(
+      this.rbac,
+      req?.user?.sub,
+      branchId,
+    );
+    assertInvoiceColumnsAllowed(query, visible);
+    return visible;
+  }
+
+  private async groupCases(
     direction: 'RECEIVABLE' | 'PAYABLE',
     query: QueryDebtGroupCasesDto,
     branchId: string | undefined,
+    req: AuthedRequest | undefined,
   ) {
+    const withInvoices = await this.invoiceAccess(query, branchId, req);
     return this.groupDetail.findGroupCases({
       ...query,
+      withInvoices,
       direction,
       groupBy: query.groupBy ?? 'vehicle',
       branchId,

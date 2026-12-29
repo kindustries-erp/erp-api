@@ -13,6 +13,7 @@ export interface DebtSheetInput {
   rows: DebtGroupRow[];
   /** Mô tả bộ lọc ở dòng 2. */
   subtitle: string;
+  withInvoices?: boolean;
 }
 
 const SHEET_NAME: Record<DebtDirection, string> = {
@@ -26,7 +27,11 @@ const SHEET_TITLE: Record<DebtDirection, string> = {
 
 /** Một sheet: dòng 1 tiêu đề, dòng 2 mô tả bộ lọc, dòng 3 tiêu đề cột, dữ liệu từ dòng 4, dòng tổng SUM. */
 function addSheet(wb: ExcelJS.Workbook, input: DebtSheetInput): void {
-  const cols = debtExportColumns(input.direction, input.groupBy);
+  const cols = debtExportColumns(
+    input.direction,
+    input.groupBy,
+    input.withInvoices,
+  );
   const ws = wb.addWorksheet(SHEET_NAME[input.direction], {
     views: [{ state: 'frozen', ySplit: HEADER_ROW }],
   });
