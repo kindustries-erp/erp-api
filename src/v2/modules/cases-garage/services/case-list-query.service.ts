@@ -27,6 +27,11 @@ import {
   INVOICE_NUMBER_EXISTS_SQL,
   INVOICE_NUMBER_SORT_DEF,
 } from '../helpers/case-invoice-filter.helper';
+import {
+  CASE_DEFAULT_SORT,
+  CASE_ORDER_COLUMNS,
+  countedAmountSql,
+} from '../helpers/case-list-order';
 import { EINVOICE_SORT_DEF } from '../helpers/case-einvoice-filter.helper';
 import { applyCaseSpecialFilters } from '../helpers/case-query.special';
 import { applyCaseSource } from '../helpers/case-source.filter';
@@ -118,7 +123,10 @@ export class CaseListQueryService {
     const summaries = await applyListSummaries(qb, {
       columns: CASE_SUMMARY_KEYS.map((key) => ({
         key,
-        sql: `COALESCE(${CASE_COLUMNS[key].sql}, 0)`,
+        // Bảng phiếu của một khách giữ cách cộng cũ; danh sách chính không cộng phiếu hủy.
+        sql: f.customerScope
+          ? `COALESCE(${CASE_COLUMNS[key].sql}, 0)`
+          : countedAmountSql(CASE_COLUMNS[key].sql),
       })),
       keys: parseSummaryKeys(f.summaryKeys, CASE_SUMMARY_KEYS_LIMIT),
       page,
@@ -174,9 +182,10 @@ export class CaseListQueryService {
     );
     applyTableSort(
       qb,
-      f.sort,
+      f.sort?.trim() || (f.customerScope ? undefined : CASE_DEFAULT_SORT),
       {
         ...CASE_COLUMNS,
+        ...CASE_ORDER_COLUMNS,
         invoiceNumbers: INVOICE_NUMBER_SORT_DEF,
         einvoices: EINVOICE_SORT_DEF,
       },

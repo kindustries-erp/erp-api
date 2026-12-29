@@ -104,9 +104,7 @@ const payload = (c: ReturnType<typeof buildEinvoiceContent>) =>
 describe('buildEinvoiceContent – hóa đơn bảo hiểm', () => {
   it('đúng hóa đơn mẫu: ghi chú, dòng đã giảm 10%, bỏ dòng 0 đồng, giảm trừ, tổng 1.404.000', () => {
     const c = buildEinvoiceContent(header(), INSURER, sample());
-    expect(c.noteLine).toBe(
-      'Sửa chữa xe 51K-156.49, Quyết toán GR-PDV2612-0031',
-    );
+    expect(c.noteLine).toBe('Sửa chữa xe 51K-156.49, QT GR-PDV2612-0031');
     expect(money(c)).toEqual([
       [720_000, 777_600],
       [720_000, 777_600],
@@ -226,7 +224,7 @@ describe('buildEinvoiceContent – khách không bảo hiểm', () => {
       [line(1, 'Lớn', 1_000_000), line(2, 'Nhỏ', 100_000)],
     );
     expect(c.lines.map((l) => l.amountBeforeTax)).toEqual([727_273, 72_727]);
-    expect(c.noteLine).toContain('Quyết toán');
+    expect(c.noteLine).toContain(', QT ');
     expect(c.discountLine).toBeNull();
     expect(payload(c).summarizeInfo.totalAmountWithTax).toBe(864_000);
   });

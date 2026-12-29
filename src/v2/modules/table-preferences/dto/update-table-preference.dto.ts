@@ -140,6 +140,15 @@ export class TablePreferenceViewsDto {
   @Type(() => TablePreferenceCustomFilterDto)
   customFilters?: TablePreferenceCustomFilterDto[];
 
+  /** Khóa cột có bộ lọc ghim ra ngoài bảng */
+  @ApiPropertyOptional({ example: ['periodDate', 'statusName'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(TABLE_PREFERENCE_LIMITS.pinnedFiltersMax)
+  @IsString({ each: true })
+  @MaxLength(TABLE_PREFERENCE_LIMITS.orderItemMax, { each: true })
+  pinnedFilters?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

@@ -89,6 +89,8 @@ function pickViews(input: TablePreferenceViewsPatch) {
       query: pickFilterQuery(filter.query),
     }));
   }
+  if (input.pinnedFilters !== undefined)
+    out.pinnedFilters = [...input.pinnedFilters];
   if (input.activeKey !== undefined) out.activeKey = input.activeKey;
   if (input.filterKey !== undefined) out.filterKey = input.filterKey;
   return out;

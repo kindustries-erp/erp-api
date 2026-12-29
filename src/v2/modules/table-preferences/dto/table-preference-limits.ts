@@ -4,6 +4,7 @@ export const TABLE_PREFERENCE_LIMITS = {
   tableIdPrefixMax: 100,
   customViewsMax: 50,
   customFiltersMax: 50,
+  pinnedFiltersMax: 50,
   filterQueryFieldMax: 4000,
   orderMax: 300,
   orderItemMax: 100,

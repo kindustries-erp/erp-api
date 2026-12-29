@@ -37,6 +37,8 @@ export interface TablePreferenceViewsPatch {
   customViews?: TablePreferenceCustomViewPatch[];
   /** Bộ lọc tùy chỉnh; undefined = giữ nguyên trên server */
   customFilters?: TablePreferenceCustomFilterPatch[];
+  /** Khóa cột có bộ lọc ghim ra ngoài bảng, theo thứ tự hiện; mảng rỗng = đã bỏ ghim hết */
+  pinnedFilters?: string[];
   activeKey?: string;
   filterKey?: string;
 }

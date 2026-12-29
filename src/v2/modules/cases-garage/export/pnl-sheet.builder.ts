@@ -1,7 +1,7 @@
 import type * as ExcelJS from 'exceljs';
 import type { CaseExportRow } from './case-export.types';
 import { CASE_SHEET_DEFAULT_COLUMNS } from './cases-sheet.columns';
-import { styleRows } from './cases-sheet.builder';
+import { cancelledOutOfTotal, styleRows } from './cases-sheet.builder';
 import { GROUP_PALETTE, paintColumnGroups } from './excel-styles';
 import { type ExcelColumn, money, writeTable } from './excel-table';
 
@@ -94,12 +94,14 @@ const GROUPS = [
 export function buildPnlSheet(
   workbook: ExcelJS.Workbook,
   rows: CaseExportRow[],
+  skipCancelled = false,
 ): void {
   const sheet = workbook.addWorksheet(PNL_SHEET_NAME);
-  writeTable(sheet, PNL_COLUMNS, rows, {
+  const { placed } = writeTable(sheet, PNL_COLUMNS, rows, {
     labelKey: 'customerName',
     margin: { key: 'margin', revenueKey: 'revenue', profitKey: 'profit' },
+    ...cancelledOutOfTotal(skipCancelled),
   });
-  styleRows(sheet, PNL_COLUMNS, rows);
+  styleRows(sheet, PNL_COLUMNS, placed);
   paintColumnGroups(sheet, PNL_COLUMNS, GROUPS);
 }

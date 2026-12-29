@@ -2,7 +2,11 @@ import type * as ExcelJS from 'exceljs';
 import type { CaseServiceResponse } from '../dto/case-response.types';
 import { lineCost } from '../rules/case-export.rules';
 import { isLaborUnit } from '../rules/case-labor-unit.rules';
-import type { CaseExportRow } from './case-export.types';
+import {
+  type CaseExportRow,
+  isCancelledRow,
+  UNCOUNTED_LABEL,
+} from './case-export.types';
 import { text } from './case-export.format';
 import { type ExcelColumn, money, writeTable } from './excel-table';
 
@@ -132,6 +136,7 @@ export const LINE_COLUMNS: Column[] = [
 export function buildLineSheets(
   workbook: ExcelJS.Workbook,
   rows: CaseExportRow[],
+  skipCancelled = false,
 ): void {
   const groups: Record<LineSheetKey, ExportLine[]> = {
     main: [],
@@ -150,7 +155,15 @@ export function buildLineSheets(
       workbook.addWorksheet(LINE_SHEET_NAMES[key]),
       LINE_COLUMNS,
       groups[key],
-      { labelKey: 'productName' },
+      {
+        labelKey: 'productName',
+        ...(skipCancelled && {
+          uncounted: {
+            label: UNCOUNTED_LABEL,
+            is: (l: ExportLine) => isCancelledRow(l.parent),
+          },
+        }),
+      },
     );
   }
 }
