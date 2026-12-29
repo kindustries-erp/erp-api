@@ -1,11 +1,11 @@
 ---
 name: debts-garage
-description: Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng, phải thu thêm theo tháng (groupBy, scope), chi tiết nhóm (cases), analytics và time-horizon, xuất Excel nền; tất cả đọc sổ nợ debts_garage, xây trên debts-core. Đọc trước khi sửa công nợ garage.
+description: Module công nợ garage v2 (api/v2/cashflow-garage/debts) - phải thu, phải trả gộp theo xe/khách/đối tượng, phải thu thêm theo tháng (groupBy, scope), chi tiết nhóm (cases), analytics và time-horizon, xuất Excel nền; tất cả đọc sổ nợ debts_garage, xây trên debts-core. Đọc trước khi sửa công nợ garage.
 ---
 
-# debts-garage (api/v2/debts-garage)
+# debts-garage (api/v2/cashflow-garage/debts)
 
-Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhánh: header `x-erp-branch-id` (id `branches_management`, decorator `@CurrentBranchId()` ở `@/v2/core/platform/branches`) KHÔNG bắt buộc: không gửi = mọi chi nhánh; gửi thì lọc `branch_id` của sổ nợ; sai UUID = 400. V1 `/greenway/...` chạy song song, không đổi. Web V2: `/garage-debts-v2` (skill `debts-garage` của erp-web).
+Vị trí: `src/v2/modules/cashflow-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhánh: header `x-erp-branch-id` (id `branches_management`, decorator `@CurrentBranchId()` ở `@/v2/core/platform/branches`) KHÔNG bắt buộc: không gửi = mọi chi nhánh; gửi thì lọc `branch_id` của sổ nợ; sai UUID = 400. V1 `/greenway/...` chạy song song, không đổi. Web V2: `/garage-debts-v2` (skill `debts-garage` của erp-web).
 
 ## 1. Route (cập nhật 2026-12-04, KINDU-2858)
 - `GET customers`, `GET suppliers`: phải thu / phải trả gộp theo `groupBy` = `vehicle` (mặc định, biển số chuẩn hóa) | `customer` (`account_key` + mã khách; cùng mã khác MAIN/OJ là khách khác) | `party` (loại đối tượng + mã). Khoản không gắn được nhóm đứng riêng theo phiếu (`case:<id>`). `scope=outstanding` chỉ lấy nhóm còn nợ (`balance_amount > 0`); không gửi `scope` = tất cả.
@@ -34,7 +34,7 @@ Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhán
 - `NativeCaseDebtSyncService.syncCase(manager, caseId, actorId)` (cùng transaction với lệnh ghi phiếu DV): đảo phân bổ vào dòng sắp VOID → `projectCase` → áp lại phiếu thu của phiếu DV (gắn `case_id`, dòng chia, phiếu vừa đảo). `cases-garage` gọi qua token `NATIVE_CASE_DEBT_SYNC` (`cases-garage/helpers/native-case-debt.notify.ts`, ModuleRef strict:false): `updateStatus` vào/rời COMPLETED, `update` khi COMPLETED, `softDelete`, sửa dòng khi COMPLETED, đổi `DEBT_KEYS` ở cấu hình. Sửa báo giá/dòng phiếu COMPLETED đã có phân bổ phiếu thu còn hiệu lực = 400 (`assertNativeQuoteEditable`).
 - Phải trả theo NCC (2026-12-04, KINDU-2908): khóa dòng nợ `(source_type, source_id, direction, party_type, party_key)` (migration `20261204100000`). Phần NCC của vụ tách bằng `splitCasePayable` (`helpers/payable-split.rule.ts`) theo bút toán lãi gộp: mỗi đối tác có TK 331 (`DoiTacCoCode`, thiếu mã thì `name:<tên>`) một dòng `SUPPLIER` có `party_key` = mã; phần còn lại ở dòng gốc `party_key ''` mã `VAT_TU_KHO` (khi 331 + 152 khớp phần NCC, kể cả vụ chỉ có 152) hoặc `NCC_CHUA_XAC_DINH`. Tổng 331 vượt phần NCC thì không tách. Hoa hồng không tách dòng; một dòng hoa hồng + một người nhận TK 335 thì ghi tên người nhận. Projector void mọi dòng chưa VOID không còn trong kết quả (theo khóa đầy đủ). "Đối tác" 331 của KGara phần lớn là loại chi phí ("Gia công ngoài", "Mua sơn"...), anh chốt giữ nguyên như KGara; gán NCC thật bằng `PATCH ledger/:debtId/party`.
 - Gộp theo đối tượng: khóa `party_type|party_code` (+ `|name:<tên>` cho NCC chỉ có tên). Nhãn và `partyNames` dùng `PARTY_DISPLAY_SQL`: mã giữ chỗ (`VAT_TU_KHO`, `*_CHUA_XAC_DINH`) đổi sang chữ đọc được (`PLACEHOLDER_PARTY_NAMES`, `helpers/debt-group.sql.ts`).
-- Route mới `api/v2/debts-garage/ledger`: `GET ledger`, `GET ledger/:debtId/allocations`, `PATCH ledger/:debtId/party`.
+- Route mới `api/v2/cashflow-garage/debts/ledger`: `GET ledger`, `GET ledger/:debtId/allocations`, `PATCH ledger/:debtId/party`.
 - Từ 2026-11-28 `customers`/`suppliers` luôn đọc từ sổ nợ; đã bỏ cờ `DEBTS_GARAGE_LEDGER_READ`. Từ 2026-12-04 gộp qua `buildDebtGroupQuery` (mục 2), không còn LEFT JOIN `kgara_cases`.
 - Ghi (phiếu, phân bổ) ở module `debts-flow-garage`.
 
@@ -74,3 +74,11 @@ Vị trí: `src/v2/modules/debts-garage`. Quyền `GARAGE_DEBTS:READ`. Chi nhán
 - `groupBy=month` chỉ cho phải thu (`customers`, `customers/cases`, `customers/allocations`, `customers/column-options`, xuất `customers`). Phải trả trả 400 (`assertDirectionGroupBy`); `analytics` và `time-horizons` chỉ nhận `DEBT_SHARED_GROUP_BY`.
 - Khóa nhóm `YYYY-MM` từ `d.due_base_date` (ngày hoàn thành phiếu), mặc định xếp tháng cũ trước (`resolveDefaultSort`).
 - Xuất `all` kèm `month`: sheet phải thu theo tháng, sheet phải trả theo xe (`exportGroupBy`).
+
+## Tình trạng hóa đơn (2026-12-29, KINDU-6679)
+
+- Dòng nhóm, dòng phiếu và `summaries` có `invoiceRequired`, `invoicedAmount`, `invoiceMissing`; dòng có thêm `invoiceStatus`: `REVIEW`, `NOT_REQUIRED`, `FULL`, `PARTIAL`, `LINKED`, `NONE` (xét theo thứ tự này).
+- SQL ở `helpers/debt-invoice-coverage.sql.ts`: tính trên từng khoản nợ rồi mới cộng (hóa đơn dư của khoản này không bù khoản khác); gộp cấn trừ thành một dòng mỗi khoản trước khi nối để không nhân đôi tiền. Lệch tới 1 đồng coi như đủ.
+- Cần hóa đơn: khoản khách, bảo hiểm khi phiếu có xuất hóa đơn; khoản `SUPPLIER` có `party_key`. Vật tư kho, hoa hồng không tính. Khoản đã cấn thì luôn tính.
+- Không đổi phát sinh, đã trả, còn nợ. Không cộng với công nợ sổ cái (`invoice-debts-finance`).
+- Quyền ở `helpers/debt-invoice-access.helper.ts`: thiếu `INVOICES:READ` thì các trường trả `null`, lọc, sắp hoặc lấy tổng theo hóa đơn trả 403. Quyền giới hạn chi nhánh chỉ thấy số khi lọc đúng chi nhánh đó. Excel cùng điều kiện.

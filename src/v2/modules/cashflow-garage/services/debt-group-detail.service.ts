@@ -70,6 +70,10 @@ const COLUMNS: TableColumnMap = {
     ),
   ),
   maxAgingDays: col('g.max_aging_days', 'number'),
+  invoiceRequired: col('g.invoice_required', 'number'),
+  invoicedAmount: col('g.invoiced_amount', 'number'),
+  invoiceMissing: col('g.invoice_missing', 'number'),
+  invoiceStatus: col('g.invoice_status', 'text'),
 };
 
 /**
@@ -88,6 +92,9 @@ export class DebtGroupDetailService extends AbstractDebtQueryService<
     'paidAmount',
     'balanceAmount',
     ...DEBT_PARTIES.map((p) => `${p}Balance`),
+    'invoiceRequired',
+    'invoicedAmount',
+    'invoiceMissing',
   ].map((key) => ({ key, sql: COLUMNS[key].sql }));
   protected readonly searchColumns = [
     'g.case_code',
@@ -149,7 +156,12 @@ export class DebtGroupDetailService extends AbstractDebtQueryService<
   private filter(
     q: DebtGroupDetailQuery,
   ): DebtGroupFilter & { groupKey: string } {
-    return { direction: q.direction, groupBy: q.groupBy, groupKey: q.groupKey };
+    return {
+      direction: q.direction,
+      groupBy: q.groupBy,
+      groupKey: q.groupKey,
+      withInvoices: q.withInvoices,
+    };
   }
 
   protected createBaseQuery(
