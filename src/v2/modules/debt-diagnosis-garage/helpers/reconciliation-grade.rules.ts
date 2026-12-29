@@ -51,13 +51,14 @@ const vnd = (n: number) => Math.round(n).toLocaleString('vi-VN');
 export const baseCaseCode = (code: string): string =>
   code.replace(/-Copy\d*$/i, '');
 
+/** Chữ chỉ loại hình công ty, dạng đã bỏ dấu, nối bằng `|` để ghép vào biểu thức. */
+export const LEGAL_WORDS =
+  'tong|cong ty|cty|ct|ctcp|tct|tnhh|mtv|co phan|cp|chi nhanh|cn|viet nam|vietnam|vn';
+
 /** Bỏ chữ chỉ loại hình công ty để so tên: ngân hàng hay viết tắt hoặc cắt cụt. */
 export function coreName(name: string | null | undefined): string {
   return normalizeVietnamese(name)
-    .replace(
-      /\b(tong|cong ty|cty|ct|ctcp|tct|tnhh|mtv|co phan|cp|chi nhanh|cn|viet nam|vietnam|vn)\b/g,
-      ' ',
-    )
+    .replace(new RegExp(`\\b(${LEGAL_WORDS})\\b`, 'g'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
