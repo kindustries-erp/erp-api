@@ -29,6 +29,12 @@ export class BaseCompanyProfileResponseDto implements CompanyProfileContract {
   @ApiPropertyOptional({ nullable: true })
   logo: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Logo cho bản in, PDF, Excel; null là dùng `logo`',
+  })
+  documentLogo: string | null;
+
   @ApiProperty({ type: 'object', additionalProperties: true })
   extraData: Record<string, unknown>;
 

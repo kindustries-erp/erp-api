@@ -24,15 +24,19 @@ import { FilesService } from '@/files/files.service';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CompanyProfileManagementService } from '../company-profile-management.service';
 import { UpdateCompanyProfileDto } from '../dto/update-company-profile.dto';
+import {
+  assertDocumentLogoContent,
+  DOCUMENT_LOGO_UPLOAD,
+  WEB_LOGO_UPLOAD,
+} from '../helpers/company-logo-upload.helper';
 
-const MAX_LOGO_BYTES = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_MIME = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/jpg',
-  'image/webp',
-  'image/svg+xml',
-]);
+/** Mô tả body multipart một file cho Swagger. */
+const FILE_BODY = {
+  schema: {
+    type: 'object',
+    properties: { file: { type: 'string', format: 'binary' } },
+  },
+};
 
 @ApiTags('company-profile-management')
 @ApiBearerAuth()
@@ -75,34 +79,37 @@ export class CompanyProfileController {
     resource: ErpResource.COMPANY_PROFILE,
     action: ErpAction.UPDATE,
   })
-  @ApiOperation({ summary: 'Upload logo công ty (PNG/JPG/WEBP/SVG <= 5MB)' })
-  @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    schema: {
-      type: 'object',
-      properties: {
-        file: { type: 'string', format: 'binary' },
-      },
-    },
+  @ApiOperation({
+    summary: 'Upload logo trên web (PNG/JPG/WEBP/SVG <= 5MB)',
   })
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_LOGO_BYTES },
-      fileFilter: (_req, file, cb) => {
-        if (!ALLOWED_IMAGE_MIME.has(file.mimetype)) {
-          cb(
-            new BadRequestException(
-              'Chỉ hỗ trợ ảnh định dạng PNG, JPG, WEBP hoặc SVG',
-            ),
-            false,
-          );
-          return;
-        }
-        cb(null, true);
-      },
-    }),
-  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(FILE_BODY)
+  @UseInterceptors(FileInterceptor('file', WEB_LOGO_UPLOAD))
   async uploadLogo(@UploadedFile() file: Express.Multer.File | undefined) {
+    return this.saveLogo(file);
+  }
+
+  @Post('document-logo')
+  @UseGuards(CoreRbacGuard)
+  @RequirePermissions({
+    resource: ErpResource.COMPANY_PROFILE,
+    action: ErpAction.UPDATE,
+  })
+  @ApiOperation({
+    summary: 'Upload logo cho bản in, PDF, Excel (PNG/JPG <= 5MB)',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody(FILE_BODY)
+  @UseInterceptors(FileInterceptor('file', DOCUMENT_LOGO_UPLOAD))
+  async uploadDocumentLogo(
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    if (file) assertDocumentLogoContent(file.buffer);
+    return this.saveLogo(file);
+  }
+
+  /** Chỉ lưu file và trả URL; hồ sơ đổi logo khi web gọi `PATCH`. */
+  private async saveLogo(file: Express.Multer.File | undefined) {
     if (!file) {
       throw new BadRequestException('Không tìm thấy file logo để upload');
     }

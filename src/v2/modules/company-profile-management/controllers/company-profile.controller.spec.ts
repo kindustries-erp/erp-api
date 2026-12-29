@@ -7,6 +7,10 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import type { FilesService } from '@/files/files.service';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import type { CompanyProfileManagementService } from '../company-profile-management.service';
+import {
+  DOCUMENT_LOGO_UPLOAD,
+  WEB_LOGO_UPLOAD,
+} from '../helpers/company-logo-upload.helper';
 import { CompanyProfileController } from './company-profile.controller';
 
 describe('CompanyProfileController', () => {
@@ -45,19 +49,17 @@ describe('CompanyProfileController', () => {
       { resource: ErpResource.COMPANY_PROFILE, action: ErpAction.UPDATE },
     ]);
 
-    const logoGuards = Reflect.getMetadata(
-      GUARDS_METADATA,
+    for (const handler of [
       CompanyProfileController.prototype.uploadLogo,
-    );
-    expect(logoGuards).toContain(CoreRbacGuard);
-    expect(
-      Reflect.getMetadata(
-        RBAC_PERMISSIONS_KEY,
-        CompanyProfileController.prototype.uploadLogo,
-      ),
-    ).toEqual([
-      { resource: ErpResource.COMPANY_PROFILE, action: ErpAction.UPDATE },
-    ]);
+      CompanyProfileController.prototype.uploadDocumentLogo,
+    ]) {
+      expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(
+        CoreRbacGuard,
+      );
+      expect(Reflect.getMetadata(RBAC_PERMISSIONS_KEY, handler)).toEqual([
+        { resource: ErpResource.COMPANY_PROFILE, action: ErpAction.UPDATE },
+      ]);
+    }
   });
 
   it('getProfile() trả về { message, data }', async () => {
@@ -91,6 +93,49 @@ describe('CompanyProfileController', () => {
     expect(res.data).toEqual({
       fileId: 'file-123',
       url: '/api/v1/files/file-123',
+    });
+  });
+
+  describe('uploadDocumentLogo()', () => {
+    const file = (head: number[], mimetype = 'image/png') =>
+      ({ mimetype, buffer: Buffer.from(head) }) as Express.Multer.File;
+    const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1];
+    const JPG = [0xff, 0xd8, 0xff, 0xe0];
+
+    it.each([
+      ['PNG', PNG],
+      ['JPG', JPG],
+    ])('nhận %s', async (_name, head) => {
+      (filesService.upload as jest.Mock).mockResolvedValue({ id: 'doc-1' });
+      const res = await controller.uploadDocumentLogo(file(head));
+      expect(res.data.url).toBe('/api/v1/files/doc-1');
+    });
+
+    it('từ chối khi thiếu file, file rỗng hoặc WEBP đổi đuôi thành PNG', async () => {
+      for (const bad of [
+        undefined,
+        file([]),
+        file([...Buffer.from('RIFF0000WEBP')]),
+      ]) {
+        await expect(controller.uploadDocumentLogo(bad)).rejects.toThrow(
+          BadRequestException,
+        );
+      }
+      expect(filesService.upload).not.toHaveBeenCalled();
+    });
+
+    it('bộ lọc loại file: chứng từ chặn WEBP, SVG; web vẫn nhận', () => {
+      const accepts = (options: typeof WEB_LOGO_UPLOAD, mimetype: string) => {
+        const cb = jest.fn();
+        options.fileFilter?.({}, { mimetype } as Express.Multer.File, cb);
+        return cb.mock.calls[0][1] as boolean;
+      };
+      for (const type of ['image/webp', 'image/svg+xml']) {
+        expect(accepts(DOCUMENT_LOGO_UPLOAD, type)).toBe(false);
+        expect(accepts(WEB_LOGO_UPLOAD, type)).toBe(true);
+      }
+      expect(accepts(DOCUMENT_LOGO_UPLOAD, 'image/jpeg')).toBe(true);
+      expect(accepts(WEB_LOGO_UPLOAD, 'application/pdf')).toBe(false);
     });
   });
 });
