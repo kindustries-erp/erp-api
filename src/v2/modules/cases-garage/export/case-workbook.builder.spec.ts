@@ -94,8 +94,16 @@ const unfinished = () =>
 
 const meta = { byCurrentFilter: false, dateBasis: 'completion' as const };
 
-async function open(rows: CaseExportRow[], selected?: string[]) {
-  const buffer = await buildCaseWorkbook(rows, meta, selected);
+async function open(
+  rows: CaseExportRow[],
+  selected?: string[],
+  byCurrentFilter = false,
+) {
+  const buffer = await buildCaseWorkbook(
+    rows,
+    { ...meta, byCurrentFilter },
+    selected,
+  );
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as never);
   return wb;
@@ -248,5 +256,57 @@ describe('buildCaseWorkbook', () => {
   it('khóa cột không trùng', () => {
     const keys = CASE_SHEET_DEFAULT_COLUMNS.map((c) => c.key);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  describe('phiếu hủy khi xuất theo bộ lọc', () => {
+    const cancelled = (lines: object[] = []) =>
+      row({ id: 'c9', caseCode: 'GR-9', status: CaseStatus.CANCELLED }, lines);
+    const REVENUE = 'Doanh thu (VNĐ)';
+
+    it('nằm cuối, dưới dòng nhãn, ngoài vùng cộng ở mọi sheet', async () => {
+      const wb = await open(
+        [cancelled([line({})]), row({}, [line({})])],
+        undefined,
+        true,
+      );
+      for (const name of [CASES_SHEET_NAME, PNL_SHEET_NAME]) {
+        const sheet = wb.getWorksheet(name)!;
+        expect(cell(sheet, REVENUE, 1)).toMatchObject({
+          result: 1000,
+          formula: expect.stringMatching(/^SUM\([A-Z]+5:[A-Z]+5\)$/),
+        });
+        expect(sheet.getRow(6).values).toContain(
+          'Phiếu hủy (không tính vào tổng)',
+        );
+        expect(sheet.getRow(5).values).toContain('GR-1');
+        expect(sheet.getRow(7).values).toContain('GR-9');
+      }
+      const lines = wb.getWorksheet(LINE_SHEET_NAMES.mainLabor)!;
+      expect(cell(lines, 'Thành tiền trước thuế (VNĐ)', 1)).toMatchObject({
+        result: 700,
+      });
+    });
+
+    it('chỉ có phiếu hủy thì tổng bằng 0', async () => {
+      const sheet = (await open([cancelled()], undefined, true)).getWorksheet(
+        CASES_SHEET_NAME,
+      )!;
+      // ExcelJS không ghi kết quả 0; vùng cộng chỉ gồm dòng 5 để trống nên tổng là 0.
+      const total = cell(sheet, REVENUE, 1) as {
+        formula: string;
+        result?: number;
+      };
+      expect(total.formula).toMatch(/^SUM\([A-Z]+5:[A-Z]+5\)$/);
+      expect(total.result ?? 0).toBe(0);
+      expect(cell(sheet, REVENUE, 5)).toBeNull();
+      expect(sheet.getRow(7).values).toContain('GR-9');
+    });
+
+    it('xuất theo kỳ giữ cách cộng cũ', async () => {
+      const sheet = (await open([row({}), cancelled()])).getWorksheet(
+        CASES_SHEET_NAME,
+      )!;
+      expect(cell(sheet, REVENUE, 1)).toMatchObject({ result: 2000 });
+    });
   });
 });

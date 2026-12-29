@@ -59,32 +59,42 @@ export const money = <T>(
   value,
 });
 
-export interface WriteTableOptions {
+export interface WriteTableOptions<T = unknown> {
   /** Cột đặt nhãn tổng. */
   labelKey: string;
   /** Cột biên lãi: dòng tổng chia tổng lãi cho tổng doanh thu. */
   margin?: { key: string; revenueKey: string; profitKey: string };
+  /** Dòng ghi sau cùng, dưới dòng nhãn ngăn cách, ngoài vùng cộng tổng và vùng lọc. */
+  uncounted?: { label: string; is: (row: T) => boolean };
 }
 
-export interface WrittenTable {
+export interface WrittenTable<T = unknown> {
   /** Tổng các ô số của cột `sum`; ô trống không tính. */
   sums: Record<string, number>;
+  /** Dòng cuối của vùng cộng tổng. */
   lastRow: number;
+  /** Các dòng dữ liệu kèm số dòng trên sheet, để tô màu. */
+  placed: { row: T; rowNo: number }[];
 }
 
 export function writeTable<T>(
   sheet: ExcelJS.Worksheet,
   columns: ExcelColumn<T>[],
   rows: T[],
-  options: WriteTableOptions,
-): WrittenTable {
+  options: WriteTableOptions<T>,
+): WrittenTable<T> {
   sheet.columns = columns.map((c) => ({ key: c.key, width: c.width }));
   for (let i = 0; i < HEADER_ROW; i++) sheet.addRow([]);
 
   const sums: Record<string, number> = {};
   for (const c of columns) if (c.sum) sums[c.key] = 0;
 
-  rows.forEach((data, index) => {
+  const { uncounted } = options;
+  const counted = uncounted ? rows.filter((r) => !uncounted.is(r)) : rows;
+  const rest = uncounted ? rows.filter(uncounted.is) : [];
+  const placed: WrittenTable<T>['placed'] = [];
+
+  const write = (data: T, index: number, inTotal: boolean) => {
     const values = columns.map((c) => c.value(data, index));
     const row = sheet.addRow(values);
     row.height = 20;
@@ -95,11 +105,20 @@ export function writeTable<T>(
       cell.alignment = { horizontal: c.align, vertical: 'middle' };
       if (c.numFmt) cell.numFmt = c.numFmt;
       const v = values[i];
-      if (c.sum && typeof v === 'number') sums[c.key] += v;
+      if (inTotal && c.sum && typeof v === 'number') sums[c.key] += v;
     });
-  });
+    placed.push({ row: data, rowNo: row.number });
+  };
 
-  const lastRow = Math.max(FIRST_DATA_ROW, sheet.rowCount);
+  counted.forEach((data, index) => write(data, index, true));
+  const lastRow = Math.max(FIRST_DATA_ROW, HEADER_ROW + counted.length);
+  if (uncounted && rest.length) {
+    // Không có dòng nào được cộng thì chừa trống dòng đầu của vùng tổng.
+    if (!counted.length) sheet.addRow([]);
+    const label = sheet.addRow({ [options.labelKey]: uncounted.label });
+    label.font = { name: FONT, size: 10, italic: true };
+    rest.forEach((data, i) => write(data, counted.length + i, false));
+  }
   writeHeader(sheet, columns);
   writeTotals(sheet, columns, sums, lastRow, options);
   sheet.views = [{ state: 'frozen', ySplit: HEADER_ROW }];
@@ -107,7 +126,7 @@ export function writeTable<T>(
     from: { row: HEADER_ROW, column: 1 },
     to: { row: lastRow, column: columns.length },
   };
-  return { sums, lastRow };
+  return { sums, lastRow, placed };
 }
 
 function writeHeader<T>(
@@ -141,7 +160,7 @@ function writeTotals<T>(
   columns: ExcelColumn<T>[],
   sums: Record<string, number>,
   lastRow: number,
-  { labelKey, margin }: WriteTableOptions,
+  { labelKey, margin }: WriteTableOptions<T>,
 ): void {
   const letterOf = (key: string) => {
     const i = columns.findIndex((c) => c.key === key);
