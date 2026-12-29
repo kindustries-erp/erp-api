@@ -26,6 +26,18 @@ export class JournalEntryLineResponseDto {
   @ApiPropertyOptional() description: string | null;
 }
 
+/** Bút toán cùng chứng từ ở sổ còn lại. */
+export class JournalEntrySiblingDto {
+  @ApiProperty() id: string;
+  @ApiPropertyOptional() entryNo: string | null;
+  @ApiProperty({ enum: JOURNAL_STATUSES }) status: JournalStatus;
+  @ApiPropertyOptional() invoiceFlag: number | null;
+  @ApiProperty() totalAmount: number;
+  /** Dòng của bút toán cặp, chỉ có ở API chi tiết để vẽ sơ đồ của sổ còn lại. */
+  @ApiPropertyOptional({ type: [JournalEntryLineResponseDto] })
+  lines?: JournalEntryLineResponseDto[];
+}
+
 export class JournalEntryResponseDto {
   @ApiProperty() id: string;
   @ApiPropertyOptional() entryNo: string | null;
@@ -41,6 +53,8 @@ export class JournalEntryResponseDto {
   @ApiPropertyOptional() subjectName: string | null;
   @ApiPropertyOptional() reference: string | null;
   @ApiProperty() totalAmount: number;
+  /** Sổ của bút toán: 1 có hóa đơn, 0 không hóa đơn, null chưa rõ. */
+  @ApiPropertyOptional() invoiceFlag: number | null;
   @ApiProperty({ type: [String] }) branchIds: string[];
   @ApiProperty({ type: [String] }) warnings: PostingWarningCode[];
   @ApiPropertyOptional() statusReason: string | null;
@@ -49,4 +63,7 @@ export class JournalEntryResponseDto {
   @ApiProperty() updatedAt: Date;
   @ApiPropertyOptional({ type: [JournalEntryLineResponseDto] })
   lines?: JournalEntryLineResponseDto[];
+  /** Bút toán cặp của cùng chứng từ (còn sống), không gồm chính nó. */
+  @ApiPropertyOptional({ type: [JournalEntrySiblingDto] })
+  siblings?: JournalEntrySiblingDto[];
 }

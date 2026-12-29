@@ -1,9 +1,7 @@
 import type * as ExcelJS from 'exceljs';
-import type {
-  QuotePartyAmounts,
-  RepairQuoteInsurance,
-} from './repair-quote-insurance.model';
+import type { RepairQuoteInsurance } from './repair-quote-insurance.model';
 import type { RepairQuoteModel } from './repair-quote.model';
+import { putPayerSplit, type SplitColumns } from './repair-quote-split.builder';
 import {
   ALL,
   estimateRowHeight,
@@ -33,6 +31,14 @@ const HEADS = [
   'Giảm giá',
   'Tổng thành (VNĐ)',
 ];
+
+/** Vị trí bảng chia theo bên trả, thẳng mép phải bảng hạng mục. */
+const SPLIT_COLUMNS: SplitColumns = {
+  internal: [3, 3],
+  customer: [6, 2],
+  insurer: [8, 2],
+  total: [10, 2],
+};
 
 const cell: CellStyle = { border: ALL, wrap: true };
 const center: CellStyle = { ...cell, align: 'center' };
@@ -78,7 +84,7 @@ export function buildInsuranceQuoteSheet(
     g.height(r, estimateRowHeight(row.name, 32));
   }
 
-  const { totals, adjustments, split } = insurance;
+  const { totals, adjustments } = insurance;
   const sums: [string, number][] = [
     ['Thành tiền', totals.amount],
     ['Tiền thuế (VAT)', totals.tax],
@@ -101,7 +107,7 @@ export function buildInsuranceQuoteSheet(
     g.put(r, 6, value, { ...center, bold: true, numFmt }, COLS - 5);
   }
 
-  r = putSplit(g, r + 2, split);
+  r = putPayerSplit(g, r + 2, insurance, SPLIT_COLUMNS);
   putSigners(g, r + 2, party.advisorName);
   if (party.completionNote) {
     g.put(
@@ -116,36 +122,6 @@ export function buildInsuranceQuoteSheet(
       estimateRowHeight(`Ghi chú: ${party.completionNote}`, 110),
     );
   }
-}
-
-/** Bảng chia Nội bộ / Khách hàng / BH / Tổng thành; trả về dòng cuối của bảng. */
-function putSplit(
-  g: ReturnType<typeof grid>,
-  top: number,
-  split: RepairQuoteInsurance['split'],
-): number {
-  const style: CellStyle = { ...center, bold: true, italic: true };
-  const columns: [string, QuotePartyAmounts, number, number][] = [
-    ['Nội bộ thanh toán', split.internal, 3, 3],
-    ['Khách hàng thanh toán', split.customer, 6, 2],
-    ['BH thanh toán', split.insurer, 8, 2],
-    ['Tổng thành', split.total, 10, 2],
-  ];
-  const rows: [string, keyof QuotePartyAmounts][] = [
-    ['Thành tiền', 'preTax'],
-    ['Thuế', 'tax'],
-    ['Tổng cộng', 'afterTax'],
-  ];
-  g.put(top, 1, null, style, 2);
-  for (const [label, , col, span] of columns)
-    g.put(top, col, label, style, span);
-  rows.forEach(([label, key], i) => {
-    const r = top + i + 1;
-    g.put(r, 1, label, { ...style, align: 'right' }, 2);
-    for (const [, amounts, col, span] of columns)
-      g.put(r, col, amounts[key], { ...style, numFmt: MONEY }, span);
-  });
-  return top + rows.length;
 }
 
 function putSigners(

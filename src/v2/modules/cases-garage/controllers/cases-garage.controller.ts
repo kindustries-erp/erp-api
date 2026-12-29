@@ -18,7 +18,10 @@ import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { GarageCustomerQueryService } from '@/v2/modules/customers-garage/services/garage-customer-query.service';
 import { QueryCaseProgressDto } from '../dto/case-progress.dto';
-import { CasePlateSuggestDto } from '../dto/case-plate-suggest.dto';
+import {
+  CaseCustomerSuggestDto,
+  CasePlateSuggestDto,
+} from '../dto/case-plate-suggest.dto';
 import { QueryCasesGarageDto } from '../dto/query-cases-garage.dto';
 import { CaseColumnOptionsService } from '../services/case-column-options.service';
 import { CaseCustomerQueryService } from '../services/case-customer-query.service';
@@ -168,6 +171,19 @@ export class CasesGarageController {
     @CurrentBranchId() branchId: string | undefined,
   ) {
     return this.plates.suggest(branchId, q.q, q.limit);
+  }
+
+  @RequirePermissions(GARAGE_READ)
+  @ApiOperation({
+    summary:
+      'Gợi ý khách đã từng sửa chữa theo tên (mỗi xe một phiếu gần nhất)',
+  })
+  @Get('customer-suggest')
+  customerSuggest(
+    @Query() q: CaseCustomerSuggestDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.plates.suggestByCustomer(branchId, q.q, q.limit);
   }
 
   @RequirePermissions(GARAGE_READ)

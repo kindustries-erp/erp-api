@@ -63,6 +63,28 @@ describe.each([
     expect(cap.calls).toHaveLength(0);
   });
 
+  it('groupBy=month: phải thu gộp theo tháng ngày tính nợ, tháng cũ trước; phải trả bị từ chối', async () => {
+    if (direction === 'PAYABLE') {
+      await expect(service.findPage({ groupBy: 'month' })).rejects.toThrow(
+        'Cách gộp công nợ không hợp lệ.',
+      );
+      expect(cap.calls).toHaveLength(0);
+      return;
+    }
+    await service.findPage({ groupBy: 'month', scope: 'outstanding' });
+    expect(cap.calls[0].sql).toContain(
+      "GROUP BY TO_CHAR(d.due_base_date, 'YYYY-MM')",
+    );
+    const last = cap.calls[cap.calls.length - 1].sql;
+    expect(last).toMatch(/ORDER BY g\.group_key ASC/);
+
+    cap.calls.length = 0;
+    await service.findPage({ groupBy: 'month', sort: '-balanceAmount' });
+    expect(cap.calls[cap.calls.length - 1].sql).toMatch(
+      /ORDER BY g\.balance_amount DESC/,
+    );
+  });
+
   it('from sau mốc thì dùng from; to cắt về ngày', async () => {
     await service.findPage({
       branchId: 'b1',

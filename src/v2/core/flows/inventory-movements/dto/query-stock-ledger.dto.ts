@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   Min,
@@ -43,6 +44,14 @@ export class QueryStockBalanceDto extends PagedQuery {
   @IsString()
   search?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Chỉ xem số lượng nằm ở một kho; giá trị tính theo giá vốn chi nhánh của kho đó',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiPropertyOptional({ enum: STOCK_TABS, default: 'ALL' })
   @IsOptional()
   @IsIn(STOCK_TABS)
@@ -76,6 +85,14 @@ export class QueryStockTransactionDto extends PagedQuery {
   @IsString()
   itemCode: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Thẻ kho của một kho, gồm cả hàng chuyển đến và chuyển đi trong chi nhánh',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiPropertyOptional({ description: 'Từ ngày (YYYY-MM-DD, giờ Việt Nam)' })
   @IsOptional()
   @Matches(DATE_ONLY, { message: 'dateFrom phải có dạng YYYY-MM-DD' })
@@ -98,6 +115,13 @@ export class QueryStockTransactionDto extends PagedQuery {
 
 /** Query gợi ý giá trị cột (`column-options`) cho bộ lọc bảng tồn kho. */
 export class QueryStockBalanceColumnOptionsDto {
+  @ApiPropertyOptional({
+    description: 'Gợi ý theo số liệu của một kho, cùng nghĩa với bảng tồn',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string;
+
   @ApiPropertyOptional({
     description: 'Tên cột cần lấy gợi ý (ví dụ unit, itemCode)',
   })

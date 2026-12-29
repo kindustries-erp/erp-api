@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional } from 'class-validator';
+import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { BaseUpdateCompanyProfileDto } from '@/v2/core/data/company-profile';
 import {
   ACCOUNTING_REGIMES,
@@ -17,4 +17,23 @@ export class UpdateCompanyProfileDto extends BaseUpdateCompanyProfileDto {
     message: 'accountingRegime chỉ nhận TT200 hoặc TT133',
   })
   accountingRegime?: AccountingRegime;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'TK treo hàng mua chờ hóa đơn; gửi null để dùng lại 335',
+  })
+  @IsOptional()
+  @IsUUID()
+  purchaseAccrualAccountId?: string | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'TK treo doanh thu chờ xuất hóa đơn; gửi null để dùng lại 3387',
+  })
+  @IsOptional()
+  @IsUUID()
+  saleAccrualAccountId?: string | null;
 }

@@ -23,6 +23,14 @@ export class CreateGarageGoodsReceiptDto extends BaseCreateGoodsReceiptDto {
   @IsUUID()
   garageProcurementOrderId: string;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Kho nhận hàng; trống thì Kho chính của chi nhánh',
+  })
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string | null;
+
   @ApiPropertyOptional({ type: () => [CreateGarageGoodsReceiptLineDto] })
   @IsOptional()
   @IsArray()

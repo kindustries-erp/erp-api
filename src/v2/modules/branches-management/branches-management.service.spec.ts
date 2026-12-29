@@ -37,6 +37,8 @@ describe('BranchesManagementService', () => {
       totalPages: 3,
     };
     query.findAll.mockResolvedValue(page);
+    await service.findAll({}, 'b-dt');
+    expect(query.findAll).toHaveBeenLastCalledWith({}, 'b-dt');
     expect(await service.findAll({})).toEqual({
       items: page.items,
       pagination: {

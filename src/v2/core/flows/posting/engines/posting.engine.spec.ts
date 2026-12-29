@@ -95,6 +95,66 @@ describe('buildPosting', () => {
     expect(warnings).toEqual([]);
   });
 
+  it('dòng ghi thêm: chuyển phần đã nhận hàng từ sổ không hóa đơn sang sổ có hóa đơn', () => {
+    const accepted = source({
+      invoiceFlag: 1,
+      itemLines: [{ accountId: '6422', amount: 1000 }],
+      extraLines: [
+        { side: 'CREDIT', accountId: '6422', amount: 1000, invoiceFlag: 0 },
+        { side: 'DEBIT', accountId: '331', amount: 1000, invoiceFlag: 0 },
+      ],
+    });
+    const { lines } = buildPosting(accepted, [purchase], defaults);
+    const rows = lines.map((l) =>
+      [l.accountId, l.debit, l.credit, l.invoiceFlag].join(':'),
+    );
+    expect(rows.sort()).toEqual(
+      [
+        '6422:1000:0:1',
+        '1331:100:0:1',
+        '331:0:1100:1',
+        '6422:0:1000:0',
+        '331:1000:0:0',
+      ].sort(),
+    );
+    expect(isBalanced(lines)).toBe(true);
+    // Số đã nhận đổi thì chứng từ đổi; hóa đơn không có dòng ghi thêm giữ vân tay cũ.
+    expect(fingerprintSource(accepted)).not.toBe(fingerprintSource(source()));
+    expect(fingerprintSource(source({ extraLines: [] }))).toBe(
+      fingerprintSource(source()),
+    );
+  });
+
+  it('dòng ghi thêm mang đối tượng riêng thì dòng bút toán giữ đối tượng đó', () => {
+    const extra = (partnerId?: string) =>
+      source({
+        invoiceFlag: 1,
+        extraLines: [
+          { side: 'CREDIT', accountId: '1561', amount: 500, invoiceFlag: 0 },
+          {
+            side: 'DEBIT',
+            accountId: '331',
+            amount: 500,
+            invoiceFlag: 0,
+            ...(partnerId && { partnerId }),
+          },
+        ],
+      });
+    const { lines } = buildPosting(extra('ncc-b'), [purchase], defaults);
+    expect(lines.filter((l) => l.partnerId).map((l) => l.partnerId)).toEqual([
+      'ncc-b',
+    ]);
+    expect(
+      buildPosting(extra(), [purchase], defaults).lines.some(
+        (l) => 'partnerId' in l,
+      ),
+    ).toBe(false);
+    // Đổi đối tượng của dòng là chứng từ đổi; không có đối tượng riêng thì vân tay như cũ.
+    expect(fingerprintSource(extra('ncc-b'))).not.toBe(
+      fingerprintSource(extra()),
+    );
+  });
+
   it('thuế lệch quá 1đ vẫn cân Nợ Có', () => {
     const { lines } = buildPosting(
       source({ total: 1200, preVat: 1000, vat: 100 }),

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
@@ -49,6 +50,7 @@ export class CashflowMastersController {
 
   @RequirePermissions(BANK(ErpAction.READ))
   @ApiOperation({ summary: 'Tài khoản NH kèm số dư theo kỳ' })
+  @BranchScoped({ queryParam: 'branchId' })
   @Get('bank-accounts')
   listBankAccounts(
     @Query() q: QueryCashflowMasterDto,
@@ -83,6 +85,7 @@ export class CashflowMastersController {
 
   @RequirePermissions(CASH(ErpAction.READ))
   @ApiOperation({ summary: 'Sổ quỹ kèm số dư theo kỳ' })
+  @BranchScoped({ queryParam: 'branchId' })
   @Get('cash-books')
   listCashBooks(
     @Query() q: QueryCashflowMasterDto,

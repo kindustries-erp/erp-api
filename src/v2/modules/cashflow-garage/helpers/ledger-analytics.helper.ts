@@ -8,11 +8,12 @@ import {
   dueWithinDaysColumn,
   LEDGER_COUNTED_PAID_SQL,
 } from './garage-debt-sql.helper';
+import { excessTotalColumns } from './ledger-excess.helper';
 import { ledgerWhere, type LedgerReadScope } from './ledger-read.helper';
 
 type Row = Record<string, unknown>;
 
-/** Tổng phát sinh, đã thu/chi, còn nợ, tuổi nợ và phần đến hạn trong 7 ngày của một chiều. */
+/** Tổng phát sinh, đã thu/chi, còn nợ, phần thu/chi vượt, tuổi nợ và phần đến hạn trong 7 ngày của một chiều. */
 export function ledgerTotalsQuery(
   ds: DataSource,
   direction: DebtDirection,
@@ -27,6 +28,7 @@ export function ledgerTotalsQuery(
     .addSelect(
       dueWithinDaysColumn('d.balance_amount', 'd.due_base_date', 7, 'due_week'),
     );
+  for (const [sql, alias] of excessTotalColumns()) qb.addSelect(sql, alias);
   ledgerWhere(qb, direction, scope);
   return qb;
 }

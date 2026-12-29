@@ -14,6 +14,7 @@ export interface GarageHeaderLike extends OrderHeaderLike {
   branchName: string | null;
   paymentStatus: string;
   supplierInvoiceNo: string | null;
+  supplierInvoiceId?: string | null;
 }
 
 interface GarageAcceptanceLike {
@@ -43,6 +44,7 @@ export function toGarageProcurementOrderResponse(
     branchName: header.branchName,
     paymentStatus: header.paymentStatus,
     supplierInvoiceNo: header.supplierInvoiceNo,
+    supplierInvoiceId: header.supplierInvoiceId ?? null,
     issuedAt: header.issuedAt ?? null,
     requestNo,
     acceptances: acceptances.map(

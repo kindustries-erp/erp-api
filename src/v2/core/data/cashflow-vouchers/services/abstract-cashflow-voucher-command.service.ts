@@ -34,14 +34,26 @@ export abstract class AbstractCashflowVoucherCommandService<
     return {};
   }
 
+  /**
+   * Khóa dãy số trước khi lấy số hoặc kiểm mã tự gõ, để hai lệnh cùng lúc không trùng mã.
+   * Mặc định không khóa: dành cho module tự khóa và cấp mã trước khi gọi `create`.
+   */
+  protected lockSeries(
+    _manager: EntityManager,
+    _input: TCreate,
+  ): Promise<void> {
+    return Promise.resolve();
+  }
+
   async create(manager: EntityManager, input: TCreate): Promise<TEntity> {
     if (!(input.amount > 0)) {
       throw new BadRequestException('Số tiền phiếu phải lớn hơn 0');
     }
+    await this.lockSeries(manager, input);
     const repo = manager.getRepository(this.voucherTarget);
     const code =
       input.voucherCode?.trim() ||
-      (await this.codes.next(input.voucherType, input.transDate, (c) =>
+      (await this.codes.next(manager, input.voucherType, input.transDate, (c) =>
         repo.exists({ where: { voucherCode: c } as never }),
       ));
     if (

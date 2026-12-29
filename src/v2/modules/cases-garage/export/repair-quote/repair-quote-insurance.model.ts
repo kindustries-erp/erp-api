@@ -1,5 +1,6 @@
 import type { CaseDetail } from '../../services/case-detail-query.service';
 import type { RepairQuoteGroup, RepairQuoteRow } from './repair-quote.model';
+import { buildQuotePayments } from './repair-quote-payment.model';
 
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 const num = (value: number | null | undefined) => value ?? 0;
@@ -86,6 +87,17 @@ export function buildRepairQuoteInsurance(
       insurer,
       total: { preTax, tax, afterTax: totalWithTax },
     } satisfies Record<string, QuotePartyAmounts>,
+    /** Đã TT, Còn phải TT, Thu dư in dưới dòng Tổng cộng của bảng chia. */
+    payments: buildQuotePayments({
+      insured,
+      due: {
+        customer: customer.afterTax,
+        insurer: insurer.afterTax,
+        total: totalWithTax,
+      },
+      paid: num(record.paidAmount),
+      payerCollection: record.payerCollection,
+    }),
   };
 }
 

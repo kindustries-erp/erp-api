@@ -1,3 +1,5 @@
+import type { DebtGroupBy } from '../helpers/debt-group.sql';
+
 import type { PaginationMeta } from '@/common/utils/paginated-result';
 
 export interface TimeHorizonCaseItem {
@@ -32,7 +34,7 @@ export interface TimeHorizonSummary {
 
 /** Một dòng top của mốc. V2 (sổ nợ) có `groupBy` + `groupKey` để mở chi tiết; mặc định theo xe. */
 export interface TimeHorizonTopPartner {
-  groupBy?: 'vehicle' | 'customer' | 'party';
+  groupBy?: DebtGroupBy;
   groupKey?: string;
   licensePlates?: string[];
   accountKey: string;

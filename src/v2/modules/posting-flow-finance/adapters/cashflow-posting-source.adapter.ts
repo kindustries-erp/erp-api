@@ -13,6 +13,7 @@ import {
   toCashflowSource,
   type CashflowSourceRow,
 } from '../helpers/posting-source.mapper';
+import { activePartnerSql } from '../helpers/posting-partner.sql';
 
 /**
  * Tài khoản tiền lấy từ ngân hàng hoặc sổ quỹ (đưa về TK gốc nếu danh mục cũ trỏ TK con), thiếu thì `1121` / `1111`.
@@ -24,6 +25,7 @@ const selectSql = (where: string) => `
          to_char(v.transacted_at AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS document_date,
          v.amount, v.note, v.description, v.reference_number,
          v.correspondent_name, v.partner_name,
+         ${activePartnerSql('v.partner_id')} AS partner_id,
          v.cashflow_classification AS classification, v.cashflow_purpose AS purpose,
          v.branch_ids, v.branch_id, v.has_invoice, v.invoice_status,
          coalesce(m.base_account_id, m.id, f.id) AS money_account_id,

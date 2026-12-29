@@ -28,6 +28,8 @@ import { CashflowSuggestionService } from './services/cashflow-suggestion.servic
 export interface CashflowManagementCaller {
   userId: string;
   branchId?: string;
+  /** Chi nhánh phải lọc chặt (quyền giới hạn hoặc trang đang khóa chi nhánh). */
+  strictBranchId?: string;
 }
 
 /**

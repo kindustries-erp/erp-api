@@ -1,6 +1,6 @@
 ---
 name: erp-local-changes-audit
-description: Kiểm tra thay đổi local chưa commit của erp-api có tuân thủ erp-api-structure không (ngưỡng kích thước, Clean DI, Facade, route và response v2, spec). Nếu chưa đạt thì lập plan enhance và fix và dừng chờ OK. Không sửa code.
+description: Kiểm tra thay đổi local chưa commit của erp-api có tuân thủ erp-api-structure không (ngưỡng kích thước, Clean DI, Facade, route và response v2, spec). Nếu chưa đạt thì lập plan enhance và fix và dừng chờ OK. Khi chạy trước commit/push (erp-git-workflow gọi) thì sửa luôn lỗi trong diff.
 ---
 
 # ERP API — Audit thay đổi local theo erp-api-structure
@@ -9,9 +9,10 @@ Nạp `erp-api-structure` và `erp-api-truth` trước. Quy trình đầy đủ 
 
 ## Nguyên tắc
 
-- Chỉ đọc. Không sửa code, không commit, không chạy build, test hay migration.
+- Phần kiểm chỉ đọc. Không sửa code, không commit, không chạy build, test hay migration.
 - Chỉ kết luận từ mã đã đọc. Chưa kiểm thì ghi "chưa kiểm".
 - Nếu có FAIL, lập plan enhance và fix theo `/erp-plan` và **dừng chờ `OK`**.
+- Ngoại lệ: chạy trước commit/push hoặc người dùng bảo "fix nếu có" thì theo mục "Chế độ trước commit" của workflow, sửa luôn lỗi trong diff rồi audit lại.
 
 ## Các bước
 
@@ -22,4 +23,4 @@ Nạp `erp-api-structure` và `erp-api-truth` trước. Quy trình đầy đủ 
    ```
 3. Với từng file đổi, đối chiếu rule trong `erp-api-structure`: ngưỡng Controller 300, Service 500, Engine 800; constructor không overload và không union; Facade giữ contract; Controller không trả Entity; có spec co-located; route và response v2 đúng chuẩn.
 4. Ghi bảng tuân thủ: rule | file#dòng | PASS hoặc FAIL.
-5. Nếu có FAIL, đưa plan enhance và fix theo mẫu `/erp-plan`, rồi dừng chờ `OK`.
+5. Nếu có FAIL, đưa plan enhance và fix theo mẫu `/erp-plan`, rồi dừng chờ `OK`. Ở "Chế độ trước commit" thì sửa luôn lỗi trong diff.

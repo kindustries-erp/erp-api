@@ -7,9 +7,26 @@ import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/j
 /** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
 const POSTING_STATE_SQL = journalStatusSql('INVOICE', 'e.id');
 
+/**
+ * Trạng thái PDF theo file thật: `AVAILABLE` (có file), `FAILED` (tải lỗi), `MISSING` (chưa có).
+ * Không dùng `pdf_source` để kết luận có file, vì hóa đơn từ V1 có PDF nhưng cột đó trống.
+ */
+export const PDF_STATUS_SQL = `(CASE
+  WHEN e.pdfFileKey IS NOT NULL OR EXISTS (
+    SELECT 1 FROM file_attachments fp
+    WHERE fp.owner_type = 'INVOICE' AND fp.owner_id = e.id AND fp.is_deleted = false
+      AND (fp.mime_type = 'application/pdf' OR fp.file_name ILIKE '%.pdf')
+  ) THEN 'AVAILABLE'
+  WHEN e.pdfSource = 'failed' THEN 'FAILED'
+  ELSE 'MISSING' END)`;
+
 /** Tiền hàng trước chiết khấu: tiền trước thuế đang lưu đã trừ sẵn chiết khấu. */
 export const GROSS_AMOUNT_SQL =
   '(COALESCE(e.preVatAmount, 0) + COALESCE(e.discountAmount, 0))';
+
+/** Thuế suất theo phần trăm: dữ liệu lưu lẫn dạng 0.08 và 8, màn hình lọc theo 8. */
+export const VAT_PERCENT_SQL =
+  '(CASE WHEN e.vatRate > 0 AND e.vatRate < 1 THEN e.vatRate * 100 ELSE e.vatRate END)';
 
 /**
  * Cột lọc, sắp xếp và tổng (whitelist, không nhận biểu thức từ client).
@@ -18,10 +35,7 @@ export const GROSS_AMOUNT_SQL =
 export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   createdAt: { sql: 'e.createdAt', type: 'date' },
   created_at: { sql: 'e.createdAt', type: 'date' },
-  invoiceNo: {
-    sql: "NULLIF(concat_ws(':::', NULLIF(e.invoiceNo, ''), NULLIF(e.serialNo, '')), '')",
-    type: 'text',
-  },
+  invoiceNo: { sql: 'e.invoiceNo', type: 'text' },
   invoice_no: { sql: 'e.invoiceNo', type: 'text' },
   serialNo: { sql: 'e.serialNo', type: 'text' },
   serial_no: { sql: 'e.serialNo', type: 'text' },
@@ -57,8 +71,8 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   grossAmount: { sql: GROSS_AMOUNT_SQL, type: 'number' },
   preVatAmount: { sql: 'e.preVatAmount', type: 'number' },
   pre_vat_amount: { sql: 'e.preVatAmount', type: 'number' },
-  vatRate: { sql: 'e.vatRate', type: 'number' },
-  vat_rate: { sql: 'e.vatRate', type: 'number' },
+  vatRate: { sql: VAT_PERCENT_SQL, type: 'number' },
+  vat_rate: { sql: VAT_PERCENT_SQL, type: 'number' },
   vatAmount: { sql: 'e.vatAmount', type: 'number' },
   vat_amount: { sql: 'e.vatAmount', type: 'number' },
   discountAmount: { sql: 'e.discountAmount', type: 'number' },
@@ -81,6 +95,7 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   // Cột PDF gốc: V1 web gửi khóa pdfSource, bảng V2 gửi originalPdf
   pdfSource: { sql: 'e.pdfSource', type: 'text' },
   originalPdf: { sql: 'e.pdfSource', type: 'text' },
+  pdfStatus: { sql: PDF_STATUS_SQL, type: 'text' },
   notes: { sql: 'e.notes', type: 'text' },
 };
 

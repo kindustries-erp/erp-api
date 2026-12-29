@@ -25,6 +25,8 @@ import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import { QueryInvoiceLinesDto } from '../dto/query-invoice-lines.dto';
 import { InvoiceLinesExportJobsService } from '../services/invoice-lines-export-jobs.service';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 
 const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 
@@ -42,6 +44,7 @@ const userIdOf = (req: AuthedRequest): string => {
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+@BranchScoped()
 @Controller('api/v2/invoices/lines/export')
 export class InvoiceLinesExportController {
   constructor(private readonly jobs: InvoiceLinesExportJobsService) {}
@@ -49,8 +52,12 @@ export class InvoiceLinesExportController {
   @RequirePermissions(READ_INVOICE)
   @ApiOperation({ summary: 'Bắt đầu job xuất Excel bảng kê HHDV' })
   @Post()
-  start(@Body() query: QueryInvoiceLinesDto, @Request() req: AuthedRequest) {
-    return this.jobs.start(query, userIdOf(req));
+  start(
+    @Body() query: QueryInvoiceLinesDto,
+    @Request() req: AuthedRequest,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.jobs.start(query, userIdOf(req), branchId);
   }
 
   @RequirePermissions(READ_INVOICE)

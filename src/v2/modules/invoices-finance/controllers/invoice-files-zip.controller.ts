@@ -26,6 +26,8 @@ import {
   InvoiceFilesZipPreviewDto,
 } from '../dto/invoice-files-zip.dto';
 import { InvoiceFilesZipService } from '../services/invoice-files-zip.service';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 
 const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 
@@ -33,6 +35,7 @@ const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+@BranchScoped()
 @Controller('api/v2/invoices/files/zip')
 export class InvoiceFilesZipController {
   constructor(private readonly zip: InvoiceFilesZipService) {}
@@ -42,8 +45,11 @@ export class InvoiceFilesZipController {
   @ApiOkResponse({ type: InvoiceFilesZipPreviewDto })
   @HttpCode(200)
   @Post('preview')
-  preview(@Body() dto: InvoiceFilesZipDto) {
-    return this.zip.preview(dto);
+  preview(
+    @Body() dto: InvoiceFilesZipDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.zip.preview(dto, branchId);
   }
 
   @RequirePermissions(READ_INVOICE)
@@ -53,12 +59,13 @@ export class InvoiceFilesZipController {
   async download(
     @Body() dto: InvoiceFilesZipDto,
     @Request() req: { user?: { sub?: string } },
+    @CurrentBranchId() branchId: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
     const userId = req.user?.sub;
     if (!userId) throw new BadRequestException('Thiếu người dùng đăng nhập.');
     await this.zip.runExclusive(userId, async () => {
-      const plan = await this.zip.prepare(dto);
+      const plan = await this.zip.prepare(dto, branchId);
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader(
         'Content-Disposition',

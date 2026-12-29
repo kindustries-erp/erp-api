@@ -4,7 +4,14 @@
  * `erp_invoice_adjustment_netoff` → `finance_invoice_adjustments`.
  * Bảng V2 được tạo bằng `LIKE` nên cùng cột; danh sách cột vẫn lấy từ catalog (phần giao của hai bảng)
  * để không phụ thuộc thứ tự cột. Dòng đã có ở V2 (cùng id) giữ nguyên (`ON CONFLICT DO NOTHING`).
+ * Cột V2 cần mà V1 không có hoặc để trống (`line_no`, `invoice_no_normalized`, chẩn đoán PDF) được điền
+ * ngay sau khi chép, chỉ trên các id vừa chép (`FILL_STEPS`).
  */
+import {
+  MANUAL_PDF_ERROR_PATTERNS,
+  NOT_FOUND_PDF_ERROR_PATTERNS,
+} from '../../migrations/20261218170000-add-finance-invoice-pdf-diagnostics';
+import { normalizedInvoiceNoSql } from '../../v2/core/data/invoices/helpers/invoice-effective-amount.sql';
 
 export interface MigrationTable {
   key: 'invoices' | 'items' | 'adjustments';
@@ -12,7 +19,54 @@ export interface MigrationTable {
   target: string;
   /** Điều kiện để dòng nguồn có cha ở V2 (FK). */
   parentCondition: string | null;
+  /** Điều kiện lọc theo ngày hóa đơn; null là lọc qua `parentCondition` (cả hai hóa đơn đã ở V2). */
+  rangeCondition: ((range: InvoiceDateRange) => string) | null;
 }
+
+/** Khoảng ngày hóa đơn cần chép (`YYYY-MM-DD`, tính cả hai đầu); bỏ trống là không giới hạn. */
+export interface InvoiceDateRange {
+  from?: string;
+  to?: string;
+}
+
+const isRealDate = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+
+/** Đọc `--from=` và `--to=`; sai định dạng hoặc ngược khoảng thì báo lỗi, không âm thầm chép tất cả. */
+export function parseDateRange(argv: readonly string[]): InvoiceDateRange {
+  const range: InvoiceDateRange = {};
+  for (const arg of argv) {
+    const match = /^--(from|to)(?:=(.*))?$/.exec(arg);
+    if (!match) continue;
+    const value = match[2] ?? '';
+    if (!isRealDate(value))
+      throw new Error(`--${match[1]} phải có dạng YYYY-MM-DD: "${value}"`);
+    range[match[1] as 'from' | 'to'] = value;
+  }
+  if (range.from && range.to && range.from > range.to)
+    throw new Error(`--from (${range.from}) sau --to (${range.to})`);
+  return range;
+}
+
+/** Ngày đã qua `isRealDate` nên ghép thẳng vào SQL được. */
+function dateCondition(column: string, { from, to }: InvoiceDateRange): string {
+  for (const value of [from, to]) {
+    if (value !== undefined && !isRealDate(value))
+      throw new Error(`Ngày không hợp lệ: "${value}"`);
+  }
+  return [
+    from && `${column} >= DATE '${from}'`,
+    to && `${column} <= DATE '${to}'`,
+  ]
+    .filter(Boolean)
+    .join(' AND ');
+}
+
+const hasRange = (range: InvoiceDateRange) =>
+  range.from !== undefined || range.to !== undefined;
 
 export const MIGRATION_TABLES: readonly MigrationTable[] = [
   {
@@ -20,6 +74,7 @@ export const MIGRATION_TABLES: readonly MigrationTable[] = [
     source: 'erp_invoices',
     target: 'finance_invoices',
     parentCondition: null,
+    rangeCondition: (range) => dateCondition('s.invoice_date', range),
   },
   {
     key: 'items',
@@ -27,6 +82,8 @@ export const MIGRATION_TABLES: readonly MigrationTable[] = [
     target: 'finance_invoice_items',
     parentCondition:
       'EXISTS (SELECT 1 FROM finance_invoices p WHERE p.id = s.invoice_id)',
+    rangeCondition: (range) =>
+      `EXISTS (SELECT 1 FROM erp_invoices r WHERE r.id = s.invoice_id AND ${dateCondition('r.invoice_date', range)})`,
   },
   {
     key: 'adjustments',
@@ -35,6 +92,7 @@ export const MIGRATION_TABLES: readonly MigrationTable[] = [
     parentCondition:
       'EXISTS (SELECT 1 FROM finance_invoices p WHERE p.id = s.original_invoice_id)' +
       ' AND EXISTS (SELECT 1 FROM finance_invoices p WHERE p.id = s.adjusting_invoice_id)',
+    rangeCondition: null,
   },
 ];
 
@@ -55,19 +113,30 @@ const quote = (column: string): string => {
 };
 
 /** Số dòng nguồn, số đã có ở V2 cùng id, số sẽ chép (có cha ở V2 hoặc là bảng gốc). */
-export function buildCountSql(table: MigrationTable): string {
+export function buildCountSql(
+  table: MigrationTable,
+  range: InvoiceDateRange = {},
+): string {
   const parent = table.parentCondition ?? 'true';
+  const where =
+    hasRange(range) && table.rangeCondition
+      ? `\n WHERE ${table.rangeCondition(range)}`
+      : '';
   return `
 SELECT count(*)::int AS source_rows,
        count(*) FILTER (WHERE t.id IS NOT NULL)::int AS already_in_v2,
        count(*) FILTER (WHERE t.id IS NULL AND ${parent})::int AS to_copy,
        count(*) FILTER (WHERE t.id IS NULL AND NOT (${parent}))::int AS missing_parent
   FROM ${table.source} s
-  LEFT JOIN ${table.target} t ON t.id = s.id`;
+  LEFT JOIN ${table.target} t ON t.id = s.id${where}`;
 }
 
 /** Chép dòng chưa có ở V2, giữ id. Trả id đã chép để ghi log (phục vụ hoàn tác). */
-export function buildCopySql(table: MigrationTable, columns: string[]): string {
+export function buildCopySql(
+  table: MigrationTable,
+  columns: string[],
+  range: InvoiceDateRange = {},
+): string {
   if (!columns.length)
     throw new Error(`Không có cột chung cho ${table.target}`);
   if (!columns.includes('id')) throw new Error(`${table.target} thiếu cột id`);
@@ -75,7 +144,13 @@ export function buildCopySql(table: MigrationTable, columns: string[]): string {
   const select = columns.map((c) => `s.${quote(c)}`).join(', ');
   // Hóa đơn điều chỉnh đã ghép ở V2 thì giữ lần ghép của V2 (unique `adjusting_invoice_id`).
   const conflict = table.key === 'adjustments' ? '' : '(id) ';
-  const where = table.parentCondition ? `WHERE ${table.parentCondition}` : '';
+  const conditions = [
+    table.parentCondition,
+    hasRange(range) && table.rangeCondition
+      ? table.rangeCondition(range)
+      : null,
+  ].filter(Boolean);
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   return `
 INSERT INTO ${table.target} (${list})
 SELECT ${select} FROM ${table.source} s
@@ -121,3 +196,57 @@ export const NETOFF_ORPHAN_SQL = `
 SELECT count(*)::int AS orphan FROM finance_netoff_allocations a
  WHERE a.target_type = 'INVOICE' AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
    AND NOT EXISTS (SELECT 1 FROM finance_invoices i WHERE i.id = a.target_id)`;
+
+const anyLike = (patterns: readonly string[]) =>
+  patterns.map((p) => `"pdf_error" ILIKE '${p}'`).join(' OR ');
+
+export interface FillStep {
+  /** Bảng có danh sách id vừa chép truyền vào `$1`. */
+  key: MigrationTable['key'];
+  label: string;
+  sql: string;
+}
+
+/** Điền cột V2 cho các dòng vừa chép (`$1` uuid[]). Không đụng dòng V2 có từ trước. */
+export const FILL_STEPS: readonly FillStep[] = [
+  {
+    key: 'invoices',
+    label: 'invoice_no_normalized',
+    sql: `
+UPDATE finance_invoices
+   SET invoice_no_normalized = ${normalizedInvoiceNoSql('invoice_no')}
+ WHERE id = ANY($1::uuid[]) AND invoice_no_normalized IS NULL AND invoice_no <> ''`,
+  },
+  {
+    // Cùng quy tắc phân loại với migration thêm cột; hóa đơn đã có file PDF thì không cần thử lại.
+    key: 'invoices',
+    label: 'pdf_fail_kind',
+    sql: `
+UPDATE finance_invoices
+   SET pdf_fail_kind = CASE
+         WHEN ${anyLike(NOT_FOUND_PDF_ERROR_PATTERNS)} THEN 'not_found'
+         WHEN ${anyLike(MANUAL_PDF_ERROR_PATTERNS)} THEN 'manual'
+         ELSE 'retryable' END,
+       pdf_attempts = GREATEST(pdf_attempts, 1),
+       pdf_attempted_at = COALESCE(pdf_attempted_at, updated_at)
+ WHERE id = ANY($1::uuid[]) AND pdf_source = 'failed'
+   AND pdf_file_key IS NULL AND pdf_fail_kind IS NULL`,
+  },
+  {
+    // Thứ tự lưu ở V1 (V1 không có số dòng); đồng bộ lại chi tiết sẽ ghi theo thứ tự của Cổng.
+    key: 'items',
+    label: 'line_no',
+    sql: `
+UPDATE finance_invoice_items t
+   SET line_no = s.rn
+  FROM (SELECT i.id, row_number() OVER (PARTITION BY i.invoice_id ORDER BY i.created_at, i.ctid) AS rn
+          FROM erp_invoice_items i
+         WHERE i.invoice_id IN (SELECT c.invoice_id FROM erp_invoice_items c WHERE c.id = ANY($1::uuid[]))) s
+ WHERE s.id = t.id AND t.id = ANY($1::uuid[]) AND t.line_no IS NULL`,
+  },
+];
+
+/** Cùng khóa với `EinvoiceSyncLock`: không chép khi cron hoặc lệnh tay đang đồng bộ, và ngược lại. */
+export const SYNC_LOCK_SQL = `
+SELECT pg_try_advisory_xact_lock(hashtext('einvoice-gdt-sync:IN'))
+   AND pg_try_advisory_xact_lock(hashtext('einvoice-gdt-sync:OUT')) AS ok`;

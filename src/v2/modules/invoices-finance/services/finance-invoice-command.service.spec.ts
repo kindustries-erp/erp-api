@@ -19,7 +19,7 @@ describe('InvoiceCommandService', () => {
   };
   let service: InvoiceCommandService;
   let journal: {
-    findLatest: jest.Mock;
+    liveStatus: jest.Mock;
     reallocate: jest.Mock;
     unpostSource: jest.Mock;
   };
@@ -37,7 +37,7 @@ describe('InvoiceCommandService', () => {
     };
     Object.assign(manager, { getRepository: () => repo });
     journal = {
-      findLatest: jest.fn().mockResolvedValue(null),
+      liveStatus: jest.fn().mockResolvedValue(null),
       reallocate: jest.fn().mockResolvedValue(undefined),
       unpostSource: jest.fn().mockResolvedValue(undefined),
     };
@@ -132,14 +132,14 @@ describe('InvoiceCommandService', () => {
     });
 
     it('khóa chi nhánh theo nhật ký V2, chia lại bút toán chờ duyệt', async () => {
-      journal.findLatest.mockResolvedValueOnce({ status: 'POSTED' });
+      journal.liveStatus.mockResolvedValueOnce('POSTED');
       await expect(
         service.update(posted({ postingStatus: 'UNPOSTED' }), {
           branchIds: ['b2'],
         } as UpdateInvoiceDto),
       ).rejects.toBeInstanceOf(BadRequestException);
 
-      journal.findLatest.mockResolvedValueOnce({ status: 'PENDING' });
+      journal.liveStatus.mockResolvedValueOnce('PENDING');
       await service.update(posted({ postingStatus: 'UNPOSTED' }), {
         branchIds: ['b2'],
       } as UpdateInvoiceDto);
@@ -152,13 +152,13 @@ describe('InvoiceCommandService', () => {
     });
 
     it('xóa: từ chối khi đã ghi sổ V2, bỏ bút toán chờ duyệt cùng hóa đơn', async () => {
-      journal.findLatest.mockResolvedValueOnce({ status: 'POSTED' });
+      journal.liveStatus.mockResolvedValueOnce('POSTED');
       await expect(service.softDelete(posted())).rejects.toThrow(
         INVOICE_MESSAGES.DELETE_LOCKED_POSTED,
       );
       expect(manager.save).not.toHaveBeenCalled();
 
-      journal.findLatest.mockResolvedValueOnce({ status: 'PENDING' });
+      journal.liveStatus.mockResolvedValueOnce('PENDING');
       await service.softDelete(posted());
       expect(journal.unpostSource).toHaveBeenCalled();
     });

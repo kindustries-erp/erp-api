@@ -19,7 +19,8 @@ import {
   QueryGarageDebtDto,
 } from '../dto/query-garage-debt.dto';
 import { QueryTimeHorizonCasesDto } from '../dto/query-time-horizon-cases.dto';
-import { assertGroupBy } from '../helpers/debt-group.sql';
+import { assertGroupBy, DEBT_SHARED_GROUP_BY } from '../helpers/debt-group.sql';
+import { EMPTY_DEBTS_SUMMARY } from '../helpers/garage-debts-analytics.mapper';
 import { parseOptionsFilters } from '../helpers/column-options-filters.helper';
 import { CustomerDebtQueryService } from '../services/customer-debt-query.service';
 import { DebtGroupDetailService } from '../services/debt-group-detail.service';
@@ -222,21 +223,12 @@ export class DebtsGarageController {
       branchId,
       dateFrom,
       dateTo,
-      groupBy: groupBy ? assertGroupBy(groupBy) : undefined,
+      groupBy: groupBy
+        ? assertGroupBy(groupBy, DEBT_SHARED_GROUP_BY)
+        : undefined,
     });
-    const s = data.summary;
     return toV2OverviewResponse(
-      {
-        totalReceivable: s?.totalReceivable ?? 0,
-        paidReceivable: s?.paidReceivable ?? 0,
-        remainingReceivable: s?.remainingReceivable ?? 0,
-        totalPayable: s?.totalPayable ?? 0,
-        paidPayable: s?.paidPayable ?? 0,
-        remainingPayable: s?.remainingPayable ?? 0,
-        netBalance: s?.netBalance ?? 0,
-        collectionRate: s?.collectionRate ?? 0,
-        paymentRate: s?.paymentRate ?? 0,
-      },
+      { ...EMPTY_DEBTS_SUMMARY, ...data.summary },
       data as unknown as Record<string, unknown>,
     );
   }

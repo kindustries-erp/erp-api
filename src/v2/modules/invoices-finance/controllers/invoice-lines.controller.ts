@@ -20,6 +20,8 @@ import {
 } from '../dto/query-invoice-lines.dto';
 import { InvoiceLineItemsQueryService } from '../services/invoice-line-items-query.service';
 import { InvoiceLinesQueryService } from '../services/invoice-lines-query.service';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 
 const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 
@@ -27,6 +29,7 @@ const READ_INVOICE = { resource: ErpResource.INVOICES, action: ErpAction.READ };
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+@BranchScoped()
 @Controller('api/v2/invoices/lines')
 export class InvoiceLinesController {
   constructor(
@@ -38,31 +41,43 @@ export class InvoiceLinesController {
   @ApiOperation({ summary: 'Dòng hàng theo chiều hóa đơn và MST đối tác' })
   @ApiOkResponse({ type: InvoiceLineListResponseDto })
   @Get()
-  findAll(@Query() query: QueryInvoiceLinesDto) {
-    return this.lines.findAll(query);
+  findAll(
+    @Query() query: QueryInvoiceLinesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.lines.findAll(query, branchId);
   }
 
   @RequirePermissions(READ_INVOICE)
   @ApiOperation({ summary: 'Giá trị của một cột theo bộ lọc các cột khác' })
   @ApiOkResponse({ type: ColumnOptionsResponseDto })
   @Get('column-options')
-  columnOptions(@Query() query: ColumnOptionsInvoiceLinesDto) {
-    return this.lines.findColumnOptions(query);
+  columnOptions(
+    @Query() query: ColumnOptionsInvoiceLinesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.lines.findColumnOptions(query, branchId);
   }
 
   @RequirePermissions(READ_INVOICE)
   @ApiOperation({ summary: 'Dòng hàng gom theo mặt hàng' })
   @ApiOkResponse({ type: InvoiceLineItemListResponseDto })
   @Get('items')
-  findItems(@Query() query: QueryInvoiceLinesDto) {
-    return this.items.findAll(query);
+  findItems(
+    @Query() query: QueryInvoiceLinesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.items.findAll(query, branchId);
   }
 
   @RequirePermissions(READ_INVOICE)
   @ApiOperation({ summary: 'Giá trị của một cột trong bảng theo mặt hàng' })
   @ApiOkResponse({ type: ColumnOptionsResponseDto })
   @Get('items/column-options')
-  itemColumnOptions(@Query() query: ColumnOptionsInvoiceLinesDto) {
-    return this.items.findColumnOptions(query);
+  itemColumnOptions(
+    @Query() query: ColumnOptionsInvoiceLinesDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    return this.items.findColumnOptions(query, branchId);
   }
 }

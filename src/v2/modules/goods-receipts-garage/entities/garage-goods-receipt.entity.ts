@@ -13,6 +13,10 @@ export class GarageGoodsReceipt extends BaseGoodsReceiptEntity {
   })
   paymentStatus: string;
 
+  /** Kho nhận hàng của phiếu; null là Kho chính của chi nhánh. */
+  @Column({ type: 'uuid', nullable: true, name: 'warehouse_id' })
+  warehouseId?: string | null;
+
   /** Đơn mua garage nguồn; null khi nhập không qua PO. */
   @Index()
   @Column({

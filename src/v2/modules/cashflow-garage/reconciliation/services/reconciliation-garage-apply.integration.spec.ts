@@ -15,7 +15,10 @@ import { GarageDebtsFlowService } from '../../services/garage-debts-flow.service
 import { GarageVoucherAllocationService } from '../../services/garage-voucher-allocation.service';
 import { GarageVoucherCaseSplitService } from '../../services/garage-voucher-case-split.service';
 import type { GarageVoucherManagementLinkService } from '../../services/garage-voucher-management-link.service';
-import { memoryIdempotency } from '../../testing/voucher-flow.testing';
+import {
+  memoryIdempotency,
+  noNetting,
+} from '../../testing/voucher-flow.testing';
 import {
   createInMemoryLedger,
   type Row,
@@ -90,6 +93,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     new CashflowVoucherGarageCommandService({
       next: async () => `PT-${Math.random()}`,
     } as never),
@@ -171,11 +175,11 @@ function setup() {
     unlinkInTransaction: jest.fn(
       (_m: unknown, _b: unknown, _caseId: string, linkId: string) => {
         const rows = invoiceRows();
-        rows.splice(
+        const [removed] = rows.splice(
           rows.findIndex((r) => r.id === linkId),
           1,
         );
-        return Promise.resolve({ excludeFromDebt: false });
+        return Promise.resolve({ removed, excludeFromDebt: null });
       },
     ),
     afterCommit: jest.fn().mockResolvedValue(undefined),
@@ -185,6 +189,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     flow,
     linkService,
     data as unknown as ReconciliationGarageDataService,
@@ -266,11 +271,19 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
         managementId: 'm1',
       },
     ]);
+    const query = jest.spyOn(db.manager, 'query');
     const { data: out } = await service.apply(
       id,
       ['create:3', 'create:4'],
       caller,
     );
+    // Khóa đủ hai dãy số từ đầu, dù phiếu đầu tiên chỉ cần dãy phiếu thu
+    expect(
+      query.mock.calls
+        .filter(([sql]) => sql.includes('pg_advisory_xact_lock'))
+        .slice(0, 2)
+        .map(([, params]) => params),
+    ).toEqual([['PC-GARA'], ['PT-GARA']]);
     expect(out.applied).toBe(2);
     const [receipt, payment] = db.vouchers();
     expect(receipt).toMatchObject({
@@ -597,7 +610,12 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
       'link-inv-1',
     );
     expect(invoiceRows()).toHaveLength(0);
+    // Cờ công nợ không đổi vẫn báo, kèm hóa đơn vừa gỡ để làm mới bút toán của nó.
     expect(invoices.afterCommit).toHaveBeenCalledTimes(2);
+    expect(invoices.afterCommit).toHaveBeenLastCalledWith('case-1', {
+      excludeFromDebt: null,
+      removed: expect.objectContaining({ invoiceId: 'inv-1' }),
+    });
   });
 
   it('hóa đơn đã được gắn trước lúc áp: không tạo trùng, không dựng sổ nợ, hoàn tác bỏ qua', async () => {

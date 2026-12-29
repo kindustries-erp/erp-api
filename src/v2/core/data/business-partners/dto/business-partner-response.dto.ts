@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { BusinessPartnerScopeResponseDto } from './business-partner-scope.dto';
 
 /** Hình dạng dữ liệu trả ra API. Không trả entity trực tiếp. */
 export class BusinessPartnerResponseDto {
@@ -46,4 +47,7 @@ export class BusinessPartnerResponseDto {
 
   @ApiProperty()
   updatedAt: Date;
+
+  @ApiPropertyOptional({ type: [BusinessPartnerScopeResponseDto] })
+  scopes?: BusinessPartnerScopeResponseDto[];
 }

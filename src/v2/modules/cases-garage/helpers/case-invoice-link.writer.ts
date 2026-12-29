@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { In, type EntityManager } from 'typeorm';
 import { CaseInvoiceLinkGarage } from '../entities/case-invoice-link-garage.entity';
 
@@ -124,6 +128,26 @@ export async function lockCaseInvoiceLink(
     lock: { mode: 'pessimistic_write' },
   });
   return row ? toPlain(row) : null;
+}
+
+const DEBT_INVOICE_SQL = `SELECT 1 FROM finance_netoff_allocations a
+  JOIN debts_garage d ON d.id = a.target_id
+ WHERE a.source_type = 'INVOICE' AND a.target_type = 'GARAGE_DEBT'
+   AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+   AND a.source_id = $1::uuid AND d.case_id = $2::uuid LIMIT 1`;
+
+/** Hóa đơn còn cấn vào khoản nợ của phiếu (module `debt-invoices-garage`) thì phải gỡ cấn trước. */
+export async function assertInvoiceNotAllocated(
+  m: EntityManager,
+  caseId: string,
+  invoiceId: string,
+): Promise<void> {
+  const rows: unknown[] = await m.query(DEBT_INVOICE_SQL, [invoiceId, caseId]);
+  if (rows.length) {
+    throw new ConflictException(
+      'Hóa đơn đang cấn vào khoản công nợ của phiếu. Hãy gỡ cấn ở tab Tài chính rồi gỡ hóa đơn khỏi phiếu.',
+    );
+  }
 }
 
 /** Gỡ đúng một liên kết; không đụng hóa đơn, cấn trừ hay net-off. */

@@ -88,6 +88,8 @@ export class StockTransactionItemDto {
   @ApiProperty() documentId: string;
   @ApiPropertyOptional({ description: 'Mã số chứng từ (Số phiếu)' })
   documentNo?: string;
+  @ApiPropertyOptional({ nullable: true, type: String })
+  warehouseId?: string | null;
   @ApiProperty() qtyIn: number;
   @ApiProperty() qtyOut: number;
   @ApiProperty() unitCost: number;

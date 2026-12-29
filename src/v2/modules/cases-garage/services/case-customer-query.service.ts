@@ -124,6 +124,7 @@ export class CaseCustomerQueryService {
             excludeFromDebt: c.excludeFromDebt,
             excludeFromReports: c.excludeFromReports,
             receipts: sums.get(c.id)?.receipts ?? 0,
+            ledger: sums.get(c.id)?.ledger,
           })),
           now,
         ),

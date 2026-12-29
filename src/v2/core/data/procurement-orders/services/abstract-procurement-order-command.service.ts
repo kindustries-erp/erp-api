@@ -107,6 +107,8 @@ export abstract class AbstractProcurementOrderCommandService<
   protected readonly requireSupplierId: boolean = true;
   /** Bật ở họ Garage: người duyệt được chỉ định chỉ duyệt/từ chối được (xem assertApproverOnlyDecides). */
   protected readonly restrictApproverToDecision: boolean = false;
+  /** Cột riêng của dòng ở họ con, giữ lại khi nhân bản (ví dụ loại tài sản). */
+  protected readonly extraLineFields: readonly string[] = [];
 
   constructor(
     protected readonly dataSource: DataSource,
@@ -267,6 +269,12 @@ export abstract class AbstractProcurementOrderCommandService<
       itemCode: l.itemCode,
       itemName: l.itemName,
       description: l.description,
+      ...Object.fromEntries(
+        this.extraLineFields.map((field) => [
+          field,
+          (l as unknown as Record<string, unknown>)[field],
+        ]),
+      ),
     }));
     return this.createDraft(actor, header, lines);
   }
@@ -505,7 +513,7 @@ export abstract class AbstractProcurementOrderCommandService<
   ): Array<{
     requestLineId: string;
     qty: number;
-    lineType: 'GOODS' | 'SERVICE';
+    lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
   }> {
     return lines
       .filter(
@@ -514,7 +522,7 @@ export abstract class AbstractProcurementOrderCommandService<
       .map((l) => ({
         requestLineId: l.requestLineId,
         qty: Number(l.qtyOrdered),
-        lineType: l.lineType as 'GOODS' | 'SERVICE',
+        lineType: l.lineType as 'GOODS' | 'SERVICE' | 'EXPENSE',
       }));
   }
 

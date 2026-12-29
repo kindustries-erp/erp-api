@@ -37,12 +37,14 @@ const build = (header: Record<string, unknown> = {}) => {
     softDelete: jest.fn(),
   };
   const bus = { publish: jest.fn() };
+  const caseWarehouse = { change: jest.fn().mockResolvedValue('i2') };
   const service = new InventoryMovementsGarageIssuesService(
     query as never,
     command as never,
     bus as never,
+    caseWarehouse as never,
   );
-  return { service, query, command, bus };
+  return { service, query, command, bus, caseWarehouse };
 };
 
 const actor = { id: 'u1', roles: [] };

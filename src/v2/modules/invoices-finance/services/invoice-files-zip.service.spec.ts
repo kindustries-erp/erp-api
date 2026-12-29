@@ -66,6 +66,17 @@ describe('InvoiceFilesZipService', () => {
     expect(report).not.toContain('NoSuchKey');
   });
 
+  it('khóa chi nhánh thì cả lọc theo kỳ lẫn theo id đều chỉ lấy hóa đơn của chi nhánh đó', async () => {
+    const { service, query } = setup([invoice(1)], async () => Buffer.from(''));
+    await service.preview({ types: ['pdf'], direction: 'OUT' }, 'b-dt');
+    await service.preview({ types: ['pdf'], ids: ['id-1'] }, 'b-dt');
+    for (const [sql, params] of query.mock.calls) {
+      expect(sql).toContain('$1::uuid = ANY(e.branch_ids)');
+      expect(params?.[0]).toBe('b-dt');
+    }
+    expect(query.mock.calls[2][1]).toEqual(['b-dt', ['id-1']]);
+  });
+
   it('người nhận chậm thì chỉ tải trước vài file', async () => {
     const many = Array.from({ length: 40 }, (_, i) => invoice(i));
     const { service, downloadBuffer } = setup(many, async () =>

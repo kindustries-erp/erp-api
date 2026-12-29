@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm';
 import type {
   CashflowVoucherStatus,
   CashflowVoucherType,
@@ -43,7 +44,9 @@ export type UpdateCashflowVoucherInput<
 
 /** Cổng sinh mã phiếu; module con cài theo quy tắc mã của mình (ví dụ PT-GARA-yymmdd-xxx). */
 export interface CashflowVoucherCodePort {
+  /** Đọc bằng `manager` của transaction; gọi sau khi đã khóa dãy số. */
   next(
+    manager: EntityManager,
     voucherType: CashflowVoucherType,
     transDate: string,
     isTaken: (code: string) => Promise<boolean>,

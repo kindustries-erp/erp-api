@@ -195,3 +195,44 @@ describe('finance graph reader', () => {
     }
   });
 });
+
+describe('FinanceGraphReader.branchesOf', () => {
+  const INV = '11111111-1111-4111-8111-111111111111';
+  const TXN = '22222222-2222-4222-8222-222222222222';
+
+  it('tra chi nhánh theo bảng của từng loại, gộp branch_id và branch_ids; bỏ qua id không phải UUID', async () => {
+    const query = jest.fn((sql: string, _params: unknown[]) =>
+      Promise.resolve(
+        sql.includes('"finance_invoices"')
+          ? [{ id: INV, branch_id: null, branch_ids: ['b-dt', 'b-pq'] }]
+          : [{ id: TXN, branch_id: 'b-pq', branch_ids: [] }],
+      ),
+    );
+    const reader = new FinanceGraphReader({ query } as never, {} as never);
+
+    const result = await reader.branchesOf([
+      { id: INV, docType: 'INVOICE' },
+      { id: TXN, docType: 'BANK_TXN' },
+      { id: 'manual-9', docType: 'BANK_TXN' },
+      { id: 'c1', docType: 'GARAGE_CASE' },
+    ]);
+
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query.mock.calls.map((call) => call[1])).toEqual([[[INV]], [[TXN]]]);
+    expect(result).toEqual(
+      new Map([
+        [INV, ['b-dt', 'b-pq']],
+        [TXN, ['b-pq']],
+      ]),
+    );
+  });
+
+  it('không có chứng từ nào có chi nhánh thì không truy vấn', async () => {
+    const query = jest.fn();
+    const reader = new FinanceGraphReader({ query } as never, {} as never);
+    await expect(
+      reader.branchesOf([{ id: 'c1', docType: 'GARAGE_CASE' }]),
+    ).resolves.toEqual(new Map());
+    expect(query).not.toHaveBeenCalled();
+  });
+});

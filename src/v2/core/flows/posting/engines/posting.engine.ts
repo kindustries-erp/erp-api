@@ -85,12 +85,14 @@ const toLine = (
   value: number,
   description: string,
   invoiceFlag: number | null,
+  partnerId?: string | null,
 ): PostingLine => ({
   accountId,
   debit: side === 'DEBIT' ? value / 100 : 0,
   credit: side === 'CREDIT' ? value / 100 : 0,
   description,
   invoiceFlag,
+  ...(partnerId ? { partnerId } : {}),
 });
 
 const tempAccountFor = (
@@ -130,15 +132,16 @@ function buildPrebuilt(
   for (const line of source.lines ?? []) {
     const value = cents(line.amount);
     if (value <= 0) continue;
-    lines.push(
-      toLine(
+    lines.push({
+      ...toLine(
         line.side,
         line.accountId ?? tempAccountFor(source, defaults),
         value,
         line.description ?? source.description,
         line.invoiceFlag ?? source.invoiceFlag ?? null,
       ),
-    );
+      ...(line.branchId && { branchId: line.branchId }),
+    });
   }
   return finish(lines, warnings, defaults);
 }
@@ -268,6 +271,20 @@ export function buildPosting(
       ),
     );
   }
+  for (const extra of source.extraLines ?? []) {
+    const value = cents(extra.amount);
+    if (value <= 0) continue;
+    lines.push(
+      toLine(
+        extra.side,
+        extra.accountId ?? tempAccountFor(source, defaults),
+        value,
+        extra.description ?? source.description,
+        extra.invoiceFlag ?? source.invoiceFlag ?? null,
+        extra.partnerId,
+      ),
+    );
+  }
 
   return finish(lines, warnings, defaults);
 }
@@ -309,7 +326,9 @@ export function fingerprintSource(
       source.lines
         .map((l) => {
           const flag = dimensional && l.invoiceFlag != null;
-          const base = `${l.side}:${l.accountId}:${cents(l.amount)}`;
+          const base = `${l.side}:${l.accountId}:${cents(l.amount)}${
+            l.branchId ? `:${l.branchId}` : ''
+          }`;
           return flag ? `${base}:${l.invoiceFlag}` : base;
         })
         .sort(),
@@ -318,6 +337,19 @@ export function fingerprintSource(
   if (source.itemLines?.length) {
     parts.push(
       source.itemLines.map((l) => `${l.accountId}:${cents(l.amount)}`).sort(),
+    );
+  }
+  // Chỉ thêm khi có, để chứng từ không có dòng ghi thêm giữ nguyên dấu vân tay.
+  if (source.extraLines?.length) {
+    parts.push(
+      source.extraLines
+        .map(
+          (l) =>
+            `${l.side}:${l.accountId}:${cents(l.amount)}:${l.invoiceFlag ?? ''}${
+              l.partnerId ? `:${l.partnerId}` : ''
+            }`,
+        )
+        .sort(),
     );
   }
   if (dimensional) {

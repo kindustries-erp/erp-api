@@ -10,6 +10,7 @@ import type { CashflowImportService } from './services/cashflow-import.service';
 import type { CashflowImportBatchService } from './services/cashflow-import-batch.service';
 import type { CashflowImportPreviewService } from './services/cashflow-import-preview.service';
 import type { CashflowImportReaderService } from './services/cashflow-import-reader.service';
+import type { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import type { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 import type { CashflowStatementGapService } from './services/cashflow-statement-gap.service';
 
@@ -34,6 +35,9 @@ function setup(allowed = true) {
     ),
   };
   const gaps = { find: jest.fn().mockResolvedValue('khoảng thiếu') };
+  const balances = {
+    assertOwnerInBranch: jest.fn().mockResolvedValue(undefined),
+  };
   const facade = new CashflowImportFacade(
     reader as unknown as CashflowImportReaderService,
     previews as unknown as CashflowImportPreviewService,
@@ -41,13 +45,47 @@ function setup(allowed = true) {
     batches as unknown as CashflowImportBatchService,
     access as unknown as CashflowSourceAccessService,
     gaps as unknown as CashflowStatementGapService,
+    balances as unknown as CashflowMasterBalanceService,
   );
-  return { facade, previews, imports, batches, access, gaps };
+  return { facade, previews, imports, batches, access, gaps, balances };
 }
 
 const caller = { userId: 'u1', branchId: 'b1' };
 
 describe('CashflowImportFacade', () => {
+  it('khóa chi nhánh: branchId chi nhánh khác trong form bị chặn, dòng import nhận chi nhánh đang khóa', async () => {
+    const { facade, imports } = setup();
+    const strict = { ...caller, strictBranchId: 'b-dt' };
+    await expect(
+      facade.import(strict, [], { cashBookId: 'cb', branchId: 'b-pq' }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(imports.import).not.toHaveBeenCalled();
+
+    await facade.import(strict, [], { cashBookId: 'cb' });
+    expect(imports.import.mock.calls[0][1]).toMatchObject({
+      cashBookId: 'cb',
+      branchId: 'b-dt',
+    });
+  });
+
+  it('khóa chi nhánh: tài khoản chi nhánh khác thì dừng trước khi đọc file', async () => {
+    const { facade, balances, previews } = setup();
+    balances.assertOwnerInBranch.mockRejectedValueOnce(
+      new ForbiddenException(),
+    );
+    await expect(
+      facade.preview({ ...caller, strictBranchId: 'b-dt' }, [], {
+        bankAccountId: 'acc-pq',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(balances.assertOwnerInBranch).toHaveBeenCalledWith(
+      'BANK',
+      'acc-pq',
+      'b-dt',
+    );
+    expect(previews.preview).not.toHaveBeenCalled();
+  });
+
   it('import: kiểm CREATE theo nguồn, chi nhánh mặc định lấy header, lưu file sau khi ghi', async () => {
     const { facade, access, imports, batches } = setup();
     await expect(

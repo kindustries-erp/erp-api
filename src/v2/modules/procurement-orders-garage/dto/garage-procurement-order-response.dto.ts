@@ -16,6 +16,7 @@ export class GarageProcurementOrderResponseDto extends ProcurementOrderResponseD
   @ApiProperty({ nullable: true }) branchName: string | null;
   @ApiProperty() paymentStatus: string;
   @ApiProperty({ nullable: true }) supplierInvoiceNo: string | null;
+  @ApiProperty({ nullable: true }) supplierInvoiceId: string | null;
   @ApiProperty({ nullable: true }) issuedAt: Date | null;
   @ApiProperty({
     nullable: true,

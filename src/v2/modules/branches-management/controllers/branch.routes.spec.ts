@@ -32,7 +32,7 @@ describe('BranchController HTTP routes', () => {
     remove: jest.fn(),
     setGarageDefault: jest.fn(),
   };
-  const rbac = { hasAllPermissions: jest.fn() };
+  const rbac = { getUserPermissions: jest.fn() };
 
   const links = { findByBranch: jest.fn() };
 
@@ -108,7 +108,15 @@ describe('BranchController HTTP routes', () => {
         pageSize: 5,
         sort: 'code',
       }),
+      undefined,
     );
+    // Trang đang khóa một chi nhánh: danh sách chỉ còn chi nhánh đó.
+    await request(app.getHttpServer())
+      .get('/api/v2/branches')
+      .set('x-erp-branch-id', 'b-dt')
+      .set('x-erp-branch-strict', '1')
+      .expect(200);
+    expect(service.findAll).toHaveBeenLastCalledWith(expect.anything(), 'b-dt');
     await request(app.getHttpServer())
       .get('/api/v2/branches?page=0')
       .expect(400);
@@ -205,25 +213,27 @@ describe('BranchController HTTP routes', () => {
     const branchId = '7b0c9f0e-1111-4222-8333-444455556666';
 
     it('đổi được khi có quyền sửa cấu hình kế toán', async () => {
-      rbac.hasAllPermissions.mockResolvedValue(true);
+      rbac.getUserPermissions.mockResolvedValue([
+        { resource: 'accounting_configs', action: ErpAction.UPDATE },
+      ]);
       service.setGarageDefault.mockResolvedValue({ id: branchId, name: 'LVL' });
       await request(app.getHttpServer())
         .put(url)
         .send({ branchId })
         .expect(200, { id: branchId, name: 'LVL' });
       expect(service.setGarageDefault).toHaveBeenCalledWith(branchId);
-      expect(rbac.hasAllPermissions).toHaveBeenCalledWith('u1', [
-        { resource: 'accounting_configs', action: ErpAction.UPDATE },
-      ]);
+      expect(rbac.getUserPermissions).toHaveBeenCalledWith('u1');
     });
 
     it('403 khi thiếu quyền, 400 khi branchId không phải UUID', async () => {
-      rbac.hasAllPermissions.mockResolvedValue(false);
+      rbac.getUserPermissions.mockResolvedValue([]);
       await request(app.getHttpServer())
         .put(url)
         .send({ branchId })
         .expect(403);
-      rbac.hasAllPermissions.mockResolvedValue(true);
+      rbac.getUserPermissions.mockResolvedValue([
+        { resource: 'accounting_configs', action: ErpAction.UPDATE },
+      ]);
       await request(app.getHttpServer())
         .put(url)
         .send({ branchId: 'PQ' })

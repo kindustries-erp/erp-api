@@ -72,6 +72,7 @@ type VoucherHeaderLike = {
   voucherDate: Date;
   status: string;
   branchId?: string | null;
+  warehouseId?: string | null;
   partnerName?: string | null;
   remarks?: string | null;
   totalAmount?: string | null;
@@ -90,6 +91,7 @@ export function toVoucherSummaryResponse(
     voucherDate: header.voucherDate,
     status: header.status,
     branchId: header.branchId ?? null,
+    warehouseId: header.warehouseId ?? null,
     partnerName: header.partnerName ?? null,
     remarks: header.remarks ?? null,
     totalAmount:

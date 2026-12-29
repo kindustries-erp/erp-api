@@ -265,6 +265,32 @@ describe('InvoiceItemMatchService.rebindOrphans', () => {
     expect(posted).toMatchObject({ invoiceItemId: 'ii2', postingId: 'p1' });
   });
 
+  it('dòng thay thế tạo lại: dòng mới tự ghép vào món trên hóa đơn vẫn nhận lại liên kết cũ', async () => {
+    const { service, manager } = build({});
+    const posted = link({
+      id: 'old',
+      invoiceItemId: 'gone',
+      status: 'POSTED',
+      postingId: 'p1',
+      itemCode: 'PT-1',
+      invoiceItemCode: 'HD-B1',
+    });
+    const fresh = link({
+      id: 'new',
+      invoiceItemId: 'ii2',
+      status: 'MATCHED',
+      matchedBy: 'AUTO',
+      itemCode: 'HD-B1',
+    });
+    const out = await service.rebindOrphans(
+      manager as never,
+      [posted, fresh],
+      new Set(['ii2']),
+    );
+    expect(out).toEqual([posted]);
+    expect(posted).toMatchObject({ invoiceItemId: 'ii2', itemCode: 'PT-1' });
+  });
+
   it('khác số lượng hoặc khác mã: giữ nguyên để đảo rồi ghi lại', async () => {
     const { service, manager } = build({});
     const posted = link({
@@ -288,5 +314,100 @@ describe('InvoiceItemMatchService.rebindOrphans', () => {
     expect(manager.delete).not.toHaveBeenCalled();
     expect(out).toHaveLength(2);
     expect(posted.invoiceItemId).toBe('gone');
+  });
+});
+
+describe('InvoiceItemMatchService.resolveInvoiceItem', () => {
+  const real = {
+    itemCode: 'PT-1',
+    itemName: 'Má phanh',
+    unit: 'Bộ',
+    itemType: 'PT',
+    itemGroup: 'PHU-TUNG',
+    inventoryAccountId: 'acc-156',
+    isInvoiceOnly: false,
+  };
+  function setup(found: object[] = [], byCode: object | null = null) {
+    const repo = {
+      find: jest.fn(async () => found),
+      create: jest.fn((data: object) => ({ ...data })),
+      save: jest.fn(async (row: object) => row),
+      createQueryBuilder: () => ({
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        getOne: jest.fn(async () => byCode),
+      }),
+    };
+    const manager = { getRepository: jest.fn(() => repo) };
+    return { service: new InvoiceItemMatchService(), manager, repo };
+  }
+
+  it('chưa có món cùng tên: tạo món chỉ có trên hóa đơn, lấy loại, nhóm và tài khoản theo hàng thực', async () => {
+    const { service, manager, repo } = setup();
+    const item = await service.resolveInvoiceItem(
+      manager as never,
+      line({ description: '  Lọc  gió  Toyota ' }),
+      real as never,
+    );
+    expect(repo.save).toHaveBeenCalledTimes(1);
+    expect(item).toMatchObject({
+      itemName: 'Lọc gió Toyota',
+      unit: 'Cái',
+      itemType: 'PT',
+      itemGroup: 'PHU-TUNG',
+      inventoryAccountId: 'acc-156',
+      isInvoiceOnly: true,
+    });
+    expect(item.itemCode).toMatch(/^HD-[0-9A-F]{8}$/);
+  });
+
+  it('đã có món cùng tên và đơn vị: dùng lại, không tạo thêm', async () => {
+    const existing = { itemCode: 'HD-AAAA1111', unit: 'cái' };
+    const { service, manager, repo } = setup([
+      { itemCode: 'HD-KHAC', unit: 'Bộ' },
+      existing,
+    ]);
+    await expect(
+      service.resolveInvoiceItem(manager as never, line(), real as never),
+    ).resolves.toBe(existing);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('chọn sẵn mã: phải là món chỉ có trên hóa đơn', async () => {
+    const ok = setup([], { itemCode: 'HD-1', isInvoiceOnly: true });
+    await expect(
+      ok.service.resolveInvoiceItem(
+        ok.manager as never,
+        line(),
+        real as never,
+        'hd-1',
+      ),
+    ).resolves.toMatchObject({ itemCode: 'HD-1' });
+    const bad = setup([], { itemCode: 'PT-2', isInvoiceOnly: false });
+    await expect(
+      bad.service.resolveInvoiceItem(
+        bad.manager as never,
+        line(),
+        real as never,
+        'PT-2',
+      ),
+    ).rejects.toThrow('hàng trong kho thật');
+  });
+
+  it('hàng thực không được là món chỉ có trên hóa đơn; dòng không tên thì không tạo được', async () => {
+    const { service, manager } = setup();
+    await expect(
+      service.resolveInvoiceItem(manager as never, line(), {
+        ...real,
+        isInvoiceOnly: true,
+      } as never),
+    ).rejects.toThrow('chọn mã hàng thực');
+    await expect(
+      service.resolveInvoiceItem(
+        manager as never,
+        line({ description: '  ' }),
+        real as never,
+      ),
+    ).rejects.toThrow('không có tên hàng');
   });
 });

@@ -94,11 +94,11 @@ describe('stock-ledger-transaction-calc.helper', () => {
 
     const mockDataSource = { query: mockQuery } as any;
     const docMap = await resolveDocumentNumbers(mockDataSource, [
-      { documentType: 'PURCHASE_RECEIPT', documentId: 'doc1' },
-      { documentType: 'OTHER_RECEIPT', documentId: 'doc2' },
+      { documentType: 'GOODS_RECEIPT_GARAGE', documentId: 'doc1' },
+      { documentType: 'GARAGE_INVOICE_OFFSET', documentId: 'doc2' },
     ]);
 
-    expect(docMap.get('PURCHASE_RECEIPT:doc1')).toBe('PN-001');
-    expect(docMap.get('OTHER_RECEIPT:doc2')).toBeUndefined();
+    expect(docMap.get('GOODS_RECEIPT_GARAGE:doc1')).toBe('PN-001');
+    expect(docMap.get('GARAGE_INVOICE_OFFSET:doc2')).toBeUndefined();
   });
 });

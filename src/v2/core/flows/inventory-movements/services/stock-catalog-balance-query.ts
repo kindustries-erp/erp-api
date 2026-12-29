@@ -1,4 +1,10 @@
-import { DataSource, SelectQueryBuilder } from 'typeorm';
+import { BadRequestException } from '@nestjs/common';
+import {
+  DataSource,
+  type EntityTarget,
+  type ObjectLiteral,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { buildPagination } from '@/common/utils/paginated-result';
 import { applyTableFilters } from '@/common/utils/table-query/table-query.filters';
 import {
@@ -61,7 +67,7 @@ export class StockCatalogBalanceQuery {
     private readonly dataSource: DataSource,
     private readonly config: StockLedgerConfig,
     private readonly catalog: StockLedgerItemCatalog,
-    private readonly movementSubquery: () => string,
+    private readonly movementSubquery: (byWarehouse?: boolean) => string,
   ) {
     this.columns = catalogBalanceColumns(catalog);
   }
@@ -71,14 +77,25 @@ export class StockCatalogBalanceQuery {
     tab?: StockTab,
     filterPayload?: TableFilterPayload,
     excludeColumn?: string,
+    warehouseId?: string,
   ): SelectQueryBuilder<any> {
     const qb = this.dataSource
       .getRepository(this.catalog.entity)
       .createQueryBuilder('i')
-      .leftJoin(this.balanceSubquery(), 's', 's.item_code = i.itemCode')
-      .leftJoin(this.movementSubquery(), 'm', 'm.item_code = i.itemCode')
+      .leftJoin(
+        warehouseId ? this.warehouseSubquery() : this.balanceSubquery(),
+        's',
+        's.item_code = i.itemCode',
+      )
+      .leftJoin(
+        this.movementSubquery(Boolean(warehouseId)),
+        'm',
+        'm.item_code = i.itemCode',
+      )
       .where('i.isDeleted = false')
       .andWhere('i.isActive = true');
+    if (warehouseId) qb.setParameter('warehouseId', warehouseId);
+    if (this.catalog.where) qb.andWhere(this.catalog.where);
     const term = search?.trim();
     if (term) {
       qb.andWhere('(i.itemCode ILIKE :q OR i.itemName ILIKE :q)', {
@@ -101,7 +118,7 @@ export class StockCatalogBalanceQuery {
       column_operators: query.column_operators,
     });
     const base = (tab?: StockTab) =>
-      this.base(query.search, tab, filterPayload);
+      this.base(query.search, tab, filterPayload, undefined, query.warehouseId);
 
     const qb = base(query.stockTab).select('i.id', 'id');
     for (const [key, def] of Object.entries(this.columns)) {
@@ -184,6 +201,33 @@ export class StockCatalogBalanceQuery {
       qtyAdjusted: toNumber(r.qtyAdjusted as string),
       updatedAt: r.updatedAt as Date,
     };
+  }
+
+  /** Số lượng ở một kho; giá trị = số lượng × giá vốn bình quân của chi nhánh có kho đó, từng ngăn riêng. */
+  private warehouseSubquery(): string {
+    const { warehouses, tables, ledgerScope } = this.config;
+    if (!warehouses) {
+      throw new BadRequestException('Sổ này không theo dõi tồn theo kho');
+    }
+    const table = (entity: EntityTarget<ObjectLiteral>) =>
+      this.dataSource.getMetadata(entity).tableName;
+    return `(
+      SELECT
+        q.item_code,
+        SUM(q.qty_on_hand) AS qty_on_hand,
+        SUM(ROUND(q.qty_on_hand * COALESCE(b.inventory_value / NULLIF(b.qty_on_hand, 0), 0), 2)) AS inventory_value,
+        CASE WHEN SUM(q.qty_on_hand) <> 0
+          THEN ROUND(SUM(q.qty_on_hand * COALESCE(b.inventory_value / NULLIF(b.qty_on_hand, 0), 0)) / SUM(q.qty_on_hand), 2)
+          ELSE MAX(b.avg_cost) END AS avg_cost,
+        MAX(q.updated_at) AS updated_at
+      FROM ${table(warehouses.balance)} q
+      JOIN ${table(warehouses.catalog)} w ON w.id = q.warehouse_id
+      LEFT JOIN ${table(tables.balance)} b
+        ON b.ledger_scope = q.ledger_scope AND b.branch_id = w.branch_id
+       AND b.item_code = q.item_code AND b.invoice_flag = q.invoice_flag
+      WHERE q.ledger_scope = '${ledgerScope}' AND q.warehouse_id = :warehouseId
+      GROUP BY q.item_code
+    )`;
   }
 
   /** Số dư gộp theo mã trong phạm vi ledger; đơn giá BQ = giá trị / số lượng khi tồn khác 0. */

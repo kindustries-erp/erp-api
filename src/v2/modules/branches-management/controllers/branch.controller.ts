@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { StrictBranchId } from '@/auth/decorators/branch-scoped.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
@@ -36,8 +37,11 @@ export class BranchController {
 
   @ApiOkResponse({ type: BranchListResponseDto })
   @Get()
-  findAll(@Query() query: PaginationDto) {
-    return this.service.findAll(query);
+  findAll(
+    @Query() query: PaginationDto,
+    @StrictBranchId() onlyBranchId: string | undefined,
+  ) {
+    return this.service.findAll(query, onlyBranchId);
   }
 
   /** Chi nhánh điền sẵn cho chứng từ garage (chưa chọn thì lấy `GARAGE_DEFAULT_BRANCH_CODE`, rồi tới PQ). */

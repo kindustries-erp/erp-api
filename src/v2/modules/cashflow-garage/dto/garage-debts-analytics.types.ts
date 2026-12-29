@@ -1,3 +1,5 @@
+import type { DebtGroupBy } from '../helpers/debt-group.sql';
+
 /** Kiểu response analytics công nợ garage. Hình dạng giữ như V1 để web chuyển route không đổi contract. */
 
 export interface GarageAgingTotals {
@@ -34,7 +36,7 @@ export interface GarageForecastHorizons {
 
 export interface GarageTopDebtPartner {
   /** Cách gộp của dòng (V2, đọc sổ nợ); mở chi tiết bằng `groupBy` + `groupKey`. */
-  groupBy?: 'vehicle' | 'customer' | 'party';
+  groupBy?: DebtGroupBy;
   groupKey?: string;
   /** Biển số của nhóm (V2). */
   licensePlates?: string[];
@@ -60,6 +62,15 @@ export interface GarageDebtsAnalyticsResponse {
     netBalance: number;
     collectionRate: number;
     paymentRate: number;
+    /** Thu dư: phần đã thu vượt số phải thu, cộng theo từng dòng nợ. */
+    overCollected: number;
+    overCollectedCount: number;
+    /** Chi dư: phần đã trả vượt số phải trả, không gồm `supplierExcess`. */
+    overPaid: number;
+    overPaidCount: number;
+    /** Chi vượt phần NCC ở phiếu có dòng hoa hồng; không nằm trong `paidPayable`. */
+    supplierExcess: number;
+    supplierExcessCount: number;
   };
   agingComparison: GarageAgingComparisonItem[];
   timeHorizons: {

@@ -31,11 +31,11 @@ describe('InvoiceLinesExportController', () => {
   });
 
   it('gắn job với người đang đăng nhập', () => {
-    ctrl.start({ direction: 'OUT' }, req);
-    expect(jobs.start).toHaveBeenCalledWith({ direction: 'OUT' }, 'u1');
+    ctrl.start({ direction: 'OUT' }, req, 'b-dt');
+    expect(jobs.start).toHaveBeenCalledWith({ direction: 'OUT' }, 'u1', 'b-dt');
     ctrl.history(req, '2', '5');
     expect(jobs.runner.listHistoryForUser).toHaveBeenCalledWith('u1', 2, 5);
-    expect(() => ctrl.start({}, {})).toThrow(BadRequestException);
+    expect(() => ctrl.start({}, {}, undefined)).toThrow(BadRequestException);
   });
 
   it('đăng ký trước `invoices/:id`', () => {

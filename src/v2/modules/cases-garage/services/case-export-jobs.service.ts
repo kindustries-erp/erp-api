@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   HttpException,
   Injectable,
   InternalServerErrorException,
@@ -14,6 +15,7 @@ import {
 import type { ExportCasesDto } from '../dto/case-export.dto';
 import { buildCaseExportFileName } from '../export/case-export.file-name';
 import { CaseExportService } from './case-export.service';
+import { CaseProfitReportExportService } from './case-profit-report-export.service';
 
 /** Vụ việc đổi theo đồng bộ và thao tác sửa nên chỉ tái dùng file vừa tạo trong 10 phút. */
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
@@ -50,7 +52,10 @@ export class CaseExportJobsService implements OnModuleDestroy {
     reuseWindowMs: REUSE_WINDOW_MS,
   });
 
-  constructor(private readonly excel: CaseExportService) {}
+  constructor(
+    private readonly excel: CaseExportService,
+    private readonly profit: CaseProfitReportExportService,
+  ) {}
 
   onModuleDestroy(): void {
     this.runner.destroy();
@@ -61,6 +66,9 @@ export class CaseExportJobsService implements OnModuleDestroy {
     dto: ExportCasesDto,
     userId: string,
   ): ExportStartResult {
+    if (dto.template === 'profit' && dto.mode !== 'by-period') {
+      throw new BadRequestException('Báo cáo lợi nhuận chỉ xuất theo kỳ.');
+    }
     return this.runner.start({
       userId,
       fingerprint: fingerprintOf(branchId, dto),
@@ -80,7 +88,9 @@ export class CaseExportJobsService implements OnModuleDestroy {
   /** Runner trả `error.message` cho client: lỗi không phải HTTP chỉ ghi log, trả câu chung. */
   private async build(branchId: string | undefined, dto: ExportCasesDto) {
     try {
-      return await this.excel.build(branchId, dto);
+      return dto.template === 'profit'
+        ? await this.profit.build(branchId, dto)
+        : await this.excel.build(branchId, dto);
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(

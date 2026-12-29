@@ -6,6 +6,7 @@ import { GarageDebtSettlementService } from '../services/garage-debt-settlement.
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
   memoryIdempotency,
+  noNetting,
   voucherCommands,
 } from '../testing/voucher-flow.testing';
 import {
@@ -47,6 +48,7 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers,
     alloc,
     sync,
@@ -59,6 +61,7 @@ function setup(options: { split?: boolean; caseOver?: Row } = {}) {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers,
     settlement,
   );

@@ -1,4 +1,7 @@
-import type { PostingLine } from '../contracts/posting-flow-core.contract';
+import type {
+  PostingInvoiceFlag,
+  PostingLine,
+} from '../contracts/posting-flow-core.contract';
 
 /** Diễn giải của dòng do hệ thống tự sinh để cân từng sổ. */
 export const BOOK_TRANSFER_DESCRIPTION = 'Chuyển giữa sổ';
@@ -54,4 +57,45 @@ export function balanceBooks(
     });
   }
   return transfers.length ? [...lines, ...transfers] : lines;
+}
+
+/** Phần dòng của một sổ. `invoiceFlag` null: chưa tách được, cả bút toán nằm chung. */
+export interface PostingBookPart {
+  invoiceFlag: PostingInvoiceFlag | null;
+  lines: PostingLine[];
+}
+
+/** Sổ chung của các dòng: cờ hóa đơn duy nhất, null khi có dòng chưa rõ cờ hoặc trộn hai sổ. */
+export function bookOf(
+  lines: readonly PostingLine[],
+): PostingInvoiceFlag | null {
+  const first = lines[0]?.invoiceFlag;
+  if (first !== 0 && first !== 1) return null;
+  return lines.every((l) => l.invoiceFlag === first) ? first : null;
+}
+
+/** Có dòng ở cả sổ có hóa đơn lẫn sổ không hóa đơn. */
+export const mixesBooks = (lines: readonly PostingLine[]): boolean =>
+  lines.some((l) => l.invoiceFlag === 0) &&
+  lines.some((l) => l.invoiceFlag === 1);
+
+/**
+ * Tách dòng của một chứng từ thành từng sổ (có hóa đơn trước, không hóa đơn sau): mỗi phần thành một bút toán.
+ * Chỉ tách khi mọi dòng đã rõ cờ và từng sổ tự cân (đã qua `balanceBooks`); không thì trả một phần
+ * `invoiceFlag` null để bút toán nằm chung như trước.
+ */
+export function splitByBook(lines: PostingLine[]): PostingBookPart[] {
+  const whole = [{ invoiceFlag: bookOf(lines), lines }];
+  if (!mixesBooks(lines) || lines.some((l) => l.invoiceFlag == null)) {
+    return whole;
+  }
+  const parts = ([1, 0] as const).map((invoiceFlag) => ({
+    invoiceFlag,
+    lines: lines.filter((l) => l.invoiceFlag === invoiceFlag),
+  }));
+  const balanced = parts.every(
+    (p) =>
+      p.lines.reduce((s, l) => s + cents(l.debit) - cents(l.credit), 0) === 0,
+  );
+  return balanced ? parts : whole;
 }

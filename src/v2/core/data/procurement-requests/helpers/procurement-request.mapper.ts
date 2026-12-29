@@ -29,7 +29,7 @@ export interface RequestLineLike {
   id: string;
   extraData: Record<string, unknown> | null;
   lineNo: number;
-  lineType: 'GOODS' | 'SERVICE';
+  lineType: 'GOODS' | 'SERVICE' | 'EXPENSE';
   itemId: string | null;
   itemCode: string | null;
   itemName: string | null;

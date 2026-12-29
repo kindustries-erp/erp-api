@@ -38,6 +38,10 @@ export class CashflowVoucherGarage extends BaseCashflowVoucherEntity {
   })
   paymentContent?: string | null;
 
+  /** Lý do của phần tiền không thuộc khoản nợ nào (số tiền phiếu trừ tổng các dòng chia). */
+  @Column({ type: 'varchar', length: 500, name: 'other_note', nullable: true })
+  otherNote?: string | null;
+
   /** Bên trả của phiếu thu: KH hoặc BH (bảo hiểm). */
   @Column({ type: 'varchar', length: 10, name: 'payer_type', default: 'KH' })
   payerType: string;
@@ -46,6 +50,10 @@ export class CashflowVoucherGarage extends BaseCashflowVoucherEntity {
   @Index()
   @Column({ type: 'uuid', name: 'cashflow_management_id', nullable: true })
   cashflowManagementId?: string | null;
+
+  /** Đơn mua Garage mà phiếu chi này thanh toán; null với phiếu không lập từ đơn mua. */
+  @Column({ type: 'uuid', name: 'procurement_order_id', nullable: true })
+  procurementOrderId?: string | null;
 
   @Column({ type: 'boolean', name: 'is_auto_expected', default: false })
   isAutoExpected: boolean;

@@ -2,6 +2,9 @@ import type { PostingLine } from '../contracts/posting-flow-core.contract';
 import {
   BOOK_TRANSFER_DESCRIPTION,
   balanceBooks,
+  bookOf,
+  mixesBooks,
+  splitByBook,
 } from './posting-book-balance';
 
 const T = '1388';
@@ -121,5 +124,51 @@ describe('balanceBooks', () => {
       { ...line('131', 0, 12345, 'dt', 0), branchId: null },
     ];
     expect(balanceBooks(lines, T)).toBe(lines);
+  });
+});
+
+describe('splitByBook', () => {
+  const line = (
+    debit: number,
+    credit: number,
+    invoiceFlag: 0 | 1 | null,
+    accountId = 'A',
+  ) => ({
+    accountId,
+    debit,
+    credit,
+    description: '',
+    branchId: 'B',
+    invoiceFlag,
+  });
+
+  it('dòng cùng một sổ thì giữ một bút toán mang cờ của sổ đó', () => {
+    const lines = [line(100, 0, 1), line(0, 100, 1)];
+    expect(splitByBook(lines)).toEqual([{ invoiceFlag: 1, lines }]);
+    expect(bookOf(lines)).toBe(1);
+  });
+
+  it('hai sổ đã tự cân thì tách thành hai phần, sổ có hóa đơn trước', () => {
+    const lines = [
+      line(100, 0, 1),
+      line(0, 100, 0),
+      line(0, 100, 1, 'X'),
+      line(100, 0, 0, 'X'),
+    ];
+    const parts = splitByBook(lines);
+    expect(parts.map((p) => p.invoiceFlag)).toEqual([1, 0]);
+    expect(parts.map((p) => p.lines.length)).toEqual([2, 2]);
+    expect(mixesBooks(lines)).toBe(true);
+  });
+
+  it('từng sổ chưa cân thì không tách, bút toán không mang cờ', () => {
+    const lines = [line(100, 0, 1), line(0, 100, 0)];
+    expect(splitByBook(lines)).toEqual([{ invoiceFlag: null, lines }]);
+  });
+
+  it('còn dòng chưa rõ cờ thì không tách', () => {
+    const lines = [line(100, 0, 1), line(0, 100, null)];
+    expect(splitByBook(lines)).toEqual([{ invoiceFlag: null, lines }]);
+    expect(bookOf(lines)).toBeNull();
   });
 });

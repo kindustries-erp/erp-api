@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { KgaraBranch } from '@/kgara-api-core/entities/kgara_branch.entity';
 import { ErpModuleCategory } from '@/module-config/entities/erp_module_category.entity';
 import { KgaraGrossProfit } from '@/kgara-api-core/entities/kgara_gross_profit.entity';
+import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { ErpEntityAttributeValue } from '@/module-config/entities/erp_entity_attribute_value.entity';
 import { ErpModuleAttributeDef } from '@/module-config/entities/erp_module_attribute_def.entity';
 import { CaseGarage } from './entities/case-garage.entity';
@@ -26,6 +27,7 @@ import { CasesGarageConfigController } from './controllers/cases-garage-config.c
 import { CasesGarageSyncController } from './controllers/cases-garage-sync.controller';
 import { CaseSyncService } from './services/case-sync.service';
 import { CaseExportService } from './services/case-export.service';
+import { CaseProfitReportExportService } from './services/case-profit-report-export.service';
 import { CaseExportJobsService } from './services/case-export-jobs.service';
 import { CasesGarageExportController } from './controllers/cases-garage-export.controller';
 import { LegacyCaseExportReader } from './legacy-source/legacy-case-export.reader';
@@ -142,12 +144,14 @@ import { FilesModule } from '@/files/files.module';
     CasesGarageController,
   ],
   providers: [
+    FlowIdempotencyStore,
     CaseRepairQuoteExportService,
     LegacyCaseReader,
     LegacyCaseSync,
     CaseSyncService,
     LegacyCaseExportReader,
     CaseExportService,
+    CaseProfitReportExportService,
     CaseExportJobsService,
     CaseListEnrichmentService,
     CaseListQueryService,

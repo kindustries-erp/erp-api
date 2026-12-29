@@ -17,6 +17,11 @@ import {
   StockBalanceStatsResponseDto,
   StockTransactionListResponseDto,
 } from '@/v2/core/flows/inventory-movements';
+import {
+  GarageItemWarehouseListDto,
+  QueryGarageItemWarehouseDto,
+  QueryGarageStockStatsDto,
+} from '../dto/garage-item-warehouse.dto';
 import { InventoryMovementsGarageLedgerService } from '../inventory-movements-garage-ledger.service';
 
 @ApiTags('inventory-movements-garage-ledger')
@@ -43,11 +48,22 @@ export class InventoryMovementsGarageLedgerController {
     resource: ErpResource.GARAGE_STOCK_LEDGER,
     action: ErpAction.READ,
   })
+  @ApiOperation({ summary: 'Phân bổ một mã hàng theo kho' })
+  @ApiOkResponse({ type: GarageItemWarehouseListDto })
+  @Get('item-warehouses')
+  itemWarehouses(@Query() query: QueryGarageItemWarehouseDto) {
+    return this.service.warehousesOfItem(query.itemCode);
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_STOCK_LEDGER,
+    action: ErpAction.READ,
+  })
   @ApiOperation({ summary: 'Số liệu tổng quan tồn kho Garage (chip tabs)' })
   @ApiOkResponse({ type: StockBalanceStatsResponseDto })
   @Get('stats')
-  stats() {
-    return this.service.stats();
+  stats(@Query() query: QueryGarageStockStatsDto) {
+    return this.service.stats(query.warehouseId);
   }
 
   @RequirePermissions({

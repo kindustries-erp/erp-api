@@ -5,6 +5,7 @@ import {
   ProcurementFulfillmentStatus,
   ProcurementOrderStatus,
 } from '../contracts/procurement-orders.contract';
+import { isProcurementOrderLineType } from '../contracts/procurement-line-type.contract';
 
 const EPS = 1e-9;
 
@@ -99,10 +100,8 @@ export function assertValidOrderLines(
     throw new BadRequestException('Đơn mua phải có ít nhất một dòng');
   }
   lines.forEach((l, i) => {
-    if (l.lineType !== 'GOODS' && l.lineType !== 'SERVICE') {
-      throw new BadRequestException(
-        `Dòng ${i + 1}: loại dòng phải là GOODS hoặc SERVICE`,
-      );
+    if (!isProcurementOrderLineType(l.lineType)) {
+      throw new BadRequestException(`Dòng ${i + 1}: loại dòng không hợp lệ`);
     }
     if (!(l.qtyOrdered > 0)) {
       throw new BadRequestException(`Dòng ${i + 1}: số lượng phải lớn hơn 0`);

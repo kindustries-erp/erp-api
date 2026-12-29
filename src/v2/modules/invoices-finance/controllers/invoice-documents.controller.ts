@@ -13,6 +13,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
@@ -33,6 +34,8 @@ const READ_JOURNAL = {
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+// Đã rà lọc chi nhánh: mọi route đi qua `:id` hóa đơn, guard kiểm chi nhánh của hóa đơn.
+@BranchScoped({ record: { table: 'finance_invoices' } })
 @Controller('api/v2/invoices/:id')
 export class InvoiceDocumentsController {
   constructor(

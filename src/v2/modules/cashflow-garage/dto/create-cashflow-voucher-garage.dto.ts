@@ -7,6 +7,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayNotEmpty,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -18,9 +19,14 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
+import {
+  VOUCHER_DEBT_PARTY_TYPES,
+  type VoucherDebtPartyType,
+} from '../helpers/voucher-debt-lines.rules';
 import { GarageCashflowQrFieldsDto } from './cashflow-qr-fields.dto';
 
 export const GARAGE_VOUCHER_TYPES = ['RECEIPT', 'PAYMENT'] as const;
@@ -35,17 +41,80 @@ export const GARAGE_PAYER_TYPES = ['KH', 'BH'] as const;
 /** Số phiếu dịch vụ tối đa một phiếu thu chi được cấn trừ. */
 export const GARAGE_VOUCHER_MAX_CASE_SPLITS = 20;
 
-/** Một dòng cấn trừ: phiếu dịch vụ và số tiền trừ vào phiếu đó. */
+/** Một khoản nợ của phiếu dịch vụ mà người dùng chọn để trừ. */
+export class CashflowVoucherDebtLineDto {
+  @ApiProperty({ enum: VOUCHER_DEBT_PARTY_TYPES })
+  @IsIn(VOUCHER_DEBT_PARTY_TYPES)
+  partyType: VoucherDebtPartyType;
+
+  @ApiPropertyOptional({
+    description: 'Khóa NCC gia công; bỏ trống là dòng gốc',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  partyKey?: string;
+
+  @ApiProperty({ description: 'Số tiền trừ vào khoản này, lớn hơn 0' })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  amount: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Người dùng đã thấy và đồng ý thu, chi quá số còn nợ (ghi thu dư, chi dư). Thiếu thì vượt bị từ chối',
+  })
+  @IsOptional()
+  @IsBoolean()
+  acceptOver?: boolean;
+}
+
+/** Một dòng cấn trừ: phiếu dịch vụ, số tiền trừ công nợ và tiền khác của phiếu đó. */
 export class CashflowVoucherCaseSplitDto {
   @ApiProperty({ description: 'Id phiếu dịch vụ' })
   @IsUUID()
   caseId: string;
 
-  @ApiProperty({ description: 'Số tiền cấn vào phiếu dịch vụ, lớn hơn 0' })
+  @ApiProperty({
+    description:
+      'Số tiền cấn vào phiếu dịch vụ; bằng 0 chỉ khi có `otherAmount`',
+  })
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  @IsPositive()
+  @Min(0)
   amount: number;
+
+  @ApiPropertyOptional({
+    description: 'Tiền khác của phiếu dịch vụ này, không trừ công nợ',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  otherAmount?: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Lý do của tiền khác, bắt buộc khi `otherAmount` lớn hơn 0',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  otherNote?: string | null;
+
+  @ApiPropertyOptional({
+    type: [CashflowVoucherDebtLineDto],
+    description:
+      'Các khoản nợ được chọn, tổng bằng amount. Bỏ trống thì hệ thống tự chia.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CashflowVoucherDebtLineDto)
+  debtLines?: CashflowVoucherDebtLineDto[];
 }
 
 /**
@@ -89,6 +158,14 @@ export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
   @IsOptional()
   @IsUUID()
   caseId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Đơn mua Garage mà phiếu chi này thanh toán (chỉ phiếu chi, đơn đã phát hành, không vượt số còn phải trả)',
+  })
+  @IsOptional()
+  @IsUUID()
+  procurementOrderId?: string;
 
   @ApiPropertyOptional({
     type: [CashflowVoucherCaseSplitDto],
@@ -142,6 +219,26 @@ export class CreateCashflowVoucherGarageDto extends GarageCashflowQrFieldsDto {
   @IsString()
   @MaxLength(2000)
   note?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Dòng sao kê / sổ quỹ gắn vào phiếu. Khi sửa: null là bỏ gắn, không gửi là giữ nguyên',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  managementVoucherId?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Lý do của phần tiền Khác (không thuộc khoản nợ nào); bắt buộc khi có chọn khoản và còn tiền chưa chia',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  otherNote?: string | null;
 }
 
 /** Sửa phiếu còn nháp: không đổi loại phiếu, mã, trạng thái (trạng thái đổi qua lệnh riêng). */
@@ -150,5 +247,6 @@ export class UpdateCashflowVoucherGarageDto extends PartialType(
     'voucherType',
     'voucherCode',
     'status',
+    'procurementOrderId',
   ] as const),
 ) {}

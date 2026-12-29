@@ -1,6 +1,10 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BusinessPartner } from './entities/business-partner.entity';
+import { BusinessPartnerLink } from './entities/business-partner-link.entity';
+import { BusinessPartnerScope } from './entities/business-partner-scope.entity';
+import { BusinessPartnerLinkService } from './services/business-partner-link.service';
+import { BusinessPartnerScopeService } from './services/business-partner-scope.service';
 import { BusinessPartnersCoreService } from './services/business-partners-core.service';
 import { BusinessPartnerCommandService } from './services/business-partner-command.service';
 import { BusinessPartnerQueryService } from './services/business-partner-query.service';
@@ -14,13 +18,21 @@ import { BusinessPartnerOptionsService } from './services/business-partner-optio
  * Không chứa REST Controller; HTTP presentation layer nằm ở module `business-partners-management`.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([BusinessPartner])],
+  imports: [
+    TypeOrmModule.forFeature([
+      BusinessPartner,
+      BusinessPartnerScope,
+      BusinessPartnerLink,
+    ]),
+  ],
   providers: [
     BusinessPartnersCoreService,
     BusinessPartnerQueryService,
     BusinessPartnerCommandService,
     BusinessPartnerInvoiceSyncService,
     BusinessPartnerOptionsService,
+    BusinessPartnerScopeService,
+    BusinessPartnerLinkService,
   ],
   exports: [
     TypeOrmModule,
@@ -29,6 +41,8 @@ import { BusinessPartnerOptionsService } from './services/business-partner-optio
     BusinessPartnerCommandService,
     BusinessPartnerInvoiceSyncService,
     BusinessPartnerOptionsService,
+    BusinessPartnerScopeService,
+    BusinessPartnerLinkService,
   ],
 })
 export class BusinessPartnersCoreModule {}

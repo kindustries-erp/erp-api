@@ -1,7 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import {
   DataSource,
-  EntityManager,
   EntityTarget,
   FindOptionsWhere,
   ILike,
@@ -88,13 +87,9 @@ export abstract class AbstractStockLineVoucherQueryService<
     return { header, lines: lines as unknown as L[] };
   }
 
-  /** Số chứng từ kế tiếp trong ngày, dùng chung cơ chế đánh số của lõi nhập kho. */
-  async nextVoucherNo(
-    voucherDate?: string | Date,
-    manager?: EntityManager,
-  ): Promise<string> {
-    // Có `manager` thì đọc trong transaction của bên gọi để thấy cả phiếu vừa tạo chưa commit.
-    const repo = (manager ?? this.dataSource).getRepository(
+  /** Số dự kiến kế tiếp trong ngày, chỉ để xem. Số thật cấp có khóa lúc lưu, ở `createDraft`. */
+  async nextVoucherNo(voucherDate?: string | Date): Promise<string> {
+    const repo = this.dataSource.getRepository(
       this.headerEntity,
     ) as Repository<H>;
     return this.voucherEngine.generateDailyVoucherNo(

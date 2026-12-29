@@ -12,6 +12,7 @@ import {
   UpdateGarageCustomerDto,
 } from '../dto/garage-customer.dto';
 import { GarageCustomer } from '../entities/garage-customer.entity';
+import { ensurePartnerForGarageCustomer } from '../helpers/garage-customer-partner';
 import {
   GarageCustomerType,
   ORGANIZATION_CUSTOMER_TYPES,
@@ -28,13 +29,11 @@ const OPTIONAL_KEYS = [
   'notes',
 ] as const;
 
-/** Field không thuộc loại khách: cá nhân bỏ MST, loại tổ chức bỏ CCCD và ngày sinh. */
+/** Field không thuộc loại khách: loại tổ chức bỏ CCCD và ngày sinh. MST dùng cho mọi loại, kể cả cá nhân. */
 const fieldsClearedFor = (
   type: GarageCustomerType,
-): ReadonlyArray<'identityNumber' | 'birthDate' | 'taxCode'> =>
-  ORGANIZATION_CUSTOMER_TYPES.has(type)
-    ? ['identityNumber', 'birthDate']
-    : ['taxCode'];
+): ReadonlyArray<'identityNumber' | 'birthDate'> =>
+  ORGANIZATION_CUSTOMER_TYPES.has(type) ? ['identityNumber', 'birthDate'] : [];
 
 const UNIQUE_MESSAGES: Record<string, string> = {
   UQ_garage_customers_phone: 'Số điện thoại đã thuộc khách khác',
@@ -55,7 +54,7 @@ export class GarageCustomerCommandService {
       const optional = clearOtherTypeFields(pickOptional(dto), customerType);
       await assertDocumentsFree(m, optional);
       const code = await nextGarageCustomerCode(m);
-      return saveOrConflict(
+      const saved = await saveOrConflict(
         m,
         m.create(GarageCustomer, {
           ...optional,
@@ -69,6 +68,7 @@ export class GarageCustomerCommandService {
           isDeleted: false,
         }),
       );
+      return ensurePartnerForGarageCustomer(m, saved);
     });
   }
 
@@ -91,7 +91,11 @@ export class GarageCustomerCommandService {
       );
       await assertDocumentsFree(m, optional, id);
       Object.assign(current, optional, { updatedBy: actorId ?? null });
-      return saveOrConflict(m, current);
+      // Khách cũ chưa nối danh mục gốc thì nối khi được sửa lần đầu.
+      return ensurePartnerForGarageCustomer(
+        m,
+        await saveOrConflict(m, current),
+      );
     });
   }
 
@@ -116,7 +120,7 @@ function pickOptional(dto: Partial<CreateGarageCustomerDto>) {
   return out;
 }
 
-/** Bỏ field không thuộc loại khách: cá nhân không có MST, công ty không có CCCD và ngày sinh. */
+/** Bỏ field không thuộc loại khách: loại tổ chức không có CCCD và ngày sinh; cá nhân giữ đủ, gồm cả MST. */
 export function clearOtherTypeFields(
   out: Partial<GarageCustomer>,
   customerType: GarageCustomerType,

@@ -35,7 +35,7 @@ describe('InvoiceFilesZipController', () => {
     const res = { setHeader: jest.fn() };
     zip.prepare.mockRejectedValueOnce(new BadRequestException('quá 500'));
     await expect(
-      ctrl.download({ types: ['pdf'] }, req, res as any),
+      ctrl.download({ types: ['pdf'] }, req, 'b-dt', res as any),
     ).rejects.toThrow('quá 500');
     expect(res.setHeader).not.toHaveBeenCalled();
     expect(zip.write).not.toHaveBeenCalled();
@@ -44,8 +44,9 @@ describe('InvoiceFilesZipController', () => {
   it('ghi ZIP ra response trong khóa của người dùng', async () => {
     const res = { setHeader: jest.fn() };
     zip.prepare.mockResolvedValueOnce('plan');
-    await ctrl.download({ types: ['pdf'] }, req, res as any);
+    await ctrl.download({ types: ['pdf'] }, req, 'b-dt', res as any);
     expect(zip.runExclusive).toHaveBeenCalledWith('u1', expect.any(Function));
+    expect(zip.prepare).toHaveBeenCalledWith({ types: ['pdf'] }, 'b-dt');
     expect(res.setHeader).toHaveBeenCalledWith(
       'Content-Type',
       'application/zip',

@@ -74,6 +74,46 @@ export class InvoiceItemLinkGarage {
   @Column({ type: 'uuid', name: 'posting_id', nullable: true })
   postingId: string | null;
 
+  /** Dòng hóa đơn đứng thay cho hàng khác: ghép mã hàng thực, không học tên trên hóa đơn. */
+  @Column({ type: 'boolean', name: 'is_substitute', default: false })
+  isSubstitute: boolean;
+
+  /** Dòng phiếu nhập không hóa đơn (`goods_receipt_lines_garage`) được dòng này bù. */
+  @Column({ type: 'uuid', name: 'offset_receipt_line_id', nullable: true })
+  offsetReceiptLineId: string | null;
+
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 3,
+    name: 'offset_qty',
+    nullable: true,
+  })
+  offsetQty: string | null;
+
+  /** Chứng từ chuyển ngăn Y=0 sang Y=1 trong sổ kho thật của lần bù hiện tại; null là chưa chuyển. */
+  @Column({ type: 'uuid', name: 'offset_posting_id', nullable: true })
+  offsetPostingId: string | null;
+
+  /** Phần của `offsetQty` rơi vào hàng đã xuất khỏi ngăn không hóa đơn: không chuyển ngăn, chỉ chuyển sổ. */
+  @Column({
+    type: 'numeric',
+    precision: 18,
+    scale: 3,
+    name: 'offset_issued_qty',
+    nullable: true,
+  })
+  offsetIssuedQty: string | null;
+
+  /** Mã món ghi trên hóa đơn (dòng thay thế): kho hóa đơn ghi theo mã này; null thì theo `itemCode`. */
+  @Column({
+    type: 'varchar',
+    length: 128,
+    name: 'invoice_item_code',
+    nullable: true,
+  })
+  invoiceItemCode: string | null;
+
   @Column({ type: 'text', name: 'note', nullable: true })
   note: string | null;
 

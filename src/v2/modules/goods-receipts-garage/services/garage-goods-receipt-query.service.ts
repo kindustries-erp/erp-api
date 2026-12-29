@@ -2,7 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
-import { findReverseBlockedReason } from '@/v2/modules/procurement-process-garage/helpers/garage-receipt-process.helper';
+import { fillSupplierNames } from '@/v2/modules/procurement-orders-garage/helpers/garage-supplier.helper';
+import {
+  findReverseBlockedReason,
+  hasConfirmedNoInvoice,
+  NO_INVOICE_CONFIRMED_MESSAGE,
+} from '@/v2/modules/procurement-process-garage/helpers/garage-receipt-process.helper';
+import {
+  readReceiptInvoiceStates,
+  type ReceiptLineInvoiceInfo,
+} from '@/v2/modules/goods-receipt-invoices-garage/helpers/receipt-invoice-states.reader';
 import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
 import { QueryGarageGoodsReceiptDto } from '../dto/query-garage-goods-receipt.dto';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
@@ -70,6 +79,12 @@ const SEARCH_COLUMNS: string[] = [
 export interface GarageReceiptOrderSummary {
   orderNo: string;
   totalAmount: number;
+  /** Tiền hàng đặt trên đơn, không gồm dòng dịch vụ và chi phí. */
+  goodsAmount: number;
+  /** Tiền hàng đã nhập kho theo đơn, tính theo giá đơn. */
+  receivedAmount: number;
+  /** Đơn đã chọn nhà cung cấp từ danh mục (không phải chỉ gõ tên). */
+  supplierPicked: boolean;
 }
 
 export interface GarageGoodsReceiptPageResult {
@@ -79,6 +94,14 @@ export interface GarageGoodsReceiptPageResult {
   pageSize: number;
   summaries: Record<string, SummaryMetric | null>;
 }
+
+const ORDER_GOODS_SQL = `
+  SELECT order_id AS id,
+         round(sum(qty_ordered * coalesce(unit_price, 0)), 2) AS ordered,
+         round(sum(qty_fulfilled * coalesce(unit_price, 0)), 2) AS received
+    FROM proc_order_lines_garage
+   WHERE order_id = ANY($1::uuid[]) AND line_type = 'GOODS'
+   GROUP BY order_id`;
 
 /** Đọc dữ liệu: lọc, sắp xếp, phân trang, gợi ý giá trị cột và tổng. Chỉ đọc các dòng chưa xóa mềm. */
 @Injectable()
@@ -98,12 +121,18 @@ export class GarageGoodsReceiptQueryService {
     if (ids.length === 0) return result;
     const orders = await manager.getRepository(GarageProcurementOrder).find({
       where: { id: In(ids) },
-      select: { id: true, orderNo: true, totalAmount: true },
+      select: { id: true, orderNo: true, totalAmount: true, supplierId: true },
     });
+    const goods: { id: string; ordered: string; received: string }[] =
+      await manager.query(ORDER_GOODS_SQL, [ids]);
+    const goodsOf = new Map(goods.map((row) => [row.id, row]));
     for (const o of orders) {
       result.set(o.id, {
         orderNo: o.orderNo,
         totalAmount: Number(o.totalAmount || 0),
+        goodsAmount: Number(goodsOf.get(o.id)?.ordered ?? 0),
+        receivedAmount: Number(goodsOf.get(o.id)?.received ?? 0),
+        supplierPicked: !!o.supplierId,
       });
     }
     return result;
@@ -180,12 +209,31 @@ export class GarageGoodsReceiptQueryService {
     return findTableColumnOptions(qb, def, search, page, pageSize);
   }
 
+  /** Phiếu có mã nhà cung cấp mà thiếu tên thì lấy tên từ danh mục. */
+  fillSupplierNames(
+    rows: GarageGoodsReceipt[],
+    manager: EntityManager = this.repo.manager,
+  ): Promise<void> {
+    return fillSupplierNames(manager, rows);
+  }
+
+  /** Trạng thái hóa đơn từng dòng, gom theo phiếu. */
+  findInvoiceStates(
+    receiptIds: string[],
+    manager: EntityManager = this.repo.manager,
+  ): Promise<Map<string, ReceiptLineInvoiceInfo[]>> {
+    return readReceiptInvoiceStates(manager, receiptIds);
+  }
+
   /** Lý do không hoàn nhập được phiếu đã ghi sổ; null khi hàng chưa dùng hoặc phiếu chưa POSTED. */
   async findReverseBlockedReason(
     entity: GarageGoodsReceipt,
     manager: EntityManager = this.repo.manager,
   ): Promise<string | null> {
     if (entity.status !== 'POSTED') return null;
+    if (await hasConfirmedNoInvoice(manager, entity.id)) {
+      return NO_INVOICE_CONFIRMED_MESSAGE;
+    }
     return findReverseBlockedReason(manager, entity, entity.lines ?? []);
   }
 

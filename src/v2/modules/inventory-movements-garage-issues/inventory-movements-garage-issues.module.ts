@@ -11,6 +11,7 @@ import { InventoryMovementsGarageIssueCommandService } from './services/inventor
 import { InventoryMovementsGarageIssueQueryService } from './services/inventory-movements-garage-issue-query.service';
 import { InventoryMovementsGarageIssuesService } from './inventory-movements-garage-issues.service';
 import { CASE_STOCK_ISSUE_SYNC } from '@/v2/modules/cases-garage/helpers/case-stock-issue.notify';
+import { GarageCaseIssueWarehouseService } from './services/garage-case-issue-warehouse.service';
 import { GarageCaseStockIssueService } from './services/garage-case-stock-issue.service';
 import { ItemsGarageModule } from '@/v2/modules/items-garage/items-garage.module';
 
@@ -33,6 +34,7 @@ import { ItemsGarageModule } from '@/v2/modules/items-garage/items-garage.module
     InventoryMovementsGarageIssueQueryService,
     InventoryMovementsGarageIssuesService,
     GarageCaseStockIssueService,
+    GarageCaseIssueWarehouseService,
     // Cổng cho cases-garage tìm lười qua ModuleRef, không import module này.
     {
       provide: CASE_STOCK_ISSUE_SYNC,

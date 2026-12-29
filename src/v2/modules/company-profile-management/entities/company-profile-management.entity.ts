@@ -16,4 +16,12 @@ export class CompanyProfileManagement extends BaseCompanyProfileEntity {
     default: 'TT133',
   })
   accountingRegime: AccountingRegime;
+
+  /** TK treo hàng mua đã nhập kho chờ hóa đơn; trống thì dùng 335. */
+  @Column({ name: 'purchase_accrual_account_id', type: 'uuid', nullable: true })
+  purchaseAccrualAccountId: string | null;
+
+  /** TK treo doanh thu chờ xuất hóa đơn; trống thì dùng 3387. */
+  @Column({ name: 'sale_accrual_account_id', type: 'uuid', nullable: true })
+  saleAccrualAccountId: string | null;
 }

@@ -1,3 +1,4 @@
+import { isDocumentNoConflict } from '@/common/numbering/document-no-conflict';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import {
   BadRequestException,
@@ -5,12 +6,12 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { DataSource, EntityManager, In, Not } from 'typeorm';
+import { DataSource, EntityManager, Not } from 'typeorm';
 
 import { isLineDeleted } from '@/v2/core/engines/link-override';
 import type { StockVoucherActor } from '@/v2/core/flows/inventory-movements';
 import { resolveGarageBranchId } from '@/v2/modules/branches-management/helpers/garage-branch.helper';
-import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
+import { findSelectableWarehouse } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 import {
   GARAGE_ITEM_CATALOG,
   type GarageItemCatalog,
@@ -29,9 +30,9 @@ import {
   planCaseStockIssue,
   type PlannedIssueLine,
 } from '../helpers/case-stock-issue.planner';
+import { findCaseIssueBlocker } from '../helpers/case-stock-issue.blocker';
 import { readIssuePending } from '../helpers/garage-issue-source.mapper';
 import { InventoryMovementsGarageIssueCommandService } from './inventory-movements-garage-issue-command.service';
-import { InventoryMovementsGarageIssueQueryService } from './inventory-movements-garage-issue-query.service';
 
 /** Phiếu xuất kho liên kết của một phiếu dịch vụ, trả ở chi tiết phiếu. */
 export interface CaseStockIssueRef {
@@ -75,17 +76,6 @@ const UUID_RE =
 
 const VOUCHER_NO_ATTEMPTS = 3;
 
-/** Lỗi unique của số phiếu (`ux_garage_stock_issues_voucher_no`), không phải unique một phiếu sống mỗi nguồn. */
-function isVoucherNoConflict(error: unknown): boolean {
-  const driver = (
-    error as { driverError?: { code?: string; constraint?: string } }
-  )?.driverError;
-  return (
-    driver?.code === '23505' &&
-    String(driver.constraint ?? '').includes('voucher_no')
-  );
-}
-
 /**
  * Giữ phiếu xuất kho của một phiếu dịch vụ khớp với trạng thái và dòng phụ tùng của phiếu.
  * Chạy trong transaction của lệnh phiếu dịch vụ. Phiếu xuất lấy hàng ở kho của chi nhánh ghi trên phiếu
@@ -99,7 +89,6 @@ export class GarageCaseStockIssueService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly command: InventoryMovementsGarageIssueCommandService,
-    private readonly query: InventoryMovementsGarageIssueQueryService,
     @Inject(GARAGE_ITEM_CATALOG) private readonly catalog: GarageItemCatalog,
     private readonly bus: FlowEventBus,
   ) {}
@@ -109,11 +98,15 @@ export class GarageCaseStockIssueService {
     return parseCaseStockIssueFrom(process.env.GARAGE_CASE_STOCK_ISSUE_FROM);
   }
 
-  /** Idempotent: gọi lại khi phiếu không đổi thì không sinh thêm phiếu xuất hay bút toán kho. */
+  /**
+   * Idempotent: gọi lại khi phiếu không đổi thì không sinh thêm phiếu xuất hay bút toán kho.
+   * `options.warehouseId`: đổi kho lấy hàng (null là trở về thứ tự mặc định); không truyền thì giữ kho đã chọn.
+   */
   async syncCase(
     m: EntityManager,
     caseId: string,
     actorId: string | null,
+    options: { warehouseId?: string | null } = {},
   ): Promise<CaseStockIssueSyncResult> {
     const enabledFrom = this.enabledFrom();
     if (!enabledFrom) return { action: 'NONE', issue: null };
@@ -134,6 +127,7 @@ export class GarageCaseStockIssueService {
       enabledFrom,
       lines,
       existing: existing && { status: existing.status, lines: existingLines },
+      rebuild: options.warehouseId !== undefined,
     });
     if (plan.action === 'NONE') {
       return { action: 'NONE', issue: existing && toRef(existing) };
@@ -152,12 +146,22 @@ export class GarageCaseStockIssueService {
       const draft = existing?.status === 'DRAFT' ? existing : null;
       if (existing && !draft) await this.retire(m, existing, actor, reason);
       const branchId = await resolveGarageBranchId(m, kase.branch_id);
-      const pending = await this.findBlocker(m, branchId, plan.lines, unknown);
+      const warehouseId =
+        options.warehouseId !== undefined
+          ? options.warehouseId
+          : await this.keptWarehouse(m, branchId, existing);
+      const pending = await findCaseIssueBlocker(
+        m,
+        { branchId, warehouseId },
+        plan.lines,
+        unknown,
+      );
       if (draft) {
         await this.command.updateDraft(
           draft.id,
           {
             branchId,
+            warehouseId,
             lines: plan.lines,
             extraData: { pending: pending ?? null },
           },
@@ -168,7 +172,7 @@ export class GarageCaseStockIssueService {
         issueId = await this.createDraft(
           m,
           kase,
-          branchId,
+          { branchId, warehouseId },
           plan.lines,
           pending,
           actor?.id ?? null,
@@ -200,7 +204,11 @@ export class GarageCaseStockIssueService {
    * Sau commit của lệnh phiếu dịch vụ: báo hạch toán chính phiếu (doanh thu không hóa đơn) và mọi phiếu xuất
    * của phiếu, kể cả đã hủy (giá vốn).
    */
-  async publishChanged(caseId: string, actorId: string | null): Promise<void> {
+  async publishChanged(
+    caseId: string,
+    actorId: string | null,
+    invoiceIds: string[] = [],
+  ): Promise<void> {
     const rows = (await this.dataSource.query(
       `SELECT "id" FROM "garage_stock_issues"
         WHERE "source_type" = $1 AND "source_id" = $2 AND "is_deleted" = false`,
@@ -213,6 +221,16 @@ export class GarageCaseStockIssueService {
         ids: [caseId, ...rows.map((row) => row.id)],
         actorId: validUuid(actorId),
       },
+      ...(invoiceIds.length
+        ? [
+            {
+              type: 'DOCUMENT_CHANGED' as const,
+              scope: 'INVOICE' as const,
+              ids: invoiceIds,
+              actorId: validUuid(actorId),
+            },
+          ]
+        : []),
     ]);
   }
 
@@ -287,49 +305,31 @@ export class GarageCaseStockIssueService {
     return { lines, unknownCodes };
   }
 
-  /** Lý do chưa ghi sổ được: mã chưa có trong danh mục, hoặc kho của chi nhánh không đủ (cộng cả hàng có và không có hóa đơn). */
-  private async findBlocker(
+  /** Kho người dùng đã chọn ở phiếu xuất trước; đổi chi nhánh hoặc kho đã ngừng dùng thì về mặc định. */
+  private async keptWarehouse(
     m: EntityManager,
     branchId: string,
-    lines: PlannedIssueLine[],
-    unknownCodes: string[],
-  ): Promise<GarageIssuePendingDto | null> {
-    if (unknownCodes.length > 0) {
-      return { reason: 'ITEM_NOT_IN_CATALOG', itemCodes: unknownCodes };
-    }
-    const ledger = INVENTORY_MOVEMENTS_GARAGE_LEDGER;
-    const balances = await m.find(ledger.tables.balance, {
-      where: {
-        ledgerScope: ledger.ledgerScope,
-        branchId,
-        itemCode: In(lines.map((line) => line.itemCode)),
-      } as never,
-    });
-    const onHand = new Map<string, number>();
-    for (const row of balances) {
-      onHand.set(
-        row.itemCode,
-        (onHand.get(row.itemCode) ?? 0) + Number(row.qtyOnHand ?? 0),
-      );
-    }
-    const short = lines
-      .filter((line) => (onHand.get(line.itemCode) ?? 0) < line.qty)
-      .map((line) => line.itemCode);
-    return short.length > 0
-      ? { reason: 'INSUFFICIENT_STOCK', itemCodes: short }
-      : null;
+    existing: InventoryMovementsGarageIssue | null,
+  ): Promise<string | null> {
+    if (!existing?.warehouseId) return null;
+    const row = await findSelectableWarehouse(
+      m,
+      branchId,
+      existing.warehouseId,
+    );
+    return row?.id ?? null;
   }
 
   private async createDraft(
     m: EntityManager,
     kase: CaseRow,
-    branchId: string,
+    place: { branchId: string; warehouseId: string | null },
     lines: PlannedIssueLine[],
     pending: GarageIssuePendingDto | null,
     actorId: string | null,
   ): Promise<string> {
     const voucherDate = new Date();
-    // Số phiếu lấy theo max + 1 nên hai lệnh cùng lúc có thể trùng số. Tạo trong savepoint và lấy số lại,
+    // Lõi cấp số có khóa, nhưng người khác vẫn có thể gõ tay đúng số đó. Tạo trong savepoint và lấy số lại,
     // để một lần trùng không làm hỏng transaction của lệnh phiếu dịch vụ.
     for (let attempt = 1; ; attempt++) {
       try {
@@ -337,9 +337,8 @@ export class GarageCaseStockIssueService {
           this.command.createDraft(
             { id: (validUuid(actorId) ?? null) as never, roles: [] },
             {
-              voucherNo: await this.query.nextVoucherNo(voucherDate, savepoint),
               voucherDate,
-              branchId,
+              ...place,
               partnerName: kase.customer_name,
               remarks: `Xuất theo phiếu dịch vụ ${kase.case_code}`,
               sourceType: GARAGE_ISSUE_SOURCE_CASE,
@@ -352,7 +351,10 @@ export class GarageCaseStockIssueService {
         );
         return saved.id;
       } catch (error) {
-        if (attempt >= VOUCHER_NO_ATTEMPTS || !isVoucherNoConflict(error)) {
+        if (
+          attempt >= VOUCHER_NO_ATTEMPTS ||
+          !isDocumentNoConflict(error, 'voucher_no')
+        ) {
           throw error;
         }
       }

@@ -228,6 +228,7 @@ if (idA) {
 for (const path of [
   '/cashflow-garage/debts/customers?pageSize=1',
   '/cashflow-garage/debts/overview',
+  '/cashflow-garage/debts/overview/excess/over-paid/cases?pageSize=1',
   '/cashflow-garage/debts/ledger?pageSize=1',
   '/cashflow-garage/vouchers?pageSize=1',
 ]) {
@@ -237,6 +238,31 @@ for (const path of [
     r.status === 200,
     `${r.status} ${short(r.d)}`,
   );
+}
+
+// Thu dư, chi dư, chi vượt phần NCC: thẻ và danh sách cùng lọc theo chi nhánh của header.
+for (const branch of BRANCHES) {
+  const overview = await call('GET', '/cashflow-garage/debts/overview', {
+    branch,
+  });
+  for (const [kind, field] of [
+    ['over-collected', 'overCollected'],
+    ['over-paid', 'overPaid'],
+    ['supplier-excess', 'supplierExcess'],
+  ]) {
+    const list = await call(
+      'GET',
+      `/cashflow-garage/debts/overview/excess/${kind}/cases?pageSize=1`,
+      { branch },
+    );
+    const card = overview.d?.metrics?.[field];
+    const total = list.d?.extraData?.summary?.excessAmount;
+    check(
+      `${kind} chi nhánh ${branch.slice(0, 8)}: thẻ = danh sách`,
+      card !== undefined && card === total,
+      `thẻ ${card}, danh sách ${total}`,
+    );
+  }
 }
 
 // Dọn: xóa mềm xe đã tạo.

@@ -2,6 +2,8 @@
 // GHI DB: gắn rồi gỡ một hóa đơn, chỉ chạy trên DB dev/demo khi GRAPH_SMOKE_WRITE=1.
 // Env: E2E_API_URL, E2E_PASSWORD, E2E_ADMIN_EMAIL (mặc định ai-test-admin),
 //      E2E_LIMITED_EMAIL (tùy chọn): tài khoản có quyền GARAGE nhưng không có quyền INVOICES, để kiểm che chứng từ.
+import { randomUUID } from 'node:crypto';
+
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
@@ -30,6 +32,7 @@ async function session(email) {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
+        'Idempotency-Key': randomUUID(),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,

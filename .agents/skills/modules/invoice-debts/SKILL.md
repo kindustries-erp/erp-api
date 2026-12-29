@@ -212,3 +212,33 @@ bun run build
 - V2 chỉ quản lý job, tiến độ, tải file; producer, tên file và fingerprint do service cũ truyền vào nên **nội dung xlsx và tên file không đổi**. URL, quyền, SSE, bộ field `ExportProgressEvent` giữ nguyên.
 - Khác biệt chủ ý: chuỗi thông báo thống nhất theo runner, job FAILED bị dọn sau TTL, `reused` thống nhất theo runner.
 - Spec bảo toàn file: `invoice-debts-export-background.v2.spec.ts`.
+
+## Công nợ V2 theo đối tác (`invoice-debts-finance`, 2026-12-24, KINDU-6134)
+- Module `src/v2/modules/invoice-debts-finance`, route `api/v2/invoice-debts-finance`, chỉ đọc. Không dùng lại query V1 trên `erp_invoices`: tính từ `finance_invoices` cộng sổ cấn trừ V2 qua helper `@/v2/core/data/invoices` (`INVOICE_DEBT_AGG_SQL`, `invoiceAmountSql`), cùng quy tắc với danh sách hóa đơn V2 và `partner-debt-analytics`.
+- `GET /`: mỗi đối tác một dòng (`id`, `taxCode`, `partnerName`, `invoiceCount`, `totalAmount`, `paidAmount`, `balanceAmount`, `maxAgingDays`, `lastInvoiceDate`). `partner_type=CUSTOMER` (mặc định, hóa đơn `OUT`, đối tác là bên mua) hoặc `SUPPLIER` (hóa đơn `IN`, đối tác là bên bán). Đối tác không có MST gom theo tên, `id` dạng `NAME:<tên>`. Tuổi nợ tính theo ngày Việt Nam, chỉ trên hóa đơn còn nợ. Mặc định xếp còn nợ giảm dần. Lọc thêm `payment_status` = `paid | partial | unpaid`.
+- Response list chuẩn v2 `{ items, pagination, summaries }`; `summary_keys` nhận `invoiceCount`, `totalAmount`, `paidAmount`, `balanceAmount`. Lọc cột, sắp xếp, gợi ý dùng helper chung `table-query` trên bảng nguồn là truy vấn con (`PARTNER_DEBTS_SQL` alias `p`); vì không có entity nên đếm bằng `COUNT(*)` thô, không dùng `getCount()`.
+- `GET /column-options`: `column`, `search`, `filters`, `partner_type`.
+- Quyền: `invoice_debts:read` hoặc `invoices:read`. Controller gắn `@BranchScoped()`, service lọc `branch_ids` theo `@CurrentBranchId()`.
+- Chi tiết một đối tác không có route riêng: web gọi `GET api/v2/invoices/partner-debt-analytics` và `GET api/v2/invoices?partner_tax_code=&direction=`.
+- Chưa có trong V2: khoản chưa phân bổ, cấn trừ từ trang công nợ, Dashboard, xuất Excel (vẫn ở V1 `erp-invoices/debts`).
+- Spec: `invoice-debts-query.service.spec.ts` (8 case). Smoke: `rbac-branch-scope` (4 kiểm tra công nợ V2).
+- Web: `erp-web/src/v2/modules/invoice-debts` (`pages/InvoiceDebtsPage.tsx` hai tab Phải thu, Phải trả; `drawers/partner-debt-drawer`), PageKey `invoice-debts-finance`. Trang V1 `/invoice-debts` giữ nguyên.
+
+## Công nợ V2 theo sổ cái 131/331 (2026-12-24, KINDU-6173)
+- Số chính của `GET api/v2/invoice-debts-finance` lấy từ dòng bút toán V2: phải thu là tài khoản `131*` (Nợ trừ Có), phải trả là `331*` (Có trừ Nợ). Tính bút toán `PENDING` và `POSTED` chưa xóa; `REJECTED`, `CANCELLED` không tính. Nhờ vậy gồm cả khoản không hóa đơn (Y=0).
+- `PARTNER_DEBTS_SQL` = lớp sổ cái (`helpers/ledger-debts.sql.ts`) `FULL JOIN` lớp hóa đơn cũ theo khóa `id`. Khóa: MST; `PARTNER:<id>` khi đối tác không MST; `UNASSIGNED` gom dòng 131/331 chưa có `partner_id`; `NAME:<tên>` chỉ có ở lớp hóa đơn.
+- Cột mới: `partnerId`, `ledgerDebit`, `ledgerCredit`, `ledgerBalance`, `ledgerBalanceY1`, `ledgerBalanceY0`, `pendingBalance`, `differenceAmount` (= số dư sổ cái trừ `balanceAmount` theo hóa đơn). Đều lọc, sắp xếp và tổng qua `summary_keys` được. Mặc định xếp `ledgerBalance` giảm dần.
+- Tham số `invoice_flag=0|1`: chỉ tính dòng sổ cái có Y tương ứng và chỉ giữ đối tác có dòng khớp; bỏ trống là tất cả. Chi nhánh lọc theo `branch_id` của dòng bút toán (lớp hóa đơn vẫn theo `branch_ids`).
+- `GET /ledger-lines?partner_key=&partner_type=&invoice_flag=&page=&pageSize=`: sổ chi tiết của một đối tác, mới nhất trước (`entryNo`, `entryDate`, `status`, `sourceType`, `sourceId`, `accountCode`, `invoiceFlag`, `debit`, `credit`, `branchId`). `partner_key` là `id` của dòng danh sách, đi qua tham số, không ghép chuỗi.
+- Đối tượng của dòng lấy từ `journal_entry_lines_finance.partner_id` (skill `business-partners-core`, mục danh mục dùng chung). Hóa đơn bán ra không có MST bên mua chưa tìm được đối tác nên rơi vào `UNASSIGNED`.
+- Xem gộp nhóm liên kết (2026-12-24, KINDU-6189): `group_links=1` trên danh sách và `column-options` gộp các đối tác nối nhau bằng liên kết `SAME_ENTITY` (hai chiều, bắc cầu, bỏ liên kết đã xóa mềm) thành một dòng khóa `GROUP:<id đối tác đại diện>`; các cột tiền cộng lại, tên và MST lấy của đối tác đại diện, `memberCount` là số đối tác của nhóm, `members` là các dòng đã gộp (`id`, `taxCode`, `partnerName`, `ledgerBalance`, `balanceAmount`). Không gộp thì `memberCount` = 1, `members` = null. `ledger-lines` nhận `partner_key=GROUP:<id>` và trả dòng của cả nhóm; khóa sai trả rỗng. SQL ở `helpers/partner-group-debts.sql.ts`. Tổng toàn bảng không đổi khi bật gộp.
+- Chưa làm: Tổng quan, xuất Excel, cấn trừ từ trang V2; phần hóa đơn của dòng nhóm (web chỉ hiện sổ chi tiết và danh sách thành viên).
+- Spec: `invoice-debts-query.service.spec.ts` (11 case). Smoke: `rbac-branch-scope` thêm 2 kiểm tra sổ chi tiết.
+- Web: cột sổ cái, ô lọc Y (`data-testid="invoice-debts-flag-filter"`), drawer có `PartnerDebtLedgerLines` (`data-testid="partner-debt-ledger"`), bấm nguồn mở chứng từ qua `JournalSourceLink` của `@/v2/core/journal-entries`. `tableId` đổi thành `erp-invoice-debts-ledger-v2-<tab>`.
+
+## Số dư chờ hóa đơn (2026-12-25, KINDU-6234)
+
+- `GET api/v2/invoice-debts-finance/pending-invoices?partner_type=SUPPLIER|CUSTOMER&search=&page=&pageSize=` (mặc định `SUPPLIER`, cùng quyền và phạm vi chi nhánh với danh sách công nợ). Mỗi dòng là một đối tượng ở một chi nhánh: `partnerId`, `taxCode`, `partnerName`, `branch*`, `balance`, `pendingBalance`, `firstEntryDate`, `lastEntryDate`; `extraData` có `accountId`, `totalBalance`, `totalPendingBalance`.
+- `SUPPLIER` đọc TK treo bên mua (335), `CUSTOMER` đọc bên bán (3387). `balance` = Có trừ Nợ, tính bút toán chờ duyệt và đã duyệt. Số âm là hóa đơn đã tất toán nhiều hơn số treo.
+- `PendingInvoiceBalanceService`, SQL ở `helpers/pending-invoice-balances.sql.ts`.
+- Web: tab "Chờ hóa đơn" ở trang Công nợ V2 (`components/organisms/pending-invoice-panel`), E2E `garage-pending-invoices`.

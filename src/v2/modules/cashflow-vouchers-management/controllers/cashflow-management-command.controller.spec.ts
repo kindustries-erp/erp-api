@@ -54,13 +54,28 @@ describe('Controller danh mục', () => {
   });
 
   it('số dư: đúng loại theo route', async () => {
-    const balances = { listBalances: jest.fn(), removeBalance: jest.fn() };
+    const balances = {
+      listBalances: jest.fn(),
+      removeBalance: jest.fn(),
+      assertOwnerInBranch: jest.fn(),
+      assertBalanceInBranch: jest.fn(),
+    };
     const ctrl = new CashflowMasterBalancesController(
       balances as unknown as CashflowMasterBalanceService,
     );
-    await ctrl.listCashBalances({ cashBookId: 'cb' });
+    await ctrl.listCashBalances({ cashBookId: 'cb' }, 'b-dt');
+    expect(balances.assertOwnerInBranch).toHaveBeenCalledWith(
+      'CASH',
+      'cb',
+      'b-dt',
+    );
     expect(balances.listBalances).toHaveBeenCalledWith('CASH', 'cb');
-    await ctrl.removeBankBalance('x');
+    await ctrl.removeBankBalance('x', undefined);
+    expect(balances.assertBalanceInBranch).toHaveBeenCalledWith(
+      'BANK',
+      'x',
+      undefined,
+    );
     expect(balances.removeBalance).toHaveBeenCalledWith('BANK', 'x');
   });
 });

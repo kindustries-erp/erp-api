@@ -35,6 +35,14 @@ export type FinanceGraphRootType = 'GARAGE_CASE' | 'INVOICE' | 'BANK_TXN';
  * phiếu lấy từ `readCaseSettlements` nên luôn khớp danh sách thu chi. Người gọi phải kiểm quyền xem
  * chứng từ gốc trước.
  */
+/** Bảng chứa chi nhánh của từng loại chứng từ; tên bảng cố định trong mã, không lấy từ dữ liệu. */
+const BRANCH_TABLES: Partial<Record<GraphNode['docType'], string>> = {
+  INVOICE: 'finance_invoices',
+  BANK_TXN: 'cashflow_vouchers_management',
+  JOURNAL_ENTRY: 'journal_entries_finance',
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class FinanceGraphReader {
   constructor(
@@ -127,5 +135,38 @@ export class FinanceGraphReader {
         ...manual.map((row) => caseManualEdge(caseId, row)),
       ],
     };
+  }
+
+  /**
+   * Chi nhánh của các chứng từ có chi nhánh (hóa đơn, dòng tiền, bút toán). Loại khác và khoản ghi tay
+   * không có trong kết quả, nên lõi che với người bị giới hạn chi nhánh.
+   */
+  async branchesOf(
+    nodes: Pick<GraphNode, 'id' | 'docType'>[],
+  ): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>();
+    for (const [docType, table] of Object.entries(BRANCH_TABLES)) {
+      const ids = nodes
+        .filter((node) => node.docType === docType && UUID.test(node.id))
+        .map((node) => node.id);
+      if (!ids.length) continue;
+      const rows: {
+        id: string;
+        branch_id: string | null;
+        branch_ids: unknown;
+      }[] = await this.dataSource.query(
+        `SELECT t.id::text AS id, to_jsonb(t)->>'branch_id' AS branch_id,
+                to_jsonb(t)->'branch_ids' AS branch_ids
+           FROM "${table}" t WHERE t.id = ANY($1::uuid[])`,
+        [ids],
+      );
+      for (const row of rows) {
+        const list = Array.isArray(row.branch_ids)
+          ? row.branch_ids.map(String)
+          : [];
+        result.set(row.id, row.branch_id ? [row.branch_id, ...list] : list);
+      }
+    }
+    return result;
   }
 }

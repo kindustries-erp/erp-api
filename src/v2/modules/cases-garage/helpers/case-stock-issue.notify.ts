@@ -27,8 +27,15 @@ export interface CaseStockIssueSyncPort {
     caseId: string,
     manager?: EntityManager,
   ): Promise<CaseStockIssueRef | null>;
-  /** Báo cho hạch toán sau khi lệnh đã commit: phiếu xuất của phiếu dịch vụ có thể đã đổi. */
-  publishChanged(caseId: string, actorId: string | null): Promise<void>;
+  /**
+   * Báo cho hạch toán sau khi lệnh đã commit: phiếu xuất của phiếu dịch vụ có thể đã đổi.
+   * `invoiceIds`: hóa đơn vừa gỡ khỏi phiếu, bút toán của chúng không còn tất toán số treo của phiếu.
+   */
+  publishChanged(
+    caseId: string,
+    actorId: string | null,
+    invoiceIds?: string[],
+  ): Promise<void>;
 }
 
 /** Không có module kho (spec, môi trường chưa nạp) thì `null`. */
@@ -79,11 +86,16 @@ export async function notifyCaseStockChanged(
   moduleRef: ModuleRef | undefined,
   caseId: string,
   actorId?: string | null,
+  invoiceIds: string[] = [],
 ): Promise<void> {
   try {
     const port = resolvePort(moduleRef);
     if (!port?.enabledFrom()) return;
-    await port.publishChanged(caseId, actorId || null);
+    if (invoiceIds.length) {
+      await port.publishChanged(caseId, actorId || null, invoiceIds);
+    } else {
+      await port.publishChanged(caseId, actorId || null);
+    }
   } catch {
     // Sau commit: bỏ qua, không làm hỏng phản hồi của lệnh đã thành công.
   }

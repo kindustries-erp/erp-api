@@ -33,6 +33,7 @@ import {
   INVOICE_SEARCH_COLUMNS,
   INVOICE_SUMMARY_COLUMNS,
   INVOICE_TABLE_COLUMNS,
+  PDF_STATUS_SQL,
   takeInvoiceBranchFilter,
 } from '../helpers/invoice-table-columns';
 import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
@@ -46,9 +47,11 @@ import {
 /** Đếm file đính kèm chưa xóa của hóa đơn (bảng `file_attachments`, owner INVOICE). */
 export const ATTACHMENT_COUNT_SQL = `(SELECT COUNT(*)::int FROM file_attachments fa WHERE fa.owner_type = 'INVOICE' AND fa.owner_id = e.id AND fa.is_deleted = false)`;
 
+export type InvoicePdfStatus = 'AVAILABLE' | 'FAILED' | 'MISSING';
+
 /** Hóa đơn kèm các số công nợ (tính trong SQL, không lưu cột). */
 export type FinanceInvoiceListRow = Invoice &
-  InvoiceAmounts & { attachmentCount: number };
+  InvoiceAmounts & { attachmentCount: number; pdfStatus: InvoicePdfStatus };
 export type InvoiceListRow = FinanceInvoiceListRow;
 
 export interface InvoiceCategoryRef {
@@ -81,10 +84,13 @@ export class FinanceInvoiceQueryService {
     private readonly itemRepo: Repository<InvoiceItem>,
   ) {}
 
-  async findAll(query: QueryInvoiceDto): Promise<InvoicePageResult> {
+  async findAll(
+    query: QueryInvoiceDto,
+    scopeBranchId?: string,
+  ): Promise<InvoicePageResult> {
     const page = Math.max(1, Number(query.page) || 1);
     const pageSize = Math.max(1, Math.min(200, Number(query.pageSize) || 20));
-    const qb = this.baseQuery();
+    const qb = this.baseQuery(scopeBranchId);
 
     const keyword = query.search?.trim();
     if (keyword && INVOICE_SEARCH_COLUMNS.length > 0) {
@@ -134,6 +140,7 @@ export class FinanceInvoiceQueryService {
     INVOICE_AMOUNT_FIELDS.forEach(({ key, sql }) => qb.addSelect(sql, key));
     const { entities, raw } = await qb
       .addSelect(ATTACHMENT_COUNT_SQL, 'attachmentCount')
+      .addSelect(PDF_STATUS_SQL, 'pdfStatus')
       .offset((page - 1) * pageSize)
       .limit(pageSize)
       .getRawAndEntities<Record<string, unknown>>();
@@ -145,6 +152,7 @@ export class FinanceInvoiceQueryService {
       return Object.assign(entity, {
         ...readInvoiceAmounts(extra),
         attachmentCount: Number(extra?.attachmentCount ?? 0),
+        pdfStatus: (extra?.pdfStatus ?? 'MISSING') as InvoicePdfStatus,
       });
     });
     return {
@@ -167,11 +175,12 @@ export class FinanceInvoiceQueryService {
     page: number,
     pageSize: number,
     filters: unknown,
+    scopeBranchId?: string,
   ): Promise<TableOptionsPage> {
     const def = resolveTableColumn(INVOICE_TABLE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
 
-    const qb = this.baseQuery();
+    const qb = this.baseQuery(scopeBranchId);
     const { payload, branchValues } = takeInvoiceBranchFilter(
       parseOptionsFilterPayload(filters),
     );
@@ -257,7 +266,7 @@ export class FinanceInvoiceQueryService {
   }
 
   /** Số liệu chip tab tháng hiện tại (theo giờ VN) theo khung `V2StatsResponse`. */
-  async getStats(now: Date = new Date()) {
+  async getStats(now: Date = new Date(), scopeBranchId?: string) {
     const vnMonth = new Date(now.getTime() + 7 * 3600 * 1000)
       .toISOString()
       .slice(0, 7);
@@ -267,8 +276,10 @@ export class FinanceInvoiceQueryService {
       count: string;
       totalAmount: string;
       preVatAmount: string;
-    }[] = await this.repo
-      .createQueryBuilder('inv')
+    }[] = await this.scopeStats(
+      this.repo.createQueryBuilder('inv'),
+      scopeBranchId,
+    )
       .select('inv.direction', 'direction')
       .addSelect('COUNT(*)', 'count')
       .addSelect('COALESCE(SUM(inv.total_amount), 0)', 'totalAmount')
@@ -309,11 +320,24 @@ export class FinanceInvoiceQueryService {
     };
   }
 
-  private baseQuery(): SelectQueryBuilder<Invoice> {
+  /** `scopeBranchId`: chỉ lấy hóa đơn gắn chi nhánh đó (trang trong nhóm đơn vị, quyền giới hạn chi nhánh). */
+  private baseQuery(scopeBranchId?: string): SelectQueryBuilder<Invoice> {
     const qb = this.repo
       .createQueryBuilder('e')
       .where('e.isDeleted = :isDeleted', { isDeleted: false });
+    if (scopeBranchId) {
+      qb.andWhere(':scopeBranchId = ANY(e.branchIds)', { scopeBranchId });
+    }
     return applyNetOffJoin(qb);
+  }
+
+  private scopeStats(
+    qb: SelectQueryBuilder<Invoice>,
+    scopeBranchId?: string,
+  ): SelectQueryBuilder<Invoice> {
+    return scopeBranchId
+      ? qb.andWhere(':scopeBranchId = ANY(inv.branch_ids)', { scopeBranchId })
+      : qb;
   }
 
   /** Tham số lọc đứng riêng: chiều hóa đơn, MST đối tác và thẻ (tag). */

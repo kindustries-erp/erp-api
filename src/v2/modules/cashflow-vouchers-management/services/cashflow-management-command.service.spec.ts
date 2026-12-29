@@ -46,7 +46,10 @@ function setup(
       Promise.resolve(fn(manager)),
     ),
   };
-  const codes = { next: jest.fn().mockResolvedValue('BNK-20261210-0001') };
+  const codes = {
+    lockSeries: jest.fn().mockResolvedValue(undefined),
+    next: jest.fn().mockResolvedValue('BNK-20261210-0001'),
+  };
   const posting = { reallocate: jest.fn().mockResolvedValue(undefined) };
   const svc = new CashflowManagementCommandService(
     dataSource as unknown as DataSource,
@@ -82,6 +85,10 @@ describe('CashflowManagementCommandService.createManual', () => {
     const row = await svc.createManual(manual(), 'user-1');
 
     expect(codes.next).toHaveBeenCalledWith(manager, 'BANK', '2026-12-11');
+    expect(codes.lockSeries).toHaveBeenCalledWith(manager, 'BANK');
+    expect(codes.lockSeries.mock.invocationCallOrder[0]).toBeLessThan(
+      codes.next.mock.invocationCallOrder[0],
+    );
     expect(saved[0]).toMatchObject({
       voucherCode: 'BNK-20261210-0001',
       voucherType: 'RECEIPT',

@@ -6,6 +6,7 @@ import { GarageVoucherAllocationService } from './garage-voucher-allocation.serv
 import { GarageVoucherCaseSplitService } from './garage-voucher-case-split.service';
 import {
   memoryIdempotency,
+  noNetting,
   voucherCommands,
 } from '../testing/voucher-flow.testing';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
@@ -29,6 +30,7 @@ function setup() {
     db.dataSource,
     { publish: jest.fn().mockResolvedValue(undefined) } as never,
     memoryIdempotency(),
+    noNetting(),
     new CashflowVoucherGarageCommandService({
       next: async () => `PC-${Math.random()}`,
     } as never),

@@ -2,6 +2,7 @@ import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac/enums';
 import { UpdateApprovalSettingDto } from '@/v2/core/engines/approval/dto/approval-action.dto';
@@ -20,6 +21,8 @@ export interface ApprovalConfigOptions {
   /** Resource quyền của chứng từ (dùng để liệt kê người duyệt). */
   resource: ErpResource;
   tag: string;
+  /** Cho tài khoản bị giới hạn chi nhánh gọi (họ chứng từ đã lọc theo chi nhánh). */
+  branchScoped?: boolean;
 }
 
 /**
@@ -72,5 +75,7 @@ export function createApprovalConfigController(opts: ApprovalConfigOptions) {
       return { docType: row.docType, approvalEnabled: row.approvalEnabled };
     }
   }
+  // Cấu hình duyệt chung toàn công ty, không chứa dữ liệu chi nhánh: cho tài khoản giới hạn chi nhánh đọc.
+  if (opts.branchScoped) BranchScoped()(ApprovalConfigController);
   return ApprovalConfigController;
 }

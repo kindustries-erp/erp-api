@@ -22,6 +22,13 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` :: ${detail}`}`);
 };
 
+const skipped = [];
+/** Mục không kiểm được vì DB thiếu dữ liệu: báo riêng, không tính là đạt. */
+const skip = (name, reason) => {
+  skipped.push(name);
+  console.log(`BỎ QUA ${name} :: ${reason}`);
+};
+
 const login = await fetch(`${BASE}/api/v2/auth-sessions/login`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -196,26 +203,47 @@ check(
     (unlinkedRows.d?.items ?? []).every((r) => r.invoices?.length === 0),
   JSON.stringify(linkedRows.d?.items?.[0]?.invoices ?? null).slice(0, 200),
 );
-const invoiceNo = linkedRows.d?.items?.[0]?.invoices?.[0]?.invoiceNo;
-const byNo = await call(
-  `${V2}?${qs({ pageSize: 20, column_operators: JSON.stringify({ invoiceNo: { operator: 'contains', value: invoiceNo ?? '' } }) })}`,
-);
-check(
-  'A6 lọc số hóa đơn chỉ trả dòng chứa số đó',
-  byNo.ok &&
-    byNo.d.items.length > 0 &&
-    byNo.d.items.every((r) =>
-      r.invoices.some((i) => i.invoiceNo?.includes(invoiceNo)),
-    ),
-  `${invoiceNo} ${byNo.status} ${byNo.message}`,
-);
-for (const column of ['linkStatus', 'invoiceNo']) {
-  const o = await call(`${V2}/column-options?${qs({ column })}`);
+/** Lọc và column-options theo số hóa đơn; chạy ở A6 (dữ liệu có sẵn) và C2c (dòng vừa link). */
+const checkInvoiceNoColumn = async (label, invoiceNo) => {
+  const byNo = await call(
+    `${V2}?${qs({ pageSize: 20, column_operators: JSON.stringify({ invoiceNo: { operator: 'contains', value: invoiceNo } }) })}`,
+  );
   check(
-    `A6 column-options ${column}`,
+    `${label} lọc số hóa đơn chỉ trả dòng chứa số đó`,
+    byNo.ok &&
+      byNo.d.items.length > 0 &&
+      byNo.d.items.every((r) =>
+        r.invoices.some((i) => i.invoiceNo?.includes(invoiceNo)),
+      ),
+    `${invoiceNo} ${byNo.status} ${byNo.message}`,
+  );
+  const o = await call(`${V2}/column-options?${qs({ column: 'invoiceNo' })}`);
+  check(
+    `${label} column-options invoiceNo`,
     o.ok && (o.d?.items ?? []).length > 0,
     `${o.status} ${o.message}`,
   );
+};
+const statusOptions = await call(
+  `${V2}/column-options?${qs({ column: 'linkStatus' })}`,
+);
+check(
+  'A6 column-options linkStatus',
+  statusOptions.ok && (statusOptions.d?.items ?? []).length > 0,
+  `${statusOptions.status} ${statusOptions.message}`,
+);
+const invoiceNo = (linkedRows.d?.items ?? [])
+  .flatMap((r) => r.invoices ?? [])
+  .find((i) => i.invoiceNo)?.invoiceNo;
+if (invoiceNo) {
+  await checkInvoiceNoColumn('A6', invoiceNo);
+} else if (linkedRows.ok && linkedRows.d?.pagination?.total === 0) {
+  skip(
+    'A6 lọc và column-options số hóa đơn',
+    'DB không có dòng tiền nào gắn hóa đơn; chế độ ghi kiểm ở C2c',
+  );
+} else {
+  check('A6 dòng LINKED có số hóa đơn', false, `${linkedRows.status}`);
 }
 
 // --- A7. Cột Đối tác lọc/sắp theo tên đang hiện (danh mục, rồi tên chép từ sao kê, rồi tên đối ứng)
@@ -343,13 +371,32 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     locked.status === 400,
     String(locked.status),
   );
-  const badPair = await send('PATCH', `${V2}/${row?.id}`, {
+  // Nhóm luôn suy từ mục đích; chỉ chặn mục đích sai chiều thu chi (KINDU-5930/5931).
+  const capital = await send('PATCH', `${V2}/${row?.id}`, {
     cashflowPurpose: 'CAPITAL',
   });
   check(
-    'B3 chặn mục đích sai phân loại (400)',
-    badPair.status === 400,
-    String(badPair.status),
+    'B3 góp vốn trên phiếu thu: nhóm tự thành FINANCING',
+    capital.ok &&
+      capital.d?.cashflowPurpose === 'CAPITAL' &&
+      capital.d?.cashflowClassification === 'FINANCING',
+    `${capital.status} ${capital.message} ${capital.d?.cashflowClassification}`,
+  );
+  const wrongDirection = await send('PATCH', `${V2}/${row?.id}`, {
+    cashflowPurpose: 'SUPPLIER_PAYMENT',
+  });
+  check(
+    'B3 chặn mục đích sai chiều: trả NCC trên phiếu thu (400)',
+    wrongDirection.status === 400,
+    `${wrongDirection.status} ${wrongDirection.message}`,
+  );
+  const restored = await send('PATCH', `${V2}/${row?.id}`, {
+    cashflowPurpose: 'CUSTOMER_PAYMENT',
+  });
+  check(
+    'B3 đổi lại khách trả tiền: nhóm về OPERATING',
+    restored.ok && restored.d?.cashflowClassification === 'OPERATING',
+    `${restored.status} ${restored.message}`,
   );
   const v1After = await call(
     `/api/v1/bank-transactions-core/transactions/${row?.id}`,
@@ -923,6 +970,10 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
     `ready=${linkReady} invoiceNo=${linkedNo}`,
   );
 
+  // C2c. Dòng vừa link phải lọc được theo số hóa đơn (A6 bỏ qua khi DB chưa có link nào)
+  if (linkedNo) await checkInvoiceNoColumn('C2c', String(linkedNo));
+  else check('C2c hóa đơn vừa link có số', false, 'thiếu invoiceNo');
+
   const relinked = await sendLink(
     'POST',
     `/invoices/${invoice}/voucher-links`,
@@ -1033,5 +1084,8 @@ if (process.env.CASHFLOW_SMOKE_WRITE === '1') {
 }
 
 const failed = results.filter((r) => !r).length;
-console.log(`\n${results.length - failed}/${results.length} PASS`);
+console.log(
+  `\n${results.length - failed}/${results.length} PASS` +
+    (skipped.length ? `, bỏ qua ${skipped.length}` : ''),
+);
 process.exit(failed ? 1 : 0);

@@ -265,7 +265,7 @@ export class GarageProcurementRequestsService {
       lines.map((l) => ({
         id: l.id,
         lineNo: l.lineNo,
-        lineType: l.lineType as 'GOODS' | 'SERVICE',
+        lineType: l.lineType as 'GOODS' | 'SERVICE' | 'EXPENSE',
         itemId: l.itemId,
         itemCode: l.itemCode,
         itemName: l.itemName,

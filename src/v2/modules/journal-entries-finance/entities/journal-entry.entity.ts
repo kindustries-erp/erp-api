@@ -16,8 +16,16 @@ import { JournalEntryLineEntity } from './journal-entry-line.entity';
 })
 @Index('UQ_journal_entries_finance_live_source', ['sourceType', 'sourceId'], {
   unique: true,
-  where: `"is_deleted" = false AND "source_id" IS NOT NULL AND "status" IN ('PENDING', 'POSTED')`,
+  where: `"is_deleted" = false AND "source_id" IS NOT NULL AND "status" IN ('PENDING', 'POSTED') AND "invoice_flag" IS NULL`,
 })
+@Index(
+  'UQ_journal_entries_finance_live_book',
+  ['sourceType', 'sourceId', 'invoiceFlag'],
+  {
+    unique: true,
+    where: `"is_deleted" = false AND "source_id" IS NOT NULL AND "status" IN ('PENDING', 'POSTED') AND "invoice_flag" IS NOT NULL`,
+  },
+)
 export class JournalEntryEntity extends CoreSoftDeletableEntity {
   @Column({ type: 'varchar', length: 50, name: 'entry_no', nullable: true })
   entryNo: string | null;
@@ -50,6 +58,10 @@ export class JournalEntryEntity extends CoreSoftDeletableEntity {
   @Column({ type: 'date', name: 'document_date', nullable: true })
   documentDate: string | null;
 
+  /** Đối tượng của bút toán (danh mục đối tác gốc); các dòng 131/331 lấy theo cột này. */
+  @Column({ type: 'uuid', name: 'partner_id', nullable: true })
+  partnerId: string | null;
+
   @Column({ type: 'text', name: 'description', nullable: true })
   description: string | null;
 
@@ -72,6 +84,10 @@ export class JournalEntryEntity extends CoreSoftDeletableEntity {
     default: 0,
   })
   totalAmount: string;
+
+  /** Sổ của bút toán: 1 có hóa đơn, 0 không hóa đơn, null khi chưa rõ hoặc bút toán cũ còn trộn hai sổ. */
+  @Column({ type: 'smallint', name: 'invoice_flag', nullable: true })
+  invoiceFlag: number | null;
 
   @Column({ type: 'uuid', name: 'branch_ids', array: true, default: '{}' })
   branchIds: string[];

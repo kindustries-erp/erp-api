@@ -41,6 +41,7 @@ import { toImportPreviewResponse } from '../import/employee-import.mapper';
 import { EmployeeImportService } from '../import/employee-import.service';
 
 const TEMPLATE_FILENAME = 'Mau_import_nhan_vien.xlsx';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 
 /** Import nhân viên từ Excel/CSV. Tách khỏi controller CRUD; dùng chung tiền tố `api/v2/employees`. */
 @ApiTags('employees')
@@ -55,6 +56,7 @@ export class EmployeeImportController {
     action: ErpAction.READ,
   })
   @ApiOperation({ summary: 'Tải file mẫu import nhân viên' })
+  @BranchScoped()
   @Get('import/template')
   async downloadTemplate(@Res() res: Response): Promise<void> {
     const buffer = await this.importService.buildEmployeeTemplate();

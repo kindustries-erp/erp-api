@@ -51,22 +51,25 @@ export const accountsOfRow = (
 
 /**
  * Dòng sổ kho của chứng từ: số lượng, giá và ngăn hóa đơn đúng như lúc ghi sổ. Đọc thẳng sổ để phần
- * xuất từ hai ngăn không phải lưu lại trên dòng phiếu. `$1` loại chứng từ, `$2` danh sách id.
+ * xuất từ hai ngăn không phải lưu lại trên dòng phiếu.
+ * Bỏ dòng `TRANSFER` (chuyển kho trong chi nhánh): giá trị tồn của chi nhánh không đổi. `$1` loại chứng từ, `$2` danh sách id.
  */
 export const STOCK_LEDGER_SQL = `
-  SELECT t.document_id, t.item_code, t.invoice_flag,
+  SELECT t.document_id, t.item_code, t.invoice_flag, t.branch_id,
          (t.qty_in > 0) AS is_in,
          round((t.qty_in + t.qty_out) * t.unit_cost, 2) AS amount,${ITEM_ACCOUNT_COLUMNS}
     FROM garage_stock_transactions t${itemAccountJoins('t.item_code')}
    WHERE t.document_type = $1
      AND t.document_id = ANY($2::uuid[])
      AND t.transaction_type NOT LIKE '%\\_CANCEL'
+     AND t.transaction_type <> 'TRANSFER'
    ORDER BY t.document_id, t.created_at, t.id
 `;
 
 export interface StockLedgerRow extends ItemAccountRow {
   document_id: string;
   item_code: string;
+  branch_id?: string | null;
   invoice_flag: number;
   is_in: boolean;
   amount: string | number;
@@ -93,9 +96,10 @@ export class PostingLineBag {
     accountId: string | null,
     amount: string | number,
     invoiceFlag: PostingInvoiceFlag,
+    branchId?: string,
   ): void {
     if (!accountId) this.missing = true;
-    this.put(side, accountId, amount, invoiceFlag);
+    this.put(side, accountId, amount, invoiceFlag, branchId);
   }
 
   /** Vế đối ứng chưa xác định: để kế toán chọn (tài khoản tạm), không phải lỗi cấu hình mã hàng. */
@@ -127,13 +131,21 @@ export class PostingLineBag {
     accountId: string | null,
     amount: string | number,
     invoiceFlag: PostingInvoiceFlag,
+    branchId?: string,
   ): void {
     const value = cents(amount);
     if (value <= 0) return;
     if (side === 'DEBIT') this.debit += value;
-    const key = `${side}|${accountId ?? ''}|${invoiceFlag}`;
+    const key = `${side}|${accountId ?? ''}|${invoiceFlag}|${branchId ?? ''}`;
     const found = this.sums.get(key);
     if (found) found.value += value;
-    else this.sums.set(key, { side, accountId, invoiceFlag, value });
+    else
+      this.sums.set(key, {
+        side,
+        accountId,
+        invoiceFlag,
+        value,
+        ...(branchId && { branchId }),
+      });
   }
 }

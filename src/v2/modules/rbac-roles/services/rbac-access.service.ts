@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import {
   ErpAction,
   ErpResource,
+  mergePermissionGrants,
   RbacAccessService,
 } from '@/v2/core/platform/rbac';
 import { RbacPermission } from '../entities/rbac-permission.entity';
@@ -82,14 +83,7 @@ export class TypeOrmRbacAccessService extends RbacAccessService {
       }
     }
 
-    const uniquePermissionsMap = new Map<string, RbacPermission>();
-    for (const p of permissions) {
-      const key = `${p.resource}:${p.action}`;
-      if (!uniquePermissionsMap.has(key)) {
-        uniquePermissionsMap.set(key, p);
-      }
-    }
-
-    return Array.from(uniquePermissionsMap.values());
+    // Gộp quyền trùng giữa các vai trò mà vẫn giữ phạm vi chi nhánh (conditions.branchIds).
+    return mergePermissionGrants(permissions);
   }
 }

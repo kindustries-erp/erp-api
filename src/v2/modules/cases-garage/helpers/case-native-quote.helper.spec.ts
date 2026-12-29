@@ -188,15 +188,24 @@ describe('priceNativeQuote', () => {
     });
   });
 
-  it.each([
-    'insurerReceivableAmount',
-    'deductibleAmount',
-    'penaltyAmount',
-    'insurerCommissionAmount',
-  ])('xe không bảo hiểm nhập %s thì 400', (key) => {
-    expect(() => priceNativeQuote(LINES, quoteOf({ [key]: 1000 }))).toThrow(
-      BadRequestException,
+  it.each(['insurerReceivableAmount', 'deductibleAmount', 'penaltyAmount'])(
+    'xe không bảo hiểm nhập %s thì 400',
+    (key) => {
+      expect(() => priceNativeQuote(LINES, quoteOf({ [key]: 1000 }))).toThrow(
+        BadRequestException,
+      );
+    },
+  );
+
+  it('xe không bảo hiểm vẫn nhập được hoa hồng GĐV, tính vào chi phí', () => {
+    const base = priceNativeQuote(LINES, quoteOf({}));
+    const p = priceNativeQuote(
+      LINES,
+      quoteOf({ insurerCommissionAmount: 4000 }),
     );
+    expect(p.cost).toBe(base.cost + 4000);
+    expect(p.customer).toBe(base.customer);
+    expect(p.insurer).toBe(0);
   });
 
   it('chi phí gồm giá vốn dòng, chi phí ngoài phiếu và cả ba loại hoa hồng', () => {

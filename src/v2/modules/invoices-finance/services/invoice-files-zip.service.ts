@@ -56,12 +56,16 @@ export class InvoiceFilesZipService {
     private readonly storage: FileStorageGateway,
   ) {}
 
-  async preview(dto: InvoiceFilesZipDto): Promise<InvoiceFilesZipPreviewDto> {
-    const invoiceCount = await this.countInvoices(dto);
+  async preview(
+    dto: InvoiceFilesZipDto,
+    scopeBranchId?: string,
+  ): Promise<InvoiceFilesZipPreviewDto> {
+    const invoiceCount = await this.countInvoices(dto, scopeBranchId);
     const overLimit = invoiceCount > INVOICE_ZIP_MAX_INVOICES;
     const tasks: InvoiceZipTask[] = overLimit
       ? []
-      : planInvoiceZip(await this.loadInvoices(dto), dto.types).tasks;
+      : planInvoiceZip(await this.loadInvoices(dto, scopeBranchId), dto.types)
+          .tasks;
     return {
       invoiceCount,
       limit: INVOICE_ZIP_MAX_INVOICES,
@@ -74,13 +78,19 @@ export class InvoiceFilesZipService {
   }
 
   /** Kiểm mọi điều kiện trước khi ghi byte đầu tiên, để lỗi còn trả về dạng JSON. */
-  async prepare(dto: InvoiceFilesZipDto): Promise<InvoiceZipPlan> {
-    const count = await this.countInvoices(dto);
+  async prepare(
+    dto: InvoiceFilesZipDto,
+    scopeBranchId?: string,
+  ): Promise<InvoiceZipPlan> {
+    const count = await this.countInvoices(dto, scopeBranchId);
     if (count > INVOICE_ZIP_MAX_INVOICES)
       throw new BadRequestException(
         `Có ${count} hóa đơn, tối đa ${INVOICE_ZIP_MAX_INVOICES} hóa đơn mỗi lần tải. Vui lòng chọn kỳ ngắn hơn.`,
       );
-    const plan = planInvoiceZip(await this.loadInvoices(dto), dto.types);
+    const plan = planInvoiceZip(
+      await this.loadInvoices(dto, scopeBranchId),
+      dto.types,
+    );
     if (!plan.tasks.length)
       throw new BadRequestException(
         'Không có hóa đơn nào có file thuộc loại đã chọn.',
@@ -198,14 +208,21 @@ export class InvoiceFilesZipService {
     }
   }
 
-  private where(dto: InvoiceFilesZipDto): { sql: string; params: unknown[] } {
-    if (dto.ids)
-      return {
-        sql: 'e.is_deleted = false AND e.id = ANY($1::uuid[])',
-        params: [dto.ids],
-      };
+  private where(
+    dto: InvoiceFilesZipDto,
+    scopeBranchId?: string,
+  ): { sql: string; params: unknown[] } {
     const params: unknown[] = [];
     const conditions = ['e.is_deleted = false'];
+    if (scopeBranchId) {
+      params.push(scopeBranchId);
+      conditions.push(`$${params.length}::uuid = ANY(e.branch_ids)`);
+    }
+    if (dto.ids) {
+      params.push(dto.ids);
+      conditions.push(`e.id = ANY($${params.length}::uuid[])`);
+      return { sql: conditions.join(' AND '), params };
+    }
     const add = (sql: string, value?: string) => {
       if (!value) return;
       params.push(value);
@@ -217,8 +234,11 @@ export class InvoiceFilesZipService {
     return { sql: conditions.join(' AND '), params };
   }
 
-  private async countInvoices(dto: InvoiceFilesZipDto): Promise<number> {
-    const { sql, params } = this.where(dto);
+  private async countInvoices(
+    dto: InvoiceFilesZipDto,
+    scopeBranchId?: string,
+  ): Promise<number> {
+    const { sql, params } = this.where(dto, scopeBranchId);
     const [row] = await this.dataSource.query<{ total: string }[]>(
       `SELECT COUNT(*) AS total FROM finance_invoices e WHERE ${sql}`,
       params,
@@ -226,8 +246,11 @@ export class InvoiceFilesZipService {
     return Number(row.total);
   }
 
-  private loadInvoices(dto: InvoiceFilesZipDto): Promise<InvoiceZipSource[]> {
-    const { sql, params } = this.where(dto);
+  private loadInvoices(
+    dto: InvoiceFilesZipDto,
+    scopeBranchId?: string,
+  ): Promise<InvoiceZipSource[]> {
+    const { sql, params } = this.where(dto, scopeBranchId);
     return this.dataSource.query<InvoiceZipSource[]>(
       `SELECT e.id, TO_CHAR(e.invoice_date, 'YYYY-MM-DD') AS "date",
               e.serial_no AS "serialNo", e.invoice_no AS "invoiceNo",

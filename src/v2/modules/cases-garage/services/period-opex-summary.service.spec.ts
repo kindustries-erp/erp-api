@@ -47,4 +47,25 @@ describe('PeriodOpexSummaryService', () => {
     });
     expect(out.opex.total).toBe(7);
   });
+
+  it('từ 01/2027 bỏ khấu hao nhập tay, lấy số đã chốt ở sổ tài sản', async () => {
+    const find = jest
+      .fn()
+      .mockResolvedValue([row('KHAU_HAO', '900'), row('NHAN_SU', '7')]);
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce([{ id: 'pq', name: 'Phổ Quang' }])
+      .mockResolvedValueOnce([{ period: '2027-01', amount: 400 }]);
+    const service = new PeriodOpexSummaryService({
+      getRepository: () => ({ find }),
+      manager: { query },
+    } as never);
+    const out = await service.forMonth({ year: 2027, month: 1 });
+    expect(out.opex.total).toBe(407);
+    expect(query.mock.calls[1][1]).toEqual(['2027-01-01', '2027-01-01', 'pq']);
+
+    const before = await service.forMonth({ year: 2026, month: 12 });
+    expect(before.opex.total).toBe(907);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
 });

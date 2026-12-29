@@ -13,6 +13,7 @@ function setup(
 ) {
   const entries = {
     findOne: jest.fn().mockResolvedValue(entry),
+    find: jest.fn().mockResolvedValue(entry ? [entry] : []),
     update: jest.fn(),
     save: jest.fn((v: object) => Promise.resolve({ id: 'new', ...v })),
     create: jest.fn((v: object) => v),
@@ -76,6 +77,24 @@ describe('JournalEntryCommandService', () => {
     const { service } = setup({ ...pending, status: 'POSTED' });
     await expect(service.update('e1', {})).rejects.toThrow(BadRequestException);
     await expect(service.softDelete('e1')).rejects.toThrow(BadRequestException);
+  });
+
+  it('xóa áp cho cả cặp đang chờ, chặn khi cái kia đã ghi sổ', async () => {
+    const own = { ...pending, sourceType: 'INVOICE' as const, sourceId: 's1' };
+    const { service, entries } = setup(own);
+    entries.find.mockResolvedValue([own, { ...own, id: 'e2' }]);
+    await service.softDelete('e1');
+    expect(entries.update.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      'e1',
+      'e2',
+    ]);
+    entries.update.mockClear();
+    entries.find.mockResolvedValue([
+      own,
+      { ...own, id: 'e2', status: 'POSTED' },
+    ]);
+    await expect(service.softDelete('e1')).rejects.toThrow(/đã ghi sổ/);
+    expect(entries.update).not.toHaveBeenCalled();
   });
 
   it('sửa dòng lệch Nợ Có bị từ chối', async () => {
@@ -460,6 +479,37 @@ describe('JournalEntryCommandService', () => {
       expect(lines.insert.mock.calls[0][0]).toHaveLength(4);
     });
 
+    it('dòng rơi vào sổ chưa có bút toán: không ghi thiếu dòng, đánh dấu lệch nguồn', async () => {
+      const { service, manager, lines, entries } = setup(
+        { ...pending, invoiceFlag: 1 },
+        2,
+        split,
+      );
+      lines.find.mockResolvedValue([
+        {
+          accountId: '1561',
+          debit: '100',
+          credit: '0',
+          branchId: 'pq',
+          invoiceFlag: 0,
+          description: 'HD1',
+        },
+        {
+          accountId: '331-pq-1',
+          debit: '0',
+          credit: '100',
+          branchId: 'pq',
+          invoiceFlag: 1,
+          description: 'HD1',
+        },
+      ]);
+      await service.reallocate(manager, 'INVOICE', 's1', ['dt']);
+      expect(lines.insert).not.toHaveBeenCalled();
+      expect(entries.update).toHaveBeenCalledWith(expect.anything(), {
+        isStale: true,
+      });
+    });
+
     it('đổi chi nhánh chứng từ: chọn lại tài khoản con theo chi nhánh mới', async () => {
       const { service, manager, lines, entries } = setup(
         { ...pending, warnings: ['CHILD_ACCOUNT_MISSING'] },
@@ -493,10 +543,102 @@ describe('JournalEntryCommandService', () => {
           invoiceFlag: 1,
         }),
       ]);
-      expect(entries.update).toHaveBeenCalledWith('e1', {
-        branchIds: ['dt'],
-        warnings: [],
+      expect(entries.update).toHaveBeenCalledWith(
+        'e1',
+        expect.objectContaining({
+          branchIds: ['dt'],
+          warnings: [],
+        }),
+      );
+    });
+  });
+
+  describe('mỗi bút toán một sổ', () => {
+    const mixed = [
+      { accountId: 'a', debit: 10, credit: 0, invoiceFlag: 1 },
+      { accountId: 'b', debit: 0, credit: 10, invoiceFlag: 0 },
+    ];
+
+    it('bút toán nhập tay trộn hai sổ bị từ chối', async () => {
+      const { service } = setup(null);
+      await expect(
+        service.createManual(
+          { entryDate: '2026-12-01', description: 'x', lines: mixed },
+          'u1',
+        ),
+      ).rejects.toThrow('Mỗi bút toán chỉ thuộc một sổ');
+    });
+
+    it('bút toán nhập tay một sổ mang cờ của sổ đó', async () => {
+      const { service, entries } = setup(null);
+      await service.createManual(
+        {
+          entryDate: '2026-12-01',
+          description: 'x',
+          lines: mixed.map((l) => ({ ...l, invoiceFlag: 0 })),
+        },
+        'u1',
+      );
+      expect(entries.create).toHaveBeenCalledWith(
+        expect.objectContaining({ invoiceFlag: 0 }),
+      );
+    });
+
+    it('sửa dòng sang sổ khác với sổ của bút toán bị từ chối', async () => {
+      const { service } = setup({ ...pending, invoiceFlag: 1 });
+      await expect(
+        service.update('e1', {
+          lines: mixed.map((l) => ({ ...l, invoiceFlag: 0 })),
+        }),
+      ).rejects.toThrow('Mỗi bút toán chỉ thuộc một sổ');
+    });
+
+    it('gỡ hạch toán thì gỡ cả hai bút toán cặp', async () => {
+      const { service, manager, entries } = setup(null);
+      entries.find.mockResolvedValue([
+        { id: 'e1', status: 'POSTED', invoiceFlag: 1 },
+        { id: 'e0', status: 'PENDING', invoiceFlag: 0 },
+      ]);
+      await service.unpostSource(manager, 'INVOICE', 's1', 'u1');
+      expect(entries.update).toHaveBeenCalledWith(
+        'e1',
+        expect.objectContaining({ status: 'CANCELLED' }),
+      );
+      expect(entries.update).toHaveBeenCalledWith('e0', { isDeleted: true });
+    });
+
+    it('đổi chi nhánh thì mỗi bút toán cặp chỉ nhận dòng của sổ mình', async () => {
+      const { service, manager, entries, lines } = setup(null);
+      entries.find.mockResolvedValue([
+        { id: 'e1', status: 'PENDING', invoiceFlag: 1 },
+        { id: 'e0', status: 'PENDING', invoiceFlag: 0 },
+      ]);
+      const row = (accountId: string, debit: number, invoiceFlag: number) => ({
+        accountId,
+        debit: String(debit),
+        credit: String(debit ? 0 : 100),
+        branchId: 'pq',
+        invoiceFlag,
+        description: accountId === 'T' ? 'Chuyển giữa sổ' : 'HD1',
       });
+      lines.find.mockImplementation(
+        ({ where }: { where: { entryId: string } }) =>
+          Promise.resolve(
+            where.entryId === 'e1'
+              ? [row('1561', 100, 1), row('T', 0, 1)]
+              : [row('T', 100, 0), row('331', 0, 0)],
+          ),
+      );
+      await service.reallocate(manager, 'INVOICE', 's1', ['dt']);
+      const written = lines.insert.mock.calls.map((call: unknown[]) =>
+        (call[0] as { invoiceFlag: number; branchId: string }[]).map(
+          (l) => `${l.invoiceFlag}:${l.branchId}`,
+        ),
+      );
+      expect(written).toEqual([
+        ['1:dt', '1:dt'],
+        ['0:dt', '0:dt'],
+      ]);
     });
   });
 });

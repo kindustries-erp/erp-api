@@ -16,4 +16,4 @@ Bước này chỉ áp dụng khi chạy trong Claude Code. Agent khác bỏ qua
 1. Chỉ chạy khi repo đang có thay đổi local (`git diff --stat` không rỗng) trong đúng repo con. Nếu không có diff thì ghi "code-review: không có diff" và bỏ qua.
 2. Gọi skill `code-review` trên diff hiện tại, chỉ đọc: không `--fix`, không `--comment`, không `ultra`, không mức `max`. Dùng mức mặc định.
 3. Thêm mục "Review bổ sung (code-review)" vào cuối báo cáo, liệt kê finding đã xác minh kèm `file#dòng`. Nếu skill không khả dụng hoặc không chạy được thì ghi "chưa chạy" và lý do.
-4. Không tự sửa code theo finding. Finding chỉ là đầu vào cho bước đánh giá của workflow này.
+4. Bước review không tự sửa code. Finding là đầu vào cho bước đánh giá của workflow này; việc có sửa hay không theo quy định của workflow (với `erp-local-changes-audit`: mục "Chế độ trước commit").

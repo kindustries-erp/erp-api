@@ -1,5 +1,6 @@
 import {
   GOODS_USED_MESSAGE,
+  assertGoodsUnused,
   findReverseBlockedReason,
   toStockLines,
 } from './garage-receipt-process.helper';
@@ -58,5 +59,23 @@ describe('findReverseBlockedReason', () => {
 
   it('còn phiếu xuất hiệu lực thì chặn', async () => {
     expect((await run(1)).reason).toBe(GOODS_USED_MESSAGE);
+  });
+});
+
+describe('assertGoodsUnused: phiếu đang được hóa đơn bù', () => {
+  it('báo rõ số hóa đơn cần gỡ bù, không báo chung là hàng đã dùng', async () => {
+    const manager = {
+      query: jest
+        .fn()
+        .mockResolvedValue([{ invoiceNo: '000123' }, { invoiceNo: '000456' }]),
+      getRepository: jest.fn(),
+    };
+    await expect(
+      assertGoodsUnused(manager as never, { id: 'r1' } as never, []),
+    ).rejects.toThrow(
+      'Phiếu nhập đang được hóa đơn 000123, 000456 bù. Gỡ phần bù',
+    );
+    expect(manager.query.mock.calls[0][1]).toEqual(['r1']);
+    expect(manager.getRepository).not.toHaveBeenCalled();
   });
 });

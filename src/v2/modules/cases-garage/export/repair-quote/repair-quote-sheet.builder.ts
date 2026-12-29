@@ -1,5 +1,6 @@
 import type * as ExcelJS from 'exceljs';
 import type { RepairQuoteGroup, RepairQuoteModel } from './repair-quote.model';
+import { hasOverPayment } from './repair-quote-payment.model';
 import {
   ALL,
   estimateRowHeight,
@@ -115,6 +116,7 @@ export function buildRepairQuoteSheet(
     ['Đã TT', totals.paid],
     ['Còn phải TT', totals.remaining, true],
   ];
+  if (hasOverPayment(totals)) sums.push(['Thu dư', totals.over, true]);
   sums.forEach(([label, value, bold], i) => {
     g.put(top + i, 7, label, { bold }, 2);
     g.put(top + i, 9, value, { bold, align: 'right', numFmt: MONEY }, 2);

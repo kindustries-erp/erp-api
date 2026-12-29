@@ -93,6 +93,13 @@ export class BusinessPartnerQueryService {
     if (query.status) {
       qb.andWhere('e.status = :status', { status: query.status });
     }
+    if (query.groupKey) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM business_partner_scopes_management s
+                  WHERE s.partner_id = e.id AND s.group_key IN (:...groupKeys) AND s.is_deleted = false)`,
+        { groupKeys: query.groupKey.split(',') },
+      );
+    }
 
     const keyword = query.search?.trim();
     if (keyword && SEARCH_COLUMNS.length > 0) {

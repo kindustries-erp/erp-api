@@ -6,6 +6,7 @@ import { GarageDebtSettlementService } from '../services/garage-debt-settlement.
 import { GarageAllocationSyncService } from './garage-allocation-sync.service';
 import {
   memoryIdempotency,
+  noNetting,
   voucherCommands,
 } from '../testing/voucher-flow.testing';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
@@ -33,6 +34,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers,
     alloc,
     new GarageAllocationSyncService(projector as never, settlement, alloc),

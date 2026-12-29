@@ -6,18 +6,26 @@ import type {
   PostingSourcePort,
   PostingSyncRange,
 } from '@/v2/core/flows/posting';
+import { AssetDepreciationPostingAdapter } from './stock/asset-depreciation-posting.adapter';
+import { AssetMovementPostingAdapter } from './stock/asset-movement-posting.adapter';
+import { AssetReceiptPostingAdapter } from './stock/asset-receipt-posting.adapter';
+import { GarageOrderPaymentPostingAdapter } from './stock/garage-order-payment-posting.adapter';
 import { GoodsReceiptPostingAdapter } from './stock/goods-receipt-posting.adapter';
+import { ProcurementAcceptancePostingAdapter } from './stock/procurement-acceptance-posting.adapter';
 import { ServiceCasePostingAdapter } from './stock/service-case-posting.adapter';
+import { ReceiptNoInvoicePostingAdapter } from './stock/receipt-no-invoice-posting.adapter';
 import type { StockDocumentPostingBase } from './stock/stock-document-posting.base';
 import { StockIssuePostingAdapter } from './stock/stock-issue-posting.adapter';
+import { StockTransferPostingAdapter } from './stock/stock-transfer-posting.adapter';
 import {
   StockAdjustmentPostingAdapter,
   StockReceiptPostingAdapter,
 } from './stock/stock-voucher-posting.adapters';
 
 /**
- * Cổng nguồn của nhóm `STOCK`: phiếu xuất, phiếu nhập hàng mua, nhập khác, điều chỉnh và phiếu dịch vụ
- * không hóa đơn. Id là uuid nên truyền id của loại nào cũng chỉ đúng một nguồn trả kết quả.
+ * Cổng nguồn của nhóm `STOCK`: phiếu xuất, phiếu nhập hàng mua, nhập khác, điều chỉnh, phiếu dịch vụ
+ * không hóa đơn, xác nhận nhận hàng không qua kho và phiếu chi theo đơn mua Garage,
+ * lần chốt phiếu nhập không có hóa đơn lần nhận tài sản của đơn mua chung, kỳ khấu hao và phiếu biến động tài sản. Id là uuid nên truyền id của loại nào cũng chỉ đúng một nguồn trả kết quả.
  */
 @Injectable()
 export class StockPostingSourceAdapter implements PostingSourcePort {
@@ -30,6 +38,13 @@ export class StockPostingSourceAdapter implements PostingSourcePort {
     receipts: StockReceiptPostingAdapter,
     adjustments: StockAdjustmentPostingAdapter,
     cases: ServiceCasePostingAdapter,
+    acceptances: ProcurementAcceptancePostingAdapter,
+    orderPayments: GarageOrderPaymentPostingAdapter,
+    transfers: StockTransferPostingAdapter,
+    noInvoices: ReceiptNoInvoicePostingAdapter,
+    assetReceipts: AssetReceiptPostingAdapter,
+    assetDepreciations: AssetDepreciationPostingAdapter,
+    assetMovements: AssetMovementPostingAdapter,
   ) {
     this.adapters = [
       issues,
@@ -37,6 +52,13 @@ export class StockPostingSourceAdapter implements PostingSourcePort {
       receipts,
       adjustments,
       cases,
+      acceptances,
+      orderPayments,
+      transfers,
+      noInvoices,
+      assetReceipts,
+      assetDepreciations,
+      assetMovements,
     ] as unknown as StockDocumentPostingBase<never>[];
   }
 

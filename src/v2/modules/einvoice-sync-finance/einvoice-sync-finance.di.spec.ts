@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 
 import { CompanyProfile } from '@/company-profile/entities/company-profile.entity';
 import { R2Service } from '@/r2/r2.service';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { BranchManagement } from '@/v2/modules/branches-management/entities/branch-management.entity';
 import { LegacyFileRegistrarService } from '@/v2/modules/file-attachments-management/services/legacy-file-registrar.service';
 import { LegacyInvoiceMirror } from '@/v2/modules/invoices-finance/legacy-mirror/legacy-invoice-mirror';
@@ -42,6 +43,7 @@ describe('EinvoiceSyncFinance DI', () => {
     });
     const mod = await Test.createTestingModule({
       providers: [
+        FlowEventBus,
         GdtSessionService,
         EinvoiceBranchResolver,
         LegacyInvoiceMirror,

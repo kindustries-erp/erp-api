@@ -10,6 +10,7 @@ import type {
   ProcurementReceiptStockPort,
 } from '@/v2/core/flows/procurement';
 import { INVENTORY_MOVEMENTS_GARAGE_LEDGER } from '@/v2/modules/inventory-movements-garage-ledger/config/inventory-movements-garage-ledger.config';
+import { assertSelectableWarehouse } from '@/v2/modules/warehouses-garage/helpers/garage-warehouse-lookup.helper';
 
 /**
  * Cổng ghi sổ tồn của luồng mua garage: ghi nhập và đảo qua engine chung của sổ garage_stock_*.
@@ -23,6 +24,10 @@ export class GarageProcurementProcessStockAdapter implements ProcurementReceiptS
     manager: EntityManager,
     input: ProcurementFlowStockInput,
   ): Promise<void> {
+    // Kho có thể đã ngừng dùng từ lúc lưu nháp phiếu nhập.
+    for (const id of new Set(input.lines.map((line) => line.warehouseId))) {
+      await assertSelectableWarehouse(manager, input.branchId, id);
+    }
     await this.engine.post(
       manager,
       INVENTORY_MOVEMENTS_GARAGE_LEDGER,
@@ -36,6 +41,7 @@ export class GarageProcurementProcessStockAdapter implements ProcurementReceiptS
         transactionType: 'RECEIPT' as const,
         unitCost: line.unitCost,
         invoiceFlag: line.invoiceFlag,
+        ...(line.warehouseId && { warehouseId: line.warehouseId }),
       })),
     );
   }

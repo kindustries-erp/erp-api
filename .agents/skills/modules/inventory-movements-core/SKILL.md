@@ -89,11 +89,11 @@ description: Lõi v2 nhập / xuất / điều chỉnh kho dùng chung (sổ s�
 - Bật bằng env `GARAGE_CASE_STOCK_ISSUE_FROM` (ngày ISO). Chưa đặt thì tắt; phiếu dịch vụ tạo trước ngày này không trừ kho. Bỏ biến là tắt ngay.
 - `GarageCaseStockIssueService.syncCase(manager, caseId, actorId)` chạy trong transaction của lệnh phiếu dịch vụ, idempotent. Quyết định do hàm thuần `helpers/case-stock-issue.planner.ts` (`NONE`/`CREATE`/`REPLACE`/`RETRY`/`CANCEL`): trừ kho khi phiếu `IN_PROGRESS` hoặc `COMPLETED`; dòng gộp theo mã; bỏ dòng `DV`, `CK`, không mã, số lượng ≤ 0. Dòng đổi khi phiếu xuất đã ghi sổ thì hủy (đảo sổ) rồi tạo phiếu mới; hủy phiếu cũ TRƯỚC khi kiểm tồn cho bộ dòng mới, vì hàng phiếu cũ đang giữ là của chính phiếu dịch vụ này. Dòng không đổi mà phiếu xuất còn `DRAFT` thì `RETRY`: kiểm tồn lại và thử ghi sổ ở mỗi lần phiếu dịch vụ đổi. Phiếu dịch vụ `COMPLETED` có phiếu xuất `POSTED` thì giữ nguyên hoàn toàn (kể cả khi dòng đổi hoặc bị xóa hết). Phiếu dịch vụ bị hủy hoặc xóa thì phiếu xuất bị hủy, kho hoàn.
 - Thiếu tồn hoặc mã chưa có trong danh mục: phiếu dịch vụ vẫn đổi trạng thái, phiếu xuất ở `DRAFT` với `extraData.pending = { reason, itemCodes }` (`INSUFFICIENT_STOCK`, `ITEM_NOT_IN_CATALOG`). Không tự tạo mã hàng. Thủ kho nhập hàng rồi `POST :id/post`, hoặc phiếu tự ghi sổ ở lần khớp kế tiếp (`RETRY`).
-- Số phiếu lấy theo max + 1 nên có thể trùng khi hai lệnh chạy cùng lúc: `createDraft` chạy trong savepoint, gặp lỗi unique của `voucher_no` (mã `23505`) thì lấy số lại, tối đa 3 lần; lỗi unique khác ném ra.
+- Số phiếu do `createDraft` cấp bằng `nextDocumentNo` (khóa theo `voucherPrefix` và ngày) ngay trước khi lưu, khi client không gửi `voucherNo`; số tự gõ bị trùng trả 409. Phiếu xuất tự sinh vẫn chạy trong savepoint và lấy số lại tối đa 3 lần khi trùng `voucher_no`, vì người khác có thể gõ tay đúng số đó; lỗi unique khác ném ra.
 - Phiếu xuất ghi kho theo chi nhánh của phiếu dịch vụ (trống thì chi nhánh garage mặc định), cùng quy ước phiếu nhập. Người thao tác: người gọi lệnh, không có thì người tạo phiếu xuất, rồi người tạo phiếu dịch vụ; không có ai thì chỉ tạo nháp.
 - API phiếu xuất: list và `GET :id` trả thêm `sourceType`, `sourceId`, `sourceCode` (số phiếu dịch vụ), `pendingReason`, `pendingItemCodes`; lọc `?sourceId=`. Client không ghi được nguồn. Phiếu có nguồn không sửa, hủy hay xóa tay: `PATCH`, `POST :id/cancel`, `DELETE` trả 400 (`assertManual` ở facade), vì lần khớp sau của phiếu dịch vụ sẽ sinh lại và trừ kho lần nữa; muốn hoàn kho thì sửa phụ tùng hoặc hủy ở phiếu dịch vụ. `POST :id/post` vẫn dùng được.
 - Sau commit, facade phiếu xuất (post, cancel) và `publishChanged` phát `DOCUMENT_CHANGED` scope `STOCK` để luồng hạch toán dựng bút toán giá vốn (xem skill `posting-flow-finance`).
-- Lõi nhận thêm: `nextVoucherNo(date, manager?)`, tham số `outer?` (transaction ngoài) ở command service, hook `extraWhere(query)` ở query service.
+- Lõi nhận thêm: `nextVoucherNo(date)` (chỉ để xem số dự kiến), tham số `outer?` (transaction ngoài) ở command service, hook `extraWhere(query)` ở query service.
 - Smoke: `GARAGE_STOCK_SMOKE_WRITE=1 bun run test:smoke:garage-stock-flow` (27 kiểm tra).
 
 ## Kho hóa đơn garage (2026-12-20, `garage-stock-flow` Chặng B, KINDU-5460)
@@ -106,3 +106,28 @@ Sổ thứ hai của garage (scope `GARAGE_INVOICE`, bảng `garage_invoice_stoc
 - Nhập theo cờ của dòng. Xuất lấy ngăn 0 trước, hết mới lấy ngăn 1; kiểm thiếu tồn trên tổng hai ngăn. Đảo chứng từ trả đúng ngăn đã lấy.
 - Danh mục tồn gộp các ngăn theo mã hàng. Kho hóa đơn luôn ghi ngăn 1 và `branchId` null (chỉ theo dõi số lượng toàn garage).
 - `ON CONFLICT` bám unique index mới: code cũ chạy trên DB đã migrate sẽ lỗi khi ghi sổ, nên deploy code cùng lúc với migration.
+
+## Thứ tự ngăn khi xuất và điều kiện danh mục (2026-12-24, KINDU-6215)
+
+- `StockMoveLine.bucketOrder?`: thứ tự ngăn hóa đơn khi xuất. Ưu tiên `invoiceFlag` của dòng, rồi `bucketOrder`, cuối cùng `invoiceBuckets` của sổ.
+- `AbstractStockLineVoucherCommandService.issueBucketOrder(manager, header)`: hook cho lớp con, mặc định `undefined`. Phiếu xuất Garage sinh từ phiếu dịch vụ (`source_type='GARAGE_CASE'`) đọc `cases_garage.quote_detail.wantsInvoice`: có thì `[1, 0]` (lấy ngăn có hóa đơn trước). Phiếu đã ghi sổ không tự lấy lại ngăn khi đổi cờ.
+- `StockLedgerItemCatalog.where?`: điều kiện thêm trên danh mục (alias `i`) của bảng tồn theo danh mục. Sổ `GARAGE` dùng để loại món `isInvoiceOnly`. Không nhận giá trị từ client.
+
+## Nhiều kho và điều chuyển Garage (2026-12-25, KINDU-6243)
+
+- **Hai lớp số dư.** `garage_stock_balances` giữ số lượng, giá vốn bình quân theo chi nhánh và ngăn hóa đơn. `garage_stock_warehouse_balances` chỉ giữ số lượng theo kho, cùng chi nhánh và ngăn. Tổng các kho của một chi nhánh luôn bằng số dư chi nhánh; engine ghi cả hai trong một transaction.
+- **Danh mục kho** là module `warehouses-garage` (`api/v2/warehouses-garage`). Mục đích: `MAIN` (nhận hàng), `WORKSHOP` (thợ lấy trước), `DEFECT` (không cấp cho phiếu dịch vụ), `TRANSIT` (hệ thống tạo, hàng đi giữa hai chi nhánh). Kho còn hàng không ngừng dùng, không xóa được; không đổi được chi nhánh.
+- **Họ khác không khai báo kho** (`StockLedgerWarehouses` để trống) thì engine chạy như cũ.
+- **Chọn kho khi không chỉ định:** nhập vào kho mặc định của chi nhánh, xuất lấy `WORKSHOP` rồi `MAIN`. Phiếu dịch vụ thiếu ở các kho được lấy mà kho khác cùng chi nhánh còn đủ thì chờ với lý do `STOCK_IN_OTHER_WAREHOUSE`. Đổi kho phiếu của phiếu dịch vụ: `PATCH inventory-movements-garage-issues/:id/warehouse` `{warehouseId | null}`.
+- **Phiếu điều chuyển** là module `inventory-movements-garage-transfers`, số phiếu `GST`. Cùng chi nhánh: `DRAFT → POSTED`, giao dịch `TRANSFER`, không bút toán. Khác chi nhánh: `DRAFT → SENT` (`POST :id/send`, hàng sang kho `TRANSIT` bên gửi) rồi `SENT → POSTED` (`POST :id/post`, bên nhận xác nhận, giao dịch `TRANSFER_BRANCH`, sinh bút toán). Hủy trả hàng về kho gửi.
+- **Đảo phiếu theo kho:** đảo xuất trả hàng về kho gốc; kho đó đã ngừng dùng hoặc xóa thì về kho chính mặc định (`warehouses.returning`), dòng `_CANCEL` ghi theo kho thật sự nhận. Đừng chặn giá trị âm trong `weighted-avg.strategy.ts`: kho hóa đơn đảo rồi ghi lại khi sửa hóa đơn, giá trị âm tạm thời là hợp lệ; chốt đặt ở từng loại phiếu.
+- **Hủy phiếu điều chuyển đã nhận:** chặn 409 khi bên nhận còn chứng từ hiệu lực đã lấy hàng cùng mã, cùng ngăn (`transfer-reverse-guard.helper.ts`); muốn trả hàng thì lập phiếu chuyển ngược. Dòng đảo ghi ngày nhận.
+- **Khóa:** đọc kho dùng `FOR KEY SHARE`, nên xóa hoặc ngừng dùng kho phải chờ phiếu đang ghi sổ; tồn theo kho chỉ khóa ở ngăn mà số dư chi nhánh đã khóa. Đừng khóa cả hai ngăn, sẽ khóa chéo với phiếu nhập và phần bù hóa đơn.
+- **Đổi kho phiếu xuất của phiếu dịch vụ:** phiếu đã ghi sổ mà kho mới không đủ hàng thì 400 và giữ phiếu cũ.
+- **Trước khi chạy migration nhiều kho ở DB khác:** migration tự dừng nếu còn tồn không ghi chi nhánh. Từ lúc migrate tới lúc bản API mới chạy không được ghi sổ kho garage, vì bản cũ không cộng trừ tồn theo kho; xong thì đối chiếu tổng tồn các kho với `garage_stock_balances` theo chi nhánh, mã, ngăn.
+- **Đọc sổ:** không lọc kho thì tổng nhập, xuất bỏ mọi giao dịch `TRANSFER%`, thẻ kho ẩn `TRANSFER` và `TRANSFER_CANCEL`. Lọc `warehouseId` (`balances`, `stats`, `transactions`) thì các dòng này hiện và được tính. Trị giá theo kho = số lượng ở kho × giá bình quân chi nhánh. `GET item-warehouses?itemCode=` trả phân bổ một mã theo kho.
+- Migration `20261225160000`, `20261225170000`: dữ liệu cũ gán vào kho `MAIN` của từng chi nhánh.
+
+## Chuyển ngăn hóa đơn trong cùng kho (2026-12-25, KINDU-6266)
+
+`moveInvoiceBucket` (`inventory-movements-garage-invoice-ledger/helpers/invoice-bucket-move.helper.ts`) là chỗ duy nhất chuyển hàng giữa ngăn 0 và ngăn 1, dùng cho hóa đơn thay thế bù (0 sang 1) và chốt không có hóa đơn (1 sang 0). Hai dòng sổ kho mang `transaction_type = ADJUSTMENT`, phân biệt bằng `document_type` (`GARAGE_INVOICE_OFFSET`, `GARAGE_RECEIPT_NO_INVOICE`). Hàng đang ở chi nhánh khác hoặc trên đường thì từ chối.

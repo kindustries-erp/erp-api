@@ -79,17 +79,17 @@ export class CashflowPostingService {
   async unpost(id: string, branchId?: string): Promise<CashflowPosting> {
     const row = await this.dataSource.transaction(async (manager) => {
       const found = await this.load(manager, id, branchId, true);
-      const latest = await this.journal.findLatest(
+      const live = await this.journal.liveStatus(
         manager,
         found.sourceType,
         found.id,
       );
-      if (latest?.status === 'POSTED') {
+      if (live === 'POSTED') {
         throw new ConflictException(
           'Bút toán đã ghi sổ, hãy hủy ở nhật ký chung.',
         );
       }
-      if (latest?.status === 'PENDING') {
+      if (live === 'PENDING') {
         await this.journal.unpostSource(
           manager,
           found.sourceType,

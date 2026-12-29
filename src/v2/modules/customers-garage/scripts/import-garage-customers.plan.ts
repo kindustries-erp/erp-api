@@ -124,7 +124,7 @@ export function customerTypeOf(
 /**
  * Lập kế hoạch import: bỏ dòng thiếu mã/tên và dòng trùng mã/SĐT/MST (trong file hoặc với khách đã có).
  * SĐT trống hoặc sai định dạng vẫn thêm khách với `phone = null`, giữ SĐT gốc trong `extraData.rawPhone`.
- * Cá nhân bỏ MST, loại tổ chức bỏ CCCD (như màn hình quản lý).
+ * Cá nhân bỏ MST (riêng import; màn hình quản lý vẫn cho cá nhân có MST), loại tổ chức bỏ CCCD.
  */
 export function planGarageCustomerImport(
   rows: KgaraPartnerRow[],

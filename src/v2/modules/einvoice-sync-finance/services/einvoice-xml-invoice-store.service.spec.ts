@@ -57,6 +57,7 @@ function setup() {
     dataSource,
     branches as any,
     mirror as any,
+    { publish: jest.fn() } as any,
   );
   return { store, repo, manager, branches, mirror };
 }

@@ -14,8 +14,10 @@ import { ItemInvoiceAliasGarage } from './entities/item-invoice-alias-garage.ent
 import { InventoryMovementsGarageInvoiceLedgerService } from './inventory-movements-garage-invoice-ledger.service';
 import { GarageInvoiceStockHookRegistrar } from './services/garage-invoice-stock-hook.registrar';
 import { GarageInvoiceStockService } from './services/garage-invoice-stock.service';
+import { InvoiceItemLinkCommandService } from './services/invoice-item-link-command.service';
 import { InvoiceItemLinkQueryService } from './services/invoice-item-link-query.service';
 import { InvoiceItemMatchService } from './services/invoice-item-match.service';
+import { InvoiceReceiptOffsetService } from './services/invoice-receipt-offset.service';
 
 /**
  * Kho hóa đơn garage: sổ riêng `garage_invoice_stock_*` tăng giảm theo hóa đơn mua bán, ghép dòng hóa đơn
@@ -39,9 +41,16 @@ import { InvoiceItemMatchService } from './services/invoice-item-match.service';
     InventoryMovementsGarageInvoiceLedgerService,
     InvoiceItemLinkQueryService,
     InvoiceItemMatchService,
+    InvoiceReceiptOffsetService,
     GarageInvoiceStockService,
+    InvoiceItemLinkCommandService,
     GarageInvoiceStockHookRegistrar,
   ],
-  exports: [TypeOrmModule, GarageInvoiceStockService],
+  exports: [
+    TypeOrmModule,
+    GarageInvoiceStockService,
+    InvoiceItemLinkCommandService,
+    InvoiceItemMatchService,
+  ],
 })
 export class InventoryMovementsGarageInvoiceLedgerModule {}

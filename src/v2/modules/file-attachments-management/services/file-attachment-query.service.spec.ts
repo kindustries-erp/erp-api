@@ -39,6 +39,29 @@ describe('FileAttachmentQueryService', () => {
     );
   });
 
+  it('listByOwner của hóa đơn đưa PDF lên đầu, giữ thứ tự trong từng nhóm', async () => {
+    const { service, repo } = setup();
+    const rows = [
+      { id: 'zip', fileName: 'a.zip', mimeType: 'application/xml' },
+      { id: 'pdf-moi', fileName: 'b.pdf', mimeType: 'application/pdf' },
+      { id: 'anh', fileName: 'c.png', mimeType: 'image/png' },
+      { id: 'pdf-cu', fileName: 'D.PDF', mimeType: null },
+    ];
+    repo.find.mockResolvedValue(rows);
+    const invoice = await service.listByOwner(FileOwnerType.INVOICE, 'inv-1');
+    expect(invoice.map((r) => r.id)).toEqual([
+      'pdf-moi',
+      'pdf-cu',
+      'zip',
+      'anh',
+    ]);
+    const other = await service.listByOwner(
+      FileOwnerType.GARAGE_PROCUREMENT_REQUEST,
+      'pr-1',
+    );
+    expect(other.map((r) => r.id)).toEqual(rows.map((r) => r.id));
+  });
+
   it('getForOwner khóa cả id, owner, chưa xóa; không thấy thì 404', async () => {
     const { service, repo } = setup();
     repo.findOne.mockResolvedValue(null);

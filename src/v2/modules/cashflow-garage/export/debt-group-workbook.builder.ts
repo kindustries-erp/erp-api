@@ -11,6 +11,8 @@ export interface DebtSheetInput {
   direction: DebtDirection;
   groupBy: DebtGroupBy;
   rows: DebtGroupRow[];
+  /** Mô tả bộ lọc ở dòng 2. */
+  subtitle: string;
 }
 
 const SHEET_NAME: Record<DebtDirection, string> = {
@@ -23,11 +25,7 @@ const SHEET_TITLE: Record<DebtDirection, string> = {
 };
 
 /** Một sheet: dòng 1 tiêu đề, dòng 2 mô tả bộ lọc, dòng 3 tiêu đề cột, dữ liệu từ dòng 4, dòng tổng SUM. */
-function addSheet(
-  wb: ExcelJS.Workbook,
-  input: DebtSheetInput,
-  subtitle: string,
-): void {
+function addSheet(wb: ExcelJS.Workbook, input: DebtSheetInput): void {
   const cols = debtExportColumns(input.direction, input.groupBy);
   const ws = wb.addWorksheet(SHEET_NAME[input.direction], {
     views: [{ state: 'frozen', ySplit: HEADER_ROW }],
@@ -35,7 +33,7 @@ function addSheet(
   ws.columns = cols.map((c) => ({ width: c.width }));
   ws.getCell(1, 1).value = SHEET_TITLE[input.direction];
   ws.getCell(1, 1).font = { bold: true, size: 14 };
-  ws.getCell(2, 1).value = subtitle;
+  ws.getCell(2, 1).value = input.subtitle;
 
   const header = ws.getRow(HEADER_ROW);
   cols.forEach((c, i) => {
@@ -78,9 +76,8 @@ function addSheet(
 /** File Excel công nợ garage V2: một sheet cho mỗi chiều được chọn. */
 export async function buildDebtGroupWorkbook(
   sheets: DebtSheetInput[],
-  subtitle: string,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  for (const sheet of sheets) addSheet(wb, sheet, subtitle);
+  for (const sheet of sheets) addSheet(wb, sheet);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

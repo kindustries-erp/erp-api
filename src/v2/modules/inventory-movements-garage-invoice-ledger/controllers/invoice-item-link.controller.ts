@@ -25,6 +25,7 @@ import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import {
   InvoiceItemLinkListResponseDto,
   QueryInvoiceItemLinkDto,
+  QueryOffsetCandidatesDto,
   RescanInvoiceStockDto,
   RescanInvoiceStockResponseDto,
   UpdateInvoiceItemLinkDto,
@@ -35,6 +36,10 @@ interface RequestWithUser {
   user?: { sub?: string };
 }
 
+const READ = {
+  resource: ErpResource.GARAGE_INVOICE_STOCK,
+  action: ErpAction.READ,
+};
 const UPDATE = {
   resource: ErpResource.GARAGE_INVOICE_STOCK,
   action: ErpAction.UPDATE,
@@ -50,15 +55,33 @@ export class InvoiceItemLinkController {
     private readonly service: InventoryMovementsGarageInvoiceLedgerService,
   ) {}
 
-  @RequirePermissions({
-    resource: ErpResource.GARAGE_INVOICE_STOCK,
-    action: ErpAction.READ,
-  })
+  @RequirePermissions(READ)
   @ApiOperation({ summary: 'Dòng hóa đơn theo trạng thái ghép mã hàng' })
   @ApiOkResponse({ type: InvoiceItemLinkListResponseDto })
   @Get()
   list(@Query() query: QueryInvoiceItemLinkDto) {
     return this.service.listLinks(query);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary: 'Các dòng hóa đơn đang bù cho từng dòng của một phiếu nhập',
+  })
+  @Get('receipt-offsets/:receiptId')
+  receiptOffsets(@Param('receiptId', new ParseUUIDPipe()) receiptId: string) {
+    return this.service.receiptOffsets(receiptId);
+  }
+
+  @RequirePermissions(READ)
+  @ApiOperation({
+    summary: 'Dòng phiếu nhập không hóa đơn có thể bù cho một dòng hóa đơn',
+  })
+  @Get(':invoiceItemId/offset-candidates')
+  offsetCandidates(
+    @Param('invoiceItemId', new ParseUUIDPipe()) invoiceItemId: string,
+    @Query() query: QueryOffsetCandidatesDto,
+  ) {
+    return this.service.offsetCandidates(invoiceItemId, query.itemCode);
   }
 
   @RequirePermissions(UPDATE)

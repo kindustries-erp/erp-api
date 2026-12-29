@@ -48,11 +48,16 @@ const reader: DocumentGraphReader = {
     ),
 };
 
-const setup = (granted: ErpResource[]) => {
+const setup = (granted: ErpResource[], branchIds?: string[]) => {
   const rbac = {
-    hasAnyPermission: jest.fn(
-      (_user: string, required: Array<{ resource: ErpResource }>) =>
-        Promise.resolve(required.some((r) => granted.includes(r.resource))),
+    getUserPermissions: jest.fn(() =>
+      Promise.resolve(
+        granted.map((resource) => ({
+          resource,
+          action: 'read',
+          conditions: branchIds ? { branchIds } : null,
+        })),
+      ),
     ),
   };
   return { rbac, service: new DocumentGraphService(rbac as never) };
@@ -91,6 +96,27 @@ describe('DocumentGraphService', () => {
     });
     expect(graph.edges[0]).toMatchObject({ label: null, amount: null });
     expect(graph.summary.totalNetOffAmount).toBe(0);
+  });
+
+  it('quyền giới hạn chi nhánh: chứng từ liên kết của chi nhánh khác bị che, cùng chi nhánh thì hiện', async () => {
+    const { service } = setup([ErpResource.CASH_STATEMENTS], ['b-dt']);
+    const branchesOf = jest.fn(() =>
+      Promise.resolve(new Map([['t', ['b-pq']]])),
+    );
+    const other = await service.build({ ...reader, branchesOf }, 'r', 'u1');
+    expect(branchesOf).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 't', docType: 'BANK_TXN' }),
+    ]);
+    expect(other.nodes[1]).toMatchObject({ docNo: '***', restricted: true });
+    expect(other.edges[0]).toMatchObject({ label: null, amount: null });
+
+    branchesOf.mockResolvedValueOnce(new Map([['t', ['b-dt']]]));
+    const own = await service.build({ ...reader, branchesOf }, 'r', 'u1');
+    expect(own.nodes[1]).toMatchObject({ docNo: 'GBC-1', restricted: false });
+
+    // Bộ đọc không khai chi nhánh: không đoán, che luôn.
+    const unknown = await service.build(reader, 'r', 'u1');
+    expect(unknown.nodes[1]).toMatchObject({ restricted: true });
   });
 
   it('thiếu người dùng thì từ chối, không có gốc thì 404', async () => {

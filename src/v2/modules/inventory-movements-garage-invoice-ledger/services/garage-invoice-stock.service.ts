@@ -11,7 +11,6 @@ import {
   GARAGE_INVOICE_STOCK_DOCUMENT,
   INVENTORY_MOVEMENTS_GARAGE_INVOICE_LEDGER as LEDGER,
 } from '../config/inventory-movements-garage-invoice-ledger.config';
-import type { UpdateInvoiceItemLinkDto } from '../dto/invoice-stock.dto';
 import { InvoiceItemLinkGarage } from '../entities/invoice-item-link-garage.entity';
 import {
   emptyResult,
@@ -22,22 +21,21 @@ import {
   planInvoiceStock,
 } from '../helpers/invoice-stock.planner';
 import {
+  loadInvoice,
+  lockInvoice,
+  type InvoiceRow,
+} from '../helpers/invoice-stock.queries';
+import {
   InvoiceItemMatchService,
   lineUnitCost,
+  stockCodeOf,
   type InvoiceLineRow,
 } from './invoice-item-match.service';
-
-interface InvoiceRow {
-  id: string;
-  direction: string;
-  invoiceDate: string;
-  taxInvoiceStatus: number | null;
-  isDeleted: boolean;
-}
+import { InvoiceReceiptOffsetService } from './invoice-receipt-offset.service';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const validUuid = (value: string | null | undefined) =>
+export const validUuid = (value: string | null | undefined) =>
   value && UUID_RE.test(value) ? value : null;
 
 /** Số hóa đơn mỗi lô tự ghép khi quét lại. */
@@ -63,10 +61,11 @@ export class GarageInvoiceStockService {
     private readonly engine: StockMovementEngineService,
     private readonly matcher: InvoiceItemMatchService,
     private readonly bus: FlowEventBus,
+    private readonly offsets: InvoiceReceiptOffsetService,
   ) {}
 
   /** Sau commit: ghép mã hàng đổi tài khoản của dòng hóa đơn, hạch toán dựng lại bút toán đang có. */
-  private published(ids: string[], actorId: string | null): Promise<void> {
+  published(ids: string[], actorId: string | null): Promise<void> {
     return this.bus.publish([
       {
         type: 'DOCUMENT_CHANGED',
@@ -190,81 +189,8 @@ export class GarageInvoiceStockService {
     return rows.map((row) => row.id);
   }
 
-  /** Ghép tay, bỏ qua hoặc đưa một dòng hóa đơn về chờ ghép, rồi khớp lại sổ của hóa đơn đó. */
-  async setLink(
-    invoiceItemId: string,
-    dto: UpdateInvoiceItemLinkDto,
-    actorId: string | null,
-  ): Promise<void> {
-    const hasCode = typeof dto.itemCode === 'string' && dto.itemCode.trim();
-    if (Boolean(hasCode) === (dto.ignored !== undefined)) {
-      throw new BadRequestException(
-        'Gửi `itemCode` để ghép, hoặc `ignored` để bỏ qua; không gửi cả hai.',
-      );
-    }
-    let invoiceId: string | null = null;
-    await this.dataSource.transaction(async (m) => {
-      const line = await this.matcher.findLine(m, invoiceItemId);
-      invoiceId = line.invoiceId;
-      await this.lockInvoice(m, line.invoiceId);
-      const invoice = await this.loadInvoice(m, line.invoiceId);
-      if (!invoice) return;
-      const actor = validUuid(actorId);
-      let link = await m.findOne(InvoiceItemLinkGarage, {
-        where: { invoiceItemId },
-      });
-      if (!link) {
-        link = m.create(InvoiceItemLinkGarage, {
-          invoiceId: line.invoiceId,
-          invoiceItemId,
-          direction: line.direction,
-          qty: String(line.quantity ?? 0),
-          unitCost: String(lineUnitCost(line)),
-          status: 'PENDING',
-        });
-      }
-
-      if (hasCode) {
-        if (!(Number(line.quantity) > 0)) {
-          throw new BadRequestException(
-            'Dòng hóa đơn không có số lượng nên không ghi kho được.',
-          );
-        }
-        const item = await this.matcher.requireItem(m, dto.itemCode!);
-        const unchanged =
-          link.itemCode === item.itemCode &&
-          (link.status === 'POSTED' || link.status === 'MATCHED');
-        if (!unchanged) {
-          await this.mustReverse(m, link, invoice, actor);
-          link.itemCode = item.itemCode;
-          link.qty = String(line.quantity);
-          link.unitCost = String(lineUnitCost(line));
-          link.status = 'MATCHED';
-          link.note = null;
-        }
-        link.matchedBy = 'MANUAL';
-        await this.matcher.learnAlias(m, line, item.itemCode, actor);
-      } else {
-        await this.mustReverse(m, link, invoice, actor);
-        link.itemCode = null;
-        link.matchedBy = dto.ignored ? 'MANUAL' : null;
-        link.status = dto.ignored ? 'IGNORED' : 'PENDING';
-        link.note = null;
-      }
-      if (link.status === 'PENDING') {
-        // Về chờ ghép: bỏ bản ghi liên kết để dòng lại được tự ghép ở lần quét sau
-        if (link.id) await m.delete(InvoiceItemLinkGarage, { id: link.id });
-      } else {
-        link.updatedBy = actor;
-        await m.save(InvoiceItemLinkGarage, link);
-      }
-      await this.syncInvoice(m, line.invoiceId, actorId, false);
-    });
-    if (invoiceId) await this.published([invoiceId], actorId);
-  }
-
   /** Trước khi đổi mã hoặc bỏ ghép: số đã ghi sổ phải đảo được, không thì dừng và báo lý do. */
-  private async mustReverse(
+  async mustReverse(
     m: EntityManager,
     link: InvoiceItemLinkGarage,
     invoice: InvoiceRow,
@@ -279,15 +205,16 @@ export class GarageInvoiceStockService {
     }
   }
 
-  private async syncInvoice(
+  /** Khớp sổ kho hóa đơn của một hóa đơn trong transaction đang mở; `autoMatch` thì khóa và tự ghép dòng trước. */
+  async syncInvoice(
     m: EntityManager,
     invoiceId: string,
     actorId: string | null,
     autoMatch: boolean,
   ): Promise<InvoiceStockSyncResult> {
     const result = emptyResult();
-    if (autoMatch) await this.lockInvoice(m, invoiceId);
-    const invoice = await this.loadInvoice(m, invoiceId);
+    if (autoMatch) await lockInvoice(m, invoiceId);
+    const invoice = await loadInvoice(m, invoiceId);
     if (!invoice) return result;
     if (autoMatch && !invoice.isDeleted) {
       result.matched = await this.matcher.autoMatch(m, [invoiceId]);
@@ -298,6 +225,7 @@ export class GarageInvoiceStockService {
     if (enabledFrom) {
       links = await this.reconcileLines(m, invoice, links, actor, result);
     }
+    await this.offsets.reconcile(m, invoice, links, actor);
     const plan = planInvoiceStock({
       direction: invoice.direction,
       invoiceDate: invoice.invoiceDate,
@@ -362,7 +290,13 @@ export class GarageInvoiceStockService {
         result.reversed += 1;
       }
       if (!line) {
-        await m.delete(InvoiceItemLinkGarage, { id: link.id });
+        // Phần bù phiếu nhập phải gỡ được trước khi bỏ liên kết, không thì giữ lại kèm ghi chú
+        if (await this.offsets.tryRelease(m, link, invoice, actor)) {
+          await m.delete(InvoiceItemLinkGarage, { id: link.id });
+        } else {
+          await m.save(InvoiceItemLinkGarage, link);
+          kept.push(link);
+        }
         continue;
       }
       link.qty = String(line.quantity ?? 0);
@@ -384,7 +318,7 @@ export class GarageInvoiceStockService {
   ): Promise<void> {
     let item: Awaited<ReturnType<InvoiceItemMatchService['requireItem']>>;
     try {
-      item = await this.matcher.requireItem(m, link.itemCode!);
+      item = await this.matcher.requireItem(m, stockCodeOf(link)!);
     } catch (error) {
       // Mã hàng đã ngừng dùng: dòng giữ nguyên kèm lý do, các dòng khác của hóa đơn vẫn chạy
       if (!(error instanceof BadRequestException)) throw error;
@@ -464,28 +398,5 @@ export class GarageInvoiceStockService {
       transactionDate: new Date(invoice.invoiceDate),
       createdBy: actor,
     };
-  }
-
-  /** Khóa theo hóa đơn trong transaction: hai lượt khớp cùng hóa đơn không ghi sổ hai lần. */
-  private async lockInvoice(
-    m: EntityManager,
-    invoiceId: string,
-  ): Promise<void> {
-    await m.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-      `garage-invoice-stock:${invoiceId}`,
-    ]);
-  }
-
-  private async loadInvoice(
-    m: EntityManager,
-    invoiceId: string,
-  ): Promise<InvoiceRow | null> {
-    const rows = (await m.query(
-      `SELECT "id", "direction", "invoice_date"::text AS "invoiceDate",
-              "tax_invoice_status" AS "taxInvoiceStatus", "is_deleted" AS "isDeleted"
-         FROM "finance_invoices" WHERE "id" = $1`,
-      [invoiceId],
-    )) as InvoiceRow[];
-    return rows[0] ?? null;
   }
 }

@@ -54,6 +54,7 @@ describe('GarageGoodsReceipt mapper', () => {
       supplierName: 'Nhà cung cấp Phụ tùng A',
       branchId: 'br-1',
       branchName: 'Chi nhánh Quận 7',
+      warehouseId: null,
       totalAmount: 300000,
       status: 'DRAFT',
       paymentStatus: 'UNPAID',

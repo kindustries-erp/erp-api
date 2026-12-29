@@ -26,6 +26,13 @@ export interface GraphExpansion {
 export interface DocumentGraphReader {
   root(id: string): Promise<GraphNode | null>;
   expand(node: GraphNode): Promise<GraphExpansion>;
+  /**
+   * Chi nhánh của từng chứng từ (id → danh sách chi nhánh). Lõi chỉ gọi khi quyền đọc của người xem
+   * bị giới hạn chi nhánh; bộ đọc không khai thì các chứng từ đó bị che.
+   */
+  branchesOf?(
+    nodes: Pick<GraphNode, 'id' | 'docType'>[],
+  ): Promise<Map<string, string[]>>;
 }
 
 export const EMPTY_EXPANSION: GraphExpansion = { nodes: [], edges: [] };

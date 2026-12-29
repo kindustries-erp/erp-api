@@ -189,3 +189,59 @@ describe('toInvoiceSource: dòng đã ghép mã hàng garage', () => {
     ).toBeUndefined();
   });
 });
+
+describe('toInvoiceSource: hóa đơn mua gắn đơn đã xác nhận nhận hàng', () => {
+  const accepted = (amount: string, branch = 'b1') => ({
+    invoice_id: 'i1',
+    amount,
+    branch_id: branch,
+    inventory_account_id: null,
+    revenue_account_id: null,
+    cogs_account_id: '6422',
+    group_inventory_account_id: null,
+    group_revenue_account_id: null,
+    group_cogs_account_id: null,
+    group_is_active: true,
+  });
+
+  it('ghi chi phí vào sổ có hóa đơn và đảo phần đã nhận ở sổ không hóa đơn', () => {
+    const source = toInvoiceSource(invoice, [], null, {
+      rows: [accepted('60.00'), accepted('40.00')],
+      payableId: '331',
+    });
+    expect(source.itemLines).toEqual([
+      { accountId: '6422', amount: 60 },
+      { accountId: '6422', amount: 40 },
+    ]);
+    expect(
+      source.extraLines?.map((l) => [
+        l.side,
+        l.accountId,
+        l.amount,
+        l.invoiceFlag,
+      ]),
+    ).toEqual([
+      ['CREDIT', '6422', 60, 0],
+      ['CREDIT', '6422', 40, 0],
+      ['DEBIT', '331', 100, 0],
+    ]);
+  });
+
+  it('không có phần đã nhận hoặc là hóa đơn bán thì giữ cách ghi cũ', () => {
+    expect(toInvoiceSource(invoice).extraLines).toBeUndefined();
+    const sale = toInvoiceSource({ ...invoice, direction: 'OUT' }, [], null, {
+      rows: [accepted('60.00')],
+      payableId: '331',
+    });
+    expect(sale.extraLines).toBeUndefined();
+    expect(sale.itemLines).toBeUndefined();
+  });
+
+  it('đơn mua khác chi nhánh với hóa đơn thì cảnh báo lệch chi nhánh', () => {
+    const source = toInvoiceSource(invoice, [], null, {
+      rows: [accepted('60.00', 'b9')],
+      payableId: '331',
+    });
+    expect(source.warnings).toContain('BRANCH_MISMATCH');
+  });
+});

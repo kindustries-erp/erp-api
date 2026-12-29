@@ -22,11 +22,14 @@ import {
   QueryInvoicePartnerDebtDto,
 } from '../dto/invoice-partner-debt.dto';
 import { InvoicePartnerDebtService } from '../services/invoice-partner-debt.service';
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 
 /** Phân tích công nợ theo đối tác (chỉ đọc). Phải đăng ký trước route `invoices/:id`. */
 @ApiTags('invoices')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+@BranchScoped()
 @Controller('api/v2/invoices/partner-debt-analytics')
 export class InvoicePartnerDebtController {
   constructor(private readonly debts: InvoicePartnerDebtService) {}
@@ -38,9 +41,12 @@ export class InvoicePartnerDebtController {
   @ApiOperation({ summary: 'Tuổi nợ và biến động công nợ của một đối tác' })
   @ApiOkResponse({ type: InvoicePartnerDebtResponseDto })
   @Get()
-  analyze(@Query() query: QueryInvoicePartnerDebtDto) {
+  analyze(
+    @Query() query: QueryInvoicePartnerDebtDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
     if (!query.partner_tax_code?.trim())
       throw new BadRequestException('Thiếu mã số thuế đối tác.');
-    return this.debts.analyze(query);
+    return this.debts.analyze(query, branchId);
   }
 }

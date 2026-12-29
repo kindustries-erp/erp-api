@@ -1,10 +1,10 @@
 ---
-description: Kiểm tra thay đổi local của erp-api có tuân thủ erp-api-structure không. Nếu chưa đạt thì lập plan enhance và fix theo /erp-plan và dừng chờ OK.
+description: Kiểm tra thay đổi local của erp-api có tuân thủ erp-api-structure không. Nếu chưa đạt thì lập plan enhance và fix theo /erp-plan và dừng chờ OK; riêng khi chạy trước commit/push thì sửa luôn lỗi trong diff.
 ---
 
 # 🛡️ `/erp-local-changes-audit` — erp-api
 
-Workflow này đối chiếu thay đổi local (chưa commit) của `erp/erp-api` với chuẩn cấu trúc trong `erp-api-structure`. Nếu chưa đạt thì **lập plan** enhance và fix, trình trong hội thoại, rồi **dừng chờ `OK`**. Không tự sửa code.
+Workflow này đối chiếu thay đổi local (chưa commit) của `erp/erp-api` với chuẩn cấu trúc trong `erp-api-structure`. Nếu chưa đạt thì **lập plan** enhance và fix, trình trong hội thoại, rồi **dừng chờ `OK`**. Không tự sửa code, trừ khi chạy ở "Chế độ trước commit" bên dưới.
 
 Kỹ năng chi tiết nằm ở skill `erp-local-changes-audit`. Nạp `erp-api-structure` và `erp-api-truth` trước.
 
@@ -19,6 +19,18 @@ Kỹ năng chi tiết nằm ở skill `erp-local-changes-audit`. Nạp `erp-api-
 3. **Đối chiếu từng rule** trong bảng dưới. Mỗi dòng ghi PASS hoặc FAIL kèm `file#dòng`.
 4. **Xuất báo cáo** theo bố cục tuân thủ: `1. Tổng quan`, `2. Bảng tuân thủ`, `3. Kết luận`. Dòng bắt buộc: `Plane: KINDU-xx` hoặc `Plane: không theo dõi`.
 5. **Nếu có FAIL**: quét Plane tìm tiền lệ (skill `plane-work-items`, mục Quét tiền lệ), rồi lập plan enhance và fix theo mẫu `/erp-plan` (Task 3 cấp, DoD, Verification). Plan phải có bước tạo hoặc cập nhật Plane (Module, Cycle, Story, Task con) **trước** mọi sửa file. Trình trong hội thoại, đặt `RequestFeedback: true`, rồi **DỪNG** chờ `OK`.
+
+## Chế độ trước commit
+
+Áp dụng khi `/erp-git-workflow` gọi, hoặc người dùng bảo audit kèm sửa ("fix nếu có"). Bước này bắt buộc trước mọi commit và push.
+
+1. Làm đủ bước thu thập, quét và đối chiếu ở trên. Chỉ tính lỗi do diff hiện tại gây ra; lỗi có sẵn ngoài diff thì ghi vào báo cáo, không chặn commit.
+2. **Sửa luôn, không chờ `OK`**: FAIL nằm trong file đang đổi và không đổi hành vi nghiệp vụ, ví dụ thiếu test, thiếu i18n, sai component chuẩn, file đang đổi vượt ngưỡng; và lỗi logic do chính diff này gây ra.
+3. **Dừng hỏi**: phải đổi nghiệp vụ đã chốt, contract API, schema hoặc dữ liệu DB, hay sửa lan sang module ngoài diff. File V1 vượt ngưỡng dòng thì để nguyên.
+4. Sửa xong thì chạy test liên quan tới file vừa sửa và audit lại phần đó. Hết FAIL mới commit.
+5. Báo ngắn gọn: đã kiểm gì, FAIL nào, đã sửa ra sao, còn gì để lại.
+
+Ở chế độ này không cần lập plan riêng hay tạo task Plane cho lỗi nhỏ; ghi vào task đang làm.
 
 ## Bảng rule kiểm
 
@@ -39,6 +51,7 @@ Kỹ năng chi tiết nằm ở skill `erp-local-changes-audit`. Nạp `erp-api-
 
 ## Quy tắc
 
+- Các lệnh cấm dưới đây áp dụng cho phần kiểm. Ở "Chế độ trước commit", sau khi sửa thì được chạy test liên quan.
 - Không chạy `bun run build`, test runner hay `migration:run` trong audit.
 - Nếu cần đọc DB để xác nhận schema, chạy `SELECT current_database();` trước và báo tên DB.
 - Không in giá trị từ `.env`.

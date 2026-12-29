@@ -3,10 +3,10 @@ import { EntityManager } from 'typeorm';
 import { GarageProcurementOrder } from '@/v2/modules/procurement-orders-garage/entities/procurement-order.entity';
 import { GarageGoodsReceipt } from '../entities/garage-goods-receipt.entity';
 
-/** Các trường phiếu nhập luôn lấy theo đơn mua, không nhận giá trị từ client. */
+/** Các trường phiếu nhập luôn lấy theo đơn mua; nhà cung cấp theo `draftReceiptSupplier`. */
 export type ReceiptOrderFields = Pick<
   GarageGoodsReceipt,
-  'supplierId' | 'supplierName' | 'branchId' | 'branchName'
+  'branchId' | 'branchName'
 >;
 
 /**
@@ -32,13 +32,11 @@ export async function loadOrderForNewReceipt(
   return order;
 }
 
-/** NCC và chi nhánh của phiếu nhập luôn là của đơn mua. */
+/** Chi nhánh của phiếu nhập luôn là của đơn mua. */
 export function receiptFieldsFromOrder(
   order: GarageProcurementOrder,
 ): ReceiptOrderFields {
   return {
-    supplierId: order.supplierId ?? null,
-    supplierName: order.supplierName ?? null,
     branchId: order.branchId ?? null,
     branchName: order.branchName ?? null,
   } as ReceiptOrderFields;

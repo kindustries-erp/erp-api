@@ -43,10 +43,10 @@ const toPageSize = (value: number | undefined): number =>
 export class InvoiceLinesQueryService {
   constructor(private readonly dataSource: DataSource) {}
 
-  async findAll(query: QueryInvoiceLinesDto) {
+  async findAll(query: QueryInvoiceLinesDto, scopeBranchId?: string) {
     const page = toPage(query.page);
     const pageSize = toPageSize(query.pageSize);
-    const qb = this.filteredQuery(query);
+    const qb = this.filteredQuery(query, scopeBranchId);
     const meta = this.countLines(qb);
 
     this.applySort(qb, query.sort);
@@ -80,13 +80,14 @@ export class InvoiceLinesQueryService {
   /** Gợi ý giá trị của một cột, áp dụng bộ lọc của các cột khác. */
   async findColumnOptions(
     query: ColumnOptionsInvoiceLinesDto,
+    scopeBranchId?: string,
   ): Promise<TableOptionsPage> {
     const page = toPage(query.page);
     const pageSize = toPageSize(query.pageSize);
     const column = resolveTableColumn(INVOICE_LINE_COLUMNS, query.column);
     if (!column) return emptyOptionsPage(page, pageSize);
 
-    const qb = this.baseQuery(query);
+    const qb = this.baseQuery(query, scopeBranchId);
     applyTableFilters(
       qb,
       parseOptionsFilterPayload(query.filters),
@@ -100,8 +101,9 @@ export class InvoiceLinesQueryService {
   /** Dòng hàng sau tìm kiếm và bộ lọc, chưa sắp xếp; dùng chung cho danh sách và file Excel. */
   filteredQuery(
     query: QueryInvoiceLinesDto,
+    scopeBranchId?: string,
   ): SelectQueryBuilder<ObjectLiteral> {
-    const qb = this.baseQuery(query);
+    const qb = this.baseQuery(query, scopeBranchId);
     const keyword = query.search?.trim();
     if (keyword) {
       applyMultiKeywordMultiFieldFilter(
@@ -140,20 +142,27 @@ export class InvoiceLinesQueryService {
     qb.addOrderBy('l.line_no', 'ASC', 'NULLS LAST').addOrderBy('l.id', 'ASC');
   }
 
-  /** Nguồn dòng hàng theo chiều và MST đối tác. */
-  baseQuery(query: {
-    direction?: string;
-    partner_tax_code?: string;
-  }): SelectQueryBuilder<ObjectLiteral> {
+  /** Nguồn dòng hàng theo chiều và MST đối tác; `scopeBranchId` giữ lại dòng của hóa đơn thuộc chi nhánh đó. */
+  baseQuery(
+    query: { direction?: string; partner_tax_code?: string },
+    scopeBranchId?: string,
+  ): SelectQueryBuilder<ObjectLiteral> {
     const scope = {
       direction: query.direction,
       partnerTaxCode: query.partner_tax_code?.trim(),
     };
-    return this.dataSource
+    const qb = this.dataSource
       .createQueryBuilder()
       .select('l.*')
       .from(invoiceLineSourceSql(scope), 'l')
       .setParameters(invoiceLineSourceParams(scope));
+    if (scopeBranchId) {
+      qb.andWhere(
+        'EXISTS (SELECT 1 FROM finance_invoices bi WHERE bi.id = l.invoice_id AND :scopeBranchId = ANY(bi.branch_ids))',
+        { scopeBranchId },
+      );
+    }
+    return qb;
   }
 
   /** Một query cho tổng số dòng, phần đã loại khỏi tổng và số hóa đơn có tổng dòng lệch. */

@@ -68,6 +68,23 @@ describe('LegacyFileRegistrarService', () => {
     });
   });
 
+  it.each([
+    ['xml_file_key', 'invoices/IN/a.zip', 'application/zip'],
+    ['xml_file_key', 'invoices/IN/a.xml', 'application/xml'],
+    ['pdf_file_key', 'invoices/pdf/a.pdf', 'application/pdf'],
+  ] as const)(
+    'file hóa đơn %s %s ghi loại %s',
+    async (column, fileKey, mimeType) => {
+      const repo = makeRepo();
+      await new LegacyFileRegistrarService(repo as never).registerInvoiceFile({
+        invoiceId: 'inv-1',
+        column,
+        fileKey,
+      });
+      expect(repo.values.mock.calls[0][0]).toMatchObject({ mimeType });
+    },
+  );
+
   it('đã có sẵn (không có identifiers) thì trả false', async () => {
     const repo = makeRepo({ identifiers: [] });
     expect(

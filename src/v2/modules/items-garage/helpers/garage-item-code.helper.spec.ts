@@ -1,5 +1,6 @@
 import {
   codeCandidates,
+  defaultProcurementLineTypeOf,
   formatSequenceCode,
   itemTypeOfCode,
   normalizeItemCode,
@@ -42,5 +43,14 @@ describe('garage-item-code.helper', () => {
     expect(formatSequenceCode('PT', 12)).toBe('PT-000012');
     expect(new RegExp(sequencePattern('PT')).test('PT-000012')).toBe(true);
     expect(new RegExp(sequencePattern('PT')).test('PT-90915')).toBe(false);
+  });
+
+  it('loại dòng mua mặc định: phụ tùng nhập kho, dịch vụ nghiệm thu, vật tư/CCDC/hành chính dùng ngay', () => {
+    expect(defaultProcurementLineTypeOf('PT')).toBe('GOODS');
+    expect(defaultProcurementLineTypeOf('VF')).toBe('GOODS');
+    expect(defaultProcurementLineTypeOf(null)).toBe('GOODS');
+    expect(defaultProcurementLineTypeOf('DV')).toBe('SERVICE');
+    for (const type of ['VT', 'CCDC', 'HC'] as const)
+      expect(defaultProcurementLineTypeOf(type)).toBe('EXPENSE');
   });
 });

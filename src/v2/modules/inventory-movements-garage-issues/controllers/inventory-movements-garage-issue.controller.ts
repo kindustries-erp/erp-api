@@ -24,7 +24,10 @@ import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { GarageIssueListResponseDto } from '../dto/inventory-movements-garage-issue-response.dto';
 import { QueryInventoryMovementsGarageIssueDto } from '../dto/query-inventory-movements-garage-issue.dto';
 import { CreateInventoryMovementsGarageIssueDto } from '../dto/create-inventory-movements-garage-issue.dto';
-import { UpdateInventoryMovementsGarageIssueDto } from '../dto/update-inventory-movements-garage-issue.dto';
+import {
+  ChangeGarageIssueWarehouseDto,
+  UpdateInventoryMovementsGarageIssueDto,
+} from '../dto/update-inventory-movements-garage-issue.dto';
 import { InventoryMovementsGarageIssuesService } from '../inventory-movements-garage-issues.service';
 
 interface RequestWithUser {
@@ -100,6 +103,22 @@ export class InventoryMovementsGarageIssueController {
     @Body() dto: UpdateInventoryMovementsGarageIssueDto,
   ) {
     return this.service.update(id, dto);
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.GARAGE_STOCK_ISSUES,
+    action: ErpAction.UPDATE,
+  })
+  @ApiOperation({
+    summary: 'Đổi kho lấy hàng của phiếu xuất sinh từ phiếu dịch vụ',
+  })
+  @Patch(':id/warehouse')
+  changeWarehouse(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ChangeGarageIssueWarehouseDto,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.service.changeWarehouse(id, dto.warehouseId, actorOf(req));
   }
 
   @RequirePermissions({

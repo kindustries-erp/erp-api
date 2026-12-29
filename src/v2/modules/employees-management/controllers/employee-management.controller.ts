@@ -23,6 +23,11 @@ import {
   type UserRequest,
 } from '@/v2/modules/users-management/helpers/audit-context';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
+import {
+  BranchScoped,
+  BranchScopeRestricted,
+} from '@/auth/decorators/branch-scoped.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 import { ColumnOptionsResponseDto } from '@/common/dto/column-options-response.dto';
@@ -39,6 +44,8 @@ import { EmployeesManagementService } from '../employees-management.service';
 @ApiTags('employees')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+// Đã rà lọc chi nhánh: danh sách và gợi ý cột lọc theo chi nhánh, route `:id` kiểm chi nhánh của nhân viên.
+@BranchScoped({ record: { table: 'employees_management' } })
 @Controller('api/v2/employees')
 export class EmployeeManagementController {
   constructor(private readonly service: EmployeesManagementService) {}
@@ -49,6 +56,7 @@ export class EmployeeManagementController {
   })
   @ApiOperation({ summary: 'Danh sách nhân viên (phân trang, lọc, tìm kiếm)' })
   @ApiOkResponse({ type: EmployeeManagementListResponseDto })
+  @BranchScoped({ queryParam: 'branchId' })
   @Get()
   findAll(@Query() query: QueryEmployeeManagementDto) {
     return this.service.findAll(query);
@@ -68,6 +76,7 @@ export class EmployeeManagementController {
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
     @Query('filters') filters?: string,
+    @CurrentBranchId() branchId?: string,
   ) {
     return this.service.findColumnOptions(
       column,
@@ -75,6 +84,7 @@ export class EmployeeManagementController {
       Math.max(1, parseInt(page, 10) || 1),
       Math.max(1, Math.min(200, parseInt(pageSize, 10) || 20)),
       filters,
+      branchId,
     );
   }
 
@@ -127,7 +137,15 @@ export class EmployeeManagementController {
   })
   @ApiOperation({ summary: 'Tạo nhân viên' })
   @Post()
-  create(@Body() dto: CreateEmployeeManagementDto) {
+  create(
+    @Body() dto: CreateEmployeeManagementDto,
+    @CurrentBranchId() branchId: string | undefined,
+    @BranchScopeRestricted() strictBranch: boolean,
+  ) {
+    // Quyền giới hạn chi nhánh mà không chọn chi nhánh: gán chi nhánh được phép.
+    if (strictBranch && branchId && !dto.branchIds?.length) {
+      dto.branchIds = [branchId];
+    }
     return this.service.create(dto);
   }
 

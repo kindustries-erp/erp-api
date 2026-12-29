@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
@@ -41,6 +42,8 @@ const READ_ANY = [
 @ApiTags('cashflow-vouchers-management')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
+// Đã rà lọc chi nhánh: service lọc theo `caller.branchId`, route `:id` kiểm chi nhánh của chứng từ.
+@BranchScoped({ record: { table: 'cashflow_vouchers_management' } })
 @Controller('api/v2/cashflow-vouchers-management')
 export class CashflowManagementReadController {
   constructor(private readonly facade: CashflowVouchersManagementFacade) {}
@@ -121,6 +124,8 @@ export class CashflowManagementReadController {
   @ApiOperation({
     summary: 'Báo cáo lưu chuyển tiền tệ B03-DN theo tháng (chỉ tiêu × tháng)',
   })
+  // Báo cáo nhận `?branchId`: guard phải kiểm và ép tham số này, không chỉ header.
+  @BranchScoped({ queryParam: 'branchId' })
   @Get('reports/b03')
   b03Report(
     @Query() q: QueryCashflowB03Dto,

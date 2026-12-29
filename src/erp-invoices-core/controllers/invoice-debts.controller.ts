@@ -1,3 +1,5 @@
+import { BranchScoped } from '@/auth/decorators/branch-scoped.decorator';
+import { CurrentBranchId } from '@/v2/core/platform/branches';
 import {
   Body,
   Controller,
@@ -42,11 +44,18 @@ export class InvoiceDebtsController {
     { resource: ErpResource.INVOICE_DEBTS, action: ErpAction.READ },
     { resource: ErpResource.INVOICES, action: ErpAction.READ },
   )
+  // Đã rà lọc chi nhánh: service lọc theo `branch_id`; guard ép tham số này cho quyền giới hạn chi nhánh.
+  @BranchScoped({ queryParam: 'branch_id' })
   @Get()
   @ApiOperation({
     summary: 'Lấy danh sách tổng hợp công nợ Khách hàng / Nhà cung cấp',
   })
-  getDebts(@Query() query: GetInvoiceDebtsQueryDto) {
+  getDebts(
+    @Query() query: GetInvoiceDebtsQueryDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    // Trang công nợ mở trong nhóm đơn vị gửi chi nhánh qua header.
+    query.branch_id ??= branchId;
     return this.service.getDebts(query);
   }
 
@@ -54,11 +63,17 @@ export class InvoiceDebtsController {
     { resource: ErpResource.INVOICE_DEBTS, action: ErpAction.READ },
     { resource: ErpResource.INVOICES, action: ErpAction.READ },
   )
+  // Đã rà lọc chi nhánh: service lọc theo `branch_id`; guard ép tham số này cho quyền giới hạn chi nhánh.
+  @BranchScoped({ queryParam: 'branch_id' })
   @Get('column-options')
   @ApiOperation({
     summary: 'Lấy danh sách options cho bộ lọc Header Filter theo cột',
   })
-  getColumnOptions(@Query() query: GetInvoiceDebtColumnOptionsQueryDto) {
+  getColumnOptions(
+    @Query() query: GetInvoiceDebtColumnOptionsQueryDto,
+    @CurrentBranchId() branchId: string | undefined,
+  ) {
+    query.branch_id ??= branchId;
     return this.service.getColumnOptions(query);
   }
 

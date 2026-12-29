@@ -26,6 +26,9 @@ export class StockVoucherListItemResponseDto {
   @ApiProperty() voucherNo: string;
   @ApiProperty() voucherDate: Date;
   @ApiProperty() status: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) warehouseId:
+    | string
+    | null;
   @ApiPropertyOptional({ nullable: true, type: String }) branchId:
     | string
     | null;

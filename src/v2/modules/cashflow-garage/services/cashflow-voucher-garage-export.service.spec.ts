@@ -18,6 +18,7 @@ const row = (
   over: Partial<CashflowVoucherGarageRow> = {},
 ): CashflowVoucherGarageRow => ({
   id: 'v1',
+  procurementOrderId: null,
   branchExternalId: null,
   voucherCode: 'PT-GARA-261120-001',
   voucherType: 'RECEIPT',
@@ -32,6 +33,7 @@ const row = (
   paymentContent: 'Thu tiền sửa chữa',
   partnerName: 'Khách A',
   payerType: 'KH',
+  otherNote: null,
   note: null,
   source: 'MANUAL',
   createdBy: null,

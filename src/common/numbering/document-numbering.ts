@@ -18,6 +18,20 @@ export function formatVnDateCompact(input?: string | Date): string {
 }
 
 /**
+ * Khóa các dãy số (`keys`) tới hết transaction của `manager`, để hai lệnh cùng lúc không lấy cùng số.
+ * Khóa theo thứ tự cố định nên hai lệnh cần cùng vài dãy không chờ chéo nhau. Lệnh nào còn khóa dòng khác
+ * (tài khoản, công nợ) thì khóa dãy số trước.
+ */
+export async function lockDocumentSeries(
+  manager: Pick<EntityManager, 'query'>,
+  keys: readonly string[],
+): Promise<void> {
+  for (const key of [...new Set(keys)].sort()) {
+    await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
+  }
+}
+
+/**
  * Sinh số chứng từ kế tiếp dạng PREFIX-YYYYMMDD-001.
  * Khóa advisory theo tiền tố + ngày trong transaction, nên hai request đồng thời
  * không nhận cùng số. Phải gọi trong transaction (manager của transaction).
@@ -30,7 +44,7 @@ export async function nextDocumentNo<T extends object>(
   date?: string | Date,
 ): Promise<string> {
   const base = `${prefix}-${formatVnDateCompact(date)}-`;
-  await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [base]);
+  await lockDocumentSeries(manager, [base]);
 
   const latest = await manager
     .getRepository(target)

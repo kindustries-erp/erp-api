@@ -4,6 +4,7 @@ import {
   LEDGER_COUNTED_PAID_SQL,
 } from './garage-debt-sql.helper';
 import {
+  assertDirectionGroupBy,
   CUSTOMER_FILTER_SQL,
   distinctText,
   groupKeySql,
@@ -34,6 +35,7 @@ function ledgerSource(
   scope: LedgerReadScope,
   f: DebtGroupFilter,
 ): SelectQueryBuilder<ObjectLiteral> {
+  assertDirectionGroupBy(f.direction, f.groupBy);
   ledgerWhere(sub, f.direction, scope);
   sub.leftJoin('cases_garage', 'cg', 'cg.id = d.case_id');
   if (f.groupKey !== undefined) {
@@ -126,7 +128,7 @@ export function buildDebtGroupCasesQuery(
 
 /**
  * Bảng phụ của một nhóm: gộp theo xe thì tách theo đối tượng (khách, bảo hiểm, NCC, hoa hồng);
- * gộp theo khách hoặc đối tượng thì tách theo xe.
+ * gộp theo khách, đối tượng hoặc tháng thì tách theo xe.
  */
 export function buildDebtGroupBreakdownQuery(
   ds: DataSource,

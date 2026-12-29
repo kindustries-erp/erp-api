@@ -82,8 +82,11 @@ export function describeInvoiceLinesExport(
     .join(' · ');
 }
 
-function fingerprintOf(query: QueryInvoiceLinesDto): string {
-  const normalized: Record<string, unknown> = { ...query };
+function fingerprintOf(
+  query: QueryInvoiceLinesDto,
+  scopeBranchId?: string,
+): string {
+  const normalized: Record<string, unknown> = { ...query, scopeBranchId };
   for (const key of ['page', 'pageSize', 'summary_keys'])
     delete normalized[key];
   for (const key of JSON_KEYS)
@@ -107,25 +110,31 @@ export class InvoiceLinesExportJobsService implements OnModuleDestroy {
     this.runner.destroy();
   }
 
-  start(query: QueryInvoiceLinesDto, userId: string): ExportStartResult {
+  start(
+    query: QueryInvoiceLinesDto,
+    userId: string,
+    scopeBranchId?: string,
+  ): ExportStartResult {
     const taxCode = (query.partner_tax_code ?? '').replace(/[^\w-]/g, '');
     return this.runner.start({
       userId,
-      fingerprint: fingerprintOf(query),
+      fingerprint: fingerprintOf(query, scopeBranchId),
       fileName: `Bang_ke_HHDV_${taxCode ? `${taxCode}_` : ''}${formatExportTimestamp(new Date())}.xlsx`,
       totalUnits: TOTAL_UNITS,
       dateFrom: query.date_from,
       dateTo: query.date_to,
-      producer: (onProgress) => this.safeBuild(query, onProgress),
+      producer: (onProgress) =>
+        this.safeBuild(query, onProgress, scopeBranchId),
     });
   }
 
   async build(
     query: QueryInvoiceLinesDto,
     onProgress: ExportProgressReporter = () => undefined,
+    scopeBranchId?: string,
   ): Promise<Buffer> {
     onProgress(5, TOTAL_UNITS, 'Đang đếm dòng hàng...');
-    const qb = this.lines.filteredQuery(query);
+    const qb = this.lines.filteredQuery(query, scopeBranchId);
     const counted = await qb
       .clone()
       .select('COUNT(*)', 'total')
@@ -156,9 +165,10 @@ export class InvoiceLinesExportJobsService implements OnModuleDestroy {
   private async safeBuild(
     query: QueryInvoiceLinesDto,
     onProgress: ExportProgressReporter,
+    scopeBranchId?: string,
   ): Promise<Buffer> {
     try {
-      return await this.build(query, onProgress);
+      return await this.build(query, onProgress, scopeBranchId);
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(

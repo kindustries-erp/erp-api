@@ -29,9 +29,11 @@ describe('BranchController', () => {
   it('delegates the list query to the facade', async () => {
     const query = { page: 1, search: 'HN' };
 
-    await controller.findAll(query);
+    await controller.findAll(query, undefined);
+    expect(service.findAll).toHaveBeenCalledWith(query, undefined);
 
-    expect(service.findAll).toHaveBeenCalledWith(query);
+    await controller.findAll(query, 'b-dt');
+    expect(service.findAll).toHaveBeenLastCalledWith(query, 'b-dt');
   });
 
   it('delegates create, update and hard delete without changing the body', async () => {

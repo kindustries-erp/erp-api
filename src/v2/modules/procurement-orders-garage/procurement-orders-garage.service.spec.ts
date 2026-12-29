@@ -32,6 +32,7 @@ function makeService(requestBranch: string | null | 'missing') {
     { assertEligible: jest.fn() } as never,
     {} as never,
     {} as never,
+    { publish: jest.fn() } as never,
   );
   return { svc, command };
 }
@@ -97,6 +98,7 @@ function makeUpdateService(
     { assertEligible: jest.fn() } as never,
     {} as never,
     {} as never,
+    { publish: jest.fn() } as never,
   );
   return { svc, command };
 }

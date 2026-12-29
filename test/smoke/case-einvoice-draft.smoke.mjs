@@ -123,7 +123,7 @@ const badRole = await api('POST', `/${plain.d?.id}/einvoice-drafts`, {
 });
 check('buyerRole sai -> 400', badRole.status === 400, `${badRole.status}`);
 
-// 2. Xe bảo hiểm muốn xuất HĐ: chỉ khi phiếu kết thúc mới có cả khách và bảo hiểm.
+// 2. Xe bảo hiểm muốn xuất HĐ: có cả khách và bảo hiểm ngay khi phiếu chưa kết thúc.
 const ins = await createCase('B', {
   wantsInvoice: true,
   isInsuranceVehicle: true,
@@ -136,20 +136,12 @@ check(
   [200, 201].includes(ins.status) && !!id,
   `${ins.status} ${short(ins.data)}`,
 );
-// Phiếu chưa kết thúc: không vai trò nào, tạo nháp 400.
 const openRoles = await api('GET', `/${id}/einvoice-drafts`);
 check(
-  'phiếu chưa kết thúc: availableRoles rỗng',
-  openRoles.d?.extraData?.availableRoles?.length === 0,
+  'phiếu chưa kết thúc: đã có đủ availableRoles',
+  short(openRoles.d?.extraData?.availableRoles) ===
+    short(['CUSTOMER', 'INSURER']),
   short(openRoles.data),
-);
-const notDone = await api('POST', `/${id}/einvoice-drafts`, {
-  buyerRole: 'CUSTOMER',
-});
-check(
-  'tạo nháp khi phiếu chưa kết thúc -> 400',
-  notDone.status === 400 && msg(notDone).includes('đã kết thúc'),
-  `${notDone.status} ${msg(notDone)}`,
 );
 for (const status of ['IN_PROGRESS', 'COMPLETED']) {
   const st = await api('PATCH', `/${id}/status`, { status });

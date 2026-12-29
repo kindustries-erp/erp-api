@@ -43,6 +43,8 @@ describe('PostingRuleReaderService.defaults', () => {
       receivableId: 'id-131',
       payableId: 'id-331',
       bookTransferId: null,
+      purchaseAccrualId: null,
+      saleAccrualId: null,
       tempAccountIds: ['id-T0001', 'id-T0002', 'id-T0003'],
       splitAccountIds: ['id-1561'],
       parentAccountIds: ['id-156'],
@@ -67,6 +69,28 @@ describe('PostingRuleReaderService.defaults', () => {
     expect((await service.defaults(withTransfer.manager)).bookTransferId).toBe(
       'id-1388',
     );
+  });
+
+  it('TK treo chờ hóa đơn: theo hồ sơ công ty, chưa chọn thì 335 và 3387', async () => {
+    const accounts = [
+      ...base,
+      { id: 'id-335', accountCode: '335' },
+      { id: 'id-3387', accountCode: '3387' },
+      { id: 'id-3388', accountCode: '3388' },
+    ];
+    const plain = await service.defaults(managerOf(accounts, []).manager);
+    expect(plain).toMatchObject({
+      purchaseAccrualId: 'id-335',
+      saleAccrualId: 'id-3387',
+    });
+    // Bộ giả trả danh sách `split` cho cả câu đọc hồ sơ công ty.
+    const chosen = managerOf(accounts, [
+      { id: 'cty', saleAccrualAccountId: 'id-3388' },
+    ]);
+    expect(await service.defaults(chosen.manager)).toMatchObject({
+      purchaseAccrualId: 'id-335',
+      saleAccrualId: 'id-3388',
+    });
   });
 
   it('báo lỗi khi thiếu tài khoản mặc định', async () => {

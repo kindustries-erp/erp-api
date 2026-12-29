@@ -12,21 +12,26 @@ import { PostingFlowFinanceModule } from '@/v2/modules/posting-flow-finance/post
 
 import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 
+import { CashflowAttachmentsFacade } from './cashflow-attachments.facade';
 import { CashflowImportFacade } from './cashflow-import.facade';
+import { CashflowOverviewFacade } from './cashflow-overview.facade';
 import { CashflowMastersLookupModule } from './cashflow-masters-lookup.module';
 import { CashflowVouchersManagementFacade } from './cashflow-vouchers-management.facade';
 import { CashflowVouchersManagementWriteFacade } from './cashflow-vouchers-management-write.facade';
 import { CashflowImportController } from './controllers/cashflow-import.controller';
+import { CashflowManagementAttachmentsController } from './controllers/cashflow-management-attachments.controller';
 import { CashflowManagementCommandController } from './controllers/cashflow-management-command.controller';
 import { CashflowManagementExportController } from './controllers/cashflow-management-export.controller';
 import { CashflowManagementReadController } from './controllers/cashflow-management-read.controller';
 import { CashflowMasterBalancesController } from './controllers/cashflow-master-balances.controller';
 import { CashflowMastersController } from './controllers/cashflow-masters.controller';
+import { CashflowOverviewController } from './controllers/cashflow-overview.controller';
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
 import { CashflowB03ReportService } from './services/cashflow-b03-report.service';
 import { CashflowImportFileOwnerPolicy } from './helpers/cashflow-import-file-owner.policy';
+import { CashflowManagementFileOwnerPolicy } from './helpers/cashflow-management-file-owner.policy';
 import { CashflowImportBatchService } from './services/cashflow-import-batch.service';
 import { CashflowImportPreviewService } from './services/cashflow-import-preview.service';
 import { CashflowImportReaderService } from './services/cashflow-import-reader.service';
@@ -34,6 +39,8 @@ import { CashflowImportService } from './services/cashflow-import.service';
 import { CashflowStatementGapService } from './services/cashflow-statement-gap.service';
 import { CashflowMasterBalanceService } from './services/cashflow-master-balance.service';
 import { CashflowMasterService } from './services/cashflow-master.service';
+import { CashflowOverviewService } from './services/cashflow-overview.service';
+import { CashflowPartnerFlowService } from './services/cashflow-partner-flow.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
@@ -84,6 +91,8 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementExportController,
     CashflowImportController,
     CashflowManagementCommandController,
+    CashflowManagementAttachmentsController,
+    CashflowOverviewController,
     CashflowManagementReadController,
   ],
   providers: [
@@ -91,6 +100,9 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementDetailService,
     CashflowAnalyticsService,
     CashflowB03ReportService,
+    CashflowOverviewService,
+    CashflowPartnerFlowService,
+    CashflowOverviewFacade,
     CashflowSourceAccessService,
     CashflowVouchersManagementFacade,
     CashflowVouchersManagementWriteFacade,
@@ -103,6 +115,8 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowImportBatchService,
     CashflowStatementGapService,
     CashflowImportFileOwnerPolicy,
+    CashflowManagementFileOwnerPolicy,
+    CashflowAttachmentsFacade,
     CashflowMasterService,
     CashflowMasterBalanceService,
     CashflowPostingService,

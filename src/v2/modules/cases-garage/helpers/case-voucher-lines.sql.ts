@@ -53,19 +53,26 @@ export const CASE_PAID_VOUCHER_LINES_SQL =
   SELECT ${columns('sp.case_id', 'sp.amount')}
   FROM cashflow_voucher_case_splits_garage sp
   JOIN cashflow_vouchers_garage v ON v.id = sp.voucher_id
-  WHERE ${PAID} AND sp.is_deleted = false)`);
+  WHERE ${PAID} AND sp.is_deleted = false AND sp.amount > 0)`);
 
 /** Tổng tiền phiếu thu đã thu của một vụ việc ($1). */
 export const CASE_RECEIVED_SQL = `SELECT COALESCE(SUM(l.amount), 0) AS amount FROM ${CASE_PAID_VOUCHER_LINES_SQL} l
   WHERE l.case_id = $1 AND l.settlement_type = 'RECEIPT'`;
 
 /** Dự thu (phiếu thu dự kiến) và dự chi (phiếu chi chờ duyệt, đã duyệt) theo vụ việc ($1 = mảng id). */
-export const CASE_EXPECTED_VOUCHERS_SQL = `SELECT v.case_id AS id,
-  COALESCE(SUM(v.amount) FILTER (WHERE v.voucher_type = 'RECEIPT' AND v.status = 'EXPECTED'), 0) AS "expectedIn",
-  COALESCE(SUM(v.amount) FILTER (WHERE v.voucher_type = 'PAYMENT' AND v.status IN ('PENDING', 'APPROVED')), 0) AS "plannedOut"
-  FROM cashflow_vouchers_garage v
-  WHERE v.case_id = ANY($1::uuid[]) AND v.is_deleted = false
-  GROUP BY v.case_id`;
+export const CASE_EXPECTED_VOUCHERS_SQL = `SELECT l.case_id AS id,
+  COALESCE(SUM(l.amount) FILTER (WHERE l.voucher_type = 'RECEIPT' AND l.status = 'EXPECTED'), 0) AS "expectedIn",
+  COALESCE(SUM(l.amount) FILTER (WHERE l.voucher_type = 'PAYMENT' AND l.status IN ('PENDING', 'APPROVED')), 0) AS "plannedOut"
+  FROM (
+    SELECT v.case_id, v.amount, v.voucher_type, v.status FROM cashflow_vouchers_garage v
+    WHERE v.case_id = ANY($1::uuid[]) AND v.is_deleted = false
+      AND NOT EXISTS (SELECT 1 FROM cashflow_voucher_case_splits_garage x WHERE x.voucher_id = v.id AND x.is_deleted = false)
+    UNION ALL
+    SELECT sp.case_id, sp.amount, v.voucher_type, v.status FROM cashflow_voucher_case_splits_garage sp
+    JOIN cashflow_vouchers_garage v ON v.id = sp.voucher_id AND v.is_deleted = false
+    WHERE sp.case_id = ANY($1::uuid[]) AND sp.is_deleted = false
+  ) l
+  GROUP BY l.case_id`;
 
 /** Dòng cấn trừ của vụ việc: mọi phiếu thu, và phiếu chi trừ công nợ. */
 export const CASE_SETTLEMENT_LINES_SQL =

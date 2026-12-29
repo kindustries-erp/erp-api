@@ -28,6 +28,7 @@ describe('GarageItem mapper', () => {
       unit: undefined,
       itemType: undefined,
       isOutsourced: false,
+      isInvoiceOnly: false,
       itemGroup: null,
       unitPrice: null,
       purchasePrice: null,

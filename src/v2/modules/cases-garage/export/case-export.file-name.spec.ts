@@ -26,6 +26,18 @@ describe('buildCaseExportFileName', () => {
     );
   });
 
+  it('báo cáo lợi nhuận kèm khoảng ngày', () => {
+    expect(
+      name({
+        template: 'profit',
+        date_from: '2026-12-01',
+        date_to: '2026-12-31',
+      }),
+    ).toBe(
+      'Bao_cao_loi_nhuan_chi_tiet_2026-12-01_2026-12-31_20260105_070809.xlsx',
+    );
+  });
+
   it('mọi trạng thái', () => {
     expect(name({ status: 'all' })).toContain('_Tat_ca_trang_thai_');
   });

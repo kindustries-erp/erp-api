@@ -40,6 +40,17 @@ describe('InvoiceLinesQueryService', () => {
     );
   });
 
+  it('khóa chi nhánh thì chỉ lấy dòng của hóa đơn thuộc chi nhánh đó', async () => {
+    const { service, calls } = setup();
+    await service.findAll({ direction: 'OUT' }, 'b-dt');
+    await service.findColumnOptions({ column: 'unit' }, 'b-dt');
+    expect(calls.length).toBeGreaterThan(1);
+    for (const { sql, params } of calls) {
+      expect(sql).toContain('= ANY(bi.branch_ids)');
+      expect(params).toContain('b-dt');
+    }
+  });
+
   it('tìm kiếm và lọc áp dụng cho cả danh sách, số đếm và tổng', async () => {
     const { service, calls } = setup();
     await service.findAll({
