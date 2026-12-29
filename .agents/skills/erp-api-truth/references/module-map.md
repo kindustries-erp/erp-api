@@ -35,7 +35,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `debt-invoices-garage` | Cấn hóa đơn theo từng khoản công nợ của phiếu dịch vụ garage (src/v2/modules/debt-invoices-garage, API /api/v2/debt-invoices-garage) - thu k… |
 | `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abst… |
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
-| `debts-garage` | Module công nợ garage v2 (api/v2/debts-garage) - phải thu, phải trả gộp theo xe/khách/đối tượng, phải thu thêm theo tháng (groupBy, scope), … |
+| `debts-garage` | Module công nợ garage v2 (api/v2/cashflow-garage/debts) - phải thu, phải trả gộp theo xe/khách/đối tượng, phải thu thêm theo tháng (groupBy,… |
 | `document-graph-finance` | Bộ đọc sơ đồ "Chứng từ liên kết" V2 (src/v2/modules/document-graph-finance) dùng chung cho phiếu dịch vụ, hóa đơn và dòng tiền, chỉ đọc bảng… |
 | `einvoice-drafts-finance` | Module v2 hóa đơn nháp Viettel SInvoice dùng chung (api/v2/einvoice-drafts-finance) - bảng einvoice_drafts_finance theo loại chứng từ + ID, … |
 | `einvoice-sync-finance` | Module v2 đồng bộ hóa đơn từ Cổng HĐĐT (hoadondientu.gdt.gov.vn) vào finance_invoices, mirror cùng id về erp_invoices trong cùng transaction… |

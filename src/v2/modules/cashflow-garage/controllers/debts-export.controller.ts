@@ -17,13 +17,21 @@ import type { Response } from 'express';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
-import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
+import {
+  ErpAction,
+  ErpResource,
+  RbacAccessService,
+} from '@/v2/core/platform/rbac';
 import {
   exportProgressStream,
   sendReadyExportFile,
 } from '@/v2/core/engines/export-jobs';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { QueryGarageDebtDto } from '../dto/query-garage-debt.dto';
+import {
+  assertInvoiceColumnsAllowed,
+  canReadDebtInvoices,
+} from '../helpers/debt-invoice-access.helper';
 import {
   DEBTS_EXPORT_KINDS,
   DebtsExportJobsService,
@@ -52,7 +60,10 @@ interface AuthedRequest {
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
 @Controller('api/v2/cashflow-garage/debts/export')
 export class DebtsExportController {
-  constructor(private readonly jobs: DebtsExportJobsService) {}
+  constructor(
+    private readonly jobs: DebtsExportJobsService,
+    private readonly rbac: RbacAccessService,
+  ) {}
 
   private userId(req: AuthedRequest): string {
     const id = req.user?.sub;
@@ -63,13 +74,16 @@ export class DebtsExportController {
   @RequirePermissions(DEBTS_READ)
   @ApiOperation({ summary: 'Bắt đầu job xuất Excel công nợ' })
   @Post(':kind')
-  start(
+  async start(
     @Param('kind', KIND_PIPE) kind: DebtExportKind,
     @Body() dto: QueryGarageDebtDto,
     @CurrentBranchId() branchId: string | undefined,
     @Request() req: AuthedRequest,
   ) {
-    return this.jobs.start(kind, dto, branchId, this.userId(req));
+    const userId = this.userId(req);
+    const withInvoices = await canReadDebtInvoices(this.rbac, userId, branchId);
+    assertInvoiceColumnsAllowed(dto, withInvoices);
+    return this.jobs.start(kind, dto, branchId, userId, withInvoices);
   }
 
   @RequirePermissions(DEBTS_READ)

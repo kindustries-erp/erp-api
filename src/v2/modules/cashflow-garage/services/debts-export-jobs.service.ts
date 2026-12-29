@@ -122,18 +122,19 @@ export class DebtsExportJobsService implements OnModuleDestroy {
     dto: QueryGarageDebtDto,
     branchId: string | undefined,
     userId: string,
+    withInvoices = false,
   ): ExportStartResult {
     if (!userId) throw new BadRequestException('Thiếu người dùng đăng nhập.');
     return this.runners[kind].start({
       userId,
-      fingerprint: fingerprintOf(kind, branchId, dto),
+      fingerprint: fingerprintOf(kind, branchId, dto, withInvoices),
       fileName: debtExportFileName(kind),
       totalUnits: TOTAL_UNITS,
       dateFrom: dto.date_from,
       dateTo: dto.date_to,
       producer: async (onProgress) => {
         onProgress(5, TOTAL_UNITS, 'Đang truy vấn công nợ...');
-        const buffer = await this.safeBuild(kind, dto, branchId);
+        const buffer = await this.safeBuild(kind, dto, branchId, withInvoices);
         onProgress(95, TOTAL_UNITS, 'Đang đóng gói file Excel...');
         return buffer;
       },
@@ -144,6 +145,7 @@ export class DebtsExportJobsService implements OnModuleDestroy {
     kind: DebtExportKind,
     dto: QueryGarageDebtDto,
     branchId: string | undefined,
+    withInvoices = false,
   ): Promise<Buffer> {
     const sheets: DebtSheetInput[] = [];
     for (const direction of KIND_DIRECTIONS[kind]) {
@@ -151,9 +153,14 @@ export class DebtsExportJobsService implements OnModuleDestroy {
         direction === 'RECEIVABLE' ? this.customers : this.suppliers;
       const groupBy = exportGroupBy(direction, dto.groupBy);
       const sheetDto = { ...dto, groupBy };
-      const rows = await this.fetchAll(service, sheetDto, branchId);
+      const rows = await this.fetchAll(
+        service,
+        sheetDto,
+        branchId,
+        withInvoices,
+      );
       const subtitle = describeDebtExport(sheetDto);
-      sheets.push({ direction, groupBy, rows, subtitle });
+      sheets.push({ direction, groupBy, rows, subtitle, withInvoices });
     }
     return buildDebtGroupWorkbook(sheets);
   }
@@ -163,6 +170,7 @@ export class DebtsExportJobsService implements OnModuleDestroy {
     service: DebtGroupQueryService,
     dto: QueryGarageDebtDto,
     branchId: string | undefined,
+    withInvoices: boolean,
   ): Promise<DebtGroupRow[]> {
     const rows: DebtGroupRow[] = [];
     for (let page = 1; ; page++) {
@@ -172,6 +180,7 @@ export class DebtsExportJobsService implements OnModuleDestroy {
         page,
         pageSize: DEBT_QUERY_MAX_PAGE_SIZE,
         branchId,
+        withInvoices,
         from: dto.date_from,
         to: dto.date_to,
       });
@@ -192,9 +201,10 @@ export class DebtsExportJobsService implements OnModuleDestroy {
     kind: DebtExportKind,
     dto: QueryGarageDebtDto,
     branchId: string | undefined,
+    withInvoices = false,
   ): Promise<Buffer> {
     try {
-      return await this.build(kind, dto, branchId);
+      return await this.build(kind, dto, branchId, withInvoices);
     } catch (error) {
       if (error instanceof HttpException) throw error;
       this.logger.error(
@@ -210,6 +220,7 @@ function fingerprintOf(
   kind: DebtExportKind,
   branchId: string | undefined,
   dto: QueryGarageDebtDto,
+  withInvoices: boolean,
 ): string {
   const normalized: Record<string, unknown> = { ...dto };
   delete normalized.page;
@@ -221,5 +232,10 @@ function fingerprintOf(
     );
   }
   normalized.groupBy = dto.groupBy ?? 'vehicle';
-  return stableStringify({ kind, branchId: branchId ?? '', ...normalized });
+  return stableStringify({
+    kind,
+    branchId: branchId ?? '',
+    ...normalized,
+    withInvoices,
+  });
 }

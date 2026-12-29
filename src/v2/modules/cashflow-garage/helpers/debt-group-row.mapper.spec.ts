@@ -48,6 +48,28 @@ describe('debt-group-row.mapper', () => {
     });
   });
 
+  it('số hóa đơn: null khi không được xem, số khi có', () => {
+    expect(toDebtGroupRow({ invoice_required: null })).toMatchObject({
+      invoiceRequired: null,
+      invoicedAmount: null,
+      invoiceMissing: null,
+      invoiceStatus: null,
+    });
+    expect(
+      toDebtGroupCaseRow({
+        invoice_required: '12',
+        invoiced_amount: '8',
+        invoice_missing: '4',
+        invoice_status: 'PARTIAL',
+      }),
+    ).toMatchObject({
+      invoiceRequired: 12,
+      invoicedAmount: 8,
+      invoiceMissing: 4,
+      invoiceStatus: 'PARTIAL',
+    });
+  });
+
   it('mảng biển số dạng chuỗi postgres hoặc trống', () => {
     expect(toTextArray('{51A-1,"30F 2"}')).toEqual(['51A-1', '30F 2']);
     expect(toTextArray('{}')).toEqual([]);

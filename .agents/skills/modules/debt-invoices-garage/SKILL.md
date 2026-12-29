@@ -39,3 +39,4 @@ Dòng `SUPPLIER` có `party_key` (thợ ngoài) chỉ sinh từ bút toán lãi 
 - Từ KINDU-6622 web ghi qua `case-settlement-process-garage` (gọi `allocateWithin`, `releaseWithin` của module này) và chỉ còn gọi thẳng `debts/:debtId/candidates`. Danh sách chọn hóa đơn: `erp-web/src/v2/core/cases-garage/components/garage-case-debt-invoices/`.
 - Cấn, gỡ hóa đơn ở route riêng cũng đưa phần sao kê cấn hóa đơn của khoản về đúng (cổng `STATEMENT_NETTING`, KINDU-6640).
 - Smoke: `test/smoke/garage-debt-invoices.smoke.mjs`. E2E: `bun run e2e:garage-case-settlement` ở erp-web.
+- Bảng công nợ garage đọc tổng cấn này thành cột Hóa đơn (KINDU-6679, `cashflow-garage/helpers/debt-invoice-coverage.sql.ts`). Đổi điều kiện hóa đơn hết hiệu lực (`invoiceNetoffBlockedReason`) thì sửa cả SQL đó.
