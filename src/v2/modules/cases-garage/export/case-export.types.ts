@@ -1,4 +1,5 @@
 import type { CaseListItem } from '../dto/case-list.types';
+import { CaseStatus } from '../entities/case-garage.enums';
 import type { CaseServiceResponse } from '../dto/case-response.types';
 import type { LegacyCaseExportExtra } from '../legacy-source/legacy-case-export.reader';
 import type {
@@ -24,3 +25,9 @@ export interface CaseExportMeta {
   /** Ngày xếp phiếu vào kỳ trên biểu đồ. */
   dateBasis: 'completion' | 'received' | 'issued';
 }
+
+/** Phiếu hủy: xuất theo bộ lọc thì vẫn ghi ra file nhưng không cộng tổng, như dòng tổng của bảng. */
+export const isCancelledRow = (r: CaseExportRow): boolean =>
+  r.item.status === CaseStatus.CANCELLED;
+
+export const UNCOUNTED_LABEL = 'Phiếu hủy (không tính vào tổng)';

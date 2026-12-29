@@ -8,6 +8,7 @@ export interface CompanyProfileContract {
   email: string | null;
   note: string | null;
   logo: string | null;
+  documentLogo: string | null;
   extraData: Record<string, unknown>;
   createdAt: Date;
   updatedAt: Date;

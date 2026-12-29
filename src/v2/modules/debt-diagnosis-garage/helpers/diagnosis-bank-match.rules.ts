@@ -12,14 +12,15 @@ import type {
 /** Lệch tối đa khi so tiền (VND). */
 export const AMOUNT_TOLERANCE = 1;
 
-const MIN_PLATE_LENGTH = 7;
+export const MIN_PLATE_LENGTH = 7;
 const MIN_NAME_LENGTH = 8;
 
 /** Bỏ dấu, bỏ mọi ký tự không phải chữ số: "51H 323-22" -> "51h32322". */
 export const compact = (value: string | null | undefined): string =>
   normalizeVietnamese(value).replace(/ /g, '');
 
-const PLATE_IN_TEXT =
+/** Biển số trong chữ đã qua `normalizeVietnamese`, nhóm 1 là biển số. */
+export const PLATE_IN_TEXT =
   /(?:^|[^a-z0-9])(\d{2} ?[a-z]{1,2}\d? ?\d{3} ?\d{2})(?![0-9])/g;
 
 /** Tổ chức bảo hiểm hoặc tài khoản trung gian mà bảo hiểm dùng để chuyển theo lô. */

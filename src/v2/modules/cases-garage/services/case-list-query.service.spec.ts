@@ -277,4 +277,58 @@ describe('CaseListQueryService', () => {
       expect.arrayContaining(['%3.850.000%', '%3850000%']),
     );
   });
+
+  describe('thứ tự mặc định và dòng tổng', () => {
+    const ordered = () => cap.calls.filter((c) => c.sql.includes('ORDER BY'));
+
+    it('không gửi sort: theo nhóm trạng thái rồi ngày tiếp nhận mới trước', async () => {
+      await service.findPage({});
+      expect(ordered().length).toBeGreaterThan(0);
+      for (const { sql } of ordered()) {
+        expect(sql).toMatch(
+          /ORDER BY CASE "c"\."status" [\s\S]+ END ASC NULLS LAST, COALESCE\("c"\."received_at", "c"\."issued_at"\) DESC NULLS LAST, "c"\."id" ASC/,
+        );
+      }
+    });
+
+    it('có sort của người dùng thì không chen nhóm trạng thái', async () => {
+      await service.findPage({ sort: '-caseCode' });
+      for (const { sql } of ordered()) {
+        expect(sql).toContain('ORDER BY "c"."case_code" DESC');
+        expect(sql).not.toContain('CASE "c"."status" WHEN');
+      }
+    });
+
+    it('dòng tổng không cộng phiếu hủy ở mọi cột', async () => {
+      await service.findPage({ summaryKeys: CASE_SUMMARY_KEYS.join(',') });
+      const total = cap.calls[0].sql;
+      const counted = total.match(
+        /CASE WHEN "c"\."status" IS DISTINCT FROM 'CANCELLED' THEN COALESCE/g,
+      );
+      expect(counted).toHaveLength(CASE_SUMMARY_KEYS.length);
+    });
+
+    it('bảng phiếu của một khách giữ thứ tự và cách cộng cũ', async () => {
+      await service.findPage({
+        customerScope: { garageCustomerId: 'g1' },
+        summaryKeys: 'revenue',
+      });
+      const sql = cap.calls.map((c) => c.sql).join('\n');
+      expect(sql).toContain('ORDER BY "c"."issued_at" DESC');
+      expect(sql).not.toContain('IS DISTINCT FROM');
+    });
+  });
+
+  it('lọc Kỳ: phiếu Kết thúc theo ngày kết thúc, phiếu khác theo ngày tiếp nhận', async () => {
+    await service.findPage({
+      date_ranges: JSON.stringify({
+        periodDate: { from: '2026-12-01', to: '2026-12-31' },
+      }),
+    });
+    const { sql } = cap.calls[0];
+    const period = `CASE WHEN "c"."status" = 'COMPLETED' THEN COALESCE("c"."completed_at", COALESCE("c"."received_at", "c"."issued_at")) ELSE COALESCE("c"."received_at", "c"."issued_at") END`;
+    // So thẳng mốc thời gian; so chuỗi ngày thì mất phiếu của ngày đầu khoảng (01/12).
+    expect(sql).toContain(`${period} >= `);
+    expect(sql).toContain(`${period} <= `);
+  });
 });

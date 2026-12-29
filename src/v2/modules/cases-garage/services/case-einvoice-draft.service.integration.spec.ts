@@ -226,7 +226,7 @@ describe('CaseEinvoiceDraftService (integration)', () => {
       buyerTaxCode: '0100110768',
     });
     expect(p.itemInfo.map((i) => [i.selection, i.itemName])).toEqual([
-      [2, 'Sửa chữa xe 51A-12345, Quyết toán GR-PDV-0123'],
+      [2, 'Sửa chữa xe 51A-12345, QT GR-PDV-0123'],
       [1, 'Sơn cản'],
       [1, 'Đèn pha'],
       [3, expect.stringContaining('GIẢM PHẦN KHÁCH HÀNG THANH TOÁN')],

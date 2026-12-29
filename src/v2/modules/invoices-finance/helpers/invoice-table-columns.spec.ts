@@ -11,7 +11,10 @@ describe('invoice-table-columns', () => {
     const partner = resolveTableColumn(INVOICE_TABLE_COLUMNS, 'partner');
     const taxCode = resolveTableColumn(INVOICE_TABLE_COLUMNS, 'taxCode');
 
-    expect(partner?.sql).toContain("e.direction = 'OUT' THEN e.buyerName");
+    expect(partner?.sql).toContain(
+      "e.direction = 'OUT' THEN COALESCE(NULLIF(TRIM(e.buyerName), ''), e.buyerPersonalName)",
+    );
+    expect(partner?.sql).toContain('ELSE e.sellerName END');
     expect(taxCode?.sql).toContain("e.direction = 'OUT' THEN e.buyerTaxCode");
   });
 

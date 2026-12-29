@@ -30,7 +30,8 @@ async function streamToBuffer(stream: NodeJS.ReadableStream): Promise<Buffer> {
 
 /**
  * Xuất Excel "Báo giá sửa chữa" và "Quyết toán lệnh" của một phiếu (cùng bố cục bản in A4 phía web). Đầu công ty lấy từ Hồ sơ
- * công ty; logo đọc thẳng file đã upload, không đọc được (thiếu, lỗi, WEBP/SVG) thì dùng logo dự phòng.
+ * công ty; logo đọc thẳng file đã upload: logo chứng từ, rồi logo web, cả hai không đọc được (thiếu, lỗi, WEBP/SVG)
+ * thì dùng logo dự phòng.
  */
 @Injectable()
 export class CaseRepairQuoteExportService {
@@ -108,7 +109,9 @@ export class CaseRepairQuoteExportService {
       : undefined;
     const profile = await this.companyProfile.getProfile().catch(() => null);
     const logo =
-      (await this.loadLogo(profile?.logo ?? null)) ?? fallbackQuoteLogo();
+      (await this.loadLogo(profile?.documentLogo)) ??
+      (await this.loadLogo(profile?.logo)) ??
+      fallbackQuoteLogo();
     const model = buildRepairQuoteModel(record, invoiceItems);
     return { record, model, profile, logo, useInvoice };
   }
@@ -141,7 +144,9 @@ export class CaseRepairQuoteExportService {
     return true;
   }
 
-  private async loadLogo(logo: string | null): Promise<QuoteLogoImage | null> {
+  private async loadLogo(
+    logo: string | null | undefined,
+  ): Promise<QuoteLogoImage | null> {
     if (!logo?.trim()) return null;
     try {
       const inline = decodeDataUriLogo(logo);
