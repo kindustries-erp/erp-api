@@ -166,4 +166,11 @@ describe('TablePreferenceCommandService', () => {
     });
     expect(result).toEqual({ tableId: 't-1' });
   });
+
+  it('ghi pinnedFilters, kể cả mảng rỗng (đã bỏ ghim hết)', async () => {
+    for (const pinnedFilters of [['periodDate', 'statusName'], []]) {
+      await service.upsert('u-1', 't-1', { views: { pinnedFilters } });
+      expect(insertQb.values.mock.lastCall[0].views).toEqual({ pinnedFilters });
+    }
+  });
 });

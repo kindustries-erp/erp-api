@@ -120,4 +120,20 @@ describe('UpdateTablePreferenceDto limits', () => {
     );
     expect(await check({ views: { customViews } })).not.toHaveLength(0);
   });
+
+  it('pinnedFilters: nhận mảng khóa cột, từ chối quá số lượng hoặc sai kiểu', async () => {
+    const pinned = (pinnedFilters: unknown) =>
+      check({ views: { pinnedFilters } });
+    expect(await pinned(['periodDate'])).toHaveLength(0);
+    expect(await pinned([])).toHaveLength(0);
+    expect(await pinned([1])).not.toHaveLength(0);
+    expect(
+      await pinned(
+        Array.from(
+          { length: TABLE_PREFERENCE_LIMITS.pinnedFiltersMax + 1 },
+          (_, i) => `c${i}`,
+        ),
+      ),
+    ).not.toHaveLength(0);
+  });
 });
