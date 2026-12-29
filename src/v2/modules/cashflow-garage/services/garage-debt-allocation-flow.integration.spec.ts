@@ -5,6 +5,7 @@ import { type FlowCommandMeta, internalFlowMeta } from '@/v2/core/flows/base';
 import { createInMemoryLedger } from '../testing/in-memory-ledger.testing';
 import {
   memoryIdempotency,
+  noNetting,
   voucherCommands,
 } from '../testing/voucher-flow.testing';
 import { CashflowVoucherGarageCommandService } from './cashflow-voucher-garage-command.service';
@@ -34,6 +35,7 @@ function setup() {
       db.dataSource,
       { publish: jest.fn().mockResolvedValue(undefined) } as never,
       memoryIdempotency(),
+      noNetting(),
       vouchers,
       alloc,
       new GarageAllocationSyncService(projector as never, settlement, alloc),
@@ -45,6 +47,7 @@ function setup() {
     db.dataSource,
     events as never,
     memoryIdempotency(),
+    noNetting(),
     vouchers,
     settlement,
   );

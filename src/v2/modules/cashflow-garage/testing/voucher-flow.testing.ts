@@ -76,3 +76,17 @@ export function voucherCommands(flow: GarageDebtsFlowService) {
     ) as Flow['recordVoucherWithin'],
   };
 }
+
+/** Cổng cấn sao kê với hóa đơn không làm gì, cho spec chỉ quan tâm phiếu và công nợ. */
+export const noNetting = () =>
+  ({
+    around: jest.fn(
+      (
+        _context: unknown,
+        _meta: unknown,
+        _scope: unknown,
+        work: () => unknown,
+      ) => work(),
+    ),
+    publish: jest.fn(() => Promise.resolve()),
+  }) as never;

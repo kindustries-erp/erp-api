@@ -90,6 +90,8 @@ import { ItemsGarageModule } from './v2/modules/items-garage/items-garage.module
 import { AiHubGatewayModule } from './v2/modules/ai-hub-gateway/ai-hub-gateway.module'; // api-v2-module:ai-hub-gateway:app-imports
 import { AiHubGarageModule } from './v2/modules/ai-hub-garage/ai-hub-garage.module'; // api-v2-module:ai-hub-garage:app-imports
 import { CashflowGarageModule } from './v2/modules/cashflow-garage/cashflow-garage.module'; // api-v2-module:cashflow-garage:app-imports
+import { CaseSettlementProcessGarageModule } from './v2/modules/case-settlement-process-garage/case-settlement-process-garage.module';
+import { DebtInvoicesGarageModule } from './v2/modules/debt-invoices-garage/debt-invoices-garage.module';
 import { DebtDiagnosisGarageModule } from './v2/modules/debt-diagnosis-garage/debt-diagnosis-garage.module';
 import { ReconciliationGarageModule } from './v2/modules/cashflow-garage/reconciliation/reconciliation-garage.module';
 import { CashflowVouchersManagementModule } from './v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module'; // api-v2-module:cashflow-vouchers-management:app-imports
@@ -260,6 +262,8 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     AiHubGarageModule, // api-v2-module:ai-hub-garage:app-modules
     CashflowGarageModule, // api-v2-module:cashflow-garage:app-modules
     DebtDiagnosisGarageModule,
+    DebtInvoicesGarageModule,
+    CaseSettlementProcessGarageModule,
     ReconciliationGarageModule,
     CashflowVouchersManagementModule, // api-v2-module:cashflow-vouchers-management:app-modules
     EinvoiceDraftsFinanceModule, // api-v2-module:einvoice-drafts-finance:app-modules

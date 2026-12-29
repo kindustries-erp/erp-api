@@ -11,7 +11,6 @@ import {
   type Balance,
   type FlowCommandMeta,
   type FlowResult,
-  issue,
   toBalance,
 } from '@/v2/core/flows/base';
 import type { DebtFlowEvent } from '@/v2/core/flows/debts';
@@ -23,10 +22,13 @@ import { toCashflowVoucherRow } from '../helpers/cashflow-voucher-garage.mapper'
 import { CashflowVoucherGarageCommandService } from '../services/cashflow-voucher-garage-command.service';
 import { GarageVoucherCaseSplitService } from '../services/garage-voucher-case-split.service';
 import { LOCK_MANAGEMENT_FOR_GARAGE_SQL } from '../helpers/garage-management-link.sql';
+import { voucherRuleIssue } from '../helpers/voucher-netting-scope.helper';
+import type { GarageFlowEvent } from '../ports/statement-netting.port';
 import {
   GARAGE_DEBTS_FLOW_EVENTS,
   GarageDebtsFlowEventsService,
 } from './garage-debts-flow-events.service';
+import { StatementNettingGate } from './statement-netting.gate';
 
 /** Dòng tiền V2 đã khóa, kèm tổng tiền các phiếu garage khác đang gắn. */
 export interface ManagementRowForGarage {
@@ -96,16 +98,17 @@ export function assertGarageManagementLink(
 /**
  * Gắn / gỡ phiếu thu chi garage ↔ dòng tiền V2 (sao kê NH hoặc sổ quỹ), thay script gắn sao kê
  * (KINDU-3516/3522). Một transaction: khóa phiếu rồi khóa dòng tiền, ghi `cashflow_management_id`.
- * Không đổi số tiền, không đổi phân bổ nợ, không cấn trừ hóa đơn.
+ * Không đổi số tiền, không đổi phân bổ nợ; phần sao kê cấn hóa đơn của khoản đi theo qua `StatementNettingGate`.
  * `balances` là số tiền dòng tiền đã được các phiếu garage dùng. Vi phạm điều kiện gắn thành `issues`
  * (400); 404 và 409 (phiếu đang gắn dòng khác) ném thẳng.
  */
 @Injectable()
-export class GarageVoucherManagementLinkService extends AbstractFlow<DebtFlowEvent> {
+export class GarageVoucherManagementLinkService extends AbstractFlow<GarageFlowEvent> {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: GarageDebtsFlowEventsService,
     protected readonly idempotency: FlowIdempotencyStore,
+    private readonly netting: StatementNettingGate,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly caseSplits: GarageVoucherCaseSplitService,
   ) {
@@ -121,7 +124,8 @@ export class GarageVoucherManagementLinkService extends AbstractFlow<DebtFlowEve
     const payload = { branchId, voucherId, managementVoucherId };
     return this.run<CashflowVoucherGarageRow | null>(
       { operation: 'garage-voucher.link', meta, payload },
-      async ({ manager, emit, issues }) => {
+      async (context) => {
+        const { manager, emit, issues } = context;
         const voucher = await this.lockVoucher(manager, voucherId, branchId);
         const amount = countedAmount(voucher);
         const linked = linkedManagementId(voucher) === managementVoucherId;
@@ -131,17 +135,22 @@ export class GarageVoucherManagementLinkService extends AbstractFlow<DebtFlowEve
             adding: linked ? 0 : amount,
           });
         try {
-          const data = await this.linkWithin(
-            manager,
-            emit,
-            branchId,
-            voucherId,
-            managementVoucherId,
+          const data = await this.netting.around(
+            context,
+            meta,
+            { voucherIds: [voucherId], lineIds: [managementVoucherId] },
+            () =>
+              this.linkWithin(
+                manager,
+                emit,
+                branchId,
+                voucherId,
+                managementVoucherId,
+              ),
           );
           return { data, balances: await balances() };
         } catch (error) {
-          if (!(error instanceof BadRequestException)) throw error;
-          issues.push(issue('MANAGEMENT_LINK_RULE', error.message));
+          issues.push(voucherRuleIssue(error, 'MANAGEMENT_LINK_RULE'));
           return { data: null, balances: await balances() };
         }
       },
@@ -179,15 +188,16 @@ export class GarageVoucherManagementLinkService extends AbstractFlow<DebtFlowEve
     const payload = { branchId, voucherId };
     return this.run<CashflowVoucherGarageRow | null>(
       { operation: 'garage-voucher.unlink', meta, payload },
-      async ({ manager, emit }) => {
+      async (context) => {
+        const { manager, emit } = context;
         const voucher = await this.lockVoucher(manager, voucherId, branchId);
         const amount = countedAmount(voucher);
         const managementId = linkedManagementId(voucher);
-        const data = await this.unlinkWithin(
-          manager,
-          emit,
-          branchId,
-          voucherId,
+        const data = await this.netting.around(
+          context,
+          meta,
+          { voucherIds: [voucherId] },
+          () => this.unlinkWithin(manager, emit, branchId, voucherId),
         );
         const balances = managementId
           ? await this.cashflowBalance(manager, managementId, voucherId, {

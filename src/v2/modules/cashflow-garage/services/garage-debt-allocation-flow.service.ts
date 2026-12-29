@@ -26,10 +26,12 @@ import { DebtGarage } from '../entities/debt-garage.entity';
 import { readDebtBalance } from '../helpers/garage-debt-balances.reader';
 import { GarageDebtSettlementService } from '../services/garage-debt-settlement.service';
 import type { AllocateDebtDto } from '../dto/allocate-debt.dto';
+import type { GarageFlowEvent } from '../ports/statement-netting.port';
 import {
   GARAGE_DEBTS_FLOW_EVENTS,
   GarageDebtsFlowEventsService,
 } from './garage-debts-flow-events.service';
+import { StatementNettingGate } from './statement-netting.gate';
 
 /** Kết quả phân bổ tay: `data` là dòng sổ vừa ghi; null khi chạy thử mà vi phạm luật phân bổ. */
 export type GarageDebtAllocationResult = FlowResult<DebtAllocation | null>;
@@ -48,11 +50,12 @@ const ledgerKey = (
  * Vi phạm luật phân bổ thành `issues` (400); 404 và 409 (phân bổ đã đảo) ném thẳng.
  */
 @Injectable()
-export class GarageDebtAllocationFlowService extends AbstractFlow<DebtFlowEvent> {
+export class GarageDebtAllocationFlowService extends AbstractFlow<GarageFlowEvent> {
   constructor(
     protected readonly dataSource: DataSource,
     protected readonly events: GarageDebtsFlowEventsService,
     protected readonly idempotency: FlowIdempotencyStore,
+    private readonly netting: StatementNettingGate,
     private readonly vouchers: CashflowVoucherGarageCommandService,
     private readonly settlement: GarageDebtSettlementService,
   ) {
@@ -68,7 +71,8 @@ export class GarageDebtAllocationFlowService extends AbstractFlow<DebtFlowEvent>
     const amount = toMoney(dto.amount);
     return this.run<DebtAllocation | null>(
       { operation, meta, payload: { branchId, dto } },
-      async ({ manager, emit, issues }) => {
+      async (context) => {
+        const { manager, emit, issues } = context;
         const debt = await manager.getRepository(DebtGarage).findOne({
           where: { id: dto.debtId, ...branchWhere(branchId), isDeleted: false },
         });
@@ -84,9 +88,10 @@ export class GarageDebtAllocationFlowService extends AbstractFlow<DebtFlowEvent>
           return { data: null, balances };
         };
 
-        const broken = await this.checkRules(manager, branchId, dto, debt);
-        if (broken) return reject(broken);
-        try {
+        const scope = { voucherIds: [dto.voucherId], debtIds: [dto.debtId] };
+        const write = async () => {
+          const broken = await this.checkRules(manager, branchId, dto, debt);
+          if (broken) return reject(broken);
           const { allocation } = await this.settlement.apply(manager, {
             debtId: dto.debtId,
             sourceType: dto.sourceType ?? 'MANUAL',
@@ -104,6 +109,9 @@ export class GarageDebtAllocationFlowService extends AbstractFlow<DebtFlowEvent>
             data: allocation,
             balances: await readDebtBalance(manager, debt.id, amount, true),
           };
+        };
+        try {
+          return await this.netting.around(context, meta, scope, write);
         } catch (error) {
           // Cổng settlement báo vượt số dư bằng 409; với lệnh tay đây là lỗi nhập.
           if (!(error instanceof ConflictException)) throw error;
@@ -121,7 +129,8 @@ export class GarageDebtAllocationFlowService extends AbstractFlow<DebtFlowEvent>
     const operation = 'garage-debt.reverse';
     return this.run<DebtAllocation | null>(
       { operation, meta, payload: { branchId, allocationId } },
-      async ({ manager, emit }) => {
+      async (context) => {
+        const { manager, emit } = context;
         const found = await manager
           .getRepository(DebtAllocationGarage)
           .findOne({ where: { id: allocationId, ...branchWhere(branchId) } });
@@ -129,11 +138,17 @@ export class GarageDebtAllocationFlowService extends AbstractFlow<DebtFlowEvent>
         const debt = await manager
           .getRepository(DebtGarage)
           .findOne({ where: { id: found.debtId } });
-        const { allocation } = await this.settlement.reverse(manager, {
-          allocationId,
-          idempotencyKey: ledgerKey('manual-reverse', meta),
-          actorId: meta.actorId,
-        });
+        const { allocation } = await this.netting.around(
+          context,
+          meta,
+          { voucherIds: [found.voucherId], debtIds: [found.debtId] },
+          () =>
+            this.settlement.reverse(manager, {
+              allocationId,
+              idempotencyKey: ledgerKey('manual-reverse', meta),
+              actorId: meta.actorId,
+            }),
+        );
         this.notify(emit, allocation.id, debt?.caseId);
         return {
           data: allocation,

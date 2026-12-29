@@ -1,11 +1,15 @@
 import type { FlowEventBus } from '@/v2/core/platform/flow-events';
+import { noNetting } from '../testing/voucher-flow.testing';
 import { GarageDebtsFlowEventsService } from './garage-debts-flow-events.service';
 
 const setup = () => {
   const publish = jest.fn().mockResolvedValue(undefined);
-  const service = new GarageDebtsFlowEventsService({
-    publish,
-  } as unknown as FlowEventBus);
+  const service = new GarageDebtsFlowEventsService(
+    {
+      publish,
+    } as unknown as FlowEventBus,
+    noNetting(),
+  );
   return { service, publish };
 };
 

@@ -50,6 +50,7 @@ import { GarageVoucherManagementLinkService } from './services/garage-voucher-ma
 import { CashflowSourceAccessService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-source-access.service';
 import { NATIVE_CASE_DEBT_SYNC } from '@/v2/modules/cases-garage/helpers/native-case-debt.notify';
 import { NativeCaseDebtSyncService } from './services/native-case-debt-sync.service';
+import { StatementNettingGate } from './services/statement-netting.gate';
 import { SupplierDebtQueryService } from './services/supplier-debt-query.service';
 import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
 
@@ -105,6 +106,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     GarageDebtOriginService,
     GarageDebtSettlementService,
     GarageDebtLedgerProjector,
+    StatementNettingGate,
     GarageDebtsFlowEventsService,
     FlowIdempotencyStore,
     GarageVoucherAllocationService,
@@ -123,6 +125,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     { provide: NATIVE_CASE_DEBT_SYNC, useExisting: NativeCaseDebtSyncService },
   ],
   exports: [
+    StatementNettingGate,
     CashflowVoucherGarageCommandService,
     CashflowVoucherGarageQueryService,
     CashflowPartnerGarageService,
@@ -140,6 +143,7 @@ import { TimeHorizonCasesService } from './services/time-horizon-cases.service';
     FlowIdempotencyStore,
     GarageDebtAllocationFlowService,
     GarageVoucherManagementLinkService,
+    GarageManagementCandidatesService,
     NativeCaseDebtSyncService,
   ],
 })

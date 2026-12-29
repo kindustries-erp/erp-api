@@ -71,5 +71,12 @@ import { ReconciliationFinanceUploadService } from './services/reconciliation-fi
     NetoffLedgerAdapter,
     ManagementVoucherLinkAdapter,
   ],
+  // Sổ và lệnh cấn trừ dùng chung: module khác cấn qua đây, không tự ghi bảng.
+  exports: [
+    NetoffLedgerAdapter,
+    NetoffFlowCommandService,
+    NetoffAfterCommitService,
+    NetoffAccessService,
+  ],
 })
 export class NetoffFlowFinanceModule {}
