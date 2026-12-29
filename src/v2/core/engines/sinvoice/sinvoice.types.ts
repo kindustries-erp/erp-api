@@ -4,7 +4,7 @@
 
 /**
  * Xác thực bằng API key do CNTT Viettel cấp cho đơn vị: header `APP-KID`, `X-KID` (tài khoản), `X-API-KEY`.
- * Có thì dùng thay Basic Auth (không bị Viettel đòi captcha như đăng nhập bằng mật khẩu).
+ * Chỉ truyền khi tài khoản chưa có mật khẩu; client thấy có key thì dùng key thay Basic Auth.
  */
 export interface SinvoiceApiKey {
   appKid: string;

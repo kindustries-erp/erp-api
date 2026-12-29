@@ -79,9 +79,17 @@ describe('sinvoiceEnvCredentials', () => {
         SINVOICE_SUPPLIER_TAX_CODE: 'x',
         SINVOICE_TEMPLATE_CODE: '1/001',
       }),
-    ).toThrow(
-      'còn thiếu: SINVOICE_APP_KID + SINVOICE_API_KEY, SINVOICE_INVOICE_SERIES',
-    );
+    ).toThrow('còn thiếu: SINVOICE_PASSWORD, SINVOICE_INVOICE_SERIES');
+  });
+
+  it('có cả mật khẩu và API key: dùng tài khoản/mật khẩu', () => {
+    expect(
+      sinvoiceEnvCredentials({
+        ...base,
+        SINVOICE_USERNAME: 'tk',
+        SINVOICE_PASSWORD: 'pw',
+      }),
+    ).toMatchObject({ username: 'tk', password: 'pw', apiKey: null });
   });
 
   it('chỉ có mật khẩu: Basic Auth', () => {
@@ -106,7 +114,7 @@ describe('readSinvoiceCredentials', () => {
     process.env = env;
   });
 
-  it('cấu hình có app_kid + app_key: dùng API key, loại mặc định 1', async () => {
+  it('chưa có mật khẩu, có app_kid + app_key: dùng API key, loại mặc định 1', async () => {
     await expect(readSinvoiceCredentials(manager(cfg))).resolves.toMatchObject({
       apiKey: { appKid: 'APP', kid: '0318334886-003', key: 'KEY' },
       invoiceType: '1',
@@ -135,6 +143,14 @@ describe('readSinvoiceCredentials', () => {
     await expect(readSinvoiceCredentials(manager(null))).rejects.toThrow(
       'Chưa cấu hình tài khoản',
     );
+  });
+
+  it('có cả mật khẩu và API key: dùng tài khoản/mật khẩu', async () => {
+    await expect(
+      readSinvoiceCredentials(
+        manager({ ...cfg, username: 'tk', password: 'pw' }),
+      ),
+    ).resolves.toMatchObject({ username: 'tk', password: 'pw', apiKey: null });
   });
 
   it('chỉ có mật khẩu: Basic Auth', async () => {

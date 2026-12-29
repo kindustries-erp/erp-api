@@ -56,6 +56,7 @@ Backend contract, auth, DTO, persistence, business rule, bằng chứng build/te
 
 ## 7. Quy tắc làm việc
 
+- **KHÔNG BAO GIỜ phát hành hóa đơn điện tử bằng API** (mọi nhà cung cấp, mọi môi trường, kể cả tài khoản test, script và smoke). ERP chỉ được tạo hóa đơn nháp; kế toán tự kiểm tra và phát hành trên web nhà cung cấp. Chi tiết: skill `einvoice-drafts-finance` mục 0.
 - Plan theo `/erp-plan` (cơ chế plan của agent).
 - Module NestJS mới phải được import trong `src/app.module.ts`, nếu không endpoint sẽ 404.
 - Phân tầng: controller → DTO/validation → service/use-case → persistence/helper.
