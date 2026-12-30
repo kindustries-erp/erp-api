@@ -17,6 +17,7 @@ TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register -r tsconfig-paths/register \
 ```
 
 - Bắt buộc chỉ rõ file env và tháng. Phiên DB chỉ đọc, script từ chối `--apply`.
+- Hóa đơn đọc ở `finance_invoices` trước, không có thì lấy ở `erp_invoices` (staging gần như chỉ có hóa đơn V1). Liên kết không còn hóa đơn ở cả hai bảng thì trang ghi "không rõ số", "Không tìm thấy hóa đơn" và chấm Sai.
 - Tháng tính theo ngày hoàn thành phiếu, giờ Việt Nam. Nợ garage tính từ 2026-07-01.
 - Trang ghi vào `erp-web/e2e/.artifacts/doi-soat-garage-<db>-<tháng>/index.html` (git bỏ qua). Trang có tên khách và số tiền thật: chỉ gửi link Tailscale nội bộ, không đăng ra ngoài.
 - Mỗi lần chạy ra hai trang cùng thư mục: `index.html` (mỗi phiếu một thẻ, gửi link này) và `bang.html` (các bảng chi tiết, tải CSV). Hai trang dùng chung `ket-qua.json`.

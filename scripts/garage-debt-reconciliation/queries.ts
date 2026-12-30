@@ -25,6 +25,13 @@ FROM c LEFT JOIN kgara_cases k ON k.id = c.id ORDER BY c.case_code`;
 
 /** Hóa đơn bán ra đang gắn ở V1 hoặc V2, và hóa đơn ghi đúng mã phiếu nhưng chưa gắn phiếu nào. */
 export const INVOICES_SQL = `WITH ${CASES},
+inv AS (
+  SELECT id, invoice_no, serial_no, description, invoice_date, total_amount, license_plate, buyer_name, buyer_personal_name,
+    settlement_order, tax_invoice_status, is_deleted, direction FROM finance_invoices
+  UNION ALL
+  SELECT id, invoice_no, serial_no, description, invoice_date, total_amount, license_plate, buyer_name, buyer_personal_name,
+    settlement_order, tax_invoice_status, is_deleted, direction FROM erp_invoices e
+   WHERE NOT EXISTS (SELECT 1 FROM finance_invoices f WHERE f.id = e.id)),
 links AS (
   SELECT l."caseDbId" AS case_id, l."invoiceId" AS invoice_id, true AS v1, false AS v2
     FROM kgara_case_linked_invoice l WHERE l."linkType" = 'OUT'
@@ -33,11 +40,12 @@ links AS (
 pairs AS (
   SELECT case_id, invoice_id, bool_or(v1) AS v1, bool_or(v2) AS v2 FROM links GROUP BY 1, 2
   UNION ALL
-  SELECT c.id, i.id, false, false FROM c JOIN finance_invoices i
+  SELECT c.id, i.id, false, false FROM c JOIN inv i
       ON upper(trim(i.settlement_order)) = upper(c.case_code)
    WHERE i.direction = 'OUT' AND NOT i.is_deleted AND coalesce(i.tax_invoice_status, 1) NOT IN (3, 4, 6)
      AND NOT EXISTS (SELECT 1 FROM links l WHERE l.invoice_id = i.id))
-SELECT p.case_id AS "caseId", p.v1, p.v2, i.id, i.invoice_no AS no, i.serial_no AS serial, i.description, to_char(i.invoice_date, 'YYYY-MM-DD') AS date,
+SELECT p.case_id AS "caseId", p.v1, p.v2, p.invoice_id AS id, i.id IS NULL AS missing,
+  CASE WHEN i.id IS NULL THEN 'không rõ số' ELSE i.invoice_no END AS no, i.serial_no AS serial, i.description, to_char(i.invoice_date, 'YYYY-MM-DD') AS date,
   i.total_amount::float8 AS amount, i.license_plate AS plate,
   coalesce(i.buyer_name, i.buyer_personal_name) AS buyer,
   concat_ws(' ', i.settlement_order, i.description) AS text,
@@ -48,7 +56,7 @@ SELECT p.case_id AS "caseId", p.v1, p.v2, i.id, i.invoice_no AS no, i.serial_no 
   ARRAY(SELECT n.bank_transaction_id::text FROM erp_invoice_voucher_netoff n WHERE n.invoice_id = p.invoice_id
         UNION SELECT a.source_id::text FROM finance_netoff_allocations a WHERE a.target_id = p.invoice_id
      AND a.target_type = 'INVOICE' AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL) AS "nettedLines"
-FROM pairs p JOIN c ON c.id = p.case_id LEFT JOIN finance_invoices i ON i.id = p.invoice_id
+FROM pairs p JOIN c ON c.id = p.case_id LEFT JOIN inv i ON i.id = p.invoice_id
 ORDER BY c.case_code, i.invoice_no`;
 
 const LINE = `m.id AS "lineId", m.voucher_code AS "lineCode", m.source_type AS "sourceType",
