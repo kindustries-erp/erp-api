@@ -663,6 +663,54 @@ describe('CaseCommandService: đầu phiếu báo giá (quote)', () => {
       brokerCommissionAmount: 50000,
     });
     expect(patch.overrides).toMatchObject({ quoteDetail: true });
+    // Hoa hồng, tên người: không đụng tổng tiền.
+    expect(manager.update).toHaveBeenCalledTimes(1);
+  });
+
+  describe('phiếu KGara đổi chiết khấu, bảo hiểm', () => {
+    const synced = (status: CaseStatus) => ({
+      ...owned(CaseOrigin.KGARA_SYNC, status),
+      quoteDetail: { isInsuranceVehicle: false, wantsInvoice: true },
+      sourceSnapshot: {},
+      overrides: {},
+    });
+    const setup = (status: CaseStatus) => {
+      const made = make(synced(status));
+      Object.assign(made.manager, {
+        find: jest
+          .fn()
+          .mockResolvedValue([
+            { amountBeforeTax: '1000.00', amountWithTax: '1080.00' },
+          ]),
+      });
+      made.manager.findOneOrFail.mockResolvedValue(synced(status));
+      const refreshCaseDebts = jest.fn();
+      Object.assign(made.debts, { refreshCaseDebts });
+      return { ...made, refreshCaseDebts };
+    };
+    const patch = { quote: { discountRate: 10 } } as never;
+
+    it('tính lại tổng từ dòng rồi đã thu/còn thu, cùng transaction', async () => {
+      const { svc, manager, projector, refreshCaseDebts } = setup(
+        CaseStatus.IN_PROGRESS,
+      );
+      await svc.update('B1', 'c1', patch);
+      const totals = manager.update.mock.calls[1][2] as Record<string, unknown>;
+      expect(totals).toHaveProperty('totalAmountWithTax');
+      expect(totals).toHaveProperty('insurerReceivableAmount');
+      expect(projector.recomputeAmounts).toHaveBeenCalledWith(manager, 'c1');
+      expect(refreshCaseDebts).not.toHaveBeenCalled();
+    });
+
+    it('đã Hoàn thành: dựng lại sổ nợ; có transaction ngoài thì để người gọi làm', async () => {
+      const own = setup(CaseStatus.COMPLETED);
+      await own.svc.update('B1', 'c1', patch);
+      expect(own.refreshCaseDebts).toHaveBeenCalledWith('c1');
+
+      const outer = setup(CaseStatus.COMPLETED);
+      await outer.svc.update('B1', 'c1', patch, outer.manager as never);
+      expect(outer.refreshCaseDebts).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -41,6 +41,7 @@ const make = (origin: CaseOrigin, line: Record<string, unknown> = syncLine) => {
       .mockResolvedValue({ id: 'c1', origin, accountKey: 'MAIN' }),
     reload: jest.fn().mockResolvedValue({ id: 'c1' }),
     refreshAmounts: jest.fn(),
+    refreshSyncedDebts: jest.fn(),
   };
   const lines = {
     add: jest.fn(),
@@ -134,6 +135,7 @@ describe('CaseLineCommandService: tổng tiền phiếu KGara sau khi sửa dòn
       expect.anything(),
       expect.objectContaining({ id: 'c1' }),
     );
+    expect(cases.refreshSyncedDebts).toHaveBeenCalledWith({ id: 'c1' });
   });
 
   it('dòng đã xóa (_deleted) không tính vào tổng', async () => {
@@ -185,6 +187,7 @@ describe('CaseLineCommandService: sổ nợ phiếu V2 đã Hoàn thành', () =>
       findOwned: jest.fn().mockResolvedValue(header),
       reload: jest.fn().mockResolvedValue({ id: 'c1' }),
       refreshAmounts: jest.fn(),
+      refreshSyncedDebts: jest.fn(),
     };
     const lines = {
       add: jest.fn(),
@@ -266,6 +269,7 @@ describe('CaseLineCommandService: trừ kho theo phiếu dịch vụ (stock)', (
       }),
       reload: jest.fn().mockResolvedValue({ id: 'c1' }),
       refreshAmounts: jest.fn(),
+      refreshSyncedDebts: jest.fn(),
     };
     const lines = {
       add: jest.fn(),

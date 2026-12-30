@@ -70,10 +70,10 @@ describe('CashflowVoucherGarageQueryService', () => {
     }
   });
 
-  it('sắp xếp mặc định theo ngày giảm dần, kèm tie-breaker id', async () => {
+  it('sắp xếp mặc định: phiếu hủy sau cùng, ngày giảm dần, kèm tie-breaker id', async () => {
     await service.findPage({ branchId: 'b1' });
     expect(cap.calls[0].sql).toContain(
-      'ORDER BY "v"."trans_date" DESC, "v"."id" ASC',
+      `ORDER BY (CASE WHEN "v"."status" = 'CANCELLED' THEN 1 ELSE 0 END) ASC, "v"."trans_date" DESC, "v"."id" ASC`,
     );
   });
 
@@ -268,6 +268,16 @@ describe('CashflowVoucherGarageQueryService', () => {
     expect(sql).toMatch(
       /ORDER BY \(CASE WHEN "v"\."voucher_type" = 'PAYMENT' THEN 0 - "v"\."amount" ELSE "v"\."amount" END\) DESC/,
     );
+  });
+  it('xuất Excel dùng cùng thứ tự mặc định', async () => {
+    await service.findForExport({ sort: ' ' }, 10);
+    expect(cap.calls[0].sql).toContain(
+      `ORDER BY (CASE WHEN "v"."status" = 'CANCELLED' THEN 1 ELSE 0 END) ASC, "v"."trans_date" DESC`,
+    );
+  });
+  it('đã chọn sắp xếp thì không ép phiếu hủy xuống cuối', async () => {
+    await service.findPage({ sort: 'transDate' });
+    expect(cap.calls[0].sql).not.toContain('THEN 1 ELSE 0 END) ASC');
   });
   it('lọc Quá hạn qua column_filters.overdueBucket, giá trị lạ bị bỏ qua', async () => {
     await service.findPage({

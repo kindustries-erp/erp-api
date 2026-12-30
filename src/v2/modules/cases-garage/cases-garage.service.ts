@@ -10,6 +10,7 @@ import type { CreateCaseDto, UpdateCaseDto } from './dto/case-write.dto';
 import type { UpdateCaseConfigDto } from './dto/case-config-write.dto';
 import { notifyCaseStockChanged } from './helpers/case-stock-issue.notify';
 import { splitCaseUpdate } from './helpers/case-update.split';
+import { isQuoteMoneyChange } from './helpers/synced-case-totals.helper';
 import {
   CaseConfigChange,
   CaseConfigCommandService,
@@ -111,6 +112,8 @@ export class CasesGarageService {
       };
     });
     await this.config.afterCommit(id, change);
+    if (isQuoteMoneyChange(rest?.quote))
+      await this.commands.refreshSyncedDebts(saved);
     audit?.(change);
     return this.stockChanged(id, wrap('Đã cập nhật vụ việc', saved));
   }
