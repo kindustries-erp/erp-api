@@ -76,7 +76,15 @@ const COLUMNS: TableColumnMap = {
   payerType: col('v.payer_type', 'text'),
   source: col('v.source', 'text'),
   createdBy: col('v.created_by', 'text'),
+  /** Khóa sắp xếp của thứ tự mặc định, không phải cột của bảng: phiếu đã hủy đứng sau. */
+  statusOrder: col(
+    "(CASE WHEN v.status = 'CANCELLED' THEN 1 ELSE 0 END)",
+    'number',
+  ),
 };
+
+/** Phiếu đã hủy xuống cuối; trong từng nhóm phiếu mới đứng trước. */
+const DEFAULT_SORT = 'statusOrder,-transDate';
 
 /** Đọc phiếu thu chi garage v2. Mọi truy vấn cách ly theo chi nhánh; phiếu khác chi nhánh coi như không tồn tại. */
 @Injectable()
@@ -119,6 +127,16 @@ export class CashflowVoucherGarageQueryService extends AbstractCashflowVoucherQu
     private readonly vouchers: Repository<CashflowVoucherGarage>,
   ) {
     super();
+  }
+
+  /** Người dùng chưa chọn sắp xếp thì dùng thứ tự mặc định; đã chọn thì theo đúng cột đó. */
+  protected createListQuery(
+    query: CashflowVoucherListQuery,
+  ): SelectQueryBuilder<CashflowVoucherGarage> {
+    return super.createListQuery({
+      ...query,
+      sort: query.sort?.trim() || DEFAULT_SORT,
+    });
   }
 
   protected createBaseQuery(
