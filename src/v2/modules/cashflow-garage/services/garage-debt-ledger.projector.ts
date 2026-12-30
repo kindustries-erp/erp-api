@@ -19,11 +19,23 @@ type StoredDebtCase = StoredCaseCost & {
   branch_id: string | null;
   exclude_from_debt: boolean;
   exclude_from_reports: boolean;
+  total_amount_with_tax: string | number | null;
+  insurer_receivable_amount: string | number | null;
 };
+
+/** Phần khách hoặc bảo hiểm trả đã tính lại trên V2 (dòng, báo giá đổi) thì nợ phải thu theo số V2. */
+const v2ReceivableOf = (stored: StoredDebtCase) =>
+  stored.overrides?.customerReceivableAmount ||
+  stored.overrides?.insurerReceivableAmount
+    ? {
+        total: Number(stored.total_amount_with_tax ?? 0),
+        insurer: Number(stored.insurer_receivable_amount ?? 0),
+      }
+    : null;
 
 /**
  * Dựng nợ gốc của sổ nợ từ một vụ việc (`source_type = CASE`). Phiếu V2 (`origin = NATIVE`) dựng từ
- * `cases_garage` (chỉ phải thu); phiếu KGara dựng từ `kgara_cases` như cũ.
+ * `cases_garage` (chỉ phải thu); phiếu KGara dựng từ `kgara_cases`, phần phải thu theo số V2 nếu đã sửa.
  * Chạy trong transaction của người gọi; chỉ đi qua `DebtOriginPort`, không đụng `settled_amount`.
  */
 @Injectable()
@@ -58,7 +70,7 @@ export class GarageDebtLedgerProjector {
     return { upserted: wanted.length, voided };
   }
 
-  /** Nợ gốc của phiếu đồng bộ KGara (đọc `kgara_cases`); giữ nguyên cách tính cũ. */
+  /** Nợ gốc của phiếu đồng bộ KGara (đọc `kgara_cases`); phải thu đã sửa trên V2 thì theo V2. */
   private async kgaraOrigins(
     manager: EntityManager,
     caseId: string,
@@ -77,6 +89,7 @@ export class GarageDebtLedgerProjector {
             ...kgaraCase,
             excludeFromDebt: stored.exclude_from_debt,
             excludeFromReports: stored.exclude_from_reports,
+            v2Receivable: v2ReceivableOf(stored),
           }
         : kgaraCase,
       payable.amount,
@@ -113,7 +126,8 @@ export class GarageDebtLedgerProjector {
     caseId: string,
   ): Promise<StoredDebtCase | null> {
     const rows: StoredDebtCase[] = await manager.query(
-      `SELECT branch_id, cost, kgara_commission_amount, overrides, exclude_from_debt, exclude_from_reports
+      `SELECT branch_id, cost, kgara_commission_amount, overrides, exclude_from_debt, exclude_from_reports,
+              total_amount_with_tax, insurer_receivable_amount
          FROM cases_garage WHERE id = $1 LIMIT 1`,
       [caseId],
     );

@@ -23,6 +23,21 @@ describe('mergeNativeQuote', () => {
     expect(mergeNativeQuote(prev, null)).toBeNull();
   });
 
+  it('bỏ chiết khấu %: số tiền suy ra từ % cũ cũng bỏ; số tiền nhập tay thì giữ', () => {
+    const byRate = { ...quoteOf({ discountRate: 10 }), discountAmount: 30000 };
+    expect(mergeNativeQuote(byRate, { discountRate: 0 })).toMatchObject({
+      discountRate: 0,
+      discountAmount: null,
+    });
+    expect(
+      mergeNativeQuote(byRate, { discountRate: null, discountAmount: 5000 }),
+    ).toMatchObject({ discountRate: null, discountAmount: 5000 });
+    const byAmount = quoteOf({ discountAmount: 7000 });
+    expect(mergeNativeQuote(byAmount, { discountRate: 0 })).toMatchObject({
+      discountAmount: 7000,
+    });
+  });
+
   it('wantsInvoice: lưu lựa chọn, tính lại tiền không đổi, độc lập với hasVatInvoice', () => {
     const quote = quoteOf({ wantsInvoice: false });
     const saved = nativeQuoteColumns(

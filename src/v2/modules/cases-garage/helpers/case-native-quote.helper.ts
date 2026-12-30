@@ -81,6 +81,13 @@ export function mergeNativeQuote(
   for (const key of NATIVE_QUOTE_INPUT_KEYS) {
     if (input[key] !== undefined) next[key] = input[key];
   }
+  // Đang chiết khấu theo % thì số tiền đang lưu là số suy ra: đổi hoặc bỏ % mà không gửi số tiền thì bỏ số cũ.
+  if (
+    n(prev?.discountRate) > 0 &&
+    input.discountRate !== undefined &&
+    input.discountAmount === undefined
+  )
+    next.discountAmount = null;
   next.isInsuranceVehicle = next.isInsuranceVehicle === true;
   // Tên bên bảo hiểm chỉ có nghĩa với xe bảo hiểm; chuỗi rỗng coi như chưa nhập.
   const insurer =

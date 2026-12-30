@@ -1,41 +1,144 @@
 import type { EntityManager } from 'typeorm';
+import type { CaseQuoteInputDto } from '../dto/case-quote-input.dto';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
-import type { NativeQuote } from './case-native-quote.helper';
-import { markOverrides } from './case-override.helper';
+import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
+import { recognizeResult } from '../rules/case-money.rules';
+import {
+  nativeQuoteColumns,
+  priceNativeQuote,
+  type NativeQuote,
+  type QuoteLineAmounts,
+} from './case-native-quote.helper';
+import { isLineDeleted, markOverrides } from './case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from './case-override.keys';
-import { computeNativeCaseAmounts } from './case-totals.helper';
 
-/** Tiền header của phiếu KGara tính lại từ dòng khi dòng đổi trên v2. */
-export const SYNCED_LINE_TOTAL_KEYS = [
-  'totalAmountWithTax',
-  'revenue',
-  'cost',
-  'profit',
-] as const;
+const n = (v: unknown) => Number(v ?? 0) || 0;
+const money = (v: number | null) => (v === null ? null : v.toFixed(2));
+
+/** Field báo giá làm đổi tổng, thuế hoặc phần chia BH/khách; field khác (hoa hồng, địa chỉ...) thì không. */
+const QUOTE_MONEY_KEYS = [
+  'isInsuranceVehicle',
+  'wantsInvoice',
+  'insuranceSplitWithTax',
+  'insurerReceivableAmount',
+  'deductibleAmount',
+  'penaltyAmount',
+  'discountRate',
+  'discountAmount',
+] as const satisfies ReadonlyArray<keyof CaseQuoteInputDto>;
+
+export const isQuoteMoneyChange = (
+  quote: CaseQuoteInputDto | null | undefined,
+): boolean =>
+  quote === null ||
+  (quote !== undefined && QUOTE_MONEY_KEYS.some((k) => quote[k] !== undefined));
+
+const carriesVat = (quote: CaseQuoteDetail | null): boolean =>
+  quote?.wantsInvoice ?? quote?.hasVatInvoice ?? false;
+
+const hasTaxedLine = (lines: ReadonlyArray<QuoteLineAmounts>): boolean =>
+  lines.some(
+    (l) => Math.abs(n(l.amountWithTax) - n(l.amountBeforeTax)) > 0.005,
+  );
 
 /**
- * KGara đã ngừng: dòng của phiếu đồng bộ sửa trên v2 thì tổng header tính theo dòng hiệu lực như phiếu
- * nhập tay, ghi vào cột hiệu lực và đánh dấu `overrides`. Nếu KGara bật lại, sync qua V1 không ghi đè các
- * số này. `paidAmount`/`outstandingAmount` do người gọi tính lại sau (theo tổng đã sửa đè).
+ * KGara thường để mọi dòng 0% và ghi thuế ở đầu phiếu. Phiếu còn tính thuế mà không dòng nào có thuế thì
+ * lấy thuế suất đầu phiếu của nguồn, để tính lại không làm mất VAT.
+ */
+function withHeaderVat(
+  lines: ReadonlyArray<QuoteLineAmounts>,
+  header: Pick<CaseGarage, 'sourceSnapshot' | 'quoteDetail'>,
+): ReadonlyArray<QuoteLineAmounts> {
+  const vat = n(header.sourceSnapshot?.vatAmount);
+  const beforeVat = n(header.sourceSnapshot?.totalAmountWithTax) - vat;
+  if (
+    hasTaxedLine(lines) ||
+    vat <= 0 ||
+    beforeVat <= 0 ||
+    !carriesVat(header.quoteDetail)
+  )
+    return lines;
+  // KGara làm tròn tiền thuế: đưa về thuế suất hai chữ số thập phân.
+  const rate = Math.round((vat / beforeVat) * 10000) / 10000;
+  return lines.map((l) => ({
+    ...l,
+    amountWithTax: n(l.amountBeforeTax) * (1 + rate),
+  }));
+}
+
+/**
+ * Phần tổng mà KGara không chia cho bên nào (hoa hồng chung đã trừ khỏi phần khách trả). Cách ghi nhận khoản
+ * này chờ kế toán chốt nên giữ nguyên, không cộng lại vào phần khách.
+ */
+function unassignedBySource(snapshot: Record<string, unknown>): number {
+  if (snapshot?.customerReceivableAmount == null) return 0;
+  const gap =
+    n(snapshot.totalAmountWithTax) -
+    n(snapshot.customerReceivableAmount) -
+    n(snapshot.insurerReceivableAmount);
+  return gap > 1 ? gap : 0;
+}
+
+export interface RecomputeSyncedOptions {
+  /** Chỉ đổi báo giá: giữ chi phí đang lưu (chi phí KGara lấy từ lãi gộp, không suy được từ dòng). */
+  keepCost?: boolean;
+}
+
+/**
+ * KGara đã ngừng: dòng hoặc báo giá của phiếu đồng bộ sửa trên v2 thì tổng, thuế, phần bảo hiểm trả và
+ * khách trả tính như phiếu nhập tay, ghi vào cột hiệu lực và đánh dấu `overrides`. Nếu KGara bật lại, sync
+ * qua V1 không ghi đè các số này. `paidAmount`/`outstandingAmount` do người gọi tính lại sau (theo tổng mới).
  */
 export async function recomputeSyncedCaseTotals(
   m: EntityManager,
   caseId: string,
+  options: RecomputeSyncedOptions = {},
 ): Promise<void> {
   const header = await m.findOne(CaseGarage, { where: { id: caseId } });
   if (!header || header.origin !== CaseOrigin.KGARA_SYNC) return;
   const lines = await m.find(CaseLineGarage, { where: { caseId } });
-  const { totals } = computeNativeCaseAmounts(
-    lines,
-    header.status,
-    header.paidAmount,
-    header.quoteDetail as NativeQuote | null,
-    header.customerPhone,
+  const live = lines.filter(
+    (l) => !l.externalDeletedAt && !isLineDeleted(l.overrides ?? {}),
   );
-  const fields: Record<string, unknown> = {};
-  for (const key of SYNCED_LINE_TOTAL_KEYS) fields[key] = totals[key];
+  // Phiếu chưa có dòng nào thì không có gì để tính: giữ số đang lưu.
+  if (options.keepCost && !live.length) return;
+
+  const quote = header.quoteDetail as NativeQuote | null;
+  const p = priceNativeQuote(
+    withHeaderVat(live, header),
+    quote && {
+      ...quote,
+      // Chưa chọn "Xuất hóa đơn" mà dòng đã nhập thuế thì vẫn tính thuế (web không gửi lại lựa chọn này).
+      insuranceSplitWithTax:
+        quote.insuranceSplitWithTax ??
+        quote.wantsInvoice ??
+        (carriesVat(quote) || hasTaxedLine(live)),
+    },
+  );
+  const cost =
+    options.keepCost && header.cost != null ? n(header.cost) : p.cost;
+  const result = recognizeResult(header.status, p.afterDiscount, cost);
+  const fields: Record<string, unknown> = {
+    totalAmountWithTax: money(p.totalWithTax),
+    vatAmount: money(p.vat),
+    insurerReceivableAmount: money(p.insurer),
+    customerReceivableAmount: money(
+      Math.max(0, p.customer - unassignedBySource(header.sourceSnapshot)),
+    ),
+    revenue: money(result.revenue),
+    cost: money(result.cost),
+    profit: money(result.profit),
+  };
+  if (quote) {
+    fields.quoteDetail = nativeQuoteColumns(
+      quote,
+      p,
+      header.status,
+      header.customerPhone ?? quote.customerPhone,
+    ).quoteDetail;
+  }
   const overrides = markOverrides(
     fields,
     header.sourceSnapshot,

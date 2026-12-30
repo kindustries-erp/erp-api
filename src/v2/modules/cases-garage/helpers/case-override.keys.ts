@@ -18,6 +18,9 @@ const HEADER_LOCKED = [
 /** Tiền do `rules/` tính, vẫn cho sửa đè ở v2. */
 const HEADER_COMPUTED_OVERRIDABLE = [
   'totalAmountWithTax',
+  'vatAmount',
+  'customerReceivableAmount',
+  'insurerReceivableAmount',
   'revenue',
   'cost',
   'profit',
