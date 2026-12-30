@@ -229,10 +229,60 @@ const checkStatus = async (key, pick, extra = () => true) => {
     `${junk.pagination?.total} vs ${all.pagination?.total}`,
   );
 };
-await checkStatus('receivableStatus', (i) => [
-  i.paidAmount,
-  i.totalAmountWithTax,
-]);
+// Thu (KINDU-6857): theo số còn phải thu của API; phiếu chưa hoàn thành (chưa có số còn lại) nằm riêng.
+const RECEIVABLE_KEYS = {
+  receivableStatus: ['paidAmount', 'totalAmountWithTax', 'outstandingAmount'],
+  customerReceivableStatus: [
+    'customerPaidAmount',
+    'customerReceivableAmount',
+    'customerOutstandingAmount',
+  ],
+  insurerReceivableStatus: [
+    'insurerPaidAmount',
+    'insurerReceivableAmount',
+    'insurerOutstandingAmount',
+  ],
+};
+const receivableRule = {
+  UNPAID: (paid, total, due) => due > 0 && paid <= 0,
+  PARTIAL: (paid, total, due) => due > 0 && paid > 0,
+  PAID: (paid, total, due) => total > 0 && due !== null && due <= 0,
+  NOT_COMPLETED: (paid, total, due) => total > 0 && due === null,
+};
+for (const [key, fields] of Object.entries(RECEIVABLE_KEYS)) {
+  const seen = new Set();
+  let repeated = 0;
+  for (const [status, rule] of Object.entries(receivableRule)) {
+    const res = await byStatus(key, status);
+    const rows = res.items ?? [];
+    const bad = rows.filter((i) => {
+      const [paid, total, due] = fields.map((name) => i[name] ?? null);
+      return !rule(
+        Number(paid ?? 0),
+        Number(total ?? 0),
+        due === null ? null : Number(due),
+      );
+    });
+    check(
+      `${key}=${status}: ${res.pagination?.total} phiếu, đúng điều kiện`,
+      res.status === 200 && bad.length === 0,
+      bad
+        .slice(0, 5)
+        .map((i) => i.caseCode)
+        .join(','),
+    );
+    for (const { id } of rows) {
+      if (seen.has(id)) repeated += 1;
+      seen.add(id);
+    }
+  }
+  const junk = await byStatus(key, 'NOPE');
+  check(
+    `${key}: các nhóm rời nhau, giá trị lạ bị bỏ qua`,
+    repeated === 0 && junk.pagination?.total === all.pagination?.total,
+    `${repeated} phiếu trùng`,
+  );
+}
 await checkStatus(
   'payableStatus',
   (i) => [i.paidOutAmount, i.payableAmount],
