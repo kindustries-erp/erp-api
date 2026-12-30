@@ -1,6 +1,7 @@
 import {
   applyCaseSpecialFilters,
   paymentStatusSql,
+  receivableStatusSql,
 } from './case-query.special';
 
 const run = (values: string[]) => {
@@ -77,17 +78,43 @@ describe('applyCaseSpecialFilters: tình trạng thu/chi', () => {
     expect(where({ einvoices: ["x' OR 1=1", 'toString'] })).toEqual([]);
   });
 
-  it('có phần dư từng bên: OVER theo phần dư, PARTIAL gồm phiếu một bên dư một bên nợ', () => {
-    const sql = (v: string) => paymentStatusSql('p', 't', [v], 'o');
-    expect(sql('OVER')).toBe('((o > 0))');
-    expect(sql('PARTIAL')).toBe('((p > 0 AND t - p + o > 0))');
-    expect(sql('PAID')).toBe('((t > 0 AND p = t AND o <= 0))');
+  const due = { paid: 'p', total: 't', outstanding: 'o' };
+
+  it('receivableStatusSql: theo số còn phải thu, phiếu chưa hoàn thành tách riêng', () => {
+    const sql = (v: string) => receivableStatusSql(due, [v]);
+    expect(sql('NOT_COMPLETED')).toBe('((t > 0 AND o IS NULL))');
+    expect(sql('UNPAID')).toBe('((o > 0 AND p <= 0))');
+    expect(sql('PARTIAL')).toBe('((o > 0 AND p > 0))');
+    expect(sql('PAID')).toBe('((t > 0 AND o <= 0))');
+    expect(receivableStatusSql(due, ['UNPAID', 'PARTIAL', 'UNPAID'])).toBe(
+      '((o > 0 AND p <= 0) OR (o > 0 AND p > 0))',
+    );
   });
 
-  it('receivableStatus so đã thu với tổng phải thu', () => {
-    const [sql] = where({ receivableStatus: ['PARTIAL'] });
-    expect(sql).toContain('COALESCE("c"."total_amount_with_tax", 0)');
-    expect(sql).not.toContain('"c"."cost" IS NOT NULL');
+  it('OVER chỉ có ở tổng cả phiếu; PAID của tổng không gồm phiếu thu dư', () => {
+    expect(receivableStatusSql(due, ['OVER', 'toString'])).toBeNull();
+    const whole = { ...due, over: 'v' };
+    expect(receivableStatusSql(whole, ['OVER'])).toBe('((v > 0))');
+    expect(receivableStatusSql(whole, ['PAID'])).toBe(
+      '((t > 0 AND o <= 0 AND v <= 0))',
+    );
+  });
+
+  it('lọc riêng tổng, khách, bảo hiểm; mỗi khóa một điều kiện', () => {
+    const [total, ...rest] = where({ receivableStatus: ['PARTIAL'] });
+    expect(rest).toHaveLength(0);
+    expect(total).not.toContain('"c"."cost" IS NOT NULL');
+    const [customer] = where({ customerReceivableStatus: ['PAID'] });
+    expect(customer).toContain('"c"."customer_receivable_amount"');
+    expect(customer).not.toContain('"c"."insurer_receivable_amount", 0)');
+    const [insurer] = where({ insurerReceivableStatus: ['NOT_COMPLETED'] });
+    expect(insurer).toContain('COALESCE("c"."insurer_receivable_amount", 0)');
+    expect(
+      where({
+        customerReceivableStatus: ['PAID'],
+        insurerReceivableStatus: ['UNPAID'],
+      }),
+    ).toHaveLength(2);
   });
 
   it('payableStatus chỉ xét phiếu đã có chi phí; giá trị lạ không thêm điều kiện', () => {
