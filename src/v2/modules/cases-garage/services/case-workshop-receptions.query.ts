@@ -5,6 +5,11 @@ import { minutesBetween } from '../helpers/case-progress-log.mapper';
 /** Trần số thẻ tiếp nhận trên board, cùng trần với xe. */
 export const WORKSHOP_RECEPTION_LIMIT = 200;
 
+/** Phiếu tiếp nhận còn chờ: chưa xóa, nháp hoặc đã nhận xe, chưa gắn phiếu dịch vụ. */
+export const PENDING_RECEPTION_SQL = `is_deleted = false
+        AND case_id IS NULL
+        AND status IN ('DRAFT', 'RECEIVED')`;
+
 interface ReceptionRow {
   id: string;
   reception_no: string;
@@ -35,9 +40,7 @@ export async function findWorkshopReceptions(
             vehicle_brand_name, vehicle_model_name, customer_request,
             received_at, created_at
        FROM vehicle_receptions_garage
-      WHERE is_deleted = false
-        AND case_id IS NULL
-        AND status IN ('DRAFT', 'RECEIVED')
+      WHERE ${PENDING_RECEPTION_SQL}
         AND ($1::text IS NULL
              OR reception_no ILIKE $1 OR license_plate ILIKE $1
              OR customer_name ILIKE $1 OR customer_phone ILIKE $1)

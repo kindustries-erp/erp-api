@@ -83,14 +83,17 @@ export function cashflowQuestionConditions(
     })),
     ...group(terms.numbers, 'number', (digits, p) => {
       const loose = digits.length >= MIN_CONTAINED_DIGITS;
+      // Tham số riêng cho số tiền: Postgres chỉ suy ra một kiểu cho mỗi tham số, dùng chung với
+      // `lower(:p)` của số hóa đơn thì thành `lower(numeric)`.
       return {
         sql: [
-          `v.amount = CAST(:${p} AS numeric)`,
+          `v.amount = CAST(:${p}_amt AS numeric)`,
           byInvoice(p),
           ...(loose ? [contains(NUMBER_COLUMNS, `${p}_like`)] : []),
         ].join(' OR '),
         params: {
           [p]: digits,
+          [`${p}_amt`]: digits,
           ...(loose ? { [`${p}_like`]: `%${digits}%` } : {}),
         },
       };

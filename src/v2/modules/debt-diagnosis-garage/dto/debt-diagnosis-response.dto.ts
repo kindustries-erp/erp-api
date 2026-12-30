@@ -24,4 +24,15 @@ export type DebtDiagnosisAnswer =
       choices: Omit<SubjectGroup, 'caseIds'>[];
       total: number;
     }
+  | {
+      /** Có phiếu dịch vụ nhưng chưa phiếu nào có khoản phải thu. */
+      type: 'NO_DEBT';
+      cases: {
+        caseId: string;
+        caseCode: string;
+        licensePlate: string | null;
+        statusName: string;
+      }[];
+      total: number;
+    }
   | { type: 'NOT_FOUND' };

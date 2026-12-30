@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { CasesGarageModule } from '@/v2/modules/cases-garage/cases-garage.module';
 import { CashflowGarageModule } from '@/v2/modules/cashflow-garage/cashflow-garage.module';
 import { DebtDiagnosisGarageController } from './controllers/debt-diagnosis-garage.controller';
 import { DebtDiagnosisReceiptsController } from './controllers/debt-diagnosis-receipts.controller';
@@ -13,6 +14,7 @@ import { DebtDiagnosisReceiptService } from './services/debt-diagnosis-receipt.s
 @Module({
   imports: [
     TypeOrmModule.forFeature([DebtDiagnosisConfirmationGarage]),
+    CasesGarageModule,
     CashflowGarageModule,
   ],
   controllers: [DebtDiagnosisGarageController, DebtDiagnosisReceiptsController],

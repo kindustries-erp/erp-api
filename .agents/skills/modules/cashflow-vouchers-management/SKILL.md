@@ -110,5 +110,7 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - `applyMultiKeywordMultiFieldFilter` có tham số cuối tùy chọn `extraCondition` (nối OR trong từng từ khóa). Không thêm điều kiện số vào hằng `CASHFLOW_MANAGEMENT_SEARCH`, vì màn hình cấn trừ và liên kết hóa đơn dùng chung hằng này.
 - `POST ask` `{ question }` (tối đa 500 ký tự), chỉ đọc, theo rule, không gọi AI. Trả `LINE`, `CHOICES` (tối đa 10, kèm `total`) hoặc `NOT_FOUND`. Quyền: một trong hai quyền đọc sao kê, sổ quỹ; nguồn qua `resolveSourceType`, chi nhánh qua `createScopedQuery`.
 - Tách câu hỏi: `helpers/cashflow-question.rules.ts` (ngày, số tiền, dãy số, số hóa đơn, mã, chữ). Các nhóm nối AND, trong nhóm nối OR (`cashflow-question.sql.ts`). Khác ô tìm kiếm: số tiền trong chat so đúng bằng. Từ hỏi mới bị hiểu thành tên thì thêm vào `EDGE_WORDS` hoặc `PHRASES`, kèm test.
+- Phần đọc số, ngày, mã đã chuyển sang `src/common/utils/question-terms.util.ts` (KINDU-6872), `cashflow-question.rules.ts` export lại. Nhận `12500000`, `12.500.000`, `12 500 000`, `12500000.00`, `12tr5`, `12 triệu 500 nghìn`.
+- Không dùng một tham số cho cả `CAST(:p AS numeric)` và `lower(:p)`: Postgres hiểu là numeric và báo `lower(numeric) does not exist`. Spec so chuỗi SQL không bắt được, nên có `cashflow-question.sql.integration.spec.ts` chạy trên Postgres thật.
 - Kết luận: `helpers/cashflow-answer.rules.ts`. Việc đã xảy ra (đã cấn, đã gắn) đứng trước khai báo `invoice_status`.
 - `referenceNumber` có thể trùng nên hỏi tiếp một dòng phải gửi `voucherCode`.

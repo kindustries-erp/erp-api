@@ -1,3 +1,5 @@
+import { CASE_VOUCHER_SHARES_SQL } from '@/v2/modules/cases-garage/helpers/case-voucher-shares.sql';
+
 const DAY = (column: string) =>
   `to_char(${column} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')`;
 
@@ -15,7 +17,7 @@ const DEBT_CASES = `
    AND c.status <> 'CANCELLED' AND c.exclude_from_debt = false
    AND ($1::uuid IS NULL OR c.branch_id = $1::uuid)`;
 
-/** Danh mục để nhận ra xe, mã phiếu, tên khách trong câu hỏi. $1 chi nhánh. */
+/** Phiếu có khoản phải thu, để lọc các phiếu khớp câu hỏi. $1 chi nhánh. */
 export const DIAGNOSIS_SUBJECTS_SQL = `
 SELECT c.id, c.case_code AS code, c.license_plate AS plate,
        c.customer_name AS customer, o.outstanding,
@@ -79,21 +81,9 @@ SELECT DISTINCT ON (h.case_id, coalesce(h.serial_no, ''), h.invoice_no)
    AND coalesce(h.tax_invoice_status, 1) NOT IN (4, 6)
  ORDER BY h.case_id, coalesce(h.serial_no, ''), h.invoice_no, h.rank`;
 
-/** Phần của từng phiếu thu theo phiếu dịch vụ: có dòng chia thì lấy dòng chia, không thì lấy cả phiếu. */
-const RECEIPT_SHARES = `
-  SELECT s.case_id, s.voucher_id, s.amount
-    FROM cashflow_voucher_case_splits_garage s
-   WHERE s.is_deleted = false AND s.amount > 0
-  UNION ALL
-  SELECT v.case_id, v.id, v.amount
-    FROM cashflow_vouchers_garage v
-   WHERE v.is_deleted = false AND v.case_id IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM cashflow_voucher_case_splits_garage s2
-                      WHERE s2.voucher_id = v.id AND s2.is_deleted = false)`;
-
 /** Phiếu thu đã thu của phiếu $1. Dòng tiền gắn ở V2, chưa có thì lấy liên kết sao kê V1 (cùng id). */
 export const DIAGNOSIS_RECEIPTS_SQL = `
-WITH shares AS (${RECEIPT_SHARES})
+WITH shares AS (${CASE_VOUCHER_SHARES_SQL})
 SELECT sh.case_id, v.id, v.voucher_code AS code,
        CASE WHEN v.payer_type = 'BH' THEN 'INSURER' ELSE 'CUSTOMER' END AS party,
        to_char(v.trans_date, 'YYYY-MM-DD') AS date, sh.amount::float8 AS amount,
@@ -125,7 +115,7 @@ SELECT m.id, m.voucher_code AS code, m.source_type AS "sourceType",
 
 /** Phiếu thu đã dùng các dòng tiền $1, theo phiếu dịch vụ. */
 export const DIAGNOSIS_LINE_USAGE_SQL = `
-WITH shares AS (${RECEIPT_SHARES})
+WITH shares AS (${CASE_VOUCHER_SHARES_SQL})
 SELECT coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) AS line_id,
        sh.case_id, c.case_code, sum(sh.amount)::float8 AS amount
   FROM cashflow_vouchers_garage v
