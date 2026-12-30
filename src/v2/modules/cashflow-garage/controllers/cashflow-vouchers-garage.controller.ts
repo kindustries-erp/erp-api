@@ -77,17 +77,17 @@ export class CashflowVouchersGarageController {
   }
 
   @RequirePermissions(READ)
-  @ApiOperation({ summary: 'Số tổng thu chi của kỳ' })
+  @ApiOperation({ summary: 'Số tổng thu chi của kỳ và tiền vào, ra 12 tháng' })
   @Get('overview')
   async dashboard(
     @CurrentBranchId() branchId: string | undefined,
     @Query('date_from') dateFrom?: string,
     @Query('date_to') dateTo?: string,
   ) {
-    const data = await this.insight.getDashboard(branchId, {
-      from: dateFrom,
-      to: dateTo,
-    });
+    const [data, months] = await Promise.all([
+      this.insight.getDashboard(branchId, { from: dateFrom, to: dateTo }),
+      this.insight.getMonthlyFlow(branchId, dateTo),
+    ]);
     return toV2OverviewResponse(
       {
         receiptPaid: data.receiptPaid ?? 0,
@@ -98,7 +98,7 @@ export class CashflowVouchersGarageController {
         netExpected: (data.receiptExpected ?? 0) - (data.paymentExpected ?? 0),
         voucherCount: data.voucherCount ?? 0,
       },
-      {},
+      { months },
     );
   }
 

@@ -126,6 +126,14 @@ export interface CashflowDashboardGarage {
   voucherCount: number;
 }
 
+/** Tiền vào, tiền ra của một tháng theo ngày thu chi (chỉ phiếu `PAID`). */
+export interface CashflowMonthFlowGarage {
+  /** `YYYY-MM` */
+  month: string;
+  cashIn: number;
+  cashOut: number;
+}
+
 export interface CashflowDuplicateItem {
   id: string;
   voucherCode: string;
