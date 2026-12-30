@@ -142,6 +142,40 @@ describe('GarageDebtLedgerProjector', () => {
     );
   });
 
+  it('phần khách/bảo hiểm trả đã sửa ở v2: nợ phải thu theo số v2; chưa sửa thì theo KGara', async () => {
+    const amountsWith = async (overrides: Record<string, true>) => {
+      const { projector, origins, manager } = setup(kase);
+      (manager.query as jest.Mock).mockImplementation((sql: string) =>
+        Promise.resolve(
+          sql.includes('FROM cases_garage')
+            ? [
+                {
+                  branch_id: 'erp-gr',
+                  overrides,
+                  total_amount_with_tax: '3159000.00',
+                  insurer_receivable_amount: '2079000.00',
+                },
+              ]
+            : [],
+        ),
+      );
+      await projector.projectCase(manager, 'c1');
+      return Object.fromEntries(
+        origins.upsertOrigin.mock.calls.map((c) => [
+          c[1].partyType,
+          c[1].originalAmount,
+        ]),
+      );
+    };
+    expect(await amountsWith({ insurerReceivableAmount: true })).toMatchObject({
+      INSURER: 2079000,
+      CUSTOMER: 1080000,
+    });
+    const source = await amountsWith({});
+    expect(source.CUSTOMER).toBe(1000);
+    expect(source.INSURER).toBeUndefined();
+  });
+
   it('vụ việc bị xóa hoặc không còn: void mọi khoản', async () => {
     const { projector, origins, manager } = setup(null);
     withActive(manager, ALL_ROWS);

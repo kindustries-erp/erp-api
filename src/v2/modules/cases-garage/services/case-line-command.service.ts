@@ -41,17 +41,17 @@ export class CaseLineCommandService {
    * Khung chung của lệnh sửa dòng: khóa header, chặn sửa phiếu V2 đã Hoàn thành có phiếu thu trừ nợ (Q6),
    * chạy lệnh, làm lại sổ nợ nếu phiếu đang Hoàn thành (số tiền có thể đã đổi), rồi khớp phiếu xuất kho.
    */
-  private edit(
+  private async edit(
     branchId: string | undefined,
     caseId: string,
     run: (m: EntityManager, header: CaseGarage) => Promise<unknown>,
   ) {
-    return this.dataSource.transaction(async (m) => {
+    const saved = await this.dataSource.transaction(async (m) => {
       const header = await this.cases.findOwned(m, branchId, caseId, true);
       await assertNativeQuoteEditable(this.moduleRef, m, header);
       await run(m, header);
       if (header.origin === CaseOrigin.KGARA_SYNC) {
-        // KGara đã ngừng: tổng tiền theo dòng hiệu lực (sửa đè), rồi đã thu/còn thu theo tổng mới.
+        // KGara đã ngừng: tổng, thuế, phần BH/khách trả theo dòng hiệu lực (sửa đè), rồi đã thu/còn thu theo tổng mới.
         await recomputeSyncedCaseTotals(m, caseId);
         await this.cases.refreshAmounts(m, header);
       }
@@ -61,6 +61,8 @@ export class CaseLineCommandService {
       await syncCaseStockIssue(this.moduleRef, m, caseId);
       return this.cases.reload(m, caseId);
     });
+    await this.cases.refreshSyncedDebts(saved);
+    return saved;
   }
 
   add(branchId: string | undefined, caseId: string, dto: CaseServiceLineDto) {
