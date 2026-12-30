@@ -116,7 +116,7 @@ export function assertParty(
 export const partyCondSql = (p: DebtParty) => PARTY_COND[p];
 
 /** Tổng của một biểu thức theo bên của dòng sổ nợ. */
-const partySum = (cond: string, expr: string) =>
+export const partySum = (cond: string, expr: string) =>
   `COALESCE(SUM(CASE WHEN ${cond} THEN ${expr} ELSE 0 END), 0)::numeric`;
 
 /**

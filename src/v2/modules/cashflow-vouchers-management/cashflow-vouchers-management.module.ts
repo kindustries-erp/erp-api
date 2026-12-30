@@ -26,6 +26,7 @@ import { CashflowManagementReadController } from './controllers/cashflow-managem
 import { CashflowMasterBalancesController } from './controllers/cashflow-master-balances.controller';
 import { CashflowMastersController } from './controllers/cashflow-masters.controller';
 import { CashflowOverviewController } from './controllers/cashflow-overview.controller';
+import { CashflowQuestionController } from './controllers/cashflow-question.controller';
 import { CashflowInvoiceLink } from './entities/cashflow-invoice-link.entity';
 import { CashflowVoucherManagement } from './entities/cashflow-voucher-management.entity';
 import { CashflowAnalyticsService } from './services/cashflow-analytics.service';
@@ -46,6 +47,7 @@ import { CashflowManagementCommandService } from './services/cashflow-management
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
 import { CashflowManagementExportService } from './services/cashflow-management-export.service';
 import { CashflowManagementQueryService } from './services/cashflow-management-query.service';
+import { CashflowQuestionService } from './services/cashflow-question.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 import {
   FinanceBankAccount,
@@ -93,6 +95,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowManagementCommandController,
     CashflowManagementAttachmentsController,
     CashflowOverviewController,
+    CashflowQuestionController,
     CashflowManagementReadController,
   ],
   providers: [
@@ -122,6 +125,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowPostingService,
     CashflowManagementExportService,
     CashflowSuggestionService,
+    CashflowQuestionService,
   ],
   exports: [
     CashflowManagementQueryService,

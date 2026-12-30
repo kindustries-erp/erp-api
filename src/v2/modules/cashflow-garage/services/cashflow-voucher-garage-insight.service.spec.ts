@@ -63,6 +63,35 @@ describe('CashflowVoucherGarageInsightService', () => {
     });
   });
 
+  it('12 tháng: chỉ phiếu PAID theo ngày thu chi, trọn tháng, lọc chi nhánh, tháng trống = 0', async () => {
+    cap.respond(() => [
+      { month: '2026-11', cash_in: '500.50', cash_out: '300' },
+    ]);
+    const out = await service.getMonthlyFlow('b1', '2026-12-15');
+    expect(out).toHaveLength(12);
+    expect(out[0]).toEqual({ month: '2026-01', cashIn: 0, cashOut: 0 });
+    expect(out[10]).toEqual({ month: '2026-11', cashIn: 500.5, cashOut: 300 });
+    expect(out[11].month).toBe('2026-12');
+    const { sql, params } = cap.calls[0];
+    expect(sql).toContain('"v"."status" = \'PAID\'');
+    expect(sql).toContain('"v"."is_deleted" = false');
+    expect(sql).toContain("INTERVAL '1 month'");
+    expect(params).toEqual(
+      expect.arrayContaining(['b1', '2026-01-01', '2026-12-01']),
+    );
+  });
+
+  it('12 tháng: thiếu ngày cuối thì kết thúc ở tháng này theo giờ Việt Nam', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-31T18:00:00Z') });
+    try {
+      cap.respond(() => []);
+      const out = await service.getMonthlyFlow(undefined);
+      expect(out[11].month).toBe('2027-01');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('duplicate-check: chi nhánh + số tiền + loại hủy; nhóm vụ việc/biển số chỉ chạy khi có tham số', async () => {
     cap.respond((sql) => (sql.includes('COUNT(') ? [{ cnt: '0' }] : []));
     const out = await service.findPotentialDuplicates('b1', { amount: 500 });

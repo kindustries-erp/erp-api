@@ -103,3 +103,12 @@ Bản V2 của Cashflow V1 (`bank-transactions-core`, skill `bank-statement`). V
 - Xem cần quyền đọc, thêm và xóa cần quyền sửa của đúng nguồn (ngân hàng hoặc sổ quỹ) và đúng chi nhánh: `cashflow-management-file-owner.policy.ts`.
 - Hoàn tác lô bị chặn khi có dòng còn tệp đính kèm.
 - Smoke: `ATTACH_SMOKE_WRITE=1 bun run test:smoke:cashflow-management-attachments` (10 kiểm tra, CÓ GHI DB dev/demo rồi tự dọn).
+
+## Tìm theo số và chat hỏi đáp (2026-12-30, KINDU-6797)
+
+- Ô `search` ngoài các cột chữ còn tìm số tiền và số hóa đơn đã gắn: `helpers/cashflow-number-search.sql.ts`, khai báo ở `searchCondition` của `CashflowManagementQueryService`. Danh sách, tổng, stats và xuất Excel cùng đi qua `createListQuery` nên cùng kết quả. Số tiền so kiểu chứa, từ 3 chữ số; trong ngoặc kép thì đúng bằng. Hóa đơn lấy từ link còn hiệu lực và cấn trừ chưa đảo.
+- `applyMultiKeywordMultiFieldFilter` có tham số cuối tùy chọn `extraCondition` (nối OR trong từng từ khóa). Không thêm điều kiện số vào hằng `CASHFLOW_MANAGEMENT_SEARCH`, vì màn hình cấn trừ và liên kết hóa đơn dùng chung hằng này.
+- `POST ask` `{ question }` (tối đa 500 ký tự), chỉ đọc, theo rule, không gọi AI. Trả `LINE`, `CHOICES` (tối đa 10, kèm `total`) hoặc `NOT_FOUND`. Quyền: một trong hai quyền đọc sao kê, sổ quỹ; nguồn qua `resolveSourceType`, chi nhánh qua `createScopedQuery`.
+- Tách câu hỏi: `helpers/cashflow-question.rules.ts` (ngày, số tiền, dãy số, số hóa đơn, mã, chữ). Các nhóm nối AND, trong nhóm nối OR (`cashflow-question.sql.ts`). Khác ô tìm kiếm: số tiền trong chat so đúng bằng. Từ hỏi mới bị hiểu thành tên thì thêm vào `EDGE_WORDS` hoặc `PHRASES`, kèm test.
+- Kết luận: `helpers/cashflow-answer.rules.ts`. Việc đã xảy ra (đã cấn, đã gắn) đứng trước khai báo `invoice_status`.
+- `referenceNumber` có thể trùng nên hỏi tiếp một dòng phải gửi `voucherCode`.

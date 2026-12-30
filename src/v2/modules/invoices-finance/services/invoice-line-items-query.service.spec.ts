@@ -115,4 +115,22 @@ describe('InvoiceLineItemsQueryService', () => {
     await service.findColumnOptions({ column: 'extra_data' });
     expect(calls).toHaveLength(0);
   });
+
+  it('khoảng ngày ở bộ lọc cột áp lên dòng trước khi gom, kể cả gợi ý cột', async () => {
+    const { service, calls } = setup();
+    const dateRanges = {
+      invoiceDate: { from: '2026-12-01', to: '2026-12-31' },
+    };
+    await service.findAll({ date_ranges: JSON.stringify(dateRanges) });
+    await service.findColumnOptions({
+      column: 'unit',
+      filters: JSON.stringify({ dateRanges }),
+    });
+    expect(calls).toHaveLength(4);
+    for (const { sql } of calls) {
+      expect(sql).toMatch(/l\.invoice_date >= \$\d/);
+      expect(sql).toMatch(/l\.invoice_date <= \$\d/);
+      expect(sql).not.toMatch(/g\.last_invoice_date [<>]=/);
+    }
+  });
 });

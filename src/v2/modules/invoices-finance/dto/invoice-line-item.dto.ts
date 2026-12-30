@@ -34,6 +34,9 @@ export class InvoiceLineItemDto {
 
   @ApiProperty()
   lineCount!: number;
+
+  @ApiPropertyOptional({ description: 'Ngày hóa đơn gần nhất, YYYY-MM-DD' })
+  invoiceDate?: string;
 }
 
 export class InvoiceLineItemListResponseDto {

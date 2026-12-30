@@ -14,6 +14,15 @@ import type {
   SettlementTodo,
 } from '../rules/settlement-line.rules';
 
+/** Hóa đơn mà sao kê của phiếu thu chi đang cấn. */
+export interface SettlementVoucherInvoiceDto {
+  id: string;
+  code: string;
+  amount: number;
+  /** Hóa đơn thuộc phiếu dịch vụ này. Hóa đơn của xe khác dùng chung dòng sao kê không trả về. */
+  inCase: boolean;
+}
+
 export interface SettlementVoucherDto {
   id: string;
   code: string;
@@ -26,9 +35,37 @@ export interface SettlementVoucherDto {
   /** Số khoản khác phiếu này đang trả. */
   otherDebts: number;
   /** `null` khi chưa gắn, hoặc người xem không có quyền nguồn sao kê (`statementHidden`). */
-  statement: { id: string; code: string; date: string | null } | null;
+  statement: {
+    id: string;
+    code: string;
+    date: string | null;
+    source: 'BANK' | 'CASH';
+  } | null;
   statementHidden: boolean;
   needsStatement: boolean;
+  /** Rỗng khi chưa cấn hoặc người xem không có quyền xem hóa đơn. */
+  invoices: SettlementVoucherInvoiceDto[];
+}
+
+/** Phiếu thu chi của phiếu dịch vụ, phần không trừ vào khoản nợ nào. `amount` là phần đó, gồm `otherAmount`. */
+export interface SettlementOtherVoucherDto extends SettlementVoucherDto {
+  voucherType: 'RECEIPT' | 'PAYMENT';
+  status: string;
+  payerType: string | null;
+  partnerName: string | null;
+  content: string | null;
+  otherAmount: number;
+  otherNote: string | null;
+}
+
+/** Số phải thu ghi trên phiếu dịch vụ, chỉ để đối chiếu khi phiếu không có khoản phải thu trong sổ nợ. */
+export interface SettlementReferenceDto {
+  customer: number | null;
+  insurer: number | null;
+  /** Phiếu có xuất hóa đơn đầu ra. */
+  issuesInvoice: boolean;
+  /** Hóa đơn đầu ra đã gắn vào phiếu. */
+  invoices: { id: string; code: string; amount: number }[];
 }
 
 export interface SettlementLineDto {
@@ -71,6 +108,11 @@ export interface CaseSettlementDto {
   lines: SettlementLineDto[];
   /** Phiếu xe ngoài chưa vào công nợ: phải gắn hóa đơn đầu ra vào phiếu trước. */
   needsOutInvoice: boolean;
+  otherVouchers: SettlementOtherVoucherDto[];
+  /** `null` khi phiếu có khoản phải thu. */
+  reference: SettlementReferenceDto | null;
+  /** Người xem có quyền xem hóa đơn; không có thì mọi danh sách hóa đơn đều rỗng. */
+  canViewInvoices: boolean;
   permissions: SettlementPermissionsDto;
 }
 
