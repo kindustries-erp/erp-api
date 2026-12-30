@@ -16,5 +16,6 @@ export function toInvoiceLineItem(row: InvoiceLineItemRow): InvoiceLineItemDto {
     vatAmount: Number(row.vat_amount),
     totalAmount: Number(row.total_amount),
     lineCount: Number(row.line_count),
+    invoiceDate: row.last_invoice_date_text ?? undefined,
   };
 }

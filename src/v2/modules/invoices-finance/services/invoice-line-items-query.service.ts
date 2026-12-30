@@ -26,6 +26,7 @@ import {
   INVOICE_LINE_ITEM_COLUMNS,
   INVOICE_LINE_ITEM_SEARCH_COLUMNS,
   INVOICE_LINE_ITEM_SUMMARY_COLUMNS,
+  takeInvoiceDateRange,
   type InvoiceLineItemRow,
 } from '../helpers/invoice-line-items.sql';
 import { InvoiceLinesQueryService } from './invoice-lines-query.service';
@@ -43,12 +44,15 @@ export class InvoiceLineItemsQueryService {
   async findAll(query: QueryInvoiceLinesDto, scopeBranchId?: string) {
     const page = toPage(query.page);
     const pageSize = toPageSize(query.pageSize);
+    const { payload, range } = takeInvoiceDateRange(
+      parseListFilterPayload(query),
+    );
     const source = this.lines.baseQuery(query, scopeBranchId);
     applyDateBounds(
       source,
       'l.invoice_date',
-      query.date_from,
-      query.date_to,
+      query.date_from ?? range.from,
+      query.date_to ?? range.to,
       'item_date',
     );
     const qb = groupInvoiceLines(source);
@@ -62,12 +66,7 @@ export class InvoiceLineItemsQueryService {
         'item_search',
       );
     }
-    applyTableFilters(
-      qb,
-      parseListFilterPayload(query),
-      INVOICE_LINE_ITEM_COLUMNS,
-      'item',
-    );
+    applyTableFilters(qb, payload, INVOICE_LINE_ITEM_COLUMNS, 'item');
     const counter = qb.clone().select('COUNT(*)', 'total');
 
     applyTableSort(
@@ -112,10 +111,21 @@ export class InvoiceLineItemsQueryService {
     const column = resolveTableColumn(INVOICE_LINE_ITEM_COLUMNS, query.column);
     if (!column) return emptyOptionsPage(page, pageSize);
 
-    const qb = groupInvoiceLines(this.lines.baseQuery(query, scopeBranchId));
+    const { payload, range } = takeInvoiceDateRange(
+      parseOptionsFilterPayload(query.filters),
+    );
+    const source = this.lines.baseQuery(query, scopeBranchId);
+    applyDateBounds(
+      source,
+      'l.invoice_date',
+      range.from,
+      range.to,
+      'item_date',
+    );
+    const qb = groupInvoiceLines(source);
     applyTableFilters(
       qb,
-      parseOptionsFilterPayload(query.filters),
+      payload,
       INVOICE_LINE_ITEM_COLUMNS,
       'col_opt',
       query.column,

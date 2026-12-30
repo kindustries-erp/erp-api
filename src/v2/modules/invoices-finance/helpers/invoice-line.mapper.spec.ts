@@ -10,6 +10,9 @@ const row = (over: Partial<InvoiceLineRow> = {}): InvoiceLineRow => ({
   serial_no: 'C26TAA',
   invoice_date_text: '2026-01-31',
   direction: 'OUT',
+  partner: 'Nguyễn Văn A',
+  partner_tax_code: null,
+  branch_ids: null,
   tax_invoice_status: 1,
   is_counted: true,
   item_code: null,
@@ -61,5 +64,24 @@ describe('toInvoiceLineListItem', () => {
     expect(item.quantity).toBeUndefined();
     expect(item.unitPrice).toBeUndefined();
     expect(item.vatRate).toBeUndefined();
+  });
+
+  it('trả đối tác và chi nhánh, bỏ chi nhánh đã xóa', () => {
+    const branch = { id: 'b1', code: 'PQ', name: 'Phổ Quang' };
+    expect(
+      toInvoiceLineListItem(
+        row({ branch_ids: ['b1', 'b2'] }),
+        new Map([['b1', branch]]),
+      ),
+    ).toMatchObject({
+      partner: 'Nguyễn Văn A',
+      taxCode: undefined,
+      branchIds: ['b1', 'b2'],
+      branches: [branch],
+    });
+    expect(toInvoiceLineListItem(row())).toMatchObject({
+      branchIds: [],
+      branches: [],
+    });
   });
 });

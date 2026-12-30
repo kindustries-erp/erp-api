@@ -1,3 +1,5 @@
+import { TAX_INVOICE_STATUS } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
+
 import type { InvoiceLineItemDto } from '../dto/invoice-line-item.dto';
 import type { InvoiceLineListItemDto } from '../dto/invoice-line-list.dto';
 
@@ -19,6 +21,15 @@ const FIELD_TEXT: Record<string, string> = {
   unitPrice: 'Đơn giá',
   vatAmount: 'Thuế GTGT',
   totalAmount: 'Thành tiền',
+};
+
+const TAX_STATUS_TEXT: Record<number, string> = {
+  [TAX_INVOICE_STATUS.NEW]: 'Mới',
+  [TAX_INVOICE_STATUS.REPLACEMENT]: 'Thay thế',
+  [TAX_INVOICE_STATUS.ADJUSTMENT]: 'Điều chỉnh',
+  [TAX_INVOICE_STATUS.REPLACED]: 'Bị thay thế',
+  [TAX_INVOICE_STATUS.ADJUSTED]: 'Bị điều chỉnh',
+  [TAX_INVOICE_STATUS.CANCELLED]: 'Bị hủy',
 };
 
 const vatText = (row: InvoiceLineListItemDto): string | null => {
@@ -82,6 +93,8 @@ export const LINE_SHEET_COLUMNS: SheetColumn<InvoiceLineListItemDto>[] = [
   { header: 'Ngày HĐ', width: 12, value: (r) => dateText(r.invoiceDate) },
   { header: 'Số HĐ', width: 12, value: (r) => r.invoiceNo ?? null },
   { header: 'Ký hiệu', width: 12, value: (r) => r.serialNo ?? null },
+  { header: 'Đối tác', width: 40, value: (r) => r.partner ?? null },
+  { header: 'MST', width: 16, value: (r) => r.taxCode ?? null },
   { header: 'Mã hàng', width: 18, value: (r) => r.itemCode ?? null },
   { header: 'Diễn giải', width: 50, value: (r) => r.description ?? null },
   { header: 'ĐVT', width: 10, value: (r) => r.unit ?? null },
@@ -126,6 +139,16 @@ export const LINE_SHEET_COLUMNS: SheetColumn<InvoiceLineListItemDto>[] = [
     value: (r) => r.totalAmount ?? 0,
     format: MONEY,
     total: true,
+  },
+  {
+    header: 'Trạng thái HĐ',
+    width: 16,
+    value: (r) => TAX_STATUS_TEXT[r.taxInvoiceStatus ?? 0] ?? null,
+  },
+  {
+    header: 'Chi nhánh',
+    width: 24,
+    value: (r) => r.branches.map((b) => b.name).join(', ') || null,
   },
   {
     header: 'Tính vào tổng',
