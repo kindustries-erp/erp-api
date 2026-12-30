@@ -16,6 +16,10 @@ export interface InvoiceLineRow {
   serial_no: string | null;
   invoice_date_text: string | null;
   direction: string;
+  /** Bán ra là người mua, mua vào là người bán. */
+  partner: string | null;
+  partner_tax_code: string | null;
+  branch_ids: string[] | null;
   tax_invoice_status: number | null;
   is_counted: boolean;
   item_code: string | null;
@@ -35,6 +39,12 @@ export interface InvoiceLineRow {
   total_amount_computed: boolean;
 }
 
+/** Cùng quy tắc với `partner`, `taxCode` của `INVOICE_TABLE_COLUMNS`: khách cá nhân chỉ có tên người mua. */
+const PARTNER_NAME_SQL = `CASE WHEN e.direction = 'OUT'
+      THEN COALESCE(NULLIF(TRIM(e.buyer_name), ''), e.buyer_personal_name) ELSE e.seller_name END`;
+const PARTNER_TAX_CODE_SQL =
+  "CASE WHEN e.direction = 'OUT' THEN e.buyer_tax_code ELSE e.seller_tax_code END";
+
 const LINE_KINDS = "('GOODS', 'PROMOTION', 'DISCOUNT', 'NOTE', 'TRANSPORT')";
 
 /** Làm tròn nửa lên như `Math.round`, để số âm cũng ra cùng kết quả với hàm thuần. */
@@ -50,7 +60,8 @@ const rawLinesSql = (scope: InvoiceLineScope): string => `
     i.quantity, i.unit_price, i.vat_rate,
     COALESCE(i.pre_vat_amount, 0) AS pre_vat, COALESCE(i.vat_amount, 0) AS vat,
     COALESCE(i.discount_amount, 0) AS discount, COALESCE(i.total_amount, 0) AS total,
-    e.invoice_no, e.serial_no, e.invoice_date, e.direction, e.tax_invoice_status,
+    e.invoice_no, e.serial_no, e.invoice_date, e.direction, e.tax_invoice_status, e.branch_ids,
+    ${PARTNER_NAME_SQL} AS partner, ${PARTNER_TAX_CODE_SQL} AS partner_tax_code,
     COALESCE(e.pre_vat_amount, 0) AS invoice_pre_vat,
     ${countedTaxStatusSql('e.tax_invoice_status')} AS is_counted,
     COALESCE(jsonb_typeof(i.extra_data->'computedFields') = 'array', false) AS has_origin
@@ -122,7 +133,7 @@ WITH raw AS (${rawLinesSql(scope)}
 )
 SELECT r.id, r.invoice_id, r.line_no, r.invoice_subcategory, r.invoice_no, r.serial_no, r.invoice_date,
   TO_CHAR(r.invoice_date, 'YYYY-MM-DD') AS invoice_date_text,
-  r.direction, r.tax_invoice_status, r.is_counted,
+  r.direction, r.partner, r.partner_tax_code, r.branch_ids, r.tax_invoice_status, r.is_counted,
   r.item_code, r.description, r.unit, r.quantity, r.vat_rate, r.line_kind,
   CASE WHEN r.has_origin THEN r.extra_data->>'vatRateLabel' END AS vat_rate_label,
   CAST(r.price_out AS numeric(18,4)) AS unit_price,

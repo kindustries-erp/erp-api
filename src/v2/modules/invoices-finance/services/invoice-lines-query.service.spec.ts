@@ -110,4 +110,49 @@ describe('InvoiceLinesQueryService', () => {
     ).resolves.toMatchObject({ items: [] });
     expect(calls).toHaveLength(0);
   });
+
+  it('lọc đối tác, trạng thái, loại dòng và chi nhánh cho mọi câu và gợi ý cột', async () => {
+    const { service, calls } = setup();
+    const branch = '11111111-1111-4111-8111-111111111111';
+    const filters = JSON.stringify({
+      partner: ['Cty A'],
+      taxInvoiceStatus: ['4'],
+      lineGroup: ['DISCOUNT'],
+      branchIds: [branch, "x' OR 1=1"],
+    });
+    await service.findAll({
+      column_filters: filters,
+      summary_keys: 'totalAmount',
+    });
+    await service.findColumnOptions({ column: 'unit', filters });
+    expect(calls).toHaveLength(6);
+    for (const { sql, params } of calls) {
+      expect(sql).toContain('l.branch_ids && ARRAY[');
+      expect(params).toEqual(
+        expect.arrayContaining(['Cty A', 'DISCOUNT', branch]),
+      );
+      expect(params).not.toContain("x' OR 1=1");
+    }
+  });
+
+  it('nạp tên chi nhánh một lần cho cả trang', async () => {
+    const { service, calls } = setup((sql) =>
+      sql.includes('branches_management')
+        ? [{ id: 'b1', code: 'PQ', name: 'Phổ Quang' }]
+        : sql.startsWith('SELECT l.*')
+          ? [
+              { id: '1', branch_ids: ['b1'] },
+              { id: '2', branch_ids: ['b1'] },
+            ]
+          : [],
+    );
+    const { items } = await service.findAll({});
+    expect(items.map((i) => i.branches[0]?.name)).toEqual([
+      'Phổ Quang',
+      'Phổ Quang',
+    ]);
+    expect(
+      calls.filter(({ sql }) => sql.includes('branches_management')),
+    ).toHaveLength(1);
+  });
 });

@@ -14,15 +14,26 @@ import {
   debtInvoiceKind,
   minus,
 } from '@/v2/modules/debt-invoices-garage/rules/debt-invoices.rules';
-import { DebtInvoicesQueryService } from '@/v2/modules/debt-invoices-garage/services/debt-invoices-query.service';
+import {
+  caseIssuesInvoice,
+  DebtInvoicesQueryService,
+} from '@/v2/modules/debt-invoices-garage/services/debt-invoices-query.service';
 
 import type { QuerySettlementStatementsDto } from '../dto/case-settlement-request.dto';
 import type {
   CaseSettlementDto,
+  SettlementOtherVoucherDto,
+  SettlementReferenceDto,
   SettlementStatementsDto,
   SettlementVoucherDto,
+  SettlementVoucherInvoiceDto,
 } from '../dto/case-settlement-response.types';
-import { CASE_SETTLEMENT_VOUCHERS_SQL } from '../helpers/case-settlement.sql';
+import {
+  CASE_LINE_INVOICES_SQL,
+  CASE_OTHER_VOUCHERS_SQL,
+  CASE_OUT_INVOICES_SQL,
+  CASE_SETTLEMENT_VOUCHERS_SQL,
+} from '../helpers/case-settlement.sql';
 import {
   readInvoiceRoom,
   readSettlementDebt,
@@ -44,7 +55,6 @@ import {
 } from './case-settlement-access.service';
 
 interface VoucherRow {
-  debtId: string;
   id: string;
   code: string;
   date: string | null;
@@ -58,10 +68,19 @@ interface VoucherRow {
   lineDate: string | null;
 }
 
+type DebtVoucherRow = VoucherRow & { debtId: string };
+type OtherVoucherRow = VoucherRow &
+  Omit<SettlementOtherVoucherDto, keyof SettlementVoucherDto>;
+type LineInvoiceRow = SettlementVoucherInvoiceDto & { lineId: string };
+
 /** Lệch tiền coi là khớp, cùng ngưỡng với danh sách dòng tiền. */
 const MATCH_EPSILON = 0.5;
 
-function toVoucher(row: VoucherRow, sources: string[]): SettlementVoucherDto {
+function toVoucher(
+  row: VoucherRow,
+  sources: string[],
+  invoices: LineInvoiceRow[],
+): SettlementVoucherDto {
   const isCash = isCashMethod(row.paymentMethod);
   const visible = !!row.lineSource && sources.includes(row.lineSource);
   return {
@@ -74,12 +93,35 @@ function toVoucher(row: VoucherRow, sources: string[]): SettlementVoucherDto {
     otherDebts: row.otherDebts,
     statement:
       row.lineId && visible
-        ? { id: row.lineId, code: row.lineCode ?? '', date: row.lineDate }
+        ? {
+            id: row.lineId,
+            code: row.lineCode ?? '',
+            date: row.lineDate,
+            source: row.lineSource!,
+          }
         : null,
     statementHidden: !!row.lineId && !visible,
     needsStatement: !row.lineId && !isCash,
+    invoices: invoices
+      .filter((i) => i.lineId === row.lineId)
+      .map(({ id, code, amount, inCase }) => ({ id, code, amount, inCase })),
   };
 }
+
+const toOtherVoucher = (
+  row: OtherVoucherRow,
+  sources: string[],
+  invoices: LineInvoiceRow[],
+): SettlementOtherVoucherDto => ({
+  ...toVoucher(row, sources, invoices),
+  voucherType: row.voucherType,
+  status: row.status,
+  payerType: row.payerType,
+  partnerName: row.partnerName,
+  content: row.content,
+  otherAmount: row.otherAmount,
+  otherNote: row.otherNote,
+});
 
 /** Tình trạng tiền, sao kê, hóa đơn của từng khoản trong phiếu dịch vụ, và dòng sao kê chọn được. */
 @Injectable()
@@ -98,11 +140,24 @@ export class CaseSettlementQueryService {
   ): Promise<CaseSettlementDto> {
     const { manager } = this.dataSource;
     const base = await this.invoices.forCase(caller, caseId);
-    const [view, debts, vouchers] = await Promise.all([
+    const [view, debts, allVouchers, allOthers] = await Promise.all([
       this.access.view(caller.userId),
       manager.query<CaseDebtRow[]>(CASE_DEBTS_SQL, [caseId]),
-      manager.query<VoucherRow[]>(CASE_SETTLEMENT_VOUCHERS_SQL, [caseId]),
+      manager.query<DebtVoucherRow[]>(CASE_SETTLEMENT_VOUCHERS_SQL, [caseId]),
+      manager.query<OtherVoucherRow[]>(CASE_OTHER_VOUCHERS_SQL, [caseId]),
     ]);
+    const vouchers = view.vouchers ? allVouchers : [];
+    const others = view.vouchers ? allOthers : [];
+    const lineIds = [
+      ...new Set([...vouchers, ...others].flatMap((v) => v.lineId ?? [])),
+    ];
+    const lineInvoices =
+      view.invoices && lineIds.length
+        ? await manager.query<LineInvoiceRow[]>(CASE_LINE_INVOICES_SQL, [
+            lineIds,
+            caseId,
+          ])
+        : [];
     const byId = new Map(debts.map((d) => [d.id, d]));
     const unnetted =
       view.vouchers && view.invoices
@@ -115,11 +170,9 @@ export class CaseSettlementQueryService {
         0,
         minus(line.originalAmount, line.settledAmount),
       );
-      const own = view.vouchers
-        ? vouchers
-            .filter((v) => v.debtId === line.debtId)
-            .map((v) => toVoucher(v, view.sources))
-        : [];
+      const own = vouchers
+        .filter((v) => v.debtId === line.debtId)
+        .map((v) => toVoucher(v, view.sources, lineInvoices));
       const waiting = base.suggestions.filter((s) => s.debtId === line.debtId);
       return {
         debtId: line.debtId,
@@ -152,7 +205,37 @@ export class CaseSettlementQueryService {
       caseId,
       lines,
       needsOutInvoice: base.needsOutInvoice,
+      otherVouchers: others.map((v) =>
+        toOtherVoucher(v, view.sources, lineInvoices),
+      ),
+      reference: lines.some((l) => l.direction === 'RECEIVABLE')
+        ? null
+        : await this.reference(caller, caseId, view.invoices),
+      canViewInvoices: view.invoices,
       permissions: view.permissions,
+    };
+  }
+
+  /** Số phải thu và hóa đơn ghi trên phiếu, cho phiếu không theo dõi công nợ. */
+  private async reference(
+    caller: SettlementCaller,
+    caseId: string,
+    canViewInvoices: boolean,
+  ): Promise<SettlementReferenceDto> {
+    const { manager } = this.dataSource;
+    const owner = await this.cases.findOwned(manager, caller.branchId, caseId);
+    const amount = (value: string | null) =>
+      value === null ? null : Number(value);
+    return {
+      customer: amount(owner.customerReceivableAmount),
+      insurer: amount(owner.insurerReceivableAmount),
+      issuesInvoice: caseIssuesInvoice(owner),
+      invoices: canViewInvoices
+        ? await manager.query<SettlementReferenceDto['invoices']>(
+            CASE_OUT_INVOICES_SQL,
+            [caseId],
+          )
+        : [],
     };
   }
 

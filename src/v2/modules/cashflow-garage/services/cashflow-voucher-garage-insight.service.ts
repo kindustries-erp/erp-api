@@ -7,11 +7,13 @@ import {
   normalizePlate,
   normalizedPlateSql,
 } from '@/common/utils/license-plate';
+import { trailingMonths } from '@/common/utils/trailing-months.util';
 import { toMoney } from '@/v2/core/flows/debts';
 import type {
   CashflowDashboardGarage,
   CashflowDuplicateGroup,
   CashflowDuplicateResult,
+  CashflowMonthFlowGarage,
 } from '../dto/cashflow-voucher-garage.types';
 import type { CheckCashflowDuplicateGarageDto } from '../dto/query-cashflow-voucher-garage.dto';
 import { CashflowVoucherGarage } from '../entities/cashflow-voucher-garage.entity';
@@ -26,6 +28,10 @@ export function shiftDate(isoDate: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/** Ngày hôm nay theo giờ Việt Nam (`YYYY-MM-DD`). */
+const vnToday = (): string =>
+  new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 /** Số tổng của kỳ và cảnh báo trùng phiếu. Mọi truy vấn cách ly theo chi nhánh, bỏ phiếu đã hủy/xóa. */
 @Injectable()
@@ -75,6 +81,46 @@ export class CashflowVoucherGarageInsightService {
       paymentExpected: toMoney(raw.payment_expected),
       voucherCount: Number(raw.voucher_count ?? 0),
     };
+  }
+
+  /**
+   * Tiền vào, tiền ra 12 tháng, kết thúc ở tháng của `dateTo` (thiếu thì tháng này). Luôn tính trọn
+   * tháng và cùng điều kiện với `getDashboard`, nên cột của một tháng bằng số tổng khi lọc trọn tháng đó.
+   */
+  async getMonthlyFlow(
+    branchId: string | undefined,
+    dateTo?: string,
+  ): Promise<CashflowMonthFlowGarage[]> {
+    const months = trailingMonths(dateTo || vnToday());
+    const month = `TO_CHAR(v.trans_date, 'YYYY-MM')`;
+    const qb = this.vouchers
+      .createQueryBuilder('v')
+      .select(month, 'month')
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN v.voucher_type = 'RECEIPT' THEN v.amount END), 0)`,
+        'cash_in',
+      )
+      .addSelect(
+        `COALESCE(SUM(CASE WHEN v.voucher_type = 'PAYMENT' THEN v.amount END), 0)`,
+        'cash_out',
+      )
+      .where('v.is_deleted = false')
+      .andWhere("v.status = 'PAID'")
+      .andWhere('v.trans_date >= :from', { from: `${months[0]}-01` })
+      .andWhere(
+        `v.trans_date < CAST(:lastMonth AS date) + INTERVAL '1 month'`,
+        {
+          lastMonth: `${months[months.length - 1]}-01`,
+        },
+      );
+    applyBranchScope(qb, 'v', branchId);
+    const rows = await qb.groupBy(month).getRawMany<Record<string, string>>();
+    const byMonth = new Map(rows.map((r) => [r.month, r]));
+    return months.map((key) => ({
+      month: key,
+      cashIn: toMoney(byMonth.get(key)?.cash_in ?? 0),
+      cashOut: toMoney(byMonth.get(key)?.cash_out ?? 0),
+    }));
   }
 
   /** Khung thống kê V2 dùng cho chip tab thu chi. */

@@ -26,6 +26,7 @@ import {
   PAGE_INVOICES_SQL,
   PAGE_NETTED_SQL,
 } from '../helpers/cashflow-management-links.sql';
+import { cashflowNumberCondition } from '../helpers/cashflow-number-search.sql';
 import { toCashflowManagementRow } from '../helpers/cashflow-management.mapper';
 import { PARTNER_FLOW_LIST_SQL } from '../helpers/cashflow-partner-flow.sql';
 
@@ -70,6 +71,7 @@ export class CashflowManagementQueryService extends AbstractCashflowVoucherQuery
   protected readonly columns = CASHFLOW_MANAGEMENT_COLUMNS;
   protected readonly summaryColumns = CASHFLOW_MANAGEMENT_SUMMARIES;
   protected readonly searchColumns = CASHFLOW_MANAGEMENT_SEARCH;
+  protected readonly searchCondition = cashflowNumberCondition;
   protected readonly defaultSort = {
     sql: 'v.transacted_at',
     direction: 'DESC' as const,

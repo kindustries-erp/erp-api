@@ -48,4 +48,10 @@ describe('Nguồn SQL của dòng hàng hóa đơn', () => {
       expect(sql).toContain('WHEN l.is_counted');
     }
   });
+
+  it('tên đối tác bán ra lấy khách cá nhân khi không có tên đơn vị', () => {
+    expect(invoiceLineSourceSql({})).toContain(
+      "COALESCE(NULLIF(TRIM(e.buyer_name), ''), e.buyer_personal_name)",
+    );
+  });
 });

@@ -51,6 +51,41 @@ export interface GarageTopDebtPartner {
   caseCount: number;
 }
 
+/** Số tiền của một chiều trong một tháng phát sinh nợ. */
+export interface GarageDebtMonthAmounts {
+  total: number;
+  paid: number;
+  remaining: number;
+  caseCount: number;
+}
+
+/** Phải thu một tháng; `remainingBy` cộng lại bằng `remaining`. */
+export interface GarageReceivableMonth extends GarageDebtMonthAmounts {
+  remainingBy: { customer: number; insurer: number };
+}
+
+/** Phải trả một tháng; `parts` + `outsource` + `commission` bằng `remaining`. */
+export interface GaragePayableMonth extends GarageDebtMonthAmounts {
+  remainingBy: {
+    /** Phụ tùng, đã gồm `unclassified` */
+    parts: number;
+    /** Gia công ngoài */
+    outsource: number;
+    /** Hoa hồng bảo hiểm, môi giới */
+    commission: number;
+    /** Phần trong `parts` chưa rõ là phụ tùng hay gia công ngoài */
+    unclassified: number;
+  };
+}
+
+/** Công nợ một tháng, theo tháng của ngày tính nợ. */
+export interface GarageDebtMonth {
+  /** `YYYY-MM` */
+  month: string;
+  receivable: GarageReceivableMonth;
+  payable: GaragePayableMonth;
+}
+
 export interface GarageDebtsAnalyticsResponse {
   summary: {
     totalReceivable: number;
@@ -89,6 +124,8 @@ export interface GarageDebtsAnalyticsResponse {
     cashOut: number;
     netCash: number;
   }>;
+  /** Phải thu, phải trả từng tháng, cũ trước mới sau; cộng lại bằng `summary`. */
+  months: GarageDebtMonth[];
   topReceivableCustomers: GarageTopDebtPartner[];
   topPayableSuppliers: GarageTopDebtPartner[];
 }

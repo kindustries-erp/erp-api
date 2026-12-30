@@ -14,6 +14,7 @@ function make() {
   };
   const insight = {
     getDashboard: jest.fn().mockResolvedValue({}),
+    getMonthlyFlow: jest.fn().mockResolvedValue([]),
     getStats: jest
       .fn()
       .mockResolvedValue({ total: 0, groups: {}, metrics: {} }),
@@ -102,6 +103,21 @@ describe('CashflowVouchersGarageController', () => {
       'b1',
       '11111111-1111-4111-8111-111111111111',
     );
+  });
+
+  it('overview: trả thêm 12 tháng ở sections; chip tab không chạy truy vấn tháng', async () => {
+    const { controller, insight } = make();
+    const months = [{ month: '2026-11', cashIn: 5, cashOut: 2 }];
+    insight.getMonthlyFlow.mockResolvedValue(months);
+    const res = await controller.dashboard('b1', '2026-11-01', '2026-11-30');
+    expect(insight.getMonthlyFlow).toHaveBeenCalledWith('b1', '2026-11-30');
+    expect(res).toMatchObject({
+      metrics: { receiptPaid: 0 },
+      sections: { months },
+    });
+    insight.getMonthlyFlow.mockClear();
+    await controller.stats('b1');
+    expect(insight.getMonthlyFlow).not.toHaveBeenCalled();
   });
 
   it('phân bổ của phiếu: chuyển chi nhánh và id xuống service', async () => {

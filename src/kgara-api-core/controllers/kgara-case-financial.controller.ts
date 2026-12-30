@@ -44,6 +44,7 @@ import {
   paidAdjustmentOf,
 } from '../helpers/kgara-case-paid.helper';
 import { loadCaseCommissionStatus } from '../helpers/kgara-case-commission-status.helper';
+import { CASE_SETTLEMENTS_SQL } from '../helpers/case-settlements.sql';
 import { assertNotBankLoanTransaction } from '../../common/utils/bank-loan-counterparty';
 
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -370,32 +371,7 @@ export class KgaraCaseFinancialController {
     { resource: ErpResource.BANK_STATEMENTS, action: ErpAction.READ },
   )
   async getCaseSettlements(@Param('id') id: string) {
-    return this.settlementRepo.query(
-      `SELECT s.id::text as "id", 
-              s.case_id::text as "caseId",
-              s.bank_transaction_id::text as "bankTransactionId",
-              s.settlement_type::text as "settlementType",
-              s.source_channel::text as "sourceChannel",
-              s.category::text as "category",
-              s.amount::numeric as "amount",
-              s.trans_date as "transDate",
-              s.partner_name::text as "partnerName",
-              s.note::text as "note",
-              s.created_at as "createdAt",
-              t.reference_number::text as "referenceNumber",
-              t.source_type::text as "sourceType",
-              t.correspondent_name::text as "correspondentName",
-              b.bank_name::text as "bankName",
-              b.account_number::text as "accountNumber",
-              c.name::text as "cashBookName"
-       FROM kgara_case_settlements s
-       LEFT JOIN erp_bank_transactions t ON s.bank_transaction_id = t.id
-       LEFT JOIN erp_bank_accounts b ON t.bank_account_id = b.id
-       LEFT JOIN erp_cash_books c ON t.cash_book_id = c.id
-       WHERE s.case_id::text = $1
-       ORDER BY s.created_at DESC`,
-      [id],
-    );
+    return this.settlementRepo.query(CASE_SETTLEMENTS_SQL, [id]);
   }
 
   @Get('cases/:id/smart-settlement-suggestions')

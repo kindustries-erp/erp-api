@@ -10,6 +10,8 @@ Bảng `cashflow_vouchers_garage` (entity `CashflowVoucherGarage`, kế thừa `
 ## 1. Route (đọc, quyền `GARAGE_CASHFLOW:READ`)
 `GET /` (list), `GET column-options`, `GET partners` (khai báo trước `:id`), `GET dashboard`, `GET duplicate-check`, `GET :id/allocations`, `GET :id`. Xuất Excel nền (controller riêng `export/excel`): `POST background`, `GET background/history`, `GET background/:jobId/download`, SSE `progress`. Route ghi (POST/PATCH/status/cancel) do `debts-flow-garage` cung cấp trên cùng prefix.
 
+`GET overview?date_from&date_to` (2026-12-30, KINDU-6725): `metrics` là số của kỳ; `sections.months` là 12 tháng `{ month: "YYYY-MM", cashIn, cashOut }` theo `trans_date`, chỉ phiếu `PAID`, kết thúc ở tháng của `date_to` (thiếu thì tháng này), tháng trống bằng 0, luôn trọn tháng. Cùng điều kiện với `metrics` nên cột một tháng bằng thẻ khi lọc trọn tháng đó. Code: `CashflowVoucherGarageInsightService.getMonthlyFlow`; chip tab (`getStats`) không gọi truy vấn này.
+
 ## 2. Thành phần
 - `GarageVoucherCodeService`: mã `PT|PC-GARA-yymmdd-NNN`, đếm bằng `manager` của transaction. `lockGarageVoucherSeries` khóa dãy phiếu thu, phiếu chi; lệnh khóa công nợ hoặc tạo nhiều phiếu (áp đối chiếu, lập phiếu thu từ chẩn đoán) phải gọi trước tiên (KINDU-6477).
 - `CashflowVoucherGarageCommandService` (kế thừa abstract command), `-QueryService`, `-InsightService` (dashboard, kiểm trùng).

@@ -56,6 +56,12 @@ async function call(method, path, body, key = randomUUID()) {
 const ROOT = '/case-settlement-process-garage';
 const AMOUNT = 1000;
 const read = async (caseId) => (await call('GET', `${ROOT}/cases/${caseId}`)).d;
+/** Bản chụp để so trước và sau: phiếu thử đã hủy vẫn nằm trong `otherVouchers` nên bỏ ra. */
+const snapshot = (state) =>
+  JSON.stringify({
+    ...state,
+    otherVouchers: state.otherVouchers.filter((v) => v.status !== 'CANCELLED'),
+  });
 const settle = (body, key) => call('POST', `${ROOT}/settle`, body, key);
 const release = (body) => call('POST', `${ROOT}/release`, body);
 const statementsOf = async (debtId, extra = '') =>
@@ -319,8 +325,7 @@ try {
     }
     check(
       'phiếu dịch vụ thứ hai trở lại như trước',
-      JSON.stringify(await read(t.other.caseId)) ===
-        JSON.stringify(t.other.state),
+      snapshot(await read(t.other.caseId)) === snapshot(t.other.state),
     );
   }
   const left = await now();
@@ -355,7 +360,7 @@ try {
   const end = await read(caseId);
   check(
     'dữ liệu trở lại như trước',
-    JSON.stringify(end) === JSON.stringify(t.state),
+    snapshot(end) === snapshot(t.state),
     JSON.stringify(end).slice(0, 500),
   );
   const line2 = (await statementsOf(debtId)).d?.items?.find(
