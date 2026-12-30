@@ -94,6 +94,8 @@ Chỉ ghi khi người dùng xác nhận. Không gắn sao kê, không cấn tr�
 
 Khi có sao kê chuyển về thì gắn và cấn trừ sau.
 
+Tài khoản cá nhân tên "Vương Ngọc Quí" (chốt 2026-12-30): "anh Quí", "a Vương", "VUONG NGOC QUI" trong ghi chú hay sao kê là cùng một người. Khi ghi chú và báo cáo, thống nhất ghi "anh Vương": `Đã thu qua TK anh Vương -> cần chuyển vào tài khoản công ty vì có xuất HĐ`.
+
 Phiếu thu kiểu này từng bị hủy vì không có sao kê (đợt 2026-12-09, KINDU-3911) thì phải thu của khách hiện lại dù khách đã trả. Người dùng xác nhận tiền vào tài khoản cá nhân thì ghi nhận lại theo bảng trên. Người giữ tiền chuyển về một lần cho nhiều phiếu thu: gắn cùng dòng sao kê đó cho các phiếu, tổng không vượt số tiền của dòng.
 
 ## 6. Gắn sao kê và cấn trừ hóa đơn (V2)
