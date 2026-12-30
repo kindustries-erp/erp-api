@@ -86,6 +86,36 @@ describe('query-builder.util', () => {
     ]);
   });
 
+  it('applyMultiKeywordMultiFieldFilter nối điều kiện bổ sung bằng OR cho riêng từ khóa áp dụng', () => {
+    const qb = createFakeQb();
+    const extra = jest.fn((kw: { raw: string }, prefix: string) =>
+      kw.raw === '1500'
+        ? { sql: `t.amount = :${prefix}`, params: { [prefix]: 1500 } }
+        : null,
+    );
+    applyMultiKeywordMultiFieldFilter(
+      qb as any,
+      ['t.code'],
+      'abc; "1500"',
+      'gs',
+      extra,
+    );
+    expect(expandBrackets(qb.andWhere.mock.calls[0][0])).toEqual([
+      {
+        sql: `(${normalizeSqlTextExpr('t.code')} LIKE :gs_0 ESCAPE '\\')`,
+        params: { gs_0: '%abc%' },
+      },
+      {
+        sql: '(t.code ILIKE :gs_1 OR t.amount = :gs_1_x)',
+        params: { gs_1: '1500', gs_1_x: 1500 },
+      },
+    ]);
+    expect(extra.mock.calls.map(([kw]) => kw)).toEqual([
+      expect.objectContaining({ raw: 'abc', isExact: false }),
+      expect.objectContaining({ raw: '1500', isExact: true }),
+    ]);
+  });
+
   it('bỏ qua khi chuỗi tìm kiếm chỉ gồm dấu phân cách hoặc khoảng trắng', () => {
     const qb = createFakeQb();
     applyMultiKeywordFilter(qb as any, 'f.fileName', ' ; ___ ; ', 'q');

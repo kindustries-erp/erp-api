@@ -134,6 +134,19 @@ describe('CashflowManagementQueryService', () => {
     expect(params.join(' ').toLowerCase()).toContain('bosch');
   });
 
+  it('tìm số tiền và số hóa đơn cùng cột chữ, giá trị đi bằng tham số; tìm chữ không thêm điều kiện số', async () => {
+    await service.findPage({ search: '1.500.000' });
+    const { sql, params } = cap.calls[0];
+    expect(whereOf(sql)).toContain('trunc("v"."amount")');
+    expect(whereOf(sql)).toContain('finance_invoices');
+    expect(whereOf(sql)).not.toContain('1500000');
+    expect(params).toEqual(expect.arrayContaining(['%1500000%']));
+
+    cap.calls.length = 0;
+    await service.findPage({ search: 'công ty' });
+    expect(whereOf(cap.calls[0].sql)).not.toContain('trunc(');
+  });
+
   it('withInvoices nạp một lần cho cả trang, dòng không có hóa đơn trả mảng rỗng', async () => {
     const query = jest
       .spyOn(cap.dataSource.manager, 'query')
