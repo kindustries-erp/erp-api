@@ -1,6 +1,14 @@
 (() => {
-  const { LABELS, state, painters, change, verdictOf, decided, sync } =
+  const { LABELS, state, painters, change, verdictOf, sync } =
     createReviewStore();
+  // Chỉ Đúng mới là chốt xong; Sai và Hỏi lại còn việc phải làm
+  const STATUS = { OPEN: 'Chưa chốt', DOING: 'Đang xử lý', DONE: 'Đã chốt' };
+  const statusOf = (a) =>
+    ({ OK: 'DONE', WRONG: 'DOING', ASK: 'DOING' })[verdictOf(a)] || 'OPEN';
+  const inGroup = (a, g) =>
+    !g ||
+    (a.dataset.g.split(' ').includes(g) &&
+      (g !== 'TODO' || statusOf(a) !== 'DONE'));
   const fmt = (n) => Math.round(n).toLocaleString('vi-VN');
   const plain = (s) =>
     s
@@ -22,11 +30,9 @@
   const refresh = () => {
     const q = plain(search.value.trim());
     const shown = cards.filter((a) => {
-      const v = verdictOf(a);
       const ok =
-        (!filters.g || a.dataset.g.split(' ').includes(filters.g)) &&
-        (!filters.m ||
-          (filters.m === 'TODO' ? !decided(a) : v === filters.m)) &&
+        inGroup(a, filters.g) &&
+        (!filters.m || statusOf(a) === filters.m) &&
         `${words.get(a)} ${plain(state[a.dataset.key]?.note || '')}`.includes(
           q,
         );
@@ -60,7 +66,15 @@
   };
   const progress = () => {
     document.getElementById('progress').textContent =
-      `Đã chốt ${cards.filter(decided).length}/${cards.length}`;
+      `Đã chốt ${cards.filter((a) => statusOf(a) === 'DONE').length}/${cards.length}`;
+    // Số trên nút đổi theo lựa chọn vừa bấm
+    document.querySelectorAll('[data-k]').forEach((b) => {
+      const { k, f } = b.dataset;
+      const n = cards.filter((a) =>
+        k === 'g' ? inGroup(a, f) : !f || statusOf(a) === f,
+      ).length;
+      b.textContent = `${b.textContent.replace(/ \(\d+\)$/, '')} (${n})`;
+    });
   };
   cards.forEach((a) => {
     const { key } = a.dataset;
@@ -72,10 +86,18 @@
         b.setAttribute('aria-pressed', b.dataset.pick === v),
       );
       a.querySelector('.seen').hidden = v !== 'SEEN';
-      a.classList.toggle('done', decided(a));
+      const st = statusOf(a);
+      a.classList.toggle('done', st === 'DONE');
+      const badge = a.querySelector('.st');
+      badge.textContent = STATUS[st];
+      badge.dataset.is = st;
       const td = lines.get(a.id).querySelector('.mine');
-      td.textContent = LABELS[v];
-      td.dataset.is = v;
+      td.replaceChildren(badge.cloneNode(true));
+      if (LABELS[v] && st !== 'DONE') {
+        const pick = document.createElement('small');
+        pick.textContent = LABELS[v];
+        td.append(pick);
+      }
       const text = state[key]?.note || '';
       if (note.value !== text) note.value = text;
     };
@@ -103,7 +125,10 @@
   document.querySelectorAll('[data-k]').forEach((b) => {
     b.onclick = () => {
       const { k, f } = b.dataset;
-      filters[k] = k === 'm' && filters.m === f ? '' : f;
+      filters[k] = f;
+      // Phiếu đã chốt không có trong Cần xem: bỏ bộ lọc kia để khỏi ra danh sách trống
+      if (filters.g === 'TODO' && filters.m === 'DONE')
+        filters[k === 'm' ? 'g' : 'm'] = '';
       refresh();
     };
   });

@@ -160,17 +160,23 @@ td .bad,
 td .over {
   display: block;
 }
-.mine[data-is='OK'] {
-  color: #17683a;
+.st {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  background: #eceae5;
+  color: #4a4d55;
 }
-.mine[data-is='WRONG'] {
-  color: #a83216;
-  font-weight: 600;
+.st[data-is='DOING'] {
+  background: #fde3c8;
+  color: #7f3d00;
 }
-.mine[data-is='ASK'] {
-  color: #7a5c00;
-  font-weight: 600;
+.st[data-is='DONE'] {
+  background: #d5efdd;
+  color: #14572f;
 }
 article {
   background: #fff;
