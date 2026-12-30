@@ -1,6 +1,10 @@
 import * as ExcelJS from 'exceljs';
 import { createDashboardSheet, injectCharts } from '@/v2/core/engines/xlsx';
-import type { CaseExportMeta, CaseExportRow } from './case-export.types';
+import {
+  type CaseExportMeta,
+  type CaseExportRow,
+  isCancelledRow,
+} from './case-export.types';
 import { buildCasesSheet } from './cases-sheet.builder';
 import {
   buildDashboardSheet,
@@ -22,10 +26,22 @@ export async function buildCaseWorkbook(
 
   // Tạo trước để đứng đầu file; điền sau khi biết cột của bảng kê.
   const dashboard = createDashboardSheet(workbook, DASHBOARD_SHEET_NAME);
-  const casesSheet = buildCasesSheet(workbook, rows, selectedColumns);
-  buildPnlSheet(workbook, rows);
-  buildLineSheets(workbook, rows);
-  const charts = buildDashboardSheet(dashboard, rows, casesSheet, meta);
+  // Xuất theo bộ lọc phải khớp dòng tổng của bảng: phiếu hủy không cộng.
+  const skipCancelled = meta.byCurrentFilter;
+  const casesSheet = buildCasesSheet(
+    workbook,
+    rows,
+    selectedColumns,
+    skipCancelled,
+  );
+  buildPnlSheet(workbook, rows, skipCancelled);
+  buildLineSheets(workbook, rows, skipCancelled);
+  const charts = buildDashboardSheet(
+    dashboard,
+    skipCancelled ? rows.filter((r) => !isCancelledRow(r)) : rows,
+    casesSheet,
+    meta,
+  );
 
   const buffer = await workbook.xlsx.writeBuffer();
   return injectCharts(Buffer.from(buffer), DASHBOARD_SHEET_NAME, charts);

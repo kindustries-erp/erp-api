@@ -7,6 +7,14 @@ description: Module v2 hóa đơn nháp Viettel SInvoice dùng chung (api/v2/ein
 
 Plan: `.agents/plans/einvoice-drafts-finance/implementation_plan.md` (KINDU-5890, KINDU-5891). Quy tắc riêng của phiếu garage (người mua, dòng, thuế): skill `cases-garage` mục 2d.
 
+## 0. Quy tắc bắt buộc: KHÔNG BAO GIỜ phát hành hóa đơn bằng API
+User chốt 2026-12-28. Áp dụng cho code, script, cron, smoke và lệnh gọi tay của agent, ở mọi môi trường, kể cả tài khoản test.
+- Chỉ được tạo **hóa đơn nháp** (không số, không ký). Kế toán kiểm tra và phát hành trên web SInvoice.
+- Cấm gọi hoặc thêm vào code mọi API lập hóa đơn có số, ký số, phát hành (đơn lẻ hoặc theo lô), và API lập hóa đơn thay thế, điều chỉnh, hủy hóa đơn đã phát hành.
+- API Viettel được phép: `createOrUpdateInvoiceDraft`, `createInvoiceDraftPreview`, và các API chỉ đọc (`searchInvoiceByTransactionUuid`, `getInvoices`, `getInvoiceRepresentationFile`, `getAllInvoiceTemplates`). Luồng V1 `src/sinvoice` chỉ dùng `createInvoiceDraft`. API ngoài danh sách này phải hỏi user trước.
+- Không thêm nút, route, cờ env hay tham số cho phép phát hành. Trạng thái `ISSUED` chỉ được ghi khi tra cứu thấy kế toán đã phát hành trên SInvoice.
+- Nếu có yêu cầu phát hành qua API: dừng lại, dẫn quy tắc này và hỏi user; không tự làm.
+
 ## 1. Phân tầng
 - Core `src/v2/core/engines/sinvoice`: client Viettel, dựng payload, entity khung `BaseEinvoiceDraft`, `AbstractEinvoiceDraftService` (toàn bộ quy trình tạo, xem trước, kiểm tra, thay nháp), hợp đồng `EinvoiceDraftSource`. Không có bảng, không import module.
 - Module này: bảng `einvoice_drafts_finance`, đọc tài khoản SInvoice (`helpers/sinvoice-credentials.reader.ts`), service cụ thể `EinvoiceDraftsFinanceService`.

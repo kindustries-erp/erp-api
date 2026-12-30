@@ -24,6 +24,7 @@ export function toCompanyProfileResponse(
     email: entity.email ?? null,
     note: entity.note ?? null,
     logo: entity.logo ?? null,
+    documentLogo: entity.documentLogo ?? null,
     extraData:
       entity.extraData && typeof entity.extraData === 'object'
         ? entity.extraData
@@ -61,6 +62,9 @@ export function toCompanyProfileUpdateFields(
 
   const logo = normalizeOptionalString(dto.logo);
   if (logo !== undefined) fields.logo = logo;
+
+  const documentLogo = normalizeOptionalString(dto.documentLogo);
+  if (documentLogo !== undefined) fields.documentLogo = documentLogo;
 
   return fields;
 }

@@ -27,6 +27,7 @@ import {
   PRE_TAX_AMOUNT_SQL,
   SERVICE_AMOUNT_SQL,
 } from './case-line-amount.sql';
+import { CASE_PERIOD_AT_SQL, RECEIVED_AT_SQL } from './case-list-order';
 import { caseStatusNameSql } from './case-status-label.helper';
 import {
   PAYABLE_COMMISSION_SQL,
@@ -87,7 +88,10 @@ export const CASE_COLUMNS: TableColumnMap = {
   receivedAt: d(col('received_at')),
   completedAt: d(col('completed_at')),
   deliveredAt: d(col('delivered_at')),
-  caseDate: d(vnDateSql('COALESCE("c"."received_at", "c"."issued_at")')),
+  caseDate: d(vnDateSql(RECEIVED_AT_SQL)),
+  /** Kỳ của phiếu (web: bộ lọc "Kỳ"): Kết thúc theo ngày kết thúc, còn lại theo ngày tiếp nhận. */
+  // Giữ timestamptz: bọc thành chuỗi ngày thì `applyDateBounds` bỏ sót ngày đầu khoảng.
+  periodDate: d(CASE_PERIOD_AT_SQL),
   createdAt: d(col('created_at')),
   updatedAt: d(col('updated_at')),
   totalAmountWithTax: n(col('total_amount_with_tax')),

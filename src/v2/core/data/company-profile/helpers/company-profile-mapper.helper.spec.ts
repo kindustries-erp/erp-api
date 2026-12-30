@@ -17,6 +17,7 @@ describe('company-profile-mapper.helper', () => {
       email: 'info@abc.vn',
       note: null,
       logo: 'https://cdn.example/logo.png',
+      documentLogo: '/api/v1/files/doc-logo',
       extraData: undefined as unknown as Record<string, unknown>,
       isDeleted: false,
       createdAt: now,
@@ -33,6 +34,7 @@ describe('company-profile-mapper.helper', () => {
       email: 'info@abc.vn',
       note: null,
       logo: 'https://cdn.example/logo.png',
+      documentLogo: '/api/v1/files/doc-logo',
       extraData: {},
       createdAt: now,
       updatedAt: now,
@@ -46,6 +48,7 @@ describe('company-profile-mapper.helper', () => {
       taxCode: ' 0318334886 ',
       email: undefined,
       logo: '',
+      documentLogo: ' /api/v1/files/doc-logo ',
     });
 
     expect(result).toEqual({
@@ -53,7 +56,17 @@ describe('company-profile-mapper.helper', () => {
       shortName: null,
       taxCode: '0318334886',
       logo: null,
+      documentLogo: '/api/v1/files/doc-logo',
     });
     expect('email' in result).toBe(false);
+  });
+
+  it('đổi logo web không chạm logo chứng từ, và ngược lại', () => {
+    expect(toCompanyProfileUpdateFields({ logo: '/a' })).toEqual({
+      logo: '/a',
+    });
+    expect(toCompanyProfileUpdateFields({ documentLogo: '' })).toEqual({
+      documentLogo: null,
+    });
   });
 });

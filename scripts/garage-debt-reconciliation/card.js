@@ -107,6 +107,28 @@
       refresh();
     };
   });
+  // Bật tắt tô màu, nhớ theo trình duyệt
+  const toggle = document.getElementById('hl');
+  const paintMarks = (on) => {
+    document.body.classList.toggle('plain', !on);
+    toggle.setAttribute('aria-pressed', on);
+  };
+  let marksOn = true;
+  try {
+    marksOn = localStorage.getItem('doi-soat-to-mau') !== '0';
+  } catch {
+    // Trình duyệt chặn lưu: dùng mặc định
+  }
+  paintMarks(marksOn);
+  toggle.onclick = () => {
+    marksOn = !marksOn;
+    paintMarks(marksOn);
+    try {
+      localStorage.setItem('doi-soat-to-mau', marksOn ? '1' : '0');
+    } catch {
+      // Không lưu được thì chỉ đổi ở lần xem này
+    }
+  };
   // Thanh lọc cao thấp theo bề ngang màn hình: chừa đúng phần nó che
   const nav = document.querySelector('nav');
   new ResizeObserver(() => {

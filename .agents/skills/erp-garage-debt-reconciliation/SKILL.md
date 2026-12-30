@@ -38,6 +38,19 @@ Mở ra là nhóm "Cần xem". Trên cùng là bảng tổng hợp, mỗi phiế
 | Cuối thẻ | Anh chốt và ghi chú, một lần cho cả phiếu |
 
 - Lọc theo nhóm: Hóa đơn, sao kê; Thiếu hóa đơn; Phải thu lệch; Phải trả lệch; Không yêu cầu hóa đơn; Không vướng. Một phiếu có thể ở nhiều nhóm.
+- **Tô màu thông tin trùng** (KINDU-6692): mỗi loại một màu và một ký hiệu, giống nhau ở đầu thẻ, phiếu thu, sao kê, hóa đơn và trong nội dung chuyển khoản. Nút "Tô màu" ở đầu trang bật tắt, trình duyệt nhớ lựa chọn.
+
+| Ký hiệu | Màu | Nghĩa |
+|---|---|---|
+| BS | Vàng | Biển số trùng phiếu, kể cả khi viết cách quãng (`51D 932 69`) |
+| MP | Tím | Mã phiếu trùng; `-CopyN` so theo mã gốc |
+| = | Xanh lá | Bằng số tiền phiếu thu. Nhiều hóa đơn có tổng bằng phiếu thu thì tô cả các hóa đơn đó |
+| PT | Viền xanh lá | Tiền hóa đơn bằng số phải thu, phiếu thu chưa có hoặc mới thu một phần |
+| HĐ | Cam | Số hóa đơn có trong nội dung sao kê (đúng luôn số tiền, hoặc có chữ "HD" đứng trước) |
+| T | Hồng | Tên khách trùng; tên bảo hiểm, người mua phải có ở cả sao kê và hóa đơn |
+| ≠ | Viền đỏ | Biển số hoặc mã phiếu khác với phiếu dịch vụ |
+
+  Dưới mỗi bộ phiếu thu, sao kê, hóa đơn có dòng tóm tắt Trùng, Lệch, Không thấy trùng. Tô màu chỉ để dễ nhìn, không thay kết luận ở mục 3: dòng chuyển vốn nội bộ vẫn có thể trùng đủ biển số và số tiền. Quy tắc: `helpers/reconciliation-highlight.rules.ts` (có spec); màu và chữ: `card.css`, `card-marks.ts`. Trang bảng chưa có tô màu.
 - **Nhận định:** đọc xong các dòng cần xem thì ghi kết luận vào `nhan-dinh.json` cạnh trang, dạng `{"<mã phiếu>": ["<tiêu đề ngắn>", "<căn cứ và việc cần làm>"]}`, rồi chạy lại script. Nhận định thay lý do chấm tự động của hóa đơn và sao kê; điểm thiếu, dư tiền vẫn tự hiện. File có dữ liệu thật, không commit. Viết lại nhận định khi số liệu đổi.
 - Người dùng muốn trang gọn: đưa nhóm và nhận định trước, không bắt đọc hết các bảng.
 

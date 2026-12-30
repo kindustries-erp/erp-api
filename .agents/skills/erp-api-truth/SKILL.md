@@ -39,14 +39,8 @@ Chỉ dùng trong repo `erp/erp-api`. Chi tiết nằm ở file được trỏ t
 ## 5. Git, hook và CI (đã đối chiếu với `.husky/` và `.github/workflows/`)
 
 - **pre-commit**: `bunx lint-staged` (eslint, prettier, `jest --findRelatedTests` trên file đã stage).
-- **pre-push**: `bun run type:check`. Chỉ bypass bằng `SKIP_TESTS=1` hoặc `HUSKY_SKIP_TESTS=1` khi đã verify thủ công. Không dùng để bỏ qua lỗi thật.
-- **CI `pipeline-erp-master.yml`** (trigger push và PR vào `erp-master`):
-  - Type, Lint & Format: `bun run check:ci`
-  - Unit tests: `bunx jest --forceExit`
-  - Build: `bun run build`
-  - Build & push image
-  - Deploy qua Komodo
-- CI: `erp-master` check/test/build song song, deploy chờ check và build image, không chờ test (từ 2026-12-26, giống erp-web), nên phải tự xem kết quả test sau khi push; downstream không test.
+- **pre-push**: `bun run type:check`. Chỉ bypass (`SKIP_TESTS=1`) khi đã verify thủ công, không để bỏ qua lỗi thật.
+- **CI `pipeline-erp-master.yml`** (push và PR vào `erp-master`): `bun run check:ci`, `bunx jest --forceExit`, `bun run build` chạy song song. Deploy Komodo chờ check và build image, không chờ test, nên phải tự xem kết quả test sau khi push; downstream không test.
 - Chi tiết luồng commit, pull, push: skill `erp-git-workflow`.
 - Chỉ commit/push khi user yêu cầu.
 
@@ -56,6 +50,7 @@ Backend contract, auth, DTO, persistence, business rule, bằng chứng build/te
 
 ## 7. Quy tắc làm việc
 
+- **KHÔNG BAO GIỜ phát hành hóa đơn điện tử bằng API** ở mọi nhà cung cấp, mọi môi trường, kể cả tài khoản test, script, smoke. ERP chỉ tạo nháp, kế toán phát hành trên web nhà cung cấp: skill `einvoice-drafts-finance` mục 0.
 - Plan theo `/erp-plan` (cơ chế plan của agent).
 - Module NestJS mới phải được import trong `src/app.module.ts`, nếu không endpoint sẽ 404.
 - Phân tầng: controller → DTO/validation → service/use-case → persistence/helper.
@@ -67,7 +62,7 @@ Playbook tách Controller/Service, scanner kích thước file và generator mod
 
 ## 9. Bản đồ module
 
-Trước khi sửa hoặc thêm module, đọc `references/module-map.md` (cùng thư mục skill này) để tìm module và đọc tiếp `../modules/<module>/SKILL.md` của module đó. Bản đồ liệt kê đủ module theo nhóm nghiệp vụ. Khi cần quét mới hoặc cập nhật tài liệu module: skill `scan-module-knowledge`.
+Trước khi sửa hoặc thêm module, đọc `references/module-map.md` (cùng thư mục skill này) để tìm module và đọc tiếp `../modules/<module>/SKILL.md` của module đó. Khi cần quét mới hoặc cập nhật tài liệu module: skill `scan-module-knowledge`.
 
 ## 10. Bằng chứng cần có
 

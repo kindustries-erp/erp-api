@@ -29,4 +29,8 @@ export abstract class BaseCompanyProfileEntity extends CoreSoftDeletableEntity {
 
   @Column({ name: 'logo', type: 'text', nullable: true })
   logo: string | null;
+
+  /** Logo cho bản in, PDF, Excel; trống thì dùng `logo`. */
+  @Column({ name: 'document_logo', type: 'text', nullable: true })
+  documentLogo: string | null;
 }

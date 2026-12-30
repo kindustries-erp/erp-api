@@ -45,7 +45,7 @@ export type EinvoiceContent = Pick<
 /** Dòng ghi chú đầu bảng hàng. */
 export function einvoiceNoteLine(h: EinvoiceCaseHeader): string {
   const plate = text(h.licensePlate);
-  return `Sửa chữa xe${plate ? ` ${plate}` : ''}, Quyết toán ${h.caseCode}`;
+  return `Sửa chữa xe${plate ? ` ${plate}` : ''}, QT ${h.caseCode}`;
 }
 
 function customerDeductionName(h: EinvoiceCaseHeader): string {
