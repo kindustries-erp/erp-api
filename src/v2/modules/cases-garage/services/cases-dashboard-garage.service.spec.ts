@@ -19,6 +19,7 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
   let funnel: { getFunnel: jest.Mock };
   let vehicles: { listVehicles: jest.Mock };
   let pnl: { loadMonthly: jest.Mock };
+  let tabCounts: { count: jest.Mock };
 
   beforeEach(() => {
     kpi = { getPeriodKpis: jest.fn().mockResolvedValue({ ok: 'kpi' }) };
@@ -27,11 +28,17 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
       listVehicles: jest.fn().mockResolvedValue({ ok: 'vehicles' }),
     };
     pnl = { loadMonthly: jest.fn().mockResolvedValue([]) };
+    tabCounts = {
+      count: jest
+        .fn()
+        .mockResolvedValue({ receptions: 0, cases: 70, workshop: 9 }),
+    };
     service = new CasesDashboardGarageService(
       kpi as any,
       funnel as any,
       vehicles as any,
       pnl as any,
+      tabCounts as any,
     );
   });
 
@@ -146,6 +153,33 @@ describe('CasesDashboardGarageService (facade dashboard garage V2)', () => {
 
       expect(kpi.getPeriodKpis).not.toHaveBeenCalled();
       expect(funnel.getFunnel).not.toHaveBeenCalled();
+    });
+  });
+
+  it('getStats: số trên tab lấy từ tabCounts của tháng này, KPI giữ nguyên', async () => {
+    const stage = (vehicles: number, amount = 0) => ({ vehicles, amount });
+    kpi.getPeriodKpis.mockResolvedValue({
+      month: {
+        totalCases: 48,
+        totalVehicles: 40,
+        revenue: 5,
+        outstandingAmount: 2,
+        stages: { intake: stage(1), inProgress: stage(10, 7) },
+      },
+    });
+
+    await expect(service.getStats(NOW)).resolves.toEqual({
+      total: 48,
+      groups: {
+        tabCounts: { receptions: 0, cases: 70, workshop: 9 },
+        stageVehicles: { intake: 1, inProgress: 10 },
+        stageAmount: { inProgress: 7 },
+      },
+      metrics: { totalVehicles: 40, revenue: 5, outstandingAmount: 2 },
+    });
+    expect(tabCounts.count).toHaveBeenCalledWith({
+      start: vn(2026, 10, 1),
+      end: vn(2026, 10, 30, 23, 59, 59, 999),
     });
   });
 

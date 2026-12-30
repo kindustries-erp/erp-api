@@ -66,6 +66,10 @@ import { CasesDashboardGarageExportController } from './controllers/cases-dashbo
 import { CaseDashboardFunnelQueryService } from './services/case-dashboard-funnel-query.service';
 import { CaseDashboardKpiQueryService } from './services/case-dashboard-kpi-query.service';
 import { CaseDashboardVehiclesQueryService } from './services/case-dashboard-vehicles-query.service';
+import { CaseTabCountsService } from './services/case-tab-counts.service';
+import { CaseQuestionController } from './controllers/case-question.controller';
+import { CaseQuestionService } from './services/case-question.service';
+import { CaseQuestionMatchService } from './services/case-question-match.service';
 import { CasesDashboardGarageService } from './services/cases-dashboard-garage.service';
 import { PeriodDebtQueryService } from './services/period-debt-query.service';
 import { PeriodPnlQueryService } from './services/period-pnl-query.service';
@@ -141,6 +145,7 @@ import { FilesModule } from '@/files/files.module';
     CasesGarageSyncController,
     CasesGarageExportController,
     CasesGarageQuoteExportController,
+    CaseQuestionController,
     CasesGarageController,
   ],
   providers: [
@@ -186,6 +191,9 @@ import { FilesModule } from '@/files/files.module';
     CaseDashboardKpiQueryService,
     CaseDashboardFunnelQueryService,
     CaseDashboardVehiclesQueryService,
+    CaseTabCountsService,
+    CaseQuestionMatchService,
+    CaseQuestionService,
     CasesDashboardGarageService,
     PeriodDebtQueryService,
     PeriodPnlQueryService,
@@ -203,6 +211,7 @@ import { FilesModule } from '@/files/files.module';
     VehicleReceptionsGarageService,
   ],
   exports: [
+    CaseQuestionMatchService,
     CaseCommandService,
     CaseLinkedInvoiceCommandService,
     CaseExportService,
