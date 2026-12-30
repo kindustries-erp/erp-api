@@ -784,7 +784,8 @@ Nhằm mang lại trải nghiệm kế toán trực quan và đồng nhất gi�
 3. **Phân Rã Atomic & Tuân Thủ Chuẩn Mực (`/erp-ui-structure`)**:
    - Tầng Molecules dùng chung trong `components/tables/financial-tree-rows/`:
      - `FinancialTreeParentRow.tsx` (159 LoC) & `FinancialTreeParentRow.test.tsx` (112 LoC).
-     - `FinancialTreeChildRow.tsx` (108 LoC) & `FinancialTreeChildRow.test.tsx` (57 LoC).
+     - `FinancialTreeChildRow.tsx`: một dòng tiền kèm mã sao kê, số hóa đơn, số tiền, tình trạng (2026-12-30, KINDU-6815); cột ở `FinancialTree.columns.ts`.
+     - `FinancialTreeReconcile.helper.ts`: ghép sao kê và hóa đơn vào dòng tiền. Dữ liệu từ `GET /cases/:id/settlements` (`helpers/case-settlements.sql.ts`: `voucherCode`, `payerType`, `paymentMethod`, `invoices[]` có `inCase`).
    - Tầng Business Helpers:
      - `FinancialTreeReceivables.helper.ts` (121 LoC) & tests (147 LoC).
      - `FinancialTreeCost.helper.ts` (96 LoC).

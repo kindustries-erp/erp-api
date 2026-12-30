@@ -11,7 +11,7 @@ Một lệnh cho một khoản nợ: đủ hết hoặc không ghi gì. Module `
 
 | Route | Việc |
 |---|---|
-| `GET cases/:caseId` | Từng khoản: phiếu thu chi, sao kê, hóa đơn, `todo`, `action`, quyền từng bước |
+| `GET cases/:caseId` | Từng khoản: phiếu thu chi, sao kê, hóa đơn, `todo`, `action`, quyền từng bước. Mỗi phiếu có `invoices[]` (hóa đơn đang cấn với sao kê của phiếu, `inCase: false` là hóa đơn chưa gắn vào phiếu dịch vụ). `otherVouchers`: phiếu không trừ khoản nào và phần Khác. `reference`: số phải thu trên phiếu dịch vụ, chỉ có khi không có khoản phải thu (KINDU-6815) |
 | `GET debts/:debtId/statement-candidates?voucherId&search&page&pageSize` | Sao kê chọn được. Có `voucherId` thì so với tiền của phiếu, không thì so với số còn nợ |
 | `POST settle` `{debtId, payment?, invoices?, netting?, dryRun?}` | `netting: true`: chỉ cấn sao kê với hóa đơn đã có. `payment.kind`: `STATEMENT` (lập phiếu từ dòng sao kê), `CASH`, `VOUCHER` (gắn sao kê vào phiếu đã có) |
 | `POST release` `{debtId, voucherId?, cancelVoucher?, allocationIds?, dryRun?}` | Gỡ sao kê, gỡ hóa đơn, hoặc hủy phiếu |

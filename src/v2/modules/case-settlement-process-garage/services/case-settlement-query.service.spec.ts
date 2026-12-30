@@ -1,6 +1,9 @@
 import { CASE_DEBTS_SQL } from '@/v2/modules/debt-invoices-garage/helpers/debt-invoices.sql';
 
 import {
+  CASE_LINE_INVOICES_SQL,
+  CASE_OTHER_VOUCHERS_SQL,
+  CASE_OUT_INVOICES_SQL,
   CASE_SETTLEMENT_VOUCHERS_SQL,
   SETTLEMENT_DEBT_SQL,
   SETTLEMENT_STATEMENTS_SQL,
@@ -45,6 +48,9 @@ function setup(
   over: {
     line?: object;
     vouchers?: object[];
+    others?: object[];
+    lineInvoices?: object[];
+    noDebt?: boolean;
     view?: object;
     legacy?: string;
   } = {},
@@ -56,6 +62,9 @@ function setup(
           { id: 'K', partyType: 'CUSTOMER', partyKey: '', active: true },
         ],
         [CASE_SETTLEMENT_VOUCHERS_SQL]: over.vouchers ?? [],
+        [CASE_OTHER_VOUCHERS_SQL]: over.others ?? [],
+        [CASE_LINE_INVOICES_SQL]: over.lineInvoices ?? [],
+        [CASE_OUT_INVOICES_SQL]: [{ id: 'I1', code: 'HD-1', amount: 50 }],
         [SETTLEMENT_DEBT_SQL]: [
           { id: 'K', caseId: 'c', direction: 'RECEIVABLE', outstanding: 100 },
         ],
@@ -94,11 +103,19 @@ function setup(
   };
   const service = new CaseSettlementQueryService(
     { manager: { query } } as never,
-    { findOwned: jest.fn(() => Promise.resolve()) } as never,
+    {
+      findOwned: jest.fn(() =>
+        Promise.resolve({
+          customerReceivableAmount: '50.00',
+          insurerReceivableAmount: null,
+          quoteDetail: { hasVatInvoice: true },
+        }),
+      ),
+    } as never,
     {
       forCase: () =>
         Promise.resolve({
-          lines: [line(over.line)],
+          lines: over.noDebt ? [] : [line(over.line)],
           suggestions: [],
           needsOutInvoice: false,
         }),
@@ -115,7 +132,7 @@ function setup(
         }),
     } as never,
   );
-  return { service, candidates };
+  return { service, candidates, query };
 }
 
 describe('CaseSettlementQueryService', () => {
@@ -158,6 +175,82 @@ describe('CaseSettlementQueryService', () => {
       view: { vouchers: false },
     }).service.forCase(caller, 'c');
     expect(none.lines[0].vouchers).toEqual([]);
+  });
+
+  const other = (over: object = {}) =>
+    voucher({
+      debtId: undefined,
+      voucherType: 'RECEIPT',
+      status: 'PAID',
+      payerType: 'KH',
+      partnerName: 'Khách',
+      content: '1. KH thanh toán',
+      otherAmount: 0,
+      otherNote: null,
+      lineId: 'L',
+      lineCode: 'BNK-1',
+      lineSource: 'BANK',
+      ...over,
+    });
+  const lineInvoices = [
+    { lineId: 'L', id: 'I1', code: 'HD-1', amount: 100, inCase: true },
+    { lineId: 'M', id: 'I2', code: 'HD-2', amount: 10, inCase: true },
+  ];
+
+  it('phiếu không có khoản nợ: vẫn trả phiếu thu kèm sao kê, hóa đơn và số phải thu để đối chiếu', async () => {
+    const result = await setup({
+      noDebt: true,
+      others: [other()],
+      lineInvoices,
+    }).service.forCase(caller, 'c');
+    expect(result.otherVouchers).toEqual([
+      expect.objectContaining({
+        amount: 100,
+        payerType: 'KH',
+        statement: { id: 'L', code: 'BNK-1', date: null, source: 'BANK' },
+        invoices: [{ id: 'I1', code: 'HD-1', amount: 100, inCase: true }],
+      }),
+    ]);
+    expect(result.reference).toEqual({
+      customer: 50,
+      insurer: null,
+      issuesInvoice: true,
+      invoices: [{ id: 'I1', code: 'HD-1', amount: 50 }],
+    });
+  });
+
+  it('phiếu có khoản phải thu: hóa đơn theo từng phiếu thu, không có số đối chiếu', async () => {
+    const result = await setup({
+      vouchers: [voucher({ lineId: 'L', lineSource: 'BANK' })],
+      lineInvoices,
+    }).service.forCase(caller, 'c');
+    expect(result.lines[0].vouchers[0].invoices.map((i) => i.code)).toEqual([
+      'HD-1',
+    ]);
+    expect(result.reference).toBeNull();
+  });
+
+  it('thiếu quyền hóa đơn: không đọc hóa đơn; thiếu quyền thu chi: không trả phiếu ngoài khoản', async () => {
+    const blind = setup({
+      noDebt: true,
+      others: [other()],
+      lineInvoices,
+      view: { invoices: false },
+    });
+    const result = await blind.service.forCase(caller, 'c');
+    expect(result.canViewInvoices).toBe(false);
+    expect(result.otherVouchers[0].invoices).toEqual([]);
+    expect(result.reference?.invoices).toEqual([]);
+    const read = blind.query.mock.calls.map(([sql]) => sql);
+    expect(read).not.toContain(CASE_LINE_INVOICES_SQL);
+    expect(read).not.toContain(CASE_OUT_INVOICES_SQL);
+
+    const none = await setup({
+      noDebt: true,
+      others: [other()],
+      view: { vouchers: false },
+    }).service.forCase(caller, 'c');
+    expect(none.otherVouchers).toEqual([]);
   });
 
   it('gợi ý sao kê: khớp số còn nợ; còn tiền là chọn được; dòng đã có phiếu V1 thì chặn', async () => {
