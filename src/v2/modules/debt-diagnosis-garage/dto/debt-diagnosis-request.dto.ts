@@ -1,11 +1,18 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 import type { DiagnosisParty } from '../helpers/diagnosis.types';
 
 export class AskDebtDiagnosisDto {
   @ApiProperty({
-    description: 'Câu hỏi có biển số xe (chat chỉ nhận biển số)',
+    description: 'Câu hỏi có biển số xe, số phiếu dịch vụ hoặc số tiền',
     example: 'Vì sao xe 50E95703 còn nợ?',
   })
   @Transform(({ value }: { value: unknown }) =>
@@ -15,6 +22,13 @@ export class AskDebtDiagnosisDto {
   @IsNotEmpty()
   @MaxLength(500)
   question: string;
+
+  @ApiPropertyOptional({
+    description: 'Phiếu đã chọn trong danh sách; có thì bỏ qua câu hỏi',
+  })
+  @IsOptional()
+  @IsUUID()
+  caseId?: string;
 }
 
 export class ConfirmBankLineDto {

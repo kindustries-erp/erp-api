@@ -215,3 +215,11 @@ Follow-up:
 
 - Phiếu có `quoteDetail.wantsInvoice` thì phiếu xuất kho tự sinh lấy ngăn có hóa đơn trước; hàng xuất vẫn là món trong báo giá. Chi tiết ở skill `inventory-movements-core`.
 - Dòng xuất hóa đơn riêng (`case_invoice_lines_garage.product_code`) nhận mã món chỉ có trên hóa đơn; không đổi schema. Web có nút "Chọn từ kho hóa đơn" đọc `GET inventory-movements-garage-invoice-ledger/balances?stockTab=IN_STOCK`.
+
+## Hỏi đáp phiếu dịch vụ và số trên tab (2026-12-30, KINDU-6871, KINDU-6874)
+
+- `POST api/v2/cases-garage/ask` `{ question, caseId? }` (`CaseQuestionController`, `GARAGE:READ`, khai báo trước route `:id`): chỉ đọc, theo rule, không gọi AI. Trả `CASE`, `CHOICES` (tối đa 10, kèm `total`, `matchedBy`, `voucherCodes`) hoặc `NOT_FOUND`. Tìm phiếu ở mọi trạng thái theo biển số, số phiếu, số tiền, tên khách.
+- Số tiền so đúng bằng với tổng phiếu, khách trả, bảo hiểm trả, còn nợ, và phần của phiếu trong phiếu thu chi đã gắn (`case-question.sql.ts`, `case-voucher-shares.sql.ts`). Phiếu thu chi chưa gắn phiếu dịch vụ không tìm được.
+- Số tiền trong câu trả lời lấy qua `CaseListQueryService` nên bằng số trên bảng. `outstandingAmount = null` là chưa có khoản phải thu. `receivedAt`, `completedAt` là ngày Việt Nam `YYYY-MM-DD`.
+- Đọc số trong câu hỏi: `src/common/utils/question-terms.util.ts`, dùng chung với chat dòng tiền và chat công nợ. Thêm cách viết số thì sửa ở đây, kèm test.
+- `CaseTabCountsService.count(period)` cấp `groups.tabCounts` cho `GET cases-dashboard-garage/stats`: tiếp nhận đang chờ, phiếu `REGULAR` trong tháng, xe chưa xong trên bảng xưởng. Không lọc chi nhánh, vì bảng và kanban cũng hiện mọi chi nhánh.

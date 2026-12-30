@@ -14,6 +14,7 @@ import {
 import { CaseDashboardFunnelQueryService } from './case-dashboard-funnel-query.service';
 import { CaseDashboardVehiclesQueryService } from './case-dashboard-vehicles-query.service';
 import { CaseDashboardKpiQueryService } from './case-dashboard-kpi-query.service';
+import { CaseTabCountsService } from './case-tab-counts.service';
 import { PeriodPnlQueryService } from './period-pnl-query.service';
 
 export interface CaseDashboardListInput {
@@ -36,6 +37,7 @@ export class CasesDashboardGarageService {
     private readonly funnelQuery: CaseDashboardFunnelQueryService,
     private readonly vehiclesQuery: CaseDashboardVehiclesQueryService,
     private readonly pnlQuery: PeriodPnlQueryService,
+    private readonly tabCounts: CaseTabCountsService,
   ) {}
 
   /** KPI tháng/tuần/ngày và dự thu, quanh ngày gốc (mặc định hôm nay). */
@@ -83,12 +85,19 @@ export class CasesDashboardGarageService {
     return { period, funnel, pnlMonths };
   }
 
-  /** Số liệu chip tab tháng hiện tại theo khung V2StatsResponse. */
+  /**
+   * Số liệu tab tháng hiện tại theo khung V2StatsResponse. `tabCounts` là số trên tab,
+   * đếm đúng dữ liệu của tab; các số còn lại là KPI Dashboard.
+   */
   async getStats(now: Date = new Date()) {
-    const { month } = await this.getPeriodKpis(undefined, now);
+    const [{ month }, tabCounts] = await Promise.all([
+      this.getPeriodKpis(undefined, now),
+      this.tabCounts.count(resolveDayRange(undefined, undefined, now)),
+    ]);
     return {
       total: month.totalCases,
       groups: {
+        tabCounts,
         stageVehicles: {
           intake: month.stages.intake.vehicles,
           inProgress: month.stages.inProgress.vehicles,
