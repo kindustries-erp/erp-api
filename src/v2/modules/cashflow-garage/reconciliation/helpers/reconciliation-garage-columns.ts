@@ -14,6 +14,8 @@ export const RECONCILIATION_GARAGE_BLANK_PER_CASE = 1;
 export const RECONCILIATION_GARAGE_SPARE_ROWS = 300;
 export const RECONCILIATION_GARAGE_MAX_CASES = 2000;
 export const RECONCILIATION_GARAGE_MAX_ROWS = 5000;
+/** Trần mỗi sheet nguồn (Thu chi, HĐ đầu ra, HĐ đầu vào, Sao kê) và sheet Đối soát. */
+export const RECONCILIATION_GARAGE_MAX_SOURCE_ROWS = 10_000;
 export const RECONCILIATION_GARAGE_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 /** Khóa dòng của dòng PDV (`CASE:<id>`): chỉ để xem, hệ thống bỏ qua khi đọc file. */

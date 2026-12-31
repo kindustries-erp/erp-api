@@ -4,6 +4,7 @@ import {
   type ImportPrimitive,
 } from '@/v2/core/engines/xlsx';
 
+import type { VoucherDebtPartyType } from '../../helpers/voucher-debt-lines.rules';
 import {
   GARAGE_PAYMENT_METHODS,
   getGarageContentsForType,
@@ -22,6 +23,7 @@ import {
   RECONCILIATION_GARAGE_TYPE_LABELS,
 } from './reconciliation-garage-labels';
 import type { ReconciliationGarageParsedRow } from './reconciliation-garage-parse.helper';
+import type { ReconciliationGarageReviewSheet } from './reconciliation-garage-review.types';
 import { squashText } from './reconciliation-garage-snapshot.helper';
 import type {
   ReconciliationGarageCaseInfo,
@@ -42,6 +44,14 @@ export interface ReconciliationGarageDraft {
   paymentContent: string;
   status: 'PAID' | 'PENDING' | 'APPROVED' | 'EXPECTED';
   note: string | null;
+  /** Khoản nợ mà phiếu trả (hàng của sheet Đối soát); thiếu thì hệ thống tự chia. */
+  debtLine?: {
+    debtId: string;
+    partyType: VoucherDebtPartyType;
+    partyKey: string;
+    /** Kế toán chọn áp dòng cảnh báo vượt số còn nợ. */
+    acceptOver?: boolean;
+  };
 }
 
 export interface ReconciliationGarageUploadedRow {
@@ -62,7 +72,7 @@ export interface ReconciliationGarageRowError {
   /** Cách sửa, hiện trong drawer xem trước. */
   hint?: string | null;
   /** Sheet sinh lỗi; mặc định sheet Đối chiếu. */
-  sheet?: 'RECON' | 'INVOICE';
+  sheet?: ReconciliationGarageReviewSheet;
 }
 
 const header = (key: ReconciliationGarageColumnKey) =>

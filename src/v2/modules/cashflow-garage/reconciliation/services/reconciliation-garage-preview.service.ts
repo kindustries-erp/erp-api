@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -32,6 +32,7 @@ import type { ReconciliationGarageExportSnapshot } from '../helpers/reconciliati
 import { ReconciliationGarageBatchService } from './reconciliation-garage-batch.service';
 import { ReconciliationGarageDataService } from './reconciliation-garage-data.service';
 import { ReconciliationGarageFileService } from './reconciliation-garage-file.service';
+import { ReconciliationGarageWorkPreviewService } from './reconciliation-garage-work-preview.service';
 
 export interface ReconciliationGaragePreviewInput {
   exported: ReconciliationBatchGarage;
@@ -57,6 +58,7 @@ export class ReconciliationGaragePreviewService {
     private readonly data: ReconciliationGarageDataService,
     private readonly files: ReconciliationGarageFileService,
     private readonly lifecycle: ReconciliationGarageBatchService,
+    private readonly work: ReconciliationGarageWorkPreviewService,
   ) {}
 
   async preview(
@@ -65,12 +67,74 @@ export class ReconciliationGaragePreviewService {
     const { exported, parsed, file, userId } = input;
     const snapshot =
       exported.snapshot as unknown as ReconciliationGarageExportSnapshot;
+    const current = await this.data.current(Object.keys(snapshot.cases));
+    const { work } = snapshot;
+    if (!!parsed.workRows !== !!work) {
+      throw new BadRequestException(
+        'File không khớp lần tải, hãy tải lại file mới rồi điền',
+      );
+    }
+    const read =
+      parsed.workRows && work
+        ? {
+            rows: [],
+            ...(await this.work.changes({
+              snapshot: { ...snapshot, work },
+              rows: parsed.workRows,
+              current,
+              userId,
+            })),
+          }
+        : await this.legacyChanges(snapshot, parsed, current);
+    const { changes } = read;
+    const errors = [...read.errors].sort((a, b) => a.rowNumber - b.rowNumber);
+    const batch = await this.batches.save(
+      this.batches.create({
+        kind: 'UPLOAD',
+        status: 'PREVIEWED',
+        parentId: exported.id,
+        branchId: exported.branchId,
+        dateFrom: exported.dateFrom,
+        dateTo: exported.dateTo,
+        caseIds: exported.caseIds,
+        snapshot: { rows: read.rows, errors },
+        changes,
+        ...withCounts(changes),
+        actorId: userId,
+      }),
+    );
+    await this.files.storeOrDiscard(
+      batch,
+      file.originalname,
+      file.buffer,
+      userId,
+    );
+    // Lô chờ cũ của cùng file xuất không còn dùng: chỉ lô mới nhất được áp.
+    await this.lifecycle.discardSiblings(this.batches.manager, batch);
+    const review = buildReconciliationGarageReview({
+      snapshot,
+      parsedRows: parsed.rows,
+      invoiceRows: parsed.invoiceRows,
+      workRows: parsed.workRows,
+      uploaded: read.rows,
+      current,
+      changes,
+      errors,
+    });
+    return { batchId: batch.id, changes, errors, review };
+  }
+
+  /** File tải từ bản cũ: đọc sheet Đối chiếu và Hóa đơn như trước. */
+  private async legacyChanges(
+    snapshot: ReconciliationGarageExportSnapshot,
+    parsed: ReconciliationGarageParsedFile,
+    current: ReconciliationGarageCurrent,
+  ) {
     const read = readReconciliationGarageRows({
       parsed: parsed.rows,
       snapshot,
     });
     const caseIds = Object.keys(snapshot.cases);
-    const current = await this.data.current(caseIds);
     const diffed = toManagementLinks(
       buildReconciliationGarageChanges({ snapshot, rows: read.rows, current }),
     );
@@ -102,46 +166,16 @@ export class ReconciliationGaragePreviewService {
       current,
       caseStates,
     );
-    const changes = [...linked.changes, ...invoices.changes];
-    const errors = [
-      ...read.errors,
-      ...checked.errors,
-      ...linked.errors,
-      ...invoices.errors,
-    ].sort((a, b) => a.rowNumber - b.rowNumber);
-    const batch = await this.batches.save(
-      this.batches.create({
-        kind: 'UPLOAD',
-        status: 'PREVIEWED',
-        parentId: exported.id,
-        branchId: exported.branchId,
-        dateFrom: exported.dateFrom,
-        dateTo: exported.dateTo,
-        caseIds: exported.caseIds,
-        snapshot: { rows: read.rows, errors },
-        changes,
-        ...withCounts(changes),
-        actorId: userId,
-      }),
-    );
-    await this.files.storeOrDiscard(
-      batch,
-      file.originalname,
-      file.buffer,
-      userId,
-    );
-    // Lô chờ cũ của cùng file xuất không còn dùng: chỉ lô mới nhất được áp.
-    await this.lifecycle.discardSiblings(this.batches.manager, batch);
-    const review = buildReconciliationGarageReview({
-      snapshot,
-      parsedRows: parsed.rows,
-      invoiceRows: parsed.invoiceRows,
-      uploaded: read.rows,
-      current,
-      changes,
-      errors,
-    });
-    return { batchId: batch.id, changes, errors, review };
+    return {
+      rows: read.rows,
+      changes: [...linked.changes, ...invoices.changes],
+      errors: [
+        ...read.errors,
+        ...checked.errors,
+        ...linked.errors,
+        ...invoices.errors,
+      ],
+    };
   }
 
   /** Sheet Hóa đơn: dòng mới tra hóa đơn rồi thành LINK_ADD(INVOICE); dòng đã gắn bị xóa hay sửa chỉ để xem. */

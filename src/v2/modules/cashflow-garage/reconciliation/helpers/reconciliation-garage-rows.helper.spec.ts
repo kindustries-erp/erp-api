@@ -2,7 +2,9 @@ import { BadRequestException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 
 import {
+  dropWorkSheets,
   reconCase,
+  reconEmptyWork,
   reconVoucher,
 } from '../testing/reconciliation-garage.fixtures';
 import {
@@ -37,9 +39,11 @@ async function roundTrip(change: (set: Setter, ws: ExcelJS.Worksheet) => void) {
   const buffer = await buildReconciliationGarageWorkbook({
     batchId: 'batch-1',
     rows: built.sheet,
+    work: reconEmptyWork(),
   });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  dropWorkSheets(wb);
   const ws = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET)!;
   change((key, row, value) => {
     ws.getCell(`${col(key)}${row}`).value = value as ExcelJS.CellValue;
