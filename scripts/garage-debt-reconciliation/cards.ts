@@ -68,7 +68,7 @@ export function toCard(report: Report, c: Row, notes: Verdicts) {
     add(
       'NEED',
       'Phải xuất hóa đơn',
-      `Khách có yêu cầu, chưa xuất ${num(c.total)}.`,
+      `Phiếu có tính VAT, chưa xuất ${num(c.total)}.`,
     );
   if (row.invoiceStatus === 'UNLINKED')
     add(

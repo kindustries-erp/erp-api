@@ -104,6 +104,14 @@ export function buildReport(raw: {
       });
       continue;
     }
+    // Liên kết trỏ tới hóa đơn không còn ở cả V2 lẫn V1
+    if (i.missing) {
+      invoiceGrade.set(i, {
+        grade: 'WRONG',
+        reasons: ['Không tìm thấy hóa đơn'],
+      });
+      continue;
+    }
     invoiceGrade.set(
       i,
       gradeInvoiceLink({

@@ -56,6 +56,12 @@ const GROUPS: [string, string][] = [
   ['NONE', 'Không yêu cầu hóa đơn'],
   ['CLEAN', 'Không vướng'],
 ];
+/** Trạng thái phiếu theo lựa chọn của người đối soát; cách suy ra ở `statusOf` trong `card.js`. */
+const STATUSES = [
+  ['OPEN', 'Chưa chốt'],
+  ['DOING', 'Đang xử lý'],
+  ['DONE', 'Đã chốt'],
+];
 /** Mã phải khớp `VERDICTS` ở `erp-web/vite/review-store.plugin.ts`. */
 const CHOICES = [
   ['OK', 'Đúng'],
@@ -85,12 +91,14 @@ function strip(
             `<dl>${kv('Số', `${markIf(esc(i.no), m.invoiceNoMatched(i.no) ? 'INVOICE_NO' : undefined)}<small>${esc(i.serial)}</small>`)}${kv('Ngày', day(i.date))}${kv('Người mua', marked(m, i.buyer) || '(không ghi)')}${kv('Biển số', marked(m, i.plate) || '(không ghi)')}${kv('Số tiền', markIf(num(i.amount), m.amountKind('INVOICE', i.amount ?? 0)), 'm')}${s.invoices.length === 1 && i.amount - paid > 1 ? kv('Còn phải thu', num(i.amount - paid), 'w') : ''}${v2(i.v2)}</dl>${text(marked(m, i.description))}`,
         )
         .join('')
-    : `<p class="empty">${card.invoices.length ? 'Chưa ghép được hóa đơn' : card.c.vat ? 'Khách có yêu cầu, chưa xuất hóa đơn' : 'Chưa xuất, khách không yêu cầu'}</p>`;
+    : `<p class="empty">${card.invoices.length ? 'Chưa ghép được hóa đơn' : card.c.vat ? 'Phiếu có tính VAT, chưa xuất hóa đơn' : 'Không xuất, phiếu không tính VAT'}</p>`;
   return `<div class="cols"><section><h4>Phiếu thu</h4>${thu}</section><section><h4>Sao kê</h4>${bank}</section><section><h4>Hóa đơn</h4>${bill}</section></div>${matchSummary(m, !!r?.lineId || !!s.invoices.length)}`;
 }
 
 function cardHtml(card: Card, at: number): string {
   const { c, debt, debts, payments } = card;
+  // Phiếu không xuất hóa đơn thì chi phí cũng không có hóa đơn đầu vào: không báo "chưa cấn"
+  const noBill = card.row.invoiceStatus === 'NONE';
   const matches = card.strips.map((s) => matchStrip(card, s));
   const own = markCase(matches);
   const side = (
@@ -101,7 +109,7 @@ function cardHtml(card: Card, at: number): string {
     bill: PageRow['debtInvoice'],
   ) =>
     g.due || g.paid
-      ? `<div><h4>${name}</h4><span>${a} ${own.amount(num(g.due), g.due)}</span><span>${b} ${num(g.paid)}</span>${gap(g) || '<b class="ok">Đủ</b>'}<span>Hóa đơn đã cấn: ${billed(bill)}</span></div>`
+      ? `<div><h4>${name}</h4><span>${a} ${own.amount(num(g.due), g.due)}</span><span>${b} ${num(g.paid)}</span>${gap(g) || '<b class="ok">Đủ</b>'}<span>Hóa đơn đã cấn: ${noBill ? 'Không xuất' : billed(bill)}</span></div>`
       : '';
   const notes = (list: Note[]) =>
     list.length
@@ -126,14 +134,14 @@ function cardHtml(card: Card, at: number): string {
     ? `<b class="over">Chưa trừ khoản nào ${num(debt.loose)}</b>`
     : '';
   const owed = pay.length
-    ? `<div class="tbl"><table><thead><tr><th>Khoản phải trả</th><th>Tên</th><th class="n">Phải trả</th><th class="n">Đã trừ</th><th class="n">Thiếu, dư</th><th>Phiếu chi đã trừ</th><th class="n">Hóa đơn đã cấn</th></tr></thead><tbody>${pay.map((r) => `<tr><td>${esc(cellText(r.cells[4]))}</td><td class="l">${esc(cellText(r.cells[5]))}</td><td class="n">${num(r.cells[6] as number)}</td><td class="n">${num(r.cells[7] as number)}</td><td class="n">${gap(r.cells[8] as Gap) || '<b class="ok">Đủ</b>'}</td><td class="pre">${esc(cellText(r.cells[9]))}</td><td class="n">${billed(r.debtInvoice)}</td></tr>`).join('')}</tbody></table></div>`
+    ? `<div class="tbl"><table><thead><tr><th>Khoản phải trả</th><th>Tên</th><th class="n">Phải trả</th><th class="n">Đã trừ</th><th class="n">Thiếu, dư</th><th>Phiếu chi đã trừ</th><th class="n">Hóa đơn đã cấn</th></tr></thead><tbody>${pay.map((r) => `<tr><td>${esc(cellText(r.cells[4]))}</td><td class="l">${esc(cellText(r.cells[5]))}</td><td class="n">${num(r.cells[6] as number)}</td><td class="n">${num(r.cells[7] as number)}</td><td class="n">${gap(r.cells[8] as Gap) || '<b class="ok">Đủ</b>'}</td><td class="pre">${esc(cellText(r.cells[9]))}</td><td class="n">${noBill ? 'Không có đầu vào' : billed(r.debtInvoice)}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="empty pad">Phiếu không ghi khoản phải trả nào</p>';
   const paid = payments.length
     ? `<div class="tbl"><table><thead><tr><th>Phiếu chi</th><th>Ngày</th><th>Nội dung</th><th class="n">Tiền chi</th><th class="n">Chưa trừ khoản nào</th><th>Sao kê</th></tr></thead><tbody>${payments.map((v) => `<tr><td>${esc(v.code)}</td><td>${day(v.date)}</td><td class="l">${esc(mask([v.content, v.partner, v.note].filter(Boolean).join(', ')))}</td><td class="n">${num(v.amount)}</td><td class="n">${v.looseAmount ? `<b class="over">${num(v.looseAmount)}</b>` : ''}</td><td>${esc(v.lineCode ?? 'Chưa gắn')}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="empty pad">Chưa có phiếu chi</p>';
-  return `<article id="${esc(c.code)}" data-key="case:${c.id}" data-g="${card.groups.join(' ')}"><header><h3><span>${at}</span>${own.text(c.code, 'CODE')}</h3><p>${[own.text(c.plate, 'PLATE'), own.name(c.customer)].filter(Boolean).join(', ')}</p><strong>${own.amount(num(c.total), c.total)}</strong></header>
+  return `<article id="${esc(c.code)}" data-key="case:${c.id}" data-g="${card.groups.join(' ')}"><header><h3><span>${at}</span>${own.text(c.code, 'CODE')}</h3><b class="st" data-is="OPEN">Chưa chốt</b><p>${[own.text(c.plate, 'PLATE'), own.name(c.customer)].filter(Boolean).join(', ')}</p><strong>${own.amount(num(c.total), c.total)}</strong></header>
 ${head('in', 'Thu', 'Phải thu', k.due + i.due, 'Đã thu', k.paid + i.paid, { short: k.short + i.short, over: k.over + i.over })}${notes(card.list.filter((n) => n.kind !== 'PAY'))}${k.due || k.paid || i.due || i.paid ? `<div class="sides">${side('Khách hàng', 'Phải thu', 'Đã thu', k, debt.customerInvoice)}${side('Bảo hiểm', 'Phải thu', 'Đã thu', i, debt.insurerInvoice)}</div>` : ''}${card.strips.map((s, n) => strip(card, s, matches[n])).join('')}
-${head('out', 'Chi', 'Phải trả', debt.payable.due, 'Đã chi', spent, debt.payable, loose)}${notes(card.list.filter((n) => n.kind === 'PAY'))}${pay.length || payments.length ? owed + paid : '<p class="empty pad">Phiếu không có khoản chi nào</p>'}
+${head('out', 'Chi', 'Phải trả', debt.payable.due, 'Đã chi', spent, debt.payable, loose)}${notes(card.list.filter((n) => n.kind === 'PAY'))}${pay.length || payments.length ? `${noBill ? '<p class="txt pad">Phiếu không xuất hóa đơn, nên chi phí không có hóa đơn đầu vào.</p>' : ''}${owed}${paid}` : '<p class="empty pad">Phiếu không có khoản chi nào</p>'}
 <footer><div class="pick" role="group" aria-label="Anh chốt ${esc(c.code)}">${CHOICES.map(([v, t]) => `<button type="button" data-pick="${v}" aria-pressed="false">${t}</button>`).join('')}</div><input type="text" class="note" maxlength="2000" placeholder="Ghi chú" aria-label="Ghi chú ${esc(c.code)}"><span class="seen" hidden>Đã xem</span></footer></article>`;
 }
 
@@ -167,8 +175,8 @@ export function renderCardPage(
     )
     .join('');
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>${asset('card.css')}</style></head>
-<body data-page="${esc(meta.db)}:${meta.month}"><nav><div class="chips">${chip('g', '', `Tất cả (${cards.length})`)}${GROUPS.map(([g, t]) => chip('g', g, `${t} (${count(g)})`)).join('')}</div><div class="chips"><input type="search" placeholder="Tìm phiếu, biển số, tên, số hóa đơn" aria-label="Tìm phiếu"><span>Anh chốt:</span>${chip('m', 'TODO', 'Chưa chốt')}${CHOICES.map(([v, t]) => chip('m', v, t)).join('')}<a href="bang.html">Bảng chi tiết, tải CSV</a><span id="progress"></span><span id="saved" role="status">Đang tải kết quả…</span></div>${legend()}</nav>
-<main><h1>${title}</h1><p class="lead">Đọc từ ${esc(meta.db)} lúc ${esc(meta.at)}. Mỗi thẻ là một phiếu dịch vụ hoàn thành trong tháng. Trong thẻ, phần Thu ở trên, phần Chi ở dưới. Dòng vàng là điểm cần anh xem. Chọn Đúng, Sai hoặc Hỏi lại ở cuối thẻ, kết quả tự lưu.</p>
-<h2>Bảng tổng hợp</h2><div class="wide"><table id="sum"><thead><tr><th>#</th><th>Phiếu</th><th>Khách hàng</th><th class="n">Tiền phiếu</th><th class="n">Hóa đơn</th><th class="n">Thu khách</th><th class="n">Thu bảo hiểm</th><th class="n">Chi</th><th>Anh chốt</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td></td><td colspan="2">Tổng đang hiện</td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td></td></tr></tfoot></table></div>
+<body data-page="${esc(meta.db)}:${meta.month}"><nav><div class="chips">${chip('g', '', `Tất cả (${cards.length})`)}${GROUPS.map(([g, t]) => chip('g', g, `${t} (${count(g)})`)).join('')}</div><div class="chips" role="group" aria-label="Lọc theo trạng thái"><span>Trạng thái:</span>${chip('m', '', 'Tất cả')}${STATUSES.map(([s, t]) => chip('m', s, t)).join('')}</div><div class="chips"><input type="search" placeholder="Tìm phiếu, biển số, tên, số hóa đơn" aria-label="Tìm phiếu"><a href="bang.html">Bảng chi tiết, tải CSV</a><span id="progress"></span><span id="saved" role="status">Đang tải kết quả…</span></div>${legend()}</nav>
+<main><h1>${title}</h1><p class="lead">Đọc từ ${esc(meta.db)} lúc ${esc(meta.at)}. Mỗi thẻ là một phiếu dịch vụ hoàn thành trong tháng. Trong thẻ, phần Thu ở trên, phần Chi ở dưới. Dòng vàng là điểm cần anh xem. Chọn Đúng ở cuối thẻ thì phiếu thành Đã chốt và rời nhóm Cần xem; chọn Sai hoặc Hỏi lại thì thành Đang xử lý. Kết quả tự lưu.</p>
+<h2>Bảng tổng hợp</h2><div class="wide"><table id="sum"><thead><tr><th>#</th><th>Phiếu</th><th>Khách hàng</th><th class="n">Tiền phiếu</th><th class="n">Hóa đơn</th><th class="n">Thu khách</th><th class="n">Thu bảo hiểm</th><th class="n">Chi</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td></td><td colspan="2">Tổng đang hiện</td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td class="n"></td><td></td></tr></tfoot></table></div>
 <h2>Chi tiết từng phiếu</h2><p class="lead" id="shown" aria-live="polite"></p>${cards.map((x, i) => cardHtml(x, i + 1)).join('\n')}</main><script>${asset('store.js')}${asset('card.js')}</script></body></html>`;
 }
