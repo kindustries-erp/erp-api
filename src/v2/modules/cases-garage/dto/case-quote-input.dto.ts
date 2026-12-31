@@ -138,7 +138,10 @@ export class CaseQuoteInputDto {
   @MaxLength(255)
   brokerName?: string | null;
 
-  @ApiPropertyOptional({ description: 'Hoa hồng chung' })
+  @ApiPropertyOptional({
+    description:
+      'Nội bộ thanh toán: trừ vào phần khách trả trước thuế, không tính thuế. Gửi field này thì phiếu cũ được tính lại.',
+  })
   @IsOptional()
   @IsNumber(money)
   @Min(0)

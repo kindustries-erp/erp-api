@@ -188,6 +188,34 @@ describe('recomputeSyncedCaseTotals', () => {
     });
   });
 
+  it('nội bộ thanh toán: khoản KGara đã trừ cho khách không bị trừ lần hai', async () => {
+    const header = kgaraHeader();
+    Object.assign(header.quoteDetail, { generalCommissionAmount: 500000 });
+    header.sourceSnapshot.quoteDetail = { ...header.quoteDetail };
+    header.sourceSnapshot.customerReceivableAmount = '5494000.00';
+    const s = store(header, [line(5550000, 0)]);
+    await editQuote(s, { generalCommissionAmount: 500000 });
+    expect(s.state.header).toMatchObject({
+      totalAmountWithTax: '5454000.00',
+      vatAmount: '404000.00',
+      customerReceivableAmount: '5454000.00',
+    });
+  });
+
+  it('nội bộ thanh toán của phiếu Hoàn thành: chi phí thay số cũ bằng số mới', async () => {
+    const done = { status: CaseStatus.COMPLETED, cost: '2500000.00' };
+    const s = store(
+      { ...kgaraHeader(), ...done, kgaraCommissionAmount: '500000.00' },
+      [line(5550000, 0)],
+    );
+    await editQuote(s, { generalCommissionAmount: 800000 });
+    expect(s.state.header).toMatchObject({
+      revenue: '5550000.00',
+      cost: '2800000.00',
+      profit: '2750000.00',
+    });
+  });
+
   it('phiếu Hoàn thành đổi báo giá: giữ chi phí KGara, lãi theo doanh thu mới', async () => {
     const s = store(
       { ...kgaraHeader(), status: CaseStatus.COMPLETED, cost: '2000000.00' },
@@ -218,6 +246,7 @@ describe('isQuoteMoneyChange', () => {
     [{ discountRate: 0 }, true],
     [{ isInsuranceVehicle: false }, true],
     [null, true],
+    [{ generalCommissionAmount: 0 }, true],
     [{ brokerName: 'A', brokerCommissionAmount: 1 }, false],
     [undefined, false],
   ])('%j → %s', (quote, expected) => {

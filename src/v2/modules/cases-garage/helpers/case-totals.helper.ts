@@ -7,6 +7,7 @@ import {
   nativeQuoteColumns,
   priceNativeQuote,
   type NativeQuote,
+  type PriceQuoteOptions,
   type NativeQuoteColumns,
 } from './case-native-quote.helper';
 
@@ -63,11 +64,12 @@ export function computeNativeCaseAmounts(
   paid: number | string | null = 0,
   quote: NativeQuote | null = null,
   customerPhone: string | null = null,
+  options: PriceQuoteOptions = {},
 ): { totals: CaseTotals; columns: NativeQuoteColumns } {
   const live = lines.filter(
     (l) => !l.externalDeletedAt && !isLineDeleted(l.overrides ?? {}),
   );
-  const p = priceNativeQuote(live, quote);
+  const p = priceNativeQuote(live, quote, options);
   const result = recognizeResult(status, p.afterDiscount, p.cost);
   return {
     totals: {

@@ -101,7 +101,7 @@ export const CASE_SHEET_DEFAULT_COLUMNS: Column[] = [
   // BH + KH + cột này = Phải thu.
   money(
     'unassignedCommissionAmount',
-    'HH chung chưa phân bên (VNĐ)',
+    'Nội bộ thanh toán chưa phân bên (VNĐ)',
     (r) => r.item.unassignedCommissionAmount,
     28,
   ),
@@ -151,7 +151,7 @@ export const CASE_SHEET_DEFAULT_COLUMNS: Column[] = [
   ),
   money(
     'costGeneralCommission',
-    'HH chung, chưa vào phải trả (VNĐ)',
+    'Nội bộ thanh toán, không vào phải trả (VNĐ)',
     (r) => r.costSplit.generalCommission,
     32,
   ),

@@ -97,11 +97,11 @@ describe('case totals có đầu phiếu báo giá (phiếu nhập tay)', () => 
 
   it('hoàn thành: doanh thu sau chiết khấu, chi phí gồm chi phí ngoài và hoa hồng', () => {
     expect(computeCaseTotals(lines, CaseStatus.COMPLETED, 0, quote)).toEqual({
-      totalAmountWithTax: '99.00',
+      totalAmountWithTax: '97.90',
       revenue: '90.00',
       cost: '45.00',
       profit: '45.00',
-      outstandingAmount: '99.00',
+      outstandingAmount: '97.90',
     });
   });
 
@@ -114,16 +114,16 @@ describe('case totals có đầu phiếu báo giá (phiếu nhập tay)', () => 
       '84912345678',
     );
     expect(columns).toMatchObject({
-      vatAmount: '9.00',
+      vatAmount: '8.90',
       insurerReceivableAmount: '55.00',
-      customerReceivableAmount: '44.00',
+      customerReceivableAmount: '42.90',
       kgaraCommissionAmount: '1.00',
     });
   });
 
   it('chưa hoàn thành: chỉ có tổng phải thu', () => {
     expect(computeCaseTotals(lines, CaseStatus.QUOTED, 0, quote)).toEqual({
-      totalAmountWithTax: '99.00',
+      totalAmountWithTax: '97.90',
       revenue: null,
       cost: null,
       profit: null,

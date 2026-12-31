@@ -21,6 +21,7 @@ const NATIVE_DEBT_COLUMNS: (keyof NativeCaseDebtSource)[] = [
   'customerReceivableAmount',
   'insurerReceivableAmount',
   'kgaraCommissionAmount',
+  'quoteDetail',
 ];
 
 /**
