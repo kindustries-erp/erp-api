@@ -32,7 +32,7 @@ Hai bên chung một bộ tính (`cashflow-garage/reconciliation/helpers/*-work-
 | Việc | Dùng |
 |---|---|
 | Rà cả tháng, xem căn cứ, tô màu chỗ trùng, chốt Đúng, Sai, Hỏi lại | Trang HTML |
-| Kế toán điền phiếu thu chi, sao kê, hóa đơn còn thiếu rồi tải lên hệ thống | File Excel "Đối soát thu chi & hóa đơn", tải từ ứng dụng |
+| Kế toán điền phiếu thu chi, sao kê, hóa đơn còn thiếu rồi ghi vào hệ thống | "Đối soát trên web" trong ứng dụng (KINDU-7013, nháp tự lưu), hoặc file Excel "Đối soát thu chi & hóa đơn" |
 
 - Trang tính tháng theo ngày hoàn thành, Excel theo ngày của phiếu: số phiếu hai bên có thể khác.
 - Hai chỗ trang khác Excel: phiếu thu chi "Thẻ tín dụng" (POS) của phiếu có hóa đơn cũng phải có sao kê; phiếu đã gắn hóa đơn được coi là có xuất hóa đơn dù ô trên phiếu chưa tick.

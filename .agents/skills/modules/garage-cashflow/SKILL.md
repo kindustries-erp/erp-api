@@ -423,6 +423,18 @@ Nằm ở `src/kgara-api-core/helpers/`; web có bản sao ở `modules/garage/u
 ## Gắn sao kê và cấn trừ HĐ cho phiếu thu (2026-12-07, KINDU-3522)
 Quy trình đối chiếu sao kê với phiếu thu và HĐ nằm ở skill `debts-flow-garage` (mục "Dọn phiếu thu"). Quy tắc nghiệp vụ: một giao dịch sao kê chỉ gắn một phiếu thu và cấn trừ không vượt số tiền sao kê hay tổng HĐ; dòng "Chuyển vốn nội bộ" không phải tiền khách trả; nội dung "3. BH thanh toán" ↔ `payer_type = BH`, "1. KH thanh toán" ↔ `KH`.
 
+## Đối soát trên web (2026-12-31, KINDU-7013)
+
+Cách làm thứ hai, song song với file Excel. Cùng dữ liệu, cùng quy tắc kiểm tra, cùng lệnh ghi và hoàn tác; khác ở chỗ hàng điền gửi thẳng từ trang, không qua file.
+
+- **Route** (`ReconciliationGarageWebController`, base `api/v2/cashflow-garage/reconciliation/web-sessions`): `POST` `{dateFrom,dateTo}` hoặc `{caseIds}` mở phiên (còn phiên cùng phạm vi của người đó thì trả lại), `GET :id`, `PUT :id/draft {version, rows}`, `POST :id/refresh {version}`, `POST :id/preview {version}`. Ghi, bỏ, hoàn tác dùng `:batchId/apply|discard|revert` như file.
+- **Lưu ở** `reconciliation_batches_garage`: phiên là lô `EXPORT` có `channel = 'WEB'`, `draft` (jsonb), `draft_version` (migration `20261231110000`). Không có file. Lịch sử trả `channel`, ẩn phiên và lô web chưa áp.
+- **Nháp**: `helpers/reconciliation-garage-web-draft.rules.ts`. Hàng nháp khóa theo id phiếu, khoản nợ, chứng từ, không theo số thứ tự; hàng thêm có id `new:<uuid>`. Ghi có điều kiện `draft_version`, sai thì 409. Làm mới giữ ô đã điền; ô không còn chỗ chuyển thành hàng thêm và liệt kê ở `moved`. Áp xong `clearAppliedDraft` chỉ bỏ các ô đã ghi và tăng version.
+- **Một nguồn cột và số**: `helpers/reconciliation-garage-work-lines.helper.ts` dựng dữ liệu sáu sheet, cả Excel (`-work-sheets`) và web (`-web-view`) gọi. Thêm hoặc đổi cột thì sửa ở đây.
+- **Quyền**: đọc cần `GARAGE_CASHFLOW:READ`, lưu nháp và kiểm tra cần `CREATE`; chỉ chủ phiên mở được (403). Quyền hóa đơn, sao kê, sổ quỹ kiểm lại mỗi lần mở.
+- **Mã thu chi chỉ xem**: máy chủ chưa hỗ trợ gắn phiếu thu chi có sẵn vào hạng mục, giống file Excel.
+- **Kiểm tra**: `bunx jest src/v2/modules/cashflow-garage/reconciliation`; smoke `node test/smoke/garage-web-reconciliation.smoke.mjs` (chỉ ghi nháp); E2E `garage-web-reconciliation` ở erp-web.
+
 ## Đối soát thu chi và hóa đơn phiếu dịch vụ bằng Excel (2026-12-31, KINDU-6942)
 
 Mục này là hiện hành. Các gạch đầu dòng từ "Thư mục" trở xuống mô tả nền có từ KINDU-4995; chỗ nói về việc điền sheet `Đối chiếu`, `Hóa đơn` chỉ còn đúng với file tải từ bản cũ.

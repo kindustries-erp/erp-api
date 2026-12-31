@@ -30,8 +30,12 @@ export class ReconciliationGarageQueryService extends AbstractReconciliationQuer
     batch: ReconciliationBatchGarage,
     names: Map<string, string>,
   ) {
+    const item = super.toItem(batch, names);
     return {
-      ...super.toItem(batch, names),
+      ...item,
+      channel: batch.channel,
+      // Lô làm trên web không có file để tải.
+      hasResultFile: item.hasResultFile && batch.channel !== 'WEB',
       branchId: batch.branchId,
       dateFrom: batch.dateFrom,
       dateTo: batch.dateTo,
@@ -40,13 +44,24 @@ export class ReconciliationGarageQueryService extends AbstractReconciliationQuer
   }
 
   history(query: ReconciliationGarageHistoryQuery) {
-    const qb = this.batches.createQueryBuilder('b');
+    // Trên web chỉ lần ghi mới vào lịch sử; phiên nháp và các lần bấm Kiểm tra là việc riêng của người làm.
+    const qb = this.batches
+      .createQueryBuilder('b')
+      .where(
+        "(b.channel <> 'WEB' OR b.status NOT IN ('EXPORTED', 'PREVIEWED', 'DISCARDED'))",
+      );
     if (query.caseId) {
       qb.andWhere('b.caseIds @> CAST(:caseIds AS jsonb)', {
         caseIds: JSON.stringify([query.caseId]),
       });
     }
-    return this.page(qb, query, ['branchId', 'dateFrom', 'dateTo', 'caseIds']);
+    return this.page(qb, query, [
+      'branchId',
+      'dateFrom',
+      'dateTo',
+      'caseIds',
+      'channel',
+    ]);
   }
 
   protected async actorNames(ids: string[]): Promise<Map<string, string>> {

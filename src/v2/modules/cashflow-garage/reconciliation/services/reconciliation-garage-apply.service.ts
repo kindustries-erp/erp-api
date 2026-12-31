@@ -240,6 +240,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
         ...byId.get(c.id),
         voucherId: byId.get(c.id)?.voucherId ?? c.voucherId ?? null,
       }));
+      await this.lifecycle.clearAppliedDraft(manager, batch, selected);
       await this.lifecycle.discardSiblings(manager, batch);
       return {
         data: {
@@ -408,7 +409,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
       const code = selected.find((c) => c.groupId === id)?.caseCode ?? null;
       return issue(
         RECONCILIATION_STALE_ISSUE,
-        `Phiếu thu chi của ${code ?? id} đã đổi sau khi xem trước, hãy upload lại`,
+        `Phiếu thu chi của ${code ?? id} đã đổi sau khi xem trước, hãy làm mới số liệu trên trang hoặc upload lại file`,
         { ref: { type: 'CASE_GARAGE', id, code } },
       );
     });

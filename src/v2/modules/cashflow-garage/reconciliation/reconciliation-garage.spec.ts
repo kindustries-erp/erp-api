@@ -9,6 +9,7 @@ import {
 
 import { ReconciliationGarageController } from './reconciliation-garage.controller';
 import { ReconciliationGarageModule } from './reconciliation-garage.module';
+import { ReconciliationGarageWebController } from './reconciliation-garage-web.controller';
 import { ReconciliationGarageService } from './reconciliation-garage.service';
 
 const permsOf = (method: keyof ReconciliationGarageController) =>
@@ -40,6 +41,33 @@ describe('ReconciliationGarage wiring và quyền', () => {
       'garage_cashflow:create',
       'garage_cashflow:delete',
     ]);
+  });
+});
+
+describe('Phiên đối soát trên web: route và quyền', () => {
+  const permOf = (method: keyof ReconciliationGarageWebController) =>
+    (
+      Reflect.getMetadata(
+        RBAC_PERMISSIONS_KEY,
+        ReconciliationGarageWebController.prototype[method],
+      ) as RequiredPermission[]
+    ).map((p) => p.action);
+
+  it('khai trước controller chung để `web-sessions` không bị hiểu là mã lô', () => {
+    expect(
+      Reflect.getMetadata('controllers', ReconciliationGarageModule),
+    ).toEqual([
+      ReconciliationGarageWebController,
+      ReconciliationGarageController,
+    ]);
+  });
+
+  it('mở, đọc, làm mới dùng READ; lưu nháp và kiểm tra dùng CREATE', () => {
+    expect(permOf('open')).toEqual(['read']);
+    expect(permOf('get')).toEqual(['read']);
+    expect(permOf('refresh')).toEqual(['read']);
+    expect(permOf('saveDraft')).toEqual(['create']);
+    expect(permOf('preview')).toEqual(['create']);
   });
 });
 
@@ -143,6 +171,16 @@ describe('ReconciliationGarageService (facade)', () => {
     expect(files.readResult).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'b1' }),
       'u1',
+    );
+  });
+
+  it('lô làm trên web: không dựng file kết quả, không cho tải file', async () => {
+    const { facade, query, files } = setup();
+    query.require.mockResolvedValue({ id: 'b1', channel: 'WEB' });
+    await facade.apply(caller, 'b1', ['x']);
+    expect(files.storeResult).not.toHaveBeenCalled();
+    await expect(facade.file(caller, 'b1')).rejects.toThrow(
+      'Lần đối soát trên web không có file',
     );
   });
 });

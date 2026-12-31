@@ -698,4 +698,68 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     expect(debtInvoices.releaseWithin.mock.calls[0][2]).toEqual(['al-1']);
     expect(invoices.unlinkInTransaction).toHaveBeenCalledTimes(1);
   });
+
+  it('lô từ web: ghi xong bỏ đúng ô đã ghi khỏi nháp, ô không chọn còn lại; ghi lại thì chặn, hoàn tác được', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}, {}]);
+    const rows = db.rows(ReconciliationBatchGarage);
+    const cells = { newDate: '2026-12-05', newAmount: 300 };
+    const row = { caseCode: 'GR-1', category: 'Thu khách hàng', party: 'A' };
+    Object.assign(rows[0], {
+      channel: 'WEB',
+      parentId: 'web-1',
+      snapshot: { draftKeys: { 3: 'h1', 4: 'h2' } },
+    });
+    rows.push({
+      id: 'web-1',
+      kind: 'EXPORT',
+      channel: 'WEB',
+      status: 'EXPORTED',
+      draftVersion: 4,
+      draft: [
+        { id: 'h1', ...row, cells: { ...cells, invoiceCode: 'HD-1' } },
+        { id: 'h2', ...row, cells },
+      ],
+    });
+    await service.apply(id, ['create:3'], caller);
+    expect(rows[1]).toMatchObject({
+      draftVersion: 5,
+      draft: [
+        { id: 'h1', cells: { invoiceCode: 'HD-1' } },
+        { id: 'h2', cells },
+      ],
+    });
+    await expect(
+      service.apply(id, ['create:4'], caller),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(db.vouchers()).toHaveLength(1);
+    const { data: dry } = await service.revert(id, true, caller);
+    expect(dry.revertable).toHaveLength(1);
+  });
+
+  it('lô từ web mà thu chi của phiếu đã đổi: chặn, nháp giữ nguyên', async () => {
+    const { db, service } = setup();
+    const id = seedBatch(db, [{}]);
+    const rows = db.rows(ReconciliationBatchGarage);
+    Object.assign(rows[0], {
+      channel: 'WEB',
+      parentId: 'web-1',
+      snapshot: { draftKeys: { 3: 'h1' } },
+    });
+    const draftRows = [{ id: 'h1', cells: { newAmount: 300 } }];
+    rows.push({ id: 'web-1', draft: draftRows, draftVersion: 1 });
+    db.vouchers().push({
+      id: 'other',
+      caseId: 'case-1',
+      voucherType: 'RECEIPT',
+      status: 'PAID',
+      amount: '50.00',
+      transDate: '2026-12-01',
+      isDeleted: false,
+    });
+    await expect(
+      service.apply(id, ['create:3'], caller),
+    ).rejects.toBeInstanceOf(FlowRejectedException);
+    expect(rows[1]).toMatchObject({ draft: draftRows, draftVersion: 1 });
+  });
 });

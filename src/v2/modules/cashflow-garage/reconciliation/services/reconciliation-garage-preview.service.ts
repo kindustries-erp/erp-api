@@ -37,7 +37,10 @@ import { ReconciliationGarageWorkPreviewService } from './reconciliation-garage-
 export interface ReconciliationGaragePreviewInput {
   exported: ReconciliationBatchGarage;
   parsed: ReconciliationGarageParsedFile;
-  file: { originalname: string; buffer: Buffer };
+  /** `null`: đối soát trên web, lô không có file. */
+  file: { originalname: string; buffer: Buffer } | null;
+  /** Phiên web: số hàng → khóa hàng nháp, để bỏ ô đã ghi khỏi nháp sau khi áp. */
+  draftKeys?: Record<string, string>;
   userId: string | null;
 }
 
@@ -64,7 +67,7 @@ export class ReconciliationGaragePreviewService {
   async preview(
     input: ReconciliationGaragePreviewInput,
   ): Promise<ReconciliationGaragePreviewResult> {
-    const { exported, parsed, file, userId } = input;
+    const { exported, parsed, file, draftKeys, userId } = input;
     const snapshot =
       exported.snapshot as unknown as ReconciliationGarageExportSnapshot;
     const current = await this.data.current(Object.keys(snapshot.cases));
@@ -91,24 +94,31 @@ export class ReconciliationGaragePreviewService {
     const batch = await this.batches.save(
       this.batches.create({
         kind: 'UPLOAD',
+        channel: file ? 'FILE' : 'WEB',
         status: 'PREVIEWED',
         parentId: exported.id,
         branchId: exported.branchId,
         dateFrom: exported.dateFrom,
         dateTo: exported.dateTo,
         caseIds: exported.caseIds,
-        snapshot: { rows: read.rows, errors },
+        snapshot: {
+          rows: read.rows,
+          errors,
+          ...(draftKeys ? { draftKeys } : {}),
+        },
         changes,
         ...withCounts(changes),
         actorId: userId,
       }),
     );
-    await this.files.storeOrDiscard(
-      batch,
-      file.originalname,
-      file.buffer,
-      userId,
-    );
+    if (file) {
+      await this.files.storeOrDiscard(
+        batch,
+        file.originalname,
+        file.buffer,
+        userId,
+      );
+    }
     // Lô chờ cũ của cùng file xuất không còn dùng: chỉ lô mới nhất được áp.
     await this.lifecycle.discardSiblings(this.batches.manager, batch);
     const review = buildReconciliationGarageReview({

@@ -32,6 +32,7 @@ function setup(rows: ReconciliationBatchGarage[] = [batch()]) {
     orderBy: jest.fn().mockReturnThis(),
     skip: jest.fn().mockReturnThis(),
     take: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     getManyAndCount: jest.fn().mockResolvedValue([rows, rows.length]),
   };
@@ -96,6 +97,20 @@ describe('ReconciliationGarageQueryService', () => {
       [0, false],
       [0, false],
     ]);
+  });
+
+  it('lần ghi trên web: có nguồn WEB, không có file; nháp và lần kiểm tra không vào lịch sử', async () => {
+    const { service, qb } = setup([
+      batch({ channel: 'WEB', status: 'APPLIED' }),
+    ]);
+    const out = await service.history({ page: 1, limit: 20, caseId: null });
+    expect(out.items[0]).toMatchObject({
+      channel: 'WEB',
+      hasResultFile: false,
+    });
+    expect(qb.where).toHaveBeenCalledWith(
+      expect.stringContaining("'EXPORTED', 'PREVIEWED', 'DISCARDED'"),
+    );
   });
 
   it('không chọn PDV thì không lọc', async () => {

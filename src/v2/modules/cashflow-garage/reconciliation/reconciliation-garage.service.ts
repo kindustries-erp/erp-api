@@ -7,6 +7,7 @@ import type {
 import type { ReconciliationBatchGarage } from './entities/reconciliation-batch-garage.entity';
 import { RECONCILIATION_GARAGE_MAX_FILE_BYTES } from './helpers/reconciliation-garage-columns';
 import { parseReconciliationGarageFile } from './helpers/reconciliation-garage-parse.helper';
+import { toReconciliationGarageScope } from './helpers/reconciliation-garage-scope.helper';
 import { ReconciliationGarageAccessService } from './services/reconciliation-garage-access.service';
 import { ReconciliationGarageApplyService } from './services/reconciliation-garage-apply.service';
 import { ReconciliationGarageExportService } from './services/reconciliation-garage-export.service';
@@ -44,21 +45,8 @@ export class ReconciliationGarageService {
     caller: ReconciliationGarageCallerInput,
     dto: ExportReconciliationGarageDto,
   ) {
-    const byCases = !!dto.caseIds?.length;
-    if (!byCases && (!dto.dateFrom || !dto.dateTo)) {
-      throw new BadRequestException(
-        'Chọn khoảng ngày hoặc phiếu dịch vụ cần đối chiếu',
-      );
-    }
-    if (dto.dateFrom && dto.dateTo && dto.dateFrom > dto.dateTo) {
-      throw new BadRequestException('Từ ngày phải trước đến ngày');
-    }
     return this.exporter.export(
-      {
-        dateFrom: byCases ? null : (dto.dateFrom ?? null),
-        dateTo: byCases ? null : (dto.dateTo ?? null),
-        caseIds: byCases ? [...new Set(dto.caseIds)] : null,
-      },
+      toReconciliationGarageScope(dto),
       caller.userId,
     );
   }
@@ -77,7 +65,7 @@ export class ReconciliationGarageService {
     const exported = await this.query.require(parsed.batchId).catch(() => {
       throw new BadRequestException('Mã lô trong file không hợp lệ');
     });
-    if (exported.kind !== 'EXPORT') {
+    if (exported.kind !== 'EXPORT' || exported.channel === 'WEB') {
       throw new BadRequestException('Mã lô trong file không hợp lệ');
     }
     return this.previewer.preview({
@@ -96,6 +84,7 @@ export class ReconciliationGarageService {
     const batch = await this.batch(caller, batchId);
     await this.access.assertCanAllocate(caller.userId, batch, changeIds);
     const result = await this.applier.apply(batchId, changeIds, caller);
+    if (batch.channel === 'WEB') return result;
     // File kết quả lưu sau commit; lỗi (vd. kho lưu trữ) không làm hỏng lần áp, tải lần đầu sẽ dựng lại.
     try {
       await this.files.storeResult(
@@ -146,6 +135,9 @@ export class ReconciliationGarageService {
     variant: 'original' | 'result' = 'original',
   ) {
     const batch = await this.batch(caller, batchId);
+    if (batch.channel === 'WEB') {
+      throw new BadRequestException('Lần đối soát trên web không có file');
+    }
     await this.access.assertCanReadFile(caller.userId, batch);
     return variant === 'result'
       ? this.files.readResult(batch, caller.userId)

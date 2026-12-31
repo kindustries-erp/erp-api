@@ -21,7 +21,7 @@ import {
   buildWorkSnapshot,
 } from '../helpers/reconciliation-garage-work-cases.helper';
 import { buildWorkRows } from '../helpers/reconciliation-garage-work-rows.helper';
-import type { WorkWorkbookData } from '../helpers/reconciliation-garage-work-sheets.helper';
+import type { WorkWorkbookData } from '../helpers/reconciliation-garage-work-lines.helper';
 import type { ReconciliationGarageCaseInfo } from '../helpers/reconciliation-garage.types';
 import { buildReconciliationGarageWorkbook } from '../helpers/reconciliation-garage-workbook.helper';
 import {
@@ -57,16 +57,50 @@ export class ReconciliationGarageExportService {
     scope: ReconciliationGarageScope,
     userId: string | null,
   ): Promise<ReconciliationGarageExportResult> {
-    const cases = await this.data.cases(
+    const { cases, snapshot, sheet, invoiceSheet, work } = await this.collect(
       scope,
-      RECONCILIATION_GARAGE_MAX_CASES + 1,
+      userId,
+      RECONCILIATION_GARAGE_MAX_CASES,
     );
+    const batch = await this.batches.save(
+      this.batches.create({
+        kind: 'EXPORT',
+        status: 'EXPORTED',
+        parentId: null,
+        branchId: null,
+        dateFrom: scope.dateFrom,
+        dateTo: scope.dateTo,
+        caseIds: cases.map((c) => c.id),
+        snapshot,
+        changes: [],
+        actorId: userId,
+      }),
+    );
+    const buffer = await buildReconciliationGarageWorkbook({
+      batchId: batch.id,
+      rows: sheet,
+      invoiceRows: invoiceSheet,
+      work,
+    });
+    if (buffer.length > RECONCILIATION_GARAGE_MAX_FILE_BYTES) {
+      throw new BadRequestException('File vượt 10 MB, hãy thu hẹp khoảng ngày');
+    }
+    const fileName = exportFileName(scope, cases[0].code);
+    await this.files.storeOrDiscard(batch, fileName, buffer, userId);
+    return { batchId: batch.id, fileName, buffer, caseCount: cases.length };
+  }
+
+  /** Đọc số liệu và chụp ảnh để so khi ghi, dùng chung cho file Excel và phiên web. Không ghi DB. */
+  async collect(
+    scope: ReconciliationGarageScope,
+    userId: string | null,
+    maxCases: number,
+  ) {
+    const cases = await this.data.cases(scope, maxCases + 1);
     if (!cases.length) {
       throw new BadRequestException('Không có phiếu dịch vụ nào trong phạm vi');
     }
-    if (cases.length > RECONCILIATION_GARAGE_MAX_CASES) {
-      this.tooLarge(RECONCILIATION_GARAGE_MAX_CASES, 'phiếu dịch vụ');
-    }
+    if (cases.length > maxCases) this.tooLarge(maxCases, 'phiếu dịch vụ');
     const caseIds = cases.map((c) => c.id);
     const vouchers = await this.data.vouchers(caseIds);
     const links = await this.data.invoiceLinks(caseIds);
@@ -83,41 +117,22 @@ export class ReconciliationGarageExportService {
       this.tooLarge(RECONCILIATION_GARAGE_MAX_ROWS, 'dòng');
     }
     const work = await this.work(scope, cases, pnl, userId);
-    const batch = await this.batches.save(
-      this.batches.create({
-        kind: 'EXPORT',
-        status: 'EXPORTED',
-        parentId: null,
-        branchId: null,
-        dateFrom: scope.dateFrom,
-        dateTo: scope.dateTo,
-        caseIds: cases.map((c) => c.id),
-        snapshot: {
-          ...snapshot,
-          invoices: invoice.invoices,
-          work: buildWorkSnapshot(
-            work.cases,
-            work.rows,
-            work.sources.debts,
-            work.access,
-          ),
-        },
-        changes: [],
-        actorId: userId,
-      }),
-    );
-    const buffer = await buildReconciliationGarageWorkbook({
-      batchId: batch.id,
-      rows: sheet,
-      invoiceRows: invoice.sheet,
+    return {
+      cases,
+      sheet,
+      invoiceSheet: invoice.sheet,
       work,
-    });
-    if (buffer.length > RECONCILIATION_GARAGE_MAX_FILE_BYTES) {
-      throw new BadRequestException('File vượt 10 MB, hãy thu hẹp khoảng ngày');
-    }
-    const fileName = exportFileName(scope, cases[0].code);
-    await this.files.storeOrDiscard(batch, fileName, buffer, userId);
-    return { batchId: batch.id, fileName, buffer, caseCount: cases.length };
+      snapshot: {
+        ...snapshot,
+        invoices: invoice.invoices,
+        work: buildWorkSnapshot(
+          work.cases,
+          work.rows,
+          work.sources.debts,
+          work.access,
+        ),
+      },
+    };
   }
 
   /** Dữ liệu sáu sheet đối soát; chứng từ người gọi không được xem thì không đọc. */
