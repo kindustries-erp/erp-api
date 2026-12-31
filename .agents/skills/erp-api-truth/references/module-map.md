@@ -97,6 +97,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `spreadsheet-personal` | Module backend V2 Bảng tính cá nhân (bảng spreadsheet_personal, /api/v2/spreadsheet-personal) kế thừa lõi spreadsheet-core; cách ly tuyệt đố… |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |
 | `user-preferences` | Module V2 quản lý cấu hình giao diện người dùng (GET/PATCH /api/v2/user-preferences) lưu trong core_user_preferences.ui_configs (fontSize sm… |
+| `vat-rate-settings` | Thuế suất VAT mặc định theo ngày hiệu lực (API V2) - bảng `vat_rate_settings`, route `/api/v2/vat-rate-settings`, helper `findDefaultVatRate… |
 | `vehicle-check-templates-garage` | Module v2 Setting checklist phiếu tiếp nhận xe garage (bảng vehicle_check_templates_garage, route api/v2/vehicle-check-templates-garage, res… |
 | `vehicle-receptions-garage` | Module v2 phiếu tiếp nhận và bàn giao xe garage (bảng vehicle_receptions_garage, route api/v2/vehicle-receptions-garage, resource garage_veh… |
 | `vinfast-parts-dashboard` | Module tri thức Báo cáo & Dashboard Phân tích Phụ tùng VinFast trong erp-api (reports-core) |
