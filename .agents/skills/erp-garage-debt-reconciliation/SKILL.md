@@ -17,6 +17,7 @@ TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register -r tsconfig-paths/register \
 ```
 
 - Bắt buộc chỉ rõ file env và tháng. Phiên DB chỉ đọc, script từ chối `--apply`.
+- Hóa đơn đọc ở `finance_invoices` trước, không có thì lấy ở `erp_invoices` (staging gần như chỉ có hóa đơn V1). Liên kết không còn hóa đơn ở cả hai bảng thì trang ghi "không rõ số", "Không tìm thấy hóa đơn" và chấm Sai.
 - Tháng tính theo ngày hoàn thành phiếu, giờ Việt Nam. Nợ garage tính từ 2026-07-01.
 - Trang ghi vào `erp-web/e2e/.artifacts/doi-soat-garage-<db>-<tháng>/index.html` (git bỏ qua). Trang có tên khách và số tiền thật: chỉ gửi link Tailscale nội bộ, không đăng ra ngoài.
 - Mỗi lần chạy ra hai trang cùng thư mục: `index.html` (mỗi phiếu một thẻ, gửi link này) và `bang.html` (các bảng chi tiết, tải CSV). Hai trang dùng chung `ket-qua.json`.
@@ -33,11 +34,20 @@ Mở ra là nhóm "Cần xem". Trên cùng là bảng tổng hợp, mỗi phiế
 |---|---|
 | Thu | Phải thu, đã thu, thiếu, dư (có bảo hiểm thì tách khách và bảo hiểm). Mỗi phiếu thu một hàng, ba cột: phiếu thu, sao kê, hóa đơn |
 | Chi | Phải trả, đã chi, thiếu, dư, tiền chi chưa trừ khoản nào. Bảng khoản phải trả (kèm phiếu chi đã trừ), rồi bảng phiếu chi |
-| Hóa đơn đã cấn | Số hóa đơn đã cấn vào từng khoản và số còn thiếu (`modules/debt-invoices-garage`). "chưa cấn" không có nghĩa là chưa xuất hóa đơn; tình trạng xuất xem ở cột hóa đơn của thẻ |
+| Hóa đơn đã cấn | Số hóa đơn đã cấn vào từng khoản và số còn thiếu (`modules/debt-invoices-garage`). "chưa cấn" không có nghĩa là chưa xuất hóa đơn; tình trạng xuất xem ở cột hóa đơn của thẻ. Phiếu không xuất hóa đơn ghi "Không xuất" ở phần Thu, "Không có đầu vào" ở phần Chi |
 | Dòng vàng | Điểm cần xem, nằm đúng phần Thu hoặc Chi |
 | Cuối thẻ | Anh chốt và ghi chú, một lần cho cả phiếu |
 
 - Lọc theo nhóm: Hóa đơn, sao kê; Thiếu hóa đơn; Phải thu lệch; Phải trả lệch; Không yêu cầu hóa đơn; Không vướng. Một phiếu có thể ở nhiều nhóm.
+- **Trạng thái phiếu** (KINDU-6744): badge ở đầu thẻ và trong bảng tổng hợp, hàng lọc "Trạng thái" riêng, kết hợp được với lọc theo nhóm.
+
+| Badge | Khi nào |
+|---|---|
+| Đã chốt | Người dùng chọn Đúng |
+| Đang xử lý | Người dùng chọn Sai hoặc Hỏi lại |
+| Chưa chốt | Chưa chọn, hoặc chỉ mới "Đã xem" |
+
+  Phiếu Đã chốt rời nhóm "Cần xem"; bấm "Đã chốt" để xem lại. "Đã chốt x/y" chỉ đếm phiếu chọn Đúng. Agent xử lý xong phiếu Đang xử lý thì cập nhật nhận định và báo người dùng bấm Đúng, không tự sửa `ket-qua.json`. Phiếu Đã chốt mà số liệu đổi sau đó thì báo để người dùng xem lại. Cách suy ra: `statusOf` ở `card.js`. Trang bảng vẫn lọc theo "Anh chốt".
 - **Tô màu thông tin trùng** (KINDU-6692): mỗi loại một màu và một ký hiệu, giống nhau ở đầu thẻ, phiếu thu, sao kê, hóa đơn và trong nội dung chuyển khoản. Nút "Tô màu" ở đầu trang bật tắt, trình duyệt nhớ lựa chọn.
 
 | Ký hiệu | Màu | Nghĩa |
@@ -83,7 +93,7 @@ Trang theo phiếu chốt cho cả phiếu, cùng khóa với bảng Phiếu d�
 - Mất mạng thì trang giữ trong trình duyệt và tự gửi lại. Nhiều máy cùng mở được; cùng một dòng thì lần lưu sau được giữ. Máy đang mở phải tải lại trang mới thấy lựa chọn của máy khác.
 - Trang không có đăng nhập: ai có link đều chốt được, file không ghi tên người chốt.
 - "Đã xem" là ô tick của bản cũ, chưa phải là chốt.
-- Đổi mã lựa chọn thì sửa cả `CHOICES` ở `page.ts` và `card-page.ts`, `VERDICT` ở `review.ts` và `VERDICTS` ở plugin.
+- Đổi mã lựa chọn thì sửa cả `CHOICES` ở `page.ts` và `card-page.ts`, `statusOf` ở `card.js`, `VERDICT` ở `review.ts` và `VERDICTS` ở plugin.
 
 ## 3. Cách chấm
 
@@ -123,6 +133,14 @@ Chỉ làm khi người dùng đã duyệt danh sách và cho ghi đúng DB đó
 - Sau khi ghi: chạy lại script. Cột V2 phải là "Đã gắn", còn phải thu và phải trả không đổi so với trước.
 
 ## 6. Hóa đơn đầu vào
+
+Phiếu dịch vụ không xuất hóa đơn thì chi phí cũng không có hóa đơn đầu vào (chốt 2026-12-30, `erp-garage-debts`): thẻ ghi "Không có đầu vào" ở mọi khoản phải trả, không tính là thiếu. Chỉ xét hóa đơn đầu vào cho phiếu có xuất hoặc phải xuất hóa đơn.
+
+Khi tìm hóa đơn đầu vào cho một khoản chi (chốt 2026-12-30):
+
+- Bỏ qua mọi hóa đơn mua của VinFast (`seller_name` có "VINFAST"): garage không liên quan VinFast. Không đưa vào danh sách gợi ý, kể cả khi tên hàng giống hệt.
+- Tìm theo tên hàng trên dòng hóa đơn, bỏ dấu và thay `_` bằng khoảng trắng. Không dựa vào mã hàng trên phiếu dịch vụ: mã này hay sai, một mã dùng cho nhiều mặt hàng.
+- Tên khớp mà giá hoặc ngày mua lệch thì chỉ nêu để tham khảo, không gắn.
 
 Script chỉ đọc hóa đơn đầu ra (`linkType = 'OUT'`). Code cho gắn cả hóa đơn đầu vào (`IN`, V1 và V2) nhưng `erp_greenway_production` ngày 2026-12-28 chưa có liên kết `IN` nào: 197 liên kết V1 đều là `OUT`, `invoice_item_links_garage` và `proc_orders_garage` trống. Phần Chi vì vậy chưa có căn cứ hóa đơn; muốn có thì cấn hóa đơn đầu vào vào khoản thợ ngoài. Hóa đơn đầu vào không ghi mã phiếu và hiếm khi ghi biển số, nên không ghép theo số tiền: một số tiền thường trùng nhiều hóa đơn không liên quan.
 

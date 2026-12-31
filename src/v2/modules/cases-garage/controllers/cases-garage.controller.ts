@@ -110,9 +110,11 @@ export class CasesGarageController {
     @Query('pageSize') pageSize?: string,
     @Query('filters') filters?: string,
     @Query('caseSource') caseSource?: string,
+    @Query('tableSearch') tableSearch?: string,
   ) {
     return this.options.findOptions(branchId, column, {
       search,
+      tableSearch,
       page: Number(page) || undefined,
       pageSize: Number(pageSize) || undefined,
       filters,

@@ -81,4 +81,26 @@ describe('CaseColumnOptionsService', () => {
     expect(cap.calls[0].sql).toContain('case_invoice_links_garage');
     expect(cap.calls[0].sql).toContain('finance_invoices');
   });
+
+  it.each(['licensePlate', 'statusName', 'invoiceNumbers'])(
+    'tableSearch: gợi ý cột %s chỉ lấy từ phiếu khớp từ khóa của bảng',
+    async (column) => {
+      cap.respond((sql) => (sql.includes('COUNT(') ? [{ total: '0' }] : []));
+      await service.findOptions('b1', column, { tableSearch: " 30A' " });
+      expect(cap.calls.length).toBeGreaterThan(0);
+      for (const { sql, params } of cap.calls) {
+        expect(sql).toContain('"c"."license_plate" ILIKE');
+        expect(sql).not.toContain("30A'");
+        expect(params).toContain("%30A'%");
+      }
+    },
+  );
+
+  it('không có tableSearch thì không thêm điều kiện từ khóa', async () => {
+    cap.respond((sql) => (sql.includes('COUNT(') ? [{ total: '0' }] : []));
+    await service.findOptions('b1', 'statusName', { tableSearch: '  ' });
+    for (const { sql } of cap.calls) {
+      expect(sql).not.toContain('"c"."license_plate" ILIKE');
+    }
+  });
 });

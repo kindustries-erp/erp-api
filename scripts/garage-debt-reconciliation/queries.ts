@@ -25,6 +25,13 @@ FROM c LEFT JOIN kgara_cases k ON k.id = c.id ORDER BY c.case_code`;
 
 /** Hóa đơn bán ra đang gắn ở V1 hoặc V2, và hóa đơn ghi đúng mã phiếu nhưng chưa gắn phiếu nào. */
 export const INVOICES_SQL = `WITH ${CASES},
+inv AS (
+  SELECT id, invoice_no, serial_no, description, invoice_date, total_amount, license_plate, buyer_name, buyer_personal_name,
+    settlement_order, tax_invoice_status, is_deleted, direction FROM finance_invoices
+  UNION ALL
+  SELECT id, invoice_no, serial_no, description, invoice_date, total_amount, license_plate, buyer_name, buyer_personal_name,
+    settlement_order, tax_invoice_status, is_deleted, direction FROM erp_invoices e
+   WHERE NOT EXISTS (SELECT 1 FROM finance_invoices f WHERE f.id = e.id)),
 links AS (
   SELECT l."caseDbId" AS case_id, l."invoiceId" AS invoice_id, true AS v1, false AS v2
     FROM kgara_case_linked_invoice l WHERE l."linkType" = 'OUT'
@@ -33,11 +40,12 @@ links AS (
 pairs AS (
   SELECT case_id, invoice_id, bool_or(v1) AS v1, bool_or(v2) AS v2 FROM links GROUP BY 1, 2
   UNION ALL
-  SELECT c.id, i.id, false, false FROM c JOIN finance_invoices i
+  SELECT c.id, i.id, false, false FROM c JOIN inv i
       ON upper(trim(i.settlement_order)) = upper(c.case_code)
    WHERE i.direction = 'OUT' AND NOT i.is_deleted AND coalesce(i.tax_invoice_status, 1) NOT IN (3, 4, 6)
      AND NOT EXISTS (SELECT 1 FROM links l WHERE l.invoice_id = i.id))
-SELECT p.case_id AS "caseId", p.v1, p.v2, i.id, i.invoice_no AS no, i.serial_no AS serial, i.description, to_char(i.invoice_date, 'YYYY-MM-DD') AS date,
+SELECT p.case_id AS "caseId", p.v1, p.v2, p.invoice_id AS id, i.id IS NULL AS missing,
+  CASE WHEN i.id IS NULL THEN 'không rõ số' ELSE i.invoice_no END AS no, i.serial_no AS serial, i.description, to_char(i.invoice_date, 'YYYY-MM-DD') AS date,
   i.total_amount::float8 AS amount, i.license_plate AS plate,
   coalesce(i.buyer_name, i.buyer_personal_name) AS buyer,
   concat_ws(' ', i.settlement_order, i.description) AS text,
@@ -48,7 +56,7 @@ SELECT p.case_id AS "caseId", p.v1, p.v2, i.id, i.invoice_no AS no, i.serial_no 
   ARRAY(SELECT n.bank_transaction_id::text FROM erp_invoice_voucher_netoff n WHERE n.invoice_id = p.invoice_id
         UNION SELECT a.source_id::text FROM finance_netoff_allocations a WHERE a.target_id = p.invoice_id
      AND a.target_type = 'INVOICE' AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL) AS "nettedLines"
-FROM pairs p JOIN c ON c.id = p.case_id LEFT JOIN finance_invoices i ON i.id = p.invoice_id
+FROM pairs p JOIN c ON c.id = p.case_id LEFT JOIN inv i ON i.id = p.invoice_id
 ORDER BY c.case_code, i.invoice_no`;
 
 const LINE = `m.id AS "lineId", m.voucher_code AS "lineCode", m.source_type AS "sourceType",
@@ -67,7 +75,8 @@ SELECT v.id, v.case_id AS "caseId", v.voucher_code AS code, v.voucher_type AS ty
   to_char(v.trans_date, 'YYYY-MM-DD') AS date, v.payer_type AS "payerType", v.payment_method AS method,
   v.payment_content AS content, v.partner_name AS partner, v.note,
   k.erp_bank_transaction_id AS "bankV1", v.cashflow_management_id AS "bankV2",
-  (v.amount - (SELECT coalesce(sum(a.amount), 0) FROM debt_allocations_garage a WHERE a.voucher_id = v.id))::float8 AS "looseAmount",
+  (v.amount - (SELECT coalesce(sum(a.amount), 0) FROM debt_allocations_garage a WHERE a.voucher_id = v.id
+     AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL))::float8 AS "looseAmount",
   coalesce(u.amount, 0)::float8 AS "usedAmount", ${LINE}
 FROM c JOIN cashflow_vouchers_garage v ON v.case_id = c.id AND NOT v.is_deleted AND v.status = 'PAID'
 LEFT JOIN kgara_cashflow_vouchers k ON k.id = v.id
@@ -91,7 +100,7 @@ WHERE NOT m.is_deleted AND m.credit_amount > 0
        AND coalesce(v.cashflow_management_id, k.erp_bank_transaction_id) = m.id)
 ORDER BY c.case_code, m.trans_date`;
 
-/** Từng khoản công nợ V2 của phiếu, kèm phần mỗi phiếu thu chi đã trừ (bút đảo mang số âm nên cộng là ra số còn lại). */
+/** Từng khoản công nợ V2 của phiếu, kèm phần mỗi phiếu thu chi đã trừ (bỏ dòng đã đảo và bút đảo: cả hai đều mang số dương nên cộng vào là sai). */
 export const DEBTS_SQL = `WITH ${CASES}
 SELECT d.id, d.case_id AS "caseId", d.direction, d.party_type AS "partyType",
   d.party_code AS "partyCode", nullif(d.party_key, '') AS "partyKey", nullif(trim(d.party_name), '') AS "partyName",
@@ -99,7 +108,8 @@ SELECT d.id, d.case_id AS "caseId", d.direction, d.party_type AS "partyType",
   coalesce((SELECT json_agg(json_build_object('code', x.code, 'amount', x.amount) ORDER BY x.code) FROM (
     SELECT coalesce(v.voucher_code, a.source_id) AS code, sum(a.amount)::float8 AS amount
       FROM debt_allocations_garage a LEFT JOIN cashflow_vouchers_garage v ON v.id = a.voucher_id
-     WHERE a.debt_id = d.id GROUP BY 1 HAVING sum(a.amount) <> 0) x), '[]') AS vouchers,
+     WHERE a.debt_id = d.id AND a.reversed_at IS NULL AND a.reversal_of_id IS NULL
+     GROUP BY 1 HAVING sum(a.amount) <> 0) x), '[]') AS vouchers,
   coalesce((SELECT sum(n.amount) FROM finance_netoff_allocations n
              WHERE n.source_type = 'INVOICE' AND n.target_type = 'GARAGE_DEBT' AND n.target_id = d.id
                AND n.reversed_at IS NULL AND n.reversal_of_id IS NULL), 0)::float8 AS invoiced
