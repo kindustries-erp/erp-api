@@ -594,7 +594,7 @@ describe('CaseCommandService: đầu phiếu báo giá (quote)', () => {
       driverName: 'An',
       isInsuranceVehicle: true,
     });
-    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1');
+    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1', true);
   });
 
   it('create không có quote: quote_detail null, không tính lại thêm', async () => {
@@ -621,7 +621,7 @@ describe('CaseCommandService: đầu phiếu báo giá (quote)', () => {
       taxCode: null,
       odometerKm: 1200,
     });
-    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1');
+    expect(lines.recompute).toHaveBeenCalledWith(manager, 'c1', true);
   });
 
   it('update NATIVE: quote null xóa cả nhóm', async () => {

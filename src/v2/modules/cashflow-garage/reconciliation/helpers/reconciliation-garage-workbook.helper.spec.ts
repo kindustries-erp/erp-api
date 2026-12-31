@@ -2,6 +2,7 @@ import * as ExcelJS from 'exceljs';
 
 import {
   reconCase,
+  reconEmptyWork,
   reconPnl,
   reconVoucher,
 } from '../testing/reconciliation-garage.fixtures';
@@ -53,6 +54,7 @@ describe('buildReconciliationGarageWorkbook', () => {
       await buildReconciliationGarageWorkbook({
         batchId: 'batch-1',
         rows: sheet,
+        work: reconEmptyWork(),
       }),
     );
     const ws = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET)!;
@@ -119,7 +121,11 @@ describe('buildReconciliationGarageWorkbook', () => {
       vouchers: [],
     });
     const wb = await load(
-      await buildReconciliationGarageWorkbook({ batchId: 'b', rows: sheet }),
+      await buildReconciliationGarageWorkbook({
+        batchId: 'b',
+        rows: sheet,
+        work: reconEmptyWork(),
+      }),
     );
     const ws = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET)!;
     expect(argb(ws.getCell(`${col('type')}4`))).toBe(
@@ -140,7 +146,11 @@ describe('buildReconciliationGarageWorkbook', () => {
       vouchers: [],
     });
     const wb = await load(
-      await buildReconciliationGarageWorkbook({ batchId: 'b', rows: sheet }),
+      await buildReconciliationGarageWorkbook({
+        batchId: 'b',
+        rows: sheet,
+        work: reconEmptyWork(),
+      }),
     );
     const ws = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET)!;
     const header = (key: ReconciliationGarageColumnKey) =>

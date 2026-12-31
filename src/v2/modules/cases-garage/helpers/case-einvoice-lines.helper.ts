@@ -3,6 +3,7 @@ import {
   allocateToTotal,
   type SinvoiceDraftInput,
   type SinvoiceLineInput,
+  VAT_PERCENT_RATES,
 } from '@/v2/core/engines/sinvoice';
 import { EinvoiceBuyerRole } from '../entities/case-einvoice.enums';
 import { CaseOrigin } from '../entities/case-garage.enums';
@@ -12,18 +13,16 @@ import {
   type EinvoiceCaseHeader,
   type EinvoiceSourceLine,
 } from './case-einvoice-draft.helper';
-import { DEFAULT_INSURANCE_VAT_RATE } from './case-native-quote.helper';
+import { internalPaidOf } from '../rules/internal-payment.rules';
 
 /**
  * Dòng hóa đơn nháp theo người mua (hàm thuần):
  * - Bảo hiểm: ghi chú + dòng dịch vụ đã trừ chiết khấu + dòng giảm trừ phần khách trả.
- * - Khách của xe bảo hiểm: một dòng mức khấu trừ.
- * - Khách không bảo hiểm: ghi chú + dòng dịch vụ đã trừ chiết khấu.
+ * - Khách của xe bảo hiểm: một dòng mức khấu trừ, đã trừ nội bộ thanh toán.
+ * - Khách không bảo hiểm: ghi chú + dòng dịch vụ đã trừ chiết khấu và nội bộ thanh toán.
  */
 
-/** Thuế suất dùng khi cả phiếu KGara không có VAT: đã xuất hóa đơn thì luôn có thuế. */
-const DEFAULT_VAT_RATE = DEFAULT_INSURANCE_VAT_RATE;
-const HEADER_VAT_RATES = [5, 8, 10] as const;
+const HEADER_VAT_RATES = VAT_PERCENT_RATES.filter((r) => r > 0);
 const DEDUCTION_UNIT = 'Chiếc';
 const INSURER_DEDUCTION_NAME =
   'GIẢM PHẦN KHÁCH HÀNG THANH TOÁN, KHẤU TRỪ, GIẢM TRỪ THEO QUY ĐỊNH CỦA BẢO HIỂM';
@@ -60,24 +59,33 @@ const afterDiscountOf = (h: EinvoiceCaseHeader, linesBefore: number) =>
 
 /**
  * Thuế suất cho dòng để trống hoặc 0%. Phiếu KGara không ghi VAT ở dòng mà ở đầu phiếu, nên lấy theo đầu
- * phiếu; cả phiếu không có VAT thì 8%.
+ * phiếu. Phiếu có dòng đã ghi VAT cùng một mức thì theo mức đó; còn lại dùng mức mặc định đang cài
+ * (`vat_rate_settings`): đã xuất hóa đơn thì luôn có thuế.
  */
 function fallbackRate(
   h: EinvoiceCaseHeader,
   afterDiscount: number,
-  anyLineHasVat: boolean,
+  lineRates: ReadonlyArray<number>,
+  defaultRate: number | null,
 ): number {
   const vat = n(h.vatAmount);
   if (h.separateInvoiceLines && vat > 0)
     fail(
       'Dòng xuất hóa đơn chưa có VAT trong khi phiếu có thuế. Hãy nhập VAT cho từng dòng.',
     );
-  if (anyLineHasVat || vat <= 0) return DEFAULT_VAT_RATE;
+  if (lineRates.length === 1) return lineRates[0];
+  if (lineRates.length || vat <= 0)
+    return (
+      defaultRate ??
+      fail(
+        'Chưa cài đặt thuế suất VAT mặc định. Hãy thêm ở Thiết lập chung, Thuế suất VAT.',
+      )
+    );
   const percent = afterDiscount > 0 ? (vat / afterDiscount) * 100 : 0;
   return (
     HEADER_VAT_RATES.find((r) => Math.abs(r - percent) < 0.05) ??
     fail(
-      `Thuế trên phiếu (${vnd(vat)}) không khớp mức 5%, 8% hoặc 10%. Hãy nhập VAT cho từng dòng.`,
+      `Thuế trên phiếu (${vnd(vat)}) không khớp mức ${HEADER_VAT_RATES.join('%, ')}%. Hãy nhập VAT cho từng dòng.`,
     )
   );
 }
@@ -104,6 +112,8 @@ function assertTaxEntered(
 interface ServiceLines {
   lines: SinvoiceLineInput[];
   afterDiscount: number;
+  /** Nội bộ thanh toán còn phải trừ vào hóa đơn của khách. */
+  internalPaid: number;
   /** Có dòng được cộng thêm VAT mà tổng phiếu chưa tính. */
   vatAdded: boolean;
 }
@@ -115,6 +125,7 @@ interface ServiceLines {
 function serviceLines(
   h: EinvoiceCaseHeader,
   source: ReadonlyArray<EinvoiceSourceLine>,
+  defaultRate: number | null,
 ): ServiceLines {
   const paid = source
     .filter((l) => n(l.amountBeforeTax) > 0)
@@ -124,19 +135,31 @@ function serviceLines(
   assertTaxEntered(h, paid);
   const weights = paid.map((l) => n(l.amountBeforeTax));
   const linesBefore = sum(weights);
+  const insured = einvoiceInsurerAmount(h) > 0;
+  // Dòng hóa đơn riêng đã khớp số phải thu nên không trừ nội bộ thanh toán lần nữa.
+  const internalPaid = h.separateInvoiceLines
+    ? 0
+    : internalPaidOf(h.quoteDetail);
   const afterDiscount = h.separateInvoiceLines
     ? linesBefore
-    : afterDiscountOf(h, linesBefore);
+    : afterDiscountOf(h, linesBefore) - (insured ? 0 : internalPaid);
   if (afterDiscount <= 0)
     fail('Tiền hàng sau chiết khấu bằng 0 nên không xuất được hóa đơn.');
   if (afterDiscount - linesBefore > paid.length + 1)
     fail(
       `Tổng các dòng (${vnd(linesBefore)}) nhỏ hơn tiền hàng trên phiếu (${vnd(afterDiscount)}). Hãy kiểm tra lại hạng mục.`,
     );
-  const anyVat = paid.some((l) => n(l.taxRate) > 0);
+  const lineRates = [
+    ...new Set(paid.map((l) => n(l.taxRate)).filter((r) => r > 0)),
+  ];
   const fallback = paid.every((l) => n(l.taxRate) > 0)
     ? 0
-    : fallbackRate(h, afterDiscount, anyVat);
+    : fallbackRate(
+        h,
+        afterDiscount - (insured ? internalPaid : 0),
+        lineRates,
+        defaultRate,
+      );
   const before = allocateToTotal(weights, afterDiscount);
   const lines = paid
     .map((l, i): SinvoiceLineInput => {
@@ -156,7 +179,8 @@ function serviceLines(
   return {
     lines,
     afterDiscount,
-    vatAdded: fallback > 0 && (anyVat || n(h.vatAmount) <= 0),
+    internalPaid,
+    vatAdded: fallback > 0 && (lineRates.length > 0 || n(h.vatAmount) <= 0),
   };
 }
 
@@ -189,8 +213,10 @@ export function buildEinvoiceContent(
   h: EinvoiceCaseHeader,
   role: EinvoiceBuyerRole,
   source: ReadonlyArray<EinvoiceSourceLine>,
+  /** Mức mặc định đang cài (%), từ `findDefaultVatRate`. */
+  defaultRate: number | null,
 ): EinvoiceContent {
-  const service = serviceLines(h, source);
+  const service = serviceLines(h, source, defaultRate);
   const target = einvoiceTargetAmount(h, role);
 
   if (einvoiceInsurerAmount(h) <= 0) {
@@ -213,7 +239,7 @@ export function buildEinvoiceContent(
     fail(
       `Phiếu bảo hiểm có nhiều mức VAT (${rates.join('%, ')}%) nên không tách được phần khấu trừ. Hãy đưa các dòng về cùng một mức.`,
     );
-  const taxRate = rates[0] ?? DEFAULT_VAT_RATE;
+  const taxRate = rates[0] ?? 0;
   const q = h.quoteDetail;
   const deduction = Math.max(
     0,
@@ -223,13 +249,16 @@ export function buildEinvoiceContent(
           service.afterDiscount - n(q?.deductibleAmount) - n(q?.penaltyAmount)),
     ),
   );
-  const deductionLine = (itemName: string): SinvoiceLineInput => ({
+  const deductionLine = (
+    itemName: string,
+    amount = deduction,
+  ): SinvoiceLineInput => ({
     itemCode: null,
     itemName,
     unitName: DEDUCTION_UNIT,
     quantity: 1,
-    amountBeforeTax: deduction,
-    amountWithTax: deduction + Math.round((deduction * taxRate) / 100),
+    amountBeforeTax: amount,
+    amountWithTax: amount + Math.round((amount * taxRate) / 100),
     taxRate,
   });
   // Phiếu không có VAT ở đâu cả thì số trên phiếu chưa thuế: hóa đơn cộng thêm thuế, không đối chiếu.
@@ -237,11 +266,12 @@ export function buildEinvoiceContent(
     n(h.vatAmount) > 0 ? settleRounding(lines, total, target, who) : lines;
 
   if (role === EinvoiceBuyerRole.CUSTOMER) {
-    if (deduction <= 0)
+    const customerPays = deduction - Math.round(service.internalPaid);
+    if (customerPays <= 0)
       fail(
         'Phiếu không có phần khấu trừ nên không tạo được hóa đơn cho khách.',
       );
-    const lines = [deductionLine(customerDeductionName(h))];
+    const lines = [deductionLine(customerDeductionName(h), customerPays)];
     return {
       noteLine: null,
       lines: settle(lines, totalOf(lines), 'phần khách trả'),

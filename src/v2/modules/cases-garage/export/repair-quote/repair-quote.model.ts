@@ -1,4 +1,5 @@
 import { toVnWall } from '@/v2/core/platform/base/helpers/vn-time.util';
+import { internalPaidOf } from '../../rules/internal-payment.rules';
 import type { CaseDetail } from '../../services/case-detail-query.service';
 import { buildRepairQuoteInsurance } from './repair-quote-insurance.model';
 import { wholePayment } from './repair-quote-payment.model';
@@ -159,6 +160,8 @@ export function buildRepairQuoteModel(
     invoiceTotals?.total ??
     record.totalAmountWithTax ??
     subtotal - discount + vat;
+  /** Dòng hóa đơn riêng đã là số khách trả nên không hiện khoản này. */
+  const internalPaid = invoiceTotals ? 0 : internalPaidOf(quote);
   const payment = wholePayment(
     record.totalAmountWithTax ?? total,
     num(record.paidAmount),
@@ -193,7 +196,7 @@ export function buildRepairQuoteModel(
     insurance: quote?.isInsuranceVehicle
       ? buildRepairQuoteInsurance(record, groups)
       : null,
-    totals: { subtotal, discount, vat, total, ...payment },
+    totals: { subtotal, discount, internalPaid, vat, total, ...payment },
   };
 }
 

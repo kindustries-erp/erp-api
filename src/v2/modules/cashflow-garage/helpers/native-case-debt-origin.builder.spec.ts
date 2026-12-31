@@ -57,6 +57,20 @@ describe('buildNativeCaseDebtOrigins', () => {
     });
   });
 
+  it('nội bộ thanh toán: phiếu cũ trừ ở đây, phiếu đã lưu lại thì không trừ lần hai', () => {
+    const customerDebt = (internalPaymentApplied?: boolean) =>
+      byParty(
+        buildNativeCaseDebtOrigins(
+          nativeCase({
+            kgaraCommissionAmount: '1000000.00',
+            quoteDetail: { internalPaymentApplied } as never,
+          }),
+        ),
+      ).CUSTOMER.originalAmount;
+    expect(customerDebt()).toBe(3000000);
+    expect(customerDebt(true)).toBe(4000000);
+  });
+
   it('không có BH: chỉ một dòng CUSTOMER', () => {
     const rows = buildNativeCaseDebtOrigins(
       nativeCase({ insurerReceivableAmount: '0.00' }),

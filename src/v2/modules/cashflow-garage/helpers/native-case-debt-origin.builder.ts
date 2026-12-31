@@ -5,6 +5,7 @@ import {
   CaseStatus,
 } from '@/v2/modules/cases-garage/entities/case-garage.enums';
 
+import { isInternalPaymentApplied } from '@/v2/modules/cases-garage/rules/internal-payment.rules';
 import { INSURER_UNKNOWN_CODE } from './garage-debt-origin.builder';
 import { GARAGE_DEBT_BASELINE_DATE } from './garage-debt-sql.helper';
 
@@ -26,7 +27,8 @@ export type NativeCaseDebtSource = Pick<
   | 'customerReceivableAmount'
   | 'insurerReceivableAmount'
   | 'kgaraCommissionAmount'
->;
+> &
+  Partial<Pick<CaseGarage, 'quoteDetail'>>;
 
 const VN_DATE = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -53,7 +55,8 @@ export function isNativeCaseReceivable(c: NativeCaseDebtSource): boolean {
 /**
  * Nợ gốc phải thu của một phiếu dịch vụ V2 (`origin = NATIVE`), cùng quy tắc với phiếu KGara:
  * - INSURER = phần bảo hiểm trả của báo giá (chỉ khi > 0);
- * - CUSTOMER = phần khách trả trừ HH chung (HH chung là tiền trừ cho khách), không âm.
+ * - CUSTOMER = phần khách trả, không âm. Phiếu cũ chưa lưu lại theo cách Nội bộ thanh toán thì trừ thêm HH chung ở
+ *   đây; phiếu đã lưu lại thì phần khách trả đã trừ sẵn.
  * Không có báo giá (`customerReceivableAmount` rỗng) thì không phát sinh nợ. Phải trả chưa làm ở đây.
  * Không đủ điều kiện trả mảng rỗng; người gọi void các dòng đang có mà không còn trong kết quả.
  */
@@ -76,6 +79,9 @@ export function buildNativeCaseDebtOrigins(
   const customer = toMoney(c.customerReceivableAmount);
   const insurer = Math.max(0, toMoney(c.insurerReceivableAmount));
   const total = toMoney(customer + insurer);
+  const pendingGeneral = isInternalPaymentApplied(c.quoteDetail)
+    ? 0
+    : toMoney(c.kgaraCommissionAmount);
   const out: UpsertDebtOriginCommand[] = [];
   if (insurer > 0) {
     out.push({
@@ -91,10 +97,7 @@ export function buildNativeCaseDebtOrigins(
     partyType: 'CUSTOMER',
     partyCode: c.customerCode?.trim() ?? '',
     partyName: c.customerName ?? null,
-    originalAmount: Math.max(
-      0,
-      toMoney(customer - toMoney(c.kgaraCommissionAmount)),
-    ),
+    originalAmount: Math.max(0, toMoney(customer - pendingGeneral)),
   });
   return out;
 }

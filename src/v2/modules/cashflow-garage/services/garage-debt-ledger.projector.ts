@@ -11,6 +11,7 @@ import {
   caseDebtKeyOf,
   type CaseDebtKey,
 } from '../helpers/garage-debt-origin.builder';
+import { isInternalPaymentApplied } from '@/v2/modules/cases-garage/rules/internal-payment.rules';
 import { buildNativeCaseDebtOrigins } from '../helpers/native-case-debt-origin.builder';
 import { readNativeCaseDebtSource } from '../helpers/native-case-debt.reader';
 import { GarageDebtOriginService } from './garage-debt-origin.service';
@@ -25,6 +26,7 @@ type StoredDebtCase = StoredCaseCost & {
 
 /** Phần khách hoặc bảo hiểm trả đã tính lại trên V2 (dòng, báo giá đổi) thì nợ phải thu theo số V2. */
 const v2ReceivableOf = (stored: StoredDebtCase) =>
+  isInternalPaymentApplied(stored.quote_detail) ||
   stored.overrides?.customerReceivableAmount ||
   stored.overrides?.insurerReceivableAmount
     ? {
@@ -95,7 +97,10 @@ export class GarageDebtLedgerProjector {
       payable.amount,
       payable.commissionLines,
       payable.journalItems,
-      stored?.kgara_commission_amount ?? null,
+      // Phiếu đã theo cách Nội bộ thanh toán: khoản này đã trừ khỏi phần khách trả.
+      isInternalPaymentApplied(stored?.quote_detail)
+        ? null
+        : (stored?.kgara_commission_amount ?? null),
     ).map((w) => ({ ...w, branchId: stored?.branch_id ?? null }));
   }
 
@@ -126,7 +131,7 @@ export class GarageDebtLedgerProjector {
     caseId: string,
   ): Promise<StoredDebtCase | null> {
     const rows: StoredDebtCase[] = await manager.query(
-      `SELECT branch_id, cost, kgara_commission_amount, overrides, exclude_from_debt, exclude_from_reports,
+      `SELECT branch_id, cost, kgara_commission_amount, overrides, exclude_from_debt, exclude_from_reports, quote_detail,
               total_amount_with_tax, insurer_receivable_amount
          FROM cases_garage WHERE id = $1 LIMIT 1`,
       [caseId],

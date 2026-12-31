@@ -1,3 +1,4 @@
+import { internalPaidOf } from '../../rules/internal-payment.rules';
 import type { CaseDetail } from '../../services/case-detail-query.service';
 import type { RepairQuoteGroup, RepairQuoteRow } from './repair-quote.model';
 import { buildQuotePayments } from './repair-quote-payment.model';
@@ -51,6 +52,8 @@ export function buildRepairQuoteInsurance(
     tax: r2(tax - insurer.tax),
     afterTax: r2(totalWithTax - insurerAfterTax),
   };
+  // Nội bộ thanh toán không có thuế và không nằm trong tổng phải thu của phiếu.
+  const internalPaid = internalPaidOf(quote);
   const share = (row: RepairQuoteRow, partyPreTax: number) =>
     amount > 0 ? r2((row.afterDiscount * partyPreTax) / amount) : 0;
   // Dòng không có thuế suất thì hiện mức bình quân của phiếu; xe thường đã khai thuế ở dòng khác thì dòng đó là 0%.
@@ -64,7 +67,7 @@ export function buildRepairQuoteInsurance(
     taxRate: row.taxRate ?? rate,
     customerAmount: share(row, customer.preTax),
     insurerAmount: share(row, insurer.preTax),
-    invoiceAmount: share(row, preTax),
+    invoiceAmount: share(row, r2(preTax + internalPaid)),
   }));
   const discountAmount = num(quote?.discountAmount);
   const base = num(quote?.preTaxAmount) || amount;
@@ -82,10 +85,14 @@ export function buildRepairQuoteInsurance(
       internalPromotion: 0,
     },
     split: {
-      internal: { preTax: 0, tax: 0, afterTax: 0 },
+      internal: { preTax: internalPaid, tax: 0, afterTax: internalPaid },
       customer,
       insurer,
-      total: { preTax, tax, afterTax: totalWithTax },
+      total: {
+        preTax: r2(preTax + internalPaid),
+        tax,
+        afterTax: r2(totalWithTax + internalPaid),
+      },
     } satisfies Record<string, QuotePartyAmounts>,
     /** Đã TT, Còn phải TT, Thu dư in dưới dòng Tổng cộng của bảng chia. */
     payments: buildQuotePayments({

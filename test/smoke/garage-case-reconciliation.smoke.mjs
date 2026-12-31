@@ -1,7 +1,9 @@
-// Smoke đối chiếu thu chi phiếu dịch vụ bằng file Excel: tải file một PDV (tiêu đề (*), ghi chú, hàng VD,
-// dòng PDV theo cột "Chi tiết trong kỳ", sheet Hóa đơn) → điền 1 phiếu thu 1.000 + 1 hóa đơn smoke → xem trước → áp dụng (tạo phiếu, trừ công nợ,
-// gắn hóa đơn) → lịch sử, tải lại file → lô 2: gắn sao kê cho phiếu vừa tạo → hoàn tác lô 2 rồi lô 1.
-// G: Mã dòng tiền sai thành cảnh báo. H: lô chờ tự bỏ khi upload lại, bỏ tay, file kết quả sau khi áp một phần.
+// Smoke đối soát phiếu dịch vụ bằng file Excel: tải file một PDV (sáu sheet mới, hai sheet cũ xuống cuối và khóa) →
+// điền ở sheet Đối soát 1 phiếu thu mới 1.000 + 1 hóa đơn smoke → xem trước → áp dụng (tạo phiếu trừ đúng khoản, cấn
+// hóa đơn theo khoản) → lịch sử, tải lại file → lô 2: gắn sao kê cho phiếu vừa tạo → hoàn tác lô 2 rồi lô 1.
+// G: Mã sao kê sai thành cảnh báo. G4: xóa sheet Đối soát khỏi file mới thì bị chặn (file của bản cũ: xem jest).
+// H: lô chờ tự bỏ khi upload lại, bỏ tay, file kết quả sau khi áp một phần.
+// I: hàng thiếu dữ liệu ở sheet Đối soát thành lỗi, không ghi.
 // Hóa đơn smoke tạo qua API (nháp, chiều Ra) và xóa mềm ở cuối.
 // GHI DB và R2: chỉ chạy khi GARAGE_RECON_SMOKE_WRITE=1, trên DB dev/demo, không chạy production.
 // Env: E2E_API_URL (mặc định suy từ PORT), E2E_ADMIN_EMAIL (mặc định ai-test-admin), E2E_PASSWORD.
@@ -86,31 +88,39 @@ const caseBalance = async (caseId) => {
 const ledger = await call(
   `${LEDGER}?direction=RECEIVABLE&sort=-balanceAmount&pageSize=50`,
 );
-// Dòng sao kê thu đủ lớn; PDV chọn là PDV còn nợ mà chi nhánh dùng được một dòng trong số này.
-const mList = await call(
-  `${MANAGEMENTS}?transactionType=IN&sort=-amount&pageSize=200`,
+/** Dòng sổ quỹ smoke 5.000 đúng chi nhánh của PDV, nhập bằng file để rollback được cả lô. */
+const importCashLine = async (branch) => {
+  const books = await call(`${MANAGEMENTS}/cash-books`);
+  const book = Array.isArray(books.d) ? books.d[0] : null;
+  const stamp = Date.now();
+  const file = new ExcelJS.Workbook();
+  const ws = file.addWorksheet('Sổ quỹ');
+  ws.addRow(['STT', 'Ngày GD', 'Thu', 'Chi', 'Số dư', 'Diễn giải']);
+  const [y, m, d] = today.split('-');
+  ws.addRow([1, `${d}/${m}/${y} 09:15:00`, 5000, 0, 5000, `[SMOKE] ${stamp}`]);
+  const f = new FormData();
+  f.append('files', new Blob([await file.xlsx.writeBuffer()]), 'smoke.xlsx');
+  f.append('cashBookId', book?.id ?? '');
+  const r = await call(`${MANAGEMENTS}/import`, { method: 'POST', form: f });
+  cashBatchId = r.d?.importBatchId ?? null;
+  const rows = await call(
+    `${MANAGEMENTS}?importBatchId=${cashBatchId}&sourceType=CASH`,
+  );
+  const line = rows.d?.items?.[0] ?? null;
+  if (line && branch)
+    await call(`${MANAGEMENTS}/${line.id}`, {
+      method: 'PATCH',
+      body: { branchIds: [branch] },
+    });
+  check('01 nhập dòng sổ quỹ smoke', !!line, `${r.status} ${r.message}`);
+  return line;
+};
+const debt = (ledger.d?.items ?? []).find(
+  (x) =>
+    x.caseId && x.partyType === 'CUSTOMER' && Number(x.balanceAmount) > 5000,
 );
-const usable = (mList.d?.items ?? []).filter(
-  (m) => m.voucherType === 'RECEIPT' && Number(m.amount) >= 1_000_000,
-);
-const managementFor = (branch) =>
-  usable.find((m) => {
-    const scoped = [m.branchId, ...(m.branchIds ?? [])].filter(Boolean);
-    return !branch || !scoped.length || scoped.includes(branch);
-  }) ?? null;
-let debt = null;
+let cashBatchId = null;
 let management = null;
-for (const d of (ledger.d?.items ?? []).filter(
-  (x) => x.caseId && Number(x.balanceAmount) > 5000,
-)) {
-  const info = await call(`/api/v2/cases-garage/${d.caseId}`);
-  debt ??= d;
-  management = managementFor(info.d?.branchId ?? null);
-  if (management) {
-    debt = d;
-    break;
-  }
-}
 if (!debt) {
   console.error(`Không tìm được PDV còn phải thu (${ledger.status}).`);
   process.exit(1);
@@ -125,18 +135,55 @@ let warnVoucherId = null;
 let resultBatchId = null;
 let resultVoucherId = null;
 
-/** Sheet Đối chiếu: dòng 1–2 tổng, dòng 3 dải vùng, dòng 4 tiêu đề, dòng 5 ví dụ, dữ liệu từ dòng 6. */
-const RECON_HEADER_ROW = 4;
-const RECON_FIRST_DATA_ROW = 6;
 /** Tiêu đề bỏ hậu tố bắt buộc ` (*)`. */
+/** Sheet Đối soát: dòng 1–2 tổng, dòng 3 tiêu đề, dữ liệu từ dòng 4. */
+const WORK_HEADER_ROW = 3;
+const WORK_FIRST_ROW = 4;
+const NEW_SHEETS = [
+  'Đối soát',
+  'Thông tin phiếu',
+  'Thu chi',
+  'HĐ đầu ra',
+  'HĐ đầu vào',
+  'Sao kê',
+];
+const CATEGORY = 'Thu khách hàng';
 const headerOf = (ws, rowNo = 1) =>
   (ws.getRow(rowNo).values ?? []).map((h) =>
     typeof h === 'string' ? h.replace(/\s*\(\*\)$/, '') : h,
   );
-const noteOf = (cell) =>
-  typeof cell.note === 'string'
-    ? cell.note
-    : (cell.note?.texts ?? []).map((t) => t.text).join('');
+const plain = (cell) => cell.value?.result ?? cell.value ?? '';
+/** Sheet Đối soát của file vừa tải, kèm cách đọc và điền theo tên cột. */
+const workOf = (wb) => {
+  const ws = wb.getWorksheet('Đối soát');
+  const headers = headerOf(ws, WORK_HEADER_ROW);
+  const col = (h) => headers.indexOf(h);
+  const at = (n, h) => plain(ws.getRow(n).getCell(col(h)));
+  const rows = [];
+  for (let n = WORK_FIRST_ROW; n <= ws.rowCount; n++) rows.push(n);
+  const own = rows.filter((n) => at(n, 'Mã PDV'));
+  const sample = own.find((n) => at(n, 'Hạng mục') === CATEGORY);
+  const spare = rows.filter((n) => !at(n, 'Mã PDV'));
+  const set = (n, values) => {
+    for (const [h, v] of Object.entries(values))
+      ws.getRow(n).getCell(col(h)).value = v;
+  };
+  /** Điền một phiếu mới vào hàng trống ở cuối sheet, cùng hạng mục và đối tượng với hàng mẫu. */
+  const addVoucher = (index, amount, extra = {}) => {
+    const n = spare[index];
+    set(n, {
+      'Mã PDV': at(sample, 'Mã PDV'),
+      'Hạng mục': CATEGORY,
+      'Đối tượng': at(sample, 'Đối tượng'),
+      'Ngày (phiếu mới)': new Date(`${today}T05:00:00Z`),
+      'Số tiền (phiếu mới)': amount,
+      'Phương thức (phiếu mới)': 'Tiền mặt',
+      ...extra,
+    });
+    return n;
+  };
+  return { ws, headers, col, at, own, sample, spare, set, addVoucher };
+};
 const upload = (buffer, name) => {
   const f = new FormData();
   f.append('file', new Blob([buffer]), name);
@@ -151,6 +198,11 @@ const exportCase = async () => {
   if (r.ok) await wb.xlsx.load(r.d);
   return { r, wb };
 };
+const outHeaderRow = (ws) => {
+  for (let n = 1; n <= 5; n++)
+    if (headerOf(ws, n).includes('Mã hóa đơn')) return n;
+  return 1;
+};
 const linkedInvoiceIds = async () => {
   const r = await call(`${CASES}/${caseId}/linked-invoices`);
   const list = Array.isArray(r.d) ? r.d : (r.d?.items ?? []);
@@ -158,12 +210,22 @@ const linkedInvoiceIds = async () => {
 };
 
 try {
+  const info = await call(`${CASES}/${caseId}`);
+  management = await importCashLine(info.d?.branchId ?? null);
   // ---------- 0. Hóa đơn smoke (nháp, chiều Ra) ----------
   const serial = 'SMK26';
   const invoiceNo = `00${Date.now() % 10_000_000}`;
   const invoice = await call(INVOICES, {
     method: 'POST',
-    body: { invoiceNo, serialNo: serial, invoiceDate: today, direction: 'OUT' },
+    body: {
+      invoiceNo,
+      serialNo: serial,
+      invoiceDate: today,
+      direction: 'OUT',
+      preVatAmount: AMOUNT,
+      vatAmount: 0,
+      totalAmount: AMOUNT,
+    },
   });
   invoiceId = invoice.d?.id ?? null;
   check(
@@ -181,145 +243,81 @@ try {
       /filename/i.test(exported.disposition),
     `${exported.status} ${exported.message}`,
   );
-  const sheet = wb.getWorksheet('Đối chiếu');
-  const headers = headerOf(sheet, RECON_HEADER_ROW);
-  const hdr = sheet.getRow(RECON_HEADER_ROW);
-  const col = (name) => headers.indexOf(name);
+  const names = wb.worksheets
+    .filter((w) => w.state === 'visible')
+    .map((w) => w.name);
   check(
-    'A1b tiêu đề bắt buộc có (*), ô tiêu đề có ghi chú',
-    hdr.getCell(col('Loại')).value === 'Loại (*)' &&
-      hdr.getCell(col('Ghi chú')).value === 'Ghi chú' &&
-      /Bắt buộc/.test(noteOf(hdr.getCell(col('Số tiền')))),
-    JSON.stringify(hdr.values),
+    'A2 thứ tự sheet: sáu sheet mới trước, Đối chiếu và Hóa đơn cuối',
+    JSON.stringify(names) ===
+      JSON.stringify([...NEW_SHEETS, 'Đối chiếu', 'Hóa đơn']),
+    JSON.stringify(names),
   );
   check(
-    'A1c hàng 5 là ví dụ (Khóa dòng VD), cố định 4 hàng đầu và 2 cột đầu',
-    sheet.getRow(5).getCell(col('Khóa dòng')).value === 'VD' &&
-      sheet.views?.[0]?.ySplit === RECON_HEADER_ROW &&
-      sheet.views?.[0]?.xSplit === 2,
-    JSON.stringify(sheet.views),
+    'A2b hai sheet cũ bị khóa, tên file doi-soat-pdv',
+    ['Đối chiếu', 'Hóa đơn'].every(
+      (n) => wb.getWorksheet(n).sheetProtection?.sheet === true,
+    ) && /doi-soat-pdv/.test(exported.disposition),
+    exported.disposition,
   );
-  const bandText = JSON.stringify(sheet.getRow(3).values ?? []);
-  const revenueTotal = sheet.getRow(1).getCell(col('Tổng Doanh thu')).value;
+  const work = workOf(wb);
+  const caseCode = work.sample ? work.at(work.sample, 'Mã PDV') : '';
   check(
-    'A1e dòng 1 có SUM, dòng 3 có nhãn VÙNG ĐIỀN và CHỈ XEM, cột điền đứng trước cột xem',
-    String(revenueTotal?.formula ?? '').startsWith('SUM(') &&
-      bandText.includes('VÙNG ĐIỀN') &&
-      bandText.includes('CHỈ XEM') &&
-      col('Mã PDV') === 2 &&
-      col('Loại') < col('Hóa đơn đã gắn') &&
-      col('Mã phiếu') < col('Biển số xe'),
-    `${JSON.stringify(revenueTotal)} ${bandText.slice(0, 200)}`,
+    'A3 sheet Đối soát có hàng Thu khách hàng của PDV, Kết luận và Còn lại là công thức, còn hàng trống để điền',
+    !!work.sample &&
+      work.spare.length >= 200 &&
+      ['Kết luận', 'Còn lại', 'Tiền thu chi'].every(
+        (h) =>
+          typeof work.ws.getRow(work.sample).getCell(work.col(h)).value
+            ?.formula === 'string',
+      ),
+    `sample=${work.sample} spare=${work.spare.length} ${JSON.stringify(work.headers)}`,
   );
-  const invSheet = wb.getWorksheet('Hóa đơn');
-  const invHeaders = invSheet ? headerOf(invSheet) : [];
-  const icol = (name) => invHeaders.indexOf(name);
-  check(
-    'A1d có sheet Hóa đơn đủ cột, hàng 2 ví dụ',
-    !!invSheet &&
-      ['Mã PDV', 'Chiều', 'Ký hiệu', 'Số HĐ', 'MST người bán'].every(
-        (h) => icol(h) > 0,
-      ) &&
-      invSheet.getRow(2).getCell(icol('Khóa dòng')).value === 'VD',
-    JSON.stringify(invHeaders),
-  );
-  check(
-    'A2 có đủ cột chính',
-    ['Mã PDV', 'Mã phiếu', 'Loại', 'Số tiền', 'Phương thức', 'Nội dung'].every(
-      (h) => col(h) > 0,
-    ),
-    JSON.stringify(headers),
-  );
-  const isCaseRow = (r, c = col) =>
-    String(r.getCell(c('Khóa dòng')).value ?? '').startsWith('CASE:');
-  const caseRow = sheet.getRow(RECON_FIRST_DATA_ROW);
-  const revenue = caseRow.getCell(col('Tổng Doanh thu')).value;
-  check(
-    'A2b hàng 6 là dòng PDV: đủ cột Chi tiết trong kỳ, in đậm, khóa dòng CASE:',
-    isCaseRow(caseRow) &&
-      [
-        'STT',
-        'Biển số xe',
-        'Tổng Doanh thu',
-        'Còn phải thu',
-        'Lợi nhuận gộp',
-        'Hóa đơn đã gắn',
-      ].every((h) => col(h) > 0) &&
-      caseRow.getCell(col('Mã PDV')).font?.bold === true &&
-      (typeof revenue === 'number' || typeof revenue?.formula === 'string'),
-    JSON.stringify(caseRow.values).slice(0, 300),
-  );
-  let blank = 0;
-  let childRows = 0;
-  let childOutlined = true;
-  sheet.eachRow((r, n) => {
-    if (n <= RECON_FIRST_DATA_ROW) return;
-    if (!r.getCell(col('Mã PDV')).value) return;
-    if (isCaseRow(r)) return;
-    childRows++;
-    if (r.outlineLevel !== 1) childOutlined = false;
+  const outSheet = wb.getWorksheet('HĐ đầu ra');
+  const outHeaders = headerOf(outSheet, outHeaderRow(outSheet));
+  let invoiceCode = '';
+  outSheet.eachRow((r) => {
+    const code = String(plain(r.getCell(outHeaders.indexOf('Mã hóa đơn'))));
+    if (code.includes(serial) && code.includes(invoiceNo.replace(/^0+/, '')))
+      invoiceCode = code;
   });
   check(
-    'A2c dòng phiếu và dòng trống là cấp 2 dưới dòng PDV',
-    childRows > 0 && childOutlined && !caseRow.outlineLevel,
-    `children=${childRows} caseOutline=${caseRow.outlineLevel}`,
+    'A4 hóa đơn smoke chưa gắn PDV vẫn có trong sheet HĐ đầu ra',
+    !!invoiceCode,
+    JSON.stringify(outHeaders),
   );
-  sheet.eachRow((r, n) => {
-    if (n < RECON_FIRST_DATA_ROW || blank || isCaseRow(r)) return;
-    const filled = ['Mã phiếu', 'Loại', 'Số tiền'].some(
-      (h) => r.getCell(col(h)).value,
-    );
-    if (r.getCell(col('Mã PDV')).value && !filled) blank = n;
-  });
-  check('A3 có dòng trống của PDV để điền', blank > RECON_FIRST_DATA_ROW);
 
   // ---------- B. Điền 1 phiếu thu + 1 hóa đơn và xem trước ----------
-  const row = sheet.getRow(blank);
-  row.getCell(col('Loại')).value = 'Thu';
-  row.getCell(col('Ngày')).value = new Date(`${today}T05:00:00Z`);
-  row.getCell(col('Bên trả')).value = 'KH';
-  row.getCell(col('Số tiền')).value = AMOUNT;
-  row.getCell(col('Phương thức')).value = 'Tiền mặt';
-  row.getCell(col('Nội dung')).value = '1. KH thanh toán';
-  row.getCell(col('Ghi chú')).value = '[SMOKE] đối chiếu PDV';
-  if (invSheet) {
-    let free = 3;
-    while (invSheet.getRow(free).getCell(icol('Mã PDV')).value) free++;
-    const ir = invSheet.getRow(free);
-    ir.getCell(icol('Mã PDV')).value = sheet
-      .getRow(blank)
-      .getCell(col('Mã PDV')).value;
-    ir.getCell(icol('Chiều')).value = 'Ra';
-    ir.getCell(icol('Ký hiệu')).value = serial;
-    ir.getCell(icol('Số HĐ')).value = invoiceNo.replace(/^0+/, '');
-    ir.getCell(icol('Ghi chú')).value = '[SMOKE] gắn hóa đơn';
-  }
+  const newRow = work.addVoucher(0, AMOUNT, {
+    'Mã hóa đơn': invoiceCode,
+    'Ghi chú': '[SMOKE] đối soát PDV',
+  });
   const edited = Buffer.from(await wb.xlsx.writeBuffer());
-  const preview = await upload(edited, 'doi-chieu-pdv-smoke.xlsx');
+  const preview = await upload(edited, 'doi-soat-pdv-smoke.xlsx');
   const changes = preview.d?.changes ?? [];
   const creates = changes.filter((c) => c.kind === 'CREATE');
   const invoiceAdds = changes.filter(
     (c) => c.kind === 'LINK_ADD' && c.target === 'INVOICE',
   );
   check(
-    'B1 xem trước: 1 phiếu tạo mới + 1 gắn hóa đơn, không lỗi',
+    'B1 xem trước: 1 phiếu tạo mới + 1 gắn hóa đơn đúng hàng, không thay đổi nào khác, không lỗi',
     preview.ok &&
+      changes.length === 2 &&
       creates.length === 1 &&
+      creates[0].rowNumber === newRow &&
       invoiceAdds.length === 1 &&
       invoiceAdds[0].invoiceId === invoiceId &&
       !preview.d?.errors?.length,
-    `${preview.status} ${preview.message} ${JSON.stringify(preview.d?.errors)} ${JSON.stringify(changes).slice(0, 300)}`,
+    `${preview.status} ${preview.message} ${JSON.stringify(preview.d?.errors)} ${JSON.stringify(changes).slice(0, 400)}`,
   );
   const review = preview.d?.review;
   const reviewRows = (review?.groups ?? []).flatMap((g) => g.rows);
   const caseGroup = (review?.groups ?? []).find((g) => g.caseId === caseId);
   check(
-    'B2 xem trước có review: nhóm PDV, dòng tạo mới và dòng gắn hóa đơn, không lỗi',
+    'B2 xem trước có review: nhóm PDV, hàng của sheet Đối soát tạo mới, không lỗi',
     !!caseGroup &&
       review.counts.create === 1 &&
       review.counts.error === 0 &&
-      reviewRows.some((r) => r.sheet === 'RECON' && r.status === 'CREATE') &&
-      reviewRows.some((r) => r.sheet === 'INVOICE' && r.status === 'LINK') &&
+      reviewRows.some((r) => r.sheet === 'WORK' && r.status === 'CREATE') &&
       reviewRows.every((r) => Array.isArray(r.messages)),
     JSON.stringify(review?.counts ?? null),
   );
@@ -382,46 +380,35 @@ try {
   );
 
   // ---------- F. Lô 2: gắn sao kê cho phiếu vừa tạo ----------
-  // DB không có sao kê thu cùng chi nhánh với PDV còn nợ (vd. erp_demo): bỏ qua, không tạo dữ liệu giả.
-  if (!management) {
-    console.log(
-      `SKIP F gắn sao kê: không có dòng sao kê thu dùng được cho chi nhánh của PDV (usable=${usable.length})`,
-    );
-  }
   const second = await exportCase();
-  const s2 = second.wb.getWorksheet('Đối chiếu');
-  const h2 = headerOf(s2, RECON_HEADER_ROW);
+  const w2 = workOf(second.wb);
   const voucherCode = (await call(`${VOUCHERS}/${createdVoucherId}`)).d
     ?.voucherCode;
-  let voucherRow = 0;
-  s2.eachRow((r, n) => {
-    if (r.getCell(h2.indexOf('Mã phiếu')).value === voucherCode) voucherRow = n;
-  });
+  const voucherRow =
+    w2.own.find((n) => w2.at(n, 'Mã thu chi') === voucherCode) ?? 0;
   check(
-    'F1 file mới có dòng phiếu vừa tạo, hóa đơn đã gắn nằm ở sheet Hóa đơn',
-    voucherRow > RECON_FIRST_DATA_ROW &&
-      JSON.stringify(
-        second.wb.getWorksheet('Hóa đơn')?.getSheetValues() ?? [],
-      ).includes(serial),
+    'F1 file mới có hàng mang mã phiếu vừa tạo, hóa đơn đã cấn nằm cùng hạng mục',
+    voucherRow > 0 &&
+      w2.at(voucherRow, 'Hạng mục') === CATEGORY &&
+      Number(w2.at(voucherRow, 'Tiền thu chi')) === AMOUNT &&
+      w2.own.some(
+        (n) =>
+          w2.at(n, 'Mã hóa đơn') === invoiceCode &&
+          Number(w2.at(n, 'Tiền hóa đơn')) === AMOUNT,
+      ),
     `row=${voucherRow} code=${voucherCode}`,
   );
+  const same = await upload(second.r.d, 'doi-soat-pdv-smoke-same.xlsx');
   check(
-    'F1b dòng PDV liệt kê hóa đơn vừa gắn ở cột Hóa đơn đã gắn',
-    String(
-      s2.getRow(RECON_FIRST_DATA_ROW).getCell(h2.indexOf('Hóa đơn đã gắn'))
-        .value ?? '',
-    ).includes(serial),
-    String(
-      s2.getRow(RECON_FIRST_DATA_ROW).getCell(h2.indexOf('Hóa đơn đã gắn'))
-        .value,
-    ),
+    'F1b tải lên file không sửa gì: không có thay đổi, không lỗi',
+    same.ok && !same.d?.changes?.length && !same.d?.errors?.length,
+    `${same.status} ${same.message} ${JSON.stringify(same.d?.changes).slice(0, 300)} ${JSON.stringify(same.d?.errors)}`,
   );
-  if (management && voucherRow) {
-    s2.getRow(voucherRow).getCell(h2.indexOf('Mã dòng tiền')).value =
-      management.voucherCode;
+  if (voucherRow) {
+    w2.set(voucherRow, { 'Mã sao kê': management?.voucherCode });
     const p2 = await upload(
       Buffer.from(await second.wb.xlsx.writeBuffer()),
-      'doi-chieu-pdv-smoke-2.xlsx',
+      'doi-soat-pdv-smoke-2.xlsx',
     );
     const links = (p2.d?.changes ?? []).filter(
       (c) => c.kind === 'LINK_ADD' && c.target === 'MANAGEMENT',
@@ -442,7 +429,7 @@ try {
     const linkedVoucher = await call(`${VOUCHERS}/${createdVoucherId}`);
     check(
       'F3 áp lô 2: phiếu đã gắn sao kê',
-      a2.ok && linkedVoucher.d?.cashflowManagementId === management.id,
+      a2.ok && linkedVoucher.d?.cashflowManagementId === management?.id,
       `${a2.status} ${a2.message}`,
     );
     const r2 = await call(`${RECON}/${linkBatchId}/revert`, {
@@ -492,43 +479,25 @@ try {
     !(await linkedInvoiceIds()).includes(invoiceId),
   );
 
-  // ---------- G. Phiếu mới có Mã dòng tiền không tồn tại: cảnh báo, tạo phiếu không gắn ----------
+  // ---------- G. Phiếu mới có Mã sao kê không tồn tại: cảnh báo, tạo phiếu không gắn ----------
   const third = await exportCase();
-  const s3 = third.wb.getWorksheet('Đối chiếu');
-  const h3 = headerOf(s3, RECON_HEADER_ROW);
-  const c3 = (h) => h3.indexOf(h);
-  let blank3 = 0;
-  s3.eachRow((r, n) => {
-    if (n < RECON_FIRST_DATA_ROW || blank3) return;
-    if (String(r.getCell(c3('Khóa dòng')).value ?? '').startsWith('CASE:'))
-      return;
-    const filled = ['Mã phiếu', 'Loại', 'Số tiền'].some(
-      (h) => r.getCell(c3(h)).value,
-    );
-    if (r.getCell(c3('Mã PDV')).value && !filled) blank3 = n;
-  });
+  const w3 = workOf(third.wb);
   const missingCode = `SMOKE-KHONG-CO-${Date.now() % 100000}`;
-  const r3 = s3.getRow(blank3);
-  r3.getCell(c3('Loại')).value = 'Thu';
-  r3.getCell(c3('Ngày')).value = new Date(`${today}T05:00:00Z`);
-  r3.getCell(c3('Bên trả')).value = 'KH';
-  r3.getCell(c3('Số tiền')).value = AMOUNT;
-  r3.getCell(c3('Phương thức')).value = 'Tiền mặt';
-  r3.getCell(c3('Mã dòng tiền')).value = missingCode;
-  r3.getCell(c3('Nội dung')).value = '1. KH thanh toán';
-  r3.getCell(c3('Ghi chú')).value = '[SMOKE] Mã dòng tiền sai';
+  const blank3 = w3.addVoucher(0, AMOUNT, {
+    'Mã sao kê': missingCode,
+    'Ghi chú': '[SMOKE] Mã sao kê sai',
+  });
   const p3 = await upload(
     Buffer.from(await third.wb.xlsx.writeBuffer()),
-    'doi-chieu-pdv-smoke-3.xlsx',
+    'doi-soat-pdv-smoke-3.xlsx',
   );
   const warned = (p3.d?.changes ?? []).filter((c) => c.kind === 'CREATE');
   const warnRow = (p3.d?.review?.groups ?? [])
     .flatMap((g) => g.rows)
-    .find((r) => r.rowNumber === blank3 && r.sheet === 'RECON');
+    .find((r) => r.rowNumber === blank3 && r.sheet === 'WORK');
   check(
-    'G1 Mã dòng tiền không tồn tại: cảnh báo kèm gợi ý, không phải lỗi',
+    'G1 Mã sao kê không tồn tại: cảnh báo kèm gợi ý, không phải lỗi',
     p3.ok &&
-      blank3 > 0 &&
       warned.length === 1 &&
       warned[0].conflict === true &&
       warned[0].warning?.message?.includes('không tồn tại') &&
@@ -563,48 +532,29 @@ try {
       warnVoucherId = null;
     }
   }
+  const noWork = await exportCase();
+  noWork.wb.removeWorksheet(noWork.wb.getWorksheet('Đối soát').id);
+  const p4 = await upload(
+    Buffer.from(await noWork.wb.xlsx.writeBuffer()),
+    'doi-soat-pdv-smoke-4.xlsx',
+  );
+  check(
+    'G4 file mới bị xóa sheet Đối soát: chặn, nhắc tải lại file',
+    p4.status === 400 && /tải lại file/.test(p4.message),
+    `${p4.status} ${p4.message}`,
+  );
   // ---------- H. Lô chờ tự bỏ, bỏ tay, file kết quả sau khi áp một phần ----------
   const fourth = await exportCase();
-  const s4 = fourth.wb.getWorksheet('Đối chiếu');
-  const h4 = headerOf(s4, RECON_HEADER_ROW);
-  const c4 = (h) => h4.indexOf(h);
-  const isFilled = (r) =>
-    ['Mã phiếu', 'Loại', 'Số tiền'].some((h) => r.getCell(c4(h)).value);
-  let blank4 = 0;
-  let spare4 = 0;
-  s4.eachRow({ includeEmpty: true }, (r, n) => {
-    if (n < RECON_FIRST_DATA_ROW) return;
-    const key = String(r.getCell(c4('Khóa dòng')).value ?? '');
-    if (key.startsWith('CASE:') || isFilled(r)) return;
-    if (!blank4 && r.getCell(c4('Mã PDV')).value) blank4 = n;
-    else if (blank4 && !spare4 && !r.getCell(c4('Mã PDV')).value && !key)
-      spare4 = n;
-  });
-  const caseCode4 = blank4
-    ? s4.getRow(blank4).getCell(c4('Mã PDV')).value
-    : null;
-  const fill = (n, amount, note) => {
-    const r = s4.getRow(n);
-    r.getCell(c4('Mã PDV')).value = caseCode4;
-    r.getCell(c4('Loại')).value = 'Thu';
-    r.getCell(c4('Ngày')).value = new Date(`${today}T05:00:00Z`);
-    r.getCell(c4('Bên trả')).value = 'KH';
-    r.getCell(c4('Số tiền')).value = amount;
-    r.getCell(c4('Phương thức')).value = 'Tiền mặt';
-    r.getCell(c4('Nội dung')).value = '1. KH thanh toán';
-    r.getCell(c4('Ghi chú')).value = note;
-  };
-  if (blank4 && spare4) {
-    fill(blank4, AMOUNT, '[SMOKE] H áp');
-    fill(spare4, 500, '[SMOKE] H bỏ qua');
-  }
+  const w4 = workOf(fourth.wb);
+  const blank4 = w4.addVoucher(0, AMOUNT, { 'Ghi chú': '[SMOKE] H áp' });
+  const spare4 = w4.addVoucher(1, 500, { 'Ghi chú': '[SMOKE] H bỏ qua' });
   const buf4 = Buffer.from(await fourth.wb.xlsx.writeBuffer());
   const historyOf = async (id) => {
     const h = await call(`${RECON}/history?page=1&limit=50&caseId=${caseId}`);
     return (h.d?.items ?? []).find((x) => x.id === id);
   };
-  const pA = await upload(buf4, 'doi-chieu-pdv-smoke-4a.xlsx');
-  const pB = await upload(buf4, 'doi-chieu-pdv-smoke-4b.xlsx');
+  const pA = await upload(buf4, 'doi-soat-pdv-smoke-4a.xlsx');
+  const pB = await upload(buf4, 'doi-soat-pdv-smoke-4b.xlsx');
   const histA = await historyOf(pA.d?.batchId);
   check(
     'H1 upload lại cùng file xuất: lô chờ trước thành DISCARDED',
@@ -634,7 +584,7 @@ try {
       aB.status === 409,
     `${dB.status} ${dB2.status} ${aB.status} ${aB.message}`,
   );
-  const pC = await upload(buf4, 'doi-chieu-pdv-smoke-4c.xlsx');
+  const pC = await upload(buf4, 'doi-soat-pdv-smoke-4c.xlsx');
   const pick = (pC.d?.changes ?? []).find(
     (c) => c.kind === 'CREATE' && c.rowNumber === blank4,
   );
@@ -662,8 +612,8 @@ try {
     const f = await call(`${RECON}/${pC.d?.batchId}/file?variant=result`);
     const wb5 = new ExcelJS.Workbook();
     if (f.ok && Buffer.isBuffer(f.d)) await wb5.xlsx.load(f.d);
-    const ws5 = wb5.getWorksheet('Đối chiếu');
-    const hdr5 = ws5 ? ws5.getRow(RECON_HEADER_ROW).values : [];
+    const ws5 = wb5.getWorksheet('Đối soát');
+    const hdr5 = ws5 ? ws5.getRow(WORK_HEADER_ROW).values : [];
     const col5 = (hdr5 ?? []).indexOf('Kết quả');
     const at = (n) =>
       ws5 && col5 > 0 ? ws5.getRow(n).getCell(col5).value : null;
@@ -695,6 +645,33 @@ try {
       resultVoucherId = null;
     }
   }
+  // ---------- I. Hàng điền thiếu ----------
+  const fifth = await exportCase();
+  const w5 = workOf(fifth.wb);
+  const bad = w5.addVoucher(0, AMOUNT, { 'Phương thức (phiếu mới)': null });
+  const lonely = w5.spare[1];
+  w5.set(lonely, {
+    'Mã PDV': caseCode,
+    'Hạng mục': CATEGORY,
+    'Đối tượng': w5.at(w5.sample, 'Đối tượng'),
+    'Mã hóa đơn': 'KHONG-CO-999',
+  });
+  const pI = await upload(
+    Buffer.from(await fifth.wb.xlsx.writeBuffer()),
+    'doi-soat-pdv-smoke-5.xlsx',
+  );
+  const failedRows = (pI.d?.errors ?? []).map((e) => e.rowNumber);
+  check(
+    'I1 thiếu Phương thức, hóa đơn không tồn tại: báo lỗi đúng hàng kèm gợi ý, không có thay đổi để áp',
+    pI.ok &&
+      !pI.d?.changes?.length &&
+      failedRows.includes(bad) &&
+      failedRows.includes(lonely) &&
+      pI.d.errors.every((e) => e.sheet === 'WORK' && e.hint),
+    `${pI.status} ${pI.message} ${JSON.stringify(pI.d?.errors)}`,
+  );
+  if (pI.d?.batchId)
+    await call(`${RECON}/${pI.d.batchId}/discard`, { method: 'POST' });
 } finally {
   if (resultBatchId && resultVoucherId) {
     const r = await call(`${RECON}/${resultBatchId}/revert`, {
@@ -735,6 +712,12 @@ try {
       method: 'POST',
     });
     console.log(`CLEANUP hủy phiếu ${createdVoucherId} -> ${r.status}`);
+  }
+  if (cashBatchId) {
+    const r = await call(`${MANAGEMENTS}/batch/${cashBatchId}`, {
+      method: 'DELETE',
+    });
+    console.log(`CLEANUP rollback dòng sổ quỹ smoke -> ${r.status}`);
   }
   if (invoiceId) {
     if ((await linkedInvoiceIds()).includes(invoiceId)) {

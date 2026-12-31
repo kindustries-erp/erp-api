@@ -103,4 +103,15 @@ describe('InvoiceLinesExportJobsService', () => {
       'MST đối tác: 0300000001 · Hóa đơn bán ra · Tìm kiếm: lốp · Đang lọc theo: ĐVT',
     );
   });
+
+  it('dòng mô tả file ghi Kỳ đang lọc', () => {
+    expect(
+      describeInvoiceLinesExport({
+        direction: 'IN',
+        date_ranges: JSON.stringify({
+          periodDate: { from: '2026-12-01', to: '2026-12-31' },
+        }),
+      }),
+    ).toBe('Hóa đơn mua vào · Kỳ: 2026-12-01 – 2026-12-31');
+  });
 });

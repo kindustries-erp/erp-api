@@ -69,7 +69,7 @@ function asDownload(res: Response, fileName: string, buffer: Buffer) {
   return new StreamableFile(buffer);
 }
 
-/** Đối chiếu thu chi phiếu dịch vụ bằng file Excel: tải, xem trước, áp dụng tạo phiếu, lịch sử, hoàn tác. */
+/** Đối soát thu chi, hóa đơn phiếu dịch vụ bằng file Excel: tải, xem trước, áp dụng tạo phiếu, lịch sử, hoàn tác. */
 @ApiTags('cashflow-garage')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -79,7 +79,7 @@ export class ReconciliationGarageController {
 
   @RequirePermissions(perm(ErpAction.READ))
   @audit('RECONCILIATION_EXPORT')
-  @ApiOperation({ summary: 'Tải file đối chiếu thu chi PDV (Excel)' })
+  @ApiOperation({ summary: 'Tải file đối soát thu chi, hóa đơn PDV (Excel)' })
   @Post('export')
   async export(
     @Body() dto: ExportReconciliationGarageDto,

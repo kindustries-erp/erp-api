@@ -423,7 +423,23 @@ Nằm ở `src/kgara-api-core/helpers/`; web có bản sao ở `modules/garage/u
 ## Gắn sao kê và cấn trừ HĐ cho phiếu thu (2026-12-07, KINDU-3522)
 Quy trình đối chiếu sao kê với phiếu thu và HĐ nằm ở skill `debts-flow-garage` (mục "Dọn phiếu thu"). Quy tắc nghiệp vụ: một giao dịch sao kê chỉ gắn một phiếu thu và cấn trừ không vượt số tiền sao kê hay tổng HĐ; dòng "Chuyển vốn nội bộ" không phải tiền khách trả; nội dung "3. BH thanh toán" ↔ `payer_type = BH`, "1. KH thanh toán" ↔ `KH`.
 
-## Đối chiếu thu chi phiếu dịch vụ bằng Excel (2026-12-17, KINDU-4995)
+## Đối soát thu chi và hóa đơn phiếu dịch vụ bằng Excel (2026-12-31, KINDU-6942)
+
+Mục này là hiện hành. Các gạch đầu dòng từ "Thư mục" trở xuống mô tả nền có từ KINDU-4995; chỗ nói về việc điền sheet `Đối chiếu`, `Hóa đơn` chỉ còn đúng với file tải từ bản cũ.
+
+- **Sheet**: `Đối soát`, `Thông tin phiếu`, `Thu chi`, `HĐ đầu ra`, `HĐ đầu vào`, `Sao kê`, rồi `Đối chiếu`, `Hóa đơn` (khóa, chỉ tham khảo). Tên file `doi-soat-pdv-<kỳ hoặc mã phiếu>.xlsx`. Cột khai báo một chỗ ở `helpers/reconciliation-garage-work-columns.ts`.
+- **Đối soát**: mỗi hàng là một hạng mục (khoản của `debts_garage`: Thu khách hàng, Thu bảo hiểm, Chi nhà cung cấp, Chi hoa hồng) với tối đa một mã thu chi, một mã sao kê, một mã hóa đơn. Số phải thu/trả và Kết luận chỉ ở hàng đầu của hạng mục. 200 hàng trống cuối có sẵn công thức.
+- **Sheet nguồn**: toàn bộ chứng từ trong kỳ kể cả chưa gắn, cộng chứng từ ngoài kỳ đã gắn với phiếu trong file. Hóa đơn chỉ đọc `finance_invoices`. File một phiếu lấy từ đầu tháng của phiếu tới ngày tải.
+- **Công thức** (`-work-formulas`, `-work-calc`): chỉ quét vùng có dữ liệu, không XLOOKUP/TEXTJOIN, không lấy số từ hai sheet cũ. Mọi ô ghi kèm `result`; sửa công thức thì sửa cả hai file và so lại bằng LibreOffice.
+- **Quy tắc**: chỉ phiếu thu chi "Chuyển khoản" của phiếu có xuất hóa đơn mới báo thiếu sao kê; hoa hồng, vật tư kho không đòi hóa đơn; lệch tới 1 đồng là khớp. Lợi nhuận chỉ tính phiếu Hoàn thành, dòng tổng loại phiếu hủy.
+- **Tải lên**: đọc sheet `Đối soát` (`-work-parse`, `-work-changes`, `-work-checks`, `ReconciliationGarageWorkPreviewService`). File chỉ THÊM: phiếu mới (Mã thu chi trống, điền Ngày, Số tiền, Phương thức), sao kê cho phiếu chưa gắn, hóa đơn cho hạng mục. Sửa Mã PDV, Hạng mục, Đối tượng của hàng có sẵn là lỗi; ô có sẵn khác bị sửa thì chỉ hiện để xem. Vượt số còn nợ là cảnh báo phải tự chọn, riêng hoa hồng là lỗi.
+- **Áp dụng**: phiếu mới trừ đúng khoản của hàng (`caseSplits.debtLines`). Hóa đơn cấn vào khoản qua `DebtInvoicesCommandService.allocateWithin`; sổ cấn bắt buộc có khóa, dùng `recon:<batchId>:<changeId>`. Hoàn tác gỡ theo thứ tự ngược.
+- **File bản cũ**: ảnh chụp không có `snapshot.work` thì đọc hai sheet cũ như trước. File mới bị xóa sheet `Đối soát` thì 400.
+- **Quyền** (`ReconciliationGarageAccessService`): hóa đơn cần `INVOICES:READ`, ngân hàng `BANK_STATEMENTS:READ`, sổ quỹ `CASH_STATEMENTS:READ`; thiếu thì sheet ghi "Không có quyền xem" và không báo thiếu. Tải lại file từ lịch sử kiểm đủ quyền có lúc xuất. Áp hóa đơn cần thêm `GARAGE_DEBTS:UPDATE`. Người có `ErpResource.ATTACHMENTS` READ vẫn mở được file ở trang Tệp đính kèm, không qua kiểm tra này.
+- **Giới hạn**: 10.000 dòng mỗi sheet nguồn, 10 MB. Đo trên `erp_demo`: 802 phiếu, 2,1 MB, 4,3 giây.
+- **Đã biết**: sheet cũ `Đối chiếu` ghi số còn nợ chặn ở 0 nhưng công thức ra số âm khi thu dư, nên Excel tính lại sẽ khác vài ô.
+- **Kiểm tra**: jest như cuối mục; smoke tự nhập một dòng sổ quỹ, một hóa đơn rồi dọn; E2E `garage-case-reconciliation` ở erp-web.
+
 
 - **Thư mục**: `src/v2/modules/cashflow-garage/reconciliation/` (module `ReconciliationGarageModule`, đăng ký trong `app.module.ts`), route `api/v2/cashflow-garage/reconciliation`: `POST export` (`{dateFrom,dateTo}` hoặc `{caseIds}`), `POST preview` (multipart), `GET history?caseId=`, `GET :id`, `GET :id/file`, `POST :id/apply`, `POST :id/revert` (`dryRun`). Quyền: READ cho export/history/file, CREATE cho preview/apply, CREATE + DELETE cho revert. Audit `RECONCILIATION_EXPORT/APPLY/REVERT`.
 - **Không theo chi nhánh** (anh chốt 2026-12-17, KINDU-5018): garage coi chi nhánh là field tùy chọn. Controller không đọc `x-erp-branch-id`; export lấy mọi PDV trong kỳ, preview không chặn PDV khác chi nhánh, lịch sử và lô không lọc theo chi nhánh. Phiếu tạo ra lấy chi nhánh của PDV (`recordVoucherWithin` với `branchId` undefined). Cột `branch_id` của lô giữ nhưng luôn null. Chỉ còn kiểm mã dòng tiền phải dùng được cho chi nhánh của PDV.

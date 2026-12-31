@@ -169,6 +169,7 @@ import { AiHubUsageLog } from '@/v2/modules/ai-hub-gateway/entities/ai-hub-usage
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity'; // api-v2-module:users-management:entity-imports
 import { AuthSession } from '@/v2/modules/auth-sessions/entities/auth-session.entity'; // api-v2-module:auth-sessions:entity-imports
 import { GarageCustomer } from '@/v2/modules/customers-garage/entities/garage-customer.entity';
+import { VatRateSetting } from '@/v2/modules/vat-rate-settings/entities/vat-rate-setting.entity';
 import { CustomerCareSettingGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-setting-garage.entity';
 import { CustomerCareMessageGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-message-garage.entity';
 import { CustomerCareFeedbackGarage } from '@/v2/modules/customer-care-garage/entities/customer-care-feedback-garage.entity';
@@ -342,6 +343,7 @@ const entities = [
   UsersManagement, // api-v2-module:users-management:entities
   AuthSession, // api-v2-module:auth-sessions:entities
   GarageCustomer,
+  VatRateSetting,
   CustomerCareSettingGarage,
   CustomerCareMessageGarage,
   CustomerCareFeedbackGarage,

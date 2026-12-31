@@ -24,12 +24,19 @@ import type {
   ReconciliationGarageReviewSheet,
   ReconciliationGarageReviewStatus,
 } from './reconciliation-garage-review.types';
+import { WORK_COLUMNS } from './reconciliation-garage-work-columns';
+import type {
+  WorkParsedRow,
+  WorkReadKey,
+} from './reconciliation-garage-work-parse.helper';
 import type { ReconciliationGarageExportSnapshot } from './reconciliation-garage.types';
 
 export interface ReconciliationGarageReviewInput {
   snapshot: ReconciliationGarageExportSnapshot;
   parsedRows: ReconciliationGarageParsedRow[];
   invoiceRows: ReconciliationGarageInvoiceParsedRow[] | null;
+  /** Dòng sheet Đối soát; có thì hai danh sách trên rỗng. */
+  workRows: WorkParsedRow[] | null;
   uploaded: ReconciliationGarageUploadedRow[];
   current: ReconciliationGarageCurrent;
   changes: ReconciliationGarageChange[];
@@ -41,11 +48,27 @@ const MISSING_TEXT =
 
 const sheetOfChange = (
   c: ReconciliationGarageChange,
-): ReconciliationGarageReviewSheet =>
-  c.target === 'INVOICE' ? 'INVOICE' : 'RECON';
+): ReconciliationGarageReviewSheet => {
+  if (c.id.startsWith('work:')) return 'WORK';
+  return c.target === 'INVOICE' ? 'INVOICE' : 'RECON';
+};
 const rowId = (sheet: ReconciliationGarageReviewSheet, rowNumber: number) =>
   `${sheet}:${rowNumber}`;
-const headerOf = (field: string) =>
+const WORK_FIELD_HEADERS: Record<string, string> = {
+  debtAmount: headerOfWork('amount'),
+  voucherCode: headerOfWork('voucherCode'),
+  managementCode: headerOfWork('statementCode'),
+  invoice: headerOfWork('invoiceCode'),
+};
+function headerOfWork(key: string): string {
+  return WORK_COLUMNS.work.find((c) => c.key === key)?.header ?? key;
+}
+const headerOf = (c: ReconciliationGarageChange) => {
+  const field = c.field ?? '';
+  if (sheetOfChange(c) === 'WORK') return WORK_FIELD_HEADERS[field] ?? field;
+  return legacyHeaderOf(field);
+};
+const legacyHeaderOf = (field: string) =>
   RECONCILIATION_GARAGE_COLUMNS.find((c) => c.key === field)?.header ?? field;
 
 function toCells(
@@ -59,6 +82,25 @@ function toCells(
   }
   return out;
 }
+
+/** Ô sheet Đối soát theo tên cột chung của bản xem trước. */
+const WORK_CELLS: Record<string, WorkReadKey> = {
+  caseCode: 'caseCode',
+  category: 'category',
+  partner: 'party',
+  debtAmount: 'amount',
+  voucherCode: 'voucherCode',
+  date: 'newDate',
+  amount: 'newAmount',
+  method: 'newMethod',
+  managementCode: 'statementCode',
+  invoiceNo: 'invoiceCode',
+  note: 'note',
+};
+const workCells = (row: WorkParsedRow): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(WORK_CELLS).map(([key, from]) => [key, row.cells[from]]),
+  );
 
 function changeMessages(
   c: ReconciliationGarageChange,
@@ -80,9 +122,16 @@ function changeMessages(
       : [];
   }
   if (c.kind === 'LINK_ADD') {
-    const what = c.target === 'INVOICE' ? 'hóa đơn' : 'Mã dòng tiền';
+    const what = c.target === 'INVOICE' ? 'hóa đơn' : 'sao kê';
+    const part = c.invoiceAmount
+      ? `, cấn ${c.invoiceAmount.toLocaleString('vi-VN')} vào hạng mục`
+      : '';
     return [
-      { level: 'INFO', text: `Gắn ${what} ${c.after ?? ''}`, hint: null },
+      {
+        level: 'INFO',
+        text: `Gắn ${what} ${c.after ?? ''}${part}`,
+        hint: null,
+      },
     ];
   }
   if (c.kind === 'MISMATCH') {
@@ -90,7 +139,7 @@ function changeMessages(
     return [
       {
         level: 'INFO',
-        text: `${headerOf(c.field ?? '')}: "${c.before ?? ''}" → "${c.after ?? ''}"${now}`,
+        text: `${headerOf(c)}: "${c.before ?? ''}" → "${c.after ?? ''}"${now}`,
         hint: RECONCILIATION_GARAGE_HINTS.mismatch,
       },
     ];
@@ -226,6 +275,25 @@ export function buildReconciliationGarageReview(
       () =>
         snapInvoice.get(String(p.cells.rowKey))?.caseId ??
         byCode(p.cells.caseCode),
+      null,
+    );
+  }
+  const workCaseIds = new Map(
+    Object.entries(snapshot.work?.caseCodes ?? {}).map(([code, id]) => [
+      code.toUpperCase(),
+      id,
+    ]),
+  );
+  for (const p of input.workRows ?? []) {
+    // Hàng trống cuối sheet chỉ có công thức, không đưa vào bản xem trước.
+    if (!p.cells.caseCode && !errorsAt.has(rowId('WORK', p.rowNumber))) {
+      continue;
+    }
+    place(
+      'WORK',
+      p.rowNumber,
+      workCells(p),
+      () => workCaseIds.get(`${p.cells.caseCode ?? ''}`.toUpperCase()) ?? null,
       null,
     );
   }

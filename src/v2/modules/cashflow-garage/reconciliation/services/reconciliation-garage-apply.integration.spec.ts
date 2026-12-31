@@ -7,6 +7,7 @@ import {
 import { FlowRejectedException } from '@/v2/core/flows/base';
 import { CaseInvoiceLinkGarage } from '@/v2/modules/cases-garage/entities/case-invoice-link-garage.entity';
 import type { CaseLinkedInvoiceCommandService } from '@/v2/modules/cases-garage/services/case-linked-invoice-command.service';
+import type { DebtInvoicesCommandService } from '@/v2/modules/debt-invoices-garage/services/debt-invoices-command.service';
 
 import { CashflowVoucherGarageCommandService } from '../../services/cashflow-voucher-garage-command.service';
 import { GarageAllocationSyncService } from '../../services/garage-allocation-sync.service';
@@ -184,6 +185,15 @@ function setup() {
     ),
     afterCommit: jest.fn().mockResolvedValue(undefined),
   };
+  const debtInvoices = {
+    allocateWithin: jest.fn().mockResolvedValue({
+      outcome: { data: { created: [{ id: 'al-1' }], reversedIds: [] } },
+      linked: new Map([
+        ['case-1', { created: [{ id: 'lk-1' }], excludeFromDebt: null }],
+      ]),
+    }),
+    releaseWithin: jest.fn().mockResolvedValue({}),
+  };
   const linkService = links as unknown as GarageVoucherManagementLinkService;
   const service = new ReconciliationGarageApplyService(
     db.dataSource,
@@ -196,12 +206,13 @@ function setup() {
     new ReconciliationGarageLinkApplyService(
       linkService,
       invoices as unknown as CaseLinkedInvoiceCommandService,
+      debtInvoices as unknown as DebtInvoicesCommandService,
     ),
     new ReconciliationGarageBatchService(),
   );
   db.seedCase();
   db.seedDebt({});
-  return { db, service, links, events, invoices, invoiceRows };
+  return { db, service, links, events, invoices, invoiceRows, debtInvoices };
 }
 
 const draft = (
@@ -628,5 +639,63 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     const { data: dry } = await service.revert(id, true, caller);
     expect(dry.revertable).toEqual([]);
     expect(dry.skipped).toHaveLength(1);
+  });
+
+  it('phiếu mới từ sheet Đối soát: trừ đúng khoản của hàng, không để hệ thống tự chia', async () => {
+    const { db, service } = setup();
+    const insurer = db.seedDebt({ partyType: 'INSURER', partyKey: '' });
+    const id = seedBatch(db, [
+      {
+        draft: draft({
+          debtLine: {
+            debtId: insurer.id,
+            partyType: 'INSURER',
+            partyKey: '',
+          },
+        }),
+      },
+    ]);
+    await service.apply(id, ['create:3'], caller);
+    const [customer, target] = db.debts();
+    expect(customer.settledAmount).toBe('0.00');
+    expect(target.settledAmount).toBe('300.00');
+    expect(db.vouchers()[0].caseId).toBe('case-1');
+    const { data: dry } = await service.revert(id, true, caller);
+    expect(dry.revertable).toHaveLength(1);
+  });
+
+  it('hóa đơn theo hạng mục: cấn vào khoản, lưu mã để hoàn tác; hoàn tác gỡ cấn rồi gỡ liên kết', async () => {
+    const { db, service, debtInvoices, invoices, invoiceRows } = setup();
+    invoiceRows().push({ id: 'lk-1', caseId: 'case-1', invoiceId: 'inv-1' });
+    const id = seedBatch(db, [
+      invoiceChange({ debtId: 'd1', invoiceAmount: 500 }),
+    ]);
+    await service.apply(id, ['invoice:add:3'], caller);
+    expect(debtInvoices.allocateWithin).toHaveBeenCalledWith(
+      expect.anything(),
+      { branchId: undefined, strictBranchId: undefined },
+      [{ invoiceId: 'inv-1', debtId: 'd1', amount: 500 }],
+      // Sổ cấn hóa đơn từ chối lệnh không có khóa
+      expect.objectContaining({ idempotencyKey: `recon:${id}:invoice:add:3` }),
+    );
+    expect(invoices.linkInTransaction).not.toHaveBeenCalled();
+    expect(invoices.afterCommit).toHaveBeenCalledTimes(1);
+    expect(db.rows(ReconciliationBatchGarage)[0].changes[0]).toMatchObject({
+      allocationIds: ['al-1'],
+      linkId: 'lk-1',
+    });
+
+    const query = db.manager.query.bind(db.manager);
+    jest
+      .spyOn(db.manager, 'query')
+      .mockImplementation((sql: string, params?: unknown[]) => {
+        if (sql.includes('count(*)::int AS n'))
+          return Promise.resolve([{ n: 1 }]);
+        if (sql.includes(') AS ok')) return Promise.resolve([{ ok: true }]);
+        return query(sql, params);
+      });
+    await service.revert(id, false, caller);
+    expect(debtInvoices.releaseWithin.mock.calls[0][2]).toEqual(['al-1']);
+    expect(invoices.unlinkInTransaction).toHaveBeenCalledTimes(1);
   });
 });

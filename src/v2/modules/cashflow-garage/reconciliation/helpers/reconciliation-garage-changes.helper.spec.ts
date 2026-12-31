@@ -278,7 +278,7 @@ describe('checkReconciliationGarageCreates', () => {
         hint: expect.stringContaining('tải file mới'),
       },
     });
-    expect(both.warning?.message).toContain('sau khi tải file. Mã dòng tiền');
+    expect(both.warning?.message).toContain('sau khi tải file. Mã sao kê');
     expect(both.warning?.hint).toContain('Sổ dòng tiền');
     expect(out.errors).toEqual([]);
   });

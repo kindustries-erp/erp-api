@@ -104,6 +104,7 @@ import { VehicleCheckTemplatesGarageModule } from './v2/modules/vehicle-check-te
 import { UsersManagementModule } from './v2/modules/users-management/users-management.module'; // api-v2-module:users-management:app-imports
 import { AuthSessionsModule } from './v2/modules/auth-sessions/auth-sessions.module'; // api-v2-module:auth-sessions:app-imports
 import { CompanyProfileManagementModule } from './v2/modules/company-profile-management/company-profile-management.module'; // api-v2-module:company-profile-management:app-imports
+import { VatRateSettingsModule } from './v2/modules/vat-rate-settings/vat-rate-settings.module'; // api-v2-module:vat-rate-settings:app-imports
 import {
   isPgSslDisabled,
   resolvePgConnection,
@@ -275,6 +276,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     UsersManagementModule, // api-v2-module:users-management:app-modules
     AuthSessionsModule, // api-v2-module:auth-sessions:app-modules
     CompanyProfileManagementModule, // api-v2-module:company-profile-management:app-modules
+    VatRateSettingsModule, // api-v2-module:vat-rate-settings:app-modules
     GarageCustomersModule,
     CustomerCareGarageModule,
     ChartOfAccountsManagementModule, // api-v2-module:chart-of-accounts-management:app-modules
