@@ -135,9 +135,6 @@ const INSURANCE_ONLY = [
   'penaltyAmount',
 ] as const;
 
-/** Thuế suất mặc định (%) khi tính thuế phần chia bảo hiểm mà các dòng không có VAT. */
-export const DEFAULT_INSURANCE_VAT_RATE = 8;
-
 /** Cờ tính thuế phần chia bảo hiểm/khách; chưa chọn thì theo "Khách muốn xuất hóa đơn". */
 export const resolveInsuranceSplitWithTax = (
   q: Pick<NativeQuote, 'insuranceSplitWithTax' | 'wantsInvoice'>,
@@ -146,7 +143,8 @@ export const resolveInsuranceSplitWithTax = (
 /**
  * Xe bảo hiểm: BH trả = sau chế tài × (1 + thuế), tổng = sau chiết khấu × (1 + thuế),
  * khách trả phần còn lại (miễn thường + chế tài − nội bộ thanh toán, có thuế). Không tính thuế thì thuế = 0.
- * Thuế lấy theo VAT bình quân của dòng; dòng không có VAT thì dùng 8%.
+ * Thuế lấy theo VAT bình quân của dòng; dòng không có VAT thì dùng mức mặc định
+ * đang cài (`vat_rate_settings`).
  */
 function splitInsurance(
   q: NativeQuote,
@@ -155,6 +153,7 @@ function splitInsurance(
   afterDiscount: number,
   afterPenalty: number,
   internalPaid: number,
+  defaultVatRate: number | null,
 ): { totalWithTax: number; insurer: number } {
   if (!resolveInsuranceSplitWithTax(q)) {
     return {
@@ -163,8 +162,11 @@ function splitInsurance(
     };
   }
   const lineRatio = preTax > 0 ? withTax / preTax : 1;
-  const ratio =
-    lineRatio > 1 ? lineRatio : 1 + DEFAULT_INSURANCE_VAT_RATE / 100;
+  if (lineRatio <= 1 && defaultVatRate === null)
+    throw new BadRequestException(
+      'Chưa cài đặt thuế suất VAT mặc định. Hãy thêm ở Thiết lập chung, Thuế suất VAT.',
+    );
+  const ratio = lineRatio > 1 ? lineRatio : 1 + n(defaultVatRate) / 100;
   return {
     totalWithTax: r2((afterDiscount - internalPaid) * ratio),
     insurer: r2(afterPenalty * ratio),
@@ -177,6 +179,8 @@ export interface PriceQuoteOptions {
    * báo giá nên giữa chừng phần khách trả có thể nhỏ tạm thời, lúc đó chỉ trừ tới hết phần khách trả.
    */
   checkInternal?: boolean;
+  /** Thuế suất (%) cho xe bảo hiểm có tính thuế mà các dòng không có VAT; lấy từ `findDefaultVatRate`. */
+  defaultVatRate?: number | null;
 }
 
 /**
@@ -186,7 +190,7 @@ export interface PriceQuoteOptions {
 export function priceNativeQuote(
   lines: ReadonlyArray<QuoteLineAmounts>,
   quote: NativeQuote | null,
-  { checkInternal = true }: PriceQuoteOptions = {},
+  { checkInternal = true, defaultVatRate = null }: PriceQuoteOptions = {},
 ): NativeQuotePricing {
   const preTax = r2(lines.reduce((s, l) => s + n(l.amountBeforeTax), 0));
   const withTax = r2(lines.reduce((s, l) => s + n(l.amountWithTax), 0));
@@ -235,6 +239,7 @@ export function priceNativeQuote(
           afterDiscount,
           afterPenalty,
           internalPaid,
+          defaultVatRate,
         );
   const generalCommission = r2(n(q.generalCommissionAmount));
   return {

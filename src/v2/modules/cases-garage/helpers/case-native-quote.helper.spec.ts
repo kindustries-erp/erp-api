@@ -179,6 +179,7 @@ describe('priceNativeQuote', () => {
       const p = priceNativeQuote(
         NO_VAT,
         quoteOf({ ...base, wantsInvoice: true }),
+        { defaultVatRate: 8 },
       );
       expect(p).toMatchObject({
         afterDiscount: 21994550,

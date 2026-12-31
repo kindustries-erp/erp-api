@@ -16,6 +16,7 @@ import {
   type NativeQuote,
   type QuoteLineAmounts,
 } from './case-native-quote.helper';
+import { findDefaultVatRate } from '@/v2/modules/vat-rate-settings/helpers/vat-rate.helper';
 import { isLineDeleted, markOverrides } from './case-override.helper';
 import { CASE_OVERRIDABLE_KEYS } from './case-override.keys';
 
@@ -151,7 +152,10 @@ export async function recomputeSyncedCaseTotals(
         quote.wantsInvoice ??
         (carriesVat(quote) || hasTaxedLine(live)),
     },
-    { checkInternal: options.keepCost === true },
+    {
+      checkInternal: options.keepCost === true,
+      defaultVatRate: await findDefaultVatRate(m, header.completedAt),
+    },
   );
   const cost =
     options.keepCost && header.cost != null
