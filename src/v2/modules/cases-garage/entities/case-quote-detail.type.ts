@@ -27,7 +27,10 @@ export interface CaseQuoteDetail {
   deductibleAmount: number | null;
   penaltyAmount: number | null;
   afterPenaltyAmount: number | null;
+  /** Nội bộ thanh toán (KGara `TienFeedback`), xem `rules/internal-payment.rules.ts`. */
   generalCommissionAmount: number | null;
+  /** Đã lưu theo cách tính Nội bộ thanh toán; thiếu là phiếu cũ chưa lưu lại. */
+  internalPaymentApplied?: boolean;
   insurerCommissionAmount: number | null;
   assessorName: string | null;
   brokerCommissionAmount: number | null;

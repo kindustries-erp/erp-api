@@ -178,10 +178,15 @@ export class CaseCommandService {
       try {
         const saved = await m.save(CaseGarage, header);
         if (dto.services?.length) {
-          await this.lines.replaceAll(m, saved, dto.services);
+          await this.lines.replaceAll(
+            m,
+            saved,
+            dto.services,
+            Boolean(dto.quote),
+          );
         } else if (dto.quote) {
           // Không có dòng vẫn phải điền số tự tính của báo giá.
-          await this.lines.recompute(m, saved.id);
+          await this.lines.recompute(m, saved.id, true);
         }
         return await this.reload(m, saved.id);
       } catch (e) {
@@ -240,7 +245,12 @@ export class CaseCommandService {
             } as never);
             // Chiết khấu, bảo hiểm, chế tài... đổi: tổng, thuế và phần chia BH/khách tính lại từ dòng.
             if (isQuoteMoneyChange(dto.quote)) {
-              await recomputeSyncedCaseTotals(m, id, { keepCost: true });
+              await recomputeSyncedCaseTotals(m, id, {
+                keepCost: true,
+                previousGeneral: Number(
+                  current.quoteDetail?.generalCommissionAmount ?? 0,
+                ),
+              });
               await this.refreshAmounts(m, current);
             }
           } else {
@@ -251,10 +261,15 @@ export class CaseCommandService {
               );
             await m.update(CaseGarage, { id }, fields as never);
             if (dto.services !== undefined) {
-              await this.lines.replaceAll(m, current, dto.services);
+              await this.lines.replaceAll(
+                m,
+                current,
+                dto.services,
+                dto.quote !== undefined,
+              );
             } else if (dto.quote !== undefined || 'customerPhone' in fields) {
               // Báo giá hoặc SĐT đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
-              await this.lines.recompute(m, id);
+              await this.lines.recompute(m, id, dto.quote !== undefined);
             }
           }
         } catch (e) {

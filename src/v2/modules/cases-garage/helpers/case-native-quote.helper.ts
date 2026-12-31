@@ -2,6 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import type { CaseQuoteInputDto } from '../dto/case-quote-input.dto';
 import { CaseStatus } from '../entities/case-garage.enums';
 import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
+import {
+  assertInternalPaymentWithinCustomer,
+  internalPaidOf,
+} from '../rules/internal-payment.rules';
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const n = (v: number | string | null | undefined) => Number(v ?? 0) || 0;
@@ -81,6 +85,9 @@ export function mergeNativeQuote(
   for (const key of NATIVE_QUOTE_INPUT_KEYS) {
     if (input[key] !== undefined) next[key] = input[key];
   }
+  // Lưu có gửi Nội bộ thanh toán: từ đây phiếu tính theo cách mới (phiếu cũ chưa lưu lại thì giữ số cũ).
+  if (input.generalCommissionAmount !== undefined)
+    next.internalPaymentApplied = true;
   // Đang chiết khấu theo % thì số tiền đang lưu là số suy ra: đổi hoặc bỏ % mà không gửi số tiền thì bỏ số cũ.
   if (
     n(prev?.discountRate) > 0 &&
@@ -108,6 +115,7 @@ export interface NativeQuotePricing {
   discount: number;
   /** Sau chiết khấu = doanh thu (chiết khấu là giảm trừ doanh thu, không phải chi phí). */
   afterDiscount: number;
+  /** Số phải thu (bảo hiểm + khách), không gồm nội bộ thanh toán. */
   totalWithTax: number;
   vat: number;
   insurer: number;
@@ -116,6 +124,8 @@ export interface NativeQuotePricing {
   /** Giá vốn dòng + chi phí ngoài phiếu + hoa hồng (cả HH chung), khớp chi phí phiếu KGara. */
   cost: number;
   generalCommission: number;
+  /** Nội bộ thanh toán đã trừ khỏi phần khách trả trước thuế. */
+  internalPaid: number;
 }
 
 /** Trường bảo hiểm chỉ hợp lệ khi là xe bảo hiểm; hoa hồng GĐV nhập được cho mọi xe. */
@@ -135,7 +145,7 @@ export const resolveInsuranceSplitWithTax = (
 
 /**
  * Xe bảo hiểm: BH trả = sau chế tài × (1 + thuế), tổng = sau chiết khấu × (1 + thuế),
- * khách trả phần còn lại (miễn thường + chế tài có thuế). Không tính thuế thì thuế = 0.
+ * khách trả phần còn lại (miễn thường + chế tài − nội bộ thanh toán, có thuế). Không tính thuế thì thuế = 0.
  * Thuế lấy theo VAT bình quân của dòng; dòng không có VAT thì dùng 8%.
  */
 function splitInsurance(
@@ -144,17 +154,29 @@ function splitInsurance(
   withTax: number,
   afterDiscount: number,
   afterPenalty: number,
+  internalPaid: number,
 ): { totalWithTax: number; insurer: number } {
   if (!resolveInsuranceSplitWithTax(q)) {
-    return { totalWithTax: afterDiscount, insurer: afterPenalty };
+    return {
+      totalWithTax: r2(afterDiscount - internalPaid),
+      insurer: afterPenalty,
+    };
   }
   const lineRatio = preTax > 0 ? withTax / preTax : 1;
   const ratio =
     lineRatio > 1 ? lineRatio : 1 + DEFAULT_INSURANCE_VAT_RATE / 100;
   return {
-    totalWithTax: r2(afterDiscount * ratio),
+    totalWithTax: r2((afterDiscount - internalPaid) * ratio),
     insurer: r2(afterPenalty * ratio),
   };
+}
+
+export interface PriceQuoteOptions {
+  /**
+   * Nội bộ thanh toán vượt phần khách trả thì 400. Tắt khi chỉ đổi dòng hoặc trạng thái: web lưu từng dòng rồi mới tới
+   * báo giá nên giữa chừng phần khách trả có thể nhỏ tạm thời, lúc đó chỉ trừ tới hết phần khách trả.
+   */
+  checkInternal?: boolean;
 }
 
 /**
@@ -164,6 +186,7 @@ function splitInsurance(
 export function priceNativeQuote(
   lines: ReadonlyArray<QuoteLineAmounts>,
   quote: NativeQuote | null,
+  { checkInternal = true }: PriceQuoteOptions = {},
 ): NativeQuotePricing {
   const preTax = r2(lines.reduce((s, l) => s + n(l.amountBeforeTax), 0));
   const withTax = r2(lines.reduce((s, l) => s + n(l.amountWithTax), 0));
@@ -191,22 +214,35 @@ export function priceNativeQuote(
         r2(afterDiscount - n(q.deductibleAmount) - n(q.penaltyAmount)),
       )
     : null;
+  const customerPreTax = r2(afterDiscount - (afterPenalty ?? 0));
+  if (checkInternal)
+    assertInternalPaymentWithinCustomer(internalPaidOf(q), customerPreTax);
+  const internalPaid = Math.min(internalPaidOf(q), customerPreTax);
+  /** Tiền trước thuế thực thu: thuế chỉ tính trên phần này. */
+  const collectable = r2(afterDiscount - internalPaid);
   const { totalWithTax, insurer } =
     afterPenalty === null
       ? {
           // Chia chiết khấu theo tỷ lệ từng dòng nên dòng khác thuế suất vẫn đúng VAT.
           totalWithTax:
-            preTax > 0 ? r2((withTax * afterDiscount) / preTax) : withTax,
+            preTax > 0 ? r2((withTax * collectable) / preTax) : withTax,
           insurer: 0,
         }
-      : splitInsurance(q, preTax, withTax, afterDiscount, afterPenalty);
+      : splitInsurance(
+          q,
+          preTax,
+          withTax,
+          afterDiscount,
+          afterPenalty,
+          internalPaid,
+        );
   const generalCommission = r2(n(q.generalCommissionAmount));
   return {
     preTax,
     discount,
     afterDiscount,
     totalWithTax,
-    vat: r2(totalWithTax - afterDiscount),
+    vat: r2(totalWithTax - collectable),
     insurer,
     customer: r2(totalWithTax - insurer),
     afterPenalty,
@@ -219,6 +255,7 @@ export function priceNativeQuote(
         generalCommission,
     ),
     generalCommission,
+    internalPaid,
   };
 }
 

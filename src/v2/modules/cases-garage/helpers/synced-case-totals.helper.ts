@@ -4,6 +4,11 @@ import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import type { CaseQuoteDetail } from '../entities/case-quote-detail.type';
+import {
+  internalPaidOf,
+  isInternalPaymentApplied,
+} from '../rules/internal-payment.rules';
+import { CaseStatus } from '../entities/case-garage.enums';
 import { recognizeResult } from '../rules/case-money.rules';
 import {
   nativeQuoteColumns,
@@ -17,7 +22,7 @@ import { CASE_OVERRIDABLE_KEYS } from './case-override.keys';
 const n = (v: unknown) => Number(v ?? 0) || 0;
 const money = (v: number | null) => (v === null ? null : v.toFixed(2));
 
-/** Field báo giá làm đổi tổng, thuế hoặc phần chia BH/khách; field khác (hoa hồng, địa chỉ...) thì không. */
+/** Field báo giá làm đổi tổng, thuế hoặc phần chia BH/khách; field khác (hoa hồng GĐV, địa chỉ...) thì không. */
 const QUOTE_MONEY_KEYS = [
   'isInsuranceVehicle',
   'wantsInvoice',
@@ -27,6 +32,7 @@ const QUOTE_MONEY_KEYS = [
   'penaltyAmount',
   'discountRate',
   'discountAmount',
+  'generalCommissionAmount',
 ] as const satisfies ReadonlyArray<keyof CaseQuoteInputDto>;
 
 export const isQuoteMoneyChange = (
@@ -69,21 +75,44 @@ function withHeaderVat(
 }
 
 /**
- * Phần tổng mà KGara không chia cho bên nào (hoa hồng chung đã trừ khỏi phần khách trả). Cách ghi nhận khoản
- * này chờ kế toán chốt nên giữ nguyên, không cộng lại vào phần khách.
+ * Phần tổng mà KGara không chia cho bên nào (thường là hoa hồng chung đã trừ khỏi phần khách trả): giữ nguyên,
+ * không cộng lại vào phần khách. Phiếu đã theo cách Nội bộ thanh toán thì chính khoản đó đã trừ ở `priceNativeQuote`,
+ * không trừ lần hai.
  */
-function unassignedBySource(snapshot: Record<string, unknown>): number {
+function unassignedBySource(
+  snapshot: Record<string, unknown>,
+  quote: CaseQuoteDetail | null,
+): number {
   if (snapshot?.customerReceivableAmount == null) return 0;
   const gap =
     n(snapshot.totalAmountWithTax) -
     n(snapshot.customerReceivableAmount) -
     n(snapshot.insurerReceivableAmount);
-  return gap > 1 ? gap : 0;
+  if (gap <= 1) return 0;
+  const source = snapshot.quoteDetail as CaseQuoteDetail | null | undefined;
+  const isGeneral = Math.abs(gap - n(source?.generalCommissionAmount)) <= 1;
+  return isInternalPaymentApplied(quote) && isGeneral ? 0 : gap;
 }
 
 export interface RecomputeSyncedOptions {
   /** Chỉ đổi báo giá: giữ chi phí đang lưu (chi phí KGara lấy từ lãi gộp, không suy được từ dòng). */
   keepCost?: boolean;
+  /** Nội bộ thanh toán trên báo giá trước khi sửa, đang nằm trong chi phí đã sửa đè. */
+  previousGeneral?: number;
+}
+
+/** Chi phí đang lưu, đổi phần nội bộ thanh toán cũ sang số mới. Chưa hoàn thành thì chi phí chưa ghi nhận. */
+function keptCost(header: CaseGarage, previousGeneral?: number): number {
+  const cost = n(header.cost);
+  if (
+    header.status !== CaseStatus.COMPLETED ||
+    !isInternalPaymentApplied(header.quoteDetail)
+  )
+    return cost;
+  const inCost = header.overrides?.cost
+    ? n(previousGeneral)
+    : n(header.kgaraCommissionAmount);
+  return cost - inCost + internalPaidOf(header.quoteDetail);
 }
 
 /**
@@ -102,8 +131,14 @@ export async function recomputeSyncedCaseTotals(
   const live = lines.filter(
     (l) => !l.externalDeletedAt && !isLineDeleted(l.overrides ?? {}),
   );
-  // Phiếu chưa có dòng nào thì không có gì để tính: giữ số đang lưu.
-  if (options.keepCost && !live.length) return;
+  // Phiếu chưa có dòng nào thì không có gì để tính: giữ số đang lưu, và chưa coi là theo cách Nội bộ thanh toán.
+  if (options.keepCost && !live.length) {
+    if (isInternalPaymentApplied(header.quoteDetail))
+      await m.update(CaseGarage, { id: caseId }, {
+        quoteDetail: { ...header.quoteDetail, internalPaymentApplied: false },
+      } as never);
+    return;
+  }
 
   const quote = header.quoteDetail as NativeQuote | null;
   const p = priceNativeQuote(
@@ -116,16 +151,22 @@ export async function recomputeSyncedCaseTotals(
         quote.wantsInvoice ??
         (carriesVat(quote) || hasTaxedLine(live)),
     },
+    { checkInternal: options.keepCost === true },
   );
   const cost =
-    options.keepCost && header.cost != null ? n(header.cost) : p.cost;
+    options.keepCost && header.cost != null
+      ? keptCost(header, options.previousGeneral)
+      : p.cost;
   const result = recognizeResult(header.status, p.afterDiscount, cost);
   const fields: Record<string, unknown> = {
     totalAmountWithTax: money(p.totalWithTax),
     vatAmount: money(p.vat),
     insurerReceivableAmount: money(p.insurer),
     customerReceivableAmount: money(
-      Math.max(0, p.customer - unassignedBySource(header.sourceSnapshot)),
+      Math.max(
+        0,
+        p.customer - unassignedBySource(header.sourceSnapshot, quote),
+      ),
     ),
     revenue: money(result.revenue),
     cost: money(result.cost),

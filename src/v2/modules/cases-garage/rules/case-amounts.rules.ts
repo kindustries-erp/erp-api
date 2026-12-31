@@ -1,7 +1,7 @@
 /**
  * Bộ số tiền và cảnh báo được LƯU trên `cases_garage`. Một hàm duy nhất cho projector và backfill.
  */
-import type { CaseStatus } from '../entities/case-garage.enums';
+import { CaseStatus } from '../entities/case-garage.enums';
 import {
   CaseGrossProfitSource,
   RawPayload,
@@ -30,6 +30,8 @@ export interface CaseAmountsInput {
   overriddenTotal?: unknown;
   /** Ngày hoàn thành đang hiệu lực ở v2. */
   completedAt?: Date | string | null;
+  /** Nội bộ thanh toán đã lưu ở v2, thay cho số KGara; `null` là phiếu chưa lưu theo cách mới. */
+  internalPaid?: number | null;
 }
 
 export interface CaseStoredAmounts {
@@ -51,10 +53,21 @@ export function resolveStoredAmounts(input: CaseAmountsInput): {
   dataWarnings: CaseDataWarning[];
 } {
   const { totalWithTax } = resolveReceivable(input.raw);
+  const applied = input.internalPaid != null;
+  const sourceGeneral = getCaseCommissions(
+    input.status,
+    input.raw ?? null,
+  ).general;
+  const general = !applied
+    ? sourceGeneral
+    : input.status === CaseStatus.COMPLETED
+      ? Number(input.internalPaid)
+      : 0;
   const result = resolveSyncedResult(
     input.status,
     input.raw,
     input.grossProfit,
+    general,
   );
   const collection = resolveCollection(
     input.status,
@@ -69,11 +82,11 @@ export function resolveStoredAmounts(input: CaseAmountsInput): {
       revenue: money(result.revenue),
       cost: money(result.cost),
       profit: money(result.profit),
-      kgaraCommissionAmount: getCaseCommissions(
-        input.status,
-        input.raw ?? null,
-      ).general.toFixed(2),
+      kgaraCommissionAmount: general.toFixed(2),
     },
-    dataWarnings: resolveDataWarnings(input),
+    // Khoản xưởng hỗ trợ khách đã trừ khỏi phần khách trả thì không còn gì chờ xử lý.
+    dataWarnings: resolveDataWarnings(input).filter(
+      (w) => !applied || w !== CaseDataWarning.SUPPORT_PENDING,
+    ),
   };
 }

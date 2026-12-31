@@ -61,13 +61,14 @@ export class CaseLineWriter {
     m: EntityManager,
     header: Pick<CaseGarage, 'id' | 'accountKey'>,
     dtos: CaseServiceLineDto[],
+    checkInternal = false,
   ): Promise<void> {
     await m.delete(CaseLineGarage, { caseId: header.id });
     const rows = dtos.map((d, i) =>
       this.toEntity(m, header.id, header.accountKey, d, i),
     );
     if (rows.length) await m.save(CaseLineGarage, rows);
-    await this.recompute(m, header.id);
+    await this.recompute(m, header.id, checkInternal);
   }
 
   /** Field entity của một dòng từ DTO (kèm thành tiền tính lại), dùng để so với snapshot khi override. */
@@ -151,8 +152,13 @@ export class CaseLineWriter {
   /**
    * Tính lại tổng header từ các dòng. `paid` giữ nguyên số đã lưu. Phiếu NATIVE tính thêm theo đầu phiếu
    * báo giá (chiết khấu, BH trả, chi phí ngoài, hoa hồng) và ghi các cột báo giá; sai luật thì 400.
+   * `checkInternal`: lần lưu có gửi báo giá, chặn Nội bộ thanh toán vượt phần khách trả.
    */
-  async recompute(m: EntityManager, caseId: string): Promise<void> {
+  async recompute(
+    m: EntityManager,
+    caseId: string,
+    checkInternal = false,
+  ): Promise<void> {
     const header = await m.findOne(CaseGarage, { where: { id: caseId } });
     if (!header) throw new BadRequestException('Vụ việc không tồn tại.');
     const lines = await m.find(CaseLineGarage, { where: { caseId } });
@@ -170,6 +176,7 @@ export class CaseLineWriter {
       header.paidAmount,
       header.quoteDetail as NativeQuote | null,
       header.customerPhone,
+      { checkInternal },
     );
     await m.update(CaseGarage, { id: caseId }, {
       ...totals,

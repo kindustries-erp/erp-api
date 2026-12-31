@@ -6,6 +6,10 @@
  *   thu của khách hay bảo hiểm.
  */
 import { CaseStatus } from '../entities/case-garage.enums';
+import {
+  isInternalPaymentApplied,
+  type InternalPaymentQuote,
+} from './internal-payment.rules';
 
 const KEYS = {
   general: 'TienFeedback',
@@ -75,14 +79,17 @@ export interface CaseCommissionHolder {
   /** HH chung đã lưu trên `cases_garage`. */
   kgaraCommissionAmount?: string | number | null;
   overrides?: Record<string, unknown> | null;
+  quoteDetail?: InternalPaymentQuote | null;
 }
 
 /**
- * HH chung đang nằm trong `cost` của phiếu. Chi phí đã sửa đè ở V2 là số người dùng nhập nên không
- * tách gì khỏi nó. Bản SQL cùng quy tắc ở `helpers/case-payable.sql.ts`.
+ * HH chung (nội bộ thanh toán) đang nằm trong `cost` của phiếu. Chi phí đã sửa đè ở V2 của phiếu cũ thì không
+ * tách; phiếu đã theo cách Nội bộ thanh toán thì chi phí luôn gồm khoản này nên luôn tách. Bản SQL cùng quy tắc ở `helpers/case-payable.sql.ts`.
  */
 export function generalCommissionInCost(row: CaseCommissionHolder): number {
-  return row.overrides?.cost ? 0 : Number(row.kgaraCommissionAmount) || 0;
+  return row.overrides?.cost && !isInternalPaymentApplied(row.quoteDetail)
+    ? 0
+    : Number(row.kgaraCommissionAmount) || 0;
 }
 
 /**

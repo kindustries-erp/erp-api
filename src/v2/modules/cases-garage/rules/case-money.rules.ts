@@ -181,6 +181,7 @@ export function resolveSyncedResult(
   status: CaseStatus,
   raw: RawPayload,
   grossProfit: CaseGrossProfitSource | null | undefined,
+  general = getCaseCommissions(status, raw ?? null).general,
 ): CaseResult {
   const discount = summarizeJournal(grossProfit?.journalItems)?.discount ?? 0;
   const booked = toAmount(grossProfit?.revenue);
@@ -188,11 +189,7 @@ export function resolveSyncedResult(
     booked !== null ? booked - discount : toAmount(raw?.TongTienHang);
   const bookedCost = toAmount(grossProfit?.cost);
   const recorded = bookedCost !== null ? bookedCost - discount : 0;
-  return recognizeResult(
-    status,
-    revenue,
-    recorded + getCaseCommissions(status, raw ?? null).general,
-  );
+  return recognizeResult(status, revenue, recorded + general);
 }
 
 /** Biên lãi (%), một chữ số thập phân; doanh thu không dương thì để trống. */

@@ -45,6 +45,7 @@ Skill này giữ rule nghiệp vụ. Đối soát theo tháng và xuất trang H
 - HH chung (`quoteDetail.generalCommissionAmount`), dò 7 phiếu hoàn thành từ 07/2026 (2026-12-08): cả 7 có hóa đơn và tổng hóa đơn = số phải thu, tức HH chung nằm trong số đã xuất, không bị trừ ra.
   - Chỉ `GR-PDV2610-0004` có hóa đơn riêng đúng bằng HH chung. Không được mặc định có hóa đơn riêng như vậy.
   - HH chung đang tạm đứng ngoài phải trả và chưa chia cho KH/BH, chờ kế toán. Không tự quyết.
+  - Từ 2026-12-31 (KINDU-6928) khoản này là "Nội bộ thanh toán": phiếu có `quote_detail.internalPaymentApplied` thì đã trừ vào phần khách trả, công nợ khách lấy thẳng `customer_receivable_amount`, không trừ thêm. Phiếu chưa có cờ thì theo các dòng trên.
 
 ### Tiền công (chốt 2026-12-29)
 
