@@ -12,7 +12,7 @@ Lõi base để kế thừa, theo `erp-api-structure` (`references/v2-module.md`
 | Thư mục | Nội dung |
 |---|---|
 | `enums/spreadsheet-style.enum.ts` | `SpreadsheetCellFormat`, `SpreadsheetCellAlign`, `SpreadsheetCellVerticalAlign`, `SpreadsheetBorderLineStyle`. Giá trị chuỗi trùng JSON đã lưu, không cần migrate dữ liệu. |
-| `types/spreadsheet-sheet.types.ts` | `SpreadsheetSheetData`, `SpreadsheetCellData`, `SpreadsheetCellStyle` (có `strike`), `freezeCol`, `hiddenRows`/`hiddenCols`, `merges` (`SpreadsheetMerge`), `cell.note`. |
+| `types/spreadsheet-sheet.types.ts` | `SpreadsheetSheetData`, `SpreadsheetCellData`, `SpreadsheetCellStyle` (có `strike`), `freezeCol`, `hiddenRows`/`hiddenCols`, `merges` (`SpreadsheetMerge`), `cell.note`, vùng lọc `filterRow`/`filterRowEnd`/`filterColRange`. Web thêm trường mới vào sheet thì DTO phải nhận trước, nếu không lưu báo 400 (`forbidNonWhitelisted`). |
 | `entities/base-spreadsheet.entity.ts` | `BaseSpreadsheetEntity` (abstract): `title`, `description`, `active_sheet_id`, `sheets` (jsonb); extends `CoreSoftDeletableEntity`. |
 | `dto/spreadsheet-sheet.dto.ts` | `SpreadsheetSheetDto`, `SpreadsheetCellStyleDto`, `SpreadsheetCellBorderDto`, `SpreadsheetBorderEdgeDto`, `SpreadsheetMergeDto`, hằng giới hạn ở `dto/spreadsheet-limits.constants.ts` (`SPREADSHEET_MAX_*`, `SPREADSHEET_MAX_NOTE_LENGTH` = 1000). |
 | `validators/` | `MaxJsonPayloadBytes(maxBytes)`, `MaxCellNoteLength`. |

@@ -59,6 +59,10 @@ export interface SpreadsheetSheetData {
   /** Số cột cố định bên trái (0 = không cố định). */
   freezeCol?: number;
   filterRow?: number | null;
+  /** Dòng cuối của vùng lọc (0-based); null = đến hết bảng. */
+  filterRowEnd?: number | null;
+  /** Cột đầu và cuối của vùng lọc (0-based); null = mọi cột. */
+  filterColRange?: [number, number] | null;
   columnFilters?: Record<string, string[]>;
   hiddenRows?: number[];
   hiddenCols?: number[];

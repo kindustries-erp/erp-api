@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -179,6 +180,23 @@ export class SpreadsheetSheetDto {
   @Min(0)
   @Max(SPREADSHEET_MAX_ROWS - 1)
   filterRow?: number | null;
+
+  /** Dòng cuối của vùng lọc (0-based, tính cả dòng này); null = lọc đến hết bảng. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(SPREADSHEET_MAX_ROWS - 1)
+  filterRowEnd?: number | null;
+
+  /** Cột đầu và cuối của vùng lọc (0-based, tính cả hai); null = mọi cột. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(SPREADSHEET_MAX_COLS - 1, { each: true })
+  filterColRange?: [number, number] | null;
 
   @IsOptional()
   @IsObject()

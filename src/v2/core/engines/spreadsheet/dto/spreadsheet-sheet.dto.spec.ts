@@ -49,6 +49,26 @@ describe('spreadsheet-sheet.dto', () => {
     });
     expect(validateSync(bad).map((e) => e.property)).toContain('freezeCol');
   });
+  it('nhận vùng lọc web gửi lên, kể cả null; từ chối vùng sai', () => {
+    const check = (more: object) =>
+      validateSync(
+        plainToInstance(SpreadsheetSheetDto, { ...baseSheet, ...more }),
+        {
+          whitelist: true,
+          forbidNonWhitelisted: true,
+        },
+      ).map((e) => e.property);
+    expect(
+      check({ filterRow: 0, filterRowEnd: 4, filterColRange: [1, 3] }),
+    ).toEqual([]);
+    expect(
+      check({ filterRow: null, filterRowEnd: null, filterColRange: null }),
+    ).toEqual([]);
+    expect(check({ filterRowEnd: -1, filterColRange: [1] })).toEqual([
+      'filterRowEnd',
+      'filterColRange',
+    ]);
+  });
   it('validates hidden rows/cols, merges and note length', () => {
     const ok = plainToInstance(SpreadsheetSheetDto, {
       ...baseSheet,
