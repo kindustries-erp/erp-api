@@ -33,6 +33,7 @@ import {
   SPREADSHEET_MAX_ROWS,
 } from './spreadsheet-limits.constants';
 import { SpreadsheetMergeDto } from './spreadsheet-merge.dto';
+import { SpreadsheetPivotDto } from './spreadsheet-pivot.dto';
 
 export * from './spreadsheet-limits.constants';
 export { SpreadsheetMergeDto } from './spreadsheet-merge.dto';
@@ -225,6 +226,12 @@ export class SpreadsheetSheetDto {
   @ValidateNested({ each: true })
   @Type(() => SpreadsheetMergeDto)
   merges?: SpreadsheetMergeDto[];
+
+  /** Có trường này thì sheet là pivot; `cells` là kết quả web đã dựng. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SpreadsheetPivotDto)
+  pivot?: SpreadsheetPivotDto;
 
   @ApiProperty({ type: Object })
   @IsObject()

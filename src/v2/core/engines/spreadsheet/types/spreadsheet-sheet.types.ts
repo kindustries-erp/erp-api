@@ -4,6 +4,7 @@ import type {
   SpreadsheetCellFormat,
   SpreadsheetCellVerticalAlign,
 } from '../enums/spreadsheet-style.enum';
+import type { SpreadsheetPivot } from './spreadsheet-pivot.types';
 
 export interface SpreadsheetBorderEdge {
   style: SpreadsheetBorderLineStyle;
@@ -67,5 +68,7 @@ export interface SpreadsheetSheetData {
   hiddenRows?: number[];
   hiddenCols?: number[];
   merges?: SpreadsheetMerge[];
+  /** Sheet pivot: cấu hình; `cells` là kết quả web đã dựng. */
+  pivot?: SpreadsheetPivot;
   cells: Record<string, SpreadsheetCellData>;
 }
