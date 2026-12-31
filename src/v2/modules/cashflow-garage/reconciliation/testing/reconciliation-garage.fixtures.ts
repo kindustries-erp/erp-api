@@ -1,5 +1,9 @@
+import type { Workbook } from 'exceljs';
+
 import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
 
+import { WORK_SHEETS } from '../helpers/reconciliation-garage-work-columns';
+import type { WorkWorkbookData } from '../helpers/reconciliation-garage-work-sheets.helper';
 import type {
   ReconciliationGarageCaseInfo,
   ReconciliationGarageVoucherRow,
@@ -67,3 +71,27 @@ export const reconPnl = (
     branchName: 'CN1',
     ...over,
   }) as PeriodCasePnlRow;
+
+/** Sáu sheet đối soát không có dữ liệu, cho spec chỉ quan tâm hai sheet cũ. */
+export const reconEmptyWork = (): WorkWorkbookData => ({
+  cases: [],
+  rows: [],
+  sources: {
+    debts: [],
+    vouchers: [],
+    invoices: [],
+    statements: [],
+    cash: [],
+    invoiceShares: [],
+    invoiceLinks: [],
+  },
+  access: { invoices: true, bank: true, cash: true },
+});
+
+/** Biến file vừa xuất thành file của bản cũ (chỉ có Đối chiếu và Hóa đơn). */
+export function dropWorkSheets(wb: Workbook): void {
+  for (const name of Object.values(WORK_SHEETS)) {
+    const ws = wb.getWorksheet(name);
+    if (ws) wb.removeWorksheet(ws.id);
+  }
+}

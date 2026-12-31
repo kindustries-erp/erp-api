@@ -1,4 +1,5 @@
 import type { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { caseStatusNameSql } from '@/v2/modules/cases-garage/helpers/case-status-label.helper';
 import {
   agingSumColumns,
   LEDGER_COUNTED_PAID_SQL,
@@ -121,7 +122,7 @@ export function buildDebtGroupCasesQuery(
       .select(caseKey, 'row_key')
       .addSelect('MAX(d.case_id::text)', 'case_id')
       .addSelect(`COALESCE(MAX(cg.case_code), '')`, 'case_code')
-      .addSelect(`COALESCE(MAX(cg.status_name), '')`, 'status_name')
+      .addSelect(`COALESCE(MAX(${caseStatusNameSql('cg')}), '')`, 'status_name')
       .addSelect(`COALESCE(MAX(${PLATE_SQL}), '')`, 'license_plate')
       .addSelect(`COALESCE(MAX(cg.customer_name), '')`, 'customer_name')
       .addSelect(distinctText(PARTY_DISPLAY_SQL), 'party_names');

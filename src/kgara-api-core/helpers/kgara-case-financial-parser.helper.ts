@@ -1,3 +1,4 @@
+import { VAT_PERCENT_RATES } from '@/v2/core/engines/sinvoice';
 import { KGARA_COMMISSION_KEYS } from '../utils/kgara-commission.util';
 
 export interface KgaraCaseFinancialSummary {
@@ -267,7 +268,7 @@ export interface VatSourceCase {
 }
 
 /** Thuế suất chuẩn được chấp nhận khi suy ra từ chênh lệch tổng và dòng. */
-const STANDARD_VAT_RATES = [5, 8, 10];
+const STANDARD_VAT_RATES = VAT_PERCENT_RATES.filter((rate) => rate > 0);
 
 const toPositiveNumber = (value: unknown): number => {
   const n = Number(value);

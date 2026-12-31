@@ -15,6 +15,7 @@ import {
 } from './dto/sinvoice-draft.dto';
 import { SinvoiceConfig } from './entities/sinvoice-config.entity';
 import { SinvoiceDraft } from './entities/sinvoice-draft.entity';
+import { findDefaultVatRate } from '@/v2/modules/vat-rate-settings/helpers/vat-rate.helper';
 import { sleep } from '../common/utils/delay.util';
 import { applyMultiKeywordFilter } from '../common/utils/query-builder.util';
 
@@ -395,21 +396,29 @@ export class SinvoiceService {
       throw new BadRequestException('Chưa cấu hình API URL hoặc Mã số thuế.');
     }
 
-    const lines = (
-      dto.lines?.length
-        ? dto.lines
-        : [
-            {
-              description: dto.description ?? 'Hóa đơn nháp ERP',
-              quantity: 1,
-              unitPrice: 0,
-              taxRate: 10,
-            },
-          ]
-    ).map((line, index) => {
+    const source: NonNullable<CreateSinvoiceDraftDto['lines']> = dto.lines
+      ?.length
+      ? dto.lines
+      : [
+          {
+            description: dto.description ?? 'Hóa đơn nháp ERP',
+            quantity: 1,
+            unitPrice: 0,
+          },
+        ];
+    // Dòng không gửi thuế suất thì theo mức đang cài, không ngầm thành 0%.
+    const defaultVatRate = source.some((line) => line.taxRate == null)
+      ? await findDefaultVatRate(this.draftRepo.manager)
+      : null;
+    const lines = source.map((line, index) => {
       const quantity = Number(line.quantity ?? 1);
       const unitPrice = Number(line.unitPrice ?? 0);
-      const taxRate = Number(line.taxRate ?? 0);
+      const rate = line.taxRate ?? defaultVatRate;
+      if (rate == null)
+        throw new BadRequestException(
+          'Chưa cài đặt thuế suất VAT mặc định. Hãy thêm ở Thiết lập chung, Thuế suất VAT.',
+        );
+      const taxRate = Number(rate);
       const amountWithoutTax = quantity * unitPrice;
       const taxAmount = amountWithoutTax * (taxRate / 100);
       return {

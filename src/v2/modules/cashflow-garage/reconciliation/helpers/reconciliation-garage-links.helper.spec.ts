@@ -157,7 +157,7 @@ describe('checkReconciliationGarageManagementLinks', () => {
       {
         rowNumber: 8,
         message: expect.stringContaining('NH-001'),
-        hint: expect.stringContaining('một Mã dòng tiền'),
+        hint: expect.stringContaining('một Mã sao kê'),
         sheet: 'RECON',
       },
     ]);

@@ -30,6 +30,7 @@ import {
 import { buildEinvoiceContent } from '../helpers/case-einvoice-lines.helper';
 import { findActiveInvoiceLines } from '../helpers/case-invoice-lines.store';
 import { isLineDeleted } from '../helpers/case-override.helper';
+import { findDefaultVatRate } from '@/v2/modules/vat-rate-settings/helpers/vat-rate.helper';
 import { CaseCommandService } from './case-command.service';
 
 /**
@@ -167,7 +168,12 @@ export class CaseEinvoiceDraftService
         : null;
     return {
       buyer: einvoiceBuyer(c, role, customer),
-      ...buildEinvoiceContent(c, role, source),
+      ...buildEinvoiceContent(
+        c,
+        role,
+        source,
+        await findDefaultVatRate(m, c.completedAt),
+      ),
     };
   }
 }

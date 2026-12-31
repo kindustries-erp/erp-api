@@ -62,14 +62,19 @@ describe('ReconciliationGarageService (facade)', () => {
       readResult: jest.fn().mockResolvedValue({}),
       storeResult: jest.fn().mockResolvedValue({}),
     };
+    const access = {
+      assertCanReadFile: jest.fn().mockResolvedValue(undefined),
+      assertCanAllocate: jest.fn().mockResolvedValue(undefined),
+    };
     const facade = new ReconciliationGarageService(
       exporter as never,
       previewer as never,
       applier as never,
       query as never,
       files as never,
+      access as never,
     );
-    return { facade, exporter, applier, query, files };
+    return { access, facade, exporter, applier, query, files };
   };
   const caller = { userId: 'u1' };
 

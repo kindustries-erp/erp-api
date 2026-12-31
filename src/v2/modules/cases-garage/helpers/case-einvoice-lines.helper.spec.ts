@@ -6,7 +6,15 @@ import type {
   EinvoiceCaseHeader,
   EinvoiceSourceLine,
 } from './case-einvoice-draft.helper';
-import { buildEinvoiceContent } from './case-einvoice-lines.helper';
+import { buildEinvoiceContent as buildContent } from './case-einvoice-lines.helper';
+
+/** Mức mặc định đang cài là 8%, trừ khi ca kiểm truyền mức khác. */
+const buildEinvoiceContent = (
+  h: EinvoiceCaseHeader,
+  role: EinvoiceBuyerRole,
+  source: ReadonlyArray<EinvoiceSourceLine>,
+  defaultRate: number | null = 8,
+) => buildContent(h, role, source, defaultRate);
 
 const { CUSTOMER, INSURER } = EinvoiceBuyerRole;
 
@@ -264,6 +272,37 @@ describe('buildEinvoiceContent – khách không bảo hiểm', () => {
         separateInvoiceLines: true,
       }),
     ).toThrow('Hạng mục chưa có thuế suất: Sửa chữa');
+  });
+
+  it('phiếu không có VAT ở đâu cả: theo mức đang cài; chưa cài thì 400', () => {
+    const lines = [line(1, 'Sửa chữa', 1_000_000, { taxRate: null })];
+    const h = plain({
+      origin: CaseOrigin.KGARA_SYNC,
+      vatAmount: null,
+      quoteDetail: null,
+    });
+    const at = (rate: number | null) =>
+      buildEinvoiceContent(h, CUSTOMER, lines, rate).lines[0];
+    expect(at(10)).toMatchObject({ taxRate: 10, amountWithTax: 1_100_000 });
+    expect(at(8)).toMatchObject({ taxRate: 8, amountWithTax: 1_080_000 });
+    expect(() => at(null)).toThrow('Chưa cài đặt thuế suất VAT');
+  });
+
+  it('dòng trống theo mức của các dòng khác khi chỉ có một mức', () => {
+    const c = buildEinvoiceContent(
+      plain({
+        origin: CaseOrigin.KGARA_SYNC,
+        vatAmount: null,
+        quoteDetail: null,
+      }),
+      CUSTOMER,
+      [
+        line(1, 'Đèn', 1_000_000, { taxRate: '10.00' }),
+        line(2, 'Công', 1_000_000, { taxRate: null }),
+      ],
+      8,
+    );
+    expect(c.lines.map((l) => l.taxRate)).toEqual([10, 10]);
   });
 
   it('8% và 10% cùng phiếu: mỗi dòng giữ mức riêng', () => {

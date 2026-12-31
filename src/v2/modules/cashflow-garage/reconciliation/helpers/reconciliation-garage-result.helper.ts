@@ -10,6 +10,9 @@ import type {
   ReconciliationGarageReviewSheet,
 } from './reconciliation-garage-review.types';
 
+import { WORK_SHEETS } from './reconciliation-garage-work-columns';
+import { findWorkHeader } from './reconciliation-garage-work-parse.helper';
+
 /** Thay đổi đã lưu trong lô sau khi áp dụng (`applied` = kế toán đã chọn). */
 export type ReconciliationGarageResultChange = ReconciliationGarageChange & {
   applied?: boolean;
@@ -55,6 +58,7 @@ export function reconciliationGarageResultLabel(
 }
 
 const SHEETS: Record<ReconciliationGarageReviewSheet, string> = {
+  WORK: WORK_SHEETS.work,
   RECON: RECONCILIATION_GARAGE_SHEET,
   INVOICE: RECONCILIATION_GARAGE_INVOICE_SHEET,
 };
@@ -76,7 +80,7 @@ function writeColumn(
 }
 
 /**
- * File kết quả: bản sao file upload thêm cột "Kết quả" cuối sheet Đối chiếu và sheet Hóa đơn,
+ * File kết quả: bản sao file upload thêm cột "Kết quả" cuối sheet Đối soát (file cũ: sheet Đối chiếu và Hóa đơn),
  * ghi theo số dòng của bản xem trước. Dòng bị xóa khỏi file (không có số dòng) không ghi.
  */
 export async function buildReconciliationGarageResultWorkbook(
@@ -88,6 +92,7 @@ export async function buildReconciliationGarageResultWorkbook(
   await wb.xlsx.load(buffer as unknown as ArrayBuffer);
   const changesById = new Map(changes.map((c) => [c.id, c]));
   const labels: Record<ReconciliationGarageReviewSheet, Map<number, string>> = {
+    WORK: new Map(),
     RECON: new Map(),
     INVOICE: new Map(),
   };
@@ -97,6 +102,11 @@ export async function buildReconciliationGarageResultWorkbook(
       row.rowNumber,
       reconciliationGarageResultLabel(row, changesById),
     );
+  }
+  const work = wb.getWorksheet(SHEETS.WORK);
+  if (work) {
+    writeColumn(work, findWorkHeader(work).headerRow, labels.WORK);
+    return Buffer.from(await wb.xlsx.writeBuffer());
   }
   const recon = wb.getWorksheet(SHEETS.RECON);
   if (recon) {
@@ -113,4 +123,4 @@ export async function buildReconciliationGarageResultWorkbook(
 
 /** `a.xlsx` → `a-ket-qua.xlsx`. */
 export const reconciliationGarageResultFileName = (fileName: string | null) =>
-  `${(fileName ?? 'doi-chieu.xlsx').replace(/\.xlsx$/i, '')}-ket-qua.xlsx`;
+  `${(fileName ?? 'doi-soat.xlsx').replace(/\.xlsx$/i, '')}-ket-qua.xlsx`;

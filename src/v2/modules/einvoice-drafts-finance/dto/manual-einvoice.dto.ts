@@ -16,9 +16,10 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { VAT_PERCENT_RATES } from '@/v2/core/engines/sinvoice';
 
 /** Mức thuế nhập tay được; bỏ trống = không chịu thuế. */
-export const MANUAL_EINVOICE_TAX_RATES = [0, 5, 8, 10] as const;
+export const MANUAL_EINVOICE_TAX_RATES = VAT_PERCENT_RATES;
 const MAX_LINES = 200;
 
 export class ManualEinvoiceBuyerDto {

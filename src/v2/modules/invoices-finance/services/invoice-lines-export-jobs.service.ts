@@ -71,6 +71,7 @@ export function describeInvoiceLinesExport(
     Object.values(payload).flatMap((record) => Object.keys(record ?? {})),
   );
   const filtered = [...columns].map((key) => COLUMN_TEXT[key]).filter(Boolean);
+  const period = payload.dateRanges?.periodDate;
   const direction =
     query.direction === 'OUT'
       ? 'Hóa đơn bán ra'
@@ -82,6 +83,8 @@ export function describeInvoiceLinesExport(
     direction,
     (query.date_from || query.date_to) &&
       `Ngày HĐ: ${query.date_from ?? '…'} – ${query.date_to ?? '…'}`,
+    (period?.from || period?.to) &&
+      `Kỳ: ${period.from ?? '…'} – ${period.to ?? '…'}`,
     query.search?.trim() && `Tìm kiếm: ${query.search.trim()}`,
     filtered.length && `Đang lọc theo: ${filtered.join(', ')}`,
   ]

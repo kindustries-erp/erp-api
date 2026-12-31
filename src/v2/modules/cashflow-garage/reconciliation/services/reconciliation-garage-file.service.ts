@@ -58,6 +58,7 @@ export class ReconciliationGarageFileService extends AbstractReconciliationFileS
         exported.snapshot as unknown as ReconciliationGarageExportSnapshot,
       parsedRows: parsed.rows,
       invoiceRows: parsed.invoiceRows,
+      workRows: parsed.workRows,
       uploaded: saved.rows ?? [],
       current: { vouchers: new Map(), groups: new Map() },
       changes,

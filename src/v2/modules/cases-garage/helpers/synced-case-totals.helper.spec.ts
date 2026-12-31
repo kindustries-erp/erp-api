@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { VatRateSetting } from '@/v2/modules/vat-rate-settings/entities/vat-rate-setting.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin, CaseStatus } from '../entities/case-garage.enums';
 import { mergeNativeQuote } from './case-native-quote.helper';
@@ -27,7 +28,13 @@ function store(header: Row, lines: Row[]) {
   };
   const m = {
     findOne: async () => state.header,
-    find: async () => state.lines,
+    find: async (entity: unknown) =>
+      entity === VatRateSetting
+        ? [
+            { rate: '8.00', effectiveFrom: '2025-07-01' },
+            { rate: '10.00', effectiveFrom: '2027-01-01' },
+          ]
+        : state.lines,
     update: jest.fn(async (entity: unknown, _where: unknown, patch: Row) => {
       if (entity === CaseGarage) Object.assign(state.header, patch);
     }),
@@ -81,6 +88,25 @@ const EXPECTED = {
 };
 
 describe('recomputeSyncedCaseTotals', () => {
+  it.each([
+    ['2026-12-30T03:00:00Z', '1080000.00'],
+    ['2027-01-05T03:00:00Z', '1100000.00'],
+  ])(
+    'xe bảo hiểm không ghi VAT, hoàn thành %s: tổng %s theo mức đang cài',
+    async (completedAt, total) => {
+      const s = store(
+        {
+          status: CaseStatus.COMPLETED,
+          completedAt: new Date(completedAt),
+          quoteDetail: { isInsuranceVehicle: true, wantsInvoice: true },
+        },
+        [line(1000000, 0)],
+      );
+      await recomputeSyncedCaseTotals(s.manager, 'c1');
+      expect(s.state.header.totalAmountWithTax).toBe(total);
+    },
+  );
+
   const editQuote = async (s: ReturnType<typeof store>, input: Row) => {
     s.state.header.quoteDetail = mergeNativeQuote(
       s.state.header.quoteDetail as never,

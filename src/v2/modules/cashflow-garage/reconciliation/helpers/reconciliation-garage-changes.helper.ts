@@ -45,6 +45,11 @@ export interface ReconciliationGarageChange extends Omit<
   linkType?: 'IN' | 'OUT' | null;
   /** LINK_ADD(INVOICE): ghi chú của liên kết (cột Ghi chú sheet Hóa đơn). */
   invoiceNote?: string | null;
+  /** LINK_ADD(INVOICE) từ sheet Đối soát: cấn vào khoản nợ này với số tiền `invoiceAmount`. */
+  debtId?: string | null;
+  invoiceAmount?: number | null;
+  /** Sau khi áp dụng: các lần cấn hóa đơn đã tạo (để hoàn tác). */
+  allocationIds?: string[];
   /** LINK_ADD(INVOICE) sau khi áp dụng: id liên kết đã tạo (để hoàn tác). */
   linkId?: string | null;
   caseCode: string;
@@ -157,7 +162,7 @@ export function buildReconciliationGarageChanges(input: {
   }));
 }
 
-const joinWarnings = (
+export const joinWarnings = (
   first: ReconciliationGarageWarning,
   second: ReconciliationGarageWarning | null,
 ): ReconciliationGarageWarning =>
@@ -217,7 +222,7 @@ export function managementError(
   caseBranch: string | null,
   usedInFile: number,
 ): string | null {
-  if (!row) return `Mã dòng tiền "${draft.managementCode}" không tồn tại`;
+  if (!row) return `Mã sao kê "${draft.managementCode}" không tồn tại`;
   if (row.voucher_type !== draft.voucherType) {
     return draft.voucherType === 'RECEIPT'
       ? 'Phiếu thu chỉ gắn được dòng tiền thu'

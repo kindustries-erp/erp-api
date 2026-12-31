@@ -79,3 +79,11 @@ describe('CASHFLOW_MANAGEMENT_COLUMNS', () => {
     }
   });
 });
+
+describe('CASHFLOW_MANAGEMENT_COLUMNS', () => {
+  it('Kỳ lọc và sắp xếp trên đúng cột ngày giao dịch', () => {
+    expect(CASHFLOW_MANAGEMENT_COLUMNS.periodDate).toEqual(
+      CASHFLOW_MANAGEMENT_COLUMNS.transDate,
+    );
+  });
+});

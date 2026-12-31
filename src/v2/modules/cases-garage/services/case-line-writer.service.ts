@@ -9,6 +9,7 @@ import { CaseLineGarage } from '../entities/case-line-garage.entity';
 import { CaseGarage } from '../entities/case-garage.entity';
 import { CaseOrigin } from '../entities/case-garage.enums';
 import { assertValidExtraData } from '@/v2/core/platform/base/helpers/extra-data.util';
+import { findDefaultVatRate } from '@/v2/modules/vat-rate-settings/helpers/vat-rate.helper';
 import { isLineDeleted } from '../helpers/case-override.helper';
 import { SERVICE_LINE_TYPE } from '../helpers/case-outsource.helper';
 import type { NativeQuote } from '../helpers/case-native-quote.helper';
@@ -176,7 +177,10 @@ export class CaseLineWriter {
       header.paidAmount,
       header.quoteDetail as NativeQuote | null,
       header.customerPhone,
-      { checkInternal },
+      {
+        checkInternal,
+        defaultVatRate: await findDefaultVatRate(m, header.completedAt),
+      },
     );
     await m.update(CaseGarage, { id: caseId }, {
       ...totals,

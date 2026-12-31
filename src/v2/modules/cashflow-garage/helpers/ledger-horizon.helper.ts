@@ -1,4 +1,5 @@
 import type { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import { caseStatusNameSql } from '@/v2/modules/cases-garage/helpers/case-status-label.helper';
 import {
   groupKeySql,
   groupLabelSql,
@@ -51,7 +52,10 @@ export function buildHorizonCasesQuery(
         'agingDays',
       )
       .addSelect('MAX(d.branch_external_id)', 'branchExternalId')
-      .addSelect(`COALESCE(MAX(cg.status_name), 'Hoàn tất')`, 'status')
+      .addSelect(
+        `COALESCE(MAX(${caseStatusNameSql('cg')}), 'Hoàn tất')`,
+        'status',
+      )
       .addSelect(`COALESCE(MAX(cg.internal_notes), '')`, 'description');
     return horizonSource(sub, scope, horizon).groupBy(caseKey);
   }, 'g');

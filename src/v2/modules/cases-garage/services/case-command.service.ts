@@ -267,8 +267,12 @@ export class CaseCommandService {
                 dto.services,
                 dto.quote !== undefined,
               );
-            } else if (dto.quote !== undefined || 'customerPhone' in fields) {
-              // Báo giá hoặc SĐT đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
+            } else if (
+              dto.quote !== undefined ||
+              'customerPhone' in fields ||
+              'completedAt' in fields
+            ) {
+              // Báo giá, SĐT hoặc ngày hoàn thành (mức VAT mặc định theo ngày) đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
               await this.lines.recompute(m, id, dto.quote !== undefined);
             }
           }

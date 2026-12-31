@@ -35,6 +35,8 @@ export const CASHFLOW_MANAGEMENT_COLUMNS: TableColumnMap = {
   status: col('v.status', 'status'),
   sourceType: col('v.source_type', 'status'),
   transDate: col('v.trans_date', 'date'),
+  /** Cột Kỳ của bảng V2 (lọc trọn tháng), cùng ngày với `transDate`. */
+  periodDate: col('v.trans_date', 'date'),
   transactedAt: col(TRANSACTED_AT_VN, 'date'),
   amount: col('v.amount', 'number'),
   signedAmount: col(SIGNED_AMOUNT_SQL, 'number'),

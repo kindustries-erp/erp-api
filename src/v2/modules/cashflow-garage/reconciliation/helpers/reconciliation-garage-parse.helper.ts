@@ -21,6 +21,12 @@ import {
   reconciliationGarageHeaderText,
 } from './reconciliation-garage-guide';
 
+import { WORK_SHEETS } from './reconciliation-garage-work-columns';
+import {
+  readWorkSheet,
+  type WorkParsedRow,
+} from './reconciliation-garage-work-parse.helper';
+
 export interface ReconciliationGarageParsedRow {
   rowNumber: number;
   cells: Partial<Record<ReconciliationGarageColumnKey, string | number>>;
@@ -31,6 +37,8 @@ export interface ReconciliationGarageParsedFile {
   rows: ReconciliationGarageParsedRow[];
   /** Sheet Hóa đơn; `null` khi file không có sheet này (file cũ). */
   invoiceRows: ReconciliationGarageInvoiceParsedRow[] | null;
+  /** Sheet Đối soát; có thì hai sheet cũ chỉ để tham khảo, không đọc. `null` khi file tải từ bản cũ. */
+  workRows: WorkParsedRow[] | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -105,7 +113,9 @@ export async function parseReconciliationGarageFile(
   } catch {
     throw new BadRequestException('Không đọc được file Excel (.xlsx)');
   }
-  const sheet = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET);
+  const sheet =
+    wb.getWorksheet(RECONCILIATION_GARAGE_SHEET) ??
+    wb.getWorksheet(WORK_SHEETS.work);
   const meta = wb
     .getWorksheet(RECONCILIATION_GARAGE_META_SHEET)
     ?.getCell('A1').value;
@@ -115,6 +125,8 @@ export async function parseReconciliationGarageFile(
       'Đây không phải file đối chiếu PDV tải từ hệ thống',
     );
   }
+  const workRows = readWorkSheet(wb);
+  if (workRows) return { batchId, rows: [], invoiceRows: null, workRows };
   const { headerRow, columns } = findReconciliationGarageHeader(sheet);
   const found = new Set(columns.values());
   const missing = RECONCILIATION_GARAGE_COLUMNS.filter(
@@ -146,5 +158,5 @@ export async function parseReconciliationGarageFile(
       `File vượt ${RECONCILIATION_GARAGE_MAX_ROWS} dòng`,
     );
   }
-  return { batchId, rows, invoiceRows };
+  return { batchId, rows, invoiceRows, workRows: null };
 }

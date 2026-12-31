@@ -3,6 +3,8 @@ import { TableColumnMap } from '@/common/utils/table-query';
 /** Cột lọc và sắp xếp của bảng kê dòng hàng (whitelist); `l` là nguồn `invoiceLineSourceSql`. */
 export const INVOICE_LINE_COLUMNS: TableColumnMap = {
   invoiceDate: { sql: 'l.invoice_date', type: 'date' },
+  /** Cột Kỳ của bảng V2 (lọc trọn tháng), cùng ngày với `invoiceDate`. */
+  periodDate: { sql: 'l.invoice_date', type: 'date' },
   invoiceNo: {
     sql: "NULLIF(concat_ws(':::', NULLIF(l.invoice_no, ''), NULLIF(l.serial_no, '')), '')",
     type: 'text',

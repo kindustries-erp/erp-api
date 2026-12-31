@@ -15,7 +15,9 @@ import { RECONCILIATION_GARAGE_INVOICE_SHEET } from '../helpers/reconciliation-g
 import { parseReconciliationGarageFile } from '../helpers/reconciliation-garage-parse.helper';
 import { voucherTexts } from '../helpers/reconciliation-garage-snapshot.helper';
 import {
+  dropWorkSheets,
   reconCase,
+  reconEmptyWork,
   reconVoucher,
 } from '../testing/reconciliation-garage.fixtures';
 import type { ReconciliationGarageBatchService } from './reconciliation-garage-batch.service';
@@ -28,6 +30,8 @@ import type { CasePnlDetailService } from '@/v2/modules/cases-garage/services/ca
 
 import type { ReconciliationGarageFileService } from './reconciliation-garage-file.service';
 import { ReconciliationGaragePreviewService } from './reconciliation-garage-preview.service';
+import type { ReconciliationGarageSourcesService } from './reconciliation-garage-sources.service';
+import { ReconciliationGarageWorkPreviewService } from './reconciliation-garage-work-preview.service';
 
 function setup() {
   const saved: Partial<ReconciliationBatchGarage>[] = [];
@@ -123,19 +127,42 @@ function setup() {
         { caseId: 'c1', caseCode: 'GR-PDV-001', revenue: 900, cost: 400 },
       ]),
   };
+  const access = { invoices: true, bank: true, cash: true };
+  const sources = {
+    access: jest.fn().mockResolvedValue(access),
+    caseFlags: jest.fn().mockResolvedValue(new Map()),
+    load: jest.fn().mockResolvedValue(reconEmptyWork().sources),
+    debtRooms: jest.fn().mockResolvedValue(new Map()),
+    findInvoices: jest.fn().mockResolvedValue(new Map()),
+  };
   const exporter = new ReconciliationGarageExportService(
     batches as never,
     data as unknown as ReconciliationGarageDataService,
     files as unknown as ReconciliationGarageFileService,
     pnl as unknown as CasePnlDetailService,
+    sources as unknown as ReconciliationGarageSourcesService,
   );
   const previewer = new ReconciliationGaragePreviewService(
     batches as never,
     data as unknown as ReconciliationGarageDataService,
     files as unknown as ReconciliationGarageFileService,
     lifecycle as unknown as ReconciliationGarageBatchService,
+    new ReconciliationGarageWorkPreviewService(
+      data as unknown as ReconciliationGarageDataService,
+      sources as unknown as ReconciliationGarageSourcesService,
+    ),
   );
-  return { saved, data, files, pnl, exporter, previewer, batches, lifecycle };
+  return {
+    saved,
+    data,
+    sources,
+    files,
+    pnl,
+    exporter,
+    previewer,
+    batches,
+    lifecycle,
+  };
 }
 
 const scope = {
@@ -160,7 +187,7 @@ describe('ReconciliationGarageExportService', () => {
     ).toBeGreaterThan(0);
     expect(files.storeOrDiscard).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'batch-1' }),
-      'doi-chieu-pdv-2026-12-01_2026-12-31.xlsx',
+      'doi-soat-pdv-2026-12-01_2026-12-31.xlsx',
       out.buffer,
       'u1',
     );
@@ -211,13 +238,22 @@ describe('ReconciliationGarageExportService', () => {
 
   it('tên file theo PDV, theo kỳ, hoặc mặc định', () => {
     expect(exportFileName({ ...scope, caseIds: ['c1'] }, 'GR-1')).toBe(
-      'doi-chieu-pdv-GR-1.xlsx',
+      'doi-soat-pdv-GR-1.xlsx',
     );
     expect(
       exportFileName({ dateFrom: null, dateTo: null, caseIds: null }, 'x'),
-    ).toBe('doi-chieu-pdv.xlsx');
+    ).toBe('doi-soat-pdv.xlsx');
   });
 });
+
+/** Lô xuất từ bản cũ: ảnh chụp chưa có phần Đối soát. */
+const legacyBatch = (batch: Partial<ReconciliationBatchGarage>) => {
+  const { work: _work, ...snapshot } = batch.snapshot as Record<
+    string,
+    unknown
+  >;
+  return { ...batch, snapshot } as unknown as ReconciliationBatchGarage;
+};
 
 describe('ReconciliationGaragePreviewService', () => {
   it('file điền 1 thu cho c1 và 1 thu cho c2 (đã hủy): CREATE cho c1, lỗi c2, lưu lô PREVIEWED', async () => {
@@ -225,6 +261,7 @@ describe('ReconciliationGaragePreviewService', () => {
     const out = await exporter.export(scope, 'u1');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    dropWorkSheets(wb);
     const ws = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET)!;
     // Dòng 6 là PDV c1, 7 phiếu PT-001, 8 trống; dòng 9 là PDV c2, 10 trống.
     for (const row of [8, 10]) {
@@ -239,7 +276,7 @@ describe('ReconciliationGaragePreviewService', () => {
     expect(parsed.batchId).toBe('batch-1');
 
     const result = await previewer.preview({
-      exported: saved[0] as ReconciliationBatchGarage,
+      exported: legacyBatch(saved[0]),
       parsed,
       file: { originalname: 'up.xlsx', buffer },
       userId: 'u1',
@@ -308,11 +345,12 @@ describe('ReconciliationGaragePreviewService', () => {
     const out = await exporter.export(scope, 'u1');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    dropWorkSheets(wb);
     const ws = wb.getWorksheet(RECONCILIATION_GARAGE_SHEET)!;
     ws.getCell(`${col('managementCode')}7`).value = 'NH-001';
     const buffer = Buffer.from(await wb.xlsx.writeBuffer());
     const result = await previewer.preview({
-      exported: saved[0] as ReconciliationBatchGarage,
+      exported: legacyBatch(saved[0]),
       parsed: await parseReconciliationGarageFile(buffer),
       file: { originalname: 'up.xlsx', buffer },
       userId: 'u1',
@@ -336,6 +374,7 @@ describe('ReconciliationGaragePreviewService', () => {
     const out = await exporter.export(scope, 'u1');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    dropWorkSheets(wb);
     const ws = wb.getWorksheet(RECONCILIATION_GARAGE_INVOICE_SHEET)!;
     // Hàng 2 ví dụ, hàng 3 hóa đơn đã gắn (tải sẵn).
     expect(ws.getCell('A3').value).toBe('GR-PDV-001');
@@ -353,7 +392,7 @@ describe('ReconciliationGaragePreviewService', () => {
     const parsed = await parseReconciliationGarageFile(buffer);
     expect(parsed.invoiceRows).toHaveLength(6);
     const result = await previewer.preview({
-      exported: saved[0] as ReconciliationBatchGarage,
+      exported: legacyBatch(saved[0]),
       parsed,
       file: { originalname: 'up.xlsx', buffer },
       userId: 'u1',
@@ -393,6 +432,7 @@ describe('ReconciliationGaragePreviewService', () => {
     const out = await exporter.export(scope, 'u1');
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(out.buffer as unknown as ArrayBuffer);
+    dropWorkSheets(wb);
     wb.removeWorksheet(
       wb.getWorksheet(RECONCILIATION_GARAGE_INVOICE_SHEET)!.id,
     );
@@ -400,7 +440,7 @@ describe('ReconciliationGaragePreviewService', () => {
     const parsed = await parseReconciliationGarageFile(buffer);
     expect(parsed.invoiceRows).toBeNull();
     const result = await previewer.preview({
-      exported: saved[0] as ReconciliationBatchGarage,
+      exported: legacyBatch(saved[0]),
       parsed,
       file: { originalname: 'up.xlsx', buffer },
       userId: 'u1',

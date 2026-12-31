@@ -37,6 +37,7 @@ import {
 } from './reconciliation-garage-guide';
 import {
   addReconciliationGarageInvoiceSheet,
+  RECONCILIATION_GARAGE_INVOICE_SHEET,
   type ReconciliationGarageInvoiceSheetRow,
 } from './reconciliation-garage-invoice-sheet.helper';
 import {
@@ -45,11 +46,18 @@ import {
   RECONCILIATION_GARAGE_TYPE_LABELS,
 } from './reconciliation-garage-labels';
 
+import {
+  addReconciliationGarageWorkSheets,
+  type WorkWorkbookData,
+} from './reconciliation-garage-work-sheets.helper';
+
 export interface ReconciliationGarageWorkbookData {
   batchId: string;
   rows: ReconciliationGarageSheetRow[];
   /** Dòng hóa đơn đã gắn cho sheet Hóa đơn. */
   invoiceRows?: ReconciliationGarageInvoiceSheetRow[];
+  /** Sáu sheet đối soát đặt đầu file; hai sheet cũ khi đó chỉ để tham khảo. */
+  work: WorkWorkbookData;
 }
 
 const LOCKED_FILL: ExcelJS.Fill = {
@@ -67,9 +75,9 @@ export const RECONCILIATION_GARAGE_ZONE_ROW = 3;
 export const RECONCILIATION_GARAGE_HEADER_ROW = 4;
 export const RECONCILIATION_GARAGE_FIRST_DATA_ROW = 6;
 export const RECONCILIATION_GARAGE_FILL_ZONE_LABEL =
-  'VÙNG ĐIỀN: kế toán nhập phiếu thu chi';
+  'THAM KHẢO: điền ở sheet Đối soát, sheet này không dùng nữa';
 export const RECONCILIATION_GARAGE_VIEW_ZONE_LABEL =
-  'CHỈ XEM: thông tin PDV, hệ thống không đọc';
+  'THAM KHẢO: thông tin phiếu dịch vụ';
 
 function addList(
   wb: ExcelJS.Workbook,
@@ -353,8 +361,27 @@ function buildReconSheet(
   ];
 }
 
+/** Hai sheet cũ giữ tên và nội dung để đối chiếu, khóa không cho sửa. */
+async function lockReferenceSheets(wb: ExcelJS.Workbook): Promise<void> {
+  for (const name of [
+    RECONCILIATION_GARAGE_SHEET,
+    RECONCILIATION_GARAGE_INVOICE_SHEET,
+  ]) {
+    const ws = wb.getWorksheet(name)!;
+    ws.properties.tabColor = { argb: 'FF94A3B8' };
+    await ws.protect('', {
+      selectLockedCells: true,
+      selectUnlockedCells: true,
+      formatColumns: true,
+      formatRows: true,
+      autoFilter: true,
+    });
+  }
+}
+
 /**
- * File đối chiếu thu chi PDV: sheet `Đối chiếu` (vùng điền ở đầu, vùng xem theo "Chi tiết trong kỳ"),
+ * File đối soát PDV: sáu sheet đối soát (`Đối soát`, `Thông tin phiếu`, `Thu chi`, `HĐ đầu ra`, `HĐ đầu vào`,
+ * `Sao kê`) rồi hai sheet cũ chỉ để tham khảo: sheet `Đối chiếu` (vùng điền ở đầu, vùng xem theo "Chi tiết trong kỳ"),
  * sheet `Hóa đơn`, danh mục ẩn, mã lô ở sheet veryHidden.
  */
 export async function buildReconciliationGarageWorkbook(
@@ -362,11 +389,13 @@ export async function buildReconciliationGarageWorkbook(
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'ERP';
+  addReconciliationGarageWorkSheets(wb, data.work);
   buildReconSheet(wb, data.rows);
   addLists(wb);
   wb
     .addWorksheet(RECONCILIATION_GARAGE_META_SHEET, { state: 'veryHidden' })
     .getCell('A1').value = data.batchId;
   addReconciliationGarageInvoiceSheet(wb, data.invoiceRows ?? []);
+  await lockReferenceSheets(wb);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
