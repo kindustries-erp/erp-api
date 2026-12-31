@@ -115,3 +115,55 @@ SELECT d.id, d.case_id AS "caseId", d.direction, d.party_type AS "partyType",
                AND n.reversed_at IS NULL AND n.reversal_of_id IS NULL), 0)::float8 AS invoiced
 FROM c JOIN debts_garage d ON d.case_id = c.id AND NOT d.is_deleted AND NOT d.excluded
 ORDER BY c.case_code, d.direction DESC, d.party_type, d.party_name`;
+
+const LIVE = (a: string) =>
+  `${a}.reversed_at IS NULL AND ${a}.reversal_of_id IS NULL`;
+
+/** Mã phiếu dịch vụ của một phiếu thu chi: dòng chia, `case_id`, hoặc khoản nợ nó đã trừ. */
+const VOUCHER_CASES = `SELECT s.case_id FROM cashflow_voucher_case_splits_garage s
+     WHERE s.voucher_id = v.id AND NOT s.is_deleted
+    UNION SELECT v.case_id WHERE v.case_id IS NOT NULL
+    UNION SELECT d.case_id FROM debt_allocations_garage a JOIN debts_garage d ON d.id = a.debt_id
+     WHERE a.voucher_id = v.id AND ${LIVE('a')}`;
+const CODES = (from: string) =>
+  `ARRAY(SELECT DISTINCT k.case_code FROM cases_garage k WHERE k.id IN (${from}) ORDER BY 1)`;
+
+/**
+ * Chứng từ đang được dùng ở đâu, tính trên cả DB chứ không chỉ các phiếu trong tháng: chứng từ của phiếu tháng
+ * khác không bị coi là chưa gắn. $1 id chứng từ. `docs`: chứng từ đi kèm.
+ */
+export const VOUCHER_USE_SQL = `
+SELECT v.id, ${CODES(VOUCHER_CASES)} AS cases, '{}'::text[] AS docs,
+  coalesce((SELECT sum(a.amount) FROM debt_allocations_garage a WHERE a.voucher_id = v.id AND ${LIVE('a')}), 0)::float8 AS used,
+  v.note
+FROM cashflow_vouchers_garage v WHERE v.id = ANY($1::uuid[])`;
+
+export const STATEMENT_USE_SQL = `
+SELECT m.id, ${CODES(`SELECT x.case_id FROM cashflow_vouchers_garage v CROSS JOIN LATERAL (${VOUCHER_CASES}) x
+     WHERE v.cashflow_management_id = m.id AND NOT v.is_deleted AND v.status <> 'CANCELLED'`)} AS cases,
+  ARRAY(SELECT DISTINCT i.invoice_no FROM finance_netoff_allocations a JOIN finance_invoices i ON i.id = a.target_id
+     WHERE a.source_id = m.id AND a.target_type = 'INVOICE' AND ${LIVE('a')} ORDER BY 1) AS docs,
+  greatest(
+    coalesce((SELECT sum(v.amount) FROM cashflow_vouchers_garage v WHERE v.cashflow_management_id = m.id
+      AND NOT v.is_deleted AND v.status = 'PAID'), 0),
+    coalesce((SELECT sum(a.amount) FROM finance_netoff_allocations a WHERE a.source_id = m.id
+      AND a.target_type = 'INVOICE' AND ${LIVE('a')}), 0))::float8 AS used
+FROM cashflow_vouchers_management m WHERE m.id = ANY($1::uuid[])`;
+
+export const INVOICE_USE_SQL = `
+SELECT i.id, ${CODES(`SELECT l.case_id FROM case_invoice_links_garage l WHERE l.invoice_id = i.id
+    UNION SELECT d.case_id FROM finance_netoff_allocations a JOIN debts_garage d ON d.id = a.target_id
+     WHERE a.source_id = i.id AND a.target_type = 'GARAGE_DEBT' AND ${LIVE('a')}`)} AS cases,
+  ARRAY(SELECT DISTINCT m.voucher_code FROM finance_netoff_allocations a JOIN cashflow_vouchers_management m ON m.id = a.source_id
+     WHERE a.target_id = i.id AND a.target_type = 'INVOICE' AND ${LIVE('a')} ORDER BY 1) AS docs,
+  coalesce((SELECT sum(a.amount) FROM finance_netoff_allocations a WHERE a.source_id = i.id
+     AND a.target_type = 'GARAGE_DEBT' AND ${LIVE('a')}), 0)::float8 AS used
+FROM finance_invoices i WHERE i.id = ANY($1::uuid[])`;
+
+/** Ngày của phiếu và tuổi nợ lớn nhất của khoản còn mở, cho sheet Thông tin phiếu. $1 id phiếu. */
+export const CASE_AGING_SQL = `
+SELECT c.id,
+  to_char(coalesce(c.issued_at, c.received_at, c.created_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "caseDate",
+  (SELECT max((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date - d.due_base_date::date)::int FROM debts_garage d
+    WHERE d.case_id = c.id AND NOT d.is_deleted AND NOT d.excluded AND d.status <> 'VOID' AND d.balance_amount > 0) AS aging
+FROM cases_garage c WHERE c.id = ANY($1::uuid[])`;

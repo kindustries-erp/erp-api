@@ -466,3 +466,19 @@ button:disabled {
 .sum td {
   padding: 7px 14px;
 }
+.FREE {
+  background: #ecebe7;
+  color: #3c3f47;
+}
+.PART {
+  background: #fbf0c4;
+  color: #6b5200;
+}
+.USED {
+  background: #dff1e5;
+  color: #17683a;
+}
+.EXCEED {
+  background: #f9ddd5;
+  color: #9a2c12;
+}
