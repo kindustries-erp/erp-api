@@ -78,6 +78,7 @@ export const INVOICE_LINE_ITEM_COLUMNS: TableColumnMap = {
   lineCount: { sql: 'g.line_count', type: 'number' },
   /** Ngày hóa đơn gần nhất. Khoảng ngày lọc trước khi gom, xem `takeInvoiceDateRange`. */
   invoiceDate: { sql: 'g.last_invoice_date', type: 'date' },
+  periodDate: { sql: 'g.last_invoice_date', type: 'date' },
 };
 
 export const INVOICE_LINE_ITEM_SUMMARY_COLUMNS: TableSummaryColumn[] = [
@@ -93,14 +94,28 @@ export const INVOICE_LINE_ITEM_SEARCH_COLUMNS = [
   'g.description',
 ];
 
+/** Đầu muộn nhất và cuối sớm nhất (`yyyy-MM-dd` so được theo chữ); bỏ qua đầu để trống. */
+const intersectRanges = (ranges: (TableDateRange | undefined)[]) => {
+  const froms = ranges.flatMap((range) => range?.from || []).sort();
+  const tos = ranges.flatMap((range) => range?.to || []).sort();
+  return {
+    ...(froms.length ? { from: froms[froms.length - 1] } : {}),
+    ...(tos.length ? { to: tos[0] } : {}),
+  };
+};
+
 /**
- * Tách khoảng ngày hóa đơn khỏi bộ lọc cột để áp lên từng dòng trước khi gom.
+ * Tách khoảng ngày hóa đơn và Kỳ khỏi bộ lọc cột để áp lên từng dòng trước khi gom.
  * Lọc sau khi gom chỉ xét ngày gần nhất nên mất mặt hàng còn mua tiếp sau khoảng đó.
+ * Có cả hai điều kiện thì lấy phần giao, như các bảng khác.
  */
 export function takeInvoiceDateRange(filters: TableFilterPayload): {
   payload: TableFilterPayload;
   range: TableDateRange;
 } {
-  const { invoiceDate, ...dateRanges } = filters.dateRanges ?? {};
-  return { payload: { ...filters, dateRanges }, range: invoiceDate ?? {} };
+  const { invoiceDate, periodDate, ...dateRanges } = filters.dateRanges ?? {};
+  return {
+    payload: { ...filters, dateRanges },
+    range: intersectRanges([invoiceDate, periodDate]),
+  };
 }

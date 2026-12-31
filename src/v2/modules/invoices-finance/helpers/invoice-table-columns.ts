@@ -42,6 +42,8 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   serial_no: { sql: 'e.serialNo', type: 'text' },
   invoiceDate: { sql: 'e.invoiceDate', type: 'date' },
   invoice_date: { sql: 'e.invoiceDate', type: 'date' },
+  /** Cột Kỳ của bảng V2 (lọc trọn tháng), cùng ngày với `invoiceDate`. */
+  periodDate: { sql: 'e.invoiceDate', type: 'date' },
   direction: { sql: 'e.direction', type: 'text' },
   status: { sql: 'e.status', type: 'text' },
   sellerName: { sql: 'e.sellerName', type: 'text' },
