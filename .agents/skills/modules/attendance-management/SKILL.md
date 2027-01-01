@@ -22,7 +22,7 @@ Chốt 2027-01-01, KINDU-7174. Áp dụng từ tháng 01/2027. Là đầu vào c
 - Người thuộc nhiều chi nhánh hiện ở mọi bảng; ngày đã chấm nơi khác có `elsewhere`, ghi đè thì 409 và không ghi ô nào.
 - Nạp Excel: lấy sheet đầu tiên, cột ngày nhận theo số 1 đến 31. Ô trống giữ công đang có; mã nhân viên lạ bị bỏ qua và cảnh báo; ký hiệu lạ thì chặn cả file.
 - Chốt: cần có ô công, không quá tháng hiện tại, tháng trước còn ô công chưa chốt thì chặn. Bỏ chốt chỉ tháng mới nhất, bắt buộc lý do.
-- Khi có tính lương: bỏ chốt phải bị chặn nếu kỳ lương của tháng đó đã chốt (làm ở đợt 2).
+- Lương của tháng đã chốt (kể cả do chi nhánh khác trả) thì không bỏ chốt công được, phải bỏ chốt lương trước.
 
 ## 4. Smoke
 `bun run test:smoke:attendance-branch-scope`: tài khoản tạm chỉ có quyền ở Đào Trí phải nhận 403 ở mọi route đọc, ghi, nạp, chốt của chi nhánh khác. Không chạy trên production.

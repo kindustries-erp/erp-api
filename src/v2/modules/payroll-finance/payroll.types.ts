@@ -1,0 +1,105 @@
+import type {
+  AttendanceTotals,
+  ItemKind,
+  PayAllowance,
+  Payslip,
+  PayTerms,
+  StatutorySettings,
+  TaxMethod,
+} from '@/v2/core/engines/payroll';
+
+export interface PayrollBranch {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface PayrollEmployee {
+  employeeId: string;
+  employeeCode: string;
+  fullName: string;
+  employmentType: string | null;
+}
+
+export interface ProfileRow extends PayTerms {
+  id: string;
+  employeeId: string;
+  branchId: string;
+  /** `YYYY-MM`. */
+  effectiveFrom: string;
+  costSplits: { branchId: string; percent: number }[];
+  note: string | null;
+}
+
+export interface PayrollCost {
+  branchId: string;
+  branchName: string;
+  amount: number;
+}
+
+/** Một dòng bảng lương: đầu vào và kết quả, đủ để in phiếu lương. */
+export interface PayrollLine extends PayrollEmployee {
+  terms: PayTerms;
+  attendance: Pick<
+    AttendanceTotals,
+    'work' | 'paidLeave' | 'holiday' | 'unpaid' | 'overtime' | 'overtimeTotal'
+  >;
+  items: { kind: ItemKind; amount: number; note: string | null }[];
+  result: Payslip;
+  costs: PayrollCost[];
+}
+
+export interface PayrollTotals {
+  employees: number;
+  gross: number;
+  employeeInsurance: number;
+  employerInsurance: number;
+  tax: number;
+  deductions: number;
+  net: number;
+  employerCost: number;
+}
+
+export interface PayrollSheet {
+  period: string;
+  branch: PayrollBranch;
+  /** `null` khi chưa chốt. */
+  runId: string | null;
+  status: 'DRAFT' | 'LOCKED';
+  lockedAt: Date | null;
+  standardDays: number;
+  rules: StatutorySettings;
+  lines: PayrollLine[];
+  /** Nhân viên của chi nhánh chưa có hồ sơ lương ở đâu cả. */
+  missing: PayrollEmployee[];
+  /** Việc còn thiếu trước khi chốt được. */
+  blockers: string[];
+  totals: PayrollTotals;
+}
+
+/** Hồ sơ lương của một nhân viên trong tháng đang xem. */
+export interface ProfileListRow extends PayrollEmployee {
+  profile: ProfileRow | null;
+  /** Tên chi nhánh khác đang trả lương người này; khi đó không kèm số tiền. */
+  paidBy: string | null;
+}
+
+export interface ProfileInput {
+  employeeId: string;
+  branchId: string;
+  effectiveFrom: string;
+  baseSalary: number;
+  insured: boolean;
+  insuranceSalary: number;
+  allowances: PayAllowance[];
+  dependents: number;
+  taxMethod: TaxMethod;
+  costSplits: { branchId: string; percent: number }[];
+  note?: string | null;
+}
+
+export interface PayrollActor {
+  actorId: string | null;
+  /** Chi nhánh được phân quyền; `null` là toàn công ty. */
+  allowedBranchIds: string[] | null;
+}

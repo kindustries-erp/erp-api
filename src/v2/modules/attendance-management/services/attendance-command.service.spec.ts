@@ -112,7 +112,12 @@ describe('AttendanceCommandService', () => {
     await expect(newer.service.reopen('s1', 'sai', 'u1')).rejects.toThrow(
       'tháng mới nhất',
     );
-    const ok = setup(locked(), [['AS later', [{ later: 0 }]]]);
+    const free: [string, Row[]] = ['AS later', [{ later: 0 }]];
+    const paid = setup(locked(), [free, ['AS paid', [{ paid: 3 }]]]);
+    await expect(paid.service.reopen('s1', 'sai', 'u1')).rejects.toThrow(
+      'hãy bỏ chốt lương trước',
+    );
+    const ok = setup(locked(), [free, ['AS paid', [{ paid: 0 }]]]);
     await ok.service.reopen('s1', ' sai công ', 'u1');
     expect(ok.saved[0]).toMatchObject({
       status: 'DRAFT',

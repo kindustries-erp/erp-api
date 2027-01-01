@@ -83,6 +83,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `notifications-inbox` | Module backend thông báo theo user (v2) tại /api/v2/notifications-inbox, bảng notifications_inbox, chạy song song v1 /notifications |
 | `operating-expenses-garage` | Module chi phí vận hành garage v2 (api/v2/operating-expenses-garage), bảng operating_expenses_garage (kỳ năm/tháng, nhóm chi phí OPEX/COGS/C… |
 | `operating-expenses` | Module tri thức Quản lý Chi phí Vận hành (Operating Expenses), Hạch toán Trích trước & Tất toán Hóa đơn chống Double Chi phí trong erp-api (… |
+| `payroll-finance` | Module tri thức Tính lương V2 trong erp-api (src/v2/modules/payroll-finance, API /api/v2/payroll-finance, engine src/v2/core/engines/payroll… |
 | `posting-flow-finance` | Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy |
 | `posting-rules-finance` | Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn và dòng tiền |
 | `procurement-orders-erp` | Module tri thức Đơn mua chung V2 trong erp-api (src/v2/modules/procurement-orders-erp, API /api/v2/procurement-orders-erp) dùng để mua tài s… |

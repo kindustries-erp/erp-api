@@ -103,6 +103,19 @@ export class AttendanceCommandService {
       if (later) {
         throw new ConflictException('Chỉ bỏ chốt được tháng mới nhất');
       }
+      const [{ paid }] = (await m.query(
+        `SELECT count(*)::int AS paid FROM payroll_run_lines_finance l
+           JOIN payroll_runs_finance r ON r.id = l.run_id AND r.is_deleted = false
+          WHERE l.period = $2::date AND (r.branch_id = $1 OR EXISTS (
+            SELECT 1 FROM attendance_entries_management a
+             WHERE a.sheet_id = $3 AND a.employee_id = l.employee_id))`,
+        [sheet.branchId, sheet.period, sheet.id],
+      )) as { paid: number }[];
+      if (paid) {
+        throw new ConflictException(
+          `Lương tháng ${viMonth(sheet.period)} đã chốt theo bảng công này, hãy bỏ chốt lương trước`,
+        );
+      }
       Object.assign(sheet, {
         status: 'DRAFT',
         lockedBy: null,

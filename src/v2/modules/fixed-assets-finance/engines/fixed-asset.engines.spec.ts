@@ -1,4 +1,4 @@
-import { allocationError, splitCost } from './cost-split.engine';
+import { allocationError, splitCost } from '@/v2/core/engines/allocation';
 import { addMonths, lastDayOf, monthOf, vnToday } from './period.engine';
 import {
   type ChargeableAsset,

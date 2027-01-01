@@ -1,7 +1,7 @@
 import { Column, CreateDateColumn, Entity } from 'typeorm';
 import { CoreAuditedEntity } from '@/v2/core/platform/base/entities/core-audited.entity';
 import { CoreBaseEntity } from '@/v2/core/platform/base/entities/core-base.entity';
-import type { CostSplit } from '../engines/cost-split.engine';
+import type { CostSplit } from '@/v2/core/engines/allocation';
 import { MONEY_COLUMN } from './money.column';
 
 /** Kỳ khấu hao và phân bổ đã chốt của một chi nhánh. Bỏ chốt thì xóa mềm. */

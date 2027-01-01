@@ -28,6 +28,7 @@ describe('AVAILABLE_RBAC_RESOURCES', () => {
       ErpResource.JOURNAL_ENTRIES,
       ErpResource.FIXED_ASSETS,
       ErpResource.ATTENDANCE,
+      ErpResource.PAYROLL,
       ErpResource.PROCUREMENT_REQUESTS,
       ErpResource.PROCUREMENT_ORDERS,
       ErpResource.GARAGE_PROCUREMENT_REQUESTS,

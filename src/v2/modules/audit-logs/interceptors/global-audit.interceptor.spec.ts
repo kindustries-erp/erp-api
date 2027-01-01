@@ -1,4 +1,8 @@
-import { isV2Route, resolveAuditModule } from './global-audit.interceptor';
+import {
+  auditedBody,
+  isV2Route,
+  resolveAuditModule,
+} from './global-audit.interceptor';
 
 describe('isV2Route (V2 chỉ ghi route v2)', () => {
   it('nhận diện /api/v2 kể cả có query', () => {
@@ -34,5 +38,18 @@ describe('resolveAuditModule', () => {
 
   it('returns UNKNOWN for an empty URL', () => {
     expect(resolveAuditModule('/')).toBe('UNKNOWN');
+  });
+});
+
+describe('auditedBody', () => {
+  const body = { employeeId: 'e1', baseSalary: 15_000_000 };
+
+  it('khai bodyKeys thì số tiền không vào nhật ký', () => {
+    expect(auditedBody(body, ['employeeId'])).toEqual({ employeeId: 'e1' });
+  });
+
+  it('không khai thì giữ nguyên body', () => {
+    expect(auditedBody(body)).toEqual(body);
+    expect(auditedBody(undefined)).toEqual({});
   });
 });

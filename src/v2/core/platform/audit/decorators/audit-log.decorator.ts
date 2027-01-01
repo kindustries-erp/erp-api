@@ -7,6 +7,8 @@ export interface AuditLogOptions {
   actionType?: string;
   entityType?: string;
   skip?: boolean;
+  /** Chỉ ghi các trường này của body. Dùng cho dữ liệu nhạy cảm như lương. */
+  bodyKeys?: readonly string[];
 }
 
 export const AuditLog = (options: AuditLogOptions) =>
