@@ -65,4 +65,49 @@ describe('GdtSessionService: mật khẩu đã lưu', () => {
     expect(gdtEngine.GdtCronStateHelper.isPaused()).toBe(false);
     await expect(service.ensureSession()).rejects.toThrow(GDT_TOKEN_REQUIRED);
   });
+
+  const form = { username: '0100000000', cvalue: 'AB', ckey: 'k' };
+
+  it.each([undefined, ''])(
+    'đăng nhập tay để trống mật khẩu (%p): dùng mật khẩu đã lưu và giữ nguyên bản lưu',
+    async (password) => {
+      const saved = encryptText('mat-khau');
+      const service = setup(saved);
+
+      const res = await service.loginWithCaptcha({ ...form, password });
+
+      expect(res.success).toBe(true);
+      expect(authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({ password: 'mat-khau' }),
+      );
+      expect((await service.getCredentials()).password).toBe('mat-khau');
+    },
+  );
+
+  it('đăng nhập tay có nhập mật khẩu: dùng và lưu mật khẩu mới', async () => {
+    const service = setup(UNREADABLE);
+
+    await service.loginWithCaptcha({ ...form, password: 'moi' });
+
+    expect(authenticate).toHaveBeenCalledWith(
+      expect.objectContaining({ password: 'moi' }),
+    );
+    expect((await service.getCredentials()).password).toBe('moi');
+  });
+
+  it.each([
+    ['chưa lưu mật khẩu', () => null, form.username],
+    ['mật khẩu lưu không giải mã được', () => UNREADABLE, form.username],
+    ['khác tài khoản đã lưu', () => encryptText('mat-khau'), '0200000000'],
+  ])(
+    'để trống mật khẩu, %s: báo lỗi và không gọi Cổng Thuế',
+    async (_name, stored, username) => {
+      const service = setup(stored());
+
+      await expect(
+        service.loginWithCaptcha({ ...form, username }),
+      ).rejects.toThrow('vui lòng nhập mật khẩu');
+      expect(authenticate).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -136,6 +136,23 @@ export class GdtSessionService implements GdtSessionPort {
     }
   }
 
+  /**
+   * Mật khẩu dùng để đăng nhập: bản người dùng nhập, hoặc bản đã lưu khi để trống và đúng tài khoản
+   * đã lưu. Không có thì báo lỗi, không gọi Cổng (tránh đăng nhập sai làm khóa tài khoản).
+   */
+  private async resolveLoginPassword(
+    username: string,
+    password?: string,
+  ): Promise<string> {
+    if (password) return password;
+    const saved = await this.getCredentials();
+    if (saved.password && saved.username.trim() === username.trim())
+      return saved.password;
+    throw new BadRequestException(
+      'Chưa có mật khẩu đã lưu cho tài khoản này, vui lòng nhập mật khẩu Cổng Thuế',
+    );
+  }
+
   async loginWithCaptcha(dto: {
     username: string;
     password?: string;
@@ -148,15 +165,22 @@ export class GdtSessionService implements GdtSessionPort {
         'Tài khoản, mã Captcha và captcha key là bắt buộc',
       );
     }
+    const loginPassword = await this.resolveLoginPassword(username, password);
     try {
       const auth = await authenticateGdtWithSession({
         username,
-        password,
+        password: loginPassword,
         cvalue,
         ckey,
         jar: this.jar,
       });
-      await this.saveCredentials(auth.token, auth.cookies, username, password);
+      // Để trống thì giữ nguyên mật khẩu đã lưu, không ghi đè bằng rỗng.
+      await this.saveCredentials(
+        auth.token,
+        auth.cookies,
+        username,
+        password || undefined,
+      );
       return {
         success: true,
         token: auth.token,
