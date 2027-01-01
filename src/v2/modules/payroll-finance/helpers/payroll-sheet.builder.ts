@@ -31,6 +31,8 @@ export interface SheetSource {
   profiles: Map<string, ProfileRow>;
   entries: PayEntry[];
   items: PayItemRow[];
+  /** Người đã báo phiếu lương có sai sót mà HCNS chưa gửi lại. */
+  disputed: string[];
 }
 
 const termsOf = (p: ProfileRow): PayTerms => ({
@@ -156,6 +158,12 @@ function blockersOf(source: SheetSource, lines: PayrollLine[]): string[] {
   if (!setting.approved) {
     blockers.push(
       `Mức pháp định áp dụng từ ${viMonth(setting.month)} chưa được duyệt`,
+    );
+  }
+  const disputed = lines.filter((l) => source.disputed.includes(l.employeeId));
+  if (disputed.length) {
+    blockers.push(
+      `Còn khiếu nại phiếu lương: ${disputed.map((l) => l.fullName).join(', ')}`,
     );
   }
   const negative = lines.filter((l) => l.result.net < 0);

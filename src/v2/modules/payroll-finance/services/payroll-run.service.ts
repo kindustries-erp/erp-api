@@ -99,6 +99,16 @@ export class PayrollRunService {
       if (latest !== run.period.slice(0, 7)) {
         throw new ConflictException('Chỉ bỏ chốt được tháng mới nhất');
       }
+      const [{ paid }] = (await m.query(
+        `SELECT count(*)::int AS paid FROM payroll_payments_finance p
+           JOIN payroll_run_lines_finance l ON l.id = p.line_id WHERE l.run_id = $1`,
+        [id],
+      )) as { paid: number }[];
+      if (paid) {
+        throw new ConflictException(
+          'Đã khớp tiền chi cho tháng này, hãy bỏ khớp trước',
+        );
+      }
       await m.delete(PayrollRunLine, { runId: id });
       Object.assign(run, {
         isDeleted: true,

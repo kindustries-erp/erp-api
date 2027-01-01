@@ -57,6 +57,7 @@ const source = (over: Partial<SheetSource> = {}): SheetSource => ({
   profiles: new Map([profile('a')]),
   entries: [entry(4)],
   items: [],
+  disputed: [],
   ...over,
 });
 
@@ -102,6 +103,7 @@ describe('bảng lương nháp', () => {
     const { blockers } = buildSheet(
       source({
         setting: { ...source().setting, approved: false },
+        disputed: ['a', 'khong-o-bang-nay'],
         sheet: null,
         entries: [
           entry(5, {
@@ -115,9 +117,9 @@ describe('bảng lương nháp', () => {
         ],
       }),
     );
-    expect(blockers).toHaveLength(4);
+    expect(blockers).toHaveLength(5);
     expect(blockers.join('\n')).toMatch(
-      /Bảng công Đào Trí[\s\S]*Lê Văn Lương[\s\S]*chưa được duyệt[\s\S]*Thực lĩnh âm: Người a/,
+      /Bảng công Đào Trí[\s\S]*Lê Văn Lương[\s\S]*chưa được duyệt[\s\S]*khiếu nại phiếu lương: Người a[\s\S]*Thực lĩnh âm: Người a/,
     );
     expect(buildSheet(source({ profiles: new Map() })).blockers[0]).toContain(
       'Chưa có nhân viên nào',

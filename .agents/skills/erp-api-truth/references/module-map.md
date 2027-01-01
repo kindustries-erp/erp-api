@@ -95,6 +95,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `sales-report-dashboard` | Module tri thức Dashboard & Báo cáo Bán hàng trong erp-api (reports-core) |
 | `scheduler-jobs` | Module v2 điều phối job định kỳ (cron) với một cổng ENABLE_CRON duy nhất, chống chạy chồng, cô lập lỗi và đo trạng thái |
 | `settings-accounts` | Module tri thức Quản lý Hệ thống Tài khoản Kế toán (Settings Accounts / Chart of Accounts) trong erp-api (accounting-core) |
+| `social-insurance-finance` | Module tri thức Bảo hiểm xã hội V2 trong erp-api (src/v2/modules/social-insurance-finance, API /api/v2/social-insurance-finance) gồm bảng đó… |
 | `spreadsheet-core` | Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/engines/spreadsheet - enum style ô (định dạng, căn lề, viền), type sheet/cell, Base… |
 | `spreadsheet-personal` | Module backend V2 Bảng tính cá nhân (bảng spreadsheet_personal, /api/v2/spreadsheet-personal) kế thừa lõi spreadsheet-core; cách ly tuyệt đố… |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |

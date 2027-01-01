@@ -2,10 +2,13 @@ import { RBAC_BRANCH_SCOPED_KEY } from '@/auth/decorators/branch-scoped.decorato
 import { RBAC_PERMISSIONS_KEY } from '@/auth/decorators/require-permissions.decorator';
 import { AUDIT_LOG_META_KEY } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { actorOf } from './controller.helpers';
+import { MyPayslipsController } from './my-payslips.controller';
 import { PayrollItemsController } from './payroll-items.controller';
+import { PayrollPaymentsController } from './payroll-payments.controller';
 import { PayrollProfilesController } from './payroll-profiles.controller';
 import { PayrollRunsController } from './payroll-runs.controller';
 import { PayrollSettingsController } from './payroll-settings.controller';
+import { PayrollSlipsController } from './payroll-slips.controller';
 
 type Proto = Record<string, object>;
 const handler = (controller: { prototype: object }, method: string) =>
@@ -16,6 +19,8 @@ describe('controller tính lương', () => {
     [PayrollRunsController, 'payroll_runs_finance'],
     [PayrollProfilesController, 'payroll_profiles_finance'],
     [PayrollItemsController, undefined],
+    [PayrollSlipsController, undefined],
+    [PayrollPaymentsController, 'payroll_payments_finance'],
   ])('%p lọc theo chi nhánh', (controller, table) => {
     expect(Reflect.getMetadata(RBAC_BRANCH_SCOPED_KEY, controller)).toEqual({
       ...(table && { record: { table } }),
@@ -38,6 +43,12 @@ describe('controller tính lương', () => {
     [PayrollItemsController, 'template', 'read'],
     [PayrollItemsController, 'save', 'update'],
     [PayrollItemsController, 'import', 'update'],
+    [PayrollSlipsController, 'list', 'read'],
+    [PayrollSlipsController, 'send', 'update'],
+    [PayrollSlipsController, 'paper', 'update'],
+    [PayrollPaymentsController, 'list', 'read'],
+    [PayrollPaymentsController, 'match', 'update'],
+    [PayrollPaymentsController, 'unmatch', 'update'],
     [PayrollSettingsController, 'list', 'read'],
     [PayrollSettingsController, 'save', 'update'],
     [PayrollSettingsController, 'approve', 'approve'],
@@ -70,6 +81,18 @@ describe('controller tính lương', () => {
     for (const key of ['baseSalary', 'items', 'allowances', 'note']) {
       expect(bodyKeys).not.toContain(key);
     }
+  });
+
+  it('phiếu lương của tôi lấy người từ phiên đăng nhập, không theo quyền payroll', () => {
+    const mine = jest.fn();
+    new MyPayslipsController({ mine } as never).mine({ user: { sub: 'u' } });
+    expect(mine).toHaveBeenCalledWith('u');
+    expect(
+      Reflect.hasMetadata(
+        RBAC_PERMISSIONS_KEY,
+        handler(MyPayslipsController, 'mine'),
+      ),
+    ).toBe(false);
   });
 
   it('lấy chi nhánh được phân quyền từ guard', () => {

@@ -115,6 +115,7 @@ import { ChartOfAccountsManagementModule } from './v2/modules/chart-of-accounts-
 import { FixedAssetsFinanceModule } from './v2/modules/fixed-assets-finance/fixed-assets-finance.module';
 import { AttendanceManagementModule } from './v2/modules/attendance-management/attendance-management.module';
 import { PayrollFinanceModule } from './v2/modules/payroll-finance/payroll-finance.module';
+import { SocialInsuranceFinanceModule } from './v2/modules/social-insurance-finance/social-insurance-finance.module';
 import { JournalEntriesFinanceModule } from './v2/modules/journal-entries-finance/journal-entries-finance.module';
 import { FinancialStatementsFinanceModule } from './v2/modules/financial-statements-finance/financial-statements-finance.module';
 import { PostingRulesFinanceModule } from './v2/modules/posting-rules-finance/posting-rules-finance.module';
@@ -286,6 +287,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     FixedAssetsFinanceModule,
     AttendanceManagementModule,
     PayrollFinanceModule,
+    SocialInsuranceFinanceModule,
     FinancialStatementsFinanceModule,
     PostingRulesFinanceModule,
     PostingFlowFinanceModule,

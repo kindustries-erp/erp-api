@@ -7,6 +7,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -190,4 +191,78 @@ export class SaveItemsDto extends PayrollPeriodDto {
   @ValidateNested({ each: true })
   @Type(() => PayrollItemDto)
   items: PayrollItemDto[];
+}
+
+export class SendSlipsDto extends PayrollPeriodDto {
+  @ApiPropertyOptional({
+    description: 'Trống: gửi người chưa gửi hoặc số đã đổi',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsUUID(undefined, { each: true })
+  employeeIds?: string[];
+
+  @ApiPropertyOptional({ description: 'Giải thích khi gửi lại sau khiếu nại' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reply?: string | null;
+}
+
+export class PaperSlipDto extends PayrollPeriodDto {
+  @ApiProperty()
+  @IsUUID()
+  employeeId: string;
+}
+
+export class AnswerSlipDto {
+  @ApiProperty()
+  @IsBoolean()
+  agree: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string | null;
+
+  @ApiProperty({ description: 'Lần gửi đang xem' })
+  @IsISO8601()
+  sentAt: string;
+}
+
+export class ListPaymentsDto extends PayrollPeriodDto {
+  @ApiPropertyOptional({ description: 'true: mọi phiếu chi, không chỉ lương' })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  all?: boolean;
+}
+
+export class PaymentItemDto {
+  @ApiProperty()
+  @IsUUID()
+  lineId: string;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_AMOUNT)
+  amount: number;
+}
+
+export class MatchPaymentDto extends PayrollPeriodDto {
+  @ApiProperty()
+  @IsUUID()
+  voucherId: string;
+
+  @ApiProperty({ type: [PaymentItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => PaymentItemDto)
+  items: PaymentItemDto[];
 }

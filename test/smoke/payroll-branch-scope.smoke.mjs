@@ -1,4 +1,4 @@
-// Smoke chặn chi nhánh của Tính lương trên API đang chạy: tài khoản chỉ có quyền `payroll` ở một chi nhánh
+// Smoke chặn chi nhánh của Tính lương trên API đang chạy: tài khoản chỉ có quyền `payroll` và `social_insurance` ở một chi nhánh
 // không đọc, không ghi, không chốt được bảng lương, hồ sơ lương chi nhánh khác; mức pháp định chỉ được xem, kể cả khi header và body khai khác nhau.
 // Cấu hình: E2E_API_URL (mặc định suy từ PORT trong .env), E2E_ADMIN_EMAIL, E2E_PASSWORD (BẮT BUỘC),
 //   SMOKE_BRANCH_CODE (mặc định ĐT), SMOKE_OTHER_BRANCH_CODE (mặc định PQ), SMOKE_PERIOD (mặc định 2027-01).
@@ -18,6 +18,7 @@ const OWN = process.env.SMOKE_BRANCH_CODE ?? 'ĐT';
 const OTHER = process.env.SMOKE_OTHER_BRANCH_CODE ?? 'PQ';
 const period = process.env.SMOKE_PERIOD ?? '2027-01';
 const PAY = '/payroll-finance';
+const BH = '/social-insurance-finance';
 const tag = Date.now();
 const email = `ai-test-payroll-${tag}@example.com`;
 let failed = 0;
@@ -82,8 +83,14 @@ try {
     'PATCH',
     `/rbac-roles/${roleId}/permissions`,
     {
-      permissions: ['read', 'update', 'approve'].map((action) => ({
-        resource: 'payroll',
+      permissions: [
+        ['payroll', 'read'],
+        ['payroll', 'update'],
+        ['payroll', 'approve'],
+        ['social_insurance', 'read'],
+        ['social_insurance', 'update'],
+      ].map(([resource, action]) => ({
+        resource,
         action,
         conditions: { branchIds: [own] },
       })),
@@ -193,6 +200,62 @@ try {
       asOwn,
     );
   }
+  // Đợt 3: phiếu lương, đối soát chi, BHXH
+  const bhxh = await as('GET', `${BH}/overview?period=${period}`);
+  const bhxhCodes = bhxh.data?.branches?.map((b) => b.branch.code) ?? [];
+  check(
+    `S4 tổng quan BHXH chỉ có ${OWN}`,
+    bhxh.status === 200 && bhxhCodes.length === 1 && bhxhCodes[0] === OWN,
+    `${bhxh.status} ${bhxhCodes}`,
+  );
+  const slips = await as('GET', '/my-payslips');
+  check(
+    'S5 tài khoản chưa nối nhân viên không thấy phiếu lương nào',
+    slips.status === 200 &&
+      slips.data?.linked === false &&
+      slips.data.slips.length === 0,
+    slips.status,
+  );
+  const foreign = await as('POST', `/my-payslips/${nobody}/answer`, {
+    agree: true,
+    sentAt: '2027-01-01T00:00:00.000Z',
+  });
+  check(
+    'S6 không trả lời được phiếu của người khác',
+    foreign.status === 404,
+    foreign.status,
+  );
+  for (const path of [
+    `${PAY}/slips`,
+    `${PAY}/payments`,
+    `${BH}/overview`,
+    `${BH}/sheet`,
+    `${BH}/sheet/export`,
+    `${BH}/c12/template`,
+  ])
+    await denied(`D10 đọc ${path} ${OTHER}`, 'GET', `${path}?${query}`);
+  for (const [method, path, body] of [
+    ['POST', `${PAY}/slips/send`, { ...target, employeeIds: [nobody] }],
+    ['POST', `${PAY}/slips/paper`, { ...target, employeeId: nobody }],
+    [
+      'POST',
+      `${PAY}/payments`,
+      { ...target, voucherId: nobody, items: [{ lineId: nobody, amount: 1 }] },
+    ],
+    ['PUT', `${BH}/notes`, { ...target, key: 'smoke', note: null }],
+    ['PUT', `${BH}/codes`, { ...target, employeeId: nobody, code: '' }],
+    ['DELETE', `${BH}/c12?${query}`],
+  ])
+    await denied(`D11 ghi ${path} ${OTHER}`, method, path, body, asOwn);
+  const c12 = new FormData();
+  c12.append('file', new Blob(['x']), 'x.xlsx');
+  await denied(
+    `D12 nạp C12 ${OTHER}`,
+    'POST',
+    `${BH}/c12/import?${query}&dryRun=true`,
+    c12,
+    asOwn,
+  );
   const setting = settings.data?.[0];
   if (setting) {
     await denied('D8 sửa mức pháp định', 'PUT', `${PAY}/settings`, {

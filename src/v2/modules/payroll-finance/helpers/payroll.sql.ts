@@ -133,6 +133,16 @@ export function loadItems(
   );
 }
 
+/** Người đang khiếu nại phiếu lương của tháng. */
+export async function loadDisputed(db: Db, month: string): Promise<string[]> {
+  const rows = (await db.query(
+    `SELECT employee_id AS id FROM payroll_slips_finance
+      WHERE period = $1::date AND status = 'DISPUTED'`,
+    [dateOf(month, 1)],
+  )) as { id: string }[];
+  return rows.map((r) => r.id);
+}
+
 export interface ActiveSetting {
   rules: StatutorySettings;
   approved: boolean;

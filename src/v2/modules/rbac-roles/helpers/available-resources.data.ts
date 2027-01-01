@@ -138,6 +138,7 @@ export const AVAILABLE_RBAC_RESOURCES: AvailableRbacResource[] = [
     label: 'Tính lương',
     actions: [ErpAction.APPROVE],
   },
+  { resource: ErpResource.SOCIAL_INSURANCE, label: 'Bảo hiểm xã hội' },
   { resource: ErpResource.ATTACHMENTS, label: 'Tệp đính kèm' },
   { resource: ErpResource.CALENDAR_EVENTS, label: 'Lịch chung' },
   { resource: ErpResource.COMPANY_PROFILE, label: 'Hồ sơ công ty' },

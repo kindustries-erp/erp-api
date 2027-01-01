@@ -28,6 +28,8 @@ const REFERENCING_TABLES: ReadonlyArray<{
   { table: 'attendance_sheets_management' },
   { table: 'payroll_profiles_finance', live: 'is_deleted = false' },
   { table: 'payroll_runs_finance', live: 'is_deleted = false' },
+  { table: 'payroll_slips_finance' },
+  { table: 'social_insurance_statements_finance' },
   { table: 'proc_orders_erp', live: 'is_deleted = false' },
   { table: 'fixed_assets_finance', live: 'is_deleted = false' },
   { table: 'fixed_asset_allocations_finance' },

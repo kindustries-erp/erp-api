@@ -32,7 +32,14 @@ export const auditPayroll = (actionType: string) => ({
   module: 'PAYROLL',
   actionType,
   entityType: 'PAYROLL',
-  bodyKeys: ['period', 'branchId', 'employeeId', 'effectiveFrom', 'reason'],
+  bodyKeys: [
+    'period',
+    'branchId',
+    'employeeId',
+    'effectiveFrom',
+    'reason',
+    'voucherId',
+  ],
 });
 
 export function sendXlsx(res: Response, name: string, buffer: Buffer): void {

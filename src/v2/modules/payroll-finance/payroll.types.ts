@@ -103,3 +103,69 @@ export interface PayrollActor {
   /** Chi nhánh được phân quyền; `null` là toàn công ty. */
   allowedBranchIds: string[] | null;
 }
+
+/** Đã gửi chờ trả lời, đã xác nhận đúng, báo có sai sót. */
+export type SlipStatus = 'SENT' | 'CONFIRMED' | 'DISPUTED';
+
+export interface SlipRow {
+  employeeId: string;
+  status: SlipStatus;
+  sentAt: Date;
+  answeredAt: Date | null;
+  onPaper: boolean;
+  reason: string | null;
+  reply: string | null;
+  /** Số lương đã đổi sau khi gửi, cần gửi lại. */
+  stale: boolean;
+}
+
+/** Phiếu lương nhân viên tự xem: không có chi phí công ty và phần chia chi nhánh. */
+export interface MyPayslip extends Omit<
+  SlipRow,
+  'employeeId' | 'stale' | 'onPaper'
+> {
+  id: string;
+  period: string;
+  branchName: string;
+  line: Omit<PayrollLine, 'costs' | 'result'> & {
+    result: Omit<PayrollLine['result'], 'employerCost' | 'warnings'>;
+  };
+}
+
+export interface PayVoucher {
+  id: string;
+  code: string;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  source: 'BANK' | 'CASH';
+  amount: number;
+  description: string | null;
+  /** Đã khớp cho mọi tháng, mọi chi nhánh. */
+  matched: number;
+}
+
+export interface PayMatch {
+  id: string;
+  lineId: string;
+  voucherId: string;
+  amount: number;
+  /** `null`: phiếu chi đã bị xóa hoặc hủy, khoản này không tính là đã trả. */
+  voucherCode: string | null;
+  date: string | null;
+}
+
+export interface PaymentLine {
+  lineId: string;
+  employeeId: string;
+  employeeCode: string;
+  fullName: string;
+  net: number;
+  paid: number;
+  remaining: number;
+  matches: PayMatch[];
+}
+
+export interface PaymentSuggestion {
+  reason: 'ALL' | 'NAME' | 'AMOUNT';
+  items: { lineId: string; amount: number }[];
+}

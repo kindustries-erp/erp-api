@@ -5,7 +5,11 @@ import type { PayrollSheetService } from './payroll-sheet.service';
 
 type Row = Record<string, unknown>;
 
-function setup(latest: string | null, sheet: Partial<PayrollSheet> = {}) {
+function setup(
+  latest: string | null,
+  sheet: Partial<PayrollSheet> = {},
+  paid = 0,
+) {
   const calls: string[] = [];
   const saved: unknown[] = [];
   const deleted: unknown[] = [];
@@ -14,6 +18,8 @@ function setup(latest: string | null, sheet: Partial<PayrollSheet> = {}) {
       if (text.includes('pg_advisory')) calls.push(String(params[0]));
       if (text.includes('max(period)'))
         return Promise.resolve([{ month: latest }]);
+      if (text.includes('payroll_payments_finance'))
+        return Promise.resolve([{ paid }]);
       return Promise.resolve([{ id: 'dt' }, { id: 'lvl' }]);
     },
     create: (_e: unknown, row: Row) => ({ ...row }),
@@ -100,5 +106,13 @@ describe('PayrollRunService', () => {
       reopenReason: 'sai',
       reopenedBy: 'u1',
     });
+  });
+
+  it('đã khớp tiền chi thì không bỏ chốt', async () => {
+    const { service, deleted } = setup('2027-01', {}, 2);
+    await expect(service.reopen('r1', 'sai', null)).rejects.toThrow(
+      'bỏ khớp trước',
+    );
+    expect(deleted).toEqual([]);
   });
 });

@@ -6,6 +6,7 @@ import { buildSheet } from '../helpers/payroll-sheet.builder';
 import {
   loadAttendanceSheet,
   loadBranches,
+  loadDisputed,
   loadEmployees,
   loadItems,
   loadPayEntries,
@@ -78,6 +79,7 @@ export class PayrollSheetService {
     const ids = employees.map((e) => e.employeeId);
     const entries = await loadPayEntries(m, month, ids);
     const items = await loadItems(m, month, ids);
+    const disputed = await loadDisputed(m, month);
     return buildSheet({
       month,
       branch,
@@ -88,6 +90,7 @@ export class PayrollSheetService {
       profiles: new Map(profiles.map((p) => [p.employeeId, p])),
       entries,
       items,
+      disputed,
     });
   }
 
