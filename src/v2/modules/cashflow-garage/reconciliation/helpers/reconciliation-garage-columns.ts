@@ -12,10 +12,10 @@ export const RECONCILIATION_GARAGE_LIST_SHEET = 'DanhMuc';
 export const RECONCILIATION_GARAGE_BLANK_PER_CASE = 1;
 /** Dòng trống cuối file (điền Mã PDV tay). */
 export const RECONCILIATION_GARAGE_SPARE_ROWS = 300;
-/** Trang web vẽ cả sáu sheet nên giới hạn thấp hơn file. */
-export const RECONCILIATION_GARAGE_WEB_MAX_CASES = 500;
+/** Phiếu tối đa một lần mở trang đối soát; cả năm 2026 khoảng 760 phiếu. */
+export const RECONCILIATION_GARAGE_WEB_MAX_CASES = 2000;
 export const RECONCILIATION_GARAGE_MAX_CASES = 2000;
-export const RECONCILIATION_GARAGE_MAX_ROWS = 5000;
+export const RECONCILIATION_GARAGE_MAX_ROWS = 10_000;
 /** Trần mỗi sheet nguồn (Thu chi, HĐ đầu ra, HĐ đầu vào, Sao kê) và sheet Đối soát. */
 export const RECONCILIATION_GARAGE_MAX_SOURCE_ROWS = 10_000;
 export const RECONCILIATION_GARAGE_MAX_FILE_BYTES = 10 * 1024 * 1024;

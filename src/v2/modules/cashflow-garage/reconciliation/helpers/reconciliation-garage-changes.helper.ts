@@ -24,10 +24,27 @@ import type {
   ReconciliationGarageTexts,
 } from './reconciliation-garage.types';
 
-/** Loại thay đổi: của lõi, cộng LINK_ADD (gắn chứng từ cho phiếu hoặc PDV có sẵn). */
+/** Loại thay đổi: của lõi, cộng gắn (ADD), đổi (CHANGE), gỡ (REMOVE) chứng từ của phiếu hoặc PDV có sẵn. */
 export type ReconciliationGarageChangeKind =
   | ReconEntityChange['kind']
-  | 'LINK_ADD';
+  | 'LINK_ADD'
+  | 'LINK_CHANGE'
+  | 'LINK_REMOVE';
+
+/** Liên kết cũ mà LINK_CHANGE, LINK_REMOVE gỡ đi, đủ để kiểm còn nguyên lúc áp và gắn lại khi hoàn tác. */
+export interface ReconciliationGaragePreviousLink {
+  /** MANAGEMENT: dòng tiền đang gắn. */
+  managementId?: string | null;
+  /** INVOICE: hóa đơn đang gắn, các lần cấn vào khoản `debtId` và liên kết với phiếu. */
+  invoiceId?: string | null;
+  debtId?: string | null;
+  allocations?: { id: string; amount: number }[];
+  linkId?: string | null;
+  linkType?: 'IN' | 'OUT' | null;
+  note?: string | null;
+  /** Sau khi áp: liên kết với phiếu dịch vụ cũng đã gỡ (hóa đơn không còn cấn vào khoản nào của phiếu). */
+  unlinked?: boolean;
+}
 
 /** Đích của LINK_ADD: dòng tiền V2 (sao kê, sổ quỹ) cho phiếu, hoặc hóa đơn cho PDV. */
 export type ReconciliationGarageLinkTarget = 'MANAGEMENT' | 'INVOICE';
@@ -38,6 +55,8 @@ export interface ReconciliationGarageChange extends Omit<
   'kind'
 > {
   kind: ReconciliationGarageChangeKind;
+  /** LINK_CHANGE, LINK_REMOVE. */
+  previous?: ReconciliationGaragePreviousLink | null;
   /** LINK_ADD: gắn vào đâu. */
   target?: ReconciliationGarageLinkTarget | null;
   /** LINK_ADD(INVOICE): hóa đơn sẽ gắn; `linkType` theo chiều hóa đơn. */
@@ -73,6 +92,16 @@ export interface ReconciliationGarageWarning {
   message: string;
   hint: string;
 }
+
+/** Thay đổi về liên kết chứng từ. */
+export const isLinkChange = (c: ReconciliationGarageChange) =>
+  c.kind === 'LINK_ADD' || c.kind === 'LINK_CHANGE' || c.kind === 'LINK_REMOVE';
+/** Có liên kết cũ phải gỡ. */
+export const detachesLink = (c: ReconciliationGarageChange) =>
+  c.kind === 'LINK_CHANGE' || c.kind === 'LINK_REMOVE';
+/** Có liên kết mới phải gắn. */
+export const attachesLink = (c: ReconciliationGarageChange) =>
+  c.kind === 'LINK_ADD' || c.kind === 'LINK_CHANGE';
 
 /** Khóa thực thể: một phiếu chia nhiều PDV là nhiều thực thể (mỗi PDV một phần tiền). */
 export const reconEntityKey = (caseId: string, voucherId: string) =>
@@ -187,6 +216,8 @@ export interface ReconciliationGarageCheckContext {
   managements: Map<string, ManagementRowForGarage>;
   /** Lỗi kiểm cần DB (vd. hoa hồng 6.x) theo số dòng. */
   extraErrors?: Map<number, string>;
+  /** Tiền các liên kết bị gỡ trong cùng lần nhả ra, theo mã dòng tiền (số âm). */
+  freedByCode?: Map<string, number>;
 }
 
 const AMOUNT_EPSILON = 0.5;
@@ -254,7 +285,7 @@ export function checkReconciliationGarageCreates(
 } {
   const errors: ReconciliationGarageRowError[] = [];
   const kept: ReconciliationGarageChange[] = [];
-  const usedByCode = new Map<string, number>();
+  const usedByCode = new Map<string, number>(ctx.freedByCode);
   for (const change of changes) {
     if (change.kind !== 'CREATE' || !change.draft) {
       kept.push(change);

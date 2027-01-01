@@ -34,8 +34,19 @@ export interface WorkInvoiceMatch {
   room: number;
 }
 
+/** Hóa đơn đang gắn với hạng mục. */
+export interface WorkInvoiceUse {
+  linkId: string | null;
+  linkType: 'IN' | 'OUT' | null;
+  note: string | null;
+  allocations: { id: string; amount: number }[];
+}
+
 export const workInvoiceKey = (r: WorkInvoiceRequest) =>
   `${isReceivableCategory(r.category) ? 'OUT' : 'IN'}|${r.code}`;
+
+const add = (map: Map<string, number>, key: string, n: number) =>
+  map.set(key, (map.get(key) ?? 0) + n);
 
 const money = (n: number) =>
   Math.round(n)
@@ -117,6 +128,8 @@ export interface WorkInvoiceContext {
   linked: Map<string, Set<string>>;
   caseStates: Map<string, ReconciliationGarageCaseState>;
   current: ReconciliationGarageCurrent;
+  /** Hàng có hóa đơn cũ phải gỡ (theo số hàng) → cách hóa đơn đó đang gắn. */
+  uses?: Map<number, WorkInvoiceUse>;
 }
 
 /** Khoản cấn được hóa đơn; vật tư kho hoặc phiếu chưa có khoản nợ thì chỉ gắn hóa đơn vào phiếu. */
@@ -131,7 +144,10 @@ const allocatable = (debt: WorkDebt | null) =>
     active: true,
   });
 
-/** Hóa đơn điền vào hạng mục → LINK_ADD(INVOICE), kèm số tiền cấn vào khoản của hạng mục. */
+/**
+ * Hóa đơn điền vào hạng mục → LINK_ADD(INVOICE), kèm số tiền cấn vào khoản của hạng mục. Ô đang có hóa đơn thì thành
+ * LINK_CHANGE hoặc LINK_REMOVE; phần hóa đơn cũ nhả ra được tính trước để hàng khác dùng lại được ngay.
+ */
 export function checkWorkInvoices(
   requests: WorkInvoiceRequest[],
   ctx: WorkInvoiceContext,
@@ -144,6 +160,17 @@ export function checkWorkInvoices(
   const needLeft = new Map<string, number>();
   const roomLeft = new Map<string, number>();
   const linkedInFile = new Set<string>();
+  const freedNeed = new Map<string, number>();
+  const freedRoom = new Map<string, number>();
+  const dropped = new Set<string>();
+  for (const { rowNumber, caseId, debt, replaces } of requests) {
+    const use = replaces && ctx.uses?.get(rowNumber);
+    if (!use) continue;
+    const amount = use.allocations.reduce((n, a) => n + a.amount, 0);
+    add(freedRoom, replaces.invoiceId, amount);
+    if (debt) add(freedNeed, debt.id, amount);
+    dropped.add(`${caseId}:${replaces.invoiceId}`);
+  }
 
   /** Lỗi của một dòng, hoặc `null` khi đã xử lý xong. */
   const handle = (r: WorkInvoiceRequest): [string, string] | null => {
@@ -159,6 +186,47 @@ export function checkWorkInvoices(
     const state = ctx.caseStates.get(r.caseId);
     if (!state || state.isDeleted || state.status === 'CANCELLED') {
       return [`PDV ${r.caseCode} đã hủy hoặc xóa`, H.caseCancelled];
+    }
+    const use = ctx.uses?.get(r.rowNumber);
+    if (r.replaces && !use) {
+      return [
+        `Hóa đơn ${r.replaces.code} không còn gắn với hạng mục này, hãy làm mới số liệu`,
+        H.workInvoice,
+      ];
+    }
+    const previous =
+      r.replaces && use
+        ? {
+            invoiceId: r.replaces.invoiceId,
+            debtId: r.debt?.id ?? null,
+            ...use,
+          }
+        : null;
+    const base = {
+      id: `work:${r.rowNumber}:invoice`,
+      target: 'INVOICE' as const,
+      groupId: r.caseId,
+      field: 'invoice',
+      before: r.replaces?.code ?? null,
+      current: r.replaces?.code ?? null,
+      conflict: false,
+      rowNumber: r.rowNumber,
+      fields: null,
+      caseCode: r.caseCode,
+      voucherCode: null,
+      draft: null,
+      managementId: null,
+      groupSignature: groupSignature(ctx.current, r.caseId),
+      ...(previous ? { previous } : {}),
+    };
+    if (previous && !r.code) {
+      changes.push({
+        ...base,
+        kind: 'LINK_REMOVE',
+        entityId: previous.invoiceId,
+        after: null,
+      });
+      return null;
     }
     const found = ctx.matches.get(workInvoiceKey(r)) ?? [];
     if (!found.length) {
@@ -179,8 +247,12 @@ export function checkWorkInvoices(
       if (!room?.active) {
         return ['Khoản nợ của hạng mục này không còn hiệu lực', H.workDebt];
       }
-      const need = needLeft.get(debt.id) ?? room.invoiceNeed;
-      const left = roomLeft.get(invoice.id) ?? invoice.room;
+      const need =
+        needLeft.get(debt.id) ??
+        room.invoiceNeed + (freedNeed.get(debt.id) ?? 0);
+      const left =
+        roomLeft.get(invoice.id) ??
+        invoice.room + (freedRoom.get(invoice.id) ?? 0);
       if (need <= TOLERANCE) {
         return ['Hạng mục này đã đủ hóa đơn', H.workInvoiceFull];
       }
@@ -191,34 +263,22 @@ export function checkWorkInvoices(
       needLeft.set(debt.id, need - amount);
       roomLeft.set(invoice.id, left - amount);
     } else if (
-      ctx.linked.get(r.caseId)?.has(invoice.id) ||
-      linkedInFile.has(pair)
+      !previous &&
+      ((ctx.linked.get(r.caseId)?.has(invoice.id) && !dropped.has(pair)) ||
+        linkedInFile.has(pair))
     ) {
       return null;
     }
     linkedInFile.add(pair);
     changes.push({
-      id: `work:${r.rowNumber}:invoice`,
-      kind: 'LINK_ADD',
-      target: 'INVOICE',
-      groupId: r.caseId,
+      ...base,
+      kind: previous ? 'LINK_CHANGE' : 'LINK_ADD',
       entityId: invoice.id,
-      field: 'invoice',
-      before: null,
       after: r.code,
-      current: null,
-      conflict: false,
-      rowNumber: r.rowNumber,
-      fields: null,
-      caseCode: r.caseCode,
-      voucherCode: null,
-      draft: null,
-      managementId: null,
       invoiceId: invoice.id,
       linkType: isReceivableCategory(r.category) ? 'OUT' : 'IN',
       debtId: debt?.id ?? null,
       invoiceAmount: amount,
-      groupSignature: groupSignature(ctx.current, r.caseId),
     });
     return null;
   };

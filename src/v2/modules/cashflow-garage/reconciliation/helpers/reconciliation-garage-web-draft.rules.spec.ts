@@ -4,6 +4,7 @@ import {
   draftToWorkRows,
   rebaseDraft,
   removeApplied,
+  WEB_CLEAR,
   WEB_MEMO_MAX,
   webRowIds,
   type WebDraftCells,
@@ -242,6 +243,69 @@ describe('ghi chú riêng', () => {
     expect(out).toEqual({
       draft: [draftOf('new:x', { memo: 'giữ' })],
       moved: ['new:x'],
+    });
+  });
+
+  describe('đổi, gỡ chứng từ đã gắn', () => {
+    const LINKED = { ...V1, statementCode: 'NH-1' };
+    const INVOICED = { ...LINKED, invoiceId: 'i1', invoiceCode: 'HD-1' };
+    const change = { statementCode: 'NH-2', statementFrom: 'NH-1' };
+    const clear = { invoiceCode: WEB_CLEAR, invoiceFrom: 'HD-1' };
+    const rebase = (now: Partial<WorkSnapshotRow>[], id: string, c: object) =>
+      rebaseDraft(work(...now), [draftOf(id, c)], () => 'x');
+
+    it('gửi kiểm tra: mã mới hoặc ô trống, không gửi mã cũ', () => {
+      const snap = work(INVOICED);
+      const [id] = webRowIds(snap.rows);
+      const { rows } = draftToWorkRows(snap, [
+        draftOf(id, { ...change, ...clear }),
+      ]);
+      expect(rows[0].cells).toMatchObject({
+        statementCode: 'NH-2',
+        invoiceCode: '',
+      });
+      expect(rows[0].cells).not.toHaveProperty('statementFrom');
+    });
+
+    it('làm mới: giữ khi mã cũ còn, kể cả khi khóa hàng đổi vì hóa đơn khác', () => {
+      const [id] = webRowIds(work(INVOICED).rows);
+      expect(rebase([INVOICED], id, change).draft[0].cells).toEqual(change);
+      const other = { ...INVOICED, invoiceId: 'i2', invoiceCode: 'HD-2' };
+      const moved = rebase([other], id, change);
+      expect(moved.moved).toEqual([]);
+      expect(moved.draft[0].id).toBe(webRowIds(work(other).rows)[0]);
+    });
+
+    it('làm mới: hệ thống đã đổi hoặc gỡ đúng như nháp thì bỏ ô; đổi sang mã khác thì báo lại', () => {
+      const [id] = webRowIds(work(INVOICED).rows);
+      const done = { ...INVOICED, statementCode: 'NH-2' };
+      expect(rebase([done], id, change).draft).toEqual([]);
+      expect(rebase([LINKED], id, clear).draft).toEqual([]);
+      const taken = rebase(
+        [{ ...INVOICED, statementCode: 'NH-9' }],
+        id,
+        change,
+      );
+      expect(taken.moved).toEqual(['new:x']);
+      expect(taken.draft[0].cells).toEqual({ statementCode: 'NH-2' });
+    });
+
+    it('ghi xong bỏ cả mã cũ kèm theo; ô trống thì không giữ mã cũ', () => {
+      const left = removeApplied(
+        [draftOf('a', { ...change, ...clear })],
+        [
+          {
+            rowNumber: 1,
+            kind: 'LINK_CHANGE',
+            target: 'MANAGEMENT',
+          } as ReconciliationGarageChange,
+        ],
+        { 1: 'a' },
+      );
+      expect(left[0].cells).toEqual(clear);
+      expect(compactDraft([draftOf('a', { statementFrom: 'NH-1' })])).toEqual(
+        [],
+      );
     });
   });
 });

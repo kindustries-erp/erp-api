@@ -5,6 +5,7 @@ import {
   WORK_BANK_METHOD,
   WORK_NO_DEBT,
   type WorkResult,
+  type WorkUse,
 } from './reconciliation-garage-work-calc.helper';
 import {
   WORK_CASE_CANCELLED,
@@ -20,6 +21,7 @@ import {
   type WorkAccess,
   type WorkCase,
   type WorkInvoice,
+  type WorkOutsideUse,
   type WorkRow,
   type WorkSources,
 } from './reconciliation-garage-work.types';
@@ -142,12 +144,16 @@ function infoLine(c: WorkCase, index: number, result: WorkResult): WorkLine {
   };
 }
 
-type Use = { amount: number; caseCode: string } | undefined;
-const usageOf = (counted: number, use: Use, none: string): WorkLine => ({
+const usageOf = (
+  counted: number,
+  use: WorkUse | undefined,
+  none: string,
+): WorkLine => ({
   counted,
   used: use?.amount ?? 0,
   left: counted - (use?.amount ?? 0),
-  usedBy: use?.caseCode ?? none,
+  usedBy:
+    [use?.caseCode, ...(use?.outside ?? [])].filter(Boolean).join(', ') || none,
 });
 
 function cashLines(data: WorkWorkbookData, result: WorkResult): WorkLine[] {
@@ -184,7 +190,15 @@ function cashLines(data: WorkWorkbookData, result: WorkResult): WorkLine[] {
   });
 }
 
-const invoiceLine = (i: WorkInvoice, result: WorkResult): WorkLine => ({
+/** Phần đã dùng ngoài phạm vi, để web cộng lại khi người dùng điền thêm. */
+const outsideOf = (use: WorkOutsideUse | undefined): WorkLine =>
+  use ? { outsideUsed: use.amount, outsideBy: use.cases.join(', ') } : {};
+
+const invoiceLine = (
+  i: WorkInvoice,
+  sources: WorkSources,
+  result: WorkResult,
+): WorkLine => ({
   code: i.code,
   date: day(i.date),
   party: i.party,
@@ -201,6 +215,7 @@ const invoiceLine = (i: WorkInvoice, result: WorkResult): WorkLine => ({
     result.used.invoice.get(i.code),
     'Chưa gắn',
   ),
+  ...outsideOf(sources.outside?.invoice.get(i.code)),
 });
 
 const bankLines = (sources: WorkSources, result: WorkResult): WorkLine[] =>
@@ -218,6 +233,7 @@ const bankLines = (sources: WorkSources, result: WorkResult): WorkLine[] =>
       result.used.statement.get(s.code),
       'Chưa gắn',
     ),
+    ...outsideOf(sources.outside?.statement.get(s.code)),
   }));
 
 /** Dữ liệu sáu sheet đối soát, một nguồn cho file Excel và trang web. */
@@ -232,7 +248,7 @@ export function buildWorkLines(
   const invoices = (direction: WorkInvoice['direction']) =>
     sources.invoices
       .filter((i) => i.direction === direction)
-      .map((i) => invoiceLine(i, result));
+      .map((i) => invoiceLine(i, sources, result));
   return {
     work: workLines(rows, result, cases),
     info: cases.map((c, i) => infoLine(c, i, result)),

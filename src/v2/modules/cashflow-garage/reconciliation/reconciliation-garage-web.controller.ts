@@ -60,6 +60,13 @@ export class ReconciliationGarageWebController {
   }
 
   @RequirePermissions(perm(ErpAction.READ))
+  @ApiOperation({ summary: 'Các phiên của tôi còn ô chưa ghi' })
+  @Get()
+  list(@Req() req: RequestWithUser) {
+    return this.web.list(actorOf(req));
+  }
+
+  @RequirePermissions(perm(ErpAction.READ))
   @ApiOperation({ summary: 'Sáu sheet và nháp của phiên (chỉ chủ phiên)' })
   @Get(':sessionId')
   get(

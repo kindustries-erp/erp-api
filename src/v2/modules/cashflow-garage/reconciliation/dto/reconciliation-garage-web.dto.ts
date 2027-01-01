@@ -49,6 +49,22 @@ export class WebDraftCellsDto {
   @MaxLength(120)
   invoiceCode?: string;
 
+  @ApiPropertyOptional({
+    description: 'Mã sao kê đang gắn khi đổi hoặc gỡ (`__CLEAR__`)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  statementFrom?: string;
+
+  @ApiPropertyOptional({
+    description: 'Mã hóa đơn đang gắn khi đổi hoặc gỡ (`__CLEAR__`)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  invoiceFrom?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

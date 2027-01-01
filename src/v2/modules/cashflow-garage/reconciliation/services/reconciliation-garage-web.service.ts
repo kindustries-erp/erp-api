@@ -25,11 +25,24 @@ import {
   type WebSessionSnapshot,
   type WebSessionView,
 } from '../helpers/reconciliation-garage-web-view.helper';
+import { WEB_SESSIONS_SQL } from '../helpers/reconciliation-garage.sql';
 import { buildWorkLines } from '../helpers/reconciliation-garage-work-lines.helper';
 import type { ReconciliationGarageScope } from './reconciliation-garage-data.service';
 import { ReconciliationGarageExportService } from './reconciliation-garage-export.service';
 import { ReconciliationGaragePreviewService } from './reconciliation-garage-preview.service';
 import { ReconciliationGarageSourcesService } from './reconciliation-garage-sources.service';
+
+/** Một phiên còn việc dở, cho drawer mở trang đối soát. */
+export interface WebSessionItem {
+  id: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  caseIds: string[];
+  /** Mã phiếu khi phiên mở từ phiếu; phiên theo kỳ thì rỗng. */
+  caseCodes: string[];
+  filled: number;
+  savedAt: string;
+}
 
 const DRAFT_CHANGED =
   'Bản nháp đã đổi ở cửa sổ khác. Tải lại trang để lấy bản mới nhất.';
@@ -91,6 +104,18 @@ export class ReconciliationGarageWebService {
     return toWebSessionView(session);
   }
 
+  /** Các phiên của chính người dùng còn ô chưa ghi, mới sửa trước. Không đọc `snapshot` vì nặng. */
+  async list(userId: string | null): Promise<WebSessionItem[]> {
+    const rows: (Omit<WebSessionItem, 'filled' | 'savedAt'> & {
+      draft: WebDraftRow[];
+      savedAt: Date;
+    })[] = await this.batches.query(WEB_SESSIONS_SQL, [this.actor(userId)]);
+    return rows.flatMap(({ draft, savedAt, ...row }) => {
+      const filled = draft.filter(hasFills).length;
+      return filled ? [{ ...row, filled, savedAt: savedAt.toISOString() }] : [];
+    });
+  }
+
   async get(id: string, userId: string | null): Promise<WebSessionView> {
     const actorId = this.actor(userId);
     return this.view(await this.own(id, actorId), actorId);
@@ -148,17 +173,22 @@ export class ReconciliationGarageWebService {
     });
   }
 
-  /** Mất quyền xem hóa đơn hoặc sao kê sau lúc mở: lấy lại số liệu theo quyền hiện tại thay vì trả bản cũ. */
+  /**
+   * Lấy lại số liệu, giữ ô đã điền, khi người dùng mất quyền xem hóa đơn hoặc sao kê sau lúc mở, hoặc khi phiên mở từ
+   * lúc chứng từ còn lấy theo kỳ.
+   */
   private async view(
     session: ReconciliationBatchGarage,
     actorId: string,
   ): Promise<WebSessionView> {
-    const { access } = (session.snapshot as unknown as WebSessionSnapshot).work;
+    const { work, web } = session.snapshot as unknown as WebSessionSnapshot;
     const now = await this.sources.access(actorId);
     const lost = (['invoices', 'bank', 'cash'] as const).some(
-      (k) => access[k] && !now[k],
+      (k) => work.access[k] && !now[k],
     );
-    return lost ? this.reload(session, actorId) : toWebSessionView(session);
+    return lost || !web.documents
+      ? this.reload(session, actorId)
+      : toWebSessionView(session);
   }
 
   private async reload(
@@ -192,11 +222,13 @@ export class ReconciliationGarageWebService {
       scope,
       actorId,
       RECONCILIATION_GARAGE_WEB_MAX_CASES,
+      true,
     );
     const data: WebSessionSnapshot = {
       ...snapshot,
       web: {
         at: new Date().toISOString(),
+        documents: work.documents,
         sheets: toWebSheets(buildWorkLines(work)),
       },
     };

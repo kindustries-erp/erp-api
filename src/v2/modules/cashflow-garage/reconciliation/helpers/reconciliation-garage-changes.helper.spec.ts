@@ -274,11 +274,11 @@ describe('checkReconciliationGarageCreates', () => {
     expect(plain).toMatchObject({
       conflict: true,
       warning: {
-        message: 'PDV đã có thay đổi thu chi sau khi tải file',
-        hint: expect.stringContaining('tải file mới'),
+        message: 'PDV đã có thay đổi thu chi sau khi lấy số liệu',
+        hint: expect.stringContaining('làm mới số liệu'),
       },
     });
-    expect(both.warning?.message).toContain('sau khi tải file. Mã sao kê');
+    expect(both.warning?.message).toContain('sau khi lấy số liệu. Mã sao kê');
     expect(both.warning?.hint).toContain('Sổ dòng tiền');
     expect(out.errors).toEqual([]);
   });

@@ -16,6 +16,15 @@ export const WEB_DRAFT_KEYS = [
   'invoiceCode',
   'note',
   'memo',
+  // Mã đang gắn ở ô lúc người dùng chọn đổi hoặc gỡ: ô khác mã này thì nháp không còn áp được vào hàng
+  'statementFrom',
+  'invoiceFrom',
+] as const;
+/** Giá trị ô khi người dùng gỡ chứng từ đã gắn (ô trống là chưa điền gì). */
+export const WEB_CLEAR = '__CLEAR__';
+const LINKS = [
+  { key: 'statementCode', from: 'statementFrom' },
+  { key: 'invoiceCode', from: 'invoiceFrom' },
 ] as const;
 /** Ghi chú riêng của người đối soát: chỉ nằm trong nháp, không đi vào phiếu thu chi. */
 const MEMO = 'memo';
@@ -46,7 +55,13 @@ const filled = (cells: WebDraftCells, key: WebDraftKey) =>
   String(cells[key] ?? '').trim() !== '';
 /** Có ô sẽ gửi đi kiểm tra và ghi, không tính ghi chú riêng. */
 export const hasFills = (row: Pick<WebDraftRow, 'cells'>) =>
-  WEB_DRAFT_KEYS.some((k) => k !== MEMO && filled(row.cells, k));
+  WEB_DRAFT_KEYS.some(
+    (k) =>
+      k !== MEMO &&
+      k !== 'statementFrom' &&
+      k !== 'invoiceFrom' &&
+      filled(row.cells, k),
+  );
 const hasNewVoucher = (cells: WebDraftCells) =>
   VOUCHER_KEYS.some((k) => filled(cells, k));
 
@@ -76,16 +91,26 @@ export function compactDraft(rows: WebDraftRow[]): WebDraftRow[] {
     for (const key of WEB_DRAFT_KEYS) {
       if (filled(r.cells, key)) cells[key] = r.cells[key];
     }
+    for (const { key, from } of LINKS)
+      if (!filled(cells, key)) delete cells[from];
     // Hàng vừa thêm chưa điền chứng từ vẫn giữ để người dùng làm tiếp.
     return Object.keys(cells).length || isAddedRow(r) ? [{ ...r, cells }] : [];
   });
 }
 
-/** Ô điền nằm đè lên chứng từ hàng đã có thì không áp được vào hàng đó. */
+/** Phiếu mới không đè lên phiếu hàng đã có. Sao kê, hóa đơn chỉ thay đúng mã người dùng đã thấy lúc đổi. */
 const fits = (cells: WebDraftCells, row: WorkSnapshotRow) =>
   !(hasNewVoucher(cells) && row.voucherCode) &&
-  !(filled(cells, 'statementCode') && row.statementCode) &&
-  !(filled(cells, 'invoiceCode') && row.invoiceCode);
+  LINKS.every(
+    ({ key, from }) =>
+      !filled(cells, key) || same(String(cells[from] ?? ''), row[key] ?? ''),
+  );
+
+/** Hàng `id` cùng khoản, cùng phiếu thu chi với hàng nháp: chỉ khác hóa đơn. */
+const sameVoucher = (row: WorkSnapshotRow, id: string, draftId: string) =>
+  !!row.voucherId &&
+  id.split(row.voucherId)[0] === draftId.split(row.voucherId)[0] &&
+  draftId.includes(row.voucherId);
 
 /** Nháp thành hàng như đọc từ sheet Đối soát. Số hàng là STT trên trang; hàng thêm đánh tiếp sau hàng cuối. */
 export function draftToWorkRows(
@@ -98,8 +123,14 @@ export function draftToWorkRows(
   let next = work.rows.length;
   for (const d of draft) {
     if (!hasFills(d)) continue;
-    const { memo: _memo, ...cells } = d.cells;
     const snap = byId.get(d.id);
+    const {
+      memo: _memo,
+      statementFrom: _statement,
+      invoiceFrom: _invoice,
+      ...cells
+    } = d.cells;
+    for (const { key } of LINKS) if (cells[key] === WEB_CLEAR) cells[key] = '';
     const rowNumber = snap ? snap.key : ++next;
     draftKeys[rowNumber] = d.id;
     const own: WorkParsedRow['cells'] = snap
@@ -148,10 +179,20 @@ export function rebaseDraft(
         : [],
     );
     const cells = { ...d.cells };
-    for (const key of ['statementCode', 'invoiceCode'] as const) {
+    for (const { key, from } of LINKS) {
       const value = String(cells[key] ?? '');
-      if (value && item.some(({ row }) => same(row[key] ?? '', value))) {
+      const old = String(cells[from] ?? '');
+      const has = (code: string) =>
+        item.some(
+          ({ row, id }) =>
+            same(row[key] ?? '', code) &&
+            (key === 'invoiceCode' || !old || sameVoucher(row, id, d.id)),
+        );
+      const done =
+        value === WEB_CLEAR ? !has(old) : has(value) && !(old && has(old));
+      if (value && done) {
         delete cells[key];
+        delete cells[from];
       }
     }
     const now = { ...d, cells };
@@ -161,7 +202,10 @@ export function rebaseDraft(
     const movable = hasNewVoucher(cells) || !filled(cells, 'statementCode');
     const free = movable
       ? item.find(({ row, id }) => !taken.has(id) && fits(cells, row))
-      : undefined;
+      : item.find(
+          ({ row, id }) =>
+            !taken.has(id) && sameVoucher(row, id, d.id) && fits(cells, row),
+        );
     if (free) {
       taken.add(free.id);
       return [{ ...now, id: free.id }];
@@ -176,6 +220,12 @@ export function rebaseDraft(
       return [];
     }
     const id = `${NEW_ROW_PREFIX}${newId()}`;
+    // Chứng từ muốn thay đã bị người khác đổi: giữ mã mới để người dùng tự đặt lại, bỏ lệnh gỡ
+    for (const { key, from } of LINKS) {
+      delete cells[from];
+      if (cells[key] === WEB_CLEAR) delete cells[key];
+    }
+    if (!Object.keys(cells).length) return [];
     moved.push(id);
     return [{ ...now, id }];
   });
@@ -212,7 +262,8 @@ export function removeApplied(
         keys.add(k);
       }
     } else {
-      keys.add(change.target === 'INVOICE' ? 'invoiceCode' : 'statementCode');
+      const link = LINKS[change.target === 'INVOICE' ? 1 : 0];
+      keys.add(link.key).add(link.from);
     }
     done.set(id, keys);
   }

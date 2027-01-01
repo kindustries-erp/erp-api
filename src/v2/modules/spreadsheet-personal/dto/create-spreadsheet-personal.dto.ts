@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -7,7 +6,6 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-  ValidateNested,
 } from 'class-validator';
 
 import { ExtraDataField } from '@/v2/core/platform/base';
@@ -16,6 +14,7 @@ import {
   SPREADSHEET_MAX_PAYLOAD_BYTES,
   SPREADSHEET_MAX_SHEETS,
   SpreadsheetSheetDto,
+  SpreadsheetSheetsField,
   type SpreadsheetSheetData,
 } from '@/v2/core/engines/spreadsheet';
 
@@ -41,8 +40,7 @@ export class CreateSpreadsheetPersonalDto {
   @ApiProperty({ type: [SpreadsheetSheetDto] })
   @IsArray()
   @ArrayMaxSize(SPREADSHEET_MAX_SHEETS)
-  @ValidateNested({ each: true })
-  @Type(() => SpreadsheetSheetDto)
+  @SpreadsheetSheetsField()
   @MaxJsonPayloadBytes(SPREADSHEET_MAX_PAYLOAD_BYTES)
   sheets: SpreadsheetSheetData[];
 

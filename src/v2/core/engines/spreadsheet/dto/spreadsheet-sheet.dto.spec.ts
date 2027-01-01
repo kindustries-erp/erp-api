@@ -1,9 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import {
-  SpreadsheetCellStyleDto,
-  SpreadsheetSheetDto,
-} from './spreadsheet-sheet.dto';
+import { toSheetDto } from './sheet-dto.testing';
+import { SpreadsheetCellStyleDto } from './spreadsheet-sheet.dto';
 
 const baseSheet = {
   id: 's1',
@@ -38,12 +36,12 @@ describe('spreadsheet-sheet.dto', () => {
   });
 
   it('accepts freezeCol within limit and rejects above it', () => {
-    const ok = plainToInstance(SpreadsheetSheetDto, {
+    const ok = toSheetDto({
       ...baseSheet,
       freezeCol: 2,
     });
     expect(validateSync(ok)).toHaveLength(0);
-    const bad = plainToInstance(SpreadsheetSheetDto, {
+    const bad = toSheetDto({
       ...baseSheet,
       freezeCol: 99,
     });
@@ -51,13 +49,10 @@ describe('spreadsheet-sheet.dto', () => {
   });
   it('nhận vùng lọc web gửi lên, kể cả null; từ chối vùng sai', () => {
     const check = (more: object) =>
-      validateSync(
-        plainToInstance(SpreadsheetSheetDto, { ...baseSheet, ...more }),
-        {
-          whitelist: true,
-          forbidNonWhitelisted: true,
-        },
-      ).map((e) => e.property);
+      validateSync(toSheetDto({ ...baseSheet, ...more }), {
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }).map((e) => e.property);
     expect(
       check({ filterRow: 0, filterRowEnd: 4, filterColRange: [1, 3] }),
     ).toEqual([]);
@@ -70,7 +65,7 @@ describe('spreadsheet-sheet.dto', () => {
     ]);
   });
   it('validates hidden rows/cols, merges and note length', () => {
-    const ok = plainToInstance(SpreadsheetSheetDto, {
+    const ok = toSheetDto({
       ...baseSheet,
       hiddenRows: [1, 3],
       hiddenCols: [0],
@@ -78,7 +73,7 @@ describe('spreadsheet-sheet.dto', () => {
       cells: { A1: { raw: 'x', note: 'ghi chú' } },
     });
     expect(validateSync(ok)).toHaveLength(0);
-    const bad = plainToInstance(SpreadsheetSheetDto, {
+    const bad = toSheetDto({
       ...baseSheet,
       hiddenRows: [-1],
       hiddenCols: [99],

@@ -40,6 +40,8 @@ import {
 import { ReconciliationGarageBatchService } from './reconciliation-garage-batch.service';
 import type { ReconciliationGarageDataService } from './reconciliation-garage-data.service';
 import { ReconciliationGarageLinkApplyService } from './reconciliation-garage-link-apply.service';
+import { ReconciliationGarageLinkDetachService } from './reconciliation-garage-link-detach.service';
+import type { ReconciliationGarageSourcesService } from './reconciliation-garage-sources.service';
 
 /** Phiếu V2 còn hiệu lực trong DB giả, dạng ô điền như data service đọc. */
 function currentOf(
@@ -195,6 +197,7 @@ function setup() {
     releaseWithin: jest.fn().mockResolvedValue({}),
   };
   const linkService = links as unknown as GarageVoucherManagementLinkService;
+  const sources = { invoiceUses: jest.fn().mockResolvedValue([undefined]) };
   const service = new ReconciliationGarageApplyService(
     db.dataSource,
     events as never,
@@ -208,11 +211,26 @@ function setup() {
       invoices as unknown as CaseLinkedInvoiceCommandService,
       debtInvoices as unknown as DebtInvoicesCommandService,
     ),
+    new ReconciliationGarageLinkDetachService(
+      linkService,
+      invoices as unknown as CaseLinkedInvoiceCommandService,
+      debtInvoices as unknown as DebtInvoicesCommandService,
+      sources as unknown as ReconciliationGarageSourcesService,
+    ),
     new ReconciliationGarageBatchService(),
   );
   db.seedCase();
   db.seedDebt({});
-  return { db, service, links, events, invoices, invoiceRows, debtInvoices };
+  return {
+    db,
+    service,
+    links,
+    events,
+    invoices,
+    invoiceRows,
+    debtInvoices,
+    sources,
+  };
 }
 
 const draft = (
@@ -423,7 +441,7 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
         expect.objectContaining({
           code: RECONCILIATION_STALE_ISSUE,
           ref: expect.objectContaining({ id: 'case-1', code: 'GR-1' }),
-          message: expect.stringMatching(/GR-1.*upload lại/),
+          message: expect.stringMatching(/GR-1.*làm mới số liệu/),
         }),
       ],
     });
@@ -699,6 +717,144 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     expect(invoices.unlinkInTransaction).toHaveBeenCalledTimes(1);
   });
 
+  describe('đổi, gỡ chứng từ đã gắn', () => {
+    const voucher = (id: string, managementId: string | null) => ({
+      id,
+      voucherCode: id,
+      voucherType: 'RECEIPT',
+      caseId: 'case-1',
+      amount: '300.00',
+      transDate: '2026-12-05',
+      status: 'PAID',
+      source: 'MANUAL',
+      isDeleted: false,
+      cashflowManagementId: managementId,
+    });
+    const statement = (
+      kind: 'LINK_CHANGE' | 'LINK_REMOVE',
+      voucherId: string,
+      from: string,
+      to: string | null,
+    ): Partial<ReconciliationGarageChange> => ({
+      id: `st:${voucherId}`,
+      kind,
+      target: 'MANAGEMENT',
+      voucherId,
+      managementId: to,
+      previous: { managementId: from },
+      draft: null,
+    });
+    const managementOf = (db: ReturnType<typeof setup>['db'], id: string) =>
+      db.vouchers().find((v) => v.id === id)!.cashflowManagementId;
+
+    it('hai phiếu hoán đổi sao kê và một phiếu gỡ: ghi đúng, hoàn tác về đúng liên kết cũ', async () => {
+      const { db, service, links } = setup();
+      db.vouchers().push(
+        voucher('v1', 'm1'),
+        voucher('v2', 'm2'),
+        voucher('v3', 'm3'),
+      );
+      const id = seedBatch(db, [
+        statement('LINK_CHANGE', 'v1', 'm1', 'm2'),
+        statement('LINK_CHANGE', 'v2', 'm2', 'm1'),
+        statement('LINK_REMOVE', 'v3', 'm3', null),
+      ]);
+      await service.apply(id, ['st:v1', 'st:v2', 'st:v3'], caller);
+      expect(['v1', 'v2', 'v3'].map((v) => managementOf(db, v))).toEqual([
+        'm2',
+        'm1',
+        null,
+      ]);
+      // Gỡ hết rồi mới gắn: dòng tiền vừa nhả mới đủ chỗ cho phiếu kia
+      expect(links.unlinkWithin.mock.invocationCallOrder[2]).toBeLessThan(
+        links.linkWithin.mock.invocationCallOrder[0],
+      );
+      await service.revert(id, false, caller);
+      expect(['v1', 'v2', 'v3'].map((v) => managementOf(db, v))).toEqual([
+        'm1',
+        'm2',
+        'm3',
+      ]);
+    });
+
+    it('sao kê đã bị người khác đổi: không ghi; gắn lại sau khi gỡ thì không hoàn tác', async () => {
+      const { db, service } = setup();
+      db.vouchers().push(voucher('v1', 'm9'));
+      const id = seedBatch(db, [statement('LINK_REMOVE', 'v1', 'm1', null)]);
+      await expect(service.apply(id, ['st:v1'], caller)).rejects.toBeInstanceOf(
+        FlowRejectedException,
+      );
+      expect(managementOf(db, 'v1')).toBe('m9');
+      db.vouchers()[0].cashflowManagementId = 'm1';
+      await service.apply(id, ['st:v1'], caller);
+      db.vouchers()[0].cashflowManagementId = 'm5';
+      const { data } = await service.revert(id, true, caller);
+      expect(data.skipped).toHaveLength(1);
+    });
+
+    it('đổi hóa đơn đã cấn: gỡ lần cấn cũ và liên kết, cấn hóa đơn mới; hoàn tác cấn lại số cũ', async () => {
+      const { db, service, invoices, invoiceRows, debtInvoices, sources } =
+        setup();
+      invoiceRows().push({ id: 'lk-0', caseId: 'case-1', invoiceId: 'inv-0' });
+      const query = db.manager.query.bind(db.manager);
+      jest
+        .spyOn(db.manager, 'query')
+        .mockImplementation((sql: string, params?: unknown[]) => {
+          if (sql.includes('count(*)::int AS n'))
+            return Promise.resolve([{ n: 1 }]);
+          if (sql.includes(') AS ok')) return Promise.resolve([{ ok: true }]);
+          return query(sql, params);
+        });
+      const use = {
+        linkId: 'lk-0',
+        linkType: 'OUT' as const,
+        note: 'ghi chú',
+        allocations: [{ id: 'al-0', amount: 400 }],
+      };
+      const id = seedBatch(db, [
+        {
+          ...invoiceChange({ debtId: 'd1', invoiceAmount: 500 }),
+          kind: 'LINK_CHANGE',
+          previous: { invoiceId: 'inv-0', debtId: 'd1', ...use },
+        },
+      ]);
+      // Có người cấn thêm sau lúc xem trước
+      sources.invoiceUses.mockResolvedValueOnce([
+        {
+          ...use,
+          allocations: [...use.allocations, { id: 'al-9', amount: 1 }],
+        },
+      ]);
+      await expect(
+        service.apply(id, ['invoice:add:3'], caller),
+      ).rejects.toBeInstanceOf(FlowRejectedException);
+      expect(debtInvoices.releaseWithin).not.toHaveBeenCalled();
+
+      sources.invoiceUses.mockResolvedValueOnce([use]);
+      await service.apply(id, ['invoice:add:3'], caller);
+      expect(debtInvoices.releaseWithin.mock.calls[0][2]).toEqual(['al-0']);
+      expect(invoices.unlinkInTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        undefined,
+        'case-1',
+        'lk-0',
+      );
+      expect(debtInvoices.allocateWithin.mock.calls[0][2]).toEqual([
+        { invoiceId: 'inv-1', debtId: 'd1', amount: 500 },
+      ]);
+
+      invoiceRows().push({ id: 'lk-1', caseId: 'case-1', invoiceId: 'inv-1' });
+      await service.revert(id, false, caller);
+      expect(debtInvoices.releaseWithin.mock.calls[1][2]).toEqual(['al-1']);
+      expect(invoices.linkInTransaction.mock.calls.at(-1)![3]).toEqual([
+        { invoiceId: 'inv-0', linkType: 'OUT', note: 'ghi chú' },
+      ]);
+      expect(debtInvoices.allocateWithin.mock.calls[1][2]).toEqual([
+        { invoiceId: 'inv-0', debtId: 'd1', amount: 400 },
+      ]);
+    });
+  });
+
   it('lô từ web: ghi xong bỏ đúng ô đã ghi khỏi nháp, ô không chọn còn lại; ghi lại thì chặn, hoàn tác được', async () => {
     const { db, service } = setup();
     const id = seedBatch(db, [{}, {}]);
@@ -735,6 +891,10 @@ describe('áp dụng và hoàn tác file đối chiếu PDV (integration, DB gi�
     expect(db.vouchers()).toHaveLength(1);
     const { data: dry } = await service.revert(id, true, caller);
     expect(dry.revertable).toHaveLength(1);
+    await service.revert(id, false, caller);
+    expect(
+      db.rows(ReconciliationBatchGarage).find((b) => b.kind === 'REVERT'),
+    ).toMatchObject({ channel: 'WEB', parentId: id });
   });
 
   it('lô từ web mà thu chi của phiếu đã đổi: chặn, nháp giữ nguyên', async () => {

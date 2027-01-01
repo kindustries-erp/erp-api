@@ -31,6 +31,7 @@ function setup() {
   qb.getOne = jest.fn(() => Promise.resolve(found && { ...found }));
   const batches = {
     createQueryBuilder: () => qb,
+    query: jest.fn((): Promise<object[]> => Promise.resolve([])),
     create: (v: object) => v,
     save: jest.fn((v: ReconciliationBatchGarage) => {
       const row = { ...v, id: `s${store.length + 1}` };
@@ -63,7 +64,13 @@ function setup() {
       const rows = buildWorkRows(cases, sources);
       return Promise.resolve({
         cases,
-        work: { cases, rows, sources, access: { ...access } },
+        work: {
+          cases,
+          rows,
+          sources,
+          access: { ...access },
+          documents: { from: '2025-10-01', to: '2026-12-31' },
+        },
         snapshot: {
           cases: Object.fromEntries(cases.map((c) => [c.id, c.code])),
           rows: [],
@@ -80,7 +87,16 @@ function setup() {
     previewer as never,
     rights as never,
   );
-  return { service, store, exporter, previewer, access, cases, sources };
+  return {
+    service,
+    store,
+    batches,
+    exporter,
+    previewer,
+    access,
+    cases,
+    sources,
+  };
 }
 
 type View = Awaited<ReturnType<ReconciliationGarageWebService['open']>>;
@@ -168,6 +184,49 @@ describe('ReconciliationGarageWebService', () => {
     expect(exporter.collect).toHaveBeenCalledTimes(2);
     expect(again.draft).toHaveLength(1);
     expect(store).toHaveLength(1);
+  });
+
+  it('phiên cũ còn chứng từ theo kỳ: mở lại thì lấy số liệu cả năm, giữ ô đã điền', async () => {
+    const { service, store, exporter } = setup();
+    const first = await service.open(PERIOD, 'u1');
+    expect(first.documents).toEqual({ from: '2025-10-01', to: '2026-12-31' });
+    await service.saveDraft(
+      first.id,
+      { version: 0, rows: [draftAt(first, 0, { note: 'x' })] },
+      'u1',
+    );
+    const { web } = store[0].snapshot as { web: { documents?: object } };
+    delete web.documents;
+    const again = await service.open(PERIOD, 'u1');
+    expect(exporter.collect).toHaveBeenCalledTimes(2);
+    expect(exporter.collect).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'u1',
+      expect.any(Number),
+      true,
+    );
+    expect(again.documents).toEqual(first.documents);
+    expect(again.draft[0].cells).toEqual({ note: 'x' });
+  });
+
+  it('danh sách đang điền dở: chỉ phiên có ô đã điền, chỉ của người gọi', async () => {
+    const { service, batches } = setup();
+    const row = {
+      id: 's1',
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-31',
+      caseIds: [],
+      caseCodes: [],
+      savedAt: new Date('2026-12-31T01:00:00Z'),
+    };
+    batches.query.mockResolvedValueOnce([
+      { ...row, draft: [{ cells: { note: 'x' } }, { cells: {} }] },
+      { ...row, id: 's2', draft: [{ cells: {} }] },
+    ]);
+    expect(await service.list('u1')).toEqual([
+      { ...row, filled: 1, savedAt: '2026-12-31T01:00:00.000Z' },
+    ]);
+    expect(batches.query).toHaveBeenCalledWith(expect.any(String), ['u1']);
   });
 
   it('chỉ có ghi chú riêng: mở lại vẫn lấy số liệu mới, không gửi đi kiểm tra', async () => {

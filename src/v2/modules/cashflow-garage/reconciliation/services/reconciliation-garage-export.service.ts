@@ -95,6 +95,8 @@ export class ReconciliationGarageExportService {
     scope: ReconciliationGarageScope,
     userId: string | null,
     maxCases: number,
+    /** Trang web: hóa đơn, sao kê lấy cả năm của kỳ thay vì trong kỳ. */
+    wholeYear = false,
   ) {
     const cases = await this.data.cases(scope, maxCases + 1);
     if (!cases.length) {
@@ -116,7 +118,7 @@ export class ReconciliationGarageExportService {
     if (sheet.length > RECONCILIATION_GARAGE_MAX_ROWS) {
       this.tooLarge(RECONCILIATION_GARAGE_MAX_ROWS, 'dòng');
     }
-    const work = await this.work(scope, cases, pnl, userId);
+    const work = await this.work(scope, cases, pnl, userId, wholeYear);
     return {
       cases,
       sheet,
@@ -141,17 +143,25 @@ export class ReconciliationGarageExportService {
     cases: ReconciliationGarageCaseInfo[],
     pnl: Map<string, PeriodCasePnlRow>,
     userId: string | null,
-  ): Promise<WorkWorkbookData> {
+    wholeYear: boolean,
+  ): Promise<WorkWorkbookData & { documents: WorkPeriod }> {
     const access = await this.sources.access(userId);
     const flags = await this.sources.caseFlags(cases.map((c) => c.id));
     const period = workPeriod(scope, cases);
-    const sources = await this.sources.load(cases, flags, period, access);
+    const documents = wholeYear ? sourcePeriod(period) : period;
+    const sources = await this.sources.load(
+      cases,
+      flags,
+      period,
+      access,
+      wholeYear ? documents : null,
+    );
     const workCases = buildWorkCases(cases, pnl, flags);
     const rows = buildWorkRows(workCases, sources);
     if (rows.length > RECONCILIATION_GARAGE_MAX_SOURCE_ROWS) {
       this.tooLarge(RECONCILIATION_GARAGE_MAX_SOURCE_ROWS, 'dòng đối soát');
     }
-    return { cases: workCases, rows, sources, access };
+    return { cases: workCases, rows, sources, access, documents };
   }
 
   private tooLarge(max: number, unit: string): never {
@@ -173,6 +183,12 @@ export function workPeriod(
   const first = cases.map((c) => c.caseDate).sort()[0];
   return { from: `${first.slice(0, 7)}-01`, to: today };
 }
+
+/** Hóa đơn, sao kê để chọn: từ 01/10 năm trước tới hết năm của kỳ, vì chứng từ hay về khác tháng với phiếu. */
+export const sourcePeriod = ({ from, to }: WorkPeriod): WorkPeriod => ({
+  from: `${Number(from.slice(0, 4)) - 1}-10-01`,
+  to: `${to.slice(0, 4)}-12-31`,
+});
 
 export function exportFileName(
   scope: ReconciliationGarageScope,

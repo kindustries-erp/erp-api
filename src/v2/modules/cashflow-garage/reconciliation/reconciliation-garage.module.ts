@@ -20,6 +20,7 @@ import { ReconciliationGarageDataService } from './services/reconciliation-garag
 import { ReconciliationGarageExportService } from './services/reconciliation-garage-export.service';
 import { ReconciliationGarageFileService } from './services/reconciliation-garage-file.service';
 import { ReconciliationGarageLinkApplyService } from './services/reconciliation-garage-link-apply.service';
+import { ReconciliationGarageLinkDetachService } from './services/reconciliation-garage-link-detach.service';
 import { ReconciliationGaragePreviewService } from './services/reconciliation-garage-preview.service';
 import { ReconciliationGarageSourcesService } from './services/reconciliation-garage-sources.service';
 import { ReconciliationGarageWebService } from './services/reconciliation-garage-web.service';
@@ -54,6 +55,7 @@ import { ReconciliationGarageQueryService } from './services/reconciliation-gara
     ReconciliationGarageApplyService,
     ReconciliationGarageBatchService,
     ReconciliationGarageLinkApplyService,
+    ReconciliationGarageLinkDetachService,
     ReconciliationGarageQueryService,
     ReconciliationGarageSourcesService,
     ReconciliationGarageAccessService,

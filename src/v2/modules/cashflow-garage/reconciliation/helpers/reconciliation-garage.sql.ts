@@ -103,3 +103,21 @@ SELECT k.idx::int AS idx, i.id::text AS id
    AND i.invoice_no_normalized = k.no
    AND upper(coalesce(i.direction, '')) = k.dir
    AND (k.tax = '' OR regexp_replace(coalesce(i.seller_tax_code, ''), '\\s', '', 'g') = k.tax)`;
+
+/** Phiên đối soát trên web của người dùng $1 đang có nháp, bỏ phiên của phiếu đã xóa; 50 phiên sửa gần nhất. */
+export const WEB_SESSIONS_SQL = `
+SELECT b.id, to_char(b.date_from, 'YYYY-MM-DD') AS "dateFrom", to_char(b.date_to, 'YYYY-MM-DD') AS "dateTo",
+       CASE WHEN b.date_from IS NULL THEN b.case_ids ELSE '[]'::jsonb END AS "caseIds",
+       CASE WHEN b.date_from IS NULL THEN coalesce((
+         SELECT json_agg(c.case_code ORDER BY c.case_code) FROM cases_garage c
+          WHERE c.id::text IN (SELECT jsonb_array_elements_text(b.case_ids))
+            AND c.is_deleted = false AND c.external_deleted_at IS NULL), '[]') ELSE '[]' END AS "caseCodes",
+       b.draft, b.updated_at AS "savedAt"
+  FROM reconciliation_batches_garage b
+ WHERE b.kind = 'EXPORT' AND b.channel = 'WEB' AND b.actor_id = $1 AND jsonb_array_length(b.draft) > 0
+   AND (b.date_from IS NOT NULL OR EXISTS (
+         SELECT 1 FROM cases_garage c
+          WHERE c.id::text IN (SELECT jsonb_array_elements_text(b.case_ids))
+            AND c.is_deleted = false AND c.external_deleted_at IS NULL))
+ ORDER BY b.updated_at DESC
+ LIMIT 50`;

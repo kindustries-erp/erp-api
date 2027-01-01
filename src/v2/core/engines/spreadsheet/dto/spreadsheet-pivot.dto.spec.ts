@@ -1,6 +1,5 @@
-import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
-import { SpreadsheetSheetDto } from './spreadsheet-sheet.dto';
+import { toSheetDto } from './sheet-dto.testing';
 
 const field = { col: 1, title: 'Đối tượng' };
 const pivot = {
@@ -21,7 +20,7 @@ const pivot = {
 
 const errors = (patch: object | null) =>
   validateSync(
-    plainToInstance(SpreadsheetSheetDto, {
+    toSheetDto({
       id: 'p1',
       name: 'Pivot 1',
       rowCount: 10,
@@ -51,7 +50,7 @@ describe('SpreadsheetPivotDto', () => {
 
   it('nhận vùng chọn một phần bảng và nhãn thụt lề', () => {
     expect(errors({ range: { ...pivot.range, exact: true } })).toHaveLength(0);
-    const sheet = plainToInstance(SpreadsheetSheetDto, {
+    const sheet = toSheetDto({
       id: 'p1',
       name: 'Pivot 1',
       rowCount: 10,

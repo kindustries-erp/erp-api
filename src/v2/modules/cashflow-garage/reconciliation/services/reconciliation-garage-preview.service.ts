@@ -86,6 +86,7 @@ export class ReconciliationGaragePreviewService {
               rows: parsed.workRows,
               current,
               userId,
+              canEditLinks: !file,
             })),
           }
         : await this.legacyChanges(snapshot, parsed, current);

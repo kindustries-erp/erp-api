@@ -5,6 +5,7 @@ export * from './types/spreadsheet-sheet.types';
 export * from './entities/base-spreadsheet.entity';
 export * from './dto/spreadsheet-pivot.dto';
 export * from './dto/spreadsheet-sheet.dto';
+export * from './dto/spreadsheet-sheets.field';
 export * from './validators/max-json-payload-bytes.validator';
 export * from './engines/spreadsheet-xlsx-style.helper';
 export * from './engines/spreadsheet-xlsx.engine';

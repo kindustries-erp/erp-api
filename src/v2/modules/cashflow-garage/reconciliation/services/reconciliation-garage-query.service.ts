@@ -44,11 +44,11 @@ export class ReconciliationGarageQueryService extends AbstractReconciliationQuer
   }
 
   history(query: ReconciliationGarageHistoryQuery) {
-    // Trên web chỉ lần ghi mới vào lịch sử; phiên nháp và các lần bấm Kiểm tra là việc riêng của người làm.
+    // Lần chỉ tải file không ghi gì nên bỏ. Trên web chỉ lần ghi mới vào lịch sử: nháp và Kiểm tra là việc riêng của người làm.
     const qb = this.batches
       .createQueryBuilder('b')
       .where(
-        "(b.channel <> 'WEB' OR b.status NOT IN ('EXPORTED', 'PREVIEWED', 'DISCARDED'))",
+        "(b.channel <> 'WEB' OR b.status NOT IN ('PREVIEWED', 'DISCARDED')) AND b.kind <> 'EXPORT'",
       );
     if (query.caseId) {
       qb.andWhere('b.caseIds @> CAST(:caseIds AS jsonb)', {

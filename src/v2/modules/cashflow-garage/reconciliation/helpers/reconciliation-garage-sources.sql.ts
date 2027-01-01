@@ -114,6 +114,69 @@ SELECT m.id, m.voucher_code AS code, to_char(m.trans_date, 'YYYY-MM-DD') AS date
  ORDER BY m.trans_date, m.voucher_code
  LIMIT $5`;
 
+/**
+ * Hóa đơn $1 đã dùng ở phiếu dịch vụ ngoài $2: số đã cấn vào khoản nợ và mã các phiếu. Phiếu chỉ gắn hóa đơn mà chưa
+ * cấn thì số bằng 0 nhưng vẫn có mã.
+ */
+export const WORK_OUTSIDE_INVOICES_SQL = `
+SELECT x.invoice_id AS id, sum(x.amount)::float8 AS amount,
+       array_agg(DISTINCT c.case_code ORDER BY c.case_code) AS cases
+  FROM (SELECT a.source_id AS invoice_id, d.case_id, a.amount
+          FROM finance_netoff_allocations a
+          JOIN debts_garage d ON d.id = a.target_id
+         WHERE a.source_type = 'INVOICE' AND a.target_type = 'GARAGE_DEBT' AND ${LIVE('a')}
+           AND a.source_id = ANY($1::uuid[])
+        UNION ALL
+        SELECT l.invoice_id, l.case_id, 0
+          FROM case_invoice_links_garage l WHERE l.invoice_id = ANY($1::uuid[])) x
+  JOIN cases_garage c ON c.id = x.case_id AND c.is_deleted = false
+ WHERE x.case_id <> ALL($2::uuid[])
+ GROUP BY x.invoice_id`;
+
+/**
+ * Dòng tiền $1 đã dùng ngoài các phiếu dịch vụ $2: phiếu thu chi đang gắn và phần cấn hóa đơn. Cùng một phiếu dịch vụ
+ * mà có cả hai thì là một khoản tiền, lấy số lớn hơn. Hóa đơn của phiếu trong $2 không tính: đó là tiền của chính phiếu.
+ * `invoicedOnly`: phần chỉ có cấn hóa đơn, chưa có phiếu thu chi.
+ * Hóa đơn chưa gắn phiếu nào chỉ tính phần vượt các phiếu thu chi trên cùng dòng tiền.
+ */
+export const WORK_OUTSIDE_STATEMENTS_SQL = `
+WITH vouchers AS (
+  SELECT v.cashflow_management_id AS line_id, coalesce(s.case_id, v.case_id) AS case_id,
+         coalesce(s.amount, v.amount) AS amount, v.voucher_code AS label
+    FROM cashflow_vouchers_garage v
+    LEFT JOIN cashflow_voucher_case_splits_garage s ON s.voucher_id = v.id AND s.is_deleted = false
+   WHERE v.cashflow_management_id = ANY($1::uuid[]) AND v.is_deleted = false AND v.status <> 'CANCELLED'
+), netted AS (
+  SELECT a.source_id AS line_id, l.case_id, a.amount, i.invoice_no AS label
+    FROM finance_netoff_allocations a
+    JOIN finance_invoices i ON i.id = a.target_id
+    LEFT JOIN LATERAL (
+      SELECT x.case_id FROM case_invoice_links_garage x WHERE x.invoice_id = a.target_id
+       ORDER BY (x.case_id = ANY($2::uuid[])) DESC, x.case_id LIMIT 1) l ON true
+   WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE' AND ${LIVE('a')}
+     AND a.source_id = ANY($1::uuid[])
+), by_case AS (
+  SELECT line_id, case_id, min(voucher_code) AS label,
+         greatest(coalesce(sum(cash), 0), coalesce(sum(invoiced), 0)) AS amount, coalesce(sum(cash), 0) AS cash
+    FROM (SELECT line_id, case_id, amount AS cash, NULL::numeric AS invoiced, label AS voucher_code FROM vouchers
+          UNION ALL
+          SELECT line_id, case_id, NULL, amount, NULL FROM netted WHERE case_id IS NOT NULL) u
+   WHERE case_id IS NULL OR case_id <> ALL($2::uuid[])
+   GROUP BY line_id, case_id
+), loose AS (
+  SELECT n.line_id, string_agg(DISTINCT n.label, ', ') AS label,
+         sum(n.amount) - coalesce((SELECT sum(v.amount) FROM vouchers v WHERE v.line_id = n.line_id), 0) AS amount
+    FROM netted n WHERE n.case_id IS NULL GROUP BY n.line_id
+), uses AS (
+  SELECT line_id, case_id, label, amount, cash FROM by_case
+  UNION ALL
+  SELECT line_id, NULL, label, amount, 0 FROM loose WHERE amount > 0
+)
+SELECT u.line_id AS id, sum(u.amount)::float8 AS amount, sum(u.amount - u.cash)::float8 AS "invoicedOnly",
+       array_agg(DISTINCT coalesce(c.case_code, u.label)) AS cases
+  FROM uses u LEFT JOIN cases_garage c ON c.id = u.case_id
+ GROUP BY u.line_id`;
+
 /** Tên bảo hiểm, phiếu có xuất hóa đơn hay không, tiền công và phụ tùng theo dòng báo giá. $1 id phiếu dịch vụ. */
 export const WORK_CASE_FLAGS_SQL = `
 SELECT c.id, coalesce(c.payer_name, '') AS insurer,
@@ -170,3 +233,16 @@ SELECT EXISTS (
         WHERE a.source_type = 'INVOICE' AND a.target_type = 'GARAGE_DEBT'
           AND a.source_id = l.invoice_id AND ${LIVE('a')})
 ) AS ok`;
+
+/**
+ * Cách một hóa đơn đang gắn với hạng mục: các lần cấn còn hiệu lực vào khoản nợ và liên kết với phiếu dịch vụ.
+ * $1 phiếu, $2 hóa đơn, $3 khoản nợ (null khi hàng không có khoản), cùng độ dài; `idx` theo thứ tự đó.
+ */
+export const WORK_INVOICE_USES_SQL = `
+SELECT k.idx::int AS idx, l.id AS "linkId", l.link_type AS "linkType", l.note,
+       coalesce((SELECT json_agg(json_build_object('id', a.id, 'amount', a.amount::float8) ORDER BY a.id)
+                   FROM finance_netoff_allocations a
+                  WHERE a.source_type = 'INVOICE' AND a.target_type = 'GARAGE_DEBT' AND ${LIVE('a')}
+                    AND a.source_id = k.invoice_id AND a.target_id = k.debt_id), '[]') AS allocations
+  FROM unnest($1::uuid[], $2::uuid[], $3::uuid[]) WITH ORDINALITY AS k(case_id, invoice_id, debt_id, idx)
+  LEFT JOIN case_invoice_links_garage l ON l.case_id = k.case_id AND l.invoice_id = k.invoice_id`;

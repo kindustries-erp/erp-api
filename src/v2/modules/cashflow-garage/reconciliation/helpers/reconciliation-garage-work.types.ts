@@ -115,6 +115,13 @@ export interface WorkInvoiceLink {
   invoiceId: string;
 }
 
+/** Phần chứng từ đã dùng ở phiếu dịch vụ ngoài phạm vi đang đối soát. */
+export interface WorkOutsideUse {
+  amount: number;
+  /** Mã phiếu dịch vụ (hoặc số hóa đơn, mã phiếu thu chi khi không thuộc phiếu dịch vụ nào). */
+  cases: string[];
+}
+
 export interface WorkSources {
   debts: WorkDebt[];
   vouchers: WorkVoucher[];
@@ -123,6 +130,8 @@ export interface WorkSources {
   cash: WorkCashShare[];
   invoiceShares: WorkInvoiceShare[];
   invoiceLinks: WorkInvoiceLink[];
+  /** Mã chứng từ → phần đã dùng ngoài phạm vi; không có là không xét. */
+  outside?: Record<'statement' | 'invoice', Map<string, WorkOutsideUse>>;
 }
 
 /** Thông tin một phiếu dịch vụ cho sheet Thông tin phiếu. */

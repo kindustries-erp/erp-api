@@ -109,7 +109,9 @@ describe('ReconciliationGarageQueryService', () => {
       hasResultFile: false,
     });
     expect(qb.where).toHaveBeenCalledWith(
-      expect.stringContaining("'EXPORTED', 'PREVIEWED', 'DISCARDED'"),
+      expect.stringContaining(
+        "('PREVIEWED', 'DISCARDED')) AND b.kind <> 'EXPORT'",
+      ),
     );
   });
 

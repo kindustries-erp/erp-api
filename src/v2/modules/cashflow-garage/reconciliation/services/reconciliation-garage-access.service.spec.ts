@@ -62,4 +62,20 @@ describe('ReconciliationGarageAccessService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     await service.assertCanAllocate('u1', uploaded, ['cash']);
   });
+
+  it('đổi hoặc gỡ sao kê đã gắn cần quyền sửa thu chi; gắn mới thì không', async () => {
+    const batch = {
+      ...uploaded,
+      changes: [
+        { id: 'add', kind: 'LINK_ADD', target: 'MANAGEMENT' },
+        { id: 'off', kind: 'LINK_REMOVE', target: 'MANAGEMENT' },
+      ],
+    } as unknown as ReconciliationBatchGarage;
+    const service = setup({}, false);
+    await service.assertCanAllocate('u1', batch, ['add']);
+    await expect(
+      service.assertCanAllocate('u1', batch, ['off']),
+    ).rejects.toThrow('sửa thu chi garage');
+    await setup({}).assertCanAllocate('u1', batch, ['off']);
+  });
 });

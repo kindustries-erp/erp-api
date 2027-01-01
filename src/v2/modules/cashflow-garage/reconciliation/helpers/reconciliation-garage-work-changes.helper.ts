@@ -45,7 +45,10 @@ export interface WorkInvoiceRequest {
   caseCode: string;
   category: WorkCategory;
   debt: WorkDebt | null;
+  /** Mã hóa đơn mới; rỗng là chỉ gỡ hóa đơn cũ. */
   code: string;
+  /** Hóa đơn đang ở ô, phải gỡ trước. */
+  replaces?: { invoiceId: string; code: string };
 }
 
 export interface WorkReadResult {
@@ -125,7 +128,7 @@ function resolveTarget(
   if (!code) return { message: 'Thiếu Mã PDV', hint: H.caseCode };
   if (!caseId) {
     return {
-      message: `Mã PDV "${code}" không có trong file đã tải`,
+      message: `Mã PDV "${code}" không có trong kỳ đang đối soát`,
       hint: H.caseCode,
     };
   }
@@ -217,14 +220,15 @@ function readNewVoucher(
 
 /**
  * So sheet Đối soát với lúc tải file. File chỉ THÊM: phiếu mới từ ba ô "phiếu mới", sao kê cho phiếu chưa gắn, hóa đơn
- * cho hạng mục. Ô có sẵn bị sửa hoặc xóa chỉ để xem. Hàng chép thêm (trùng khóa dòng) tính là hàng mới.
+ * cho hạng mục. Ô có sẵn bị sửa hoặc xóa chỉ để xem; trên web (`canEditLinks`) ô sao kê, hóa đơn có sẵn đổi và gỡ được. Hàng chép thêm (trùng khóa dòng) tính là hàng mới.
  */
 export function readWorkRows(input: {
   snapshot: ReconciliationGarageExportSnapshot & { work: WorkSnapshot };
   rows: WorkParsedRow[];
   current: ReconciliationGarageCurrent;
+  canEditLinks?: boolean;
 }): WorkReadResult {
-  const { snapshot, rows, current } = input;
+  const { snapshot, rows, current, canEditLinks = false } = input;
   const { work } = snapshot;
   const out: WorkReadResult = { changes: [], invoices: [], errors: [] };
   const byKey = new Map(work.rows.map((r) => [r.key, r]));
@@ -361,7 +365,21 @@ export function readWorkRows(input: {
         });
       }
     } else if (!sameText(statementCode, snap?.statementCode)) {
-      if (snap?.statementCode) {
+      if (snap?.statementCode && snap.voucherId && canEditLinks) {
+        out.changes.push({
+          ...base,
+          id: `work:${rowNumber}:statement`,
+          kind: statementCode ? 'LINK_CHANGE' : 'LINK_REMOVE',
+          target: 'MANAGEMENT',
+          entityId: reconEntityKey(target.caseId, snap.voucherId),
+          voucherId: snap.voucherId,
+          voucherCode: snap.voucherCode,
+          field: 'managementCode',
+          before: snap.statementCode,
+          after: statementCode || null,
+          current: snap.statementCode,
+        });
+      } else if (snap?.statementCode) {
         view('managementCode', snap.statementCode, statementCode);
       } else if (listed?.voucherId && !listed.statementCode) {
         out.changes.push({
@@ -389,7 +407,17 @@ export function readWorkRows(input: {
     }
 
     if (sameText(invoiceCode, snap?.invoiceCode)) continue;
-    if (snap?.invoiceCode) {
+    if (snap?.invoiceCode && snap.invoiceId && canEditLinks) {
+      out.invoices.push({
+        rowNumber,
+        caseId: target.caseId,
+        caseCode: target.caseCode,
+        category: target.category,
+        debt: target.debt,
+        code: invoiceCode,
+        replaces: { invoiceId: snap.invoiceId, code: snap.invoiceCode },
+      });
+    } else if (snap?.invoiceCode) {
       view('invoice', snap.invoiceCode, invoiceCode);
     } else if (
       !known(target, (r) => r.invoiceCode).some((r) =>

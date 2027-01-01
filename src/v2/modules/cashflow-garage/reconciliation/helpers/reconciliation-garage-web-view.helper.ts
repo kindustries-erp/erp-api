@@ -25,7 +25,12 @@ export type WebLine = Record<string, string | number | null>;
 /** Ảnh số liệu của phiên web: phần dùng để kiểm như file Excel, cộng sáu sheet đang hiện. */
 export type WebSessionSnapshot = ReconciliationGarageExportSnapshot & {
   work: WorkSnapshot;
-  web: { at: string; sheets: Record<WorkSheetKey, WebLine[]> };
+  web: {
+    at: string;
+    /** Khoảng ngày của hóa đơn, sao kê; không có ở phiên mở trước khi lấy cả năm. */
+    documents?: { from: string; to: string };
+    sheets: Record<WorkSheetKey, WebLine[]>;
+  };
 };
 
 export interface WebSessionView {
@@ -36,6 +41,8 @@ export interface WebSessionView {
   /** Lúc lấy số liệu. */
   snapshotAt: string;
   access: WorkAccess;
+  /** Khoảng ngày của hóa đơn, sao kê. */
+  documents: { from: string; to: string } | null;
   sheets: {
     key: WorkSheetKey;
     label: string;
@@ -96,6 +103,7 @@ export function toWebSessionView(
     dateTo: session.dateTo,
     snapshotAt: web.at,
     access: work.access,
+    documents: web.documents ?? null,
     sheets: (Object.keys(WORK_SHEETS) as WorkSheetKey[]).map((key) => ({
       key,
       label: WORK_SHEETS[key],

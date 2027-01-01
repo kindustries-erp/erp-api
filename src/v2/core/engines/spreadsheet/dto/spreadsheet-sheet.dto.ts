@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Exclude, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -240,7 +240,9 @@ export class SpreadsheetSheetDto {
   @Type(() => SpreadsheetPivotDto)
   pivot?: SpreadsheetPivotDto;
 
+  /** Không qua bước chuyển đổi của `class-transformer`; DTO cha gắn lại bằng `SpreadsheetSheetsField`. */
   @ApiProperty({ type: Object })
+  @Exclude({ toClassOnly: true })
   @IsObject()
   @MaxCellNoteLength(SPREADSHEET_MAX_NOTE_LENGTH)
   cells: Record<

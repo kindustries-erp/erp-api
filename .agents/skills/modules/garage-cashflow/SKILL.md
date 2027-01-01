@@ -425,20 +425,24 @@ Quy trình đối chiếu sao kê với phiếu thu và HĐ nằm ở skill `deb
 
 ## Đối soát trên web (2026-12-31, KINDU-7013)
 
-Cách làm thứ hai, song song với file Excel. Cùng dữ liệu, cùng quy tắc kiểm tra, cùng lệnh ghi và hoàn tác; khác ở chỗ hàng điền gửi thẳng từ trang, không qua file.
+Từ 2027-01-01 (KINDU-7104) đây là cách đối soát duy nhất trên giao diện; file Excel để điền đã bỏ. Ghi và hoàn tác dùng chung `ReconciliationGarageApplyService`.
 
 - **Route** (`ReconciliationGarageWebController`, base `api/v2/cashflow-garage/reconciliation/web-sessions`): `POST` `{dateFrom,dateTo}` hoặc `{caseIds}` mở phiên (còn phiên cùng phạm vi của người đó thì trả lại), `GET :id`, `PUT :id/draft {version, rows}`, `POST :id/refresh {version}`, `POST :id/preview {version}`. Ghi, bỏ, hoàn tác dùng `:batchId/apply|discard|revert` như file.
 - **Ghi chú riêng `memo`** (2027-01-01, KINDU-7054): khóa trong `draft` jsonb, tối đa 1.000 ký tự, không migration. `draftToWorkRows` bỏ nó nên không vào phiếu; `removeApplied` giữ lại sau khi ghi; `rebaseDraft` chuyển theo khoản. Nháp chỉ có ghi chú thì mở phiên vẫn lấy số liệu mới.
-- **Lưu ở** `reconciliation_batches_garage`: phiên là lô `EXPORT` có `channel = 'WEB'`, `draft` (jsonb), `draft_version` (migration `20261231110000`). Không có file. Lịch sử trả `channel`, ẩn phiên và lô web chưa áp.
+- **Lưu ở** `reconciliation_batches_garage`: phiên là lô `EXPORT` có `channel = 'WEB'`, `draft` (jsonb), `draft_version` (migration `20261231110000`). Không có file. Lịch sử trả `channel` (lô hoàn tác theo kênh của lô gốc), ẩn phiên, lô web chưa áp và lần chỉ tải file.
+- **Đang điền dở**: `GET web-sessions` trả các phiên của chính người gọi còn ô đã điền, tối đa 50, bỏ phiên của phiếu đã xóa; không đọc `snapshot`.
+- **Chứng từ cả năm**: `sourcePeriod` lấy hóa đơn, sao kê từ 01/10 năm trước của ngày đầu kỳ đến 31/12 năm của ngày cuối kỳ. Phần phiếu ngoài kỳ đã dùng trả ở `outsideUsed`, `outsideBy`; `calculateWork` và bước Kiểm tra đều trừ. Phiên cũ giữ số liệu theo kỳ thì lần mở đầu tự lấy lại, giữ nháp.
+- **Đổi, gỡ liên kết**: `LINK_CHANGE`, `LINK_REMOVE` (`reconciliation-garage-link-detach.service.ts`), cùng transaction với phiếu mới, cần UPDATE. Liên kết bị đổi sau lúc xem trước thì không ghi. Hoàn tác gắn lại liên kết cũ, chứng từ cũ không đủ tiền thì chặn và báo mã.
+- **Giới hạn**: 2.000 phiếu mỗi kỳ (`WEB_MAX_CASES`), 10.000 dòng mỗi sheet nguồn. Đo trên `erp_demo`: cả năm 2026 (705 phiếu, 7.558 chứng từ) lấy số liệu khoảng 1,3 giây, 3,7 MB.
 - **Nháp**: `helpers/reconciliation-garage-web-draft.rules.ts`. Hàng nháp khóa theo id phiếu, khoản nợ, chứng từ, không theo số thứ tự; hàng thêm có id `new:<uuid>`. Ghi có điều kiện `draft_version`, sai thì 409. Làm mới giữ ô đã điền; ô không còn chỗ chuyển thành hàng thêm và liệt kê ở `moved`. Áp xong `clearAppliedDraft` chỉ bỏ các ô đã ghi và tăng version.
 - **Một nguồn cột và số**: `helpers/reconciliation-garage-work-lines.helper.ts` dựng dữ liệu sáu sheet, cả Excel (`-work-sheets`) và web (`-web-view`) gọi. Thêm hoặc đổi cột thì sửa ở đây.
 - **Quyền**: đọc cần `GARAGE_CASHFLOW:READ`, lưu nháp và kiểm tra cần `CREATE`; chỉ chủ phiên mở được (403). Quyền hóa đơn, sao kê, sổ quỹ kiểm lại mỗi lần mở.
 - **Mã thu chi chỉ xem**: máy chủ chưa hỗ trợ gắn phiếu thu chi có sẵn vào hạng mục, giống file Excel.
 - **Kiểm tra**: `bunx jest src/v2/modules/cashflow-garage/reconciliation`; smoke `node test/smoke/garage-web-reconciliation.smoke.mjs` (chỉ ghi nháp); E2E `garage-web-reconciliation` ở erp-web.
 
-## Đối soát thu chi và hóa đơn phiếu dịch vụ bằng Excel (2026-12-31, KINDU-6942)
+## Nền đối soát bằng Excel (KINDU-6942; giao diện đã gỡ ở KINDU-7104)
 
-Mục này là hiện hành. Các gạch đầu dòng từ "Thư mục" trở xuống mô tả nền có từ KINDU-4995; chỗ nói về việc điền sheet `Đối chiếu`, `Hóa đơn` chỉ còn đúng với file tải từ bản cũ.
+Quy tắc hạng mục, kết luận và áp dụng ở mục này vẫn đúng cho trang web. Script đối soát tháng (`scripts/garage-debt-reconciliation`) còn dùng phần dựng sheet. Các gạch đầu dòng từ "Thư mục" trở xuống mô tả nền có từ KINDU-4995; chỗ nói về việc điền sheet `Đối chiếu`, `Hóa đơn` chỉ còn đúng với file tải từ bản cũ.
 
 - **Sheet**: `Đối soát`, `Thông tin phiếu`, `Thu chi`, `HĐ đầu ra`, `HĐ đầu vào`, `Sao kê`, rồi `Đối chiếu`, `Hóa đơn` (khóa, chỉ tham khảo). Tên file `doi-soat-pdv-<kỳ hoặc mã phiếu>.xlsx`. Cột khai báo một chỗ ở `helpers/reconciliation-garage-work-columns.ts`.
 - **Đối soát**: mỗi hàng là một hạng mục (khoản của `debts_garage`: Thu khách hàng, Thu bảo hiểm, Chi nhà cung cấp, Chi hoa hồng) với tối đa một mã thu chi, một mã sao kê, một mã hóa đơn. Số phải thu/trả và Kết luận chỉ ở hàng đầu của hạng mục. 200 hàng trống cuối có sẵn công thức.
@@ -451,7 +455,7 @@ Mục này là hiện hành. Các gạch đầu dòng từ "Thư mục" trở xu
 - **Quyền** (`ReconciliationGarageAccessService`): hóa đơn cần `INVOICES:READ`, ngân hàng `BANK_STATEMENTS:READ`, sổ quỹ `CASH_STATEMENTS:READ`; thiếu thì sheet ghi "Không có quyền xem" và không báo thiếu. Tải lại file từ lịch sử kiểm đủ quyền có lúc xuất. Áp hóa đơn cần thêm `GARAGE_DEBTS:UPDATE`. Người có `ErpResource.ATTACHMENTS` READ vẫn mở được file ở trang Tệp đính kèm, không qua kiểm tra này.
 - **Giới hạn**: 10.000 dòng mỗi sheet nguồn, 10 MB. Đo trên `erp_demo`: 802 phiếu, 2,1 MB, 4,3 giây.
 - **Đã biết**: sheet cũ `Đối chiếu` ghi số còn nợ chặn ở 0 nhưng công thức ra số âm khi thu dư, nên Excel tính lại sẽ khác vài ô.
-- **Kiểm tra**: jest như cuối mục; smoke tự nhập một dòng sổ quỹ, một hóa đơn rồi dọn; E2E `garage-case-reconciliation` ở erp-web.
+- **Kiểm tra**: jest như cuối mục; smoke tự nhập một dòng sổ quỹ, một hóa đơn rồi dọn; E2E `garage-web-reconciliation` ở erp-web.
 
 
 - **Thư mục**: `src/v2/modules/cashflow-garage/reconciliation/` (module `ReconciliationGarageModule`, đăng ký trong `app.module.ts`), route `api/v2/cashflow-garage/reconciliation`: `POST export` (`{dateFrom,dateTo}` hoặc `{caseIds}`), `POST preview` (multipart), `GET history?caseId=`, `GET :id`, `GET :id/file`, `POST :id/apply`, `POST :id/revert` (`dryRun`). Quyền: READ cho export/history/file, CREATE cho preview/apply, CREATE + DELETE cho revert. Audit `RECONCILIATION_EXPORT/APPLY/REVERT`.

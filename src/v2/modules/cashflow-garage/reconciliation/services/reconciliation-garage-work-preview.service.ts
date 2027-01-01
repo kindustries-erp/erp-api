@@ -2,12 +2,14 @@ import { Injectable } from '@nestjs/common';
 
 import {
   checkReconciliationGarageCreates,
+  isLinkChange,
   joinWarnings,
   type ReconciliationGarageChange,
   type ReconciliationGarageCurrent,
 } from '../helpers/reconciliation-garage-changes.helper';
 import {
   checkReconciliationGarageManagementLinks,
+  freedManagements,
   managementLinkCodes,
 } from '../helpers/reconciliation-garage-links.helper';
 import type { ReconciliationGarageRowError } from '../helpers/reconciliation-garage-rows.helper';
@@ -36,12 +38,14 @@ export class ReconciliationGarageWorkPreviewService {
     rows: WorkParsedRow[];
     current: ReconciliationGarageCurrent;
     userId: string | null;
+    /** Trang web: ô sao kê, hóa đơn có sẵn đổi và gỡ được. */
+    canEditLinks?: boolean;
   }): Promise<{
     changes: ReconciliationGarageChange[];
     errors: ReconciliationGarageRowError[];
   }> {
-    const { snapshot, rows, current, userId } = input;
-    const read = readWorkRows({ snapshot, rows, current });
+    const { snapshot, rows, current, userId, canEditLinks } = input;
+    const read = readWorkRows({ snapshot, rows, current, canEditLinks });
     const caseStates = await this.data.caseStates(Object.keys(snapshot.cases));
     const rooms = await this.sources.debtRooms([
       ...read.changes.flatMap((c) => c.draft?.debtLine?.debtId ?? []),
@@ -52,21 +56,30 @@ export class ReconciliationGarageWorkPreviewService {
       ...sized.changes.map((c) => c.draft?.managementCode ?? ''),
       ...managementLinkCodes(sized.changes),
     ]);
+    // Tiền đã cấn hóa đơn của phiếu ngoài kỳ mà chưa có phiếu thu chi cũng là tiền đã dùng
+    const invoiced = await this.sources.invoicedOnly(
+      [...managements.values()].map((m) => m.id),
+      Object.keys(snapshot.cases),
+    );
+    for (const row of managements.values()) {
+      row.used_by_others =
+        Number(row.used_by_others) + (invoiced.get(row.id) ?? 0);
+    }
+    const vouchers = await this.data.voucherLinkInfos(
+      sized.changes.filter(isLinkChange).map((c) => c.voucherId ?? ''),
+    );
     const created = checkReconciliationGarageCreates(sized.changes, {
       cases: snapshot.cases,
       caseStates,
       managements,
       extraErrors: await this.data.commissionErrors(sized.changes),
+      freedByCode: freedManagements(sized.changes, vouchers),
     });
     const linked = checkReconciliationGarageManagementLinks(created.changes, {
       managements,
       caseStates,
       usedByCode: created.usedByCode,
-      vouchers: await this.data.voucherLinkInfos(
-        created.changes
-          .filter((c) => c.kind === 'LINK_ADD')
-          .map((c) => c.voucherId ?? ''),
-      ),
+      vouchers,
     });
     const invoices = await this.invoices(read.invoices, {
       userId,
@@ -107,11 +120,29 @@ export class ReconciliationGarageWorkPreviewService {
   ) {
     if (!requests.length) return { changes: [], errors: [] };
     const { invoices: allowed } = await this.sources.access(ctx.userId);
+    const edits = requests.filter((r) => r.replaces);
+    const uses = allowed
+      ? await this.sources.invoiceUses(
+          edits.map((r) => ({
+            caseId: r.caseId,
+            invoiceId: r.replaces!.invoiceId,
+            debtId: r.debt?.id ?? null,
+          })),
+        )
+      : [];
     return checkWorkInvoices(requests, {
       ...ctx,
+      uses: new Map(
+        edits.flatMap((r, i) => {
+          const use = uses[i];
+          return use ? [[r.rowNumber, use] as const] : [];
+        }),
+      ),
       allowed,
       matches: allowed
-        ? await this.sources.findInvoices(requests.map(workInvoiceKey))
+        ? await this.sources.findInvoices(
+            requests.filter((r) => r.code).map(workInvoiceKey),
+          )
         : new Map(),
       linked: await this.data.linkedInvoices([
         ...new Set(requests.map((r) => r.caseId)),
