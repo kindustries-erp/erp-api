@@ -4,6 +4,7 @@ import {
   draftToWorkRows,
   rebaseDraft,
   removeApplied,
+  WEB_MEMO_MAX,
   webRowIds,
   type WebDraftCells,
   type WebDraftRow,
@@ -168,5 +169,79 @@ describe('sau khi ghi', () => {
         { 1: 'a', 2: 'b', 3: 'c' },
       ),
     ).toEqual([draftOf('a', { invoiceCode: 'HD-1' }), draftOf('c', NEW)]);
+  });
+});
+
+describe('ghi chú riêng', () => {
+  const ids = (snap: WorkSnapshot) => webRowIds(snap.rows);
+  const rebase = (snap: WorkSnapshot, draft: WebDraftRow[]) =>
+    rebaseDraft(snap, draft, () => 'x');
+  const [blank] = ids(work({}));
+
+  it('không đi vào hàng kiểm tra; hàng chỉ có ghi chú thì bỏ qua', () => {
+    const snap = work({}, {});
+    const [a, b] = ids(snap);
+    const { rows } = draftToWorkRows(snap, [
+      draftOf(a, { ...NEW, memo: 'hỏi lại' }),
+      draftOf(b, { memo: 'x' }),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].cells).not.toHaveProperty('memo');
+  });
+
+  it('còn lại sau khi ghi phiếu, kể cả hàng thêm; ghi chú của phiếu thì bỏ', () => {
+    const create = (rowNumber: number) =>
+      ({ rowNumber, kind: 'CREATE' }) as ReconciliationGarageChange;
+    const out = removeApplied(
+      [
+        draftOf('a', { ...NEW, note: 'n', memo: 'm1' }),
+        draftOf('new:1', { ...NEW, memo: 'm2' }),
+      ],
+      [create(1), create(2)],
+      { 1: 'a', 2: 'new:1' },
+    );
+    expect(out).toEqual([
+      draftOf('a', { memo: 'm1' }),
+      draftOf('done:1', { memo: 'm2' }),
+    ]);
+    const snap = work(V1, { voucherId: 'v2', voucherCode: 'PT-2' });
+    expect(rebase(snap, out)).toEqual({
+      draft: [
+        draftOf(ids(snap)[0], { memo: 'm1' }),
+        draftOf(ids(snap)[1], { memo: 'm2' }),
+      ],
+      moved: [],
+    });
+  });
+
+  it('hết hàng trống thì nối vào hàng cùng khoản, không mất chữ', () => {
+    const snap = work(V1);
+    const [own] = ids(snap);
+    expect(
+      rebase(snap, [
+        draftOf(blank, { memo: 'sau' }),
+        draftOf(own, { memo: 'trước' }),
+      ]),
+    ).toEqual({ draft: [draftOf(own, { memo: 'trước\nsau' })], moved: [] });
+    const long = 'a'.repeat(WEB_MEMO_MAX);
+    expect(
+      rebase(snap, [
+        draftOf(blank, { memo: 'sau' }),
+        draftOf(own, { memo: long }),
+      ]).draft,
+    ).toEqual([
+      draftOf(own, { memo: long }),
+      draftOf('new:x', { memo: 'sau' }),
+    ]);
+  });
+
+  it('khoản không còn thì thành hàng thêm và báo', () => {
+    const out = rebase(work({ party: 'Khách B', debtId: 'd2' }), [
+      draftOf(blank, { memo: 'giữ' }),
+    ]);
+    expect(out).toEqual({
+      draft: [draftOf('new:x', { memo: 'giữ' })],
+      moved: ['new:x'],
+    });
   });
 });

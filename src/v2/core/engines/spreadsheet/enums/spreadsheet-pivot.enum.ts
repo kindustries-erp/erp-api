@@ -28,3 +28,22 @@ export enum SpreadsheetPivotSort {
   VALUE_DESC = 'value_desc',
   VALUE_ASC = 'value_asc',
 }
+
+/** Kiểu bảng như Report Layout của Excel. */
+export enum SpreadsheetPivotLayout {
+  TABULAR = 'tabular',
+  OUTLINE = 'outline',
+  COMPACT = 'compact',
+}
+
+export enum SpreadsheetPivotSubtotalPosition {
+  BOTTOM = 'bottom',
+  TOP = 'top',
+}
+
+/** Tổng cộng nằm ở đâu khi `grandTotal` bật. */
+export enum SpreadsheetPivotGrandTotalScope {
+  BOTH = 'both',
+  RIGHT_COLUMN = 'right_column',
+  BOTTOM_ROW = 'bottom_row',
+}

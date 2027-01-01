@@ -71,6 +71,19 @@ export function toWebSheets(
   };
 }
 
+/** Ghi chú riêng chỉ có trên web; cột của file Excel giữ nguyên. */
+const webColumns = (key: WorkSheetKey): WorkColumn[] =>
+  key !== 'work'
+    ? WORK_COLUMNS[key]
+    : WORK_COLUMNS.work.flatMap((c): WorkColumn[] => {
+        if (c.key === 'note') return [{ ...c, header: 'Ghi chú (phiếu mới)' }];
+        if (c.key !== 'verdict') return [c];
+        return [
+          c,
+          { key: 'memo', header: 'Ghi chú riêng', width: 28, format: 'text' },
+        ];
+      });
+
 export function toWebSessionView(
   session: ReconciliationBatchGarage,
   moved: string[] = [],
@@ -86,7 +99,7 @@ export function toWebSessionView(
     sheets: (Object.keys(WORK_SHEETS) as WorkSheetKey[]).map((key) => ({
       key,
       label: WORK_SHEETS[key],
-      columns: WORK_COLUMNS[key],
+      columns: webColumns(key),
       rows: web.sheets[key],
     })),
     rowIds: webRowIds(work.rows),

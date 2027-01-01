@@ -17,8 +17,11 @@ import {
 import {
   SpreadsheetPivotAggregate,
   SpreadsheetPivotDateGroup,
+  SpreadsheetPivotGrandTotalScope,
+  SpreadsheetPivotLayout,
   SpreadsheetPivotShowAs,
   SpreadsheetPivotSort,
+  SpreadsheetPivotSubtotalPosition,
 } from '../enums/spreadsheet-pivot.enum';
 import {
   SPREADSHEET_MAX_COLS,
@@ -50,6 +53,11 @@ export class SpreadsheetPivotRangeDto {
   @Min(0)
   @Max(SPREADSHEET_MAX_COLS - 1)
   maxCol: number;
+
+  /** Người dùng chọn một phần bảng: web không tự nới xuống các dòng bên dưới. */
+  @IsOptional()
+  @IsBoolean()
+  exact?: boolean;
 }
 
 class SpreadsheetPivotColumnDto {
@@ -94,6 +102,27 @@ export class SpreadsheetPivotOptionsDto {
 
   @IsBoolean()
   subtotal: boolean;
+
+  /** Các trường dưới đây không có ở pivot đã lưu trước đó; thiếu thì web dùng mặc định. */
+  @IsOptional()
+  @IsEnum(SpreadsheetPivotLayout)
+  layout?: SpreadsheetPivotLayout;
+
+  @IsOptional()
+  @IsEnum(SpreadsheetPivotSubtotalPosition)
+  subtotalPosition?: SpreadsheetPivotSubtotalPosition;
+
+  @IsOptional()
+  @IsEnum(SpreadsheetPivotGrandTotalScope)
+  grandTotalScope?: SpreadsheetPivotGrandTotalScope;
+
+  @IsOptional()
+  @IsBoolean()
+  repeatLabels?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  blankRows?: boolean;
 }
 
 /** Cấu hình pivot của sheet; hình dạng khớp `SpreadsheetPivot` phía web. */

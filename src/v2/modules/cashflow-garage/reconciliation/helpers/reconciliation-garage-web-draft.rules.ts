@@ -15,7 +15,12 @@ export const WEB_DRAFT_KEYS = [
   'statementCode',
   'invoiceCode',
   'note',
+  'memo',
 ] as const;
+/** Ghi chú riêng của người đối soát: chỉ nằm trong nháp, không đi vào phiếu thu chi. */
+const MEMO = 'memo';
+/** Khớp giới hạn của `WebDraftCellsDto.memo`. */
+export const WEB_MEMO_MAX = 1000;
 export type WebDraftKey = (typeof WEB_DRAFT_KEYS)[number];
 export type WebDraftCells = Partial<Record<WebDraftKey, string | number>>;
 
@@ -39,6 +44,9 @@ const same = (a: string, b: string) =>
   a.trim().toLowerCase() === b.trim().toLowerCase();
 const filled = (cells: WebDraftCells, key: WebDraftKey) =>
   String(cells[key] ?? '').trim() !== '';
+/** Có ô sẽ gửi đi kiểm tra và ghi, không tính ghi chú riêng. */
+export const hasFills = (row: Pick<WebDraftRow, 'cells'>) =>
+  WEB_DRAFT_KEYS.some((k) => k !== MEMO && filled(row.cells, k));
 const hasNewVoucher = (cells: WebDraftCells) =>
   VOUCHER_KEYS.some((k) => filled(cells, k));
 
@@ -89,7 +97,8 @@ export function draftToWorkRows(
   const draftKeys: Record<string, string> = {};
   let next = work.rows.length;
   for (const d of draft) {
-    if (!Object.keys(d.cells).length) continue;
+    if (!hasFills(d)) continue;
+    const { memo: _memo, ...cells } = d.cells;
     const snap = byId.get(d.id);
     const rowNumber = snap ? snap.key : ++next;
     draftKeys[rowNumber] = d.id;
@@ -106,7 +115,7 @@ export function draftToWorkRows(
           ...(snap.note ? { note: snap.note } : {}),
         }
       : { caseCode: d.caseCode, category: d.category, party: d.party };
-    rows.push({ rowNumber, cells: { ...own, ...d.cells } });
+    rows.push({ rowNumber, cells: { ...own, ...cells } });
   }
   rows.sort((a, b) => a.rowNumber - b.rowNumber);
   return { rows, draftKeys };
@@ -126,8 +135,10 @@ export function rebaseDraft(
   const byId = new Map(ids.map((id, i) => [id, work.rows[i]]));
   const taken = new Set(draft.map((d) => d.id));
   const moved: string[] = [];
-  const out = draft.map((d): WebDraftRow => {
-    if (isAddedRow(d)) return d;
+  /** Ghi chú riêng của khoản không còn hàng trống: nối vào hàng đang có nháp của khoản đó. */
+  const memos: { memo: string; into: Set<string>; row: WebDraftRow }[] = [];
+  const out = draft.flatMap((d): WebDraftRow[] => {
+    if (isAddedRow(d)) return [d];
     const category = codeOfLabel(WORK_CATEGORY_LABELS, d.category);
     const item = work.rows.flatMap((r, i) =>
       same(r.caseCode, d.caseCode) &&
@@ -145,7 +156,7 @@ export function rebaseDraft(
     }
     const now = { ...d, cells };
     const own = byId.get(d.id);
-    if (own && fits(cells, own)) return now;
+    if (own && fits(cells, own)) return [now];
     // Sao kê của một phiếu có sẵn không được tự chuyển sang phiếu khác.
     const movable = hasNewVoucher(cells) || !filled(cells, 'statementCode');
     const free = movable
@@ -153,17 +164,39 @@ export function rebaseDraft(
       : undefined;
     if (free) {
       taken.add(free.id);
-      return { ...now, id: free.id };
+      return [{ ...now, id: free.id }];
     }
-    if (!Object.keys(cells).length) return now;
+    if (!Object.keys(cells).length) return [];
+    if (item.length && !hasFills(now)) {
+      memos.push({
+        memo: String(cells.memo),
+        into: new Set(item.map(({ id }) => id)),
+        row: now,
+      });
+      return [];
+    }
     const id = `${NEW_ROW_PREFIX}${newId()}`;
     moved.push(id);
-    return { ...now, id };
+    return [{ ...now, id }];
   });
+  for (const { memo, into, row } of memos) {
+    const host = out.find((d) => into.has(d.id));
+    const text = [host?.cells.memo, memo].filter(Boolean).join('\n');
+    if (host && text.length <= WEB_MEMO_MAX) {
+      host.cells = { ...host.cells, memo: text };
+    } else {
+      const id = `${NEW_ROW_PREFIX}${newId()}`;
+      moved.push(id);
+      out.push({ ...row, id });
+    }
+  }
   return { draft: compactDraft(out), moved };
 }
 
-/** Bỏ khỏi nháp các ô vừa ghi vào hệ thống; ô lỗi hoặc không chọn vẫn còn. */
+/**
+ * Bỏ khỏi nháp các ô vừa ghi vào hệ thống; ô lỗi hoặc không chọn vẫn còn, ghi chú riêng luôn còn. Hàng thêm chỉ còn
+ * ghi chú riêng thì đổi khóa `done:` để lần lấy số liệu kế tiếp đặt ghi chú vào hàng thật của khoản.
+ */
 export function removeApplied(
   draft: WebDraftRow[],
   applied: ReconciliationGarageChange[],
@@ -188,7 +221,12 @@ export function removeApplied(
     if (!keys) return [row];
     const cells = { ...row.cells };
     keys.forEach((k) => delete cells[k]);
-    const left = Object.keys(cells).some((k) => k !== 'note');
-    return left ? [{ ...row, cells }] : [];
+    const left = Object.keys(cells).some((k) => k !== 'note' && k !== MEMO);
+    if (left) return [{ ...row, cells }];
+    if (!filled(cells, MEMO)) return [];
+    const id = isAddedRow(row)
+      ? row.id.replace(NEW_ROW_PREFIX, 'done:')
+      : row.id;
+    return [{ ...row, id, cells: { memo: cells.memo } }];
   });
 }

@@ -1,8 +1,11 @@
 import type {
   SpreadsheetPivotAggregate,
   SpreadsheetPivotDateGroup,
+  SpreadsheetPivotGrandTotalScope,
+  SpreadsheetPivotLayout,
   SpreadsheetPivotShowAs,
   SpreadsheetPivotSort,
+  SpreadsheetPivotSubtotalPosition,
 } from '../enums/spreadsheet-pivot.enum';
 
 /** Cột nguồn (0-based trong sheet nguồn) kèm tên tiêu đề lúc chọn. */
@@ -28,7 +31,13 @@ export interface SpreadsheetPivotFilterField extends SpreadsheetPivotField {
  */
 export interface SpreadsheetPivot {
   sourceSheetId: string;
-  range: { minRow: number; maxRow: number; minCol: number; maxCol: number };
+  range: {
+    minRow: number;
+    maxRow: number;
+    minCol: number;
+    maxCol: number;
+    exact?: boolean;
+  };
   rows: SpreadsheetPivotField[];
   cols: SpreadsheetPivotField[];
   values: SpreadsheetPivotValueField[];
@@ -38,6 +47,11 @@ export interface SpreadsheetPivot {
     sort: SpreadsheetPivotSort;
     grandTotal: boolean;
     subtotal: boolean;
+    layout?: SpreadsheetPivotLayout;
+    subtotalPosition?: SpreadsheetPivotSubtotalPosition;
+    grandTotalScope?: SpreadsheetPivotGrandTotalScope;
+    repeatLabels?: boolean;
+    blankRows?: boolean;
   };
   /** Nhóm đang thu gọn, mỗi phần tử là JSON của đường dẫn khóa. */
   collapsed?: string[];

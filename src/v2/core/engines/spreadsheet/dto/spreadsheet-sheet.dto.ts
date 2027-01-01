@@ -115,6 +115,13 @@ export class SpreadsheetCellStyleDto {
   @IsBoolean()
   wrap?: boolean;
 
+  /** Số nấc thụt lề của nhãn pivot kiểu Gọn, như Indent của Excel. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  indent?: number;
+
   @IsOptional()
   @IsEnum(SpreadsheetCellFormat)
   format?: SpreadsheetCellFormat;

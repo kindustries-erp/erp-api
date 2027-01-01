@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 
 import { GARAGE_PAYMENT_METHODS } from '../../rules/cashflow-catalog';
+import { WEB_MEMO_MAX } from '../helpers/reconciliation-garage-web-draft.rules';
 
 /** Số hàng tối đa đang điền trong một nháp. */
 export const WEB_DRAFT_MAX_ROWS = 2000;
@@ -53,6 +54,14 @@ export class WebDraftCellsDto {
   @IsString()
   @MaxLength(1000)
   note?: string;
+
+  @ApiPropertyOptional({
+    description: 'Ghi chú riêng của người đối soát, không vào phiếu thu chi',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(WEB_MEMO_MAX)
+  memo?: string;
 }
 
 export class WebDraftRowDto {

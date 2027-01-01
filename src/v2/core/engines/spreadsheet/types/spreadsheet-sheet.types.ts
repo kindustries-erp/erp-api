@@ -29,6 +29,7 @@ export interface SpreadsheetCellStyle {
   align?: SpreadsheetCellAlign;
   verticalAlign?: SpreadsheetCellVerticalAlign;
   wrap?: boolean;
+  indent?: number;
   format?: SpreadsheetCellFormat;
   decimalPlaces?: number;
   border?: SpreadsheetCellBorder;

@@ -15,6 +15,7 @@ import { RECONCILIATION_GARAGE_WEB_MAX_CASES } from '../helpers/reconciliation-g
 import {
   compactDraft,
   draftToWorkRows,
+  hasFills,
   rebaseDraft,
   type WebDraftRow,
 } from '../helpers/reconciliation-garage-web-draft.rules';
@@ -47,7 +48,7 @@ export class ReconciliationGarageWebService {
     private readonly sources: ReconciliationGarageSourcesService,
   ) {}
 
-  /** Mở phiên của phạm vi: còn nháp thì trả nguyên phiên cũ, chưa điền gì thì lấy số liệu mới. */
+  /** Mở phiên của phạm vi: còn ô đang điền thì trả nguyên phiên cũ, chưa điền hoặc chỉ có ghi chú riêng thì lấy số liệu mới. */
   async open(
     scope: ReconciliationGarageScope,
     userId: string | null,
@@ -55,7 +56,7 @@ export class ReconciliationGarageWebService {
     const actorId = this.actor(userId);
     const existing = await this.find(this.batches, scope, actorId);
     if (existing) {
-      return existing.draft?.length
+      return existing.draft?.some(hasFills)
         ? this.view(existing, actorId)
         : this.reload(existing, actorId);
     }

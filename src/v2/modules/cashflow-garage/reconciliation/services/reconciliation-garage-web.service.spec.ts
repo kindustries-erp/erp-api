@@ -141,7 +141,8 @@ describe('ReconciliationGarageWebService', () => {
     for (const sheet of view.sheets) {
       const ws = wb.getWorksheet(sheet.label)!;
       sheet.rows.forEach((line, i) => {
-        sheet.columns.forEach((column, c) => {
+        const columns = sheet.columns.filter((c) => c.key !== 'memo');
+        columns.forEach((column, c) => {
           const { value, model } = ws.getCell(WORK_FIRST_ROW + i, c + 1);
           const raw = model.formula ? model.result : value;
           const shown =
@@ -167,6 +168,21 @@ describe('ReconciliationGarageWebService', () => {
     expect(exporter.collect).toHaveBeenCalledTimes(2);
     expect(again.draft).toHaveLength(1);
     expect(store).toHaveLength(1);
+  });
+
+  it('chỉ có ghi chú riêng: mở lại vẫn lấy số liệu mới, không gửi đi kiểm tra', async () => {
+    const { service, exporter } = setup();
+    const first = await service.open(PERIOD, 'u1');
+    const keys = first.sheets[0].columns.map((c) => c.key);
+    expect(keys[keys.indexOf('verdict') + 1]).toBe('memo');
+    const rows = [draftAt(first, 0, { memo: 'hỏi lại' })];
+    await service.saveDraft(first.id, { version: 0, rows }, 'u1');
+    const again = await service.open(PERIOD, 'u1');
+    expect(exporter.collect).toHaveBeenCalledTimes(2);
+    expect(again.draft).toEqual(rows);
+    await expect(
+      service.preview(first.id, again.version, 'u1'),
+    ).rejects.toThrow('Chưa điền ô nào');
   });
 
   it('hai tab: bản cũ không ghi đè, trả 409', async () => {
@@ -279,7 +295,7 @@ describe('ReconciliationGarageWebService', () => {
       sources,
       access: FULL,
     });
-    const { columns } = view.sheets[0];
+    const columns = view.sheets[0].columns.filter((c) => c.key !== 'memo');
     for (const [i, cells] of fills) {
       for (const [key, value] of Object.entries(cells)) {
         wb
