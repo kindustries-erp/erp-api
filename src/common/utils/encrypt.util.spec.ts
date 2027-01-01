@@ -67,8 +67,15 @@ describe('EncryptUtil', () => {
     expect(safeDecrypt(encrypted)).toEqual(raw);
   });
 
-  it('safeDecrypt should fallback to raw string if encrypted payload is corrupted', () => {
-    const corrupted = 'enc:0123456789abcdef:invalidhex';
-    expect(safeDecrypt(corrupted)).toEqual(corrupted);
+  it('safeDecrypt trả chuỗi rỗng khi bản mã hỏng, không trả bản mã', () => {
+    expect(safeDecrypt('enc:0123456789abcdef:invalidhex')).toEqual('');
+  });
+
+  it('safeDecrypt không bao giờ trả bản mã khi khóa khác lúc lưu', () => {
+    const encrypted = encryptText('mat-khau-cong-thue');
+    process.env.GDT_ENCRYPT_SECRET = 'khoa-cua-may-khac';
+    const result = safeDecrypt(encrypted);
+    expect(result).not.toContain('enc:');
+    expect(result).not.toEqual('mat-khau-cong-thue');
   });
 });

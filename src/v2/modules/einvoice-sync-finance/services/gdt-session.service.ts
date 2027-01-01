@@ -64,14 +64,17 @@ export class GdtSessionService implements GdtSessionPort {
     });
   }
 
-  /** Trạng thái cấu hình cho UI: không trả token/cookie/mật khẩu thô. */
+  /**
+   * Trạng thái cấu hình cho UI: không trả token/cookie/mật khẩu thô.
+   * Mật khẩu đã lưu nhưng không giải mã được thì coi như chưa lưu, để form bắt nhập lại.
+   */
   async getPublicConfig() {
     const profile = await this.findProfile();
     return {
       hasToken: Boolean(profile?.gdt_portal_token),
       hasCookies: Boolean(profile?.gdt_portal_cookies),
       username: profile?.gdt_portal_username || profile?.tax_code || '',
-      hasPassword: Boolean(profile?.gdt_portal_password),
+      hasPassword: Boolean(safeDecrypt(profile?.gdt_portal_password)),
     };
   }
 
@@ -218,7 +221,7 @@ export class GdtSessionService implements GdtSessionPort {
     const config = await this.getCredentials();
     if (!config.username || !config.password) {
       this.logger.warn(
-        'Không thể tự đăng nhập Cổng Thuế: chưa lưu tài khoản hoặc mật khẩu.',
+        'Không thể tự đăng nhập Cổng Thuế: chưa lưu tài khoản/mật khẩu, hoặc mật khẩu đã lưu không giải mã được (khóa mã hóa đã đổi). Cần nhập lại mật khẩu Cổng Thuế.',
       );
       return null;
     }

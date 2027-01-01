@@ -71,7 +71,8 @@ export function decryptText(encryptedText: string): string {
 /**
  * Safely decrypts a string. If the string does not start with `enc:`,
  * it treats it as legacy plain text and returns it as-is.
- * If decryption fails, it logs/falls back to returning the raw string.
+ * Giải mã thất bại (khóa khác lúc lưu, dữ liệu hỏng) thì trả chuỗi rỗng, không trả bản mã:
+ * nơi gọi sẽ gửi nhầm bản mã làm mật khẩu và có thể làm khóa tài khoản bên ngoài.
  */
 export function safeDecrypt(text: string | null | undefined): string {
   if (!text) return '';
@@ -81,6 +82,6 @@ export function safeDecrypt(text: string | null | undefined): string {
   try {
     return decryptText(text);
   } catch {
-    return text;
+    return '';
   }
 }
