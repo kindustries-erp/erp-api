@@ -39,6 +39,8 @@ export interface TablePreferenceViewsPatch {
   customFilters?: TablePreferenceCustomFilterPatch[];
   /** Khóa cột có bộ lọc ghim ra ngoài bảng, theo thứ tự hiện; mảng rỗng = đã bỏ ghim hết */
   pinnedFilters?: string[];
+  /** Khóa thông tin trong khối nổi bên trái khi cuộn ngang; mảng rỗng = đã tắt khối */
+  leadInfoKeys?: string[];
   activeKey?: string;
   filterKey?: string;
 }

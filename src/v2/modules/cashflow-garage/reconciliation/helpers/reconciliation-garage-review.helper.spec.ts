@@ -293,7 +293,7 @@ describe('buildReconciliationGarageReview', () => {
     expect(out.groups[0].rows[0]).toMatchObject({
       status: 'WARNING',
       messages: [
-        { level: 'WARNING', hint: expect.stringContaining('tải file mới') },
+        { level: 'WARNING', hint: expect.stringContaining('làm mới số liệu') },
       ],
     });
   });

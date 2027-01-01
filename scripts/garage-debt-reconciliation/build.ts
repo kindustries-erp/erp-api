@@ -14,6 +14,8 @@ import {
   type ReconciliationGrade,
 } from '../../src/v2/modules/debt-diagnosis-garage/helpers/reconciliation-grade.rules';
 import { buildDebts } from './debts';
+import type { Work } from './work';
+import { buildWorkPageRows } from './work-rows';
 import type { DebtSide } from '../../src/v2/modules/debt-diagnosis-garage/helpers/reconciliation-debt.rules';
 import {
   lines,
@@ -27,14 +29,19 @@ import {
 type Row = Record<string, any>;
 
 /** Trạng thái một dòng trên trang. MISSING: thiếu liên kết hoặc thiếu chứng từ. INFO: không cần đối soát.
- * FULL, SHORT, OVER: khoản công nợ đủ, còn thiếu, dư. */
+ * FULL, SHORT, OVER: khoản công nợ đủ, còn thiếu, dư. FREE, PART, USED, EXCEED: chứng từ chưa gắn, dùng một phần,
+ * dùng hết, dùng vượt. */
 export type RowGrade =
   | ReconciliationGrade
   | 'MISSING'
   | 'INFO'
   | 'FULL'
   | 'SHORT'
-  | 'OVER';
+  | 'OVER'
+  | 'FREE'
+  | 'PART'
+  | 'USED'
+  | 'EXCEED';
 
 /** Ô thiếu/dư: hiện cả hai số, không bù qua lại. */
 export interface Gap {
@@ -51,7 +58,7 @@ export interface PageRow {
   direction?: 'RECEIVABLE' | 'PAYABLE';
   /** Nhãn để lọc, ngoài tình trạng hóa đơn và chỉ tiêu. */
   tags?: string[];
-  /** Mã phiếu dịch vụ, để ghim phiếu qua các bảng. */
+  /** Mã phiếu dịch vụ, để ghim phiếu qua các bảng. Chứng từ dùng cho nhiều phiếu thì các mã cách nhau một dấu cách. */
   caseCode: string;
   /** Chấm từng chỉ tiêu; bảng không chấm thì bỏ trống. */
   checks?: ReconciliationCheck[];
@@ -78,13 +85,16 @@ const vnd = (n: number | null) => Math.round(n ?? 0).toLocaleString('vi-VN');
 const v2State = (v1: boolean, v2: boolean, same = true) =>
   v2 ? (same ? 'Đã gắn' : 'Khác V1') : v1 ? 'Chưa gắn' : '';
 
-export function buildReport(raw: {
-  cases: Row[];
-  invoices: Row[];
-  vouchers: Row[];
-  freeLines: Row[];
-  debts: Row[];
-}) {
+export function buildReport(
+  raw: {
+    cases: Row[];
+    invoices: Row[];
+    vouchers: Row[];
+    freeLines: Row[];
+    debts: Row[];
+  },
+  work: Work,
+) {
   const debts = buildDebts(raw.cases, raw.debts, raw.vouchers);
   const byId = new Map(raw.cases.map((c) => [c.id, c]));
   const of = (rows: Row[], id: string) => rows.filter((r) => r.caseId === id);
@@ -413,11 +423,22 @@ export function buildReport(raw: {
     };
   });
 
+  const diff = (
+    pick: (x: Work['items'][number]) => number,
+    k: 'due' | 'paid',
+  ) =>
+    Math.round(
+      work.items.reduce((t, x) => t + pick(x), 0) -
+        debts.summary.groups.reduce((t, g) => t + g[k], 0),
+    );
   const count = (rows: PageRow[], g: RowGrade) =>
     rows.filter((r) => r.grade === g).length;
   const withLine = receipts.filter((v) => v.lineId);
   return {
     raw,
+    items: work.items,
+    sheets: work.sheets,
+    ...buildWorkPageRows(work, raw.cases),
     pairs,
     caseDebts: debts.byCase,
     caseRows,
@@ -428,6 +449,11 @@ export function buildReport(raw: {
     freeRows,
     paymentRows,
     totals: {
+      // Hai số phải bằng 0: bảng Đối soát và sổ công nợ tính từ hai đường khác nhau
+      itemDiff: {
+        due: diff((x) => x.amount, 'due'),
+        paid: diff((x) => x.paid, 'paid'),
+      },
       cases: raw.cases.length,
       caseAmount: sum(raw.cases, (c) => c.total),
       receivableV1: sum(raw.cases, (c) =>

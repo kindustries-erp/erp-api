@@ -45,7 +45,10 @@ export interface WorkInvoiceRequest {
   caseCode: string;
   category: WorkCategory;
   debt: WorkDebt | null;
+  /** Mã hóa đơn mới; rỗng là chỉ gỡ hóa đơn cũ. */
   code: string;
+  /** Hóa đơn đang ở ô, phải gỡ trước. */
+  replaces?: { invoiceId: string; code: string };
 }
 
 export interface WorkReadResult {
@@ -71,7 +74,7 @@ const text = (row: WorkParsedRow, key: WorkReadKey) =>
 const sameText = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
-/** PDV có phiếu thu chi thêm, sửa hoặc mất sau khi tải file. */
+/** PDV có phiếu thu chi thêm, sửa hoặc mất sau khi lấy số liệu. */
 export function changedSinceExport(
   snapshot: ReconciliationGarageExportSnapshot,
   current: ReconciliationGarageCurrent,
@@ -125,7 +128,7 @@ function resolveTarget(
   if (!code) return { message: 'Thiếu Mã PDV', hint: H.caseCode };
   if (!caseId) {
     return {
-      message: `Mã PDV "${code}" không có trong file đã tải`,
+      message: `Mã PDV "${code}" không có trong kỳ đang đối soát`,
       hint: H.caseCode,
     };
   }
@@ -216,8 +219,8 @@ function readNewVoucher(
 }
 
 /**
- * So sheet Đối soát với lúc tải file. File chỉ THÊM: phiếu mới từ ba ô "phiếu mới", sao kê cho phiếu chưa gắn, hóa đơn
- * cho hạng mục. Ô có sẵn bị sửa hoặc xóa chỉ để xem. Hàng chép thêm (trùng khóa dòng) tính là hàng mới.
+ * So sheet Đối soát với lúc lấy số liệu: phiếu mới từ ba ô "phiếu mới"; sao kê, hóa đơn thêm, đổi hoặc gỡ. Ô khác của
+ * hàng có sẵn bị sửa thì chỉ để xem. Hàng trùng khóa dòng tính là hàng mới.
  */
 export function readWorkRows(input: {
   snapshot: ReconciliationGarageExportSnapshot & { work: WorkSnapshot };
@@ -236,7 +239,7 @@ export function readWorkRows(input: {
   );
   const stale = changedSinceExport(snapshot, current);
   const used = new Set<number>();
-  /** Chứng từ đã có ở cùng hạng mục lúc tải file: điền lại thì không phải là thêm. */
+  /** Chứng từ đã có ở cùng hạng mục lúc lấy số liệu: điền lại thì không phải là thêm. */
   const known = (t: Target, pick: (r: WorkSnapshotRow) => string | null) =>
     work.rows.filter(
       (r) =>
@@ -361,7 +364,21 @@ export function readWorkRows(input: {
         });
       }
     } else if (!sameText(statementCode, snap?.statementCode)) {
-      if (snap?.statementCode) {
+      if (snap?.statementCode && snap.voucherId) {
+        out.changes.push({
+          ...base,
+          id: `work:${rowNumber}:statement`,
+          kind: statementCode ? 'LINK_CHANGE' : 'LINK_REMOVE',
+          target: 'MANAGEMENT',
+          entityId: reconEntityKey(target.caseId, snap.voucherId),
+          voucherId: snap.voucherId,
+          voucherCode: snap.voucherCode,
+          field: 'managementCode',
+          before: snap.statementCode,
+          after: statementCode || null,
+          current: snap.statementCode,
+        });
+      } else if (snap?.statementCode) {
         view('managementCode', snap.statementCode, statementCode);
       } else if (listed?.voucherId && !listed.statementCode) {
         out.changes.push({
@@ -389,7 +406,17 @@ export function readWorkRows(input: {
     }
 
     if (sameText(invoiceCode, snap?.invoiceCode)) continue;
-    if (snap?.invoiceCode) {
+    if (snap?.invoiceCode && snap.invoiceId) {
+      out.invoices.push({
+        rowNumber,
+        caseId: target.caseId,
+        caseCode: target.caseCode,
+        category: target.category,
+        debt: target.debt,
+        code: invoiceCode,
+        replaces: { invoiceId: snap.invoiceId, code: snap.invoiceCode },
+      });
+    } else if (snap?.invoiceCode) {
       view('invoice', snap.invoiceCode, invoiceCode);
     } else if (
       !known(target, (r) => r.invoiceCode).some((r) =>

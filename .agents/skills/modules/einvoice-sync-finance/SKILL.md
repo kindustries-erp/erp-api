@@ -16,7 +16,7 @@ Plan: `.agents/plans/invoice-gdt-sync-v2/implementation_plan.md`, PDF gốc + ha
 | Thành phần | Việc |
 | :--- | :--- |
 | `src/v2/core/engines/einvoice-gdt/` | Helper GDT (move từ V1, V1 còn file re-export) và `GdtPortalClient` (danh sách theo cửa sổ ngày, chia đôi khi 400 hoặc chạm 50 trang, relogin một lần khi token hết hạn, chi tiết, HĐ gốc, XML, hồ sơ người nộp thuế). Không có bảng. |
-| `services/gdt-session.service.ts` | Token/cookie/tài khoản trong `company_profile` (mật khẩu mã hóa), captcha, đăng nhập, tự đăng nhập lại (một lần dùng chung, lỗi xác thực thì `GdtCronStateHelper.pauseDueToAuthError`), kiểm MST (`GDT_TAXPAYER_MISMATCH`), `ensureSession`. |
+| `services/gdt-session.service.ts` | Token/cookie/tài khoản trong `company_profile` (mật khẩu mã hóa; không giải mã được, ví dụ DB chép từ máy chủ có khóa khác, thì coi như chưa lưu: `hasPassword=false`, không tự đăng nhập, người dùng nhập lại ở form), captcha, đăng nhập (để trống mật khẩu thì dùng bản đã lưu nếu đúng tài khoản, không có thì 400 và không gọi Cổng), tự đăng nhập lại (một lần dùng chung, lỗi xác thực thì `GdtCronStateHelper.pauseDueToAuthError`), kiểm MST (`GDT_TAXPAYER_MISMATCH`), `ensureSession`. |
 | `services/einvoice-invoice-store.service.ts` | `upsertListItem`, `applyDetail` (chỉ field Cổng quản, dòng khớp giữ id), `linkOriginal` (2 → gốc 4, 3 → gốc 5, khóa `pessimistic_write`), `setXmlKey`. Mỗi hàm một transaction và gọi mirror. |
 | `services/einvoice-branch-resolver.service.ts` | Chi nhánh: OUT theo lệnh quyết toán + MST mua; IN theo MST, không ra thì lấy HĐ IN gần nhất cùng người bán trên `finance_invoices`. |
 | `services/einvoice-detail-sync.service.ts` | Một hóa đơn: JSON chi tiết → XML lên R2 (`buildInvoiceR2Key`, `LegacyFileRegistrarService`) → HĐ gốc nếu 2/3. |

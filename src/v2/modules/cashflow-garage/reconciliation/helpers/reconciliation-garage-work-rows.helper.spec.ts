@@ -1,5 +1,6 @@
 import { workFixture } from '../testing/reconciliation-garage-work.fixtures';
 import { calculateWork } from './reconciliation-garage-work-calc.helper';
+import { buildWorkLines } from './reconciliation-garage-work-lines.helper';
 import { buildWorkRows } from './reconciliation-garage-work-rows.helper';
 
 const setup = (change?: (f: ReturnType<typeof workFixture>) => void) => {
@@ -104,6 +105,38 @@ describe('calculateWork', () => {
     expect(setup().calc().used.cash.get('PC-1')).toEqual({
       amount: 500_000,
       caseCode: 'PDV-1',
+      outside: [],
+    });
+  });
+
+  it('chứng từ đã dùng ở phiếu ngoài kỳ: cộng vào đã dùng, ghi phiếu trong kỳ trước', () => {
+    const { cases, sources } = workFixture();
+    sources.outside = {
+      statement: new Map([
+        ['NH-1', { amount: 400_000, cases: ['PDV-8'] }],
+        ['NH-2', { amount: 1_000_000, cases: ['PDV-9'] }],
+      ]),
+      invoice: new Map([['K26-2', { amount: 0, cases: ['PDV-7'] }]]),
+    };
+    const rows = buildWorkRows(cases, sources);
+    const lines = buildWorkLines({
+      cases,
+      rows,
+      sources,
+      access: { invoices: true, bank: true, cash: true },
+    });
+    const bank = (code: string) => lines.bank.find((l) => l.code === code);
+    expect(bank('NH-1')).toMatchObject({
+      used: 3_400_000,
+      left: -400_000,
+      usedBy: 'PDV-1, PDV-8',
+      outsideUsed: 400_000,
+    });
+    expect(bank('NH-2')).toMatchObject({ left: 0, usedBy: 'PDV-9' });
+    expect(bank('NH-3')).not.toHaveProperty('outsideUsed');
+    expect(lines.out.find((l) => l.code === 'K26-2')).toMatchObject({
+      used: 0,
+      usedBy: 'PDV-7',
     });
   });
 });

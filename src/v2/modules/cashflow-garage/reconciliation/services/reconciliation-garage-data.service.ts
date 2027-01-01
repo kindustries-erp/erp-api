@@ -13,24 +13,19 @@ import { voucherTexts } from '../helpers/reconciliation-garage-snapshot.helper';
 import {
   RECONCILIATION_GARAGE_CASES_SQL,
   RECONCILIATION_GARAGE_CASE_STATES_SQL,
-  RECONCILIATION_GARAGE_FIND_INVOICES_SQL,
   RECONCILIATION_GARAGE_INVOICE_LINKS_SQL,
   RECONCILIATION_GARAGE_MANAGEMENTS_SQL,
   RECONCILIATION_GARAGE_VOUCHER_LINKS_SQL,
   RECONCILIATION_GARAGE_VOUCHERS_SQL,
 } from '../helpers/reconciliation-garage.sql';
 import type { ReconciliationGarageVoucherLinkInfo } from '../helpers/reconciliation-garage-links.helper';
-import {
-  invoiceLookupKey,
-  type ReconciliationGarageInvoiceCandidate,
-} from '../helpers/reconciliation-garage-invoice-changes.helper';
 import type {
   ReconciliationGarageCaseInfo,
   ReconciliationGarageInvoiceLinkRow,
   ReconciliationGarageVoucherRow,
 } from '../helpers/reconciliation-garage.types';
 
-/** Phạm vi file: kỳ, hoặc danh sách PDV (không lọc chi nhánh). */
+/** Phạm vi đối soát: kỳ, hoặc danh sách PDV (không lọc chi nhánh). */
 export interface ReconciliationGarageScope {
   dateFrom: string | null;
   dateTo: string | null;
@@ -240,27 +235,6 @@ export class ReconciliationGarageDataService {
       set.add(l.invoiceId);
       out.set(l.caseId, set);
     }
-    return out;
-  }
-
-  /** Tra hóa đơn chưa xóa cho các dòng thêm: `invoiceLookupKey` → id khớp. */
-  async findInvoices(
-    candidates: ReconciliationGarageInvoiceCandidate[],
-  ): Promise<Map<string, string[]>> {
-    const keys = [...new Set(candidates.map(invoiceLookupKey))];
-    const out = new Map<string, string[]>(keys.map((k) => [k, []]));
-    if (!keys.length) return out;
-    const parts = keys.map((k) => k.split('|'));
-    const rows = (await this.dataSource.query(
-      RECONCILIATION_GARAGE_FIND_INVOICES_SQL,
-      [
-        parts.map((p) => p[0]),
-        parts.map((p) => p[1]),
-        parts.map((p) => p[2]),
-        parts.map((p) => p[3]),
-      ],
-    )) as { idx: number; id: string }[];
-    for (const r of rows) out.get(keys[r.idx - 1])?.push(r.id);
     return out;
   }
 

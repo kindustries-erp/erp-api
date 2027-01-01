@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 
 import { TAX_INVOICE_STATUS } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import { RbacAccessService } from '@/v2/core/platform/rbac';
@@ -16,12 +16,16 @@ import {
   WORK_INVOICE_LINKS_SQL,
   WORK_INVOICE_SHARES_SQL,
   WORK_INVOICES_SQL,
+  WORK_INVOICE_USES_SQL,
+  WORK_OUTSIDE_INVOICES_SQL,
+  WORK_OUTSIDE_STATEMENTS_SQL,
   WORK_STATEMENTS_SQL,
   WORK_VOUCHERS_SQL,
 } from '../helpers/reconciliation-garage-sources.sql';
 import type {
   WorkDebtRoom,
   WorkInvoiceMatch,
+  WorkInvoiceUse,
 } from '../helpers/reconciliation-garage-work-checks.helper';
 import {
   WORK_STOCK_LABELS,
@@ -33,6 +37,7 @@ import {
   type WorkInvoiceLink,
   type WorkInvoiceShare,
   type WorkInvoiceState,
+  type WorkOutsideUse,
   type WorkSources,
   type WorkStatement,
   type WorkVoucher,
@@ -133,7 +138,7 @@ function invoiceState(row: InvoiceSqlRow): WorkInvoiceState {
   }
 }
 
-/** Mã hiện trong file: ký hiệu và số; trùng với hóa đơn khác thì thêm MST người bán. */
+/** Mã hiện trên sheet: ký hiệu và số; trùng với hóa đơn khác thì thêm MST người bán. */
 function invoiceCodes(rows: InvoiceSqlRow[]): Map<string, string> {
   const base = (r: InvoiceSqlRow) =>
     [r.serialNo, r.invoiceNo].filter(Boolean).join('-') || r.id;
@@ -191,9 +196,12 @@ export class ReconciliationGarageSourcesService {
     flags: Map<string, WorkCaseFlags>,
     period: WorkPeriod,
     access: WorkAccess,
+    /** Khoảng ngày của hóa đơn, sao kê. Rộng hơn kỳ thì kèm phần đã dùng ở phiếu ngoài kỳ. */
+    documents: WorkPeriod | null = null,
   ): Promise<WorkSources> {
     const caseIds = cases.map((c) => c.id);
     const range = [period.from, period.to];
+    const wide = documents ? [documents.from, documents.to] : range;
     const limit = RECONCILIATION_GARAGE_MAX_SOURCE_ROWS + 1;
     const [debtRows, vouchers, cash, invoiceShares, invoiceLinks] =
       await Promise.all([
@@ -217,12 +225,12 @@ export class ReconciliationGarageSourcesService {
       ...(access.cash ? ['CASH'] : []),
     ];
     const [out, into, statements] = await Promise.all([
-      this.invoiceRows(access, [invoiceIds, ...range, 'OUT', limit]),
-      this.invoiceRows(access, [invoiceIds, ...range, 'IN', limit]),
+      this.invoiceRows(access, [invoiceIds, ...wide, 'OUT', limit]),
+      this.invoiceRows(access, [invoiceIds, ...wide, 'IN', limit]),
       sources.length
         ? this.query<WorkStatement>(WORK_STATEMENTS_SQL, [
             statementCodes,
-            ...range,
+            ...wide,
             sources,
             limit,
           ])
@@ -233,6 +241,7 @@ export class ReconciliationGarageSourcesService {
     assertSize(statements, 'sao kê');
     const visible = new Set(statements.map((s) => s.code));
     const infos = new Map(cases.map((c) => [c.id, c]));
+    const invoices = toInvoices([...out, ...into]);
     return {
       debts: distinctParties(
         debtRows.map(({ partyCode: _code, partyName: _name, ...row }) => ({
@@ -253,12 +262,42 @@ export class ReconciliationGarageSourcesService {
             ? v.statementCode
             : null,
       })),
-      invoices: toInvoices([...out, ...into]),
+      invoices,
       statements,
       cash,
       invoiceShares,
       invoiceLinks,
+      ...(documents
+        ? { outside: await this.outside(caseIds, invoices, statements) }
+        : {}),
     };
+  }
+
+  /** Phần chứng từ đã dùng ở phiếu dịch vụ ngoài phạm vi, theo mã chứng từ. */
+  private async outside(
+    caseIds: string[],
+    invoices: WorkInvoice[],
+    statements: WorkStatement[],
+  ): Promise<NonNullable<WorkSources['outside']>> {
+    const read = async (sql: string, items: { id: string; code: string }[]) => {
+      if (!items.length) return new Map<string, WorkOutsideUse>();
+      const codes = new Map(items.map((x) => [x.id, x.code]));
+      const rows = await this.query<WorkOutsideUse & { id: string }>(sql, [
+        [...codes.keys()],
+        caseIds,
+      ]);
+      return new Map(
+        rows.map((r) => [
+          codes.get(r.id)!,
+          { amount: r.amount, cases: r.cases ?? [] },
+        ]),
+      );
+    };
+    const [invoice, statement] = await Promise.all([
+      read(WORK_OUTSIDE_INVOICES_SQL, invoices),
+      read(WORK_OUTSIDE_STATEMENTS_SQL, statements),
+    ]);
+    return { invoice, statement };
   }
 
   /** `<chiều>|<mã>` → hóa đơn khớp. */
@@ -277,6 +316,40 @@ export class ReconciliationGarageSourcesService {
     );
     for (const { idx, ...match } of rows) found.get(keys[idx - 1])?.push(match);
     return found;
+  }
+
+  /** Cách các hóa đơn đang gắn với hạng mục, cùng thứ tự đầu vào; không còn gắn thì `undefined`. */
+  async invoiceUses(
+    wanted: { caseId: string; invoiceId: string; debtId: string | null }[],
+    manager?: EntityManager,
+  ): Promise<(WorkInvoiceUse | undefined)[]> {
+    if (!wanted.length) return [];
+    const rows = (await (manager ?? this.dataSource).query(
+      WORK_INVOICE_USES_SQL,
+      [
+        wanted.map((w) => w.caseId),
+        wanted.map((w) => w.invoiceId),
+        wanted.map((w) => w.debtId),
+      ],
+    )) as (WorkInvoiceUse & { idx: number })[];
+    const found = new Map(rows.map(({ idx, ...use }) => [idx - 1, use]));
+    return wanted.map((_, i) => {
+      const use = found.get(i);
+      return use && (use.linkId || use.allocations.length) ? use : undefined;
+    });
+  }
+
+  /** Phần dòng tiền đã cấn hóa đơn của phiếu ngoài `caseIds` mà chưa có phiếu thu chi, theo id dòng tiền. */
+  async invoicedOnly(
+    lineIds: string[],
+    caseIds: string[],
+  ): Promise<Map<string, number>> {
+    if (!lineIds.length) return new Map();
+    const rows = await this.query<{ id: string; invoicedOnly: number }>(
+      WORK_OUTSIDE_STATEMENTS_SQL,
+      [lineIds, caseIds],
+    );
+    return new Map(rows.map((r) => [r.id, r.invoicedOnly]));
   }
 
   async debtRooms(debtIds: string[]): Promise<Map<string, WorkDebtRoom>> {

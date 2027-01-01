@@ -21,6 +21,8 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   const logger = new Logger('Bootstrap');
 
+  // Bảng tính cá nhân 10.000 dòng vượt 10MB: nới riêng đường này, các đường khác giữ trần cũ
+  app.use('/api/v2/spreadsheet-personal', json({ limit: '20mb' }));
   // Cho phép body kích thước lớn lên đến 10MB cho ERP payloads
   app.use(
     json({

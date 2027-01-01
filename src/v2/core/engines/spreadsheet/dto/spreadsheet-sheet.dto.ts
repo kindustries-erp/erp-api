@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Exclude, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -32,6 +33,7 @@ import {
   SPREADSHEET_MAX_ROWS,
 } from './spreadsheet-limits.constants';
 import { SpreadsheetMergeDto } from './spreadsheet-merge.dto';
+import { SpreadsheetPivotDto } from './spreadsheet-pivot.dto';
 
 export * from './spreadsheet-limits.constants';
 export { SpreadsheetMergeDto } from './spreadsheet-merge.dto';
@@ -113,6 +115,13 @@ export class SpreadsheetCellStyleDto {
   @IsBoolean()
   wrap?: boolean;
 
+  /** Số nấc thụt lề của nhãn pivot kiểu Gọn, như Indent của Excel. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(15)
+  indent?: number;
+
   @IsOptional()
   @IsEnum(SpreadsheetCellFormat)
   format?: SpreadsheetCellFormat;
@@ -180,6 +189,23 @@ export class SpreadsheetSheetDto {
   @Max(SPREADSHEET_MAX_ROWS - 1)
   filterRow?: number | null;
 
+  /** Dòng cuối của vùng lọc (0-based, tính cả dòng này); null = lọc đến hết bảng. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(SPREADSHEET_MAX_ROWS - 1)
+  filterRowEnd?: number | null;
+
+  /** Cột đầu và cuối của vùng lọc (0-based, tính cả hai); null = mọi cột. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(2)
+  @IsInt({ each: true })
+  @Min(0, { each: true })
+  @Max(SPREADSHEET_MAX_COLS - 1, { each: true })
+  filterColRange?: [number, number] | null;
+
   @IsOptional()
   @IsObject()
   columnFilters?: Record<string, string[]>;
@@ -208,7 +234,15 @@ export class SpreadsheetSheetDto {
   @Type(() => SpreadsheetMergeDto)
   merges?: SpreadsheetMergeDto[];
 
+  /** Có trường này thì sheet là pivot; `cells` là kết quả web đã dựng. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => SpreadsheetPivotDto)
+  pivot?: SpreadsheetPivotDto;
+
+  /** Không qua bước chuyển đổi của `class-transformer`; DTO cha gắn lại bằng `SpreadsheetSheetsField`. */
   @ApiProperty({ type: Object })
+  @Exclude({ toClassOnly: true })
   @IsObject()
   @MaxCellNoteLength(SPREADSHEET_MAX_NOTE_LENGTH)
   cells: Record<

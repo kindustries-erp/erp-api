@@ -147,6 +147,7 @@ export function toCard(report: Report, c: Row, notes: Verdicts) {
   const rank = ['LINK', 'NEED', 'DUE', 'PAY'].findIndex((k) => kinds.has(k));
   return {
     c,
+    items: report.items.filter((x) => x.caseId === c.id),
     row,
     invoices,
     payments,

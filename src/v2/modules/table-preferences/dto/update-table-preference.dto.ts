@@ -149,6 +149,15 @@ export class TablePreferenceViewsDto {
   @MaxLength(TABLE_PREFERENCE_LIMITS.orderItemMax, { each: true })
   pinnedFilters?: string[];
 
+  /** Khóa thông tin trong khối nổi bên trái khi cuộn ngang bảng */
+  @ApiPropertyOptional({ example: ['caseCode', 'licensePlate', 'customer'] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(TABLE_PREFERENCE_LIMITS.leadInfoMax)
+  @IsString({ each: true })
+  @MaxLength(TABLE_PREFERENCE_LIMITS.orderItemMax, { each: true })
+  leadInfoKeys?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

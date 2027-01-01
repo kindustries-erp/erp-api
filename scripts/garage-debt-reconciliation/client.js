@@ -12,6 +12,7 @@
   // Bảng đang mở và phiếu đang ghim nằm ở cuối link (#saoke/GR-...), nên tải lại hoặc gửi link vẫn giữ
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const pinBar = document.getElementById('pinned');
+  const ofCase = (r, code) => r.dataset.case.split(' ').includes(code);
   const caseRows = () => [...document.querySelectorAll('#phieu tbody tr')];
   const tables = {};
   const spots = {};
@@ -118,7 +119,7 @@
 
     const refresh = () => {
       rows.forEach((r) => {
-        r.hidden = pinned ? r.dataset.case !== pinned : !passes(r);
+        r.hidden = pinned ? !ofCase(r, pinned) : !passes(r);
       });
       const shown = rows.filter((r) => !r.hidden).length;
       const narrowed = search.value.trim() || Object.keys(filters).length;
@@ -161,11 +162,14 @@
       });
     };
 
+    const plainTable = !sec.querySelector('.note');
     const progress = () => {
+      if (plainTable) return;
       sec.querySelector('.progress').textContent =
         `Đã chốt ${rows.filter(decided).length}/${rows.length}`;
     };
-    rows.forEach((r) => {
+    // Bảng để tra không có ô chốt
+    (plainTable ? [] : rows).forEach((r) => {
       const { key } = r.dataset;
       const note = r.querySelector('.note');
       const picks = [...r.querySelectorAll('[data-pick]')];
@@ -242,7 +246,7 @@
     body.addEventListener('click', (e) => {
       const code = e.target.closest('.pin');
       if (code) {
-        pin(pinned ? '' : code.closest('tr').dataset.case);
+        pin(pinned ? '' : code.dataset.pin);
         return;
       }
       const check = e.target.closest('.ck');
