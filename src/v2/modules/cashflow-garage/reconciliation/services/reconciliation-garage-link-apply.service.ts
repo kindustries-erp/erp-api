@@ -11,7 +11,10 @@ import { DebtInvoicesCommandService } from '@/v2/modules/debt-invoices-garage/se
 import { CashflowVoucherGarage } from '../../entities/cashflow-voucher-garage.entity';
 import type { DebtFlowEmit } from '../../services/garage-debts-flow.service';
 import { GarageVoucherManagementLinkService } from '../../services/garage-voucher-management-link.service';
-import type { ReconciliationGarageChange } from '../helpers/reconciliation-garage-changes.helper';
+import {
+  attachesLink,
+  type ReconciliationGarageChange,
+} from '../helpers/reconciliation-garage-changes.helper';
 import {
   WORK_ACTIVE_ALLOCATIONS_SQL,
   WORK_UNLINKABLE_SQL,
@@ -37,7 +40,8 @@ export interface ReconciliationGarageLinkApplied {
 }
 
 /**
- * Áp và hoàn tác LINK_ADD của lô đối chiếu PDV trong transaction của lô.
+ * Áp và hoàn tác phần gắn mới (LINK_ADD, LINK_CHANGE) của lô đối chiếu PDV trong transaction của lô. Phần gỡ liên kết
+ * cũ nằm ở `ReconciliationGarageLinkDetachService`.
  * MANAGEMENT: gắn phiếu có sẵn vào dòng tiền V2 qua `GarageVoucherManagementLinkService`.
  * INVOICE: gắn hóa đơn vào PDV qua `CaseLinkedInvoiceCommandService`; sau commit gọi `afterCommit`.
  * INVOICE có `debtId` (sheet Đối soát): cấn hóa đơn vào đúng khoản nợ qua `DebtInvoicesCommandService`.
@@ -50,7 +54,7 @@ export class ReconciliationGarageLinkApplyService {
     private readonly debtInvoices: DebtInvoicesCommandService,
   ) {}
 
-  /** Áp một LINK_ADD; trả thay đổi kèm thông tin để hoàn tác. */
+  /** Gắn chứng từ mới; trả thay đổi kèm thông tin để hoàn tác. */
   async apply(
     context: NetoffContext,
     emit: DebtFlowEmit,
@@ -58,6 +62,7 @@ export class ReconciliationGarageLinkApplyService {
     meta: FlowCommandMeta,
   ): Promise<ReconciliationGarageLinkApplied> {
     const { manager } = context;
+    if (!attachesLink(change)) return { change, refresh: null };
     if (change.debtId) return this.allocate(context, change, meta);
     if (change.target === 'INVOICE') {
       const result = await this.invoiceLinks.linkInTransaction(
@@ -126,6 +131,7 @@ export class ReconciliationGarageLinkApplyService {
     manager: EntityManager,
     change: ReconciliationGarageChange,
   ): Promise<boolean> {
+    if (!attachesLink(change)) return true;
     if (change.debtId) {
       const ids = change.allocationIds ?? [];
       const [row] = (await manager.query(WORK_ACTIVE_ALLOCATIONS_SQL, [
@@ -134,7 +140,8 @@ export class ReconciliationGarageLinkApplyService {
       return ids.length > 0 && row.n === ids.length;
     }
     if (change.target === 'INVOICE') {
-      if (!change.linkId) return false;
+      // Đổi sang hóa đơn phiếu vốn đã gắn: không có gì của lô ở phía mới, chỉ còn gắn lại hóa đơn cũ
+      if (!change.linkId) return change.kind === 'LINK_CHANGE';
       return manager
         .getRepository(CaseInvoiceLinkGarage)
         .exists({ where: { id: change.linkId, caseId: change.groupId } });
@@ -150,7 +157,7 @@ export class ReconciliationGarageLinkApplyService {
     );
   }
 
-  /** Hoàn tác một LINK_ADD; trả phần cần làm mới sau commit (hoặc null). */
+  /** Gỡ chứng từ lô đã gắn; trả phần cần làm mới sau commit (hoặc null). */
   async revert(
     context: NetoffContext,
     emit: DebtFlowEmit,
@@ -158,6 +165,7 @@ export class ReconciliationGarageLinkApplyService {
     meta: FlowCommandMeta,
   ): Promise<ReconciliationGarageLinkRefresh | null> {
     const { manager } = context;
+    if (!attachesLink(change)) return null;
     if (change.debtId) {
       await this.debtInvoices.releaseWithin(
         context,
@@ -168,11 +176,12 @@ export class ReconciliationGarageLinkApplyService {
       if (!(await this.canUnlink(manager, change))) return null;
     }
     if (change.target === 'INVOICE') {
+      if (!change.linkId) return null;
       const result = await this.invoiceLinks.unlinkInTransaction(
         manager,
         ANY_BRANCH,
         change.groupId,
-        change.linkId as string,
+        change.linkId,
       );
       return {
         caseId: change.groupId,

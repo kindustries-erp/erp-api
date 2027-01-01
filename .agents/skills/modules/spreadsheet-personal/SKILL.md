@@ -23,6 +23,7 @@ Lõi dùng chung: `src/v2/core/engines/spreadsheet` (skill `../spreadsheet-core/
 - `services/spreadsheet-personal-export.service.ts` mỏng, delegate `buildSpreadsheetWorkbookBuffer` / `sanitizeSpreadsheetSheetName` của core.
 - `helpers/spreadsheet-personal.mapper.ts`, `helpers/spreadsheet-personal-ownership.helper.ts`.
 - DTO: `CreateSpreadsheetPersonalDto` (sheets validate bằng `SpreadsheetSheetDto` của core, `@MaxJsonPayloadBytes`), `UpdateSpreadsheetPersonalDto`, `QuerySpreadsheetPersonalDto` (`deleted?: SpreadsheetPersonalDeletedFilter`), `ExportSpreadsheetPayloadDto`, response DTO.
+- Giới hạn 10.000 dòng mỗi sheet, 16 MB mỗi lần lưu; sheet có `pivot` lưu cả cấu hình và ô đã dựng. API phải lên trước web: web gửi trường DTO chưa có thì lưu báo 400.
 - Enum: `enums/spreadsheet-personal-deleted-filter.enum.ts`; enum style ô (`SpreadsheetCellFormat`, `SpreadsheetCellAlign`, `SpreadsheetCellVerticalAlign`, `SpreadsheetBorderLineStyle`) ở core.
 
 ## 4. API Endpoints (`/api/v2/spreadsheet-personal`)

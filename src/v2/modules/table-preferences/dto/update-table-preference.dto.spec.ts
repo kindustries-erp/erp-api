@@ -136,4 +136,19 @@ describe('UpdateTablePreferenceDto limits', () => {
       ),
     ).not.toHaveLength(0);
   });
+
+  it('leadInfoKeys: nhận mảng khóa (kể cả rỗng), từ chối quá số lượng hoặc sai kiểu', async () => {
+    const lead = (leadInfoKeys: unknown) => check({ views: { leadInfoKeys } });
+    expect(await lead(['caseCode', 'customer'])).toHaveLength(0);
+    expect(await lead([])).toHaveLength(0);
+    expect(await lead([1])).not.toHaveLength(0);
+    expect(
+      await lead(
+        Array.from(
+          { length: TABLE_PREFERENCE_LIMITS.leadInfoMax + 1 },
+          (_, i) => `c${i}`,
+        ),
+      ),
+    ).not.toHaveLength(0);
+  });
 });

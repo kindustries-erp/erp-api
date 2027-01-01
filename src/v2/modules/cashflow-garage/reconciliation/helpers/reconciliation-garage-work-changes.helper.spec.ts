@@ -6,7 +6,6 @@ import {
 } from '../testing/reconciliation-garage.fixtures';
 import { workFixture } from '../testing/reconciliation-garage-work.fixtures';
 import { reconEntityKey } from './reconciliation-garage-changes.helper';
-import { parseReconciliationGarageFile } from './reconciliation-garage-parse.helper';
 import { voucherTexts } from './reconciliation-garage-snapshot.helper';
 import { buildWorkSnapshot } from './reconciliation-garage-work-cases.helper';
 import {
@@ -20,12 +19,13 @@ import {
 } from './reconciliation-garage-work-checks.helper';
 import { workColumnLetter } from './reconciliation-garage-work-columns';
 import { buildWorkRows } from './reconciliation-garage-work-rows.helper';
-import { buildReconciliationGarageWorkbook } from './reconciliation-garage-workbook.helper';
+import { readWorkSheet } from './reconciliation-garage-work-parse.helper';
+import { addReconciliationGarageWorkSheets } from './reconciliation-garage-work-sheets.helper';
 
 type Fill = (key: string, row: number, value: ExcelJS.CellValue) => void;
 const ACCESS = { invoices: true, bank: true, cash: true };
 
-/** Xuất file, sửa sheet Đối soát, đọc lại. `rowOf` trả số hàng đầu của một khoản. */
+/** Dựng sheet, sửa sheet Đối soát, đọc lại. `rowOf` trả số hàng đầu của một khoản. */
 async function upload(
   change: (
     fill: Fill,
@@ -36,13 +36,13 @@ async function upload(
   const { cases, sources } = workFixture();
   const rows = buildWorkRows(cases, sources);
   const work = buildWorkSnapshot(cases, rows, sources.debts, ACCESS);
-  const buffer = await buildReconciliationGarageWorkbook({
-    batchId: 'b1',
-    rows: [],
-    work: { cases, rows, sources, access: ACCESS },
-  });
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer as unknown as ArrayBuffer);
+  addReconciliationGarageWorkSheets(wb, {
+    cases,
+    rows,
+    sources,
+    access: ACCESS,
+  });
   const ws = wb.getWorksheet('Đối soát')!;
   change(
     (key, row, value) => {
@@ -51,14 +51,13 @@ async function upload(
     (debtId) => 4 + rows.findIndex((r) => r.debtId === debtId),
     4 + rows.length,
   );
-  const parsed = await parseReconciliationGarageFile(
-    Buffer.from(await wb.xlsx.writeBuffer()),
-  );
+  const read = new ExcelJS.Workbook();
+  await read.xlsx.load((await wb.xlsx.writeBuffer()) as ArrayBuffer);
   const current = {
     vouchers: new Map(),
     groups: new Map(cases.map((c) => [c.id, []])),
   };
-  const read = readWorkRows({
+  const out = readWorkRows({
     snapshot: {
       rows: [],
       cases: Object.fromEntries(
@@ -66,16 +65,15 @@ async function upload(
       ),
       work,
     },
-    rows: parsed.workRows!,
+    rows: readWorkSheet(read)!,
     current,
   });
-  return { parsed, current, ...read };
+  return { current, ...out };
 }
 
 describe('readWorkRows', () => {
-  it('file chưa sửa: không có thay đổi, không đọc hai sheet cũ', async () => {
+  it('sheet chưa sửa: không có thay đổi', async () => {
     const r = await upload(() => undefined);
-    expect(r.parsed.rows).toEqual([]);
     expect([r.changes, r.invoices, r.errors]).toEqual([[], [], []]);
   });
 

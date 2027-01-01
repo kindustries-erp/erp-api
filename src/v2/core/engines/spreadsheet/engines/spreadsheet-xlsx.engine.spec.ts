@@ -17,6 +17,24 @@ async function load(buffer: Buffer): Promise<ExcelJS.Worksheet> {
 }
 
 describe('spreadsheet-xlsx.engine', () => {
+  it('xuất bộ lọc đúng vùng đã chọn', async () => {
+    const ws = await load(
+      await buildSpreadsheetWorkbookBuffer([
+        {
+          id: 's1',
+          name: 'Lọc',
+          rowCount: 50,
+          colCount: 10,
+          filterRow: 1,
+          filterRowEnd: 4,
+          filterColRange: [1, 2],
+          cells: { B2: { raw: 'Mã' }, B9: { raw: 'ngoài vùng' } },
+        },
+      ]),
+    );
+    expect(ws.autoFilter).toBe('B2:C5');
+  });
+
   it('preserves formulas, styles, borders, numFmt, freeze and autoFilter', async () => {
     const buffer = await buildSpreadsheetWorkbookBuffer([
       {

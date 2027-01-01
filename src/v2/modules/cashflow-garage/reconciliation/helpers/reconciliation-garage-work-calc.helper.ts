@@ -6,6 +6,7 @@ import {
   isReceivableCategory,
   type WorkCase,
   type WorkCategory,
+  type WorkOutsideUse,
   type WorkRow,
   type WorkSources,
   type WorkStatement,
@@ -38,12 +39,24 @@ export interface WorkCaseResult {
 export interface WorkResult {
   rows: WorkRowResult[];
   cases: Map<string, WorkCaseResult>;
-  /** Mã chứng từ → số đã dùng và phiếu đầu tiên đang dùng. */
-  used: Record<
-    'cash' | 'statement' | 'invoice',
-    Map<string, { amount: number; caseCode: string }>
-  >;
+  /** Mã chứng từ → số đã dùng và phiếu đầu tiên đang dùng; chưa phiếu nào trong phạm vi dùng thì `caseCode` null. */
+  used: Record<'cash' | 'statement' | 'invoice', Map<string, WorkUse>>;
 }
+
+export interface WorkUse {
+  amount: number;
+  caseCode: string | null;
+  /** Phiếu ngoài phạm vi đang dùng. */
+  outside: string[];
+}
+
+const outsideUses = (uses?: Map<string, WorkOutsideUse>) =>
+  new Map<string, WorkUse>(
+    [...(uses ?? [])].map(([code, { amount, cases }]) => [
+      code,
+      { amount, caseCode: null, outside: cases },
+    ]),
+  );
 
 export const WORK_NO_DEBT = 'Chưa có công nợ';
 
@@ -103,8 +116,8 @@ export function calculateWork(
   >();
   const used: WorkResult['used'] = {
     cash: new Map(),
-    statement: new Map(),
-    invoice: new Map(),
+    statement: outsideUses(sources.outside?.statement),
+    invoice: outsideUses(sources.outside?.invoice),
   };
   const use = (
     kind: keyof WorkResult['used'],
@@ -114,8 +127,10 @@ export function calculateWork(
   ) => {
     if (!code) return;
     const now = used[kind].get(code);
-    if (now) now.amount += amount;
-    else used[kind].set(code, { amount, caseCode });
+    if (now) {
+      now.amount += amount;
+      now.caseCode ??= caseCode;
+    } else used[kind].set(code, { amount, caseCode, outside: [] });
   };
 
   const results = rows.map((r): WorkRowResult => {

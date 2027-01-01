@@ -4,6 +4,7 @@ import type {
   SpreadsheetCellFormat,
   SpreadsheetCellVerticalAlign,
 } from '../enums/spreadsheet-style.enum';
+import type { SpreadsheetPivot } from './spreadsheet-pivot.types';
 
 export interface SpreadsheetBorderEdge {
   style: SpreadsheetBorderLineStyle;
@@ -28,6 +29,7 @@ export interface SpreadsheetCellStyle {
   align?: SpreadsheetCellAlign;
   verticalAlign?: SpreadsheetCellVerticalAlign;
   wrap?: boolean;
+  indent?: number;
   format?: SpreadsheetCellFormat;
   decimalPlaces?: number;
   border?: SpreadsheetCellBorder;
@@ -59,9 +61,15 @@ export interface SpreadsheetSheetData {
   /** Số cột cố định bên trái (0 = không cố định). */
   freezeCol?: number;
   filterRow?: number | null;
+  /** Dòng cuối của vùng lọc (0-based); null = đến hết bảng. */
+  filterRowEnd?: number | null;
+  /** Cột đầu và cuối của vùng lọc (0-based); null = mọi cột. */
+  filterColRange?: [number, number] | null;
   columnFilters?: Record<string, string[]>;
   hiddenRows?: number[];
   hiddenCols?: number[];
   merges?: SpreadsheetMerge[];
+  /** Sheet pivot: cấu hình; `cells` là kết quả web đã dựng. */
+  pivot?: SpreadsheetPivot;
   cells: Record<string, SpreadsheetCellData>;
 }

@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -7,12 +6,12 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-  ValidateNested,
 } from 'class-validator';
 
 import {
   SPREADSHEET_MAX_SHEETS,
   SpreadsheetSheetDto,
+  SpreadsheetSheetsField,
   type SpreadsheetSheetData,
 } from '@/v2/core/engines/spreadsheet';
 
@@ -27,7 +26,6 @@ export class ExportSpreadsheetPayloadDto {
   @IsArray()
   @IsNotEmpty()
   @ArrayMaxSize(SPREADSHEET_MAX_SHEETS)
-  @ValidateNested({ each: true })
-  @Type(() => SpreadsheetSheetDto)
+  @SpreadsheetSheetsField()
   sheets: SpreadsheetSheetData[];
 }

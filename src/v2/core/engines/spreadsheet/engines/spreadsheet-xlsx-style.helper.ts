@@ -101,11 +101,17 @@ export function applySpreadsheetCellStyle(
     };
   }
 
-  if (style.align || style.verticalAlign || style.wrap !== undefined) {
+  if (
+    style.align ||
+    style.verticalAlign ||
+    style.wrap !== undefined ||
+    style.indent
+  ) {
     cell.alignment = {
       horizontal: style.align,
       vertical: style.verticalAlign,
       wrapText: style.wrap,
+      ...(style.indent ? { indent: style.indent } : {}),
     };
   }
 

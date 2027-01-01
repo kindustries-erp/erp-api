@@ -1,14 +1,13 @@
 import type { ManagementRowForGarage } from '../../services/garage-voucher-management-link.service';
 import { RECONCILIATION_GARAGE_HINTS } from './reconciliation-garage-hints';
 import {
+  detachesLink,
+  isLinkChange,
   managementError,
   type ReconciliationGarageCaseState,
   type ReconciliationGarageChange,
 } from './reconciliation-garage-changes.helper';
 import type { ReconciliationGarageRowError } from './reconciliation-garage-rows.helper';
-
-/** Cột của phiếu chứa mã dòng tiền (trong `ReconciliationGarageTexts`). */
-export const MANAGEMENT_FIELD = 'managementCode';
 
 /** Phiếu có sẵn được gắn dòng tiền: thông tin cần để kiểm (số tiền là của cả phiếu, không phải phần của PDV). */
 export interface ReconciliationGarageVoucherLinkInfo {
@@ -20,51 +19,41 @@ export interface ReconciliationGarageVoucherLinkInfo {
   managementId: string | null;
 }
 
-/** `caseId:voucherId` → id phiếu. */
-export const voucherIdOfEntity = (entityId: string | null) =>
-  entityId ? (entityId.split(':')[1] ?? null) : null;
-
-/**
- * Ô Mã dòng tiền của phiếu có sẵn: lúc tải trống, hệ thống vẫn trống, file điền mã
- * → LINK_ADD(MANAGEMENT) chọn được. Mọi lệch khác (đổi, xóa mã, hệ thống đã gắn) vẫn là MISMATCH để xem.
- */
-export function toManagementLinks(
-  changes: ReconciliationGarageChange[],
-): ReconciliationGarageChange[] {
-  return changes.map((c) => {
-    const isNewLink =
-      c.kind === 'MISMATCH' &&
-      c.field === MANAGEMENT_FIELD &&
-      !c.before &&
-      !c.current &&
-      Boolean(c.after);
-    if (!isNewLink) return c;
-    return {
-      ...c,
-      kind: 'LINK_ADD',
-      target: 'MANAGEMENT',
-      conflict: false,
-      voucherId: voucherIdOfEntity(c.entityId),
-    };
-  });
-}
-
 /** Mã dòng tiền mà các LINK_ADD(MANAGEMENT) cần tra. */
 export const managementLinkCodes = (changes: ReconciliationGarageChange[]) =>
   changes
-    .filter((c) => c.kind === 'LINK_ADD' && c.target === 'MANAGEMENT')
-    .map((c) => c.after ?? '');
+    .filter((c) => isLinkChange(c) && c.target === 'MANAGEMENT')
+    .flatMap((c) => [c.before ?? '', c.after ?? ''])
+    .filter(Boolean);
+
+/** Tiền mà các phiếu đổi hoặc gỡ sao kê nhả ra, theo mã dòng tiền cũ (số âm). Một phiếu chỉ tính một lần. */
+export function freedManagements(
+  changes: ReconciliationGarageChange[],
+  vouchers: Map<string, ReconciliationGarageVoucherLinkInfo>,
+): Map<string, number> {
+  const freed = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const c of changes) {
+    const voucher = vouchers.get(c.voucherId ?? '');
+    if (!detachesLink(c) || c.target !== 'MANAGEMENT' || !voucher) continue;
+    if (seen.has(voucher.id)) continue;
+    seen.add(voucher.id);
+    const code = c.before ?? '';
+    freed.set(code, (freed.get(code) ?? 0) - voucher.amount);
+  }
+  return freed;
+}
 
 export interface ReconciliationGarageLinkCheckContext {
   managements: Map<string, ManagementRowForGarage>;
   vouchers: Map<string, ReconciliationGarageVoucherLinkInfo>;
   caseStates: Map<string, ReconciliationGarageCaseState>;
-  /** Tiền đã dành cho từng mã dòng tiền bởi các phiếu mới trong file. */
+  /** Tiền đã dành cho từng mã dòng tiền bởi các phiếu mới cùng lần ghi. */
   usedByCode: Map<string, number>;
 }
 
 /**
- * Kiểm LINK_ADD(MANAGEMENT): phiếu còn hiệu lực, chưa gắn, đúng loại, không vượt tiền dòng tiền.
+ * Kiểm gắn, đổi, gỡ dòng tiền của phiếu có sẵn: phiếu còn hiệu lực, chưa gắn, đúng loại, không vượt tiền dòng tiền.
  * Một phiếu chia nhiều PDV có nhiều dòng: giữ dòng đầu, dòng sau cùng mã thì bỏ, khác mã thì lỗi.
  */
 export function checkReconciliationGarageManagementLinks(
@@ -78,7 +67,7 @@ export function checkReconciliationGarageManagementLinks(
   const kept: ReconciliationGarageChange[] = [];
   const chosen = new Map<string, string>();
   for (const change of changes) {
-    if (change.kind !== 'LINK_ADD' || change.target !== 'MANAGEMENT') {
+    if (!isLinkChange(change) || change.target !== 'MANAGEMENT') {
       kept.push(change);
       continue;
     }
@@ -90,7 +79,9 @@ export function checkReconciliationGarageManagementLinks(
       if (earlier !== code) {
         errors.push({
           rowNumber,
-          message: `Phiếu ${change.voucherCode ?? ''} đã được gắn mã ${earlier} ở dòng khác của file`,
+          message: earlier
+            ? `Phiếu ${change.voucherCode ?? ''} đã được gắn mã ${earlier} ở dòng khác`
+            : `Phiếu ${change.voucherCode ?? ''} đã được gỡ sao kê ở dòng khác`,
           hint: RECONCILIATION_GARAGE_HINTS.managementDuplicate,
           sheet: 'RECON',
         });
@@ -107,11 +98,22 @@ export function checkReconciliationGarageManagementLinks(
       });
       continue;
     }
-    const row = ctx.managements.get(code)!;
     const voucher = ctx.vouchers.get(voucherId)!;
+    const previous = detachesLink(change)
+      ? { managementId: voucher.managementId }
+      : null;
     chosen.set(voucherId, code);
+    if (!code) {
+      kept.push({ ...change, previous });
+      continue;
+    }
+    const row = ctx.managements.get(code)!;
     ctx.usedByCode.set(code, (ctx.usedByCode.get(code) ?? 0) + voucher.amount);
-    kept.push({ ...change, managementId: row.id });
+    kept.push({
+      ...change,
+      managementId: row.id,
+      ...(previous ? { previous } : {}),
+    });
   }
   return { changes: kept, errors };
 }
@@ -125,7 +127,13 @@ function linkError(
   if (!voucher || voucher.isDeleted || voucher.status === 'CANCELLED') {
     return `Phiếu ${change.voucherCode ?? ''} đã hủy, không gắn dòng tiền được`;
   }
-  if (voucher.managementId) {
+  if (detachesLink(change)) {
+    const old = ctx.managements.get(change.before ?? '');
+    if (!old || old.id !== voucher.managementId) {
+      return `Sao kê của phiếu ${change.voucherCode ?? ''} đã đổi, hãy làm mới số liệu`;
+    }
+    if (change.kind === 'LINK_REMOVE') return null;
+  } else if (voucher.managementId) {
     return `Phiếu ${change.voucherCode ?? ''} đã gắn dòng tiền khác, hãy gỡ trên phiếu trước`;
   }
   return managementError(

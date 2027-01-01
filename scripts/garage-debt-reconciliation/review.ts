@@ -23,7 +23,7 @@ export function describeReview(
 ): string[] {
   const out: string[] = [];
   const known = new Set<string>();
-  for (const tab of TABS) {
+  for (const tab of TABS.filter((t) => !t.plain)) {
     const list = report[tab.rows] as PageRow[];
     list.forEach((r) => known.add(r.key));
     const of = (r: PageRow) => rows[r.key]?.verdict ?? '';

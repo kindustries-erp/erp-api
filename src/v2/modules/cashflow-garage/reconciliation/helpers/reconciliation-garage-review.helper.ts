@@ -1,4 +1,5 @@
 import {
+  isLinkChange,
   reconEntityKey,
   type ReconciliationGarageChange,
   type ReconciliationGarageCurrent,
@@ -134,6 +135,22 @@ function changeMessages(
       },
     ];
   }
+  if (c.kind === 'LINK_CHANGE' || c.kind === 'LINK_REMOVE') {
+    const what = c.target === 'INVOICE' ? 'hóa đơn' : 'sao kê';
+    const part = c.invoiceAmount
+      ? `, cấn ${c.invoiceAmount.toLocaleString('vi-VN')} vào hạng mục`
+      : '';
+    return [
+      {
+        level: 'INFO',
+        text:
+          c.kind === 'LINK_CHANGE'
+            ? `Đổi ${what} ${c.before ?? ''} sang ${c.after ?? ''}${part}`
+            : `Gỡ ${what} ${c.before ?? ''}`,
+        hint: null,
+      },
+    ];
+  }
   if (c.kind === 'MISMATCH') {
     const now = c.conflict ? `; hệ thống đang là "${c.current ?? ''}"` : '';
     return [
@@ -154,8 +171,9 @@ function statusOf(
   if (messages.some((m) => m.level === 'ERROR')) return 'ERROR';
   if (messages.some((m) => m.level === 'WARNING')) return 'WARNING';
   const kinds = new Set(changes.map((c) => c.kind));
+  const hasLink = changes.some(isLinkChange);
   if (kinds.has('CREATE')) return 'CREATE';
-  if (kinds.has('LINK_ADD')) return 'LINK';
+  if (hasLink) return 'LINK';
   if (kinds.has('MISMATCH')) return 'MISMATCH';
   if (kinds.has('MISSING')) return 'MISSING';
   return 'UNCHANGED';

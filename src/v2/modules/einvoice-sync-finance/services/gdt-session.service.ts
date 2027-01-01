@@ -64,14 +64,17 @@ export class GdtSessionService implements GdtSessionPort {
     });
   }
 
-  /** Trạng thái cấu hình cho UI: không trả token/cookie/mật khẩu thô. */
+  /**
+   * Trạng thái cấu hình cho UI: không trả token/cookie/mật khẩu thô.
+   * Mật khẩu đã lưu nhưng không giải mã được thì coi như chưa lưu, để form bắt nhập lại.
+   */
   async getPublicConfig() {
     const profile = await this.findProfile();
     return {
       hasToken: Boolean(profile?.gdt_portal_token),
       hasCookies: Boolean(profile?.gdt_portal_cookies),
       username: profile?.gdt_portal_username || profile?.tax_code || '',
-      hasPassword: Boolean(profile?.gdt_portal_password),
+      hasPassword: Boolean(safeDecrypt(profile?.gdt_portal_password)),
     };
   }
 
@@ -133,6 +136,23 @@ export class GdtSessionService implements GdtSessionPort {
     }
   }
 
+  /**
+   * Mật khẩu dùng để đăng nhập: bản người dùng nhập, hoặc bản đã lưu khi để trống và đúng tài khoản
+   * đã lưu. Không có thì báo lỗi, không gọi Cổng (tránh đăng nhập sai làm khóa tài khoản).
+   */
+  private async resolveLoginPassword(
+    username: string,
+    password?: string,
+  ): Promise<string> {
+    if (password) return password;
+    const saved = await this.getCredentials();
+    if (saved.password && saved.username.trim() === username.trim())
+      return saved.password;
+    throw new BadRequestException(
+      'Chưa có mật khẩu đã lưu cho tài khoản này, vui lòng nhập mật khẩu Cổng Thuế',
+    );
+  }
+
   async loginWithCaptcha(dto: {
     username: string;
     password?: string;
@@ -145,15 +165,22 @@ export class GdtSessionService implements GdtSessionPort {
         'Tài khoản, mã Captcha và captcha key là bắt buộc',
       );
     }
+    const loginPassword = await this.resolveLoginPassword(username, password);
     try {
       const auth = await authenticateGdtWithSession({
         username,
-        password,
+        password: loginPassword,
         cvalue,
         ckey,
         jar: this.jar,
       });
-      await this.saveCredentials(auth.token, auth.cookies, username, password);
+      // Để trống thì giữ nguyên mật khẩu đã lưu, không ghi đè bằng rỗng.
+      await this.saveCredentials(
+        auth.token,
+        auth.cookies,
+        username,
+        password || undefined,
+      );
       return {
         success: true,
         token: auth.token,
@@ -218,7 +245,7 @@ export class GdtSessionService implements GdtSessionPort {
     const config = await this.getCredentials();
     if (!config.username || !config.password) {
       this.logger.warn(
-        'Không thể tự đăng nhập Cổng Thuế: chưa lưu tài khoản hoặc mật khẩu.',
+        'Không thể tự đăng nhập Cổng Thuế: chưa lưu tài khoản/mật khẩu, hoặc mật khẩu đã lưu không giải mã được (khóa mã hóa đã đổi). Cần nhập lại mật khẩu Cổng Thuế.',
       );
       return null;
     }

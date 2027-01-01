@@ -22,19 +22,58 @@ TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register -r tsconfig-paths/register \
 - Trang ghi vào `erp-web/e2e/.artifacts/doi-soat-garage-<db>-<tháng>/index.html` (git bỏ qua). Trang có tên khách và số tiền thật: chỉ gửi link Tailscale nội bộ, không đăng ra ngoài.
 - Mỗi lần chạy ra hai trang cùng thư mục: `index.html` (mỗi phiếu một thẻ, gửi link này) và `bang.html` (các bảng chi tiết, tải CSV). Hai trang dùng chung `ket-qua.json`.
 - Dựng lại trang chỉ thay hai file đó, giữ `ket-qua.json` và `nhan-dinh.json`. Không xóa thư mục này khi chưa đọc kết quả: git không giữ bản nào.
+- Script in `itemDiff`: chênh lệch giữa bảng Đối soát và sổ công nợ. Khác 0 là hai cách tính đã lệch nhau, tìm nguyên nhân trước khi gửi trang.
 - Script tự thử link. Chỉ gửi khi in `Link: http://<IP Tailscale>:<cổng web>/...`. Báo "chưa trả đúng trang" thì kiểm web dev trước.
+
+### Dùng trang HTML hay file Excel
+
+Hai bên chung một bộ tính (`cashflow-garage/reconciliation/helpers/*-work-*`, KINDU-6942, KINDU-7001), nên cùng một khoản phải ra cùng kết luận, trừ hai chỗ khác ở dưới.
+
+| Việc | Dùng |
+|---|---|
+| Rà cả tháng, xem căn cứ, tô màu chỗ trùng, chốt Đúng, Sai, Hỏi lại | Trang HTML |
+| Kế toán điền phiếu thu chi, sao kê, hóa đơn còn thiếu rồi ghi vào hệ thống | "Đối soát trên web" trong ứng dụng (KINDU-7013, nháp tự lưu), hoặc file Excel "Đối soát thu chi & hóa đơn" |
+
+- Trang tính tháng theo ngày hoàn thành, Excel theo ngày của phiếu: số phiếu hai bên có thể khác.
+- Hai chỗ trang khác Excel: phiếu thu chi "Thẻ tín dụng" (POS) của phiếu có hóa đơn cũng phải có sao kê; phiếu đã gắn hóa đơn được coi là có xuất hóa đơn dù ô trên phiếu chưa tick.
+- Không gọi dịch vụ xuất Excel từ script: nó lưu một lô vào DB. Đổi quy tắc tính thì sửa ở helper chung, không chép sang script.
 
 ## 2. Trang có gì
 
+Mỗi tháng có ba trang, chuyển qua lại bằng link ở đầu trang, dùng chung kết quả chốt:
+
+| Trang | Dùng khi |
+|---|---|
+| `excel.html` (KINDU-7004) | Xem như file Excel: sáu sheet ở dưới (Đối soát, Thông tin phiếu, Thu chi, HĐ đầu ra, HĐ đầu vào, Sao kê) |
+| `index.html` | Rà từng phiếu theo thẻ, có tô màu chỗ trùng và nhận định |
+| `bang.html` | Tải CSV, xem lý do chấm liên kết |
+
+**`excel.html`** đọc lại sáu sheet từ chính hàm tạo file Excel (`sheets.ts`, chỉ trong bộ nhớ), nên cột, chữ cái cột và cách tính theo file Excel. Thêm hoặc đổi cột ở `WORK_COLUMNS` thì trang tự theo.
+
+- Nút ▾ ở tiêu đề để lọc theo giá trị và sắp xếp; hàng Tổng tính theo các hàng đang hiện. Tổng "Còn lại" đã trừ khoản dư, nên có thể nhỏ hơn tổng phần còn nợ.
+- Bấm mã thu chi, sao kê, hóa đơn, phiếu thì nhảy sang đúng hàng ở sheet kia; nút Quay lại của trình duyệt đưa về chỗ cũ.
+- Sheet Đối soát thêm ba cột cuối: Nhận định, Anh chốt, Ghi chú của anh, ở hàng đầu mỗi phiếu.
+- Chỉ để xem và chốt. Bỏ các cột vàng dùng để điền phiếu mới; muốn điền rồi tải lên thì dùng file Excel.
+
+Phần dưới mô tả `index.html` và `bang.html`.
+
 ### Trang theo phiếu (`index.html`)
 
-Mở ra là nhóm "Cần xem". Trên cùng là bảng tổng hợp, mỗi phiếu một dòng; bấm mã phiếu để xuống thẻ. Mỗi thẻ có:
+Mở ra là nhóm "Cần xem". Trên cùng là bảng, có hai cách xem; bấm mã phiếu để xuống thẻ:
+
+- **Đối soát theo khoản** (mặc định, KINDU-7001): mỗi khoản phải thu, phải trả một hàng, giống sheet Đối soát của Excel: kết luận, phải thu trả, phiếu thu chi, sao kê, hóa đơn, còn lại. Nhiều chứng từ thì thêm hàng nền xám bên dưới, số phải thu trả và kết luận chỉ ở hàng đầu. "dùng 7.413.051" là phần chứng từ dùng cho khoản này, khi khác tổng của chứng từ.
+- **Tổng hợp theo phiếu**: mỗi phiếu một dòng.
+
+Lọc theo Kết luận (Khớp, Còn phải thu, Còn phải trả, Thu dư, Chi dư, Thiếu sao kê, Thiếu hóa đơn, Chưa có công nợ) và Hạng mục; thẻ bên dưới lọc theo. Bấm một bộ lọc này khi đang ở "Cần xem" thì trang chuyển sang tìm trong cả tháng. Số trên nút là số khoản.
+
+Mỗi thẻ có:
 
 | Phần | Nội dung |
 |---|---|
+| Bảng theo khoản | Các hàng Đối soát của phiếu này, đứng đầu thẻ. Thay bảng "Khoản phải trả" cũ |
 | Thu | Phải thu, đã thu, thiếu, dư (có bảo hiểm thì tách khách và bảo hiểm). Mỗi phiếu thu một hàng, ba cột: phiếu thu, sao kê, hóa đơn |
-| Chi | Phải trả, đã chi, thiếu, dư, tiền chi chưa trừ khoản nào. Bảng khoản phải trả (kèm phiếu chi đã trừ), rồi bảng phiếu chi |
-| Hóa đơn đã cấn | Số hóa đơn đã cấn vào từng khoản và số còn thiếu (`modules/debt-invoices-garage`). "chưa cấn" không có nghĩa là chưa xuất hóa đơn; tình trạng xuất xem ở cột hóa đơn của thẻ. Phiếu không xuất hóa đơn ghi "Không xuất" ở phần Thu, "Không có đầu vào" ở phần Chi |
+| Chi | Phải trả, đã chi, thiếu, dư, tiền chi chưa trừ khoản nào, và bảng phiếu chi |
+| Hóa đơn đã cấn | Số hóa đơn đã cấn vào từng khoản và số còn thiếu (`modules/debt-invoices-garage`). "chưa cấn" không có nghĩa là chưa xuất hóa đơn; tình trạng xuất xem ở cột hóa đơn của thẻ. Phiếu không xuất hóa đơn ghi "Không xuất" |
 | Dòng vàng | Điểm cần xem, nằm đúng phần Thu hoặc Chi |
 | Cuối thẻ | Anh chốt và ghi chú, một lần cho cả phiếu |
 
@@ -74,6 +113,16 @@ Mở ra là nhóm "Cần xem". Trên cùng là bảng tổng hợp, mỗi phiế
 | Thu và sao kê | Nội dung và số tiền của phiếu thu, hóa đơn nó trả và dòng sao kê đang gắn, đặt cạnh nhau |
 | Sao kê chưa dùng | Tiền vào có biển số xe của phiếu nhưng chưa phiếu thu nào dùng |
 | Phiếu chi | Loại chi, người nhận, nội dung, số tiền; chưa chấm |
+| Đối soát | Như bảng đầu trang, đủ cột để tải CSV |
+| Thu chi trong kỳ, HĐ đầu ra, HĐ đầu vào, Sao kê trong kỳ | Mọi chứng từ có ngày trong tháng, cộng chứng từ của các phiếu trong tháng (KINDU-7002): đã dùng, còn lại, thuộc phiếu nào |
+
+**Bốn bảng chứng từ trong kỳ** chỉ để tra, không có ô chốt:
+
+- Tình trạng: Chưa gắn, Dùng một phần, Đã dùng hết, Dùng vượt, Không xét (chuyển nội bộ, hóa đơn hủy, phiếu chưa thanh toán). "Dùng vượt" phải xem ngay.
+- "Đã dùng" tính trên cả DB, nên chứng từ của phiếu tháng khác không bị ghi là chưa gắn. File Excel chỉ tính trong file.
+- "Chưa gắn" chưa phải là sai: sao kê và hóa đơn đầu ra có cả phần không thuộc garage; hóa đơn đầu vào chỉ để tra cứu, đã bỏ hóa đơn VinFast.
+- Sao kê trong kỳ mà chưa gắn thì xét theo quy tắc ở mục 4, không ghép chỉ vì trùng số tiền.
+- Quy tắc: `helpers/reconciliation-document.rules.ts` (có spec). Dữ liệu: `work.ts`; các bảng: `work-rows.ts`, `card-items.ts`.
 
 Hóa đơn và phiếu thu được ghép theo cấn trừ V2 hoặc V1; chưa cấn trừ thì ghép theo đúng số tiền trong cùng phiếu dịch vụ (`match.ts`). Ghép chỉ để xem, không phải căn cứ chấm.
 
@@ -117,6 +166,9 @@ Code: `src/v2/modules/debt-diagnosis-garage/helpers/reconciliation-grade.rules.t
 3. Phiếu "Phải xuất, chưa xuất" và "Không yêu cầu, chưa xuất": gửi kế toán chốt phiếu nào còn phải xuất hóa đơn.
 4. Hóa đơn, rồi sao kê: xử lý Sai, Thiếu, Cần xem. Dòng Đúng vẫn soi vài dòng để thử cách chấm.
 5. Còn phải trả: xem phiếu "Có thể trừ nhầm khoản" trước. Phiếu chi gộp cả vật tư và hoa hồng thường bị trừ hết vào vật tư kho, nên hoa hồng vẫn hiện còn nợ. Kế toán xác nhận trước khi coi là nợ thật. Tiếp đó, lệch V1 thường là chiết khấu hoặc hoa hồng (`erp-garage-debts` mục 3 và 4). Script chưa tính phải trả theo V1.
+   - Quẹt POS (chốt 2026-12-31): tiền chỉ về BIDV đuôi 3168, nội dung "TT POS …" không có tên khách hay biển số, nên khớp theo số tiền và ngày rồi hỏi lại người quẹt. Một lần quẹt có thể gộp nhiều phiếu hoặc cộng phí 2%. Phiếu thu ghi phương thức "Thẻ tín dụng". Phiếu có bảo hiểm thì phải chỉ rõ bên trả là khách, không thì hệ thống trừ vào phần bảo hiểm.
+   - Phiếu thu đã hủy, kể cả ghi chú trong đó, không phải bằng chứng khách đã trả: chỉ nêu là dấu vết cần hỏi.
+   - Tiền vào tài khoản anh Vương và khoản Sơn ứng: theo `erp-garage-debts` mục 4 và 5.
 6. Báo số Đúng, Cần xem, Sai, Thiếu, kèm link trang. Danh sách cần kế toán xác nhận để riêng.
 7. Người dùng báo soát xong: chạy lại lệnh ở mục 1, thêm `--ket-qua`. Lệnh này đọc `ket-qua.json`, in số đã chốt theo bảng, các dòng Sai, Hỏi lại, có ghi chú, và dòng người chốt Đúng mà hệ thống chấm Sai hoặc Thiếu. Xử lý các dòng đó trước.
 
@@ -134,7 +186,7 @@ Chỉ làm khi người dùng đã duyệt danh sách và cho ghi đúng DB đó
 
 ## 6. Hóa đơn đầu vào
 
-Phiếu dịch vụ không xuất hóa đơn thì chi phí cũng không có hóa đơn đầu vào (chốt 2026-12-30, `erp-garage-debts`): thẻ ghi "Không có đầu vào" ở mọi khoản phải trả, không tính là thiếu. Chỉ xét hóa đơn đầu vào cho phiếu có xuất hoặc phải xuất hóa đơn.
+Phiếu dịch vụ không xuất hóa đơn thì chi phí cũng không có hóa đơn đầu vào (chốt 2026-12-30, `erp-garage-debts`): bảng theo khoản không báo "Thiếu hóa đơn", không tính là thiếu. Chỉ xét hóa đơn đầu vào cho phiếu có xuất hoặc phải xuất hóa đơn.
 
 Khi tìm hóa đơn đầu vào cho một khoản chi (chốt 2026-12-30):
 

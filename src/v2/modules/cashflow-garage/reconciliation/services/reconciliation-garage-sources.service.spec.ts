@@ -10,10 +10,13 @@ import {
   WORK_INVOICE_LINKS_SQL,
   WORK_INVOICE_SHARES_SQL,
   WORK_INVOICES_SQL,
+  WORK_OUTSIDE_INVOICES_SQL,
+  WORK_OUTSIDE_STATEMENTS_SQL,
   WORK_STATEMENTS_SQL,
   WORK_VOUCHERS_SQL,
 } from '../helpers/reconciliation-garage-sources.sql';
 import type { ReconciliationGarageCaseInfo } from '../helpers/reconciliation-garage.types';
+import { sourcePeriod } from './reconciliation-garage-collect.service';
 import { ReconciliationGarageSourcesService } from './reconciliation-garage-sources.service';
 
 const ALL = { invoices: true, bank: true, cash: true };
@@ -135,6 +138,50 @@ describe('ReconciliationGarageSourcesService', () => {
     const { invoices } = await service.load(CASES, new Map(), PERIOD, ALL);
     expect(invoices.map((i) => i.code)).toEqual(['K26-7-0301', 'K26-7-0302']);
     expect(invoices[0]).toMatchObject({ preTax: 100, state: 'Hợp lệ' });
+  });
+
+  it('chứng từ cả năm: hóa đơn, sao kê theo khoảng rộng, thu chi vẫn theo kỳ, kèm phần đã dùng ngoài kỳ', async () => {
+    const wide = sourcePeriod(PERIOD);
+    expect(wide).toEqual({ from: '2025-10-01', to: '2026-12-31' });
+    expect(sourcePeriod({ from: '2026-12-15', to: '2027-01-10' })).toEqual({
+      from: '2025-10-01',
+      to: '2027-12-31',
+    });
+    const { service, query } = setup(new Map());
+    query.mockImplementation((sql: string, params: unknown[]) =>
+      Promise.resolve(
+        sql === WORK_INVOICES_SQL && params[3] === 'IN'
+          ? [invoice('i1', '0301')]
+          : sql === WORK_STATEMENTS_SQL
+            ? [{ id: 's1', code: 'NH-1' }]
+            : sql === WORK_OUTSIDE_INVOICES_SQL
+              ? [{ id: 'i1', amount: 40, cases: ['PDV-9'] }]
+              : sql === WORK_OUTSIDE_STATEMENTS_SQL
+                ? [{ id: 's1', amount: 70, cases: null }]
+                : [],
+      ),
+    );
+    const out = await service.load(CASES, new Map(), PERIOD, ALL, wide);
+    const paramsOf = (sql: string) =>
+      query.mock.calls.find(([q]) => q === sql)![1];
+    expect(paramsOf(WORK_INVOICES_SQL)).toEqual(
+      expect.arrayContaining([wide.from, wide.to]),
+    );
+    expect(paramsOf(WORK_STATEMENTS_SQL)).toEqual(
+      expect.arrayContaining([wide.from, wide.to]),
+    );
+    expect(paramsOf(WORK_VOUCHERS_SQL)).toEqual(
+      expect.arrayContaining([PERIOD.from, PERIOD.to]),
+    );
+    expect(paramsOf(WORK_OUTSIDE_INVOICES_SQL)).toEqual([['i1'], ['c1']]);
+    expect(out.outside!.invoice.get('K26-7')).toEqual({
+      amount: 40,
+      cases: ['PDV-9'],
+    });
+    expect(out.outside!.statement.get('NH-1')).toEqual({
+      amount: 70,
+      cases: [],
+    });
   });
 
   it('quá giới hạn dòng thì báo thu hẹp kỳ', async () => {

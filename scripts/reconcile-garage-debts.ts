@@ -1,6 +1,7 @@
 /**
  * CHỈ ĐỌC. Đối soát phiếu dịch vụ, hóa đơn, thu chi, sao kê garage V1 và V2 của một tháng (theo ngày hoàn thành),
- * xuất trang HTML mỗi phiếu một thẻ (`index.html`) và trang bảng để tải CSV (`bang.html`). Quy trình: `.agents/skills/erp-garage-debt-reconciliation/SKILL.md`.
+ * xuất trang HTML mỗi phiếu một thẻ (`index.html`), trang bảng tính nhiều sheet như file Excel (`excel.html`)
+ * và trang bảng để tải CSV (`bang.html`). Quy trình: `.agents/skills/erp-garage-debt-reconciliation/SKILL.md`.
  *
  * Dùng: TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register -r tsconfig-paths/register \
  *   scripts/reconcile-garage-debts.ts .env.greenway-production --month=2026-07 [--out=<thư mục>]
@@ -19,7 +20,9 @@ import {
 } from '../src/common/scripts/load-script-env';
 import { buildReport } from './garage-debt-reconciliation/build';
 import { renderCardPage } from './garage-debt-reconciliation/card-page';
+import { renderExcelPage } from './garage-debt-reconciliation/excel-page';
 import { renderPage } from './garage-debt-reconciliation/page';
+import { loadWork } from './garage-debt-reconciliation/work';
 import { describeReview } from './garage-debt-reconciliation/review';
 import {
   CASES_SQL,
@@ -81,13 +84,15 @@ async function main() {
          FROM cashflow_vouchers_management WHERE source_type = 'BANK' AND NOT is_deleted) AS "to"`,
     );
     const from = [`${month}-01`];
-    const report = buildReport({
-      cases: await rows(CASES_SQL, from),
+    const cases = await rows(CASES_SQL, from);
+    const raw = {
+      cases,
       invoices: await rows(INVOICES_SQL, from),
       vouchers: await rows(VOUCHERS_SQL, from),
       freeLines: await rows(FREE_LINES_SQL, from),
       debts: await rows(DEBTS_SQL, from),
-    });
+    };
+    const report = buildReport(raw, await loadWork(cases, month, rows));
     const name = `doi-soat-garage-${info.db}-${month}`;
     const custom = argv.find((a) => a.startsWith('--out='))?.slice(6);
     const out = custom ?? path.join(WEB, 'e2e/.artifacts', name);
@@ -109,12 +114,14 @@ async function main() {
     };
     fs.mkdirSync(out, { recursive: true });
     const verdicts = path.join(out, 'nhan-dinh.json');
-    const html = renderCardPage(report, {
-      ...meta,
-      notes: fs.existsSync(verdicts)
-        ? JSON.parse(fs.readFileSync(verdicts, 'utf8'))
-        : {},
-    });
+    const notes = fs.existsSync(verdicts)
+      ? JSON.parse(fs.readFileSync(verdicts, 'utf8'))
+      : {};
+    const html = renderCardPage(report, { ...meta, notes });
+    fs.writeFileSync(
+      path.join(out, 'excel.html'),
+      renderExcelPage(report, { ...meta, notes }),
+    );
     fs.writeFileSync(path.join(out, 'bang.html'), renderPage(report, meta));
     fs.writeFileSync(path.join(out, 'index.html'), html);
     console.log(JSON.stringify(report.totals, null, 2));

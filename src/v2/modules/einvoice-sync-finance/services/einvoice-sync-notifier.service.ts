@@ -32,6 +32,9 @@ export function collectSyncProblems(
   return problems;
 }
 
+const GDT_RELOGIN_MESSAGE =
+  'Hệ thống không tự đăng nhập lại Cổng Thuế được. Vui lòng mở trang Hóa đơn, chọn "Đăng nhập Cổng Thuế" và nhập lại mật khẩu.';
+
 const MANUAL_SYNC_PROFILE_ERRORS = new Set([
   'GDT_TAXPAYER_MISMATCH',
   'GDT_COMPANY_TAX_CODE_NOT_CONFIGURED',
@@ -110,7 +113,7 @@ export class EinvoiceSyncNotifier {
     if (!actorId) return true;
     const message =
       code === 'GDT_TOKEN_EXPIRED'
-        ? 'Vui lòng đăng nhập lại tại hoadondientu.gdt.gov.vn và cập nhật token trong hệ thống.'
+        ? GDT_RELOGIN_MESSAGE
         : code === 'GDT_TAXPAYER_MISMATCH'
           ? 'Token GDT không khớp mã số thuế công ty đang cấu hình trong hệ thống.'
           : 'Xác thực hồ sơ người nộp thuế thất bại. Vui lòng kiểm tra cấu hình token/cookie và MST công ty.';
@@ -129,11 +132,7 @@ export class EinvoiceSyncNotifier {
   }
 
   tokenExpired() {
-    return this.send(
-      'ERROR',
-      'Token GDT hóa đơn hết hạn',
-      'Vui lòng đăng nhập lại tại hoadondientu.gdt.gov.vn hoặc lưu lại mật khẩu trong hệ thống để tự động đồng bộ.',
-    );
+    return this.send('ERROR', 'Token GDT hóa đơn hết hạn', GDT_RELOGIN_MESSAGE);
   }
 
   async incomplete(problems: string[]) {

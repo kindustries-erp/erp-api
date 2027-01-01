@@ -58,4 +58,4 @@ Quét chỉ đọc 233 phiếu có phải thu trên `erp_greenway_production_clo
 
 ## 6. Chấm liên kết khi đối soát theo tháng
 
-`helpers/reconciliation-grade.rules.ts` chấm liên kết hóa đơn và sao kê (Đúng, Cần xem, Sai), dùng lại `bankLineSignals`. Chỉ script chỉ đọc `scripts/reconcile-garage-debts.ts` gọi, API không dùng. `helpers/reconciliation-highlight.rules.ts` so thông tin trùng giữa phiếu, sao kê, hóa đơn để tô màu trên trang, không tham gia chấm. Quy trình: skill `erp-garage-debt-reconciliation`.
+`helpers/reconciliation-grade.rules.ts` chấm liên kết hóa đơn và sao kê (Đúng, Cần xem, Sai), dùng lại `bankLineSignals`. Chỉ script chỉ đọc `scripts/reconcile-garage-debts.ts` gọi, API không dùng. `helpers/reconciliation-highlight.rules.ts` so thông tin trùng giữa phiếu, sao kê, hóa đơn để tô màu trên trang, không tham gia chấm. `helpers/reconciliation-document.rules.ts` xác định chứng từ trong kỳ chưa gắn, dùng một phần, dùng hết hay dùng vượt (KINDU-7002). Quy trình: skill `erp-garage-debt-reconciliation`.
