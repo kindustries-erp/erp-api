@@ -4,7 +4,10 @@ import {
   SqlCapture,
 } from '@/common/testing/sql-capture.testing';
 import { GARAGE_DEBT_BASELINE_DATE } from '../helpers/garage-debt-sql.helper';
-import { mergeMonthlyCash } from '../helpers/ledger-analytics.helper';
+import {
+  mergeMonthlyCash,
+  mergeMonthlyDebts,
+} from '../helpers/ledger-analytics.helper';
 import { DebtsAnalyticsService } from './debts-analytics.service';
 
 describe('DebtsAnalyticsService (đọc sổ nợ)', () => {
@@ -91,7 +94,23 @@ describe('DebtsAnalyticsService (đọc sổ nợ)', () => {
           },
         ];
       if (sql.includes('"month"'))
-        return [{ month: '2026-08', paid: rec ? '500' : '200' }];
+        return [
+          {
+            month: '2026-08',
+            total: rec ? '1000' : '800',
+            paid: rec ? '500' : '200',
+            remaining: rec ? '500' : '600',
+            case_count: rec ? 4 : 3,
+            ...(rec
+              ? { left_customer: '450', left_insurer: '50' }
+              : {
+                  left_parts: '300',
+                  left_outsource: '200',
+                  left_commission: '100',
+                  left_unclassified: '30',
+                }),
+          },
+        ];
       return [
         {
           total: rec ? '1000' : '800',
@@ -115,6 +134,30 @@ describe('DebtsAnalyticsService (đọc sổ nợ)', () => {
     expect(res.cashTrend).toEqual([
       { label: '2026-08', cashIn: 500, cashOut: 200, netCash: 300 },
     ]);
+    expect(res.months).toEqual([
+      {
+        month: '2026-08',
+        receivable: {
+          total: 1000,
+          paid: 500,
+          remaining: 500,
+          caseCount: 4,
+          remainingBy: { customer: 450, insurer: 50 },
+        },
+        payable: {
+          total: 800,
+          paid: 200,
+          remaining: 600,
+          caseCount: 3,
+          remainingBy: {
+            parts: 300,
+            outsource: 200,
+            commission: 100,
+            unclassified: 30,
+          },
+        },
+      },
+    ]);
     expect(res.topReceivableCustomers[0]).toMatchObject({
       groupBy: 'customer',
       groupKey: 'OJ|KH1',
@@ -124,6 +167,60 @@ describe('DebtsAnalyticsService (đọc sổ nợ)', () => {
       caseCount: 2,
     });
     expect(res.topPayableSuppliers[0].partnerCode).toBe('KH2');
+  });
+});
+
+describe('ledgerMonthlyQuery', () => {
+  it('tách phần còn nợ theo bên của đúng chiều, NCC tách theo party_key', async () => {
+    const cap = await createSqlCapture();
+    await new DebtsAnalyticsService(cap.dataSource).getAnalytics({});
+    const [rec, pay] = ['RECEIVABLE', 'PAYABLE'].map(
+      (dir) =>
+        cap.calls.find(
+          (c) => c.sql.includes('"month"') && c.params.includes(dir),
+        )!.sql,
+    );
+    expect(rec).toContain("d.party_type = 'INSURER'");
+    expect(rec).not.toContain('left_parts');
+    expect(pay).toContain("d.party_type = 'SUPPLIER' AND d.party_key = ''");
+    expect(pay).toContain("d.party_type = 'SUPPLIER' AND d.party_key <> ''");
+    expect(pay).toContain("d.party_type LIKE 'COMMISSION%'");
+    expect(pay).toContain("d.party_code = 'NCC_CHUA_XAC_DINH'");
+  });
+});
+
+describe('mergeMonthlyDebts', () => {
+  it('sắp tăng dần; tháng chỉ có một chiều thì chiều kia = 0', () => {
+    const zero = { total: 0, paid: 0, remaining: 0, caseCount: 0 };
+    const noReceivable = { customer: 0, insurer: 0 };
+    const noPayable = {
+      parts: 0,
+      outsource: 0,
+      commission: 0,
+      unclassified: 0,
+    };
+    const row = { total: '9', paid: '4', remaining: '5', case_count: 2 };
+    const amounts = { total: 9, paid: 4, remaining: 5, caseCount: 2 };
+    expect(
+      mergeMonthlyDebts(
+        [{ month: '2026-09', ...row, left_customer: '5' }],
+        [{ month: '2026-08', ...row, left_parts: '5' }],
+      ),
+    ).toEqual([
+      {
+        month: '2026-08',
+        receivable: { ...zero, remainingBy: noReceivable },
+        payable: { ...amounts, remainingBy: { ...noPayable, parts: 5 } },
+      },
+      {
+        month: '2026-09',
+        receivable: {
+          ...amounts,
+          remainingBy: { ...noReceivable, customer: 5 },
+        },
+        payable: { ...zero, remainingBy: noPayable },
+      },
+    ]);
   });
 });
 

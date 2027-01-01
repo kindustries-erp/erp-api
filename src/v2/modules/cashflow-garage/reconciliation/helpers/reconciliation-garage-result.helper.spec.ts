@@ -138,7 +138,7 @@ describe('buildReconciliationGarageResultWorkbook', () => {
       'doi-chieu-12-ket-qua.xlsx',
     );
     expect(reconciliationGarageResultFileName(null)).toBe(
-      'doi-chieu-ket-qua.xlsx',
+      'doi-soat-ket-qua.xlsx',
     );
   });
 });

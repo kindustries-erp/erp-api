@@ -91,6 +91,8 @@ function pickViews(input: TablePreferenceViewsPatch) {
   }
   if (input.pinnedFilters !== undefined)
     out.pinnedFilters = [...input.pinnedFilters];
+  if (input.leadInfoKeys !== undefined)
+    out.leadInfoKeys = [...input.leadInfoKeys];
   if (input.activeKey !== undefined) out.activeKey = input.activeKey;
   if (input.filterKey !== undefined) out.filterKey = input.filterKey;
   return out;

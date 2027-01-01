@@ -33,6 +33,10 @@ import {
 import { CASE_ERP_FIELD_KEYS } from '../helpers/case-erp-field.helper';
 import { refreshCaseDebts } from '../ports/case-debts-refresher.port';
 import { resolveStoredAmounts } from '../rules/case-amounts.rules';
+import {
+  internalPaidOf,
+  isInternalPaymentApplied,
+} from '../rules/internal-payment.rules';
 import { CASE_RECEIVED_SQL } from '../helpers/case-voucher-lines.sql';
 import {
   findLegacyGrossProfit,
@@ -200,6 +204,9 @@ export class CaseProjectorService implements GarageCaseProjectorPort {
         ? existing?.totalAmountWithTax
         : undefined,
       completedAt,
+      internalPaid: isInternalPaymentApplied(existing?.quoteDetail)
+        ? internalPaidOf(existing?.quoteDetail)
+        : null,
     });
   }
 

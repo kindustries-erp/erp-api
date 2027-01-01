@@ -24,12 +24,14 @@ import {
   groupInvoiceLines,
   type InvoiceLineItemRow,
 } from '../helpers/invoice-line-items.sql';
-import { toInvoiceLineListItem } from '../helpers/invoice-line.mapper';
 import type { InvoiceLineRow } from '../helpers/invoice-line-source.sql';
 import { InvoiceLinesQueryService } from './invoice-lines-query.service';
 
-/** Vượt thì báo lọc hẹp lại, không cắt bớt. */
-export const INVOICE_LINES_EXPORT_MAX_ROWS = 20_000;
+/**
+ * Vượt thì báo lọc hẹp lại, không cắt bớt. Dựng file giữ mọi ô trong bộ nhớ (30.000 dòng khoảng 300 MB heap,
+ * 50.000 dòng trên 500 MB), tăng thêm thì phải chuyển sang ghi theo luồng.
+ */
+export const INVOICE_LINES_EXPORT_MAX_ROWS = 30_000;
 const REUSE_WINDOW_MS = 10 * 60 * 1000;
 const FILE_TTL_MS = 60 * 60 * 1000;
 const TOTAL_UNITS = 100;
@@ -43,6 +45,11 @@ const JSON_KEYS = [
 const COLUMN_TEXT: Record<string, string> = {
   invoiceDate: 'Ngày HĐ',
   invoiceNo: 'Số HĐ',
+  partner: 'Đối tác',
+  taxCode: 'MST',
+  taxInvoiceStatus: 'Trạng thái HĐ',
+  branchIds: 'Chi nhánh',
+  lineGroup: 'Loại dòng',
   itemCode: 'Mã hàng',
   description: 'Diễn giải',
   unit: 'ĐVT',
@@ -64,6 +71,7 @@ export function describeInvoiceLinesExport(
     Object.values(payload).flatMap((record) => Object.keys(record ?? {})),
   );
   const filtered = [...columns].map((key) => COLUMN_TEXT[key]).filter(Boolean);
+  const period = payload.dateRanges?.periodDate;
   const direction =
     query.direction === 'OUT'
       ? 'Hóa đơn bán ra'
@@ -75,6 +83,8 @@ export function describeInvoiceLinesExport(
     direction,
     (query.date_from || query.date_to) &&
       `Ngày HĐ: ${query.date_from ?? '…'} – ${query.date_to ?? '…'}`,
+    (period?.from || period?.to) &&
+      `Kỳ: ${period.from ?? '…'} – ${period.to ?? '…'}`,
     query.search?.trim() && `Tìm kiếm: ${query.search.trim()}`,
     filtered.length && `Đang lọc theo: ${filtered.join(', ')}`,
   ]
@@ -156,7 +166,7 @@ export class InvoiceLinesExportJobsService implements OnModuleDestroy {
     onProgress(60, TOTAL_UNITS, 'Đang tạo file Excel...');
     return buildInvoiceLinesWorkbook({
       items: items.map(toInvoiceLineItem),
-      lines: rows.map(toInvoiceLineListItem),
+      lines: await this.lines.toListItems(rows),
       subtitle: describeInvoiceLinesExport(query),
     });
   }

@@ -43,6 +43,7 @@ type ProfitCase = Pick<
   | 'customerName'
   | 'discountAmount'
   | 'excludeFromReports'
+  | 'generalCommissionAmount'
   | 'issuedAt'
   | 'licensePlate'
   | 'preTaxAmount'
@@ -111,7 +112,11 @@ function add(total: ProfitTotals, row: ProfitTotals): void {
 function profitAmounts(c: ProfitCase): ProfitTotals {
   const revenue = c.revenue ?? 0;
   const isNet =
-    c.preTaxAmount !== null && Math.abs(revenue - c.preTaxAmount) < 1;
+    c.preTaxAmount !== null &&
+    // Số phải thu của phiếu có nội bộ thanh toán đã bớt khoản này, doanh thu thì chưa.
+    [0, c.generalCommissionAmount ?? 0].some(
+      (internal) => Math.abs(revenue - c.preTaxAmount! - internal) < 1,
+    );
   const discount = isNet ? (c.discountAmount ?? 0) : 0;
   return {
     revenue: revenue + discount,

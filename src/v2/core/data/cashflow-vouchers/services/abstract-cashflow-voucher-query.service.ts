@@ -3,7 +3,10 @@ import {
   buildPagination,
   type PaginationMeta,
 } from '@/common/utils/paginated-result';
-import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
+import {
+  applyMultiKeywordMultiFieldFilter,
+  type KeywordConditionBuilder,
+} from '@/common/utils/query-builder.util';
 import {
   applyListSummaries,
   applyTableFilters,
@@ -53,6 +56,8 @@ export abstract class AbstractCashflowVoucherQueryService<
   protected abstract readonly columns: TableColumnMap;
   protected abstract readonly summaryColumns: TableSummaryColumn[];
   protected abstract readonly searchColumns: string[];
+  /** Điều kiện tìm ngoài cột chữ (vd. số tiền), nối OR với `searchColumns`. Bỏ trống thì chỉ tìm cột chữ. */
+  protected readonly searchCondition?: KeywordConditionBuilder;
   protected abstract readonly defaultSort: TableSortDefault;
   protected abstract readonly tieBreaker: string;
 
@@ -106,6 +111,7 @@ export abstract class AbstractCashflowVoucherQueryService<
         this.searchColumns,
         keyword,
         'cf_search',
+        this.searchCondition,
       );
     }
     applyTableFilters(

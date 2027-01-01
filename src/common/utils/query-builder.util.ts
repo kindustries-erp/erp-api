@@ -97,6 +97,18 @@ export function applyMultiKeywordFilter(
   );
 }
 
+/** Từ khóa đã tách: `isExact` khi người dùng đặt trong ngoặc kép, `raw` đã bỏ ngoặc. */
+export type SearchKeyword = Pick<ParsedKeyword, 'raw' | 'isExact'>;
+
+/**
+ * Điều kiện nối thêm bằng OR cho từng từ khóa (vd. so số tiền). Tên tham số phải bắt đầu bằng
+ * `paramPrefix`; trả `null` khi từ khóa không áp dụng.
+ */
+export type KeywordConditionBuilder = (
+  keyword: SearchKeyword,
+  paramPrefix: string,
+) => { sql: string; params: Record<string, unknown> } | null;
+
 /**
  * Applies multi-keyword filter when there are multiple fields to search for EACH keyword (e.g., OR between fields).
  */
@@ -105,6 +117,7 @@ export function applyMultiKeywordMultiFieldFilter(
   sqlFields: string[],
   searchString: string,
   paramPrefix: string,
+  extraCondition?: KeywordConditionBuilder,
 ): WhereExpressionBuilder {
   if (!searchString || sqlFields.length === 0) return qb;
 
@@ -119,19 +132,24 @@ export function applyMultiKeywordMultiFieldFilter(
     new Brackets((sqb) => {
       keywords.forEach((kw, index) => {
         const paramName = `${paramPrefix}_${index}`;
+        const extra = extraCondition?.(kw, `${paramName}_x`);
         const params = {
           [paramName]: kw.isExact
             ? kw.raw
             : `%${escapeSqlLike(kw.normalized)}%`,
+          ...extra?.params,
         };
 
-        const condition = kw.isExact
+        const fieldCondition = kw.isExact
           ? sqlFields
               .map((field) => `${field} ILIKE :${paramName}`)
               .join(' OR ')
           : normalizedFields
               .map((field) => `${field} LIKE :${paramName} ESCAPE '\\'`)
               .join(' OR ');
+        const condition = extra
+          ? `${fieldCondition} OR ${extra.sql}`
+          : fieldCondition;
 
         if (index === 0) {
           sqb.where(`(${condition})`, params);

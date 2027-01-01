@@ -4,24 +4,20 @@ import {
   reconVoucher,
 } from '../testing/reconciliation-garage.fixtures';
 import {
-  buildReconciliationGarageChanges,
   checkReconciliationGarageCreates,
-  reconEntityKey,
   textsToFields,
+  type ReconciliationGarageChange,
   type ReconciliationGarageCheckContext,
 } from './reconciliation-garage-changes.helper';
 import type { ReconciliationGarageDraft } from './reconciliation-garage-rows.helper';
-import {
-  buildReconciliationGarageSnapshot,
-  voucherTexts,
-} from './reconciliation-garage-snapshot.helper';
+import { voucherTexts } from './reconciliation-garage-snapshot.helper';
+import type { ReconciliationGarageCaseInfo } from './reconciliation-garage.types';
 
-const built = buildReconciliationGarageSnapshot({
-  cases: [reconCase(), reconCase({ id: 'c2', code: 'GR-PDV-002' })],
-  vouchers: [reconVoucher()],
-});
+const cases: Record<string, ReconciliationGarageCaseInfo> = {
+  c1: reconCase(),
+  c2: reconCase({ id: 'c2', code: 'GR-PDV-002' }),
+};
 const v1Texts = voucherTexts(reconVoucher());
-const v1Key = reconEntityKey('c1', 'v1');
 
 const draft = (
   over: Partial<ReconciliationGarageDraft> = {},
@@ -39,88 +35,33 @@ const draft = (
   ...over,
 });
 
-const current = (vouchers = new Map([[v1Key, v1Texts]])) => ({
-  vouchers,
-  groups: new Map([
-    ['c1', [...vouchers.keys()]],
-    ['c2', []],
-  ]),
-});
-
-const createRow = (rowNumber: number, caseId: string, d = draft()) => ({
+const createRow = (
+  rowNumber: number,
+  groupId: string,
+  d = draft(),
+): ReconciliationGarageChange => ({
+  id: `work:${rowNumber}:create`,
+  kind: 'CREATE',
+  groupId,
+  entityId: null,
+  field: null,
+  before: null,
+  after: null,
+  current: null,
+  conflict: false,
   rowNumber,
-  key: null,
-  caseId,
-  voucherId: null,
-  texts: { ...v1Texts, amount: d.amount },
+  fields: null,
+  caseCode: cases[groupId].code,
+  voucherCode: null,
   draft: d,
+  managementId: null,
+  groupSignature: '',
 });
 
-describe('buildReconciliationGarageChanges', () => {
-  it('dòng mới thành CREATE kèm mã PDV và phiếu nháp; số tiền dạng 2 chữ số', () => {
-    const out = buildReconciliationGarageChanges({
-      snapshot: built.snapshot,
-      rows: [
-        {
-          rowNumber: 2,
-          key: 1,
-          caseId: 'c1',
-          voucherId: 'v1',
-          texts: v1Texts,
-          draft: null,
-        },
-        createRow(5, 'c2'),
-      ],
-      current: current(),
-    });
-    expect(out).toHaveLength(1);
-    expect(out[0]).toMatchObject({
-      id: 'create:5',
-      kind: 'CREATE',
-      caseCode: 'GR-PDV-002',
-      draft: { amount: 200 },
-      conflict: false,
-      fields: expect.objectContaining({ amount: '200.00' }),
-    });
-  });
-
-  it('sửa số tiền phiếu có sẵn → MISMATCH có mã phiếu; xóa dòng → MISSING', () => {
-    const edited = buildReconciliationGarageChanges({
-      snapshot: built.snapshot,
-      rows: [
-        {
-          rowNumber: 2,
-          key: 1,
-          caseId: 'c1',
-          voucherId: 'v1',
-          texts: { ...v1Texts, amount: 250 },
-          draft: null,
-        },
-      ],
-      current: current(),
-    });
-    expect(edited[0]).toMatchObject({
-      kind: 'MISMATCH',
-      field: 'amount',
-      before: '300.00',
-      after: '250.00',
-      voucherCode: 'PT-001',
-      conflict: false,
-    });
-    const removed = buildReconciliationGarageChanges({
-      snapshot: built.snapshot,
-      rows: [],
-      current: current(new Map()),
-    });
-    expect(removed[0]).toMatchObject({
-      kind: 'MISSING',
-      entityId: v1Key,
-      conflict: true,
-    });
-  });
-
-  it('textsToFields: chuỗi rỗng thành null', () => {
-    expect(textsToFields({ ...v1Texts, note: '' }).note).toBeNull();
+it('textsToFields: chuỗi rỗng thành null, số tiền 2 chữ số', () => {
+  expect(textsToFields({ ...v1Texts, note: '' })).toMatchObject({
+    note: null,
+    amount: '300.00',
   });
 });
 
@@ -142,7 +83,7 @@ describe('checkReconciliationGarageCreates', () => {
   const ctx = (
     over: Partial<ReconciliationGarageCheckContext> = {},
   ): ReconciliationGarageCheckContext => ({
-    cases: built.snapshot.cases,
+    cases,
     caseStates: new Map([
       ['c1', { status: 'IN_PROGRESS', isDeleted: false, branchId: 'b1' }],
       ['c2', { status: 'CANCELLED', isDeleted: false, branchId: 'b1' }],
@@ -150,29 +91,12 @@ describe('checkReconciliationGarageCreates', () => {
     managements: new Map([['BNK-1', mgmt()]]),
     ...over,
   });
-  const changesFor = (...rows: ReturnType<typeof createRow>[]) =>
-    buildReconciliationGarageChanges({
-      snapshot: built.snapshot,
-      rows: [
-        {
-          rowNumber: 2,
-          key: 1,
-          caseId: 'c1',
-          voucherId: 'v1',
-          texts: v1Texts,
-          draft: null,
-        },
-        ...rows,
-      ],
-      current: current(),
-    });
-
   it('PDV hủy, sai luật phiếu, lỗi cần DB: bỏ dòng, trả lỗi', () => {
-    const changes = changesFor(
+    const changes = [
       createRow(3, 'c1', draft({ paymentContent: '9. Phụ tùng / vật tư' })),
       createRow(5, 'c2'),
       createRow(6, 'c1'),
-    );
+    ];
     const out = checkReconciliationGarageCreates(
       changes,
       ctx({ extraErrors: new Map([[6, 'không có hoa hồng']]) }),
@@ -195,7 +119,7 @@ describe('checkReconciliationGarageCreates', () => {
     ]);
     // Không lọc chi nhánh: PDV ở chi nhánh nào cũng tạo được phiếu.
     const other = checkReconciliationGarageCreates(
-      changesFor(createRow(3, 'c1')),
+      [createRow(3, 'c1')],
       ctx({
         caseStates: new Map([
           ['c1', { status: 'IN_PROGRESS', isDeleted: false, branchId: null }],
@@ -207,12 +131,12 @@ describe('checkReconciliationGarageCreates', () => {
 
   it('mã dòng tiền: gắn id; cộng dồn các dòng trong file khi so số tiền', () => {
     const out = checkReconciliationGarageCreates(
-      changesFor(
+      [
         createRow(3, 'c1', draft({ managementCode: 'BNK-1' })),
         createRow(4, 'c1', draft({ managementCode: 'BNK-1' })),
         createRow(7, 'c1', draft({ managementCode: 'BNK-404' })),
         createRow(8, 'c1', draft({ managementCode: 'CHI-1' })),
-      ),
+      ],
       ctx({
         managements: new Map([
           ['BNK-1', mgmt()],
@@ -243,10 +167,10 @@ describe('checkReconciliationGarageCreates', () => {
 
   it('dòng tiền thuộc chi nhánh khác: cảnh báo; lỗi khác vẫn là lỗi dù có mã dòng tiền', () => {
     const out = checkReconciliationGarageCreates(
-      changesFor(
+      [
         createRow(3, 'c1', draft({ managementCode: 'BNK-1' })),
         createRow(5, 'c2', draft({ managementCode: 'BNK-404' })),
-      ),
+      ],
       ctx({
         managements: new Map([
           ['BNK-1', mgmt({ branch_id: 'b9', branch_ids: ['b9'] })],
@@ -264,21 +188,21 @@ describe('checkReconciliationGarageCreates', () => {
     ]);
   });
 
-  it('PDV đổi thu chi sau khi tải file: phiếu mới thành cảnh báo kèm gợi ý; gộp với cảnh báo Mã dòng tiền', () => {
-    const changes = changesFor(
+  it('PDV đổi thu chi sau khi lấy số liệu: phiếu mới thành cảnh báo kèm gợi ý; gộp với cảnh báo Mã dòng tiền', () => {
+    const changes = [
       createRow(3, 'c1'),
       createRow(4, 'c1', draft({ managementCode: 'BNK-404' })),
-    ).map((c) => (c.kind === 'CREATE' ? { ...c, conflict: true } : c));
+    ].map((c) => (c.kind === 'CREATE' ? { ...c, conflict: true } : c));
     const out = checkReconciliationGarageCreates(changes, ctx());
     const [plain, both] = out.changes.filter((c) => c.kind === 'CREATE');
     expect(plain).toMatchObject({
       conflict: true,
       warning: {
-        message: 'PDV đã có thay đổi thu chi sau khi tải file',
-        hint: expect.stringContaining('tải file mới'),
+        message: 'PDV đã có thay đổi thu chi sau khi lấy số liệu',
+        hint: expect.stringContaining('làm mới số liệu'),
       },
     });
-    expect(both.warning?.message).toContain('sau khi tải file. Mã dòng tiền');
+    expect(both.warning?.message).toContain('sau khi lấy số liệu. Mã sao kê');
     expect(both.warning?.hint).toContain('Sổ dòng tiền');
     expect(out.errors).toEqual([]);
   });

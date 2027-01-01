@@ -2,6 +2,8 @@ import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 import type {
   TableColumnMap,
+  TableDateRange,
+  TableFilterPayload,
   TableSummaryColumn,
 } from '@/common/utils/table-query';
 
@@ -17,6 +19,7 @@ export interface InvoiceLineItemRow {
   vat_amount: string;
   total_amount: string;
   line_count: string;
+  last_invoice_date_text: string | null;
 }
 
 const trimmed = (sql: string) => `TRIM(COALESCE(${sql}, ''))`;
@@ -47,6 +50,11 @@ export function groupInvoiceLines(
     .addSelect('SUM(l.vat_amount)', 'vat_amount')
     .addSelect('SUM(l.total_amount)', 'total_amount')
     .addSelect('COUNT(*)', 'line_count')
+    .addSelect('MAX(l.invoice_date)', 'last_invoice_date')
+    .addSelect(
+      "TO_CHAR(MAX(l.invoice_date), 'YYYY-MM-DD')",
+      'last_invoice_date_text',
+    )
     .andWhere('l.is_counted')
     .groupBy(GROUP_KEYS.join(', '));
 
@@ -68,6 +76,9 @@ export const INVOICE_LINE_ITEM_COLUMNS: TableColumnMap = {
   vatAmount: { sql: 'g.vat_amount', type: 'number' },
   totalAmount: { sql: 'g.total_amount', type: 'number' },
   lineCount: { sql: 'g.line_count', type: 'number' },
+  /** Ngày hóa đơn gần nhất. Khoảng ngày lọc trước khi gom, xem `takeInvoiceDateRange`. */
+  invoiceDate: { sql: 'g.last_invoice_date', type: 'date' },
+  periodDate: { sql: 'g.last_invoice_date', type: 'date' },
 };
 
 export const INVOICE_LINE_ITEM_SUMMARY_COLUMNS: TableSummaryColumn[] = [
@@ -82,3 +93,29 @@ export const INVOICE_LINE_ITEM_SEARCH_COLUMNS = [
   'g.item_code',
   'g.description',
 ];
+
+/** Đầu muộn nhất và cuối sớm nhất (`yyyy-MM-dd` so được theo chữ); bỏ qua đầu để trống. */
+const intersectRanges = (ranges: (TableDateRange | undefined)[]) => {
+  const froms = ranges.flatMap((range) => range?.from || []).sort();
+  const tos = ranges.flatMap((range) => range?.to || []).sort();
+  return {
+    ...(froms.length ? { from: froms[froms.length - 1] } : {}),
+    ...(tos.length ? { to: tos[0] } : {}),
+  };
+};
+
+/**
+ * Tách khoảng ngày hóa đơn và Kỳ khỏi bộ lọc cột để áp lên từng dòng trước khi gom.
+ * Lọc sau khi gom chỉ xét ngày gần nhất nên mất mặt hàng còn mua tiếp sau khoảng đó.
+ * Có cả hai điều kiện thì lấy phần giao, như các bảng khác.
+ */
+export function takeInvoiceDateRange(filters: TableFilterPayload): {
+  payload: TableFilterPayload;
+  range: TableDateRange;
+} {
+  const { invoiceDate, periodDate, ...dateRanges } = filters.dateRanges ?? {};
+  return {
+    payload: { ...filters, dateRanges },
+    range: intersectRanges([invoiceDate, periodDate]),
+  };
+}

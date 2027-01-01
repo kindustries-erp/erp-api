@@ -31,7 +31,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `cashflow-vouchers-management` | Module dòng tiền V2 (api/v2/cashflow-vouchers-management) - sao kê ngân hàng và sổ quỹ trên bảng cashflow_vouchers_management, kế thừa cashf… |
 | `company-profile-management` | Hồ sơ công ty V2 (API): singleton `company_profile_management`, core `company-profile-core`, route `/api/v2/company-profile-management`, mir… |
 | `customer-care-garage` | Chăm sóc khách garage qua Zalo OA (ZBS template gửi theo SĐT) |
-| `debt-diagnosis-garage` | Chat tra cứu theo biển số vì sao xe garage còn công nợ (src/v2/modules/debt-diagnosis-garage, API /api/v2/debt-diagnosis-garage) |
+| `debt-diagnosis-garage` | Chat tra cứu theo biển số, số phiếu dịch vụ hoặc số tiền vì sao xe garage còn công nợ (src/v2/modules/debt-diagnosis-garage, API /api/v2/deb… |
 | `debt-invoices-garage` | Cấn hóa đơn theo từng khoản công nợ của phiếu dịch vụ garage (src/v2/modules/debt-invoices-garage, API /api/v2/debt-invoices-garage) - thu k… |
 | `debts-core` | Lõi công nợ dùng chung v2 (src/v2/core/flows/debts) - hợp đồng, entity base sổ nợ và phân bổ, engine tính số dư và tuổi nợ, khung query abst… |
 | `debts-flow-garage` | Orchestrator thu chi + công nợ garage v2 - ghi phiếu, phân bổ, đã thu của vụ việc và opex từ phiếu chi trong một transaction; độc lập với V1… |
@@ -97,6 +97,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `spreadsheet-personal` | Module backend V2 Bảng tính cá nhân (bảng spreadsheet_personal, /api/v2/spreadsheet-personal) kế thừa lõi spreadsheet-core; cách ly tuyệt đố… |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |
 | `user-preferences` | Module V2 quản lý cấu hình giao diện người dùng (GET/PATCH /api/v2/user-preferences) lưu trong core_user_preferences.ui_configs (fontSize sm… |
+| `vat-rate-settings` | Thuế suất VAT mặc định theo ngày hiệu lực (API V2) - bảng `vat_rate_settings`, route `/api/v2/vat-rate-settings`, helper `findDefaultVatRate… |
 | `vehicle-check-templates-garage` | Module v2 Setting checklist phiếu tiếp nhận xe garage (bảng vehicle_check_templates_garage, route api/v2/vehicle-check-templates-garage, res… |
 | `vehicle-receptions-garage` | Module v2 phiếu tiếp nhận và bàn giao xe garage (bảng vehicle_receptions_garage, route api/v2/vehicle-receptions-garage, resource garage_veh… |
 | `vinfast-parts-dashboard` | Module tri thức Báo cáo & Dashboard Phân tích Phụ tùng VinFast trong erp-api (reports-core) |

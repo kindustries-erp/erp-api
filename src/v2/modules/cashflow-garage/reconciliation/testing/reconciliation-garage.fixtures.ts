@@ -1,5 +1,4 @@
-import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
-
+import type { WorkWorkbookData } from '../helpers/reconciliation-garage-work-sheets.helper';
 import type {
   ReconciliationGarageCaseInfo,
   ReconciliationGarageVoucherRow,
@@ -43,27 +42,18 @@ export const reconVoucher = (
   ...over,
 });
 
-/** Dòng "Chi tiết trong kỳ" của PDV c1. */
-export const reconPnl = (
-  over: Partial<PeriodCasePnlRow> = {},
-): PeriodCasePnlRow =>
-  ({
-    caseId: 'c1',
-    caseCode: 'GR-PDV-001',
-    licensePlate: '30A-1',
-    customerName: 'Anh A',
-    customerGroup: '',
-    classification: 'Khác',
-    completedDate: '2026-12-10',
-    serviceRevenue: 100,
-    partsRevenue: 50,
-    revenue: 150,
-    partsCost: 40,
-    otherCost: 0,
-    commissionAmount: 0,
-    cost: 40,
-    grossProfit: 110,
-    marginRate: 0.7333,
-    branchName: 'CN1',
-    ...over,
-  }) as PeriodCasePnlRow;
+/** Sáu sheet đối soát không có dữ liệu, cho spec không cần chứng từ. */
+export const reconEmptyWork = (): WorkWorkbookData => ({
+  cases: [],
+  rows: [],
+  sources: {
+    debts: [],
+    vouchers: [],
+    invoices: [],
+    statements: [],
+    cash: [],
+    invoiceShares: [],
+    invoiceLinks: [],
+  },
+  access: { invoices: true, bank: true, cash: true },
+});

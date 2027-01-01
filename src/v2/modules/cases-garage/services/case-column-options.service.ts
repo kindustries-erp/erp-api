@@ -24,7 +24,10 @@ export class CaseColumnOptionsService {
     branchId: string | undefined,
     column: string,
     opts: {
+      /** Chữ gõ trong popup lọc, chỉ tìm trên giá trị của cột. */
       search?: string;
+      /** Từ khóa ô tìm kiếm của bảng: gợi ý chỉ lấy từ phiếu khớp từ khóa. */
+      tableSearch?: string;
       page?: number;
       pageSize?: number;
       filters?: string;
@@ -37,8 +40,13 @@ export class CaseColumnOptionsService {
       200,
       Math.max(1, Math.floor(opts.pageSize ?? 20) || 20),
     );
+    const scope = {
+      branchId,
+      caseSource: opts.caseSource,
+      search: opts.tableSearch,
+    };
     if (column === 'invoiceNumbers') {
-      const qb = this.list.baseQuery({ branchId, caseSource: opts.caseSource });
+      const qb = this.list.baseQuery(scope);
       const payload = parseListFilterPayload({ column_filters: opts.filters });
       applyTableFilters(qb, payload, CASE_COLUMNS, 'opt', column);
       applyCaseSpecialFilters(qb, payload.columnFilters);
@@ -46,7 +54,7 @@ export class CaseColumnOptionsService {
     }
     const def = resolveTableColumn(CASE_COLUMNS, column);
     if (!def) return emptyOptionsPage(page, pageSize);
-    const qb = this.list.baseQuery({ branchId, caseSource: opts.caseSource });
+    const qb = this.list.baseQuery(scope);
     const payload = parseListFilterPayload({ column_filters: opts.filters });
     applyTableFilters(qb, payload, CASE_COLUMNS, 'opt', column);
     applyInvoiceNumberFilter(qb, payload);

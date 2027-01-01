@@ -2,6 +2,7 @@ import { Reflector } from '@nestjs/core';
 import { KgaraCaseFinancialController } from './kgara-case-financial.controller';
 import { RBAC_ANY_PERMISSIONS_KEY } from '../../auth/decorators/require-permissions.decorator';
 import { ErpResource, ErpAction } from '@/v2/core/platform/rbac';
+import { CASE_SETTLEMENTS_SQL } from '../helpers/case-settlements.sql';
 import { GARAGE_CASE_PROJECTOR } from '../hub/case-projector.port';
 
 describe('KgaraCaseFinancialController RBAC Permissions', () => {
@@ -145,5 +146,20 @@ describe('KgaraCaseFinancialController liên kết hóa đơn của phiếu OJ',
     });
     expect(ctx.manager.update).not.toHaveBeenCalled();
     expect(ctx.calls).toEqual([]);
+  });
+});
+
+describe('KgaraCaseFinancialController khoản thu chi của phiếu', () => {
+  it('đọc kèm mã phiếu thu chi và hóa đơn của sao kê, bỏ hóa đơn xe khác dùng chung dòng', async () => {
+    const query = jest.fn(() => Promise.resolve([{ id: 's' }]));
+    const result =
+      await KgaraCaseFinancialController.prototype.getCaseSettlements.call(
+        { settlementRepo: { query } } as never,
+        'case-1',
+      );
+    expect(result).toEqual([{ id: 's' }]);
+    expect(query).toHaveBeenCalledWith(CASE_SETTLEMENTS_SQL, ['case-1']);
+    expect(CASE_SETTLEMENTS_SQL).toContain('"voucherCode"');
+    expect(CASE_SETTLEMENTS_SQL).toContain('n.in_case OR NOT EXISTS');
   });
 });

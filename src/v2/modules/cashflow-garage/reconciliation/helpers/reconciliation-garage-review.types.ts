@@ -1,5 +1,5 @@
-/** Sheet sinh ra dòng xem trước. */
-export type ReconciliationGarageReviewSheet = 'RECON' | 'INVOICE';
+/** Sheet sinh ra dòng xem trước. `RECON`, `INVOICE` chỉ có ở file tải từ bản cũ. */
+export type ReconciliationGarageReviewSheet = 'WORK' | 'RECON' | 'INVOICE';
 
 /**
  * Trạng thái một dòng file trong drawer xem trước.

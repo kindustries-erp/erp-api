@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
@@ -40,6 +41,11 @@ import {
   assertNativeQuoteEditable,
   syncNativeCaseDebt,
 } from '../helpers/native-case-debt.notify';
+import {
+  isQuoteMoneyChange,
+  recomputeSyncedCaseTotals,
+} from '../helpers/synced-case-totals.helper';
+import { refreshCaseDebts } from '../ports/case-debts-refresher.port';
 import { assertInvoiceLinesMatched } from '../helpers/case-invoice-lines.helper';
 import { loadInvoiceLinesSummary } from '../helpers/case-invoice-lines.store';
 import { CaseLineWriter } from './case-line-writer.service';
@@ -76,6 +82,8 @@ function rethrowUnique(e: unknown): never {
  */
 @Injectable()
 export class CaseCommandService {
+  private readonly logger = new Logger(CaseCommandService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly lines: CaseLineWriter,
@@ -170,10 +178,15 @@ export class CaseCommandService {
       try {
         const saved = await m.save(CaseGarage, header);
         if (dto.services?.length) {
-          await this.lines.replaceAll(m, saved, dto.services);
+          await this.lines.replaceAll(
+            m,
+            saved,
+            dto.services,
+            Boolean(dto.quote),
+          );
         } else if (dto.quote) {
           // Không có dòng vẫn phải điền số tự tính của báo giá.
-          await this.lines.recompute(m, saved.id);
+          await this.lines.recompute(m, saved.id, true);
         }
         return await this.reload(m, saved.id);
       } catch (e) {
@@ -189,67 +202,106 @@ export class CaseCommandService {
     outer?: EntityManager,
   ): Promise<CaseGarage> {
     if (dto.extraData !== undefined) assertValidExtraData(dto.extraData);
-    return runInOptionalTransaction(this.dataSource, outer, async (m) => {
-      const current = await this.findOwned(m, branchId, id, true);
-      const patch = dto as unknown as Record<string, unknown>;
-      assertHeaderPatchAllowed(current.origin, patch);
-      if (isOjAccount(current.accountKey)) {
-        assertOjClassificationEdit(
-          current.accountKey,
-          patch,
-          await findOjCategoryId(m),
-        );
-      }
-      const customer = await resolveCaseCustomer(
-        m,
-        this.customers,
-        dto,
-        current,
-      );
-      const fields = { ...headerFields(patch), ...customer?.fields };
-      if (dto.services !== undefined || dto.quote !== undefined)
-        await assertNativeQuoteEditable(this.moduleRef, m, current);
-      try {
-        if (current.origin === CaseOrigin.KGARA_SYNC) {
-          if (dto.quote !== undefined)
-            fields.quoteDetail = mergeNativeQuote(
-              current.quoteDetail,
-              dto.quote,
-            );
-          // Sửa đè ở v2: ghi cột hiệu lực + `overrides`, không ghi ngược `kgara_*`.
-          const overrides = markOverrides(
-            fields as Record<string, unknown>,
-            current.sourceSnapshot,
-            current.overrides,
-            CASE_OVERRIDABLE_KEYS,
+    const saved = await runInOptionalTransaction(
+      this.dataSource,
+      outer,
+      async (m) => {
+        const current = await this.findOwned(m, branchId, id, true);
+        const patch = dto as unknown as Record<string, unknown>;
+        assertHeaderPatchAllowed(current.origin, patch);
+        if (isOjAccount(current.accountKey)) {
+          assertOjClassificationEdit(
+            current.accountKey,
+            patch,
+            await findOjCategoryId(m),
           );
-          await m.update(CaseGarage, { id }, { ...fields, overrides } as never);
-        } else {
-          if (dto.quote !== undefined)
-            fields.quoteDetail = mergeNativeQuote(
-              current.quoteDetail,
-              dto.quote,
-            );
-          await m.update(CaseGarage, { id }, fields as never);
-          if (dto.services !== undefined) {
-            await this.lines.replaceAll(m, current, dto.services);
-          } else if (dto.quote !== undefined || 'customerPhone' in fields) {
-            // Báo giá hoặc SĐT đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
-            await this.lines.recompute(m, id);
-          }
         }
-      } catch (e) {
-        rethrowUnique(e);
-      }
-      // Phiếu tiếp nhận đã nối RO này nhận cùng khách; đang gắn khách khác thì 400.
-      if (customer) await this.customers.linkCase(m, id, customer.customer);
-      if (current.status === CaseStatus.COMPLETED)
-        await syncNativeCaseDebt(this.moduleRef, m, current);
-      // Dòng phụ tùng đổi: phiếu xuất kho khớp lại theo dòng mới.
-      if (dto.services !== undefined)
-        await syncCaseStockIssue(this.moduleRef, m, id);
-      return this.reload(m, id);
-    });
+        const customer = await resolveCaseCustomer(
+          m,
+          this.customers,
+          dto,
+          current,
+        );
+        const fields = { ...headerFields(patch), ...customer?.fields };
+        if (dto.services !== undefined || dto.quote !== undefined)
+          await assertNativeQuoteEditable(this.moduleRef, m, current);
+        try {
+          if (current.origin === CaseOrigin.KGARA_SYNC) {
+            if (dto.quote !== undefined)
+              fields.quoteDetail = mergeNativeQuote(
+                current.quoteDetail,
+                dto.quote,
+              );
+            // Sửa đè ở v2: ghi cột hiệu lực + `overrides`, không ghi ngược `kgara_*`.
+            const overrides = markOverrides(
+              fields as Record<string, unknown>,
+              current.sourceSnapshot,
+              current.overrides,
+              CASE_OVERRIDABLE_KEYS,
+            );
+            await m.update(CaseGarage, { id }, {
+              ...fields,
+              overrides,
+            } as never);
+            // Chiết khấu, bảo hiểm, chế tài... đổi: tổng, thuế và phần chia BH/khách tính lại từ dòng.
+            if (isQuoteMoneyChange(dto.quote)) {
+              await recomputeSyncedCaseTotals(m, id, {
+                keepCost: true,
+                previousGeneral: Number(
+                  current.quoteDetail?.generalCommissionAmount ?? 0,
+                ),
+              });
+              await this.refreshAmounts(m, current);
+            }
+          } else {
+            if (dto.quote !== undefined)
+              fields.quoteDetail = mergeNativeQuote(
+                current.quoteDetail,
+                dto.quote,
+              );
+            await m.update(CaseGarage, { id }, fields as never);
+            if (dto.services !== undefined) {
+              await this.lines.replaceAll(
+                m,
+                current,
+                dto.services,
+                dto.quote !== undefined,
+              );
+            } else if (
+              dto.quote !== undefined ||
+              'customerPhone' in fields ||
+              'completedAt' in fields
+            ) {
+              // Báo giá, SĐT hoặc ngày hoàn thành (mức VAT mặc định theo ngày) đổi: tính lại số tự tính và cột báo giá (sai luật thì 400, rollback).
+              await this.lines.recompute(m, id, dto.quote !== undefined);
+            }
+          }
+        } catch (e) {
+          rethrowUnique(e);
+        }
+        // Phiếu tiếp nhận đã nối RO này nhận cùng khách; đang gắn khách khác thì 400.
+        if (customer) await this.customers.linkCase(m, id, customer.customer);
+        if (current.status === CaseStatus.COMPLETED)
+          await syncNativeCaseDebt(this.moduleRef, m, current);
+        // Dòng phụ tùng đổi: phiếu xuất kho khớp lại theo dòng mới.
+        if (dto.services !== undefined)
+          await syncCaseStockIssue(this.moduleRef, m, id);
+        return this.reload(m, id);
+      },
+    );
+    // Có transaction ngoài thì người gọi tự gọi sau khi commit.
+    if (!outer && isQuoteMoneyChange(dto.quote))
+      await this.refreshSyncedDebts(saved);
+    return saved;
+  }
+
+  /** Phiếu KGara đã Hoàn thành vừa đổi tiền: dựng lại sổ nợ. Chỉ gọi SAU khi commit. */
+  async refreshSyncedDebts(
+    saved: Pick<CaseGarage, 'id' | 'origin' | 'status'>,
+  ): Promise<void> {
+    if (saved.origin !== CaseOrigin.KGARA_SYNC) return;
+    if (saved.status !== CaseStatus.COMPLETED) return;
+    await refreshCaseDebts(this.moduleRef, this.logger, saved.id);
   }
 
   async updateStatus(

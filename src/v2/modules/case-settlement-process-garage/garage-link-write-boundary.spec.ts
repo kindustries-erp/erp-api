@@ -77,6 +77,7 @@ const NETTING_AROUND = /\b(netting|events)\s*\.\s*(around|track)\(/;
 /** Bước con của lô đối chiếu; `ReconciliationGarageApplyService` bọc cả lô. */
 const INNER_STEPS = [
   'modules/cashflow-garage/reconciliation/services/reconciliation-garage-link-apply.service.ts',
+  'modules/cashflow-garage/reconciliation/services/reconciliation-garage-link-detach.service.ts',
 ];
 
 describe('ranh giới ghi liên kết của phiếu dịch vụ garage', () => {

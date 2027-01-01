@@ -8,8 +8,11 @@ import type {
   SinvoiceTaxBreakdown,
 } from './sinvoice.types';
 
+/** Các mức thuế suất VAT (%) hợp lệ; danh sách gốc duy nhất ở API. */
+export const VAT_PERCENT_RATES = [0, 5, 8, 10] as const;
+
 /** Viettel chỉ nhận các mức này; -2 = không chịu thuế. */
-export const SINVOICE_TAX_RATES = [-2, -1, 0, 5, 8, 10] as const;
+export const SINVOICE_TAX_RATES = [-2, -1, ...VAT_PERCENT_RATES] as const;
 export const SINVOICE_NO_TAX = -2;
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -48,7 +51,7 @@ export function toSinvoiceTaxRate(rate: number | null): number {
   const v = Number(rate);
   if (!(SINVOICE_TAX_RATES as readonly number[]).includes(v))
     throw new Error(
-      `Thuế suất ${v}% không hợp lệ với SInvoice (chỉ nhận 0, 5, 8, 10 hoặc không chịu thuế).`,
+      `Thuế suất ${v}% không hợp lệ với SInvoice (chỉ nhận ${VAT_PERCENT_RATES.join(', ')} hoặc không chịu thuế).`,
     );
   return v;
 }

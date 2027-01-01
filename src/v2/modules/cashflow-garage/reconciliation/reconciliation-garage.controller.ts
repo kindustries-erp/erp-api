@@ -9,17 +9,9 @@ import {
   Req,
   Res,
   StreamableFile,
-  UploadedFile,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import {
-  ApiBearerAuth,
-  ApiConsumes,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
@@ -34,16 +26,11 @@ import {
 } from '../controllers/flow-controller.helper';
 import {
   ApplyReconciliationGarageDto,
-  ExportReconciliationGarageDto,
   FileReconciliationGarageDto,
   QueryReconciliationGarageDto,
   RevertReconciliationGarageDto,
 } from './dto/reconciliation-garage.dto';
-import {
-  ReconciliationGarageService,
-  type ReconciliationGarageUploadedFile,
-} from './reconciliation-garage.service';
-import { RECONCILIATION_GARAGE_MAX_FILE_BYTES } from './helpers/reconciliation-garage-columns';
+import { ReconciliationGarageService } from './reconciliation-garage.service';
 import { XLSX_MIME } from './services/reconciliation-garage-file.service';
 
 const perm = (action: ErpAction) => ({
@@ -69,7 +56,7 @@ function asDownload(res: Response, fileName: string, buffer: Buffer) {
   return new StreamableFile(buffer);
 }
 
-/** Đối chiếu thu chi phiếu dịch vụ bằng file Excel: tải, xem trước, áp dụng tạo phiếu, lịch sử, hoàn tác. */
+/** Lô đối soát thu chi, hóa đơn phiếu dịch vụ: ghi, bỏ, hoàn tác, lịch sử. Lô tạo ở trang web; lô file Excel cũ vẫn tải lại và hoàn tác được. */
 @ApiTags('cashflow-garage')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -78,36 +65,7 @@ export class ReconciliationGarageController {
   constructor(private readonly facade: ReconciliationGarageService) {}
 
   @RequirePermissions(perm(ErpAction.READ))
-  @audit('RECONCILIATION_EXPORT')
-  @ApiOperation({ summary: 'Tải file đối chiếu thu chi PDV (Excel)' })
-  @Post('export')
-  async export(
-    @Body() dto: ExportReconciliationGarageDto,
-    @Req() req: RequestWithUser,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const file = await this.facade.export(caller(req), dto);
-    return asDownload(res, file.fileName, file.buffer);
-  }
-
-  @RequirePermissions(perm(ErpAction.CREATE))
-  @ApiOperation({ summary: 'Upload file đã điền và xem khác biệt, chưa ghi' })
-  @ApiConsumes('multipart/form-data')
-  @Post('preview')
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: RECONCILIATION_GARAGE_MAX_FILE_BYTES },
-    }),
-  )
-  preview(
-    @UploadedFile() file: ReconciliationGarageUploadedFile | undefined,
-    @Req() req: RequestWithUser,
-  ) {
-    return this.facade.preview(caller(req), file);
-  }
-
-  @RequirePermissions(perm(ErpAction.READ))
-  @ApiOperation({ summary: 'Lịch sử tải, upload, hoàn tác' })
+  @ApiOperation({ summary: 'Lịch sử các lần đối soát' })
   @Get('history')
   history(
     @Query() query: QueryReconciliationGarageDto,
@@ -128,7 +86,8 @@ export class ReconciliationGarageController {
 
   @RequirePermissions(perm(ErpAction.READ))
   @ApiOperation({
-    summary: 'Tải lại file của lô (variant=result: file kết quả sau khi áp)',
+    summary:
+      'Tải lại file của lô Excel cũ (variant=result: file kết quả sau khi áp)',
   })
   @Get(':batchId/file')
   async file(
@@ -147,7 +106,7 @@ export class ReconciliationGarageController {
 
   @RequirePermissions(perm(ErpAction.CREATE))
   @audit('RECONCILIATION_APPLY')
-  @ApiOperation({ summary: 'Tạo các phiếu thu chi đã chọn của lô upload' })
+  @ApiOperation({ summary: 'Ghi các thay đổi đã chọn của lô' })
   @Post(':batchId/apply')
   apply(
     @Param('batchId', ParseUUIDPipe) batchId: string,
@@ -159,7 +118,7 @@ export class ReconciliationGarageController {
 
   @RequirePermissions(perm(ErpAction.CREATE))
   @audit('RECONCILIATION_DISCARD')
-  @ApiOperation({ summary: 'Bỏ lô upload chưa áp dụng (không ghi gì)' })
+  @ApiOperation({ summary: 'Bỏ lô chưa áp dụng (không ghi gì)' })
   @Post(':batchId/discard')
   discard(
     @Param('batchId', ParseUUIDPipe) batchId: string,

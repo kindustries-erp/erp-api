@@ -111,6 +111,9 @@ export function buildRepairQuoteSheet(
   const sums: [string, number, boolean?][] = [
     ['Cộng', totals.subtotal],
     ['Tổng CK', totals.discount],
+    ...(totals.internalPaid > 0
+      ? ([['Nội bộ thanh toán', totals.internalPaid]] as [string, number][])
+      : []),
     ['Thuế VAT', totals.vat],
     ['Tổng cộng', totals.total, true],
     ['Đã TT', totals.paid],

@@ -156,11 +156,20 @@ export async function buildSpreadsheetWorkbookBuffer(
 
     if (sheet.filterRow !== undefined && sheet.filterRow !== null) {
       const filterRowOneBased = sheet.filterRow + 1;
+      const [firstCol, lastCol] = sheet.filterColRange ?? [];
       ws.autoFilter = {
-        from: { row: filterRowOneBased, column: 1 },
+        from: { row: filterRowOneBased, column: (firstCol ?? 0) + 1 },
         to: {
-          row: Math.max(filterRowOneBased, maxRow),
-          column: Math.max(1, sheet.colCount || maxCol),
+          row: Math.max(
+            filterRowOneBased,
+            typeof sheet.filterRowEnd === 'number'
+              ? sheet.filterRowEnd + 1
+              : maxRow,
+          ),
+          column: Math.max(
+            1,
+            lastCol === undefined ? sheet.colCount || maxCol : lastCol + 1,
+          ),
         },
       };
     }

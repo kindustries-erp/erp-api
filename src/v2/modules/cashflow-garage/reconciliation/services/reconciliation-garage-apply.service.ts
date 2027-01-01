@@ -25,7 +25,9 @@ import {
 import { StatementNettingGate } from '../../services/statement-netting.gate';
 import { GarageVoucherManagementLinkService } from '../../services/garage-voucher-management-link.service';
 import {
+  detachesLink,
   groupSignature,
+  isLinkChange,
   type ReconciliationGarageChange,
 } from '../helpers/reconciliation-garage-changes.helper';
 import type { ReconciliationGarageDraft } from '../helpers/reconciliation-garage-rows.helper';
@@ -35,6 +37,10 @@ import {
   ReconciliationGarageLinkApplyService,
   type ReconciliationGarageLinkRefresh,
 } from './reconciliation-garage-link-apply.service';
+import {
+  ReconciliationGarageLinkDetachService,
+  restoredLines,
+} from './reconciliation-garage-link-detach.service';
 
 export interface ReconciliationGarageCaller {
   userId: string | null;
@@ -69,12 +75,32 @@ export function draftToDto(
   draft: ReconciliationGarageDraft,
   caseId: string,
 ): CreateCashflowVoucherGarageDto {
+  const { debtLine } = draft;
+  // Hàng sheet Đối soát trả đúng khoản của hàng; phiếu không nêu khoản thì hệ thống tự chia.
+  const target = debtLine
+    ? {
+        caseSplits: [
+          {
+            caseId,
+            amount: draft.amount,
+            debtLines: [
+              {
+                partyType: debtLine.partyType,
+                partyKey: debtLine.partyKey,
+                amount: draft.amount,
+                acceptOver: debtLine.acceptOver,
+              },
+            ],
+          },
+        ],
+      }
+    : { caseId };
   return {
     voucherType: draft.voucherType,
     amount: draft.amount,
     transDate: draft.transDate,
     status: draft.status,
-    caseId,
+    ...target,
     paymentMethod: draft.paymentMethod,
     paymentContent: draft.paymentContent,
     partnerName: draft.partnerName ?? undefined,
@@ -88,7 +114,7 @@ export function draftToDto(
 
 /** Dòng áp dụng được: tạo phiếu có nháp, hoặc gắn chứng từ. MISMATCH/MISSING chỉ để xem. */
 export const isApplicable = (c: ReconciliationGarageChange) =>
-  (c.kind === 'CREATE' && !!c.draft) || c.kind === 'LINK_ADD';
+  (c.kind === 'CREATE' && !!c.draft) || isLinkChange(c);
 
 /** Phiếu tạo từ lô vẫn đúng như lúc tạo (chưa ai sửa, chưa hủy) thì mới được hoàn tác. */
 export function untouchedSinceApply(
@@ -112,7 +138,12 @@ const nettingScope = (
 ): StatementNettingScope => ({
   voucherIds: changes.map((c) => c.voucherId),
   caseIds: changes.map((c) => c.groupId),
-  lineIds: changes.map((c) => c.managementId),
+  lineIds: changes.flatMap((c) => [c.managementId, c.previous?.managementId]),
+  debtIds: changes.flatMap((c) => [
+    c.debtId,
+    c.previous?.debtId,
+    c.draft?.debtLine?.debtId,
+  ]),
 });
 
 /**
@@ -133,6 +164,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
     private readonly links: GarageVoucherManagementLinkService,
     private readonly data: ReconciliationGarageDataService,
     private readonly linker: ReconciliationGarageLinkApplyService,
+    private readonly detacher: ReconciliationGarageLinkDetachService,
     private readonly lifecycle: ReconciliationGarageBatchService,
   ) {
     super();
@@ -175,18 +207,44 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
       );
       await lockVouchersAndCases(
         manager,
-        selected.map((c) => (c.kind === 'LINK_ADD' ? c.voucherId : null)),
+        selected.map((c) => (isLinkChange(c) ? c.voucherId : null)),
         selected.map((c) => c.groupId),
       );
       const created = await this.existingByRow(manager, batch.id);
       await this.netting.around(
         context,
         command.meta,
-        nettingScope(selected),
+        {
+          ...nettingScope(selected),
+          plannedInvoices: selected.flatMap((c) =>
+            c.debtId && c.invoiceId && c.invoiceAmount
+              ? [
+                  {
+                    debtId: c.debtId,
+                    invoiceId: c.invoiceId,
+                    amount: c.invoiceAmount,
+                  },
+                ]
+              : [],
+          ),
+        },
         async () => {
+          // Gỡ hết liên kết cũ trước: chứng từ vừa nhả có thể được hàng khác dùng ngay
+          for (const change of selected.filter(detachesLink)) {
+            refresh.push(
+              await this.detacher.detach(context, emit, change, {
+                ...command.meta,
+                idempotencyKey: `recon:${batch.id}:${change.id}:old`,
+              }),
+            );
+          }
           for (const change of selected) {
-            if (change.kind === 'LINK_ADD') {
-              const linked = await this.linker.apply(manager, emit, change);
+            if (isLinkChange(change)) {
+              // Sổ cấn hóa đơn bắt buộc có khóa: lấy theo lô và dòng, mỗi dòng chỉ cấn một lần
+              const linked = await this.linker.apply(context, emit, change, {
+                ...command.meta,
+                idempotencyKey: `recon:${batch.id}:${change.id}`,
+              });
               Object.assign(change, linked.change);
               refresh.push(linked.refresh);
               continue;
@@ -202,6 +260,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
         ...byId.get(c.id),
         voucherId: byId.get(c.id)?.voucherId ?? c.voucherId ?? null,
       }));
+      await this.lifecycle.clearAppliedDraft(manager, batch, selected);
       await this.lifecycle.discardSiblings(manager, batch);
       return {
         data: {
@@ -247,7 +306,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
       const batch = await this.lifecycle.lock(manager, batchId, 'APPLIED');
       const applied = (
         batch.changes as ReconciliationGarageAppliedChange[]
-      ).filter((c) => c.applied && (c.kind === 'LINK_ADD' || c.voucherId));
+      ).filter((c) => c.applied && (isLinkChange(c) || c.voucherId));
       const createdIds = applied
         .filter((c) => c.kind === 'CREATE')
         .map((c) => c.voucherId as string);
@@ -259,10 +318,10 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
       const byId = new Map(vouchers.map((v) => [v.id, v]));
       const revertable: ReconciliationGarageAppliedChange[] = [];
       for (const c of applied) {
-        const ok =
-          c.kind === 'LINK_ADD'
-            ? await this.linker.canRevert(manager, c)
-            : untouchedSinceApply(byId.get(c.voucherId as string) ?? null, c);
+        const ok = isLinkChange(c)
+          ? (await this.linker.canRevert(manager, c)) &&
+            (await this.detacher.canRestore(manager, c))
+          : untouchedSinceApply(byId.get(c.voucherId as string) ?? null, c);
         if (ok) revertable.push(c);
       }
       const skipped = applied.filter((c) => !revertable.includes(c));
@@ -279,8 +338,12 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
       );
       // Gỡ liên kết trước, hủy phiếu sau (phiếu mới có thể đang gắn dòng tiền của chính lô).
       const undo = async () => {
-        for (const change of revertable.filter((c) => c.kind === 'LINK_ADD')) {
-          refresh.push(await this.linker.revert(manager, emit, change));
+        // Ngược thứ tự áp: một hóa đơn cấn nhiều khoản thì gỡ liên kết với phiếu sau cùng.
+        const linkChanges = revertable.filter(isLinkChange).reverse();
+        for (const change of linkChanges) {
+          refresh.push(
+            await this.linker.revert(context, emit, change, command.meta),
+          );
         }
         for (const change of revertable.filter((c) => c.kind === 'CREATE')) {
           await this.flow.changeVoucherStatusWithin(
@@ -292,8 +355,20 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
             caller.userId,
           );
         }
+        // Gắn lại chứng từ cũ sau cùng: lúc này phiếu và hóa đơn của lô đã nhả hết tiền
+        for (const change of linkChanges.filter(detachesLink)) {
+          refresh.push(
+            await this.detacher.restore(context, emit, change, {
+              ...command.meta,
+              idempotencyKey: `recon:${batch.id}:${change.id}:back`,
+            }),
+          );
+        }
       };
-      const scope = nettingScope(revertable);
+      const scope = {
+        ...nettingScope(revertable),
+        plannedInvoices: revertable.flatMap((c) => restoredLines(c)),
+      };
       await this.netting.around(context, command.meta, scope, undo);
       const reverted = await this.lifecycle.createRevert(
         manager,
@@ -301,6 +376,7 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
         revertable,
         caller.userId,
         {
+          channel: batch.channel,
           branchId: batch.branchId,
           dateFrom: batch.dateFrom,
           dateTo: batch.dateTo,
@@ -362,11 +438,16 @@ export class ReconciliationGarageApplyService extends AbstractFlow<GarageFlowEve
         groupSignature(current, id) !== sample.groupSignature
       );
     });
+    // Hóa đơn không nằm trong dấu của phiếu thu chi nên kiểm riêng từng liên kết sắp gỡ
+    for (const c of selected.filter(detachesLink)) {
+      if (stale.includes(c.groupId)) continue;
+      if (!(await this.detacher.isCurrent(manager, c))) stale.push(c.groupId);
+    }
     return stale.map((id) => {
       const code = selected.find((c) => c.groupId === id)?.caseCode ?? null;
       return issue(
         RECONCILIATION_STALE_ISSUE,
-        `Phiếu thu chi của ${code ?? id} đã đổi sau khi xem trước, hãy upload lại`,
+        `Thu chi hoặc chứng từ của ${code ?? id} đã đổi sau khi xem trước, hãy làm mới số liệu`,
         { ref: { type: 'CASE_GARAGE', id, code } },
       );
     });

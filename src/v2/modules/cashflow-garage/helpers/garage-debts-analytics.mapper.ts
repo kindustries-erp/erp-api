@@ -105,6 +105,7 @@ export function buildAnalyticsResponse(
       cashOut: num(t.cash_out),
       netCash: num(t.cash_in) - num(t.cash_out),
     })),
+    months: [],
     topReceivableCustomers: topCust.map(toPartner),
     topPayableSuppliers: topSupp.map(toPartner),
   };

@@ -68,7 +68,7 @@ export function toCard(report: Report, c: Row, notes: Verdicts) {
     add(
       'NEED',
       'Phải xuất hóa đơn',
-      `Khách có yêu cầu, chưa xuất ${num(c.total)}.`,
+      `Phiếu có tính VAT, chưa xuất ${num(c.total)}.`,
     );
   if (row.invoiceStatus === 'UNLINKED')
     add(
@@ -147,6 +147,7 @@ export function toCard(report: Report, c: Row, notes: Verdicts) {
   const rank = ['LINK', 'NEED', 'DUE', 'PAY'].findIndex((k) => kinds.has(k));
   return {
     c,
+    items: report.items.filter((x) => x.caseId === c.id),
     row,
     invoices,
     payments,

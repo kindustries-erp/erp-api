@@ -2,17 +2,18 @@ import type { ManagementRowForGarage } from '../../services/garage-voucher-manag
 import type { ReconciliationGarageChange } from './reconciliation-garage-changes.helper';
 import {
   checkReconciliationGarageManagementLinks,
-  toManagementLinks,
   type ReconciliationGarageVoucherLinkInfo,
 } from './reconciliation-garage-links.helper';
 
-const mismatch = (
+const link = (
   over: Partial<ReconciliationGarageChange> = {},
 ): ReconciliationGarageChange => ({
-  id: 'mismatch:c1:v1:managementCode',
-  kind: 'MISMATCH',
+  id: 'work:3:statement',
+  kind: 'LINK_ADD',
+  target: 'MANAGEMENT',
   groupId: 'c1',
   entityId: 'c1:v1',
+  voucherId: 'v1',
   field: 'managementCode',
   before: null,
   after: 'NH-001',
@@ -66,33 +67,9 @@ const ctx = (
   ...over,
 });
 
-describe('toManagementLinks', () => {
-  it('chỉ đổi ô mã dòng tiền từ trống sang có, hệ thống vẫn trống', () => {
-    const out = toManagementLinks([
-      mismatch(),
-      mismatch({ id: 'a', before: 'NH-OLD' }),
-      mismatch({ id: 'b', current: 'NH-SYS', conflict: true }),
-      mismatch({ id: 'c', after: null }),
-      mismatch({ id: 'd', field: 'amount' }),
-    ]);
-    expect(out[0]).toMatchObject({
-      kind: 'LINK_ADD',
-      target: 'MANAGEMENT',
-      voucherId: 'v1',
-      conflict: false,
-    });
-    expect(out.slice(1).map((c) => c.kind)).toEqual([
-      'MISMATCH',
-      'MISMATCH',
-      'MISMATCH',
-      'MISMATCH',
-    ]);
-  });
-});
-
 describe('checkReconciliationGarageManagementLinks', () => {
   const links = (over: Partial<ReconciliationGarageChange>[] = [{}]) =>
-    toManagementLinks(over.map((o) => mismatch(o)));
+    over.map(link);
 
   it('hợp lệ: gắn id dòng tiền, cộng tiền đã dùng', () => {
     const c = ctx();
@@ -150,21 +127,24 @@ describe('checkReconciliationGarageManagementLinks', () => {
       ]),
       ctx(),
     );
-    expect(out.changes.map((c) => c.id)).toEqual([
-      'mismatch:c1:v1:managementCode',
-    ]);
+    expect(out.changes.map((c) => c.id)).toEqual(['work:3:statement']);
     expect(out.errors).toEqual([
       {
         rowNumber: 8,
         message: expect.stringContaining('NH-001'),
-        hint: expect.stringContaining('một Mã dòng tiền'),
+        hint: expect.stringContaining('một Mã sao kê'),
         sheet: 'RECON',
       },
     ]);
   });
 
   it('không phải LINK_ADD(MANAGEMENT) thì giữ nguyên', () => {
-    const other = mismatch({ id: 'z', field: 'amount' });
+    const other = link({
+      id: 'z',
+      kind: 'MISMATCH',
+      target: null,
+      field: 'amount',
+    });
     expect(
       checkReconciliationGarageManagementLinks([other], ctx()).changes,
     ).toEqual([other]);

@@ -48,14 +48,17 @@ export class DebtDiagnosisGarageController {
   ) {}
 
   @RequirePermissions(DEBTS_READ)
-  @ApiOperation({ summary: 'Hỏi vì sao xe còn công nợ theo biển số (chỉ đọc)' })
+  @ApiOperation({
+    summary:
+      'Hỏi vì sao còn công nợ theo biển số, số phiếu dịch vụ hoặc số tiền (chỉ đọc)',
+  })
   @HttpCode(200)
   @Post('ask')
   ask(
     @Body() dto: AskDebtDiagnosisDto,
     @CurrentBranchId() branchId: string | undefined,
   ) {
-    return this.service.ask(dto.question, branchId);
+    return this.service.ask(dto, branchId);
   }
 
   @RequirePermissions(DEBTS_READ)

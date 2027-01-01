@@ -16,7 +16,7 @@ body {
     sans-serif;
 }
 main {
-  max-width: 1240px;
+  max-width: 1400px;
   margin: auto;
   padding: 22px 20px 60px;
 }
@@ -45,7 +45,7 @@ nav {
   z-index: 5;
   background: #fff;
   border-bottom: 1px solid #d9d6cf;
-  padding: 8px max(20px, calc((100vw - 1200px) / 2));
+  padding: 8px max(20px, calc((100vw - 1360px) / 2));
 }
 .chips {
   display: flex;
@@ -160,17 +160,23 @@ td .bad,
 td .over {
   display: block;
 }
-.mine[data-is='OK'] {
-  color: #17683a;
+.st {
+  display: inline-block;
+  padding: 1px 10px;
+  border-radius: 999px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  background: #eceae5;
+  color: #4a4d55;
 }
-.mine[data-is='WRONG'] {
-  color: #a83216;
-  font-weight: 600;
+.st[data-is='DOING'] {
+  background: #fde3c8;
+  color: #7f3d00;
 }
-.mine[data-is='ASK'] {
-  color: #7a5c00;
-  font-weight: 600;
+.st[data-is='DONE'] {
+  background: #d5efdd;
+  color: #14572f;
 }
 article {
   background: #fff;
@@ -538,4 +544,110 @@ footer {
     max-width: none;
     padding: 0;
   }
+}
+.views {
+  display: flex;
+  gap: 6px;
+  margin: 24px 0 10px;
+}
+.filters {
+  margin-bottom: 10px;
+}
+/* Bảng dài: cuộn trong khung, giữ tiêu đề, cột mã phiếu và hai dòng tổng */
+.tall {
+  max-height: 72vh;
+  overflow: auto;
+}
+.tall table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.tall th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.tall tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+#items td:first-child,
+#items th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #fff;
+}
+#items th:first-child {
+  z-index: 3;
+  background: #f0eee9;
+}
+#items tfoot td:first-child {
+  background: #f0eee9;
+}
+#items td:first-child small {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.more td {
+  background: #faf9f6;
+}
+.items {
+  background: #fff;
+}
+.kl {
+  width: fit-content;
+  display: block;
+  margin-bottom: 3px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.KL_OK {
+  background: #d5efdd;
+  color: #14572f;
+}
+.KL_DUE,
+.KL_PAY {
+  background: #f9ddd5;
+  color: #8f2710;
+}
+.KL_IN_OVER,
+.KL_OUT_OVER {
+  background: #fbf0c4;
+  color: #6b5200;
+}
+.KL_BANK,
+.KL_BILL {
+  background: #fde3c8;
+  color: #7f3d00;
+}
+.KL_NONE {
+  background: #eceae5;
+  color: #4a4d55;
+}
+@media print {
+  .views,
+  .filters {
+    display: none;
+  }
+  .tall {
+    max-height: none;
+    overflow: visible;
+  }
+}
+#items td.l,
+.items td.l {
+  min-width: 150px;
+  max-width: 240px;
+}
+/* Dòng chữ nhỏ dưới mã chứng từ được xuống dòng, để cột Còn lại không bị khuất */
+#items td small,
+.items td small {
+  max-width: 190px;
+  white-space: normal;
 }

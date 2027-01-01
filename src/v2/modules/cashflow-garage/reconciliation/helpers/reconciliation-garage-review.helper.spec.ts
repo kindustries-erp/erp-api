@@ -121,6 +121,7 @@ describe('buildReconciliationGarageReview', () => {
       { rowNumber: 10, cells: { caseCode: 'GR-PDV-002', amount: 1 } },
       { rowNumber: 11, cells: { caseCode: 'GR-PDV-999', amount: 1 } },
     ],
+    workRows: null,
     invoiceRows: [
       {
         rowNumber: 5,
@@ -158,7 +159,7 @@ describe('buildReconciliationGarageReview', () => {
         conflict: true,
         warning: {
           message:
-            'Mã dòng tiền "BNK-404" không tồn tại. Phiếu sẽ tạo mà không gắn sao kê',
+            'Mã sao kê "BNK-404" không tồn tại. Phiếu sẽ tạo mà không gắn sao kê',
           hint: 'gợi ý',
         },
       }),
@@ -282,6 +283,7 @@ describe('buildReconciliationGarageReview', () => {
     const out = buildReconciliationGarageReview({
       snapshot,
       parsedRows: [{ rowNumber: 8, cells: { caseCode: 'GR-PDV-001' } }],
+      workRows: null,
       invoiceRows: null,
       uploaded: [uploaded(8, 'c1', null)],
       current: { vouchers: new Map(), groups: new Map() },
@@ -291,7 +293,7 @@ describe('buildReconciliationGarageReview', () => {
     expect(out.groups[0].rows[0]).toMatchObject({
       status: 'WARNING',
       messages: [
-        { level: 'WARNING', hint: expect.stringContaining('tải file mới') },
+        { level: 'WARNING', hint: expect.stringContaining('làm mới số liệu') },
       ],
     });
   });

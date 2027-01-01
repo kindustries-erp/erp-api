@@ -54,6 +54,33 @@ const paperCase = (over: Record<string, unknown> = {}) =>
   }) as unknown as CaseDetail;
 
 describe('báo giá xe bảo hiểm', () => {
+  it('nội bộ thanh toán: có số ở cột Nội bộ, không thuế; khách trả giảm', () => {
+    const model = buildRepairQuoteModel(
+      paperCase({
+        totalAmountWithTax: 2_079_000,
+        vatAmount: 154_000,
+        insurerReceivableAmount: 1_539_000,
+        customerReceivableAmount: 540_000,
+        services: [line(1, 'Sơn', 3_250_000)],
+        quoteDetail: {
+          isInsuranceVehicle: true,
+          preTaxAmount: 3_250_000,
+          discountAmount: 325_000,
+          deductibleAmount: 1_500_000,
+          generalCommissionAmount: 1_000_000,
+          internalPaymentApplied: true,
+        },
+      }),
+    );
+    expect(model.insurance?.split).toEqual({
+      internal: { preTax: 1_000_000, tax: 0, afterTax: 1_000_000 },
+      customer: { preTax: 500_000, tax: 40_000, afterTax: 540_000 },
+      insurer: { preTax: 1_425_000, tax: 114_000, afterTax: 1_539_000 },
+      total: { preTax: 2_925_000, tax: 154_000, afterTax: 3_079_000 },
+    });
+    expect(model.totals.internalPaid).toBe(1_000_000);
+  });
+
   it('dịch vụ trước, phụ tùng sau, chia KHTT/BHTT từng dòng như tờ mẫu', () => {
     const { insurance } = buildRepairQuoteModel(paperCase());
     const rows = insurance?.rows ?? [];

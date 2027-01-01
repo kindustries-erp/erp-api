@@ -1,6 +1,7 @@
+import type { CaseMatch } from '@/v2/modules/cases-garage/services/case-question-match.service';
 import {
   groupSubjects,
-  matchSubjects,
+  subjectGroups,
   type DiagnosisSubject,
 } from './question-subject.rules';
 
@@ -19,28 +20,14 @@ const s = (
   day: '2026-10-23',
 });
 const subjects = [
-  s('1', 'GR-PDV2610-0044', '50E95703', 'PHẠM VĂN TÂN', 148_700),
-  s('2', 'GR-PDV2608-0013', '50E95703', 'PHẠM VĂN TÂN'),
-  s('3', 'GR-PDV2611-0008', '70LD00642', 'CÔNG TY TNHH ACTR'),
-  s('4', 'GR-PDV2611-0008-Copy1', '70LD00642', 'CÔNG TY TNHH ACTR', 5),
-  s('5', 'GR-PDV2611-0035', '51H32322', 'HỒ THỊ THANH DUNG', 10),
-  s('6', 'GR-PDV2611-0026', '51G63717', 'HỒ THỊ THANH DUNG', 20),
+  s('1', 'GR-PDV2610-0044', '50E95703', 'Khách A', 148_700),
+  s('2', 'GR-PDV2608-0013', '50E95703', 'Khách A'),
+  s('4', 'GR-PDV2611-0008-Copy1', '70LD00642', 'Công ty B', 5),
+  s('5', 'GR-PDV2611-0035', '51H32322', 'Khách C', 10),
+  s('6', 'GR-PDV2611-0026', '51G63717', 'Khách C', 20),
 ];
-const ids = (q: string) => matchSubjects(q, subjects).map((x) => x.id);
-
-describe('matchSubjects', () => {
-  it.each([
-    ['Vì sao xe 50E-957.03 còn nợ?', ['1', '2']],
-    ['51h 323.22', ['5']],
-    ['gr pdv2608 0013', []],
-    ['GR-PDV2611-0008-Copy1', []],
-    ['sao khách phạm văn tân còn công nợ 148.700', []],
-    ['xin chào', []],
-    ['', []],
-  ])('%s', (question, expected) => {
-    expect(ids(question)).toEqual(expected);
-  });
-});
+const match = (id: string, ...matchedBy: CaseMatch['matchedBy']) =>
+  ({ id, matchedBy, voucherCodes: [] }) as unknown as CaseMatch;
 
 it('groupSubjects gộp theo xe, nợ nhiều đứng trước', () => {
   const groups = groupSubjects(subjects);
@@ -54,5 +41,36 @@ it('groupSubjects gộp theo xe, nợ nhiều đứng trước', () => {
     caseCount: 2,
     outstanding: 148_700,
     query: '50E95703',
+  });
+});
+
+describe('subjectGroups', () => {
+  it('hỏi bằng biển số thì gộp mọi phiếu của xe, phiếu còn nợ đứng trước', () => {
+    const groups = subjectGroups(
+      [match('2', 'PLATE'), match('1', 'PLATE')],
+      subjects,
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].caseIds).toEqual(['1', '2']);
+    expect(groups[0].match).toBeUndefined();
+  });
+
+  it('hỏi bằng mã hoặc số tiền thì mỗi phiếu một lựa chọn, kể cả cùng xe', () => {
+    const groups = subjectGroups(
+      [match('1', 'TOTAL', 'RECEIPT'), match('2', 'CUSTOMER')],
+      subjects,
+    );
+    expect(groups.map((g) => [g.caseIds, g.query])).toEqual([
+      [['1'], 'GR-PDV2610-0044'],
+      [['2'], 'GR-PDV2608-0013'],
+    ]);
+    expect(groups[0].match).toMatchObject({
+      caseId: '1',
+      matchedBy: ['TOTAL', 'RECEIPT'],
+    });
+  });
+
+  it('bỏ phiếu chưa có khoản phải thu', () => {
+    expect(subjectGroups([match('9', 'CODE')], subjects)).toEqual([]);
   });
 });

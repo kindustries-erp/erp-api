@@ -25,6 +25,7 @@ Skill này giữ rule nghiệp vụ. Đối soát theo tháng và xuất trang H
 ### Trừ vào khoản nào (KINDU-6519)
 
 - Người lập phiếu tick khoản nào thì trừ đúng khoản đó: phiếu thu là Khách hàng, Bảo hiểm; phiếu chi là vật tư kho, từng NCC, hoa hồng. Không tick (phiếu cũ, phiếu đối chiếu file, modal trong phiếu dịch vụ) thì hệ thống tự chia.
+- File Excel "Đối soát thu chi & hóa đơn" (KINDU-6942): mỗi hàng là một khoản, phiếu mới điền ở hàng nào thì trừ đúng khoản của hàng đó. Chi tiết: `modules/garage-cashflow` mục "Đối soát thu chi và hóa đơn".
 - Trả quá số còn nợ thì vẫn ghi vào khoản đó, phần dư là Thu dư hoặc Chi dư; không chuyển sang Khác. Hoa hồng không được chi quá.
 - Còn phải thu và Thu dư của phiếu dịch vụ tính riêng khách, bảo hiểm rồi cộng: tiền dư của bên này không trừ vào nợ của bên kia (KINDU-6550).
 - Tiền không trừ nợ nhưng thuộc một phiếu dịch vụ: ghi ở "Khác của phiếu này" kèm lý do. Phiếu chi thì phần này vào Giá vốn của kỳ, phiếu thu chỉ ghi nhận tiền.
@@ -45,6 +46,34 @@ Skill này giữ rule nghiệp vụ. Đối soát theo tháng và xuất trang H
 - HH chung (`quoteDetail.generalCommissionAmount`), dò 7 phiếu hoàn thành từ 07/2026 (2026-12-08): cả 7 có hóa đơn và tổng hóa đơn = số phải thu, tức HH chung nằm trong số đã xuất, không bị trừ ra.
   - Chỉ `GR-PDV2610-0004` có hóa đơn riêng đúng bằng HH chung. Không được mặc định có hóa đơn riêng như vậy.
   - HH chung đang tạm đứng ngoài phải trả và chưa chia cho KH/BH, chờ kế toán. Không tự quyết.
+  - Từ 2026-12-31 (KINDU-6928) khoản này là "Nội bộ thanh toán": phiếu có `quote_detail.internalPaymentApplied` thì đã trừ vào phần khách trả, công nợ khách lấy thẳng `customer_receivable_amount`, không trừ thêm. Phiếu chưa có cờ thì theo các dòng trên.
+
+### Tiền công (chốt 2026-12-29)
+
+- Chỉ công **gia công ngoài** (thuê thợ sơn, thợ tháo lắp, gia công mâm, bọc ghế…) mới có giá vốn, khoản phải trả và phiếu chi.
+- Công thường do nhân viên công ty làm: không ghi thanh toán, không tạo khoản phải trả, giá vốn dòng công bằng 0. Lương không ghi vào phiếu dịch vụ.
+- Thấy dòng công không có giá vốn, không có phiếu chi: đúng, không báo thiếu. Thấy phiếu chi hoặc khoản phải trả cho công thường: hỏi lại.
+
+### Chi phí của phiếu không xuất hóa đơn (chốt 2026-12-30)
+
+- Phiếu dịch vụ không xuất hóa đơn thì chi phí của phiếu (phụ tùng, gia công ngoài, hoa hồng) cũng không có hóa đơn đầu vào. Không báo thiếu, không đi tìm và không cấn hóa đơn đầu vào cho các khoản này.
+- Hóa đơn mua của VinFast không thuộc garage: bỏ qua khi tìm hoặc cấn hóa đơn đầu vào cho phiếu dịch vụ.
+- Phụ tùng và gia công ngoài là hai phiếu chi riêng, không gộp.
+
+### Phương thức của phiếu chi không qua tài khoản công ty (chốt 2026-12-29)
+
+| Trường hợp | Phương thức |
+|---|---|
+| Tiền đã trả thẳng cho người nhận từ tài khoản ngoài (hoa hồng môi giới, nhà cung cấp phụ tùng…) | `Chuyển khoản khác` |
+| Nhân viên ứng tiền trả trước, gồm cả khoản công ty chưa trả mà nhân viên đã ứng | `Khác` |
+| Cấn trừ: người nhận tự giữ lại từ tiền khách trả, công ty không chuyển tiền | `Khác`, ghi chú bắt đầu bằng `Cấn trừ:` |
+
+- `Khác` chỉ dùng cho hai trường hợp trên, không dùng cho khoản chi ngoài tài khoản công ty nói chung.
+- Hoa hồng cấn trừ giữ loại hoa hồng (`5.`, `6.x`). Không chọn loại `8. Cấn trừ`, vì loại đó trừ vào khoản phải trả nhà cung cấp.
+- Cả ba trường hợp không gắn sao kê công ty.
+- Phiếu nhân viên ứng: loại `7. Ứng trước`, ghi chú nêu tên người ứng và công ty cần hoàn lại. Người dùng xác nhận khoản nào do nhân viên ứng, không tự suy ra từ tên khoản.
+- Khi công ty hoàn tiền cho nhân viên: lập phiếu chi riêng, không gắn phiếu dịch vụ, vì phiếu ứng đã trừ khoản phải trả. Trước khi hoàn, đối chiếu các lần tạm ứng và hoàn ứng của người đó để không trả hai lần.
+- Hoa hồng luôn có phiếu chi riêng, không gộp với tiền nhà cung cấp.
 
 ## 5. Sao kê (chỉ phiếu có hóa đơn)
 
@@ -66,6 +95,10 @@ Chỉ ghi khi người dùng xác nhận. Không gắn sao kê, không cấn tr�
 | Khách chuyển nhầm tài khoản không có trong ERP | `Chuyển khoản` | Số tài khoản nhận, mã giao dịch, nội dung CK, và `cần chuyển vào tài khoản công ty vì có xuất HĐ` |
 
 Khi có sao kê chuyển về thì gắn và cấn trừ sau.
+
+Tài khoản cá nhân tên "Vương Ngọc Quí" (chốt 2026-12-30): "anh Quí", "a Vương", "VUONG NGOC QUI" trong ghi chú hay sao kê là cùng một người. Khi ghi chú và báo cáo, thống nhất ghi "anh Vương": `Đã thu qua TK anh Vương -> cần chuyển vào tài khoản công ty vì có xuất HĐ`.
+
+Phiếu thu kiểu này từng bị hủy vì không có sao kê (đợt 2026-12-09, KINDU-3911) thì phải thu của khách hiện lại dù khách đã trả. Người dùng xác nhận tiền vào tài khoản cá nhân thì ghi nhận lại theo bảng trên. Người giữ tiền chuyển về một lần cho nhiều phiếu thu: gắn cùng dòng sao kê đó cho các phiếu, tổng không vượt số tiền của dòng.
 
 ## 6. Gắn sao kê và cấn trừ hóa đơn (V2)
 

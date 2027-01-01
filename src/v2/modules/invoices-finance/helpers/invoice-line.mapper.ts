@@ -1,3 +1,5 @@
+import type { BranchSummaryRow } from '@/v2/core/platform/branches';
+
 import { InvoiceLineListItemDto } from '../dto/invoice-line-list.dto';
 import type { InvoiceLineRow } from './invoice-line-source.sql';
 
@@ -7,7 +9,9 @@ const optionalNumber = (value: string | null): number | undefined =>
 /** Số lấy nguyên từ SQL, không tính lại, để ô hiển thị luôn khớp bộ lọc và dòng tổng. */
 export function toInvoiceLineListItem(
   row: InvoiceLineRow,
+  branches: ReadonlyMap<string, BranchSummaryRow> = new Map(),
 ): InvoiceLineListItemDto {
+  const branchIds = row.branch_ids ?? [];
   return {
     id: row.id,
     extraData: {},
@@ -16,6 +20,13 @@ export function toInvoiceLineListItem(
     serialNo: row.serial_no ?? undefined,
     invoiceDate: row.invoice_date_text ?? undefined,
     direction: row.direction,
+    partner: row.partner ?? undefined,
+    taxCode: row.partner_tax_code ?? undefined,
+    branchIds,
+    branches: branchIds.flatMap((id) => {
+      const branch = branches.get(id);
+      return branch ? [branch] : [];
+    }),
     taxInvoiceStatus: row.tax_invoice_status ?? undefined,
     isCounted: row.is_counted,
     lineNo: row.line_no ?? undefined,

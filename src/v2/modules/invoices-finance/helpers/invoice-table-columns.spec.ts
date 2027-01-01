@@ -5,6 +5,11 @@ import {
   takeInvoiceBranchFilter,
   INVOICE_SEARCH_COLUMNS,
 } from './invoice-table-columns';
+import { INVOICE_LINE_COLUMNS } from './invoice-line-columns';
+import {
+  INVOICE_LINE_ITEM_COLUMNS,
+  takeInvoiceDateRange,
+} from './invoice-line-items.sql';
 
 describe('invoice-table-columns', () => {
   it('resolves partner and tax code by direction', () => {
@@ -110,5 +115,40 @@ describe('INVOICE_SEARCH_COLUMNS', () => {
       "to_char(e.invoiceDate, 'DD/MM/YYYY')",
     );
     expect(INVOICE_SEARCH_COLUMNS).toContain('e.buyerPersonalName');
+  });
+});
+
+describe('Kỳ của hóa đơn', () => {
+  it.each([
+    ['hóa đơn', INVOICE_TABLE_COLUMNS],
+    ['dòng hàng', INVOICE_LINE_COLUMNS],
+    ['mặt hàng', INVOICE_LINE_ITEM_COLUMNS],
+  ])('bảng theo %s: cùng cột với ngày hóa đơn', (_, columns) => {
+    expect(columns.periodDate).toEqual(columns.invoiceDate);
+  });
+
+  it('theo mặt hàng: lấy phần giao của Kỳ và ngày hóa đơn, bỏ khỏi bộ lọc sau gom', () => {
+    const other = { from: '2026-01-01' };
+    const december = { from: '2026-12-01', to: '2026-12-31' };
+    const take = (dateRanges: Record<string, { from?: string; to?: string }>) =>
+      takeInvoiceDateRange({ dateRanges });
+
+    expect(take({ periodDate: december, other })).toEqual({
+      payload: { dateRanges: { other } },
+      range: december,
+    });
+    expect(
+      take({
+        periodDate: december,
+        invoiceDate: { from: '2026-11-10', to: '2026-12-10' },
+      }).range,
+    ).toEqual({ from: '2026-12-01', to: '2026-12-10' });
+    expect(
+      take({
+        periodDate: december,
+        invoiceDate: { from: '2026-12-05', to: '' },
+      }).range,
+    ).toEqual({ from: '2026-12-05', to: '2026-12-31' });
+    expect(take({}).range).toEqual({});
   });
 });

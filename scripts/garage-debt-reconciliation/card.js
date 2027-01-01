@@ -1,6 +1,14 @@
 (() => {
-  const { LABELS, state, painters, change, verdictOf, decided, sync } =
+  const { LABELS, state, painters, change, verdictOf, sync } =
     createReviewStore();
+  // Chỉ Đúng mới là chốt xong; Sai và Hỏi lại còn việc phải làm
+  const STATUS = { OPEN: 'Chưa chốt', DOING: 'Đang xử lý', DONE: 'Đã chốt' };
+  const statusOf = (a) =>
+    ({ OK: 'DONE', WRONG: 'DOING', ASK: 'DOING' })[verdictOf(a)] || 'OPEN';
+  const inGroup = (a, g) =>
+    !g ||
+    (a.dataset.g.split(' ').includes(g) &&
+      (g !== 'TODO' || statusOf(a) !== 'DONE'));
   const fmt = (n) => Math.round(n).toLocaleString('vi-VN');
   const plain = (s) =>
     s
@@ -15,24 +23,55 @@
       r,
     ]),
   );
+  // Bảng Đối soát: mỗi khoản một hoặc nhiều hàng, lọc theo kết luận và hạng mục
+  const items = [...document.querySelectorAll('#items tbody tr')];
+  const itemsOf = new Map(cards.map((a) => [a.id, []]));
+  items.forEach((r) => itemsOf.get(r.dataset.for)?.push(r));
+  const itemMatches = (r, v = filters.v, c = filters.c) =>
+    [v, c].every((tag) => !tag || r.dataset.t.split(' ').includes(tag));
   const search = document.querySelector('[type=search]');
-  const filters = { g: 'TODO', m: '' };
+  const filters = { g: 'TODO', m: '', v: '', c: '' };
   const words = new Map(cards.map((a) => [a, plain(a.textContent)]));
 
   const refresh = () => {
     const q = plain(search.value.trim());
     const shown = cards.filter((a) => {
-      const v = verdictOf(a);
       const ok =
-        (!filters.g || a.dataset.g.split(' ').includes(filters.g)) &&
-        (!filters.m ||
-          (filters.m === 'TODO' ? !decided(a) : v === filters.m)) &&
+        inGroup(a, filters.g) &&
+        (!filters.m || statusOf(a) === filters.m) &&
+        ((!filters.v && !filters.c) ||
+          itemsOf.get(a.id).some((r) => itemMatches(r))) &&
         `${words.get(a)} ${plain(state[a.dataset.key]?.note || '')}`.includes(
           q,
         );
       a.hidden = !ok;
       lines.get(a.id).hidden = !ok;
       return ok;
+    });
+    const open = new Set(shown.map((a) => a.id));
+    items.forEach((r) => {
+      r.hidden = !open.has(r.dataset.for) || !itemMatches(r);
+    });
+    // Lọc mất hàng đầu của phiếu thì hàng hiện đầu tiên phải có mã phiếu
+    itemsOf.forEach((list) => {
+      const code = list[0]?.cells[0].innerHTML;
+      const top = list.find((r) => !r.hidden);
+      list.slice(1).forEach((r) => {
+        r.cells[0].innerHTML = r === top ? code : '';
+      });
+    });
+    document.querySelectorAll('#items tfoot tr').forEach((tr) => {
+      const rows = items.filter(
+        (r) => !r.hidden && r.dataset.dir === tr.dataset.dir,
+      );
+      tr.querySelectorAll('[data-total]').forEach((td) => {
+        td.textContent = fmt(
+          rows.reduce(
+            (t, r) => t + Number(r.dataset[td.dataset.total] || 0),
+            0,
+          ),
+        );
+      });
     });
     document.getElementById('shown').textContent = shown.length
       ? `Đang hiện ${shown.length} trong ${cards.length} phiếu.`
@@ -60,7 +99,19 @@
   };
   const progress = () => {
     document.getElementById('progress').textContent =
-      `Đã chốt ${cards.filter(decided).length}/${cards.length}`;
+      `Đã chốt ${cards.filter((a) => statusOf(a) === 'DONE').length}/${cards.length}`;
+    // Số trên nút đổi theo lựa chọn vừa bấm
+    document.querySelectorAll('[data-k]').forEach((b) => {
+      const { k, f } = b.dataset;
+      const n =
+        k === 'v' || k === 'c'
+          ? items.filter((r) => 'first' in r.dataset && itemMatches(r, f, ''))
+              .length
+          : cards.filter((a) =>
+              k === 'g' ? inGroup(a, f) : !f || statusOf(a) === f,
+            ).length;
+      b.textContent = `${b.textContent.replace(/ \(\d+\)$/, '')} (${n})`;
+    });
   };
   cards.forEach((a) => {
     const { key } = a.dataset;
@@ -72,10 +123,18 @@
         b.setAttribute('aria-pressed', b.dataset.pick === v),
       );
       a.querySelector('.seen').hidden = v !== 'SEEN';
-      a.classList.toggle('done', decided(a));
+      const st = statusOf(a);
+      a.classList.toggle('done', st === 'DONE');
+      const badge = a.querySelector('.st');
+      badge.textContent = STATUS[st];
+      badge.dataset.is = st;
       const td = lines.get(a.id).querySelector('.mine');
-      td.textContent = LABELS[v];
-      td.dataset.is = v;
+      td.replaceChildren(badge.cloneNode(true));
+      if (LABELS[v] && st !== 'DONE') {
+        const pick = document.createElement('small');
+        pick.textContent = LABELS[v];
+        td.append(pick);
+      }
       const text = state[key]?.note || '';
       if (note.value !== text) note.value = text;
     };
@@ -103,8 +162,23 @@
   document.querySelectorAll('[data-k]').forEach((b) => {
     b.onclick = () => {
       const { k, f } = b.dataset;
-      filters[k] = k === 'm' && filters.m === f ? '' : f;
+      filters[k] = f;
+      // Lọc theo khoản là tìm trong cả tháng, không chỉ trong nhóm Cần xem
+      if ((k === 'v' || k === 'c') && f && filters.g === 'TODO') filters.g = '';
+      // Phiếu đã chốt không có trong Cần xem: bỏ bộ lọc kia để khỏi ra danh sách trống
+      if (filters.g === 'TODO' && filters.m === 'DONE')
+        filters[k === 'm' ? 'g' : 'm'] = '';
       refresh();
+    };
+  });
+  document.querySelectorAll('[data-view]').forEach((b) => {
+    b.onclick = () => {
+      document
+        .querySelectorAll('[data-view]')
+        .forEach((x) => x.setAttribute('aria-pressed', x === b));
+      document.querySelectorAll('[data-panel]').forEach((p) => {
+        p.hidden = p.dataset.panel !== b.dataset.view;
+      });
     };
   });
   // Bật tắt tô màu, nhớ theo trình duyệt
@@ -141,7 +215,7 @@
     );
     if (!a) return;
     if (a.hidden) {
-      filters.g = filters.m = search.value = '';
+      filters.g = filters.m = filters.v = filters.c = search.value = '';
       refresh();
     }
     a.scrollIntoView();

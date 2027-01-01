@@ -51,7 +51,10 @@ type CaseDebtSource = Pick<
   | 'excludeFromDebt'
   | 'kgaraDeletedAt'
   | 'rawData'
->;
+> & {
+  /** Tổng và phần bảo hiểm trả đã sửa trên V2; có thì thay số KGara khi dựng nợ phải thu. */
+  v2Receivable?: { total: number; insurer: number } | null;
+};
 
 const dateOnly = (d: Date | string | null | undefined): string | null =>
   d ? new Date(d).toISOString().slice(0, 10) : null;
@@ -104,8 +107,11 @@ export function buildCaseDebtOrigins(
   };
   const out: UpsertDebtOriginCommand[] = [];
 
-  const net = toMoney(resolveStoredNetPayable(c));
-  const insurance = Math.min(net, toMoney(insuranceReceivable(c.rawData)));
+  const net = toMoney(c.v2Receivable?.total ?? resolveStoredNetPayable(c));
+  const insurance = Math.min(
+    net,
+    toMoney(c.v2Receivable?.insurer ?? insuranceReceivable(c.rawData)),
+  );
   if (insurance > 0) {
     out.push({
       ...common,

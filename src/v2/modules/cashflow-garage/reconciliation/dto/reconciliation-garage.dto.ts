@@ -16,12 +16,12 @@ import {
   Min,
 } from 'class-validator';
 
-import { RECONCILIATION_GARAGE_MAX_CASES } from '../helpers/reconciliation-garage-columns';
+import { RECONCILIATION_GARAGE_WEB_MAX_CASES } from '../helpers/reconciliation-garage-columns';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Tải file: theo kỳ (ngày phát sinh PDV) hoặc theo danh sách PDV. */
-export class ExportReconciliationGarageDto {
+/** Phạm vi đối soát: theo kỳ (ngày phát sinh PDV) hoặc theo danh sách PDV. */
+export class OpenReconciliationGarageDto {
   @ApiPropertyOptional({ example: '2026-12-01' })
   @IsOptional()
   @Matches(DATE_ONLY)
@@ -36,7 +36,7 @@ export class ExportReconciliationGarageDto {
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(RECONCILIATION_GARAGE_MAX_CASES)
+  @ArrayMaxSize(RECONCILIATION_GARAGE_WEB_MAX_CASES)
   @IsUUID('all', { each: true })
   caseIds?: string[];
 }

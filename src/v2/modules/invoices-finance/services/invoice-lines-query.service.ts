@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 
 import { toPaginatedResult } from '@/common/utils/paginated-result';
+import { applyBranchIdsFilter } from '@/common/utils/branch-ids-filter.util';
 import { applyMultiKeywordMultiFieldFilter } from '@/common/utils/query-builder.util';
 import {
   applyDateBounds,
@@ -14,13 +15,16 @@ import {
   parseOptionsFilterPayload,
   parseSummaryKeys,
   resolveTableColumn,
+  type TableFilterPayload,
   type TableOptionsPage,
 } from '@/common/utils/table-query';
+import { findBranchSummaries } from '@/v2/core/platform/branches';
 
 import {
   ColumnOptionsInvoiceLinesDto,
   QueryInvoiceLinesDto,
 } from '../dto/query-invoice-lines.dto';
+import type { InvoiceLineListItemDto } from '../dto/invoice-line-list.dto';
 import { toInvoiceLineListItem } from '../helpers/invoice-line.mapper';
 import {
   INVOICE_LINE_COLUMNS,
@@ -32,6 +36,7 @@ import {
   invoiceLineSourceSql,
   type InvoiceLineRow,
 } from '../helpers/invoice-line-source.sql';
+import { takeInvoiceBranchFilter } from '../helpers/invoice-table-columns';
 
 const toPage = (value: number | undefined): number =>
   Math.max(1, Number(value) || 1);
@@ -68,7 +73,7 @@ export class InvoiceLinesQueryService {
     ]);
     const { total, ...extraData } = counts;
     return toPaginatedResult(
-      rows.map(toInvoiceLineListItem),
+      await this.toListItems(rows),
       page,
       pageSize,
       total,
@@ -88,10 +93,9 @@ export class InvoiceLinesQueryService {
     if (!column) return emptyOptionsPage(page, pageSize);
 
     const qb = this.baseQuery(query, scopeBranchId);
-    applyTableFilters(
+    this.applyColumnFilters(
       qb,
       parseOptionsFilterPayload(query.filters),
-      INVOICE_LINE_COLUMNS,
       'col_opt',
       query.column,
     );
@@ -113,12 +117,7 @@ export class InvoiceLinesQueryService {
         'line_search',
       );
     }
-    applyTableFilters(
-      qb,
-      parseListFilterPayload(query),
-      INVOICE_LINE_COLUMNS,
-      'line',
-    );
+    this.applyColumnFilters(qb, parseListFilterPayload(query), 'line');
     applyDateBounds(
       qb,
       'l.invoice_date',
@@ -127,6 +126,15 @@ export class InvoiceLinesQueryService {
       'line_date',
     );
     return qb;
+  }
+
+  /** Dòng trả ra kèm mã, tên chi nhánh (nạp một query cho cả lượt). */
+  async toListItems(rows: InvoiceLineRow[]): Promise<InvoiceLineListItemDto[]> {
+    const branches = await findBranchSummaries(
+      this.dataSource.manager,
+      rows.flatMap((row) => row.branch_ids ?? []),
+    );
+    return rows.map((row) => toInvoiceLineListItem(row, branches));
   }
 
   /** Sắp xếp ổn định: mặc định hóa đơn mới trước, trong hóa đơn theo thứ tự dòng. */
@@ -163,6 +171,25 @@ export class InvoiceLinesQueryService {
       );
     }
     return qb;
+  }
+
+  /** Chi nhánh lưu dạng mảng nên lọc riêng, các cột còn lại theo whitelist. */
+  private applyColumnFilters(
+    qb: SelectQueryBuilder<ObjectLiteral>,
+    filters: TableFilterPayload,
+    prefix: string,
+    exceptColumn?: string,
+  ): void {
+    const { payload, branchValues } = takeInvoiceBranchFilter(filters);
+    if (branchValues.length) {
+      applyBranchIdsFilter(
+        qb,
+        branchValues,
+        `${prefix}BranchIds`,
+        'l.branch_ids',
+      );
+    }
+    applyTableFilters(qb, payload, INVOICE_LINE_COLUMNS, prefix, exceptColumn);
   }
 
   /** Một query cho tổng số dòng, phần đã loại khỏi tổng và số hóa đơn có tổng dòng lệch. */

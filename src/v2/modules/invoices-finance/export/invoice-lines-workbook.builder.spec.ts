@@ -21,6 +21,10 @@ const line = (over: Partial<InvoiceLineListItemDto>) =>
     vatAmount: 8,
     totalAmount: 108,
     computedFields: [],
+    partner: 'Cty A',
+    taxCode: '0300000001',
+    taxInvoiceStatus: 1,
+    branches: [{ id: 'b', code: 'PQ', name: 'Phổ Quang' }],
     ...over,
   }) as InvoiceLineListItemDto;
 
@@ -76,7 +80,7 @@ describe('buildInvoiceLinesWorkbook', () => {
     expect(detail.cell(4, 'Số tự tính').value).toBe('Thuế GTGT');
     expect(detail.cell(5, 'Tính vào tổng').value).toBe('Không');
     expect(detail.cell(7, 'Thành tiền').value).toMatchObject({
-      formula: 'SUMIF(O4:O6,"Có",N4:N6)',
+      formula: 'SUMIF(S4:S6,"Có",P4:P6)',
       result: 98,
     });
   });
@@ -95,5 +99,13 @@ describe('buildInvoiceLinesWorkbook', () => {
   it('không có dòng nào vẫn ra file, tổng bằng 0', async () => {
     const { detail } = await open([], []);
     expect(detail.cell(4, 'Thành tiền').value).toBe(0);
+  });
+
+  it('sheet dòng hàng có đối tác, MST, trạng thái và chi nhánh', async () => {
+    const { detail } = await open([line({})]);
+    expect(detail.cell(4, 'Đối tác').value).toBe('Cty A');
+    expect(detail.cell(4, 'MST').value).toBe('0300000001');
+    expect(detail.cell(4, 'Trạng thái HĐ').value).toBe('Mới');
+    expect(detail.cell(4, 'Chi nhánh').value).toBe('Phổ Quang');
   });
 });

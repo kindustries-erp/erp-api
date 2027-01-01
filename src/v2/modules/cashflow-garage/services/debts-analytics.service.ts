@@ -6,10 +6,11 @@ import type { DebtGroupBy } from '../helpers/debt-group.sql';
 import { buildAnalyticsResponse } from '../helpers/garage-debts-analytics.mapper';
 import { parseDebtDate } from '../helpers/garage-debt-date.helper';
 import {
-  ledgerMonthlyPaidQuery,
+  ledgerMonthlyQuery,
   ledgerTopGroups,
   ledgerTotalsQuery,
   mergeMonthlyCash,
+  mergeMonthlyDebts,
 } from '../helpers/ledger-analytics.helper';
 import { debtLedgerScope } from './debt-group-query.service';
 
@@ -40,11 +41,11 @@ export class DebtsAnalyticsService {
     });
     const groupBy = input.groupBy ?? 'vehicle';
 
-    const [rec, pay, cashIn, cashOut, topRec, topPay] = await Promise.all([
+    const [rec, pay, recMonths, payMonths, topRec, topPay] = await Promise.all([
       ledgerTotalsQuery(this.ds, 'RECEIVABLE', scope).getRawOne(),
       ledgerTotalsQuery(this.ds, 'PAYABLE', scope).getRawOne(),
-      ledgerMonthlyPaidQuery(this.ds, 'RECEIVABLE', scope).getRawMany(),
-      ledgerMonthlyPaidQuery(this.ds, 'PAYABLE', scope).getRawMany(),
+      ledgerMonthlyQuery(this.ds, 'RECEIVABLE', scope).getRawMany(),
+      ledgerMonthlyQuery(this.ds, 'PAYABLE', scope).getRawMany(),
       ledgerTopGroups(this.ds, 'RECEIVABLE', groupBy, scope),
       ledgerTopGroups(this.ds, 'PAYABLE', groupBy, scope),
     ]);
@@ -52,12 +53,13 @@ export class DebtsAnalyticsService {
     const res = buildAnalyticsResponse(
       rec ?? {},
       pay ?? {},
-      mergeMonthlyCash(cashIn, cashOut),
+      mergeMonthlyCash(recMonths, payMonths),
       [],
       [],
     );
     return {
       ...res,
+      months: mergeMonthlyDebts(recMonths, payMonths),
       topReceivableCustomers: topRec,
       topPayableSuppliers: topPay,
     };

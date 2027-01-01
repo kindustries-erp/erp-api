@@ -6,6 +6,10 @@ import { CaseDataWarning } from '../rules/case-warnings.rules';
 import {
   COMPUTED_WARNING_SQL,
   COST_SQL,
+  CUSTOMER_OUTSTANDING_SQL,
+  CUSTOMER_PAID_SQL,
+  INSURER_OUTSTANDING_SQL,
+  INSURER_PAID_SQL,
   OUTSTANDING_SQL,
   OVER_COLLECTED_SQL,
   PAID_OUT_SQL,
@@ -44,30 +48,84 @@ function applyWarningFilter(qb: Qb, values: string[]): void {
 
 const RECEIVABLE_TOTAL_SQL = 'COALESCE("c"."total_amount_with_tax", 0)';
 
-/**
- * Tình trạng thu/chi so số đã thu (đã trả) với tổng, mọi trạng thái phiếu: `UNPAID` chưa thu và tổng > 0,
- * `PARTIAL` đã thu mà còn thiếu, `PAID` đã thu bằng tổng (> 0), `OVER` có phần dư. Giá trị lạ bị bỏ qua.
- * Có `over` (phần dư tính riêng từng bên) thì một phiếu có thể vừa `PARTIAL` vừa `OVER`: khách dư, bảo hiểm còn nợ.
- */
-export function paymentStatusSql(
-  paid: string,
-  total: string,
+/** Nối OR các điều kiện được chọn; giá trị lạ (kể cả tên thuộc tính có sẵn) bị bỏ qua. */
+const anyOf = (
+  conds: Record<string, string>,
   values: string[],
-  over?: string,
-): string | null {
-  const conds: Record<string, string> = {
-    UNPAID: `(${paid} <= 0 AND ${total} > 0)`,
-    PARTIAL: over
-      ? `(${paid} > 0 AND ${total} - ${paid} + ${over} > 0)`
-      : `(${paid} > 0 AND ${paid} < ${total})`,
-    PAID: `(${total} > 0 AND ${paid} = ${total}${over ? ` AND ${over} <= 0` : ''})`,
-    OVER: over ? `(${over} > 0)` : `(${paid} > ${total})`,
-  };
+): string | null => {
   const cond = [...new Set(values)]
     .filter((v) => Object.hasOwn(conds, v))
     .map((v) => conds[v]);
   return cond.length ? `(${cond.join(' OR ')})` : null;
+};
+
+/**
+ * Tình trạng chi so số đã trả với tổng: `UNPAID` chưa trả và tổng > 0, `PARTIAL` đã trả mà còn thiếu, `PAID`
+ * đã trả bằng tổng (> 0), `OVER` trả dư.
+ */
+export const paymentStatusSql = (
+  paid: string,
+  total: string,
+  values: string[],
+): string | null =>
+  anyOf(
+    {
+      UNPAID: `(${paid} <= 0 AND ${total} > 0)`,
+      PARTIAL: `(${paid} > 0 AND ${paid} < ${total})`,
+      PAID: `(${total} > 0 AND ${paid} = ${total})`,
+      OVER: `(${paid} > ${total})`,
+    },
+    values,
+  );
+
+interface ReceivableSql {
+  paid: string;
+  total: string;
+  /** Còn phải thu; NULL khi phiếu chưa hoàn thành. */
+  outstanding: string;
+  /** Phần thu dư; chỉ có ở tổng cả phiếu. */
+  over?: string;
 }
+
+/**
+ * Tình trạng thu theo số còn phải thu, khớp chữ trong ô của danh sách: chưa có số còn lại thì `NOT_COMPLETED`,
+ * không lẫn vào `UNPAID`. Phần dư tính riêng từng bên nên một phiếu có thể vừa `PARTIAL` vừa `OVER`: khách
+ * dư, bảo hiểm còn nợ.
+ */
+export const receivableStatusSql = (
+  { paid, total, outstanding, over }: ReceivableSql,
+  values: string[],
+): string | null =>
+  anyOf(
+    {
+      NOT_COMPLETED: `(${total} > 0 AND ${outstanding} IS NULL)`,
+      UNPAID: `(${outstanding} > 0 AND ${paid} <= 0)`,
+      PARTIAL: `(${outstanding} > 0 AND ${paid} > 0)`,
+      PAID: `(${total} > 0 AND ${outstanding} <= 0${over ? ` AND ${over} <= 0` : ''})`,
+      ...(over && { OVER: `(${over} > 0)` }),
+    },
+    values,
+  );
+
+/** Khóa lọc tình trạng thu: cả phiếu, khách, bảo hiểm. */
+const RECEIVABLE_STATUS_FILTERS: Record<string, ReceivableSql> = {
+  receivableStatus: {
+    paid: PAID_SQL,
+    total: RECEIVABLE_TOTAL_SQL,
+    outstanding: OUTSTANDING_SQL,
+    over: OVER_COLLECTED_SQL,
+  },
+  customerReceivableStatus: {
+    paid: CUSTOMER_PAID_SQL,
+    total: 'COALESCE("c"."customer_receivable_amount", 0)',
+    outstanding: CUSTOMER_OUTSTANDING_SQL,
+  },
+  insurerReceivableStatus: {
+    paid: INSURER_PAID_SQL,
+    total: 'COALESCE("c"."insurer_receivable_amount", 0)',
+    outstanding: INSURER_OUTSTANDING_SQL,
+  },
+};
 
 /** Bộ lọc đặc thù của danh sách vụ việc không phải cột đơn (tab trạng thái, tiến độ thu, loại trừ, HĐ liên kết, HĐ Viettel, cảnh báo). */
 export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
@@ -90,15 +148,10 @@ export function applyCaseSpecialFilters(qb: Qb, filters: Filters): void {
     if (progress.includes('UNPAID')) cond.push(`(${paid} <= 0 AND ${out} > 0)`);
     if (cond.length) qb.andWhere(`(${cond.join(' OR ')})`);
   }
-  const receivable = filters.receivableStatus?.length
-    ? paymentStatusSql(
-        PAID_SQL,
-        RECEIVABLE_TOTAL_SQL,
-        filters.receivableStatus,
-        OVER_COLLECTED_SQL,
-      )
-    : null;
-  if (receivable) qb.andWhere(receivable);
+  for (const [key, sql] of Object.entries(RECEIVABLE_STATUS_FILTERS)) {
+    const cond = receivableStatusSql(sql, filters[key] ?? []);
+    if (cond) qb.andWhere(cond);
+  }
   // Chi: chỉ phiếu đã ghi nhận chi phí (cùng điều kiện với Còn phải trả).
   const payable = filters.payableStatus?.length
     ? paymentStatusSql(PAID_OUT_SQL, PAYABLE_SQL, filters.payableStatus)

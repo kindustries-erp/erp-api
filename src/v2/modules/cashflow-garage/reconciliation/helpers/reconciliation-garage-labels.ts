@@ -1,6 +1,6 @@
 import type { CashflowVoucherStatus } from '@/v2/core/data/cashflow-vouchers';
 
-/** Nhãn trong file ↔ mã lưu DB. Giữ khớp nhãn web (`garageCaseVouchers.locale.ts`). */
+/** Nhãn hiển thị ↔ mã lưu DB. Giữ khớp nhãn web (`garageCaseVouchers.locale.ts`). */
 export const RECONCILIATION_GARAGE_TYPE_LABELS = {
   RECEIPT: 'Thu',
   PAYMENT: 'Chi',

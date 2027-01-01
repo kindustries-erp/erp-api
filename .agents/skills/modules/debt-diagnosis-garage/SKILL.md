@@ -1,6 +1,6 @@
 ---
 name: debt-diagnosis-garage
-description: Chat tra cứu theo biển số vì sao xe garage còn công nợ (src/v2/modules/debt-diagnosis-garage, API /api/v2/debt-diagnosis-garage). Rule kiểm tra hóa đơn, phiếu thu phải gắn sao kê, phiếu không xuất hóa đơn xét theo phiếu thu, dò tiền theo biển số và tên người gửi, xác nhận dòng sao kê. Đọc trước khi sửa rule chẩn đoán hoặc thêm dấu hiệu dò tiền.
+description: Chat tra cứu theo biển số, số phiếu dịch vụ hoặc số tiền vì sao xe garage còn công nợ (src/v2/modules/debt-diagnosis-garage, API /api/v2/debt-diagnosis-garage). Rule kiểm tra hóa đơn, phiếu thu phải gắn sao kê, phiếu không xuất hóa đơn xét theo phiếu thu, dò tiền theo biển số và tên người gửi, xác nhận dòng sao kê. Đọc trước khi sửa rule chẩn đoán hoặc thêm dấu hiệu dò tiền.
 ---
 
 # Chẩn đoán công nợ garage
@@ -9,14 +9,19 @@ description: Chat tra cứu theo biển số vì sao xe garage còn công nợ (
 
 | Endpoint | Việc |
 | :--- | :--- |
-| `POST /ask` `{ question }` | Chỉ đọc. Chỉ nhận biển số xe trong câu hỏi. Trả `DIAGNOSIS`, `CHOICES` (câu hỏi có nhiều biển số) hoặc `NOT_FOUND` |
+| `POST /ask` `{ question, caseId? }` | Chỉ đọc. Nhận biển số, số phiếu dịch vụ, số tiền; có `caseId` thì trả lời đúng phiếu đó. Trả `DIAGNOSIS`, `CHOICES`, `NO_DEBT` hoặc `NOT_FOUND` |
 | `POST /confirmations` `{ caseId, managementId, party }` | Ghi nhận dòng tiền đúng là của khách hoặc bảo hiểm |
 | `DELETE /confirmations/:id` | Bỏ xác nhận, xóa mềm |
 | `POST /receipts` `{ managementId, party, caseSplits, partnerName, paymentContent?, note?, qr*?, dryRun? }` | Lập phiếu thu từ dòng tiền. Quyền `garage_cashflow:create`, bắt buộc `Idempotency-Key`, trả `FlowResult` |
 
 Xác nhận lưu ở `debt_diagnosis_confirmations_garage`, không đổi công nợ, phiếu thu, cấn trừ.
 
-Mã phiếu và tên khách không được nhận (`helpers/question-subject.rules.ts`), module không gọi AI. Phiếu không có biển số không hỏi được.
+Nhận dạng câu hỏi (2026-12-30, KINDU-6873, `helpers/question-subject.rules.ts`), module không gọi AI:
+
+- Thử lần lượt biển số, số phiếu, số tiền; dừng ở mức đầu tiên có kết quả. Tên khách không được nhận.
+- Số phiếu và số tiền chỉ trả lời đúng phiếu khớp, không kéo các phiếu khác cùng xe. Việc tìm phiếu dùng `CaseQuestionMatchService` của `cases-garage`.
+- Nhiều phiếu khớp trả `CHOICES`, mỗi lựa chọn có `match { caseId, caseCode, matchedBy, voucherCodes }`.
+- Có phiếu nhưng chưa có khoản phải thu trả `NO_DEBT { cases, total }`, không trả `NOT_FOUND`.
 
 ### Lập phiếu thu từ dòng tiền (`services/debt-diagnosis-receipt.service.ts`)
 
@@ -53,4 +58,4 @@ Quét chỉ đọc 233 phiếu có phải thu trên `erp_greenway_production_clo
 
 ## 6. Chấm liên kết khi đối soát theo tháng
 
-`helpers/reconciliation-grade.rules.ts` chấm liên kết hóa đơn và sao kê (Đúng, Cần xem, Sai), dùng lại `bankLineSignals`. Chỉ script chỉ đọc `scripts/reconcile-garage-debts.ts` gọi, API không dùng. `helpers/reconciliation-highlight.rules.ts` so thông tin trùng giữa phiếu, sao kê, hóa đơn để tô màu trên trang, không tham gia chấm. Quy trình: skill `erp-garage-debt-reconciliation`.
+`helpers/reconciliation-grade.rules.ts` chấm liên kết hóa đơn và sao kê (Đúng, Cần xem, Sai), dùng lại `bankLineSignals`. Chỉ script chỉ đọc `scripts/reconcile-garage-debts.ts` gọi, API không dùng. `helpers/reconciliation-highlight.rules.ts` so thông tin trùng giữa phiếu, sao kê, hóa đơn để tô màu trên trang, không tham gia chấm. `helpers/reconciliation-document.rules.ts` xác định chứng từ trong kỳ chưa gắn, dùng một phần, dùng hết hay dùng vượt (KINDU-7002). Quy trình: skill `erp-garage-debt-reconciliation`.

@@ -116,3 +116,80 @@ SELECT da.debt_id AS "debtId", v.id, v.voucher_code AS code, to_char(v.trans_dat
  WHERE d.case_id = $1::uuid
  GROUP BY da.debt_id, v.id, m.id
  ORDER BY v.trans_date, v.voucher_code`;
+
+/**
+ * Phiếu thu chi của phiếu dịch vụ, phần chưa trừ vào khoản nợ nào của phiếu đó. Phiếu trả gộp nhiều xe chỉ tính phần
+ * chia cho xe này. Phiếu dự thu và đã hủy luôn trả về để biết là có. $1 id phiếu dịch vụ.
+ */
+export const CASE_OTHER_VOUCHERS_SQL = `
+SELECT x.*, (x.share + x."otherAmount" - x.allocated)::float8 AS amount
+  FROM (
+    SELECT v.id, v.voucher_code AS code, to_char(v.trans_date, 'YYYY-MM-DD') AS date,
+           v.payment_method AS "paymentMethod", v.amount::float8 AS "voucherAmount",
+           v.voucher_type AS "voucherType", v.status, v.payer_type AS "payerType",
+           v.partner_name AS "partnerName", v.payment_content AS content,
+           CASE WHEN sp.total = 0 THEN v.amount ELSE coalesce(sp.amount, 0) END AS share,
+           coalesce(sp.other_amount, 0)::float8 AS "otherAmount", sp.other_note AS "otherNote",
+           coalesce(al.amount, 0) AS allocated, 0 AS "otherDebts",
+           m.id AS "lineId", m.voucher_code AS "lineCode", m.source_type AS "lineSource",
+           to_char(m.trans_date, 'YYYY-MM-DD') AS "lineDate"
+      FROM cashflow_vouchers_garage v
+      LEFT JOIN cashflow_vouchers_management m ON m.id = v.cashflow_management_id AND m.is_deleted = false
+      CROSS JOIN LATERAL (
+        SELECT count(*) AS total,
+               sum(s.amount) FILTER (WHERE s.case_id = $1::uuid) AS amount,
+               sum(s.other_amount) FILTER (WHERE s.case_id = $1::uuid) AS other_amount,
+               max(s.other_note) FILTER (WHERE s.case_id = $1::uuid) AS other_note,
+               coalesce(bool_or(s.case_id = $1::uuid), false) AS mine
+          FROM cashflow_voucher_case_splits_garage s
+         WHERE s.voucher_id = v.id AND s.is_deleted = false) sp
+      CROSS JOIN LATERAL (
+        SELECT sum(da.amount) AS amount
+          FROM debt_allocations_garage da JOIN debts_garage d ON d.id = da.debt_id
+         WHERE da.voucher_id = v.id AND d.case_id = $1::uuid AND ${LIVE('da')}) al
+     WHERE v.is_deleted = false AND (sp.mine OR (sp.total = 0 AND v.case_id = $1::uuid))
+  ) x
+ WHERE x.status IN ('EXPECTED', 'CANCELLED') OR x.share + x."otherAmount" - x.allocated > 0.5
+ ORDER BY x.date, x.code`;
+
+/**
+ * Hóa đơn mà các dòng sao kê đang cấn. Một dòng có thể trả gộp nhiều xe: hóa đơn của xe khác cùng dùng dòng đó là
+ * bình thường nên bỏ qua; hóa đơn còn lại không thuộc phiếu này thì inCase = false. $1 uuid[] dòng tiền,
+ * $2 id phiếu dịch vụ.
+ */
+export const CASE_LINE_INVOICES_SQL = `
+WITH netted AS (
+  SELECT a.source_id AS "lineId", a.target_id AS id, sum(a.amount)::float8 AS amount
+    FROM finance_netoff_allocations a
+   WHERE a.source_type = 'CASHFLOW' AND a.target_type = 'INVOICE' AND ${LIVE('a')}
+     AND a.source_id = ANY($1::uuid[])
+   GROUP BY 1, 2
+), owners AS (
+  SELECT l.invoice_id, l.case_id FROM case_invoice_links_garage l
+   WHERE l.invoice_id IN (SELECT id FROM netted)
+  UNION
+  SELECT a.source_id, d.case_id
+    FROM finance_netoff_allocations a JOIN debts_garage d ON d.id = a.target_id
+   WHERE a.source_type = 'INVOICE' AND a.target_type = 'GARAGE_DEBT' AND ${LIVE('a')}
+     AND a.source_id IN (SELECT id FROM netted)
+), rows AS (
+  SELECT n.*, EXISTS (SELECT 1 FROM owners o WHERE o.invoice_id = n.id AND o.case_id = $2::uuid) AS "inCase"
+    FROM netted n
+)
+SELECT r."lineId", r.id, r.amount, r."inCase", concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code
+  FROM rows r
+  JOIN finance_invoices i ON i.id = r.id
+ WHERE r."inCase" OR NOT EXISTS (
+   SELECT 1 FROM owners o
+     JOIN cashflow_vouchers_garage v ON v.cashflow_management_id = r."lineId" AND ${LIVE_VOUCHER}
+     LEFT JOIN cashflow_voucher_case_splits_garage s ON s.voucher_id = v.id AND s.is_deleted = false
+    WHERE o.invoice_id = r.id AND o.case_id IN (v.case_id, s.case_id))
+ ORDER BY i.invoice_date, code`;
+
+/** Hóa đơn đầu ra gắn vào phiếu dịch vụ. $1 id phiếu. */
+export const CASE_OUT_INVOICES_SQL = `
+SELECT i.id, concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code, i.total_amount::float8 AS amount
+  FROM case_invoice_links_garage l
+  JOIN finance_invoices i ON i.id = l.invoice_id AND i.is_deleted = false
+ WHERE l.case_id = $1::uuid AND i.direction = 'OUT'
+ ORDER BY i.invoice_date, i.id`;

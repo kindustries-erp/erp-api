@@ -1,9 +1,8 @@
 import { HttpException } from '@nestjs/common';
 
-import {
-  diffEntityRows,
-  type ReconEntityChange,
-  type ReconFields,
+import type {
+  ReconEntityChange,
+  ReconFields,
 } from '@/v2/core/engines/reconciliation';
 
 import { assertGarageVoucherRules } from '../../rules/cashflow-voucher.rules';
@@ -16,18 +15,33 @@ import {
 import type {
   ReconciliationGarageDraft,
   ReconciliationGarageRowError,
-  ReconciliationGarageUploadedRow,
 } from './reconciliation-garage-rows.helper';
 import type {
   ReconciliationGarageCaseInfo,
-  ReconciliationGarageExportSnapshot,
   ReconciliationGarageTexts,
 } from './reconciliation-garage.types';
 
-/** Loại thay đổi: của lõi, cộng LINK_ADD (gắn chứng từ cho phiếu hoặc PDV có sẵn). */
+/** Loại thay đổi: của lõi, cộng gắn (ADD), đổi (CHANGE), gỡ (REMOVE) chứng từ của phiếu hoặc PDV có sẵn. */
 export type ReconciliationGarageChangeKind =
   | ReconEntityChange['kind']
-  | 'LINK_ADD';
+  | 'LINK_ADD'
+  | 'LINK_CHANGE'
+  | 'LINK_REMOVE';
+
+/** Liên kết cũ mà LINK_CHANGE, LINK_REMOVE gỡ đi, đủ để kiểm còn nguyên lúc áp và gắn lại khi hoàn tác. */
+export interface ReconciliationGaragePreviousLink {
+  /** MANAGEMENT: dòng tiền đang gắn. */
+  managementId?: string | null;
+  /** INVOICE: hóa đơn đang gắn, các lần cấn vào khoản `debtId` và liên kết với phiếu. */
+  invoiceId?: string | null;
+  debtId?: string | null;
+  allocations?: { id: string; amount: number }[];
+  linkId?: string | null;
+  linkType?: 'IN' | 'OUT' | null;
+  note?: string | null;
+  /** Sau khi áp: liên kết với phiếu dịch vụ cũng đã gỡ (hóa đơn không còn cấn vào khoản nào của phiếu). */
+  unlinked?: boolean;
+}
 
 /** Đích của LINK_ADD: dòng tiền V2 (sao kê, sổ quỹ) cho phiếu, hoặc hóa đơn cho PDV. */
 export type ReconciliationGarageLinkTarget = 'MANAGEMENT' | 'INVOICE';
@@ -38,6 +52,8 @@ export interface ReconciliationGarageChange extends Omit<
   'kind'
 > {
   kind: ReconciliationGarageChangeKind;
+  /** LINK_CHANGE, LINK_REMOVE. */
+  previous?: ReconciliationGaragePreviousLink | null;
   /** LINK_ADD: gắn vào đâu. */
   target?: ReconciliationGarageLinkTarget | null;
   /** LINK_ADD(INVOICE): hóa đơn sẽ gắn; `linkType` theo chiều hóa đơn. */
@@ -45,6 +61,11 @@ export interface ReconciliationGarageChange extends Omit<
   linkType?: 'IN' | 'OUT' | null;
   /** LINK_ADD(INVOICE): ghi chú của liên kết (cột Ghi chú sheet Hóa đơn). */
   invoiceNote?: string | null;
+  /** LINK_ADD(INVOICE) từ sheet Đối soát: cấn vào khoản nợ này với số tiền `invoiceAmount`. */
+  debtId?: string | null;
+  invoiceAmount?: number | null;
+  /** Sau khi áp dụng: các lần cấn hóa đơn đã tạo (để hoàn tác). */
+  allocationIds?: string[];
   /** LINK_ADD(INVOICE) sau khi áp dụng: id liên kết đã tạo (để hoàn tác). */
   linkId?: string | null;
   caseCode: string;
@@ -68,6 +89,16 @@ export interface ReconciliationGarageWarning {
   message: string;
   hint: string;
 }
+
+/** Thay đổi về liên kết chứng từ. */
+export const isLinkChange = (c: ReconciliationGarageChange) =>
+  c.kind === 'LINK_ADD' || c.kind === 'LINK_CHANGE' || c.kind === 'LINK_REMOVE';
+/** Có liên kết cũ phải gỡ. */
+export const detachesLink = (c: ReconciliationGarageChange) =>
+  c.kind === 'LINK_CHANGE' || c.kind === 'LINK_REMOVE';
+/** Có liên kết mới phải gắn. */
+export const attachesLink = (c: ReconciliationGarageChange) =>
+  c.kind === 'LINK_ADD' || c.kind === 'LINK_CHANGE';
 
 /** Khóa thực thể: một phiếu chia nhiều PDV là nhiều thực thể (mỗi PDV một phần tiền). */
 export const reconEntityKey = (caseId: string, voucherId: string) =>
@@ -105,59 +136,7 @@ export function groupSignature(
     .join(';');
 }
 
-/** So ảnh chụp, file và hệ thống; gắn mã PDV, mã phiếu và phiếu nháp cho từng thay đổi. */
-export function buildReconciliationGarageChanges(input: {
-  snapshot: ReconciliationGarageExportSnapshot;
-  rows: ReconciliationGarageUploadedRow[];
-  current: ReconciliationGarageCurrent;
-}): ReconciliationGarageChange[] {
-  const { snapshot, rows, current } = input;
-  const entities = snapshot.rows
-    .filter((r) => r.voucherId && r.texts)
-    .map((r) => ({
-      entityId: reconEntityKey(r.caseId, r.voucherId!),
-      groupId: r.caseId,
-      fields: textsToFields(r.texts!),
-      voucherCode: r.voucherCode,
-    }));
-  const codeOf = new Map(entities.map((e) => [e.entityId, e.voucherCode]));
-  const draftOf = new Map(rows.map((r) => [r.rowNumber, r.draft]));
-  const changes = diffEntityRows({
-    snapshot: entities,
-    uploaded: rows
-      .filter((r) => r.voucherId)
-      .map((r) => ({
-        rowNumber: r.rowNumber,
-        entityId: reconEntityKey(r.caseId, r.voucherId!),
-        groupId: r.caseId,
-        fields: textsToFields(r.texts),
-      })),
-    creates: rows
-      .filter((r) => r.draft)
-      .map((r) => ({
-        rowNumber: r.rowNumber,
-        groupId: r.caseId,
-        fields: textsToFields(r.texts),
-      })),
-    current: {
-      entities: new Map(
-        [...current.vouchers].map(([k, t]) => [k, textsToFields(t)]),
-      ),
-      groups: current.groups,
-    },
-  });
-  return changes.map((c) => ({
-    ...c,
-    caseCode: snapshot.cases[c.groupId]?.code ?? '',
-    voucherCode: c.entityId ? (codeOf.get(c.entityId) ?? null) : null,
-    draft:
-      c.kind === 'CREATE' ? (draftOf.get(c.rowNumber ?? -1) ?? null) : null,
-    managementId: null,
-    groupSignature: groupSignature(current, c.groupId),
-  }));
-}
-
-const joinWarnings = (
+export const joinWarnings = (
   first: ReconciliationGarageWarning,
   second: ReconciliationGarageWarning | null,
 ): ReconciliationGarageWarning =>
@@ -182,6 +161,8 @@ export interface ReconciliationGarageCheckContext {
   managements: Map<string, ManagementRowForGarage>;
   /** Lỗi kiểm cần DB (vd. hoa hồng 6.x) theo số dòng. */
   extraErrors?: Map<number, string>;
+  /** Tiền các liên kết bị gỡ trong cùng lần nhả ra, theo mã dòng tiền (số âm). */
+  freedByCode?: Map<string, number>;
 }
 
 const AMOUNT_EPSILON = 0.5;
@@ -217,7 +198,7 @@ export function managementError(
   caseBranch: string | null,
   usedInFile: number,
 ): string | null {
-  if (!row) return `Mã dòng tiền "${draft.managementCode}" không tồn tại`;
+  if (!row) return `Mã sao kê "${draft.managementCode}" không tồn tại`;
   if (row.voucher_type !== draft.voucherType) {
     return draft.voucherType === 'RECEIPT'
       ? 'Phiếu thu chỉ gắn được dòng tiền thu'
@@ -244,12 +225,12 @@ export function checkReconciliationGarageCreates(
 ): {
   changes: ReconciliationGarageChange[];
   errors: ReconciliationGarageRowError[];
-  /** Mã dòng tiền → tổng tiền các phiếu mới trong file sẽ gắn vào (để kiểm tiếp các LINK_ADD). */
+  /** Mã dòng tiền → tổng tiền các phiếu mới sẽ gắn vào (để kiểm tiếp các LINK_ADD). */
   usedByCode: Map<string, number>;
 } {
   const errors: ReconciliationGarageRowError[] = [];
   const kept: ReconciliationGarageChange[] = [];
-  const usedByCode = new Map<string, number>();
+  const usedByCode = new Map<string, number>(ctx.freedByCode);
   for (const change of changes) {
     if (change.kind !== 'CREATE' || !change.draft) {
       kept.push(change);
@@ -295,7 +276,7 @@ export function checkReconciliationGarageCreates(
         usedByCode.set(draft.managementCode, used + draft.amount);
       }
     }
-    // PDV đổi thu chi sau khi tải file: kế toán tự quyết, gộp với cảnh báo Mã dòng tiền nếu có.
+    // PDV đổi thu chi sau khi lấy số liệu: kế toán tự quyết, gộp với cảnh báo Mã dòng tiền nếu có.
     if (change.conflict) {
       warning = joinWarnings(
         {

@@ -23,6 +23,21 @@ describe('mergeNativeQuote', () => {
     expect(mergeNativeQuote(prev, null)).toBeNull();
   });
 
+  it('bỏ chiết khấu %: số tiền suy ra từ % cũ cũng bỏ; số tiền nhập tay thì giữ', () => {
+    const byRate = { ...quoteOf({ discountRate: 10 }), discountAmount: 30000 };
+    expect(mergeNativeQuote(byRate, { discountRate: 0 })).toMatchObject({
+      discountRate: 0,
+      discountAmount: null,
+    });
+    expect(
+      mergeNativeQuote(byRate, { discountRate: null, discountAmount: 5000 }),
+    ).toMatchObject({ discountRate: null, discountAmount: 5000 });
+    const byAmount = quoteOf({ discountAmount: 7000 });
+    expect(mergeNativeQuote(byAmount, { discountRate: 0 })).toMatchObject({
+      discountAmount: 7000,
+    });
+  });
+
   it('wantsInvoice: lưu lựa chọn, tính lại tiền không đổi, độc lập với hasVatInvoice', () => {
     const quote = quoteOf({ wantsInvoice: false });
     const saved = nativeQuoteColumns(
@@ -164,6 +179,7 @@ describe('priceNativeQuote', () => {
       const p = priceNativeQuote(
         NO_VAT,
         quoteOf({ ...base, wantsInvoice: true }),
+        { defaultVatRate: 8 },
       );
       expect(p).toMatchObject({
         afterDiscount: 21994550,
@@ -212,7 +228,6 @@ describe('priceNativeQuote', () => {
     const p = priceNativeQuote(
       LINES,
       quoteOf({
-        isInsuranceVehicle: true,
         externalPartsCost: 1000,
         outsourceLaborCost: 2000,
         brokerCommissionAmount: 3000,
@@ -222,6 +237,63 @@ describe('priceNativeQuote', () => {
     );
     expect(p.cost).toBe(45000);
     expect(p.generalCommission).toBe(5000);
+  });
+
+  describe('nội bộ thanh toán', () => {
+    const ONE = [
+      { amountBeforeTax: 3250000, amountWithTax: 3510000, partsCost: null },
+    ];
+    const insured = {
+      isInsuranceVehicle: true,
+      wantsInvoice: true,
+      discountRate: 10,
+      deductibleAmount: 1500000,
+      generalCommissionAmount: 1000000,
+    };
+
+    it('xe bảo hiểm: trừ vào phần khách trước thuế, bảo hiểm và doanh thu giữ nguyên', () => {
+      expect(priceNativeQuote(ONE, quoteOf(insured))).toMatchObject({
+        afterDiscount: 2925000,
+        insurer: 1539000,
+        customer: 540000,
+        totalWithTax: 2079000,
+        vat: 154000,
+        cost: 1000000,
+        internalPaid: 1000000,
+      });
+    });
+
+    it('xe thường, và phiếu không tính thuế', () => {
+      const plain = { discountRate: 10, generalCommissionAmount: 1000000 };
+      expect(priceNativeQuote(ONE, quoteOf(plain))).toMatchObject({
+        customer: 2079000,
+        vat: 154000,
+      });
+      expect(
+        priceNativeQuote(ONE, quoteOf({ ...insured, wantsInvoice: false })),
+      ).toMatchObject({ insurer: 1425000, customer: 500000, vat: 0 });
+    });
+
+    it('bằng đúng phần khách trả thì khách trả 0; lớn hơn thì 400', () => {
+      const pay = (generalCommissionAmount: number) =>
+        priceNativeQuote(ONE, quoteOf({ ...insured, generalCommissionAmount }));
+      expect(pay(1500000).customer).toBe(0);
+      expect(() => pay(1500001)).toThrow(
+        /Nội bộ thanh toán không được lớn hơn/,
+      );
+      expect(() =>
+        priceNativeQuote(ONE, quoteOf({ ...insured, deductibleAmount: null })),
+      ).toThrow(BadRequestException);
+    });
+
+    it('phiếu cũ: chưa gửi lại field thì giữ số cũ, gửi lại thì tính theo cách mới', () => {
+      const old = { ...quoteOf(insured), internalPaymentApplied: undefined };
+      expect(priceNativeQuote(ONE, old).customer).toBe(1620000);
+      const other = mergeNativeQuote(old, { driverName: 'An' });
+      expect(priceNativeQuote(ONE, other).customer).toBe(1620000);
+      const saved = mergeNativeQuote(old, { generalCommissionAmount: 1000000 });
+      expect(priceNativeQuote(ONE, saved).customer).toBe(540000);
+    });
   });
 
   it('không có dòng: không chia cho 0', () => {
@@ -239,6 +311,7 @@ describe('nativeQuoteColumns', () => {
       isInsuranceVehicle: true,
       wantsInvoice: true,
       discountRate: 10,
+      deductibleAmount: 5000,
       generalCommissionAmount: 5000,
     });
     const p = priceNativeQuote(LINES, quote);
@@ -249,8 +322,8 @@ describe('nativeQuoteColumns', () => {
       '84912345678',
     );
     expect(done).toMatchObject({
-      vatAmount: '23400.00',
-      insurerReceivableAmount: '293400.00',
+      vatAmount: '22966.67',
+      insurerReceivableAmount: '287966.67',
       customerReceivableAmount: '0.00',
       kgaraCommissionAmount: '5000.00',
       quoteDetail: {
@@ -259,8 +332,8 @@ describe('nativeQuoteColumns', () => {
         preTaxAmount: 300000,
         discountAmount: 30000,
         goodsTotalAmount: 270000,
-        totalPayableAmount: 293400,
-        afterPenaltyAmount: 270000,
+        totalPayableAmount: 287966.67,
+        afterPenaltyAmount: 265000,
       },
     });
     expect(
@@ -278,5 +351,25 @@ describe('nativeQuoteColumns', () => {
       customerReceivableAmount: null,
       kgaraCommissionAmount: '0.00',
     });
+  });
+
+  it('chỉ đổi dòng: nội bộ thanh toán vượt phần khách trả thì trừ tới hết, không báo lỗi', () => {
+    const quote = {
+      isInsuranceVehicle: false,
+      generalCommissionAmount: 1_000_000,
+      internalPaymentApplied: true,
+    } as NativeQuote;
+    const lines = [
+      { amountBeforeTax: 600_000, amountWithTax: 648_000, partsCost: 0 },
+    ];
+    expect(() => priceNativeQuote(lines, quote)).toThrow(
+      'Nội bộ thanh toán không được lớn hơn',
+    );
+    expect(
+      priceNativeQuote(lines, quote, { checkInternal: false }),
+    ).toMatchObject({ internalPaid: 600_000, totalWithTax: 0, vat: 0 });
+    expect(
+      priceNativeQuote([], quote, { checkInternal: false }).totalWithTax,
+    ).toBe(0);
   });
 });
