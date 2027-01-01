@@ -24,8 +24,12 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
     batch: ReconciliationBatchFinance,
     names: Map<string, string>,
   ) {
+    const item = super.toItem(batch, names);
     return {
-      ...super.toItem(batch, names),
+      ...item,
+      channel: batch.channel,
+      // Lô làm trên web không có file gốc nên không có file kết quả.
+      hasResultFile: item.hasResultFile && batch.channel !== 'WEB',
       sourceType: batch.sourceType,
       accountId: batch.accountId,
       dateFrom: batch.dateFrom,
@@ -47,8 +51,13 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
   history(sourceTypes: ('BANK' | 'CASH')[], page: number, limit: number) {
     const qb = this.batches
       .createQueryBuilder('b')
-      .where('b.sourceType IN (:...sourceTypes)', { sourceTypes });
+      .where('b.sourceType IN (:...sourceTypes)', { sourceTypes })
+      // Phiên web đang mở và lô web chưa ghi không phải lịch sử.
+      .andWhere(
+        "(b.channel <> 'WEB' OR (b.kind <> 'EXPORT' AND b.status NOT IN ('PREVIEWED', 'DISCARDED')))",
+      );
     return this.page(qb, { page, limit }, [
+      'channel',
       'sourceType',
       'accountId',
       'dateFrom',

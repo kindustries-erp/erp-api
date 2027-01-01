@@ -19,19 +19,39 @@ import type {
 const invert = (map: Record<string, string>) =>
   new Map(Object.entries(map).map(([label, id]) => [id, label]));
 
-/** Thêm mã dòng tiền, mã hóa đơn và chữ hiển thị cho từng thay đổi. */
+/** Chữ hiển thị theo id, để đọc được thay đổi ở màn xem trước và lịch sử. */
+export interface ReconNames {
+  entity: (id: string) => string | undefined;
+  invoices: ReadonlyMap<string, string>;
+  partners: ReadonlyMap<string, string>;
+  branches: ReadonlyMap<string, string>;
+}
+
+/** Tên lấy từ ảnh chụp của file đã tải. */
 export function describeChanges(
   changes: ReconChange[],
   snapshot: ReconExportSnapshot,
   typedInvoices: Map<string, string>,
 ): ReconStoredChange[] {
-  const partners = invert(snapshot.partners);
-  const branches = invert(snapshot.branches);
   const invoices = new Map<string, string>();
   typedInvoices.forEach((id, key) => invoices.set(id, key.split('|')[1]));
   Object.entries(snapshot.invoices).forEach(([label, i]) =>
     invoices.set(i.id, label),
   );
+  return describeWith(changes, {
+    entity: (id) => snapshot.entities[id]?.locked.code,
+    invoices,
+    partners: invert(snapshot.partners),
+    branches: invert(snapshot.branches),
+  });
+}
+
+/** Thêm mã dòng tiền, mã hóa đơn và chữ hiển thị cho từng thay đổi. */
+export function describeWith(
+  changes: ReconChange[],
+  names: ReconNames,
+): ReconStoredChange[] {
+  const { invoices, partners, branches } = names;
   const text = (field: string | null, value: string | null): string | null => {
     if (value === null || field === null) return null;
     if (field === 'partnerId') return partners.get(value) ?? value;
@@ -53,7 +73,7 @@ export function describeChanges(
   };
   return changes.map((c) => ({
     ...c,
-    entityCode: snapshot.entities[c.entityId]?.locked.code ?? c.entityId,
+    entityCode: names.entity(c.entityId) ?? c.entityId,
     linkCode: c.linkId ? (invoices.get(c.linkId) ?? c.linkId) : null,
     beforeLabel: text(c.field, c.before),
     afterLabel: text(c.field, c.after),

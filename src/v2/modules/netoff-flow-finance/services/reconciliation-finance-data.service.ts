@@ -8,6 +8,10 @@ import {
 
 import { toReconFields } from '../helpers/reconciliation-finance-snapshot.helper';
 import {
+  GARAGE_PAIRS_SQL,
+  type GaragePairRow,
+} from '../helpers/reconciliation-finance-web.sql';
+import {
   ACTIVE_PAIRS_SQL,
   BRANCH_OPTIONS_SQL,
   EXPORT_INVOICES_SQL,
@@ -51,6 +55,18 @@ export class ReconciliationFinanceDataService {
     manager: EntityManager = this.dataSource.manager,
   ): Promise<ReconPairRow[]> {
     return manager.query(ACTIVE_PAIRS_SQL, [sourceIds]);
+  }
+
+  /** Cặp do phiếu dịch vụ garage tạo, khóa theo `reconLinkKey`. Chỉ sửa ở đối soát garage. */
+  async garagePairs(
+    sourceIds: string[],
+    manager: EntityManager = this.dataSource.manager,
+  ): Promise<Map<string, GaragePairRow>> {
+    if (!sourceIds.length) return new Map();
+    const rows = (await manager.query(GARAGE_PAIRS_SQL, [
+      sourceIds,
+    ])) as GaragePairRow[];
+    return new Map(rows.map((r) => [reconLinkKey(r.sourceId, r.invoiceId), r]));
   }
 
   /** Số liệu hiện tại của các dòng tiền, dạng engine so ba chiều dùng. */

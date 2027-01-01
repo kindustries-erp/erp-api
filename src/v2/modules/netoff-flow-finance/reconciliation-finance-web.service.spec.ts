@@ -1,0 +1,77 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+
+import { ErpAction } from '@/v2/core/platform/rbac';
+
+import { ReconciliationFinanceWebService } from './reconciliation-finance-web.service';
+
+const caller = { userId: 'u1', branchId: 'b1' };
+const DTO = {
+  sourceType: 'CASH' as const,
+  dateFrom: '2026-08-01',
+  dateTo: '2026-08-31',
+};
+
+function setup(
+  session: object | null = { sourceType: 'BANK', branchId: 'b1' },
+) {
+  const access = {
+    assertSource: jest.fn(),
+    allowedSources: jest.fn().mockResolvedValue(['BANK']),
+    visibleVouchers: jest.fn().mockResolvedValue([{ id: 's1' }]),
+  };
+  const sessions = {
+    open: jest.fn(),
+    list: jest.fn(),
+    get: jest.fn(),
+    saveDraft: jest.fn(),
+    refresh: jest.fn(),
+    preview: jest.fn(),
+  };
+  const service = new ReconciliationFinanceWebService(
+    { findOne: jest.fn().mockResolvedValue(session) } as never,
+    access as never,
+    sessions as never,
+  );
+  return { service, access, sessions };
+}
+
+describe('ReconciliationFinanceWebService', () => {
+  it('mở phiên theo chi nhánh đang chọn sau khi kiểm quyền đúng nguồn', async () => {
+    const { service, access, sessions } = setup();
+    await service.open(caller, DTO);
+    expect(access.assertSource).toHaveBeenCalledWith(
+      caller,
+      'CASH',
+      ErpAction.READ,
+    );
+    expect(sessions.open).toHaveBeenCalledWith(
+      { ...DTO, branchId: 'b1' },
+      'u1',
+    );
+    await expect(
+      service.open(caller, { ...DTO, dateFrom: '2026-09-01' }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('xem cần READ, lưu và kiểm tra cần UPDATE', async () => {
+    const { service, access } = setup();
+    await service.get(caller, 'x');
+    await service.refresh(caller, 'x', 1);
+    await service.saveDraft(caller, 'x', { version: 1, rows: [] });
+    await service.preview(caller, 'x', 1);
+    expect(access.assertSource.mock.calls.map((c: unknown[]) => c[2])).toEqual([
+      ErpAction.READ,
+      ErpAction.READ,
+      ErpAction.UPDATE,
+      ErpAction.UPDATE,
+    ]);
+  });
+
+  it('phiên của chi nhánh khác hoặc không có thì 404', async () => {
+    for (const session of [null, { sourceType: 'BANK', branchId: null }]) {
+      const { service, sessions } = setup(session);
+      await expect(service.get(caller, 'x')).rejects.toThrow(NotFoundException);
+      expect(sessions.get).not.toHaveBeenCalled();
+    }
+  });
+});

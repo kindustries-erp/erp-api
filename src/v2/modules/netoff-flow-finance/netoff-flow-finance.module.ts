@@ -11,6 +11,7 @@ import { CashflowNetoffSourceAdapter } from './adapters/cashflow-netoff-source.a
 import { InvoiceNetoffTargetAdapter } from './adapters/invoice-netoff-target.adapter';
 import { NetoffLedgerAdapter } from './adapters/netoff-ledger.adapter';
 import { NetoffController } from './controllers/netoff.controller';
+import { ReconciliationFinanceWebController } from './controllers/reconciliation-finance-web.controller';
 import { ReconciliationFinanceController } from './controllers/reconciliation-finance.controller';
 import { NetoffAllocation } from './entities/netoff-allocation.entity';
 import { ReconciliationBatchFinance } from './entities/reconciliation-batch-finance.entity';
@@ -31,6 +32,10 @@ import { ReconciliationFinanceExportService } from './services/reconciliation-fi
 import { ReconciliationFinanceFileService } from './services/reconciliation-finance-file.service';
 import { ReconciliationFinanceQueryService } from './services/reconciliation-finance-query.service';
 import { ReconciliationFinanceUploadService } from './services/reconciliation-finance-upload.service';
+import { ReconciliationFinanceWebDataService } from './services/reconciliation-finance-web-data.service';
+import { ReconciliationFinanceWebPreviewService } from './services/reconciliation-finance-web-preview.service';
+import { ReconciliationFinanceWebSessionService } from './services/reconciliation-finance-web-session.service';
+import { ReconciliationFinanceWebService } from './reconciliation-finance-web.service';
 
 /**
  * Cấn trừ dòng tiền V2 ↔ hóa đơn, kế thừa `netoff-flow-core`.
@@ -46,7 +51,12 @@ import { ReconciliationFinanceUploadService } from './services/reconciliation-fi
     FileAttachmentsModule,
     CashflowVouchersManagementModule,
   ],
-  controllers: [NetoffController, ReconciliationFinanceController],
+  controllers: [
+    NetoffController,
+    // Trước controller lô: `web-sessions` không được hiểu thành `:batchId`.
+    ReconciliationFinanceWebController,
+    ReconciliationFinanceController,
+  ],
   providers: [
     NetoffFlowFinanceService,
     ReconciliationFinanceService,
@@ -59,6 +69,10 @@ import { ReconciliationFinanceUploadService } from './services/reconciliation-fi
     ReconciliationFinanceQueryService,
     ReconciliationFinanceFileService,
     ReconciliationFinanceFileOwnerPolicy,
+    ReconciliationFinanceWebService,
+    ReconciliationFinanceWebSessionService,
+    ReconciliationFinanceWebDataService,
+    ReconciliationFinanceWebPreviewService,
     FlowIdempotencyStore,
     NetoffFlowCommandService,
     NetoffFlowQueryService,

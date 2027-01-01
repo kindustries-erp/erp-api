@@ -87,12 +87,13 @@ export class ReconciliationFinanceService {
   }
 
   async apply(caller: NetoffCaller, batchId: string, changeIds: string[]) {
-    await this.guardBatch(caller, batchId, ErpAction.UPDATE);
+    const batch = await this.guardBatch(caller, batchId, ErpAction.UPDATE);
     const result = await this.applier.apply(
       batchId,
       changeIds,
       this.writer(caller),
     );
+    if (batch.channel === 'WEB') return result;
     // File kết quả lưu sau commit; lỗi (vd. kho lưu trữ) không làm hỏng lần áp, tải lần đầu sẽ dựng lại.
     try {
       await this.files.storeResult(
@@ -136,6 +137,9 @@ export class ReconciliationFinanceService {
     variant: 'original' | 'result' = 'original',
   ) {
     const batch = await this.guardBatch(caller, batchId, ErpAction.READ);
+    if (batch.channel === 'WEB') {
+      throw new BadRequestException('Lô đối soát trên web không có file');
+    }
     return variant === 'result'
       ? this.files.readResult(batch, caller.userId || null)
       : this.files.read(batch);

@@ -142,6 +142,8 @@ export async function buildSpreadsheetWorkbookBuffer(
   const workbook = new ExcelJS.Workbook();
   workbook.creator = creator;
   workbook.created = new Date();
+  // File chỉ có công thức, chưa có kết quả: bảo Excel tính ngay khi mở.
+  workbook.calcProperties.fullCalcOnLoad = true;
 
   const usedNames = new Set<string>();
   const safeSheets = sheets.length > 0 ? sheets : [EMPTY_SHEET];

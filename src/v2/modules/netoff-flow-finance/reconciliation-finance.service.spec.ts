@@ -124,4 +124,18 @@ describe('ReconciliationFinanceService', () => {
     await service.file(caller, 'b');
     expect(files.read).toHaveBeenCalled();
   });
+
+  it('lô làm trên web: áp xong không lưu file, tải file thì từ chối', async () => {
+    const { service, query, files } = setup();
+    query.require.mockResolvedValue({
+      kind: 'UPLOAD',
+      sourceType: 'BANK',
+      channel: 'WEB',
+    } as never);
+    await service.apply(caller, 'b', ['c']);
+    expect(files.storeResult).not.toHaveBeenCalled();
+    await expect(service.file(caller, 'b', 'result')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
 });
