@@ -173,4 +173,11 @@ describe('TablePreferenceCommandService', () => {
       expect(insertQb.values.mock.lastCall[0].views).toEqual({ pinnedFilters });
     }
   });
+
+  it('ghi leadInfoKeys, kể cả mảng rỗng (đã tắt khối nổi)', async () => {
+    for (const leadInfoKeys of [['caseCode', 'customer'], []]) {
+      await service.upsert('u-1', 't-1', { views: { leadInfoKeys } });
+      expect(insertQb.values.mock.lastCall[0].views).toEqual({ leadInfoKeys });
+    }
+  });
 });
