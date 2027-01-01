@@ -16,7 +16,7 @@ import {
   WORK_VOUCHERS_SQL,
 } from '../helpers/reconciliation-garage-sources.sql';
 import type { ReconciliationGarageCaseInfo } from '../helpers/reconciliation-garage.types';
-import { sourcePeriod } from './reconciliation-garage-export.service';
+import { sourcePeriod } from './reconciliation-garage-collect.service';
 import { ReconciliationGarageSourcesService } from './reconciliation-garage-sources.service';
 
 const ALL = { invoices: true, bank: true, cash: true };

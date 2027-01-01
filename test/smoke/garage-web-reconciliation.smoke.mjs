@@ -44,7 +44,10 @@ const other = await clientOf('ai-test-tao@example.com');
 const today = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ho_Chi_Minh',
 }).format(new Date());
-const scope = { dateFrom: `${today.slice(0, 7)}-01`, dateTo: today };
+// Lấy từ đầu tháng trước: ngày đầu tháng có thể chưa có phiếu nào.
+const [year, month] = today.split('-').map(Number);
+const from = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
+const scope = { dateFrom: from, dateTo: today };
 
 const first = await mine('POST', '', scope);
 const view = first.d;

@@ -8,6 +8,7 @@ import {
 } from '@/auth/decorators/require-permissions.decorator';
 
 import { ReconciliationGarageController } from './reconciliation-garage.controller';
+import { toReconciliationGarageScope } from './helpers/reconciliation-garage-scope.helper';
 import { ReconciliationGarageModule } from './reconciliation-garage.module';
 import { ReconciliationGarageWebController } from './reconciliation-garage-web.controller';
 import { ReconciliationGarageService } from './reconciliation-garage.service';
@@ -30,17 +31,33 @@ describe('ReconciliationGarage wiring và quyền', () => {
     );
   });
 
-  it('tải/xem dùng READ, preview/apply dùng CREATE, hoàn tác cần CREATE + DELETE', () => {
-    expect(permsOf('export')).toEqual(['garage_cashflow:read']);
+  it('xem, tải lại file dùng READ; ghi, bỏ dùng CREATE, hoàn tác cần CREATE + DELETE', () => {
     expect(permsOf('history')).toEqual(['garage_cashflow:read']);
     expect(permsOf('file')).toEqual(['garage_cashflow:read']);
-    expect(permsOf('preview')).toEqual(['garage_cashflow:create']);
     expect(permsOf('apply')).toEqual(['garage_cashflow:create']);
     expect(permsOf('discard')).toEqual(['garage_cashflow:create']);
     expect(permsOf('revert')).toEqual([
       'garage_cashflow:create',
       'garage_cashflow:delete',
     ]);
+  });
+});
+
+describe('toReconciliationGarageScope', () => {
+  it('cần kỳ hoặc PDV; kỳ đảo ngược bị chặn; theo PDV thì bỏ kỳ và bỏ trùng id', () => {
+    expect(() => toReconciliationGarageScope({})).toThrow(BadRequestException);
+    expect(() =>
+      toReconciliationGarageScope({
+        dateFrom: '2026-12-31',
+        dateTo: '2026-12-01',
+      }),
+    ).toThrow('Từ ngày phải trước đến ngày');
+    expect(
+      toReconciliationGarageScope({
+        dateFrom: '2026-12-01',
+        caseIds: ['c1', 'c1'],
+      }),
+    ).toEqual({ dateFrom: null, dateTo: null, caseIds: ['c1'] });
   });
 });
 
@@ -73,8 +90,6 @@ describe('Phiên đối soát trên web: route và quyền', () => {
 
 describe('ReconciliationGarageService (facade)', () => {
   const setup = () => {
-    const exporter = { export: jest.fn().mockResolvedValue({}) };
-    const previewer = { preview: jest.fn().mockResolvedValue({}) };
     const applier = {
       apply: jest.fn().mockResolvedValue({}),
       revert: jest.fn().mockResolvedValue({}),
@@ -95,44 +110,18 @@ describe('ReconciliationGarageService (facade)', () => {
       assertCanAllocate: jest.fn().mockResolvedValue(undefined),
     };
     const facade = new ReconciliationGarageService(
-      exporter as never,
-      previewer as never,
       applier as never,
       query as never,
       files as never,
       access as never,
     );
-    return { access, facade, exporter, applier, query, files };
+    return { access, facade, applier, query, files };
   };
   const caller = { userId: 'u1' };
 
-  it('export: cần kỳ hoặc PDV; kỳ đảo ngược bị chặn; theo PDV thì bỏ kỳ và bỏ trùng id', async () => {
-    const { facade, exporter } = setup();
-    expect(() => facade.export(caller, {})).toThrow(BadRequestException);
-    expect(() =>
-      facade.export(caller, { dateFrom: '2026-12-31', dateTo: '2026-12-01' }),
-    ).toThrow('Từ ngày phải trước đến ngày');
-    await facade.export(caller, {
-      dateFrom: '2026-12-01',
-      caseIds: ['c1', 'c1'],
-    });
-    expect(exporter.export).toHaveBeenCalledWith(
-      { dateFrom: null, dateTo: null, caseIds: ['c1'] },
-      'u1',
-    );
-  });
-
-  it('preview: thiếu file hoặc file không phải xlsx thì 400', async () => {
-    const { facade } = setup();
-    await expect(facade.preview(caller, undefined)).rejects.toThrow(
-      'Chưa chọn file đối chiếu',
-    );
-    await expect(
-      facade.preview(caller, {
-        originalname: 'x.xlsx',
-        buffer: Buffer.from('abc'),
-      }),
-    ).rejects.toThrow('Không đọc được file Excel');
+  it('không còn route tải file để điền và nạp lại file', () => {
+    const proto = ReconciliationGarageController.prototype as object;
+    expect('export' in proto || 'preview' in proto).toBe(false);
   });
 
   it('apply/revert: kiểm lô tồn tại trước khi ghi, không theo chi nhánh', async () => {

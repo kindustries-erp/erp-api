@@ -17,7 +17,7 @@ export const WORK_STOCK_LABELS = [
   'Nhà cung cấp chưa rõ',
 ] as const;
 
-/** Chứng từ người tải file được xem. */
+/** Chứng từ người đối soát được xem. */
 export interface WorkAccess {
   invoices: boolean;
   bank: boolean;

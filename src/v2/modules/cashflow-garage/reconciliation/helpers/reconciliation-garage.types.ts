@@ -1,7 +1,7 @@
 import type { ReconciliationGarageColumnKey } from './reconciliation-garage-columns';
 import type { WorkSnapshot } from './reconciliation-garage-work.types';
 
-/** Thông tin khóa của một PDV trong file. */
+/** Thông tin khóa của một PDV lúc lấy số liệu. */
 export interface ReconciliationGarageCaseInfo {
   id: string;
   code: string;

@@ -138,7 +138,7 @@ function invoiceState(row: InvoiceSqlRow): WorkInvoiceState {
   }
 }
 
-/** Mã hiện trong file: ký hiệu và số; trùng với hóa đơn khác thì thêm MST người bán. */
+/** Mã hiện trên sheet: ký hiệu và số; trùng với hóa đơn khác thì thêm MST người bán. */
 function invoiceCodes(rows: InvoiceSqlRow[]): Map<string, string> {
   const base = (r: InvoiceSqlRow) =>
     [r.serialNo, r.invoiceNo].filter(Boolean).join('-') || r.id;

@@ -1,11 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 
-import type { ExportReconciliationGarageDto } from '../dto/reconciliation-garage.dto';
+import type { OpenReconciliationGarageDto } from '../dto/reconciliation-garage.dto';
 import type { ReconciliationGarageScope } from '../services/reconciliation-garage-data.service';
 
-/** Phạm vi đối soát: theo danh sách phiếu, không có thì theo kỳ. Dùng chung cho file Excel và trang web. */
+/** Phạm vi đối soát: theo danh sách phiếu, không có thì theo kỳ. */
 export function toReconciliationGarageScope(
-  dto: ExportReconciliationGarageDto,
+  dto: OpenReconciliationGarageDto,
 ): ReconciliationGarageScope {
   if (dto.caseIds?.length) {
     return { dateFrom: null, dateTo: null, caseIds: [...new Set(dto.caseIds)] };

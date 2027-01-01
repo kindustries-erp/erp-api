@@ -7,7 +7,7 @@ import {
   type WorkSnapshotRow,
 } from './reconciliation-garage-work.types';
 
-/** Các ô điền được trên trang đối soát web. Mã thu chi có sẵn chỉ xem, như file Excel: hệ thống không nhận gắn tay. */
+/** Các ô điền được trên trang đối soát web. Mã thu chi có sẵn chỉ xem: hệ thống không nhận gắn tay. */
 export const WEB_DRAFT_KEYS = [
   'newDate',
   'newAmount',

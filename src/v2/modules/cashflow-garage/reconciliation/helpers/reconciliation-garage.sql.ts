@@ -79,7 +79,7 @@ SELECT v.id::text AS id, v.voucher_type, v.amount, v.status, v.is_deleted,
   FROM cashflow_vouchers_garage v
  WHERE v.id = ANY($1::uuid[])`;
 
-/** Hóa đơn đang gắn với các PDV $1 (kể cả hóa đơn đã xóa, để không mất dòng trong file). */
+/** Hóa đơn đang gắn với các PDV $1 (kể cả hóa đơn đã xóa, để không gắn trùng). */
 export const RECONCILIATION_GARAGE_INVOICE_LINKS_SQL = `
 SELECT l.case_id, l.id AS link_id, l.invoice_id, l.link_type,
        coalesce(i.serial_no, '') AS serial_no,
@@ -88,21 +88,6 @@ SELECT l.case_id, l.id AS link_id, l.invoice_id, l.link_type,
   FROM case_invoice_links_garage l
   LEFT JOIN finance_invoices i ON i.id = l.invoice_id
  WHERE l.case_id = ANY($1::uuid[])`;
-
-/**
- * Tra hóa đơn chưa xóa theo khóa: $1 ký hiệu (hoa), $2 số HĐ chuẩn hóa, $3 chiều, $4 MST ('' = bỏ lọc).
- * Trả `idx` (1-based, theo thứ tự khóa) và id hóa đơn khớp.
- */
-export const RECONCILIATION_GARAGE_FIND_INVOICES_SQL = `
-SELECT k.idx::int AS idx, i.id::text AS id
-  FROM unnest($1::text[], $2::text[], $3::text[], $4::text[])
-       WITH ORDINALITY AS k(serial, no, dir, tax, idx)
-  JOIN finance_invoices i
-    ON i.is_deleted = false
-   AND upper(trim(i.serial_no)) = k.serial
-   AND i.invoice_no_normalized = k.no
-   AND upper(coalesce(i.direction, '')) = k.dir
-   AND (k.tax = '' OR regexp_replace(coalesce(i.seller_tax_code, ''), '\\s', '', 'g') = k.tax)`;
 
 /** Phiên đối soát trên web của người dùng $1 đang có nháp, bỏ phiên của phiếu đã xóa; 50 phiên sửa gần nhất. */
 export const WEB_SESSIONS_SQL = `

@@ -236,7 +236,7 @@ const bankLines = (sources: WorkSources, result: WorkResult): WorkLine[] =>
     ...outsideOf(sources.outside?.statement.get(s.code)),
   }));
 
-/** Dữ liệu sáu sheet đối soát, một nguồn cho file Excel và trang web. */
+/** Dữ liệu sáu sheet đối soát, một nguồn cho trang web và file của script đối soát tháng. */
 export function buildWorkLines(
   data: WorkWorkbookData,
 ): Record<WorkSheetKey, WorkLine[]> {

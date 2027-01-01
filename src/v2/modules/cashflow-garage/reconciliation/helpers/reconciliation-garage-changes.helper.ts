@@ -1,9 +1,8 @@
 import { HttpException } from '@nestjs/common';
 
-import {
-  diffEntityRows,
-  type ReconEntityChange,
-  type ReconFields,
+import type {
+  ReconEntityChange,
+  ReconFields,
 } from '@/v2/core/engines/reconciliation';
 
 import { assertGarageVoucherRules } from '../../rules/cashflow-voucher.rules';
@@ -16,11 +15,9 @@ import {
 import type {
   ReconciliationGarageDraft,
   ReconciliationGarageRowError,
-  ReconciliationGarageUploadedRow,
 } from './reconciliation-garage-rows.helper';
 import type {
   ReconciliationGarageCaseInfo,
-  ReconciliationGarageExportSnapshot,
   ReconciliationGarageTexts,
 } from './reconciliation-garage.types';
 
@@ -139,58 +136,6 @@ export function groupSignature(
     .join(';');
 }
 
-/** So ảnh chụp, file và hệ thống; gắn mã PDV, mã phiếu và phiếu nháp cho từng thay đổi. */
-export function buildReconciliationGarageChanges(input: {
-  snapshot: ReconciliationGarageExportSnapshot;
-  rows: ReconciliationGarageUploadedRow[];
-  current: ReconciliationGarageCurrent;
-}): ReconciliationGarageChange[] {
-  const { snapshot, rows, current } = input;
-  const entities = snapshot.rows
-    .filter((r) => r.voucherId && r.texts)
-    .map((r) => ({
-      entityId: reconEntityKey(r.caseId, r.voucherId!),
-      groupId: r.caseId,
-      fields: textsToFields(r.texts!),
-      voucherCode: r.voucherCode,
-    }));
-  const codeOf = new Map(entities.map((e) => [e.entityId, e.voucherCode]));
-  const draftOf = new Map(rows.map((r) => [r.rowNumber, r.draft]));
-  const changes = diffEntityRows({
-    snapshot: entities,
-    uploaded: rows
-      .filter((r) => r.voucherId)
-      .map((r) => ({
-        rowNumber: r.rowNumber,
-        entityId: reconEntityKey(r.caseId, r.voucherId!),
-        groupId: r.caseId,
-        fields: textsToFields(r.texts),
-      })),
-    creates: rows
-      .filter((r) => r.draft)
-      .map((r) => ({
-        rowNumber: r.rowNumber,
-        groupId: r.caseId,
-        fields: textsToFields(r.texts),
-      })),
-    current: {
-      entities: new Map(
-        [...current.vouchers].map(([k, t]) => [k, textsToFields(t)]),
-      ),
-      groups: current.groups,
-    },
-  });
-  return changes.map((c) => ({
-    ...c,
-    caseCode: snapshot.cases[c.groupId]?.code ?? '',
-    voucherCode: c.entityId ? (codeOf.get(c.entityId) ?? null) : null,
-    draft:
-      c.kind === 'CREATE' ? (draftOf.get(c.rowNumber ?? -1) ?? null) : null,
-    managementId: null,
-    groupSignature: groupSignature(current, c.groupId),
-  }));
-}
-
 export const joinWarnings = (
   first: ReconciliationGarageWarning,
   second: ReconciliationGarageWarning | null,
@@ -280,7 +225,7 @@ export function checkReconciliationGarageCreates(
 ): {
   changes: ReconciliationGarageChange[];
   errors: ReconciliationGarageRowError[];
-  /** Mã dòng tiền → tổng tiền các phiếu mới trong file sẽ gắn vào (để kiểm tiếp các LINK_ADD). */
+  /** Mã dòng tiền → tổng tiền các phiếu mới sẽ gắn vào (để kiểm tiếp các LINK_ADD). */
   usedByCode: Map<string, number>;
 } {
   const errors: ReconciliationGarageRowError[] = [];
@@ -331,7 +276,7 @@ export function checkReconciliationGarageCreates(
         usedByCode.set(draft.managementCode, used + draft.amount);
       }
     }
-    // PDV đổi thu chi sau khi tải file: kế toán tự quyết, gộp với cảnh báo Mã dòng tiền nếu có.
+    // PDV đổi thu chi sau khi lấy số liệu: kế toán tự quyết, gộp với cảnh báo Mã dòng tiền nếu có.
     if (change.conflict) {
       warning = joinWarnings(
         {

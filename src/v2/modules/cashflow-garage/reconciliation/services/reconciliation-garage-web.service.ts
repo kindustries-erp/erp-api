@@ -28,7 +28,7 @@ import {
 import { WEB_SESSIONS_SQL } from '../helpers/reconciliation-garage.sql';
 import { buildWorkLines } from '../helpers/reconciliation-garage-work-lines.helper';
 import type { ReconciliationGarageScope } from './reconciliation-garage-data.service';
-import { ReconciliationGarageExportService } from './reconciliation-garage-export.service';
+import { ReconciliationGarageCollectService } from './reconciliation-garage-collect.service';
 import { ReconciliationGaragePreviewService } from './reconciliation-garage-preview.service';
 import { ReconciliationGarageSourcesService } from './reconciliation-garage-sources.service';
 
@@ -49,14 +49,14 @@ const DRAFT_CHANGED =
 
 /**
  * Phiên đối soát trên web: một lô EXPORT kênh WEB giữ số liệu lúc mở và các ô đang điền. Mỗi người một phiên cho một
- * phạm vi, chỉ chủ phiên mở được. Kiểm tra và ghi đi cùng đường với file Excel.
+ * phạm vi, chỉ chủ phiên mở được.
  */
 @Injectable()
 export class ReconciliationGarageWebService {
   constructor(
     @InjectRepository(ReconciliationBatchGarage)
     private readonly batches: Repository<ReconciliationBatchGarage>,
-    private readonly exporter: ReconciliationGarageExportService,
+    private readonly collector: ReconciliationGarageCollectService,
     private readonly previewer: ReconciliationGaragePreviewService,
     private readonly sources: ReconciliationGarageSourcesService,
   ) {}
@@ -150,7 +150,7 @@ export class ReconciliationGarageWebService {
     return this.reload(session, actorId);
   }
 
-  /** Kiểm nháp đã lưu và tạo lô chờ, kết quả giống nạp file Excel. */
+  /** Kiểm nháp đã lưu và tạo lô chờ. */
   async preview(id: string, version: number, userId: string | null) {
     const session = await this.own(id, this.actor(userId));
     if (session.draftVersion !== version) {
@@ -161,13 +161,7 @@ export class ReconciliationGarageWebService {
     if (!rows.length) throw new BadRequestException('Chưa điền ô nào');
     return this.previewer.preview({
       exported: session,
-      parsed: {
-        batchId: session.id,
-        rows: [],
-        invoiceRows: null,
-        workRows: rows,
-      },
-      file: null,
+      workRows: rows,
       draftKeys,
       userId,
     });
@@ -218,11 +212,10 @@ export class ReconciliationGarageWebService {
   }
 
   private async snapshot(scope: ReconciliationGarageScope, actorId: string) {
-    const { cases, snapshot, work } = await this.exporter.collect(
+    const { cases, snapshot, work } = await this.collector.collect(
       scope,
       actorId,
       RECONCILIATION_GARAGE_WEB_MAX_CASES,
-      true,
     );
     const data: WebSessionSnapshot = {
       ...snapshot,

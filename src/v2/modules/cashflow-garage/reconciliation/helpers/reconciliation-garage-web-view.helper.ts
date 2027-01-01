@@ -22,7 +22,7 @@ import type { ReconciliationGarageExportSnapshot } from './reconciliation-garage
 /** Ngày đã thành `YYYY-MM-DD` để lưu jsonb và trả về web. */
 export type WebLine = Record<string, string | number | null>;
 
-/** Ảnh số liệu của phiên web: phần dùng để kiểm như file Excel, cộng sáu sheet đang hiện. */
+/** Ảnh số liệu của phiên web: phần dùng để kiểm, cộng sáu sheet đang hiện. */
 export type WebSessionSnapshot = ReconciliationGarageExportSnapshot & {
   work: WorkSnapshot;
   web: {
@@ -78,7 +78,7 @@ export function toWebSheets(
   };
 }
 
-/** Ghi chú riêng chỉ có trên web; cột của file Excel giữ nguyên. */
+/** Ghi chú riêng chỉ có trên web, không có trong file của script đối soát tháng. */
 const webColumns = (key: WorkSheetKey): WorkColumn[] =>
   key !== 'work'
     ? WORK_COLUMNS[key]

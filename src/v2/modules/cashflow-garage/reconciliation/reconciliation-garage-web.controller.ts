@@ -21,7 +21,7 @@ import {
   actorOf,
   type RequestWithUser,
 } from '../controllers/flow-controller.helper';
-import { ExportReconciliationGarageDto } from './dto/reconciliation-garage.dto';
+import { OpenReconciliationGarageDto } from './dto/reconciliation-garage.dto';
 import {
   SaveWebDraftDto,
   WebSessionVersionDto,
@@ -52,10 +52,7 @@ export class ReconciliationGarageWebController {
     summary: 'Mở phiên đối soát trên web; còn nháp cùng phạm vi thì trả lại',
   })
   @Post()
-  open(
-    @Body() dto: ExportReconciliationGarageDto,
-    @Req() req: RequestWithUser,
-  ) {
+  open(@Body() dto: OpenReconciliationGarageDto, @Req() req: RequestWithUser) {
     return this.web.open(toReconciliationGarageScope(dto), actorOf(req));
   }
 

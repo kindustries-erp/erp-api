@@ -9,9 +9,6 @@ import {
 } from './reconciliation-garage-changes.helper';
 import type { ReconciliationGarageRowError } from './reconciliation-garage-rows.helper';
 
-/** Cột của phiếu chứa mã dòng tiền (trong `ReconciliationGarageTexts`). */
-export const MANAGEMENT_FIELD = 'managementCode';
-
 /** Phiếu có sẵn được gắn dòng tiền: thông tin cần để kiểm (số tiền là của cả phiếu, không phải phần của PDV). */
 export interface ReconciliationGarageVoucherLinkInfo {
   id: string;
@@ -20,35 +17,6 @@ export interface ReconciliationGarageVoucherLinkInfo {
   status: string;
   isDeleted: boolean;
   managementId: string | null;
-}
-
-/** `caseId:voucherId` → id phiếu. */
-export const voucherIdOfEntity = (entityId: string | null) =>
-  entityId ? (entityId.split(':')[1] ?? null) : null;
-
-/**
- * Ô Mã dòng tiền của phiếu có sẵn: lúc tải trống, hệ thống vẫn trống, file điền mã
- * → LINK_ADD(MANAGEMENT) chọn được. Mọi lệch khác (đổi, xóa mã, hệ thống đã gắn) vẫn là MISMATCH để xem.
- */
-export function toManagementLinks(
-  changes: ReconciliationGarageChange[],
-): ReconciliationGarageChange[] {
-  return changes.map((c) => {
-    const isNewLink =
-      c.kind === 'MISMATCH' &&
-      c.field === MANAGEMENT_FIELD &&
-      !c.before &&
-      !c.current &&
-      Boolean(c.after);
-    if (!isNewLink) return c;
-    return {
-      ...c,
-      kind: 'LINK_ADD',
-      target: 'MANAGEMENT',
-      conflict: false,
-      voucherId: voucherIdOfEntity(c.entityId),
-    };
-  });
 }
 
 /** Mã dòng tiền mà các LINK_ADD(MANAGEMENT) cần tra. */
@@ -80,7 +48,7 @@ export interface ReconciliationGarageLinkCheckContext {
   managements: Map<string, ManagementRowForGarage>;
   vouchers: Map<string, ReconciliationGarageVoucherLinkInfo>;
   caseStates: Map<string, ReconciliationGarageCaseState>;
-  /** Tiền đã dành cho từng mã dòng tiền bởi các phiếu mới trong file. */
+  /** Tiền đã dành cho từng mã dòng tiền bởi các phiếu mới cùng lần ghi. */
   usedByCode: Map<string, number>;
 }
 

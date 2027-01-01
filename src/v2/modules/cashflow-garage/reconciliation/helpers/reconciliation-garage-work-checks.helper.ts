@@ -65,7 +65,7 @@ const workError = (
 });
 
 /**
- * Phiếu mới so với số còn nợ hiện tại của khoản, cộng dồn các phiếu mới trong file. Vượt thì là cảnh báo và đánh dấu
+ * Phiếu mới so với số còn nợ hiện tại của khoản, cộng dồn các phiếu mới cùng lần ghi. Vượt thì là cảnh báo và đánh dấu
  * đồng ý ghi dư (người dùng phải tự chọn dòng); hoa hồng không được vượt nên là lỗi.
  */
 export function checkWorkDebtRooms(

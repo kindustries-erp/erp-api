@@ -15,12 +15,8 @@ import type { WorkParsedRow } from './reconciliation-garage-work-parse.helper';
 import { buildWorkRows } from './reconciliation-garage-work-rows.helper';
 import { WORK_CATEGORY_LABELS } from './reconciliation-garage-work.types';
 
-/** Hàng đầu của khoản `debtId` với các ô bị sửa, đọc như trên web (hoặc như file Excel). */
-function read(
-  debtId: string,
-  edit: WorkParsedRow['cells'],
-  canEditLinks = true,
-) {
+/** Hàng đầu của khoản `debtId` với các ô bị sửa, đọc như trên web. */
+function read(debtId: string, edit: WorkParsedRow['cells']) {
   const { cases, sources } = workFixture();
   const rows = buildWorkRows(cases, sources);
   const work = buildWorkSnapshot(cases, rows, sources.debts, {
@@ -50,7 +46,6 @@ function read(
     snapshot: { cases: { c1: { id: 'c1' } }, rows: [], work } as never,
     rows: [{ rowNumber: row.key, cells }],
     current,
-    canEditLinks,
   });
   return { ...out, current };
 }
@@ -100,9 +95,6 @@ describe('đổi, gỡ sao kê đã gắn', () => {
     expect(managementLinkCodes(changed)).toEqual(['NH-1', 'NH-2']);
     expect(read('d1', { statementCode: '' }).changes).toMatchObject([
       { kind: 'LINK_REMOVE', before: 'NH-1', after: null },
-    ]);
-    expect(read('d1', { statementCode: 'NH-2' }, false).changes).toMatchObject([
-      { kind: 'MISMATCH' },
     ]);
   });
 

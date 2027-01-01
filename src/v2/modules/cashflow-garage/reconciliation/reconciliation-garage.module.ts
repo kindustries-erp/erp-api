@@ -17,7 +17,7 @@ import { ReconciliationGarageAccessService } from './services/reconciliation-gar
 import { ReconciliationGarageApplyService } from './services/reconciliation-garage-apply.service';
 import { ReconciliationGarageBatchService } from './services/reconciliation-garage-batch.service';
 import { ReconciliationGarageDataService } from './services/reconciliation-garage-data.service';
-import { ReconciliationGarageExportService } from './services/reconciliation-garage-export.service';
+import { ReconciliationGarageCollectService } from './services/reconciliation-garage-collect.service';
 import { ReconciliationGarageFileService } from './services/reconciliation-garage-file.service';
 import { ReconciliationGarageLinkApplyService } from './services/reconciliation-garage-link-apply.service';
 import { ReconciliationGarageLinkDetachService } from './services/reconciliation-garage-link-detach.service';
@@ -28,7 +28,7 @@ import { ReconciliationGarageWorkPreviewService } from './services/reconciliatio
 import { ReconciliationGarageQueryService } from './services/reconciliation-garage-query.service';
 
 /**
- * Đối soát thu chi, hóa đơn phiếu dịch vụ garage bằng file Excel hoặc trực tiếp trên web.
+ * Đối soát thu chi, hóa đơn phiếu dịch vụ garage trên web; lô file Excel cũ vẫn tải lại và hoàn tác được.
  * Route `api/v2/cashflow-garage/reconciliation`; tạo phiếu qua luồng công nợ của `CashflowGarageModule`,
  * gắn hóa đơn qua `CaseLinkedInvoiceCommandService` của `CasesGarageModule`, cấn hóa đơn vào khoản nợ qua
  * `DebtInvoicesCommandService` của `DebtInvoicesGarageModule`.
@@ -50,7 +50,7 @@ import { ReconciliationGarageQueryService } from './services/reconciliation-gara
     ReconciliationGarageFileOwnerPolicy,
     ReconciliationGarageDataService,
     ReconciliationGarageFileService,
-    ReconciliationGarageExportService,
+    ReconciliationGarageCollectService,
     ReconciliationGaragePreviewService,
     ReconciliationGarageApplyService,
     ReconciliationGarageBatchService,

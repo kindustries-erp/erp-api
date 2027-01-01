@@ -38,14 +38,12 @@ export class ReconciliationGarageWorkPreviewService {
     rows: WorkParsedRow[];
     current: ReconciliationGarageCurrent;
     userId: string | null;
-    /** Trang web: ô sao kê, hóa đơn có sẵn đổi và gỡ được. */
-    canEditLinks?: boolean;
   }): Promise<{
     changes: ReconciliationGarageChange[];
     errors: ReconciliationGarageRowError[];
   }> {
-    const { snapshot, rows, current, userId, canEditLinks } = input;
-    const read = readWorkRows({ snapshot, rows, current, canEditLinks });
+    const { snapshot, rows, current, userId } = input;
+    const read = readWorkRows({ snapshot, rows, current });
     const caseStates = await this.data.caseStates(Object.keys(snapshot.cases));
     const rooms = await this.sources.debtRooms([
       ...read.changes.flatMap((c) => c.draft?.debtLine?.debtId ?? []),

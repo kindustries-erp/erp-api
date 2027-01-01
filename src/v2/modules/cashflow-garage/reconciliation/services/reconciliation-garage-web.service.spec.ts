@@ -59,7 +59,7 @@ function setup() {
   };
   const { cases, sources } = workFixture();
   const access = { ...FULL };
-  const exporter = {
+  const collector = {
     collect: jest.fn(() => {
       const rows = buildWorkRows(cases, sources);
       return Promise.resolve({
@@ -83,7 +83,7 @@ function setup() {
   const rights = { access: jest.fn(() => Promise.resolve({ ...access })) };
   const service = new ReconciliationGarageWebService(
     batches as never,
-    exporter as never,
+    collector as never,
     previewer as never,
     rights as never,
   );
@@ -91,7 +91,7 @@ function setup() {
     service,
     store,
     batches,
-    exporter,
+    collector,
     previewer,
     access,
     cases,
@@ -171,23 +171,23 @@ describe('ReconciliationGarageWebService', () => {
   });
 
   it('mở lại: còn nháp thì giữ phiên và số liệu cũ, chưa điền thì lấy số liệu mới', async () => {
-    const { service, store, exporter } = setup();
+    const { service, store, collector } = setup();
     const first = await service.open(PERIOD, 'u1');
     await service.open(PERIOD, 'u1');
-    expect(exporter.collect).toHaveBeenCalledTimes(2);
+    expect(collector.collect).toHaveBeenCalledTimes(2);
     await service.saveDraft(
       first.id,
       { version: 1, rows: [draftAt(first, 0, { note: 'x' })] },
       'u1',
     );
     const again = await service.open(PERIOD, 'u1');
-    expect(exporter.collect).toHaveBeenCalledTimes(2);
+    expect(collector.collect).toHaveBeenCalledTimes(2);
     expect(again.draft).toHaveLength(1);
     expect(store).toHaveLength(1);
   });
 
   it('phiên cũ còn chứng từ theo kỳ: mở lại thì lấy số liệu cả năm, giữ ô đã điền', async () => {
-    const { service, store, exporter } = setup();
+    const { service, store, collector } = setup();
     const first = await service.open(PERIOD, 'u1');
     expect(first.documents).toEqual({ from: '2025-10-01', to: '2026-12-31' });
     await service.saveDraft(
@@ -198,13 +198,7 @@ describe('ReconciliationGarageWebService', () => {
     const { web } = store[0].snapshot as { web: { documents?: object } };
     delete web.documents;
     const again = await service.open(PERIOD, 'u1');
-    expect(exporter.collect).toHaveBeenCalledTimes(2);
-    expect(exporter.collect).toHaveBeenLastCalledWith(
-      expect.anything(),
-      'u1',
-      expect.any(Number),
-      true,
-    );
+    expect(collector.collect).toHaveBeenCalledTimes(2);
     expect(again.documents).toEqual(first.documents);
     expect(again.draft[0].cells).toEqual({ note: 'x' });
   });
@@ -230,14 +224,14 @@ describe('ReconciliationGarageWebService', () => {
   });
 
   it('chỉ có ghi chú riêng: mở lại vẫn lấy số liệu mới, không gửi đi kiểm tra', async () => {
-    const { service, exporter } = setup();
+    const { service, collector } = setup();
     const first = await service.open(PERIOD, 'u1');
     const keys = first.sheets[0].columns.map((c) => c.key);
     expect(keys[keys.indexOf('verdict') + 1]).toBe('memo');
     const rows = [draftAt(first, 0, { memo: 'hỏi lại' })];
     await service.saveDraft(first.id, { version: 0, rows }, 'u1');
     const again = await service.open(PERIOD, 'u1');
-    expect(exporter.collect).toHaveBeenCalledTimes(2);
+    expect(collector.collect).toHaveBeenCalledTimes(2);
     expect(again.draft).toEqual(rows);
     await expect(
       service.preview(first.id, again.version, 'u1'),
@@ -283,11 +277,11 @@ describe('ReconciliationGarageWebService', () => {
   });
 
   it('mất quyền sao kê sau khi mở: lấy lại số liệu theo quyền mới', async () => {
-    const { service, access, exporter } = setup();
+    const { service, access, collector } = setup();
     const view = await service.open(PERIOD, 'u1');
     access.bank = false;
     const now = await service.get(view.id, 'u1');
-    expect(exporter.collect).toHaveBeenCalledTimes(2);
+    expect(collector.collect).toHaveBeenCalledTimes(2);
     expect(now.access.bank).toBe(false);
   });
 
@@ -316,7 +310,7 @@ describe('ReconciliationGarageWebService', () => {
     ]);
   });
 
-  it('kiểm tra: chưa điền thì báo; có điền thì gửi đúng hàng, không kèm file', async () => {
+  it('kiểm tra: chưa điền thì báo; có điền thì gửi đúng hàng', async () => {
     const { service, previewer } = setup();
     const view = await service.open(PERIOD, 'u1');
     await expect(service.preview(view.id, 0, 'u1')).rejects.toThrow(
@@ -326,8 +320,7 @@ describe('ReconciliationGarageWebService', () => {
     await service.saveDraft(view.id, { version: 0, rows: [row] }, 'u1');
     await service.preview(view.id, 1, 'u1');
     const [input] = previewer.preview.mock.calls[0];
-    expect(input.file).toBeNull();
-    expect(input.parsed.workRows).toHaveLength(1);
+    expect(input.workRows).toHaveLength(1);
     expect(Object.values(input.draftKeys)).toEqual([row.id]);
   });
 
@@ -383,7 +376,7 @@ describe('ReconciliationGarageWebService', () => {
         invoices: out.invoices.map((e) => ({ ...e, rowNumber: 0 })),
       };
     };
-    const web = read(previewer.preview.mock.calls[0][0].parsed.workRows);
+    const web = read(previewer.preview.mock.calls[0][0].workRows);
     expect(web).toEqual(read(readWorkSheet(wb)));
     expect(web.changes.length).toBeGreaterThan(0);
     expect(web.errors.length).toBeGreaterThan(0);

@@ -74,7 +74,7 @@ const text = (row: WorkParsedRow, key: WorkReadKey) =>
 const sameText = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
 
-/** PDV có phiếu thu chi thêm, sửa hoặc mất sau khi tải file. */
+/** PDV có phiếu thu chi thêm, sửa hoặc mất sau khi lấy số liệu. */
 export function changedSinceExport(
   snapshot: ReconciliationGarageExportSnapshot,
   current: ReconciliationGarageCurrent,
@@ -219,16 +219,15 @@ function readNewVoucher(
 }
 
 /**
- * So sheet Đối soát với lúc tải file. File chỉ THÊM: phiếu mới từ ba ô "phiếu mới", sao kê cho phiếu chưa gắn, hóa đơn
- * cho hạng mục. Ô có sẵn bị sửa hoặc xóa chỉ để xem; trên web (`canEditLinks`) ô sao kê, hóa đơn có sẵn đổi và gỡ được. Hàng chép thêm (trùng khóa dòng) tính là hàng mới.
+ * So sheet Đối soát với lúc lấy số liệu: phiếu mới từ ba ô "phiếu mới"; sao kê, hóa đơn thêm, đổi hoặc gỡ. Ô khác của
+ * hàng có sẵn bị sửa thì chỉ để xem. Hàng trùng khóa dòng tính là hàng mới.
  */
 export function readWorkRows(input: {
   snapshot: ReconciliationGarageExportSnapshot & { work: WorkSnapshot };
   rows: WorkParsedRow[];
   current: ReconciliationGarageCurrent;
-  canEditLinks?: boolean;
 }): WorkReadResult {
-  const { snapshot, rows, current, canEditLinks = false } = input;
+  const { snapshot, rows, current } = input;
   const { work } = snapshot;
   const out: WorkReadResult = { changes: [], invoices: [], errors: [] };
   const byKey = new Map(work.rows.map((r) => [r.key, r]));
@@ -240,7 +239,7 @@ export function readWorkRows(input: {
   );
   const stale = changedSinceExport(snapshot, current);
   const used = new Set<number>();
-  /** Chứng từ đã có ở cùng hạng mục lúc tải file: điền lại thì không phải là thêm. */
+  /** Chứng từ đã có ở cùng hạng mục lúc lấy số liệu: điền lại thì không phải là thêm. */
   const known = (t: Target, pick: (r: WorkSnapshotRow) => string | null) =>
     work.rows.filter(
       (r) =>
@@ -365,7 +364,7 @@ export function readWorkRows(input: {
         });
       }
     } else if (!sameText(statementCode, snap?.statementCode)) {
-      if (snap?.statementCode && snap.voucherId && canEditLinks) {
+      if (snap?.statementCode && snap.voucherId) {
         out.changes.push({
           ...base,
           id: `work:${rowNumber}:statement`,
@@ -407,7 +406,7 @@ export function readWorkRows(input: {
     }
 
     if (sameText(invoiceCode, snap?.invoiceCode)) continue;
-    if (snap?.invoiceCode && snap.invoiceId && canEditLinks) {
+    if (snap?.invoiceCode && snap.invoiceId) {
       out.invoices.push({
         rowNumber,
         caseId: target.caseId,
