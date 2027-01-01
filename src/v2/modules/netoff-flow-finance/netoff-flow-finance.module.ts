@@ -28,10 +28,8 @@ import { NetoffTargetQueryService } from './services/netoff-target-query.service
 import { ReconciliationFinanceApplyService } from './services/reconciliation-finance-apply.service';
 import { ReconciliationFinanceBatchService } from './services/reconciliation-finance-batch.service';
 import { ReconciliationFinanceDataService } from './services/reconciliation-finance-data.service';
-import { ReconciliationFinanceExportService } from './services/reconciliation-finance-export.service';
 import { ReconciliationFinanceFileService } from './services/reconciliation-finance-file.service';
 import { ReconciliationFinanceQueryService } from './services/reconciliation-finance-query.service';
-import { ReconciliationFinanceUploadService } from './services/reconciliation-finance-upload.service';
 import { ReconciliationFinanceWebDataService } from './services/reconciliation-finance-web-data.service';
 import { ReconciliationFinanceWebPreviewService } from './services/reconciliation-finance-web-preview.service';
 import { ReconciliationFinanceWebSessionService } from './services/reconciliation-finance-web-session.service';
@@ -39,7 +37,7 @@ import { ReconciliationFinanceWebService } from './reconciliation-finance-web.se
 
 /**
  * Cấn trừ dòng tiền V2 ↔ hóa đơn, kế thừa `netoff-flow-core`.
- * Route `api/v2/netoff-flow-finance` và `.../reconciliation` (file đối chiếu).
+ * Route `api/v2/netoff-flow-finance` và `.../reconciliation` (đối soát trên web).
  */
 @Module({
   imports: [
@@ -62,8 +60,6 @@ import { ReconciliationFinanceWebService } from './reconciliation-finance-web.se
     ReconciliationFinanceService,
     NetoffAccessService,
     ReconciliationFinanceDataService,
-    ReconciliationFinanceExportService,
-    ReconciliationFinanceUploadService,
     ReconciliationFinanceApplyService,
     ReconciliationFinanceBatchService,
     ReconciliationFinanceQueryService,

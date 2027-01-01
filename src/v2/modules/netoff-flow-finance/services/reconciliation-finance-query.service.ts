@@ -6,7 +6,6 @@ import { AbstractReconciliationQueryService } from '@/v2/core/engines/reconcilia
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
 import { ReconciliationBatchFinance } from '../entities/reconciliation-batch-finance.entity';
-import type { ReconExportSnapshot } from '../helpers/reconciliation-finance.types';
 
 /** Đọc lô đối chiếu sao kê và lịch sử (lịch sử không đọc `changes`). */
 @Injectable()
@@ -40,7 +39,7 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
   /** Id dòng tiền mà lô đụng tới, để kiểm phạm vi chi nhánh. */
   entityIds(batch: ReconciliationBatchFinance): string[] {
     if (batch.kind === 'EXPORT') {
-      const snapshot = batch.snapshot as unknown as ReconExportSnapshot;
+      const snapshot = batch.snapshot as { entities?: object };
       return Object.keys(snapshot.entities ?? {});
     }
     const rows = (batch.snapshot as { rows?: { entityId: string }[] }).rows;

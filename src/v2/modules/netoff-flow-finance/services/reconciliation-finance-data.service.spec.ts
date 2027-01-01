@@ -28,20 +28,4 @@ describe('ReconciliationFinanceDataService', () => {
       note: 'a',
     });
   });
-
-  it('mã hóa đơn khớp nhiều dòng thì bỏ, danh sách rỗng thì không truy vấn', async () => {
-    const dataSource = {
-      query: jest.fn(async () => [
-        { id: 'i1', cash_direction: 'IN', code: 'A' },
-        { id: 'i2', cash_direction: 'IN', code: 'A' },
-        { id: 'i3', cash_direction: 'OUT', code: 'A' },
-      ]),
-    };
-    const service = new ReconciliationFinanceDataService(dataSource as never);
-    expect((await service.invoicesByCode([])).size).toBe(0);
-    expect(dataSource.query).not.toHaveBeenCalled();
-    expect([...(await service.invoicesByCode(['A']))]).toEqual([
-      ['OUT|A', 'i3'],
-    ]);
-  });
 });

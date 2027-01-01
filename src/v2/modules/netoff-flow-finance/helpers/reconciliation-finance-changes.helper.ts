@@ -11,13 +11,9 @@ import {
   RECON_PURPOSE_LABELS,
 } from './reconciliation-finance-labels';
 import type {
-  ReconExportSnapshot,
   ReconPairRow,
   ReconStoredChange,
 } from './reconciliation-finance.types';
-
-const invert = (map: Record<string, string>) =>
-  new Map(Object.entries(map).map(([label, id]) => [id, label]));
 
 /** Chữ hiển thị theo id, để đọc được thay đổi ở màn xem trước và lịch sử. */
 export interface ReconNames {
@@ -25,25 +21,6 @@ export interface ReconNames {
   invoices: ReadonlyMap<string, string>;
   partners: ReadonlyMap<string, string>;
   branches: ReadonlyMap<string, string>;
-}
-
-/** Tên lấy từ ảnh chụp của file đã tải. */
-export function describeChanges(
-  changes: ReconChange[],
-  snapshot: ReconExportSnapshot,
-  typedInvoices: Map<string, string>,
-): ReconStoredChange[] {
-  const invoices = new Map<string, string>();
-  typedInvoices.forEach((id, key) => invoices.set(id, key.split('|')[1]));
-  Object.entries(snapshot.invoices).forEach(([label, i]) =>
-    invoices.set(i.id, label),
-  );
-  return describeWith(changes, {
-    entity: (id) => snapshot.entities[id]?.locked.code,
-    invoices,
-    partners: invert(snapshot.partners),
-    branches: invert(snapshot.branches),
-  });
 }
 
 /** Thêm mã dòng tiền, mã hóa đơn và chữ hiển thị cho từng thay đổi. */

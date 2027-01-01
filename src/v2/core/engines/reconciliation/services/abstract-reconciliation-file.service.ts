@@ -46,39 +46,6 @@ export abstract class AbstractReconciliationFileService<
     });
   }
 
-  async store(
-    batch: T,
-    fileName: string,
-    buffer: Buffer,
-    userId: string | null,
-  ): Promise<void> {
-    const attachment = await this.upload(batch, fileName, buffer, userId);
-    batch.fileName = attachment.fileName;
-    batch.fileAttachmentId = attachment.id;
-    await this.batches.update(batch.id, {
-      fileName: batch.fileName,
-      fileAttachmentId: batch.fileAttachmentId,
-    } as never);
-  }
-
-  /**
-   * Lưu file của lô vừa tạo; lỗi (vd. kho lưu trữ) thì xóa lô đó rồi ném lại lỗi gốc.
-   * Lô chưa từng trả về người dùng nên xóa là bù trừ, không mất dữ liệu.
-   */
-  async storeOrDiscard(
-    batch: T,
-    fileName: string,
-    buffer: Buffer,
-    userId: string | null,
-  ): Promise<void> {
-    try {
-      await this.store(batch, fileName, buffer, userId);
-    } catch (error) {
-      await this.batches.delete(batch.id);
-      throw error;
-    }
-  }
-
   read(batch: T): Promise<ReconciliationFile> {
     return this.readAttachment(batch, batch.fileAttachmentId);
   }

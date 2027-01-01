@@ -10,32 +10,10 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
-
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
-export class ExportReconciliationDto {
-  @ApiProperty({ enum: ['BANK', 'CASH'] })
-  @IsIn(['BANK', 'CASH'])
-  sourceType: 'BANK' | 'CASH';
-
-  @ApiPropertyOptional({ description: 'Tài khoản ngân hàng hoặc sổ quỹ' })
-  @IsOptional()
-  @IsUUID()
-  accountId?: string;
-
-  @ApiProperty({ example: '2026-01-01' })
-  @Matches(DATE_ONLY)
-  dateFrom: string;
-
-  @ApiProperty({ example: '2026-01-31' })
-  @Matches(DATE_ONLY)
-  dateTo: string;
-}
 
 export class ApplyReconciliationDto {
   @ApiProperty({ type: [String], description: 'Id các thay đổi được chọn' })
