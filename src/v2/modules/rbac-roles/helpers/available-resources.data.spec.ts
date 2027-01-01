@@ -27,6 +27,7 @@ describe('AVAILABLE_RBAC_RESOURCES', () => {
     for (const resource of [
       ErpResource.JOURNAL_ENTRIES,
       ErpResource.FIXED_ASSETS,
+      ErpResource.ATTENDANCE,
       ErpResource.PROCUREMENT_REQUESTS,
       ErpResource.PROCUREMENT_ORDERS,
       ErpResource.GARAGE_PROCUREMENT_REQUESTS,

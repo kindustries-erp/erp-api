@@ -43,6 +43,7 @@
     "test:smoke:file-attachments": "node test/smoke/file-attachments.smoke.mjs",
     "test:smoke:branches": "node test/smoke/branches-management.smoke.mjs",
     "test:smoke:rbac-branch-scope": "node test/smoke/rbac-branch-scope.smoke.mjs",
+    "test:smoke:attendance-branch-scope": "node test/smoke/attendance-branch-scope.smoke.mjs",
     "test:smoke:account-dimensions": "node test/smoke/account-dimensions.smoke.mjs",
     "test:smoke:garage-stock-flow": "node test/smoke/garage-stock-flow.smoke.mjs",
     "test:smoke:garage-invoice-stock": "node test/smoke/garage-invoice-stock.smoke.mjs",

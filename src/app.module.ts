@@ -113,6 +113,7 @@ import { GarageCustomersModule } from './v2/modules/customers-garage/garage-cust
 import { CustomerCareGarageModule } from './v2/modules/customer-care-garage/customer-care-garage.module';
 import { ChartOfAccountsManagementModule } from './v2/modules/chart-of-accounts-management/chart-of-accounts-management.module'; // api-v2-module:chart-of-accounts-management:app-imports
 import { FixedAssetsFinanceModule } from './v2/modules/fixed-assets-finance/fixed-assets-finance.module';
+import { AttendanceManagementModule } from './v2/modules/attendance-management/attendance-management.module';
 import { JournalEntriesFinanceModule } from './v2/modules/journal-entries-finance/journal-entries-finance.module';
 import { FinancialStatementsFinanceModule } from './v2/modules/financial-statements-finance/financial-statements-finance.module';
 import { PostingRulesFinanceModule } from './v2/modules/posting-rules-finance/posting-rules-finance.module';
@@ -282,6 +283,7 @@ import { PostingFlowFinanceModule } from './v2/modules/posting-flow-finance/post
     ChartOfAccountsManagementModule, // api-v2-module:chart-of-accounts-management:app-modules
     JournalEntriesFinanceModule,
     FixedAssetsFinanceModule,
+    AttendanceManagementModule,
     FinancialStatementsFinanceModule,
     PostingRulesFinanceModule,
     PostingFlowFinanceModule,

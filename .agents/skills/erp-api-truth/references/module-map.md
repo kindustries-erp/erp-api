@@ -12,6 +12,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `app-config` | Module tri thức Quản lý Cấu hình Ứng dụng & Tùy chọn Người dùng (App Config & User Preferences) trong erp-api (app-config & users) |
 | `approval-management` | Module tri thức Duyệt chứng từ V2 trong erp-api gồm lõi base-only src/v2/core/engines/approval (engine chuyển trạng thái, gate helper, BaseA… |
 | `approvals-inbox` | Module backend hộp "Chờ tôi duyệt" (v2, chỉ đọc) tại /api/v2/approvals-inbox - gom chứng từ đang chờ người đăng nhập duyệt từ đề nghị mua Ga… |
+| `attendance-management` | Module tri thức Chấm công V2 trong erp-api (src/v2/modules/attendance-management, API /api/v2/attendance-management, engine src/v2/core/engi… |
 | `audit-core` | Module tri thức Nhật ký Kiểm toán Hệ thống (Audit Logs & Zero-Trust Tracking) trong erp-api (audit-core) |
 | `auth-core` | Lõi base (v2) cho phiên đăng nhập tại src/v2/core/platform/auth |
 | `auth-sessions` | Module backend Auth V2 tại /api/v2/auth-sessions (login, refresh, logout, impersonate, change-password, profile) |

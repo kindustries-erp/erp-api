@@ -2,6 +2,8 @@ export enum ErpResource {
   SUPER_ADMIN = '*',
   ADMIN_USERS = 'admin_users',
   EMPLOYEES = 'employees',
+  /** Chấm công; `approve` để chốt và bỏ chốt bảng công của tháng. */
+  ATTENDANCE = 'attendance',
   BUSINESS_PARTNERS = 'business_partners',
   PURCHASE_ORDERS = 'purchase_orders',
   SALES_ORDERS = 'sales_orders',

@@ -25,6 +25,7 @@ const REFERENCING_TABLES: ReadonlyArray<{
     live: 'is_deleted = false',
     match: '$1 = ANY(branch_ids)',
   },
+  { table: 'attendance_sheets_management' },
   { table: 'proc_orders_erp', live: 'is_deleted = false' },
   { table: 'fixed_assets_finance', live: 'is_deleted = false' },
   { table: 'fixed_asset_allocations_finance' },
