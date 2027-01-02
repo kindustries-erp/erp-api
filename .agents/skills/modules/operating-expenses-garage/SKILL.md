@@ -13,6 +13,11 @@ Từ 2026-12-16 (plan `v2-standalone-garage`, KINDU-4922): V1 và V2 độc lậ
 
 - Từ kỳ 01/2027 API từ chối `KHAU_HAO` nhập tay; `GET depreciation` trả khấu hao đã chốt của các chi nhánh Garage. Xem skill `fixed-assets-finance`.
 
+## Cập nhật 2027-01-02 (KINDU-7177): nhân sự lấy từ bảng lương
+
+- Từ 02/2027, tháng nào chi nhánh Garage đã chốt lương thì lãi lỗ lấy `NHAN_SU` từ lương (`helpers/garage-payroll.ts`), bỏ dòng nhập tay; API từ chối nhập tay và chuỗi lặp bỏ qua tháng đó. Tháng chưa chốt vẫn dùng số nhập tay.
+- Số lấy là phần chi phí Garage chịu, trừ hoa hồng theo tỷ lệ vì lãi lỗ đã có dòng hoa hồng riêng. `GET payroll?from=&to=` trả số theo tháng, quyền `GARAGE` READ.
+
 ## 1. Bảng `operating_expenses_garage`
 - Entity `OperatingExpenseGarage` kế thừa `CoreSoftDeletableEntity` (`id`, `extra_data`, `created_at`, `updated_at`, `is_deleted`). Migration `20261203090000-create-operating-expenses-garage` (có `down`).
 - Cột: `period_year`, `period_month` (smallint), `period_start` (date, ngày 1 của kỳ, dùng lọc và sắp); `category_key`, `category_name`, `cost_group`; `amount`, `oj_amount` numeric(18,2); `note`; `recurrence_type` (`monthly`), `recurrence_until_year/month`, `recurrence_anchor_id`; `source` (`KGARA_V1` | `NATIVE`), `source_cashflow_voucher_id` (không FK sang bảng V1); `branch_ids uuid[]` default `{}`; `created_by`, `updated_by`.

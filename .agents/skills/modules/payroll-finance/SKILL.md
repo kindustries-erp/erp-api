@@ -5,7 +5,7 @@ description: Module tri thức Tính lương V2 trong erp-api (src/v2/modules/pa
 
 # Tính lương - Backend (`erp-api`)
 
-Chốt 2027-01-02, KINDU-7175, KINDU-7176. Áp dụng từ tháng 01/2027. Đầu vào là bảng công (skill `attendance-management`).
+Chốt 2027-01-02, KINDU-7175, KINDU-7176, KINDU-7177. Áp dụng từ tháng 01/2027. Đầu vào là bảng công (skill `attendance-management`).
 
 ## 1. Bảng
 - `payroll_profiles_finance`: hồ sơ lương theo ngày đầu tháng hiệu lực; bản mới nhất không sau tháng tính lương là bản áp dụng.
@@ -17,6 +17,7 @@ Chốt 2027-01-02, KINDU-7175, KINDU-7176. Áp dụng từ tháng 01/2027. Đầ
 
 ## 2. API `/api/v2/payroll-finance`
 - `overview`, `sheet`, `sheet/export`, `profiles`, `profiles/history`, `*/template`, `settings`: `payroll:read`.
+- `GET summary?from=&to=&groupBy=BRANCH|MONTH|DEPARTMENT`: `read`, chỉ kỳ đã chốt. `employerCost` theo chi nhánh trả, `costBorne` theo chi nhánh chịu sau khi chia; gộp phòng ban của một chi nhánh thì `costBorne` là `null` để không lộ lương người do nơi khác trả.
 - `PUT items`, `PUT/DELETE profiles`, `profiles|items/import?dryRun=`, `PUT settings`: `update`.
 - `POST runs` (chốt), `runs/:id/reopen`, `settings/:id/approve`: `approve`.
 - `GET slips`, `GET payments`: `read`. `POST slips/send`, `slips/paper`, `payments`, `DELETE payments/:id`: `update`.
@@ -34,7 +35,8 @@ Chốt 2027-01-02, KINDU-7175, KINDU-7176. Áp dụng từ tháng 01/2027. Đầ
 ## 4. Chốt và bỏ chốt
 - Chốt bị chặn khi: bảng công chưa chốt (cả chi nhánh khác có người làm thêm), mức pháp định chưa duyệt, thực lĩnh âm, còn phiếu lương đang khiếu nại, bảng trống, bỏ cách tháng, tháng tương lai.
 - Đã chốt thì không sửa hồ sơ và khoản phát sinh từ tháng đó trở về trước, không bỏ chốt bảng công liên quan.
-- Bỏ chốt: chỉ tháng mới nhất, bắt buộc lý do, chưa khớp tiền chi.
+- Bỏ chốt: chỉ tháng mới nhất, bắt buộc lý do, chưa khớp tiền chi, bút toán chưa duyệt.
+- Chốt và bỏ chốt phát `DOCUMENT_CHANGED` scope `STOCK` sau commit: chốt sinh bút toán `PAYROLL_RUN` chờ duyệt, bỏ chốt gỡ. Xem skill `posting-flow-finance`. `sheet.journal` trả bút toán còn hiệu lực.
 - Khóa advisory theo thứ tự `payroll:<chi nhánh>` rồi `attendance:<chi nhánh>`; giữ thứ tự này để không khóa chéo.
 
 ## 5. Nạp Excel

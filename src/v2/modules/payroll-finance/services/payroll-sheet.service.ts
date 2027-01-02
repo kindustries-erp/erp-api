@@ -11,6 +11,7 @@ import {
   loadItems,
   loadPayEntries,
   loadProfiles,
+  loadRunJournal,
   loadSetting,
 } from '../helpers/payroll.sql';
 import type { PayrollBranch, PayrollSheet } from '../payroll.types';
@@ -118,6 +119,7 @@ export class PayrollSheetService {
       missing: [],
       blockers: [],
       totals: run.totals,
+      journal: await loadRunJournal(m, run.id),
     };
   }
 }

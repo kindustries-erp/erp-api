@@ -75,6 +75,25 @@ export interface PayrollSheet {
   /** Việc còn thiếu trước khi chốt được. */
   blockers: string[];
   totals: PayrollTotals;
+  /** Bút toán lương còn hiệu lực của kỳ đã chốt. */
+  journal: { id: string; status: 'PENDING' | 'POSTED' } | null;
+}
+
+export const SUMMARY_GROUPS = ['BRANCH', 'MONTH', 'DEPARTMENT'] as const;
+export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
+
+export interface PayrollSummary {
+  from: string;
+  to: string;
+  groupBy: SummaryGroup;
+  rows: (PayrollTotals & {
+    key: string;
+    label: string;
+    /** Số kỳ lương đã chốt. */
+    runs: number;
+    /** Chi phí thực chịu sau khi chia chi nhánh; `null` khi không được xem. */
+    costBorne: number | null;
+  })[];
 }
 
 /** Hồ sơ lương của một nhân viên trong tháng đang xem. */

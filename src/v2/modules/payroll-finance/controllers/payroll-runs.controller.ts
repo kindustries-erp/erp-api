@@ -19,11 +19,16 @@ import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction } from '@/v2/core/platform/rbac';
-import { PayrollPeriodDto, ReopenRunDto } from '../dto/payroll.dto';
+import {
+  PayrollPeriodDto,
+  PayrollSummaryDto,
+  ReopenRunDto,
+} from '../dto/payroll.dto';
 import { buildPayrollWorkbook } from '../export/payroll-workbook.builder';
 import { requireBranch } from '../helpers/payroll-period.helper';
 import { PayrollRunService } from '../services/payroll-run.service';
 import { PayrollSheetService } from '../services/payroll-sheet.service';
+import { PayrollSummaryService } from '../services/payroll-summary.service';
 import {
   actorIdOf,
   auditPayroll,
@@ -45,6 +50,7 @@ export class PayrollRunsController {
   constructor(
     private readonly sheets: PayrollSheetService,
     private readonly runs: PayrollRunService,
+    private readonly summaries: PayrollSummaryService,
   ) {}
 
   @RequirePermissions(canPayroll(ErpAction.READ))
@@ -55,6 +61,23 @@ export class PayrollRunsController {
     @CurrentBranchId() branchId?: string,
   ) {
     return this.sheets.overview(query.period, query.branchId ?? branchId);
+  }
+
+  @RequirePermissions(canPayroll(ErpAction.READ))
+  @ApiOperation({
+    summary: 'Tổng hợp lương đã chốt theo chi nhánh, tháng hoặc phòng ban',
+  })
+  @Get('summary')
+  summary(
+    @Query() query: PayrollSummaryDto,
+    @CurrentBranchId() branchId?: string,
+  ) {
+    return this.summaries.summary(
+      query.from,
+      query.to,
+      query.groupBy,
+      query.branchId ?? branchId,
+    );
   }
 
   @RequirePermissions(canPayroll(ErpAction.READ))

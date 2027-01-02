@@ -136,3 +136,9 @@ Scope `STOCK` gồm năm loại nguồn, mỗi loại một adapter trong `adapt
 
 - Điều kiện xét trên chính bút toán nằm ở `engines/posting-approval.ts` (`entryRefusal`). `abstract-posting-flow.service.ts` đã đúng 500 dòng, thêm việc mới phải tách.
 - Test: `abstract-posting-flow.pair.spec.ts`. Smoke `bun run test:smoke:garage-entry-pair` (11 kiểm tra, có ghi DB dev/demo).
+
+## Bút toán lương `PAYROLL_RUN` (KINDU-7177, 2027-01-02)
+- Scope `STOCK`, `adapters/stock/payroll-run-posting.adapter.ts`, `source_id` là id kỳ lương đã chốt, số tham chiếu `BL-yyyyMM-<mã chi nhánh>`, ngày là ngày cuối tháng. Mọi dòng ở sổ có hóa đơn.
+- Nợ 6421 theo chi nhánh chịu chi phí, Có 334 ở chi nhánh trả; Nợ 334 / Có 3383 (phần nhân viên), 3335, 141 (tạm ứng), 711 (phạt). Phần công ty đóng ghi Có 3383. Khác chi nhánh thì engine cân qua 1388.
+- "Trừ khác" và tài khoản chưa có trong danh mục (ví dụ 3335) vào tài khoản tạm, kế toán phải chọn trước khi duyệt.
+- Adapter chỉ đọc số gộp bằng SQL. Không đưa tên, mã hay số tiền từng người vào bút toán, ghi chú, log.

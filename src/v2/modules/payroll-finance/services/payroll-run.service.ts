@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { shiftMonth, vnMonth } from '@/v2/core/engines/payroll';
+import { FlowEventBus } from '@/v2/core/platform/flow-events';
+import { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import { PayrollRun, PayrollRunLine } from '../entities/payroll-run.entity';
 import {
   assertMonth,
@@ -23,10 +25,12 @@ export class PayrollRunService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly sheets: PayrollSheetService,
+    private readonly journal: JournalEntryCommandService,
+    private readonly bus: FlowEventBus,
   ) {}
 
-  /** Chốt: tính lại lần cuối khi đã khóa công và hồ sơ, rồi lưu nguyên kết quả. */
-  lock(
+  /** Chốt: tính lại lần cuối khi đã khóa công và hồ sơ, lưu nguyên kết quả, rồi sinh bút toán chờ duyệt. */
+  async lock(
     month: string,
     branchId: string,
     actorId: string | null,
@@ -35,7 +39,7 @@ export class PayrollRunService {
     if (month > vnMonth()) {
       throw new BadRequestException('Chưa tới tháng này, không chốt được');
     }
-    return this.dataSource.transaction(async (m) => {
+    const saved = await this.dataSource.transaction(async (m) => {
       const branches = await loadBranches(m);
       const branch = branches.find((b) => b.id === branchId);
       if (!branch) throw new NotFoundException('Không tìm thấy chi nhánh');
@@ -83,15 +87,17 @@ export class PayrollRunService {
       );
       return { id: run.id };
     });
+    await this.publish(saved.id, actorId);
+    return saved;
   }
 
-  /** Bỏ chốt: chỉ tháng mới nhất của chi nhánh, bắt buộc lý do. */
-  reopen(
+  /** Bỏ chốt: chỉ tháng mới nhất của chi nhánh, bút toán chưa duyệt, bắt buộc lý do. */
+  async reopen(
     id: string,
     reason: string,
     actorId: string | null,
   ): Promise<{ id: string }> {
-    return this.dataSource.transaction(async (m) => {
+    await this.dataSource.transaction(async (m) => {
       const found = await this.findLive(m, id);
       await lockBranches(m, 'payroll', [found.branchId]);
       const run = await this.findLive(m, id);
@@ -109,6 +115,12 @@ export class PayrollRunService {
           'Đã khớp tiền chi cho tháng này, hãy bỏ khớp trước',
         );
       }
+      const entry = await this.journal.liveStatus(m, 'PAYROLL_RUN', id);
+      if (entry === 'POSTED') {
+        throw new ConflictException(
+          'Bút toán lương đã duyệt, hãy hủy bút toán trên nhật ký chung trước',
+        );
+      }
       await m.delete(PayrollRunLine, { runId: id });
       Object.assign(run, {
         isDeleted: true,
@@ -117,8 +129,16 @@ export class PayrollRunService {
         reopenReason: reason.trim(),
       });
       await m.save(run);
-      return { id };
     });
+    await this.publish(id, actorId);
+    return { id };
+  }
+
+  /** Hạch toán nghe sự kiện sau commit: chốt thì sinh bút toán chờ duyệt, bỏ chốt thì gỡ. */
+  private async publish(id: string, actorId: string | null): Promise<void> {
+    await this.bus.publish([
+      { type: 'DOCUMENT_CHANGED', scope: 'STOCK', ids: [id], actorId },
+    ]);
   }
 
   private async assertNextMonth(

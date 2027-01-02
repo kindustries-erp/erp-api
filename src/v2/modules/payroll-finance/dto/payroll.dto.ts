@@ -25,6 +25,7 @@ import {
   TAX_METHODS,
   type TaxMethod,
 } from '@/v2/core/engines/payroll';
+import { SUMMARY_GROUPS, type SummaryGroup } from '../payroll.types';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MONTH_MESSAGE = { message: 'Tháng phải có dạng YYYY-MM' };
@@ -35,6 +36,25 @@ export class PayrollPeriodDto {
   @ApiProperty({ example: '2027-01' })
   @Matches(MONTH, MONTH_MESSAGE)
   period: string;
+
+  @ApiPropertyOptional({ description: 'Trống thì lấy chi nhánh đang chọn' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
+}
+
+export class PayrollSummaryDto {
+  @ApiProperty({ example: '2027-01' })
+  @Matches(MONTH, MONTH_MESSAGE)
+  from: string;
+
+  @ApiProperty({ example: '2027-12' })
+  @Matches(MONTH, MONTH_MESSAGE)
+  to: string;
+
+  @ApiProperty({ enum: SUMMARY_GROUPS })
+  @IsIn(SUMMARY_GROUPS)
+  groupBy: SummaryGroup;
 
   @ApiPropertyOptional({ description: 'Trống thì lấy chi nhánh đang chọn' })
   @IsOptional()

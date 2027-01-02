@@ -129,6 +129,7 @@ export function buildSheet(source: SheetSource): PayrollSheet {
     missing,
     blockers: blockersOf(source, lines),
     totals: sumTotals(lines),
+    journal: null,
   };
 }
 

@@ -30,6 +30,7 @@ describe('controller tính lương', () => {
 
   it.each([
     [PayrollRunsController, 'overview', 'read'],
+    [PayrollRunsController, 'summary', 'read'],
     [PayrollRunsController, 'sheet', 'read'],
     [PayrollRunsController, 'export', 'read'],
     [PayrollRunsController, 'lock', 'approve'],

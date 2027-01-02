@@ -119,6 +119,13 @@ try {
     `${PAY}/sheet?period=${period}&branchId=${own}`,
   );
   check(`S2 đọc được bảng lương ${OWN}`, sheet.status === 200, sheet.status);
+  const range = `from=${period}&to=${period}&groupBy=BRANCH`;
+  const summary = await as('GET', `${PAY}/summary?${range}`);
+  check(
+    `S2b tổng hợp không có chi nhánh ngoài ${OWN}`,
+    summary.status === 200 && summary.data.rows.every((r) => r.key === own),
+    summary.status,
+  );
   const settings = await as('GET', `${PAY}/settings`);
   check('S3 xem được mức pháp định', settings.status === 200, settings.status);
 
@@ -156,6 +163,11 @@ try {
     'items/template',
   ])
     await denied(`D1 đọc ${path} ${OTHER}`, 'GET', `${PAY}/${path}?${query}`);
+  await denied(
+    `D1 đọc summary ${OTHER}`,
+    'GET',
+    `${PAY}/summary?${range}&branchId=${other}`,
+  );
   await denied(
     `D2 header ${OTHER}`,
     'GET',

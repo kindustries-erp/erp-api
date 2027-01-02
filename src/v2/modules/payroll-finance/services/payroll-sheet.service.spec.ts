@@ -10,7 +10,13 @@ const totals = { employees: 2, net: 9 };
 /** Hai chi nhánh đều đã chốt: số phải lấy từ bản lưu, không tính lại. */
 function setup() {
   const query = jest.fn((text: string) =>
-    Promise.resolve(text.includes('FROM branches_management') ? branches : []),
+    Promise.resolve(
+      text.includes('FROM branches_management')
+        ? branches
+        : text.includes('journal_entries_finance')
+          ? [{ id: 'j1', status: 'PENDING' }]
+          : [],
+    ),
   );
   const m = {
     query,
@@ -32,9 +38,16 @@ describe('PayrollSheetService', () => {
   it('đã chốt thì đọc bản lưu, xếp theo mã nhân viên', async () => {
     const { service, query } = setup();
     const sheet = await service.sheet('2027-01', 'dt');
-    expect(sheet).toMatchObject({ status: 'LOCKED', runId: 'r1', totals });
+    expect(sheet).toMatchObject({
+      status: 'LOCKED',
+      runId: 'r1',
+      totals,
+      journal: { id: 'j1' },
+    });
     expect(sheet.lines.map((l) => l.employeeCode)).toEqual(['NV1', 'NV2']);
-    expect(query.mock.calls.every(([t]) => t.includes('branches'))).toBe(true);
+    expect(
+      query.mock.calls.every(([t]) => /branches|journal_entries/.test(t)),
+    ).toBe(true);
   });
 
   it('tổng hợp mỗi chi nhánh một dòng, không kèm lương từng người', async () => {

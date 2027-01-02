@@ -57,6 +57,11 @@ export class OperatingExpensesGarageService {
     return this.query.depreciation(from, to);
   }
 
+  /** Lương và bảo hiểm Garage chịu theo tháng, lấy từ kỳ lương Garage đã chốt. */
+  payroll(from: string, to: string) {
+    return this.query.payroll(from, to);
+  }
+
   async findOne(id: string) {
     return {
       message: 'Lấy thông tin thành công',

@@ -9,6 +9,7 @@ import {
 import type {
   PayrollBranch,
   PayrollEmployee,
+  PayrollSheet,
   ProfileRow,
 } from '../payroll.types';
 
@@ -141,6 +142,21 @@ export async function loadDisputed(db: Db, month: string): Promise<string[]> {
     [dateOf(month, 1)],
   )) as { id: string }[];
   return rows.map((r) => r.id);
+}
+
+/** Bút toán lương chờ duyệt hoặc đã ghi sổ của một kỳ đã chốt. */
+export async function loadRunJournal(
+  db: Db,
+  runId: string,
+): Promise<PayrollSheet['journal']> {
+  const [row] = (await db.query(
+    `SELECT id, status FROM journal_entries_finance
+      WHERE source_type = 'PAYROLL_RUN' AND source_id = $1 AND is_deleted = false
+        AND status IN ('PENDING', 'POSTED')
+      ORDER BY created_at DESC LIMIT 1`,
+    [runId],
+  )) as NonNullable<PayrollSheet['journal']>[];
+  return row ?? null;
 }
 
 export interface ActiveSetting {

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { JournalEntriesFinanceModule } from '@/v2/modules/journal-entries-finance/journal-entries-finance.module';
 import { MyPayslipsController } from './controllers/my-payslips.controller';
 import { PayrollItemsController } from './controllers/payroll-items.controller';
 import { PayrollPaymentsController } from './controllers/payroll-payments.controller';
@@ -22,6 +23,7 @@ import { PayrollRunService } from './services/payroll-run.service';
 import { PayrollSettingService } from './services/payroll-setting.service';
 import { PayrollSheetService } from './services/payroll-sheet.service';
 import { PayrollSlipService } from './services/payroll-slip.service';
+import { PayrollSummaryService } from './services/payroll-summary.service';
 
 /** Tính lương theo chi nhánh: hồ sơ lương, mức pháp định, khoản phát sinh, chốt kỳ. */
 @Module({
@@ -35,6 +37,7 @@ import { PayrollSlipService } from './services/payroll-slip.service';
       PayrollSetting,
       PayrollSlip,
     ]),
+    JournalEntriesFinanceModule,
   ],
   controllers: [
     MyPayslipsController,
@@ -55,6 +58,7 @@ import { PayrollSlipService } from './services/payroll-slip.service';
     PayrollSettingService,
     PayrollSheetService,
     PayrollSlipService,
+    PayrollSummaryService,
   ],
   exports: [PayrollSheetService],
 })

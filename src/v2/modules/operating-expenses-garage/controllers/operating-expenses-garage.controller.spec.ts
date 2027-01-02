@@ -39,6 +39,7 @@ describe('OperatingExpensesGarageController', () => {
       findAll: ErpAction.READ,
       columnOptions: ErpAction.READ,
       depreciation: ErpAction.READ,
+      payroll: ErpAction.READ,
       findOne: ErpAction.READ,
       create: ErpAction.CREATE,
       applyRecurring: ErpAction.UPDATE,

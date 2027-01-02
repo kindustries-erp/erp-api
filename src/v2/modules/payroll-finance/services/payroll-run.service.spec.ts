@@ -1,4 +1,6 @@
 import type { DataSource } from 'typeorm';
+import type { FlowEventBus } from '@/v2/core/platform/flow-events';
+import type { JournalEntryCommandService } from '@/v2/modules/journal-entries-finance/services/journal-entry-command.service';
 import type { PayrollSheet } from '../payroll.types';
 import { PayrollRunService } from './payroll-run.service';
 import type { PayrollSheetService } from './payroll-sheet.service';
@@ -9,6 +11,7 @@ function setup(
   latest: string | null,
   sheet: Partial<PayrollSheet> = {},
   paid = 0,
+  entry: 'POSTED' | 'PENDING' | null = 'PENDING',
 ) {
   const calls: string[] = [];
   const saved: unknown[] = [];
@@ -51,18 +54,23 @@ function setup(
       ...sheet,
     });
   });
+  const publish = jest.fn(() => Promise.resolve());
   const service = new PayrollRunService(
     {
       transaction: (run: (x: unknown) => unknown) => run(m),
     } as unknown as DataSource,
     { draft } as unknown as PayrollSheetService,
+    {
+      liveStatus: () => Promise.resolve(entry),
+    } as unknown as JournalEntryCommandService,
+    { publish } as unknown as FlowEventBus,
   );
-  return { service, calls, saved, deleted };
+  return { service, calls, saved, deleted, publish };
 }
 
 describe('PayrollRunService', () => {
   it('khóa lương và mọi bảng công rồi mới tính, lưu nguyên từng dòng', async () => {
-    const { service, calls, saved } = setup(null);
+    const { service, calls, saved, publish } = setup(null);
     await service.lock('2027-01', 'dt', 'u1');
     expect(calls).toEqual([
       'payroll:dt',
@@ -70,37 +78,42 @@ describe('PayrollRunService', () => {
       'attendance:lvl',
       'draft',
     ]);
+    expect(publish).toHaveBeenCalledWith([
+      { type: 'DOCUMENT_CHANGED', scope: 'STOCK', ids: ['r1'], actorId: 'u1' },
+    ]);
     expect(saved[1]).toMatchObject([
       { runId: 'r1', employeeId: 'a', period: '2027-01-01', net: 8 },
     ]);
   });
 
   it('còn việc thiếu thì không chốt', async () => {
-    const { service, saved } = setup(null, {
+    const { service, saved, publish } = setup(null, {
       blockers: ['Bảng công chưa chốt'],
     });
     await expect(service.lock('2027-01', 'dt', null)).rejects.toThrow(
       'Bảng công chưa chốt',
     );
     expect(saved).toEqual([]);
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('không chốt lại tháng đã chốt, không chốt tháng chưa tới', async () => {
     await expect(
       setup('2027-01').service.lock('2027-01', 'dt', null),
     ).rejects.toThrow('đã chốt');
-    expect(() => setup(null).service.lock('2099-01', 'dt', null)).toThrow(
-      'quá xa',
-    );
+    await expect(
+      setup(null).service.lock('2099-01', 'dt', null),
+    ).rejects.toThrow('quá xa');
   });
 
   it('bỏ chốt: chỉ tháng mới nhất, xóa dòng lương và giữ lý do', async () => {
     await expect(
       setup('2027-02').service.reopen('r1', 'sai', null),
     ).rejects.toThrow('tháng mới nhất');
-    const { service, saved, deleted } = setup('2027-01');
+    const { service, saved, deleted, publish } = setup('2027-01');
     await service.reopen('r1', ' sai ', 'u1');
     expect(deleted).toEqual([{ runId: 'r1' }]);
+    expect(publish).toHaveBeenCalledTimes(1);
     expect(saved[0]).toMatchObject({
       isDeleted: true,
       reopenReason: 'sai',
@@ -114,5 +127,14 @@ describe('PayrollRunService', () => {
       'bỏ khớp trước',
     );
     expect(deleted).toEqual([]);
+  });
+
+  it('bút toán đã duyệt thì không bỏ chốt', async () => {
+    const { service, deleted, publish } = setup('2027-01', {}, 0, 'POSTED');
+    await expect(service.reopen('r1', 'sai', null)).rejects.toThrow(
+      'hủy bút toán',
+    );
+    expect(deleted).toEqual([]);
+    expect(publish).not.toHaveBeenCalled();
   });
 });
