@@ -21,6 +21,9 @@ import { InvoiceSuggestionService } from './services/invoice-suggestion.service'
 import { R2Service } from '@/r2/r2.service';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { JournalEntryQueryService } from '@/v2/modules/journal-entries-finance/services/journal-entry-query.service';
+import type { SuggestedAccounting } from '@/v2/core/data/chart-of-accounts';
+import { invoicePurposeGroupOf } from '@/v2/modules/posting-rules-finance/helpers/invoice-purpose-group';
+import { InvoicePurposeService } from '@/v2/modules/posting-rules-finance/services/invoice-purpose.service';
 import { toPaginatedResult } from '@/common/utils/paginated-result';
 
 /** Facade của module: điều phối query/command và luôn trả response DTO, không lộ entity. */
@@ -36,7 +39,16 @@ export class FinanceInvoicesService {
     private readonly journal: JournalEntryQueryService,
     private readonly bus: FlowEventBus,
     private readonly relations: InvoiceRelationQueryService,
+    private readonly purposes: InvoicePurposeService,
   ) {}
+
+  /** Mục đích hóa đơn kèm tài khoản theo quy tắc hạch toán. */
+  async findPurposes() {
+    return {
+      message: INVOICE_MESSAGES.FETCHED,
+      data: await this.purposes.list(),
+    };
+  }
 
   async findAll(dto: QueryInvoiceDto, scopeBranchId?: string) {
     const page = await this.query.findAll(dto, scopeBranchId);
@@ -52,6 +64,7 @@ export class FinanceInvoicesService {
       page.items.map((item) => ({
         ...toInvoiceListItem(item, branches),
         ...categoryFields(item, categories),
+        categoryGroup: categoryGroupOf(item, suggestions.get(item.id)),
         ...relations.get(item.id),
         suggestedAccounting: suggestions.get(item.id) ?? null,
         postingStatus: posting(item.id),
@@ -111,6 +124,7 @@ export class FinanceInvoicesService {
         ...toInvoiceResponse(entity, items, branches),
         ...amounts,
         ...categoryFields(entity, categories),
+        categoryGroup: categoryGroupOf(entity, suggestions.get(entity.id)),
         ...relations.get(entity.id),
         suggestedAccounting: suggestions.get(entity.id) ?? null,
         postingStatus: posting(entity.id),
@@ -243,6 +257,17 @@ function categoryFields(
     ? categories.get(entity.categoryId)
     : undefined;
   return { categoryCode: found?.code, categoryName: found?.name };
+}
+
+/** Chưa chọn mục đích, hoặc mục đích chưa khai quy tắc cho chiều này, thì không có phân loại. */
+function categoryGroupOf(
+  entity: Pick<Invoice, 'categoryId' | 'direction'>,
+  suggestion: SuggestedAccounting | null | undefined,
+) {
+  if (!entity.categoryId || !suggestion || suggestion.isFallback) return null;
+  const account =
+    entity.direction === 'IN' ? suggestion.debit : suggestion.credit;
+  return account ? invoicePurposeGroupOf(account.code) : null;
 }
 
 export { FinanceInvoicesService as InvoicesService };

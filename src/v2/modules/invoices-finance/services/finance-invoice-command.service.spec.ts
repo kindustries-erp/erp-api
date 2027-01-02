@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { DataSource, Repository } from 'typeorm';
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
@@ -263,6 +263,20 @@ describe('InvoiceCommandService', () => {
       expect(result).toEqual({ updated: 0, ids: [], skipped: [] });
       expect(repo.find).not.toHaveBeenCalled();
     });
+  });
+
+  it('updateLabelsWithin chỉ sửa trường được truyền; hóa đơn đã xóa thì 404', async () => {
+    const labels = { categoryId: 'c1' };
+    repo.update.mockResolvedValueOnce({ affected: 1 });
+    await service.updateLabelsWithin(manager as never, 'a', labels);
+    expect(repo.update).toHaveBeenCalledWith(
+      { id: 'a', isDeleted: false },
+      labels,
+    );
+    repo.update.mockResolvedValueOnce({ affected: 0 });
+    await expect(
+      service.updateLabelsWithin(manager as never, 'a', labels),
+    ).rejects.toThrow(NotFoundException);
   });
 
   describe('bulkSetNotes', () => {

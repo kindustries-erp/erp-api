@@ -1,8 +1,15 @@
 import * as ExcelJS from 'exceljs';
+
+import { SpreadsheetExportFormat } from '../enums/spreadsheet-style.enum';
 import type {
   SpreadsheetCellData,
   SpreadsheetSheetData,
 } from '../types/spreadsheet-sheet.types';
+import {
+  applyActiveCellHighlight,
+  attachHighlightMacro,
+} from './spreadsheet-xlsm.helper';
+import { writeColumnFilters } from './spreadsheet-xlsx-filter.helper';
 import { applySpreadsheetCellStyle } from './spreadsheet-xlsx-style.helper';
 
 const FORBIDDEN_SHEET_CHARS = /[\\/?*[\]:]/g;
@@ -134,11 +141,16 @@ function applySheetStructure(
   }
 }
 
-/** Dựng file `.xlsx` từ dữ liệu sheet (giá trị, công thức, style, freeze, autoFilter). */
+/**
+ * Dựng file Excel từ dữ liệu sheet (giá trị, công thức, style, freeze, điều kiện lọc).
+ * `.xlsm` thêm tô hàng, cột đang chọn và macro vẽ lại màn hình khi đổi ô.
+ */
 export async function buildSpreadsheetWorkbookBuffer(
   sheets: SpreadsheetSheetData[],
   creator = 'ERP Spreadsheet',
+  format = SpreadsheetExportFormat.XLSX,
 ): Promise<Buffer> {
+  const macro = format === SpreadsheetExportFormat.XLSM;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = creator;
   workbook.created = new Date();
@@ -155,6 +167,7 @@ export async function buildSpreadsheetWorkbookBuffer(
     applySheetLayout(ws, sheet);
     const { maxRow, maxCol } = writeSheetCells(ws, sheet);
     applySheetStructure(ws, sheet);
+    if (macro) applyActiveCellHighlight(ws, maxRow, maxCol);
 
     if (sheet.filterRow !== undefined && sheet.filterRow !== null) {
       const filterRowOneBased = sheet.filterRow + 1;
@@ -177,6 +190,9 @@ export async function buildSpreadsheetWorkbookBuffer(
     }
   }
 
-  const arrayBuffer = await workbook.xlsx.writeBuffer();
-  return Buffer.from(arrayBuffer);
+  const filtered = await writeColumnFilters(
+    Buffer.from(await workbook.xlsx.writeBuffer()),
+    safeSheets,
+  );
+  return macro ? attachHighlightMacro(filtered) : filtered;
 }

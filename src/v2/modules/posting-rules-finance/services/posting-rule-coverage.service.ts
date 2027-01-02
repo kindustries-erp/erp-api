@@ -16,8 +16,8 @@ export interface PostingRuleCoverageItem {
 }
 
 /**
- * Khóa phân loại chưa có quy tắc đang dùng. Hóa đơn: mọi danh mục còn dùng ở chiều mua, cộng danh mục
- * đã gắn trên hóa đơn bán. Dòng tiền: cặp `phân loại:mục đích` đã có chứng từ.
+ * Khóa phân loại chưa có quy tắc đang dùng. Hóa đơn: mọi danh mục còn dùng ở chiều mua (trừ mục đích chỉ
+ * dùng khi bán, tức đã có quy tắc bán), cộng danh mục đã gắn trên hóa đơn. Dòng tiền: cặp `phân loại:mục đích` đã có chứng từ.
  * `$1` là trạng thái thuế không còn hiệu lực.
  */
 const COVERAGE_SQL = `
@@ -38,7 +38,10 @@ const COVERAGE_SQL = `
       LEFT JOIN invoice_docs n ON n.category_id = c.id AND n.direction = d.direction
      WHERE c.module_key = 'INVOICE'
        AND c.is_deleted = false
-       AND (n.documents > 0 OR (d.direction = 'IN' AND c.is_active))
+       AND (n.documents > 0 OR (d.direction = 'IN' AND c.is_active AND NOT EXISTS (
+             SELECT 1 FROM posting_rules_finance s
+              WHERE s.scope = 'INVOICE' AND s.direction = 'OUT'
+                AND s.classification_code = c.code AND s.is_deleted = false)))
     UNION ALL
     SELECT 'CASHFLOW', CASE WHEN v.voucher_type = 'RECEIPT' THEN 'IN' ELSE 'OUT' END,
            v.cashflow_classification || ':' || v.cashflow_purpose, NULL, count(*)::int

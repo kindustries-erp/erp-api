@@ -9,8 +9,21 @@ export const FINANCE_WEB_FIELDS = [
 ] as const;
 export type FinanceWebField = (typeof FINANCE_WEB_FIELDS)[number];
 
+/** Ô của hóa đơn sửa được trên web. Tên khác ô của dòng tiền để một thay đổi tự cho biết nó sửa chứng từ nào. */
+export const FINANCE_WEB_INVOICE_FIELDS = [
+  'invoicePurpose',
+  'invoiceNote',
+] as const;
+export type FinanceWebInvoiceField =
+  (typeof FINANCE_WEB_INVOICE_FIELDS)[number];
+
+export const isInvoiceField = (
+  field: string | null,
+): field is FinanceWebInvoiceField =>
+  (FINANCE_WEB_INVOICE_FIELDS as readonly (string | null)[]).includes(field);
+
 /**
- * Một mục đang điền. Khóa của LINK và FIELD trùng id thay đổi của engine so (`link:…`, `field:…`) nên ghi xong là bỏ
+ * Một mục đang điền. Khóa của LINK, FIELD và INVOICE trùng id thay đổi của engine so (`link:…`, `field:…`) nên ghi xong là bỏ
  * được đúng mục khỏi nháp. Hai sheet điền đọc chung danh sách này.
  */
 export type FinanceWebDraftRow =
@@ -29,6 +42,14 @@ export type FinanceWebDraftRow =
       sourceId: string;
       field: FinanceWebField;
       /** null = xóa trắng ô. Nhiều chi nhánh nối bằng dấu phẩy. */
+      value: string | null;
+    }
+  | {
+      id: string;
+      kind: 'INVOICE';
+      invoiceId: string;
+      field: FinanceWebInvoiceField;
+      /** Mục đích là id danh mục; null = xóa trắng ô. */
       value: string | null;
     }
   /** Ghi chú riêng của người đối soát, theo dòng tiền hoặc hóa đơn; không ghi vào hệ thống. */
@@ -69,6 +90,9 @@ export interface FinanceWebInvoice {
   elsewhere: number;
   /** Còn cấn thêm được (không phải hóa đơn điều chỉnh chờ ghép). */
   usable: boolean;
+  /** Mục đích (id danh mục hóa đơn) và ghi chú của hóa đơn. */
+  purposeId: string | null;
+  note: string | null;
 }
 
 export interface FinanceWebPair {

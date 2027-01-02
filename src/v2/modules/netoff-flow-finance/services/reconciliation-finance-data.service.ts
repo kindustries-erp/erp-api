@@ -14,6 +14,7 @@ import {
 import {
   ACTIVE_PAIRS_SQL,
   BRANCH_OPTIONS_SQL,
+  INVOICES_BY_ID_SQL,
   PARTNER_OPTIONS_SQL,
   SOURCES_BY_ID_SQL,
 } from '../helpers/reconciliation-finance.sql';
@@ -55,16 +56,21 @@ export class ReconciliationFinanceDataService {
     return new Map(rows.map((r) => [reconLinkKey(r.sourceId, r.invoiceId), r]));
   }
 
-  /** Số liệu hiện tại của các dòng tiền, dạng engine so ba chiều dùng. */
+  /** Số liệu hiện tại của các chứng từ (id dòng tiền và id hóa đơn lẫn nhau), dạng engine so ba chiều dùng. */
   async current(
-    sourceIds: string[],
+    ids: string[],
     manager: EntityManager = this.dataSource.manager,
   ): Promise<{ current: ReconCurrent; pairs: Map<string, ReconPairRow> }> {
     const sources = (await manager.query(SOURCES_BY_ID_SQL, [
-      sourceIds,
+      ids,
     ])) as ReconSourceRow[];
+    const invoices = (await manager.query(INVOICES_BY_ID_SQL, [ids])) as {
+      id: string;
+      purposeId: string | null;
+      note: string | null;
+    }[];
     const pairs = new Map(
-      (await this.pairs(sourceIds, manager)).map((p) => [
+      (await this.pairs(ids, manager)).map((p) => [
         reconLinkKey(p.source_id, p.target_id),
         p,
       ]),
@@ -73,7 +79,16 @@ export class ReconciliationFinanceDataService {
       pairs,
       current: {
         links: new Map([...pairs].map(([key, p]) => [key, p.amount])),
-        fields: new Map(sources.map((s) => [s.id, toReconFields(s)])),
+        fields: new Map<string, ReconFields>([
+          ...sources.map((s) => [s.id, toReconFields(s)] as const),
+          ...invoices.map(
+            (i) =>
+              [
+                i.id,
+                { invoicePurpose: i.purposeId, invoiceNote: i.note },
+              ] as const,
+          ),
+        ]),
       },
     };
   }

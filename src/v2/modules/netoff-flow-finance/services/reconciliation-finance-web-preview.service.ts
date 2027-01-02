@@ -11,6 +11,11 @@ import {
 } from '@/v2/core/engines/reconciliation';
 import { MAX_NETOFF_BATCH_LINES } from '@/v2/core/flows/netoff';
 
+import {
+  type InvoicePurpose,
+  InvoicePurposeService,
+} from '@/v2/modules/posting-rules-finance/services/invoice-purpose.service';
+
 import { ReconciliationBatchFinance } from '../entities/reconciliation-batch-finance.entity';
 import {
   describeWith,
@@ -53,29 +58,50 @@ export class ReconciliationFinanceWebPreviewService {
     private readonly data: ReconciliationFinanceDataService,
     private readonly flow: NetoffFlowCommandService,
     private readonly lifecycle: ReconciliationFinanceBatchService,
+    private readonly purposes: InvoicePurposeService,
   ) {}
 
-  /** `visible` lọc các dòng tiền người gọi còn được xem trong chi nhánh đang chọn. */
+  /** `visible` lọc các dòng tiền còn trong hệ thống mà người gọi được xem. */
   async preview(
     session: ReconciliationBatchFinance,
     visible: (ids: string[]) => Promise<Set<string>>,
   ): Promise<FinanceWebPreview> {
     const { web } = session.snapshot as unknown as FinanceWebSnapshot;
-    const read = readFinanceDraft(web, session.draft ?? []);
+    const draft = session.draft ?? [];
+    const purposes = draft.some((d) => d.kind === 'INVOICE')
+      ? await this.purposes.list()
+      : [];
+    const read = readFinanceDraft(web, draft, purposes);
     if (!read.uploaded.length && !read.errors.length) {
       throw new BadRequestException('Chưa điền ô nào');
     }
-    const { rows, errors } = await this.allowed(read.uploaded, visible);
+    const invoices = new Set(
+      draft.flatMap((d) => (d.kind === 'INVOICE' ? [d.invoiceId] : [])),
+    );
+    const { rows, errors } = await this.allowed(
+      read.uploaded,
+      invoices,
+      visible,
+    );
     errors.push(...read.errors);
     const ids = [...new Set(rows.map((r) => r.entityId))];
     const { current, pairs } = await this.data.current(ids);
+    const gone = rows.filter(
+      (r) => invoices.has(r.entityId) && !current.fields.has(r.entityId),
+    );
+    errors.push(
+      ...gone.map(({ rowNumber }) => ({
+        rowNumber,
+        message: 'Hóa đơn không còn trong hệ thống',
+      })),
+    );
     const diff = diffReconciliation({
       snapshot: read.snapshot,
-      uploaded: rows,
+      uploaded: rows.filter((r) => !gone.includes(r)),
       current,
     });
     errors.push(...diff.errors);
-    const changes = this.describe(diff.changes, web);
+    const changes = this.describe(diff.changes, web, purposes);
     errors.push(...(await this.netoffErrors(changes, pairs)));
     errors.sort((a, b) => a.rowNumber - b.rowNumber);
 
@@ -104,17 +130,21 @@ export class ReconciliationFinanceWebPreviewService {
   /** Bỏ dòng tiền không còn được xem và cặp mới bị phiếu garage giữ sau lúc mở phiên. */
   private async allowed(
     uploaded: ReconUploadedRow[],
+    invoices: ReadonlySet<string>,
     visible: (ids: string[]) => Promise<Set<string>>,
   ): Promise<{ rows: ReconUploadedRow[]; errors: ReconRowError[] }> {
-    const ids = [...new Set(uploaded.map((r) => r.entityId))];
+    const ids = [...new Set(uploaded.map((r) => r.entityId))].filter(
+      (id) => !invoices.has(id),
+    );
     const seen = await visible(ids);
     const garage = await this.data.garagePairs(ids);
     const errors: ReconRowError[] = [];
     const rows = uploaded.filter((row) => {
+      if (invoices.has(row.entityId)) return true;
       const lock =
         row.linkId && garage.get(reconLinkKey(row.entityId, row.linkId));
       const message = !seen.has(row.entityId)
-        ? 'Dòng tiền không còn hoặc ngoài chi nhánh đang chọn'
+        ? 'Dòng tiền không còn trong hệ thống'
         : lock
           ? garageLockMessage(lock.caseCode)
           : null;
@@ -127,6 +157,7 @@ export class ReconciliationFinanceWebPreviewService {
   private describe(
     changes: Parameters<typeof describeWith>[0],
     web: FinanceWebData,
+    purposes: InvoicePurpose[],
   ): ReconStoredChange[] {
     const codes = new Map(web.sources.map((s) => [s.id, s.code]));
     return describeWith(changes, {
@@ -139,6 +170,7 @@ export class ReconciliationFinanceWebPreviewService {
       ),
       partners: labels(web.partners),
       branches: labels(web.branches),
+      invoicePurposes: new Map(purposes.map((p) => [p.id, p.name])),
     });
   }
 

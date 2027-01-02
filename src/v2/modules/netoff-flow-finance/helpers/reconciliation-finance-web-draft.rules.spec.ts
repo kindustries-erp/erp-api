@@ -28,6 +28,22 @@ const field = (
   field: name,
   value,
 });
+const invoiceField = (
+  invoiceId: string,
+  name: 'invoicePurpose' | 'invoiceNote',
+  value: string | null,
+): FinanceWebDraftRow => ({
+  id: `field:${invoiceId}:${name}`,
+  kind: 'INVOICE',
+  invoiceId,
+  field: name,
+  value,
+});
+const PURPOSES = [
+  { id: 'sale', isActive: true, accounts: [{ direction: 'OUT' }] },
+  { id: 'buy', isActive: true, accounts: [{ direction: 'IN' }] },
+  { id: 'old', isActive: false, accounts: [] },
+] as never[];
 const messages = (...draft: FinanceWebDraftRow[]) =>
   readFinanceDraft(webData(), draft).errors.map((e) => e.message);
 
@@ -64,6 +80,54 @@ describe('nháp đối soát sao kê và hóa đơn', () => {
     );
     expect(messages(field('s1', 'purpose', null))).toEqual([]);
     expect(messages(field('s1', 'purpose', 'CUSTOMER_PAYMENT'))).toEqual([]);
+  });
+
+  it('mục đích hóa đơn: tiền thu ứng với hóa đơn bán; chặn mục sai chiều, đã ngừng, hóa đơn lạ', () => {
+    const errors = (id: string, value: string | null) =>
+      readFinanceDraft(
+        webData(),
+        [invoiceField(id, 'invoicePurpose', value)],
+        PURPOSES,
+      ).errors;
+    expect(errors('i1', 'sale')).toEqual([]);
+    expect(errors('i1', null)).toEqual([]);
+    expect(errors('i1', 'buy')).toHaveLength(1);
+    expect(errors('i1', 'old')).toHaveLength(1);
+    expect(errors('x', 'sale')).toHaveLength(1);
+  });
+
+  it('hai ô của một hóa đơn gửi đi cùng ảnh chụp của hóa đơn đó', () => {
+    const read = readFinanceDraft(
+      webData(),
+      [
+        invoiceField('i1', 'invoicePurpose', 'sale'),
+        invoiceField('i1', 'invoiceNote', 'a'),
+      ],
+      PURPOSES,
+    );
+    expect(read.uploaded.map((r) => r.fields)).toEqual([
+      { invoicePurpose: 'sale' },
+      { invoiceNote: 'a' },
+    ]);
+    expect(read.snapshot[0]).toMatchObject({
+      entityId: 'i1',
+      fields: { invoicePurpose: null, invoiceNote: null },
+    });
+  });
+
+  it('lấy số liệu mới: ô hóa đơn trùng thì bỏ, khác thì báo', () => {
+    const next = webData();
+    next.invoices[0] = { ...next.invoices[0], purposeId: 'buy' };
+    const same = invoiceField('i1', 'invoicePurpose', 'buy');
+    const other = invoiceField('i1', 'invoicePurpose', 'sale');
+    expect(rebaseFinanceDraft(next, [same], webData())).toEqual({
+      draft: [],
+      moved: [],
+    });
+    expect(rebaseFinanceDraft(next, [other], webData())).toEqual({
+      draft: [other],
+      moved: [other.id],
+    });
   });
 
   it('rút gọn: bỏ ghi chú riêng trống, khóa tính lại từ nội dung', () => {

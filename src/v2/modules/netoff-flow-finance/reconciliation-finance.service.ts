@@ -1,13 +1,9 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/platform/rbac';
 
 import type { QueryReconciliationDto } from './dto/reconciliation-finance.dto';
+import { isInvoiceField } from './helpers/reconciliation-finance-web.types';
 import type { ReconciliationBatchFinance } from './entities/reconciliation-batch-finance.entity';
 import {
   NetoffAccessService,
@@ -17,7 +13,8 @@ import { ReconciliationFinanceApplyService } from './services/reconciliation-fin
 import { ReconciliationFinanceFileService } from './services/reconciliation-finance-file.service';
 import { ReconciliationFinanceQueryService } from './services/reconciliation-finance-query.service';
 
-/** Facade lô đối soát (áp, bỏ, hoàn tác, lịch sử, tải lại file của lô cũ): kiểm quyền và phạm vi chi nhánh trước khi gọi service. */
+/** Facade lô đối soát (áp, bỏ, hoàn tác, lịch sử, tải lại file của lô cũ): kiểm quyền trước khi gọi service.
+ * Dành cho kế toán tổng: không lọc theo chi nhánh đang chọn. */
 @Injectable()
 export class ReconciliationFinanceService {
   private readonly logger = new Logger(ReconciliationFinanceService.name);
@@ -74,6 +71,15 @@ export class ReconciliationFinanceService {
     return this.query.detail(batch);
   }
 
+  /** Không có `fromId` thì so với lần ghi liền trước. */
+  async compare(caller: NetoffCaller, toId: string, fromId?: string) {
+    const to = await this.guardBatch(caller, toId, ErpAction.READ);
+    const from = fromId
+      ? await this.guardBatch(caller, fromId, ErpAction.READ)
+      : null;
+    return this.query.compare(to, from);
+  }
+
   async file(
     caller: NetoffCaller,
     batchId: string,
@@ -89,10 +95,10 @@ export class ReconciliationFinanceService {
   }
 
   private writer(caller: NetoffCaller) {
-    return { userId: caller.userId || null, branchId: caller.branchId };
+    return { userId: caller.userId || null, branchId: undefined };
   }
 
-  /** Đang chọn chi nhánh thì mọi dòng tiền của lô phải thuộc chi nhánh đó. */
+  /** Ghi, hoàn tác lô có sửa hóa đơn thì cần thêm quyền sửa hóa đơn. */
   private async guardBatch(
     caller: NetoffCaller,
     batchId: string,
@@ -100,12 +106,12 @@ export class ReconciliationFinanceService {
   ): Promise<ReconciliationBatchFinance> {
     const batch = await this.query.require(batchId);
     await this.access.assertSource(caller, batch.sourceType, action);
-    if (caller.branchId) {
-      const ids = this.query.entityIds(batch);
-      const visible = await this.access.visibleVouchers(caller, ids);
-      if (visible.length !== ids.length) {
-        throw new NotFoundException('Không tìm thấy lô đối chiếu');
-      }
+    const changes = batch.changes as { field: string | null }[];
+    if (
+      action === ErpAction.UPDATE &&
+      changes.some((c) => isInvoiceField(c.field))
+    ) {
+      await this.access.assertInvoiceUpdate(caller);
     }
     return batch;
   }

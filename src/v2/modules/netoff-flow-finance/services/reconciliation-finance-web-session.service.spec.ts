@@ -80,6 +80,20 @@ describe('ReconciliationFinanceWebSessionService', () => {
     expect(data.collect).toHaveBeenCalledTimes(2);
   });
 
+  it('phiên lưu trước khi hóa đơn có mục đích: đọc lại số liệu, giữ nháp', async () => {
+    const { service, data } = setup();
+    const old = webData();
+    old.invoices = old.invoices.map(
+      ({ note: _n, purposeId: _p, ...i }) => i,
+    ) as never;
+    data.collect.mockResolvedValueOnce(old);
+    const { id } = await service.open(SCOPE, 'u1');
+    await service.saveDraft(id, { version: 0, rows: [LINK] }, 'u1');
+    const view = await service.get(id, 'u1');
+    expect(view.invoices[0].note).toBeNull();
+    expect(view.draft).toHaveLength(1);
+  });
+
   it('hai tab: bản cũ không đè bản mới; người khác không mở được', async () => {
     const { service } = setup();
     const { id } = await service.open(SCOPE, 'u1');

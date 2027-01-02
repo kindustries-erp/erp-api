@@ -12,3 +12,4 @@ export * from './import/upload-options.helper';
 export * from './import/workbook-reader.helper';
 export * from './import/xlsx-import.constants';
 export * from './import/xlsx-import.types';
+export * from './package/xlsx-package.helper';

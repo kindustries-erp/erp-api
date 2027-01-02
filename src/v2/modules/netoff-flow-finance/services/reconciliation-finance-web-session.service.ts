@@ -37,7 +37,7 @@ export interface FinanceWebSessionItem {
 }
 
 /**
- * Phiên đối soát sao kê và hóa đơn trên web, mỗi phiên một nguồn, một kỳ, một chi nhánh đang chọn. Quyền kiểm ở
+ * Phiên đối soát sao kê và hóa đơn trên web, mỗi phiên một nguồn, một kỳ, mọi chi nhánh (`branchId` luôn null). Quyền kiểm ở
  * `ReconciliationFinanceWebService`.
  */
 @Injectable()
@@ -87,8 +87,10 @@ export class ReconciliationFinanceWebSessionService extends AbstractReconciliati
     return this.previewer.preview(session, visible);
   }
 
-  protected mustReload(): Promise<boolean> {
-    return Promise.resolve(false);
+  /** Phiên lưu trước khi hóa đơn có mục đích, ghi chú: đọc lại số liệu, nháp vẫn giữ. */
+  protected mustReload(session: ReconciliationBatchFinance): Promise<boolean> {
+    const { web } = session.snapshot as unknown as FinanceWebSnapshot;
+    return Promise.resolve(web.invoices.some((i) => i.note === undefined));
   }
 
   protected async collect(

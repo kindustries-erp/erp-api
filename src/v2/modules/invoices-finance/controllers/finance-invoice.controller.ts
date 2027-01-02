@@ -99,6 +99,18 @@ export class FinanceInvoiceController {
     action: ErpAction.READ,
   })
   @ApiOperation({
+    summary: 'Mục đích hóa đơn kèm tài khoản theo quy tắc hạch toán',
+  })
+  @Get('purposes')
+  purposes() {
+    return this.service.findPurposes();
+  }
+
+  @RequirePermissions({
+    resource: ErpResource.INVOICES,
+    action: ErpAction.READ,
+  })
+  @ApiOperation({
     summary:
       'Số liệu chip tab hóa đơn tháng hiện tại theo khung V2StatsResponse',
   })

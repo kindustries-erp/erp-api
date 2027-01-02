@@ -4,6 +4,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { ManagementVoucherLinkAdapter } from '@/v2/modules/cashflow-vouchers-management/adapters/management-voucher-link.adapter';
 import { CashflowVouchersManagementModule } from '@/v2/modules/cashflow-vouchers-management/cashflow-vouchers-management.module';
+import { InvoicesModule } from '@/v2/modules/invoices-finance/invoices-finance.module';
+import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/posting-rules-finance.module';
 import { FileAttachmentsModule } from '@/v2/modules/file-attachments-management/file-attachments-management.module';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
@@ -48,6 +50,8 @@ import { ReconciliationFinanceWebService } from './reconciliation-finance-web.se
     ]),
     FileAttachmentsModule,
     CashflowVouchersManagementModule,
+    InvoicesModule,
+    PostingRulesFinanceModule,
   ],
   controllers: [
     NetoffController,

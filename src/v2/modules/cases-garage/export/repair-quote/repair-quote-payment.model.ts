@@ -32,6 +32,21 @@ export const wholePayment = (due: number, paid: number): QuotePayment => ({
   over: r2(Math.max(paid - Math.max(due, 0), 0)),
 });
 
+/**
+ * Quyết toán lệnh xe thường: Nội bộ thanh toán coi là tiền đã trả. Khoản này vốn đã trừ khỏi Tổng cộng nên cộng lại
+ * vào cả Tổng cộng và Đã TT; Còn phải TT và Thu dư không đổi. Cùng quy tắc với `garageInternalPaidAsPayment` phía web.
+ */
+export const internalPaidAsPayment = <
+  T extends { internalPaid: number; total: number; paid: number },
+>(
+  totals: T,
+): T => ({
+  ...totals,
+  internalPaid: 0,
+  total: r2(totals.total + totals.internalPaid),
+  paid: r2(totals.paid + totals.internalPaid),
+});
+
 const near = (a: number, b: number) => Math.abs(a - b) <= MONEY_TOLERANCE;
 
 /**

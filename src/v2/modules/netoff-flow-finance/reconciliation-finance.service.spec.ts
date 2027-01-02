@@ -1,4 +1,6 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+
+import { ErpAction } from '@/v2/core/platform/rbac';
 
 import { ReconciliationFinanceService } from './reconciliation-finance.service';
 
@@ -7,7 +9,7 @@ const caller = { userId: 'u1', branchId: 'b1' };
 function setup() {
   const access = {
     assertSource: jest.fn(),
-    visibleVouchers: jest.fn(async () => [{ id: 'v1' }]),
+    assertInvoiceUpdate: jest.fn(),
     allowedSources: jest.fn(async () => ['BANK', 'CASH']),
   };
   const applier = {
@@ -21,9 +23,13 @@ function setup() {
     storeResult: jest.fn(),
   };
   const query = {
-    require: jest.fn(async () => ({ kind: 'EXPORT', sourceType: 'BANK' })),
-    entityIds: jest.fn(() => ['v1']),
+    require: jest.fn(async () => ({
+      kind: 'EXPORT',
+      sourceType: 'BANK',
+      changes: [] as object[],
+    })),
     history: jest.fn(),
+    compare: jest.fn(),
   };
   const service = new ReconciliationFinanceService(
     access as never,
@@ -35,13 +41,22 @@ function setup() {
 }
 
 describe('ReconciliationFinanceService', () => {
-  it('lô có dòng tiền ngoài chi nhánh thì 404, không áp', async () => {
-    const { service, access, applier } = setup();
-    access.visibleVouchers.mockResolvedValueOnce([]);
+  it('lô có sửa hóa đơn mà thiếu quyền sửa hóa đơn thì 403, không áp, không hoàn tác', async () => {
+    const { service, access, applier, query } = setup();
+    access.assertInvoiceUpdate.mockRejectedValue(new ForbiddenException());
+    query.require.mockResolvedValue({
+      kind: 'UPLOAD',
+      sourceType: 'BANK',
+      changes: [{ field: 'invoicePurpose' }],
+    });
     await expect(service.apply(caller, 'b', ['c'])).rejects.toThrow(
-      NotFoundException,
+      ForbiddenException,
+    );
+    await expect(service.revert(caller, 'b', true)).rejects.toThrow(
+      ForbiddenException,
     );
     expect(applier.apply).not.toHaveBeenCalled();
+    expect(applier.revert).not.toHaveBeenCalled();
   });
 
   it('lịch sử chỉ lấy nguồn được phép', async () => {
@@ -68,7 +83,7 @@ describe('ReconciliationFinanceService', () => {
     await service.discard(caller, 'b');
     expect(applier.discard).toHaveBeenCalledWith('b', {
       userId: 'u1',
-      branchId: 'b1',
+      branchId: undefined,
     });
     expect(access.assertSource).toHaveBeenCalledWith(caller, 'BANK', 'update');
     await service.file(caller, 'b', 'result');
@@ -83,11 +98,29 @@ describe('ReconciliationFinanceService', () => {
       kind: 'UPLOAD',
       sourceType: 'BANK',
       channel: 'WEB',
+      changes: [],
     } as never);
     await service.apply(caller, 'b', ['c']);
     expect(files.storeResult).not.toHaveBeenCalled();
     await expect(service.file(caller, 'b', 'result')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('so sánh cần quyền xem ở cả hai lô; thiếu một thì 403', async () => {
+    const { service, access, query } = setup();
+    await service.compare(caller, 'a', 'b');
+    expect(access.assertSource.mock.calls.map((c) => c[2])).toEqual([
+      ErpAction.READ,
+      ErpAction.READ,
+    ]);
+    expect(query.compare).toHaveBeenCalledTimes(1);
+    access.assertSource
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ForbiddenException());
+    await expect(service.compare(caller, 'a', 'b')).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(query.compare).toHaveBeenCalledTimes(1);
   });
 });

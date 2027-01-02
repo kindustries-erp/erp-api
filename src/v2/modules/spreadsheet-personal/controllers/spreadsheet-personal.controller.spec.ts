@@ -1,5 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { SpreadsheetExportFormat } from '@/v2/core/engines/spreadsheet';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { PersonalScopeGuard } from '@/auth/guards/personal-scope.guard';
 import { SpreadsheetPersonalController } from './spreadsheet-personal.controller';
@@ -51,5 +52,30 @@ describe('SpreadsheetPersonalController', () => {
     } as never;
     await controller.exportPayload({ title: 'Test', sheets: [] }, res);
     expect(mockService.exportPayload).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      SpreadsheetExportFormat.XLSX,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ],
+    [
+      SpreadsheetExportFormat.XLSM,
+      'application/vnd.ms-excel.sheet.macroEnabled.12',
+    ],
+  ])('exportPayload trả đúng Content-Type cho %s', async (format, mime) => {
+    const controller = new SpreadsheetPersonalController({
+      exportPayload: jest.fn().mockResolvedValue({
+        buffer: Buffer.from('x'),
+        fileName: `Test.${format}`,
+        format,
+      }),
+    } as unknown as SpreadsheetPersonalService);
+    const setHeader = jest.fn();
+    await controller.exportPayload({ title: 'Test', sheets: [], format }, {
+      setHeader,
+      send: jest.fn(),
+    } as never);
+    expect(setHeader).toHaveBeenCalledWith('Content-Type', mime);
   });
 });

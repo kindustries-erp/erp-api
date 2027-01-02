@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import type { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 import { ReconciliationGarageQueryService } from './reconciliation-garage-query.service';
@@ -38,6 +38,7 @@ function setup(rows: ReconciliationBatchGarage[] = [batch()]) {
   };
   const batches = {
     findOne: jest.fn().mockResolvedValue(rows[0] ?? null),
+    find: jest.fn().mockResolvedValue(rows),
     createQueryBuilder: () => qb,
   };
   const users = {
@@ -47,7 +48,7 @@ function setup(rows: ReconciliationBatchGarage[] = [batch()]) {
     batches as never,
     users as never,
   );
-  return { service, qb };
+  return { service, qb, batches };
 }
 
 describe('ReconciliationGarageQueryService', () => {
@@ -132,5 +133,59 @@ describe('ReconciliationGarageQueryService', () => {
     await expect(setup([]).service.require('x')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  describe('so sánh hai lần ghi', () => {
+    const at = (day: number, over: Partial<ReconciliationBatchGarage>) =>
+      batch({
+        status: 'APPLIED',
+        appliedAt: new Date(Date.UTC(2026, 11, day)),
+        changes: [],
+        ...over,
+      });
+    const first = at(1, { id: 'l1', caseIds: ['c1'] });
+    const last = at(9, { id: 'l9', caseIds: ['c1', 'c2'] });
+
+    it('xếp lần cũ trước, cộng dồn lần ở giữa cùng phiếu, bỏ lần khác phiếu', async () => {
+      const { service } = setup([
+        first,
+        at(3, { id: 'l3', caseIds: ['c2'] }),
+        at(4, { id: 'l4', caseIds: ['khac'] }),
+        last,
+      ]);
+      const out = await service.compare(last, first);
+      expect(out.from.id).toBe('l1');
+      expect(out.to.id).toBe('l9');
+      expect(out.batches.map((b) => b.id)).toEqual(['l1', 'l3', 'l9']);
+    });
+
+    it('không chọn lần cũ: lấy lần liền trước có chung phiếu; không có thì 404', async () => {
+      const { service, batches } = setup([
+        at(4, { id: 'l4', caseIds: ['khac'] }),
+        first,
+      ]);
+      batches.findOne.mockResolvedValue(first);
+      const out = await service.compare(last, null);
+      expect(batches.findOne).toHaveBeenCalledWith({ where: { id: 'l1' } });
+      expect(out.from.id).toBe('l1');
+      batches.find.mockResolvedValue([]);
+      await expect(service.compare(last, null)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('cùng một lần, lần chưa ghi, không chung phiếu: 400', async () => {
+      const { service } = setup([]);
+      const rejected = [
+        [first, first],
+        [first, at(2, { id: 'l2', appliedAt: null })],
+        [first, at(2, { id: 'l2', caseIds: ['khac'] })],
+      ];
+      for (const [a, b] of rejected) {
+        await expect(service.compare(a, b)).rejects.toThrow(
+          BadRequestException,
+        );
+      }
+    });
   });
 });

@@ -5,6 +5,7 @@ import { In, Repository } from 'typeorm';
 import { AbstractReconciliationQueryService } from '@/v2/core/engines/reconciliation';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
+import { toGarageCompareEntries } from '../helpers/reconciliation-garage-compare.helper';
 import { ReconciliationBatchGarage } from '../entities/reconciliation-batch-garage.entity';
 
 export interface ReconciliationGarageHistoryQuery {
@@ -62,6 +63,24 @@ export class ReconciliationGarageQueryService extends AbstractReconciliationQuer
       'caseIds',
       'channel',
     ]);
+  }
+
+  /** So hai lần ghi có chung ít nhất một phiếu dịch vụ (mọi lô đều lưu danh sách phiếu). */
+  compare(
+    to: ReconciliationBatchGarage,
+    from: ReconciliationBatchGarage | null,
+  ) {
+    const casesOf = new Map<string, Set<string>>();
+    const cases = (batch: ReconciliationBatchGarage) => {
+      const known = casesOf.get(batch.id) ?? new Set(batch.caseIds ?? []);
+      casesOf.set(batch.id, known);
+      return known;
+    };
+    return this.compareBatches(to, from, {
+      columns: ['caseIds'],
+      toEntries: toGarageCompareEntries,
+      overlaps: (x, y) => [...cases(x)].some((id) => cases(y).has(id)),
+    });
   }
 
   protected async actorNames(ids: string[]): Promise<Map<string, string>> {

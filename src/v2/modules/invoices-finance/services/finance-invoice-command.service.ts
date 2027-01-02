@@ -1,6 +1,10 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { Invoice } from '../entities/invoice.entity';
 import { InvoiceItem } from '../entities/invoice-item.entity';
 import { CreateInvoiceDto } from '../dto/create-invoice.dto';
@@ -234,6 +238,20 @@ export class FinanceInvoiceCommandService {
       await this.repo.update({ id: In(validIds) }, { categoryId });
     }
     return { updated: validIds.length, ids: validIds };
+  }
+
+  /** Đổi mục đích, ghi chú của một hóa đơn trong transaction của nơi gọi (đối soát web). Trường không truyền thì giữ. */
+  async updateLabelsWithin(
+    manager: EntityManager,
+    id: string,
+    labels: { categoryId?: string | null; notes?: string | null },
+  ): Promise<void> {
+    const result = await manager
+      .getRepository(Invoice)
+      .update({ id, isDeleted: false }, labels);
+    if (!result.affected) {
+      throw new NotFoundException(INVOICE_MESSAGES.NOT_FOUND);
+    }
   }
 
   /** Đặt ghi chú cho nhiều hóa đơn. Chuỗi rỗng được lưu thành null. */

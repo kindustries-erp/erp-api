@@ -76,7 +76,7 @@ import { PostingRulesFinanceModule } from '@/v2/modules/posting-rules-finance/po
     InvoiceAdjustmentMatchFlowService,
     FlowIdempotencyStore,
   ],
-  exports: [FinanceInvoicesService],
+  exports: [FinanceInvoicesService, FinanceInvoiceCommandService],
 })
 export class FinanceInvoicesModule {}
 

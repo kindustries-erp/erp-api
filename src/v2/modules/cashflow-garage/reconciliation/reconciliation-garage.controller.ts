@@ -17,6 +17,7 @@ import type { Response } from 'express';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import { CompareReconciliationDto } from '@/v2/core/engines/reconciliation';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
@@ -72,6 +73,16 @@ export class ReconciliationGarageController {
     @Req() req: RequestWithUser,
   ) {
     return this.facade.history(caller(req), query);
+  }
+
+  @RequirePermissions(perm(ErpAction.READ))
+  @ApiOperation({ summary: 'So sánh số liệu sau hai lần ghi' })
+  @Get('compare')
+  compare(
+    @Query() query: CompareReconciliationDto,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.facade.compare(caller(req), query.toId, query.fromId);
   }
 
   @RequirePermissions(perm(ErpAction.READ))

@@ -12,13 +12,16 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateBy,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 import {
   FINANCE_WEB_FIELDS,
+  FINANCE_WEB_INVOICE_FIELDS,
   type FinanceWebField,
+  type FinanceWebInvoiceField,
 } from '../helpers/reconciliation-finance-web.types';
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,6 +32,21 @@ const of =
   (...kinds: string[]) =>
   (row: FinanceWebDraftRowDto) =>
     kinds.includes(row.kind);
+
+/** Ô của dòng tiền đi với FIELD, ô của hóa đơn đi với INVOICE. */
+const IsFieldOfKind = () =>
+  ValidateBy({
+    name: 'isFieldOfKind',
+    validator: {
+      validate: (value: string, args) =>
+        (
+          ((args?.object as FinanceWebDraftRowDto).kind === 'INVOICE'
+            ? FINANCE_WEB_INVOICE_FIELDS
+            : FINANCE_WEB_FIELDS) as readonly string[]
+        ).includes(value),
+      defaultMessage: () => 'field không hợp lệ với kind',
+    },
+  });
 
 export class OpenFinanceWebSessionDto {
   @ApiProperty({ enum: ['BANK', 'CASH'] })
@@ -58,9 +76,9 @@ export class FinanceWebDraftRowDto {
   @MaxLength(120)
   id: string;
 
-  @ApiProperty({ enum: ['LINK', 'FIELD', 'MEMO'] })
-  @IsIn(['LINK', 'FIELD', 'MEMO'])
-  kind: 'LINK' | 'FIELD' | 'MEMO';
+  @ApiProperty({ enum: ['LINK', 'FIELD', 'INVOICE', 'MEMO'] })
+  @IsIn(['LINK', 'FIELD', 'INVOICE', 'MEMO'])
+  kind: 'LINK' | 'FIELD' | 'INVOICE' | 'MEMO';
 
   @ApiPropertyOptional()
   @ValidateIf(of('LINK', 'FIELD'))
@@ -68,7 +86,7 @@ export class FinanceWebDraftRowDto {
   sourceId?: string;
 
   @ApiPropertyOptional()
-  @ValidateIf(of('LINK'))
+  @ValidateIf(of('LINK', 'INVOICE'))
   @IsUUID()
   invoiceId?: string;
 
@@ -84,10 +102,13 @@ export class FinanceWebDraftRowDto {
   @MaxLength(500)
   note?: string | null;
 
-  @ApiPropertyOptional({ enum: FINANCE_WEB_FIELDS })
-  @ValidateIf(of('FIELD'))
-  @IsIn(FINANCE_WEB_FIELDS)
-  field?: FinanceWebField;
+  @ApiPropertyOptional({
+    enum: [...FINANCE_WEB_FIELDS, ...FINANCE_WEB_INVOICE_FIELDS],
+    description: 'Hai tên bắt đầu bằng `invoice` chỉ dùng với kind INVOICE',
+  })
+  @ValidateIf(of('FIELD', 'INVOICE'))
+  @IsFieldOfKind()
+  field?: FinanceWebField | FinanceWebInvoiceField;
 
   @ApiPropertyOptional({ description: 'null = xóa trắng ô' })
   @IsOptional()

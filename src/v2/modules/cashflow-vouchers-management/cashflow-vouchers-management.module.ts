@@ -42,6 +42,7 @@ import { CashflowMasterBalanceService } from './services/cashflow-master-balance
 import { CashflowMasterService } from './services/cashflow-master.service';
 import { CashflowOverviewService } from './services/cashflow-overview.service';
 import { CashflowPartnerFlowService } from './services/cashflow-partner-flow.service';
+import { CashflowPurposeAccountService } from './services/cashflow-purpose-account.service';
 import { CashflowPostingService } from './services/cashflow-posting.service';
 import { CashflowManagementCommandService } from './services/cashflow-management-command.service';
 import { CashflowManagementDetailService } from './services/cashflow-management-detail.service';
@@ -123,6 +124,7 @@ import { ManagementVoucherCodeService } from './services/management-voucher-code
     CashflowMasterService,
     CashflowMasterBalanceService,
     CashflowPostingService,
+    CashflowPurposeAccountService,
     CashflowManagementExportService,
     CashflowSuggestionService,
     CashflowQuestionService,

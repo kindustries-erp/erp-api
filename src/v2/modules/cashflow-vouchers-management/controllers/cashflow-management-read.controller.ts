@@ -36,8 +36,8 @@ const READ_ANY = [
 ];
 
 /**
- * Dòng tiền v2 (sao kê NH + sổ quỹ), phần đọc. Route tĩnh (`column-options`, `dashboard-stats`,
- * `partner-stats`, `reports/b03`) đứng trước `:id`.
+ * Dòng tiền v2 (sao kê NH + sổ quỹ), phần đọc. Route tĩnh (`column-options`, `purpose-accounts`,
+ * `dashboard-stats`, `partner-stats`, `reports/b03`) đứng trước `:id`.
  */
 @ApiTags('cashflow-vouchers-management')
 @ApiBearerAuth()
@@ -81,6 +81,15 @@ export class CashflowManagementReadController {
       { search, page: String(page ?? ''), pageSize: String(pageSize ?? '') },
       filters,
     );
+  }
+
+  @RequireAnyPermissions(...READ_ANY)
+  @ApiOperation({
+    summary: 'Tài khoản đối ứng của từng mục đích theo quy tắc hạch toán',
+  })
+  @Get('purpose-accounts')
+  purposeAccounts() {
+    return this.facade.purposeAccounts();
   }
 
   @RequireAnyPermissions(...READ_ANY)

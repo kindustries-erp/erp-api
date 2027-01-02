@@ -96,7 +96,7 @@ Soạn `implementation_plan.md`. Khung thiết kế do phụ lục repo quy đ�
    - Quy trình nhiều người làm hoặc nhiều nhánh: thêm lưu đồ theo skill `process-flowchart`.
 3. **Ảnh hiện tại**: lấy ảnh có sẵn trong `erp/erp-web/e2e/.artifacts/`, mở xem để chắc còn đúng giao diện. Chưa có ảnh thì nói rõ trên trang, không chạy E2E ghi dữ liệu ở giai đoạn plan.
 4. **Tự soát**: mở bằng Playwright ở 1440px và 390px, nền sáng và tối; không lỗi JavaScript, không tràn ngang. Nhìn từng ảnh chụp trước khi gửi.
-5. **Gửi**: link `http://<IP Tailscale>:<cổng web>/e2e/.artifacts/plan-<task-slug>/index.html`, kiểm bằng `<title>` của trang chứ không chỉ mã 200. User góp ý thì sửa trang rồi gửi lại, chưa sửa code.
+5. **Gửi**: link `http://<host>:<cổng web>/e2e/.artifacts/plan-<task-slug>/index.html`, kiểm bằng `<title>` của trang chứ không chỉ mã 200. User góp ý thì sửa trang rồi gửi lại, chưa sửa code.
 
 ---
 
@@ -194,7 +194,7 @@ Khi user gõ `tiếp tục`, `continue` hoặc gửi prompt mới:
 - **E2E (khi task chạm luồng nhiều bước)**: chạy skill E2E của repo trên môi trường đang chạy, trước khi báo hoàn tất. erp-api: `erp-e2e-api-smoke`. erp-web: `erp-e2e-playwright`. Ghi PASS hoặc FAIL theo lần chạy hiện tại.
 - **E2E trả về trang HTML (bắt buộc)**: task thêm tính năng, hoặc đổi thao tác hay quy trình của người dùng, thì E2E giao diện phải trả về **một file `index.html` dạng lưu đồ** gồm sơ đồ, từng bước có ảnh đánh số khớp thao tác, kết quả, ví dụ có số, trường hợp bị chặn và kết quả kiểm tra của chính lần chạy đó. Làm bằng khung `e2e/flow-page.mjs`, theo `erp/erp-web/.agents/skills/e2e-flow-page/SKILL.md`.
   - Phase QC có một task riêng cho trang này. **Chưa có trang đạt script soát, hoặc chưa nhìn từng ảnh, thì chưa được chuyển task đó sang `Done` và chưa được báo hoàn tất.**
-  - Tin báo xong mở đầu bằng link `http://<IP Tailscale>:<cổng web>/e2e/.artifacts/<tên>/index.html`. Không gửi `localhost`, đường dẫn file hay file Markdown thay cho trang.
+  - Tin báo xong mở đầu bằng link `http://<host>:<cổng web>/e2e/.artifacts/<tên>/index.html`. Không gửi đường dẫn file hay file Markdown thay cho trang. `<host>` là biến môi trường `ERP_LINK_HOST` của máy (ví dụ `127.0.0.1` trên máy cá nhân), chưa đặt thì dùng IP Tailscale.
   - E2E trượt thì không gửi trang; báo bước trượt và sửa trước.
   - Miễn trang khi: sửa lỗi không đổi thao tác, E2E chỉ gọi API, refactor, migration, CI. Ghi `Trang E2E: N/A (lý do)` trong plan.
   - Script E2E cũ chưa dùng khung này: chuyển khi task chạm tới luồng của nó, không viết lại hàng loạt.
@@ -269,7 +269,7 @@ Plane: [KINDU-xx / không theo dõi]
 - [Lệnh] ➔ `PASS (...)`
 
 ## 📖 Trang E2E có hình
-- Link `http://<IP Tailscale>:<cổng web>/e2e/.artifacts/<tên>/index.html`, số kiểm tra đạt, các lưu đồ trong trang (hoặc: N/A, lý do).
+- Link `http://<host>:<cổng web>/e2e/.artifacts/<tên>/index.html`, số kiểm tra đạt, các lưu đồ trong trang (hoặc: N/A, lý do).
 
 ## 🧠 Tri thức & Skill đồng bộ
 - **Module Skill**: đã cập nhật `[path]` (hoặc: không có thay đổi contract/component).

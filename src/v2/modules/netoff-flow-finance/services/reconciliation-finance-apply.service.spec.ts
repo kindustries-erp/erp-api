@@ -43,6 +43,7 @@ function setup(options: {
   changes: (ReconStoredChange & { applied?: boolean })[];
   amount: number;
   note: string | null;
+  purpose?: string | null;
   garage?: boolean;
 }) {
   const manager = {
@@ -64,7 +65,10 @@ function setup(options: {
       pairs: new Map([['v1|i1', { ids: ['a1'] }]]),
       current: {
         links: new Map([['v1|i1', options.amount]]),
-        fields: new Map([['v1', { note: options.note }]]),
+        fields: new Map<string, Record<string, string | null>>([
+          ['v1', { note: options.note }],
+          ['i1', { invoicePurpose: options.purpose ?? null }],
+        ]),
       },
     })),
   };
@@ -74,6 +78,7 @@ function setup(options: {
       Promise.resolve(work(manager)),
   };
   const vouchers = { updateWithin: jest.fn() };
+  const invoices = { updateLabelsWithin: jest.fn() };
   const bus = { publish: jest.fn() };
   const service = new ReconciliationFinanceApplyService(
     dataSource as never,
@@ -84,8 +89,9 @@ function setup(options: {
     vouchers as never,
     bus as never,
     new ReconciliationFinanceBatchService(),
+    invoices as never,
   );
-  return { service, manager, flow, vouchers, bus };
+  return { service, manager, flow, vouchers, bus, invoices };
 }
 
 const caller = { userId: 'u1', branchId: undefined };
@@ -129,6 +135,72 @@ describe('ReconciliationFinanceApplyService', () => {
         actorId: 'u1',
       },
     ]);
+  });
+
+  describe('mục đích hóa đơn', () => {
+    const purpose = change({
+      id: 'field:i1:invoicePurpose',
+      kind: 'FIELD',
+      entityId: 'i1',
+      linkId: null,
+      field: 'invoicePurpose',
+      before: null,
+      after: 'c1',
+      current: null,
+    });
+    const base = { status: 'PREVIEWED', amount: 400, note: null };
+
+    it('ghi lên hóa đơn và báo hạch toán dựng lại bút toán của hóa đơn', async () => {
+      const { service, invoices, vouchers, bus } = setup({
+        ...base,
+        changes: [purpose],
+      });
+      await service.apply('b1', [purpose.id], caller);
+      expect(invoices.updateLabelsWithin).toHaveBeenCalledWith(
+        expect.anything(),
+        'i1',
+        { categoryId: 'c1' },
+      );
+      expect(vouchers.updateWithin).not.toHaveBeenCalled();
+      expect(bus.publish).toHaveBeenCalledWith([
+        expect.objectContaining({ scope: 'CASHFLOW', ids: [] }),
+        expect.objectContaining({ scope: 'INVOICE', ids: ['i1'] }),
+      ]);
+    });
+
+    it('người khác vừa đổi thì chặn, chỉ đúng hóa đơn', async () => {
+      const { service, invoices } = setup({
+        ...base,
+        changes: [purpose],
+        purpose: 'c2',
+      });
+      await expect(
+        service.apply('b1', [purpose.id], caller),
+      ).rejects.toMatchObject({
+        issues: [
+          expect.objectContaining({
+            code: RECONCILIATION_STALE_ISSUE,
+            ref: expect.objectContaining({ type: 'INVOICE', id: 'i1' }),
+          }),
+        ],
+      });
+      expect(invoices.updateLabelsWithin).not.toHaveBeenCalled();
+    });
+
+    it('hoàn tác trả lại mục đích cũ', async () => {
+      const { service, invoices } = setup({
+        ...base,
+        status: 'APPLIED',
+        changes: [{ ...purpose, current: 'c0', applied: true }],
+        purpose: 'c1',
+      });
+      await service.revert('b1', false, caller);
+      expect(invoices.updateLabelsWithin).toHaveBeenCalledWith(
+        expect.anything(),
+        'i1',
+        { categoryId: 'c0' },
+      );
+    });
   });
 
   it('số đã đổi sau khi xem trước: chặn bằng issues RECONCILIATION_STALE, không ghi', async () => {

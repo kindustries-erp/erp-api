@@ -21,6 +21,7 @@ import {
   CashflowManagementQueryService,
   type CashflowManagementListQuery,
 } from './services/cashflow-management-query.service';
+import { CashflowPurposeAccountService } from './services/cashflow-purpose-account.service';
 import { CashflowSourceAccessService } from './services/cashflow-source-access.service';
 import { CashflowSuggestionService } from './services/cashflow-suggestion.service';
 
@@ -48,6 +49,7 @@ export class CashflowVouchersManagementFacade {
     private readonly graphs: FinanceGraphService,
     private readonly b03: CashflowB03ReportService,
     private readonly company: CompanyProfileManagementService,
+    private readonly purposes: CashflowPurposeAccountService,
   ) {}
 
   private async scope(
@@ -80,6 +82,10 @@ export class CashflowVouchersManagementFacade {
       options,
       await this.scope(caller, dto),
     );
+  }
+
+  purposeAccounts() {
+    return this.purposes.list();
   }
 
   async tabStats(

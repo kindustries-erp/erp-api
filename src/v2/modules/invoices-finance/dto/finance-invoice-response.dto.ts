@@ -16,6 +16,10 @@ export class FinanceInvoiceResponseDto extends BaseInvoiceResponseDto {
   @ApiPropertyOptional()
   categoryName?: string;
 
+  /** Phân loại suy từ tài khoản của mục đích; chỉ có ở list và detail. */
+  @ApiPropertyOptional()
+  categoryGroup?: string | null;
+
   /** Hóa đơn điều chỉnh, thay thế liên quan; chỉ có ở list và detail. */
   @ApiPropertyOptional({ type: [InvoiceRelationDto] })
   relations?: InvoiceRelationDto[];

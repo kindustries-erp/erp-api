@@ -5,6 +5,7 @@ import { In, Repository } from 'typeorm';
 import { AbstractReconciliationQueryService } from '@/v2/core/engines/reconciliation';
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
+import { toFinanceCompareEntries } from '../helpers/reconciliation-finance-compare.helper';
 import { ReconciliationBatchFinance } from '../entities/reconciliation-batch-finance.entity';
 
 /** Đọc lô đối chiếu sao kê và lịch sử (lịch sử không đọc `changes`). */
@@ -36,17 +37,6 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
     };
   }
 
-  /** Id dòng tiền mà lô đụng tới, để kiểm phạm vi chi nhánh. */
-  entityIds(batch: ReconciliationBatchFinance): string[] {
-    if (batch.kind === 'EXPORT') {
-      const snapshot = batch.snapshot as { entities?: object };
-      return Object.keys(snapshot.entities ?? {});
-    }
-    const rows = (batch.snapshot as { rows?: { entityId: string }[] }).rows;
-    const changes = batch.changes as { entityId: string }[];
-    return [...new Set([...(rows ?? []), ...changes].map((r) => r.entityId))];
-  }
-
   history(sourceTypes: ('BANK' | 'CASH')[], page: number, limit: number) {
     const qb = this.batches
       .createQueryBuilder('b')
@@ -62,6 +52,23 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
       'dateFrom',
       'dateTo',
     ]);
+  }
+
+  /** So hai lần ghi cùng nguồn, cùng tài khoản, có kỳ giao nhau. */
+  compare(
+    to: ReconciliationBatchFinance,
+    from: ReconciliationBatchFinance | null,
+  ) {
+    return this.compareBatches(to, from, {
+      where: { sourceType: to.sourceType },
+      columns: ['sourceType', 'accountId', 'dateFrom', 'dateTo'],
+      toEntries: toFinanceCompareEntries,
+      overlaps: (x, y) =>
+        x.sourceType === y.sourceType &&
+        (!x.accountId || !y.accountId || x.accountId === y.accountId) &&
+        x.dateFrom <= y.dateTo &&
+        y.dateFrom <= x.dateTo,
+    });
   }
 
   protected async actorNames(ids: string[]): Promise<Map<string, string>> {

@@ -10,13 +10,16 @@ import {
 import { reconLinkKey } from '@/v2/core/engines/reconciliation';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
+import { FinanceInvoiceCommandService } from '@/v2/modules/invoices-finance/services/finance-invoice-command.service';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
 
 import {
   currentValueOf,
+  toInvoicePatches,
   toLabelPatches,
   toNetoffCommand,
 } from '../helpers/reconciliation-finance-changes.helper';
+import { isInvoiceField } from '../helpers/reconciliation-finance-web.types';
 import { garageLockMessage } from '../helpers/reconciliation-finance-web-draft.rules';
 import type { ReconStoredChange } from '../helpers/reconciliation-finance.types';
 import { NetoffAfterCommitService } from './netoff-after-commit.service';
@@ -60,7 +63,7 @@ const commandMeta = (caller: ReconWriteCaller, dryRun = false) => ({
 
 /**
  * Áp và hoàn tác lô đối chiếu trong một transaction: được hết hoặc không gì cả.
- * Cấn trừ đi qua lõi netoff, nhãn đi qua lệnh sửa dòng tiền; không có đường ghi riêng.
+ * Cấn trừ đi qua lõi netoff, nhãn đi qua lệnh sửa dòng tiền và lệnh sửa hóa đơn; không có đường ghi riêng.
  */
 @Injectable()
 export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEvent> {
@@ -73,12 +76,13 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
     private readonly vouchers: CashflowManagementCommandService,
     private readonly bus: FlowEventBus,
     private readonly lifecycle: ReconciliationFinanceBatchService,
+    private readonly invoices: FinanceInvoiceCommandService,
   ) {
     super();
   }
 
   async apply(batchId: string, changeIds: string[], caller: ReconWriteCaller) {
-    const touched: string[] = [];
+    const touched: ReconStoredChange[] = [];
     const command = {
       operation: 'reconciliation.apply',
       meta: commandMeta(caller),
@@ -121,7 +125,11 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
               RECONCILIATION_STALE_ISSUE,
               `${c.entityCode} đã đổi sau khi xem trước, hãy lấy số liệu mới rồi kiểm tra lại`,
               {
-                ref: { type: 'CASHFLOW', id: c.entityId, code: c.entityCode },
+                ref: {
+                  type: isInvoiceField(c.field) ? 'INVOICE' : 'CASHFLOW',
+                  id: c.entityId,
+                  code: c.entityCode,
+                },
                 rowNumber: c.rowNumber,
               },
             ),
@@ -139,7 +147,7 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
       await this.lifecycle.markApplied(manager, batch, all, wanted);
       await this.lifecycle.clearAppliedDraft(manager, batch, wanted);
       await this.lifecycle.discardSiblings(manager, batch);
-      touched.push(...entityIds(selected));
+      touched.push(...selected);
       return { data: { batchId: batch.id, applied: selected.length } };
     });
     await this.publishChanged(touched, caller);
@@ -161,7 +169,7 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
 
   /** Chỉ trả lại mục mà hệ thống còn đúng giá trị lô đã ghi; mục đã bị sửa sau đó, hoặc đã thuộc phiếu garage, thì liệt kê. */
   async revert(batchId: string, dryRun: boolean, caller: ReconWriteCaller) {
-    const touched: string[] = [];
+    const touched: ReconStoredChange[] = [];
     const command = {
       operation: 'reconciliation.revert',
       meta: commandMeta(caller, dryRun),
@@ -215,25 +223,30 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
         note: 'Hoàn tác đối soát',
       });
       await this.lifecycle.markReverted(manager, batch);
-      touched.push(...entityIds(revertable));
+      touched.push(...revertable);
       return { data: { batchId: reverted.id, revertable, skipped } };
     });
     await this.publishChanged(touched, caller);
     return result;
   }
 
-  /** Gọi sau commit: hạch toán dựng lại bút toán của các dòng tiền vừa đổi. */
+  /** Gọi sau commit: hạch toán dựng lại bút toán của các dòng tiền, hóa đơn vừa đổi. */
   private publishChanged(
-    ids: string[],
+    changes: ReconStoredChange[],
     caller: ReconWriteCaller,
   ): Promise<void> {
+    const event = (scope: 'CASHFLOW' | 'INVOICE', ids: string[]) => ({
+      type: 'DOCUMENT_CHANGED' as const,
+      scope,
+      ids,
+      actorId: caller.userId,
+    });
+    const vouchers = changes.filter((c) => !isInvoiceField(c.field));
+    // Ghi chú hóa đơn không ảnh hưởng bút toán, chỉ mục đích mới phải dựng lại.
+    const invoices = changes.filter((c) => c.field === 'invoicePurpose');
     return this.bus.publish([
-      {
-        type: 'DOCUMENT_CHANGED',
-        scope: 'CASHFLOW',
-        ids,
-        actorId: caller.userId,
-      },
+      event('CASHFLOW', entityIds(vouchers)),
+      ...(invoices.length ? [event('INVOICE', entityIds(invoices))] : []),
     ]);
   }
 
@@ -260,6 +273,12 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
     );
     for (const [id, patch] of patches) {
       await this.vouchers.updateWithin(manager, id, patch, caller.branchId);
+    }
+    const labels = toInvoicePatches(plan.changes, (c) =>
+      plan.target(c as ReconStoredChange),
+    );
+    for (const [id, patch] of labels) {
+      await this.invoices.updateLabelsWithin(manager, id, patch);
     }
   }
 }
