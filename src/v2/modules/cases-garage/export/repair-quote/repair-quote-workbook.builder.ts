@@ -15,6 +15,7 @@ import {
 import type { RepairQuoteCompany } from './repair-quote-sheet.helper';
 import type { RepairQuoteInsurance } from './repair-quote-insurance.model';
 import type { RepairQuoteModel } from './repair-quote.model';
+import { internalPaidAsPayment } from './repair-quote-payment.model';
 
 /** Tên file `<loại>_<số lệnh>.xlsx` (mặc định `BaoGiaSuaChua`), chỉ giữ ký tự an toàn cho `Content-Disposition`. */
 export function repairQuoteFileName(
@@ -70,6 +71,26 @@ export function buildRepairQuoteWorkbook(
         image,
         insurance ? INSURANCE_QUOTE_COLUMN_WIDTHS : REPAIR_QUOTE_COLUMN_WIDTHS,
       ),
+  );
+}
+
+/** Excel "Quyết toán lệnh" của xe thường: mẫu báo giá, đổi tiêu đề, Nội bộ thanh toán nằm trong Đã TT. */
+export function buildCustomerSettlementWorkbook(
+  model: RepairQuoteModel,
+  company?: RepairQuoteCompany,
+  logo?: QuoteLogoImage | null,
+): Promise<Buffer> {
+  return toWorkbook(
+    'Quyet toan lenh',
+    (sheet) =>
+      buildRepairQuoteSheet(
+        sheet,
+        { ...model, totals: internalPaidAsPayment(model.totals) },
+        company,
+        'QUYẾT TOÁN LỆNH',
+      ),
+    logo,
+    (image) => placeQuoteLogo(image, REPAIR_QUOTE_COLUMN_WIDTHS),
   );
 }
 

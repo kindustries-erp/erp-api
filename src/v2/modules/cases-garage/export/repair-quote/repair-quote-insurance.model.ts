@@ -21,7 +21,7 @@ export interface InsuranceQuoteRow extends RepairQuoteRow {
 }
 
 /**
- * Chia tiền theo bên trả, dùng cho báo giá xe bảo hiểm và Quyết toán lệnh (mọi xe). Xe thường: khách trả toàn bộ, bảo
+ * Chia tiền theo bên trả, dùng cho báo giá và Quyết toán lệnh của xe bảo hiểm. Xe thường: khách trả toàn bộ, bảo
  * hiểm bằng 0. Khách trả và bảo hiểm trả lấy theo số đã lưu của phiếu (sau thuế), đổi về
  * trước thuế theo thuế suất bình quân của phiếu, rồi chia cho từng dòng theo tỷ lệ. Cùng công thức với bản in A4
  * phía web (`garageInsuranceSettlementPrint.helper.ts`). Dòng dịch vụ đứng trước, phụ tùng sau, STT đánh liền.

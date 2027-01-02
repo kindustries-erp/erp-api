@@ -18,18 +18,19 @@ const COLS = REPAIR_QUOTE_COLUMN_WIDTHS.length;
 const NOTE =
   'Báo giá có giá trị trong 7 ngày từ thời điểm báo giá. Bảo hành 1 năm hoặc 20.000 km theo tiêu chuẩn của điều kiện bảo hành.';
 
-/** Dựng sheet "Báo giá sửa chữa" cùng bố cục bản in A4 (logo do workbook builder chèn). */
+/** Dựng sheet "Báo giá sửa chữa" cùng bố cục bản in A4 (logo do workbook builder chèn); `title` để đổi tiêu đề. */
 export function buildRepairQuoteSheet(
   sheet: ExcelJS.Worksheet,
   model: RepairQuoteModel,
   company?: RepairQuoteCompany,
+  title?: string,
 ): void {
   const { party, totals } = model;
   const g = grid(sheet);
   let r = putQuoteHeading(
     sheet,
     g,
-    { widths: REPAIR_QUOTE_COLUMN_WIDTHS },
+    { widths: REPAIR_QUOTE_COLUMN_WIDTHS, title },
     party,
     company,
   );

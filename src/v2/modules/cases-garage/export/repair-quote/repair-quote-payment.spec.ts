@@ -1,13 +1,14 @@
 import * as ExcelJS from 'exceljs';
 import type { CaseDetail } from '../../services/case-detail-query.service';
-import { buildRepairQuoteInsurance } from './repair-quote-insurance.model';
 import {
   buildQuotePayments,
+  internalPaidAsPayment,
   wholePayment,
   type QuotePaymentInput,
 } from './repair-quote-payment.model';
 import { buildRepairQuoteModel } from './repair-quote.model';
 import {
+  buildCustomerSettlementWorkbook,
   buildInsuranceSettlementWorkbook,
   buildRepairQuoteWorkbook,
 } from './repair-quote-workbook.builder';
@@ -34,6 +35,24 @@ const insured: QuotePaymentInput = {
   paid: 2_260_000,
   payerCollection,
 };
+
+describe('internalPaidAsPayment', () => {
+  it('cộng vào Tổng cộng và Đã TT, không đổi số còn lại', () => {
+    expect(
+      internalPaidAsPayment({
+        internalPaid: 100_000,
+        total: 972_000,
+        ...wholePayment(972_000, 500_000),
+      }),
+    ).toEqual({
+      internalPaid: 0,
+      total: 1_072_000,
+      paid: 600_000,
+      remaining: 472_000,
+      over: 0,
+    });
+  });
+});
 
 describe('buildQuotePayments', () => {
   it('thu quá tổng: còn lại 0, phần quá là thu dư', () => {
@@ -132,10 +151,9 @@ async function rowsOf(buffer: Buffer) {
 describe('ba mẫu Excel in Đã TT, Còn phải TT, Thu dư', () => {
   const settlement = (record: CaseDetail) => {
     const model = buildRepairQuoteModel(record);
-    return buildInsuranceSettlementWorkbook(
-      model.party,
-      model.insurance ?? buildRepairQuoteInsurance(record, model),
-    );
+    return model.insurance
+      ? buildInsuranceSettlementWorkbook(model.party, model.insurance)
+      : buildCustomerSettlementWorkbook(model);
   };
   const quote = (record: CaseDetail) =>
     buildRepairQuoteWorkbook(buildRepairQuoteModel(record));
@@ -178,5 +196,35 @@ describe('ba mẫu Excel in Đã TT, Còn phải TT, Thu dư', () => {
     expect(over('Thu dư')).toContain(21_600);
     const enough = await rowsOf(await quote(plain(2_484_000)));
     expect(enough('Thu dư')).toBeUndefined();
+  });
+
+  it('quyết toán xe thường: mẫu báo giá đổi tiêu đề, nội bộ thanh toán nằm trong Đã TT', async () => {
+    // 1.000.000, nội bộ chịu 100.000, thuế 8% của 900.000: khách phải trả 972.000, đã trả 500.000.
+    const record = caseOf({
+      totalAmountWithTax: 972_000,
+      vatAmount: 72_000,
+      paidAmount: 500_000,
+      insurerReceivableAmount: 0,
+      payerCollection: null,
+      quoteDetail: {
+        isInsuranceVehicle: false,
+        preTaxAmount: 1_000_000,
+        discountAmount: 0,
+        generalCommissionAmount: 100_000,
+        internalPaymentApplied: true,
+      },
+    });
+    const row = await rowsOf(await settlement(record));
+    expect(row('QUYẾT TOÁN LỆNH')).toBeDefined();
+    expect(row('BÁO GIÁ SỬA CHỮA')).toBeUndefined();
+    expect(row('BH thanh toán')).toBeUndefined();
+    expect(row('Nội bộ thanh toán')).toBeUndefined();
+    expect(row('Tổng cộng')).toContain(1_072_000);
+    expect(row('Đã TT')).toContain(600_000);
+    expect(row('Còn phải TT')).toContain(472_000);
+    const quoted = await rowsOf(await quote(record));
+    expect(quoted('BÁO GIÁ SỬA CHỮA')).toBeDefined();
+    expect(quoted('Nội bộ thanh toán')).toContain(100_000);
+    expect(quoted('Đã TT')).toContain(500_000);
   });
 });
