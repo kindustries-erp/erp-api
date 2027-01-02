@@ -1,5 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
+import { ErpAction } from '@/v2/core/platform/rbac';
+
 import { ReconciliationFinanceService } from './reconciliation-finance.service';
 
 const caller = { userId: 'u1', branchId: 'b1' };
@@ -27,6 +29,7 @@ function setup() {
       changes: [] as object[],
     })),
     history: jest.fn(),
+    compare: jest.fn(),
   };
   const service = new ReconciliationFinanceService(
     access as never,
@@ -102,5 +105,22 @@ describe('ReconciliationFinanceService', () => {
     await expect(service.file(caller, 'b', 'result')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('so sánh cần quyền xem ở cả hai lô; thiếu một thì 403', async () => {
+    const { service, access, query } = setup();
+    await service.compare(caller, 'a', 'b');
+    expect(access.assertSource.mock.calls.map((c) => c[2])).toEqual([
+      ErpAction.READ,
+      ErpAction.READ,
+    ]);
+    expect(query.compare).toHaveBeenCalledTimes(1);
+    access.assertSource
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ForbiddenException());
+    await expect(service.compare(caller, 'a', 'b')).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(query.compare).toHaveBeenCalledTimes(1);
   });
 });

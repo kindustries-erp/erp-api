@@ -2,6 +2,12 @@ import JSZip from 'jszip';
 
 import type { XlsxChartSpec } from './xlsx-chart.types';
 import { buildChartXml, buildDrawingXml } from './xlsx-chart-xml';
+import {
+  addContentTypes,
+  nextRelId,
+  readPackageText as readText,
+  resolveSheetPath,
+} from '../package/xlsx-package.helper';
 
 const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const REL_TYPE_CHART =
@@ -25,48 +31,6 @@ const AFTER_DRAWING = [
   '<extLst',
 ];
 
-const decodeXml = (v: string) =>
-  v
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
-
-async function readText(zip: JSZip, path: string): Promise<string> {
-  const file = zip.file(path);
-  if (!file) throw new Error(`Thiếu phần '${path}' trong file xlsx.`);
-  return file.async('string');
-}
-
-/** Tên sheet → đường dẫn part worksheet (qua workbook.xml + workbook.xml.rels). */
-async function resolveSheetPath(
-  zip: JSZip,
-  sheetName: string,
-): Promise<string> {
-  const workbook = await readText(zip, 'xl/workbook.xml');
-  const rels = await readText(zip, 'xl/_rels/workbook.xml.rels');
-
-  const sheetTag = [...workbook.matchAll(/<sheet\b[^>]*>/g)]
-    .map((m) => m[0])
-    .find((tag) => {
-      const name = /\bname="([^"]*)"/.exec(tag)?.[1];
-      return name !== undefined && decodeXml(name) === sheetName;
-    });
-  if (!sheetTag) throw new Error(`Không tìm thấy sheet '${sheetName}'.`);
-
-  const rId = /\br:id="([^"]*)"/.exec(sheetTag)?.[1];
-  const relTag = [...rels.matchAll(/<Relationship\b[^>]*>/g)]
-    .map((m) => m[0])
-    .find((tag) => /\bId="([^"]*)"/.exec(tag)?.[1] === rId);
-  const target = relTag && /\bTarget="([^"]*)"/.exec(relTag)?.[1];
-  if (!target)
-    throw new Error(`Không tìm thấy quan hệ của sheet '${sheetName}'.`);
-
-  const clean = target.replace(/^\/?(xl\/)?/, '');
-  return `xl/${clean}`;
-}
-
 const nextIndex = (zip: JSZip, dir: string, prefix: string, ext: string) => {
   const re = new RegExp(`^${dir}/${prefix}(\\d+)\\.${ext}$`);
   const used = Object.keys(zip.files)
@@ -75,11 +39,6 @@ const nextIndex = (zip: JSZip, dir: string, prefix: string, ext: string) => {
     .map(Number);
   return used.length ? Math.max(...used) + 1 : 1;
 };
-
-function nextRelId(relsXml: string): string {
-  const used = [...relsXml.matchAll(/\bId="rId(\d+)"/g)].map((m) => +m[1]);
-  return `rId${used.length ? Math.max(...used) + 1 : 1}`;
-}
 
 function insertDrawingElement(sheetXml: string, rId: string): string {
   if (/<drawing\b/.test(sheetXml)) {
@@ -100,16 +59,6 @@ function insertDrawingElement(sheetXml: string, rId: string): string {
     ? Math.min(...positions)
     : xml.lastIndexOf('</worksheet>');
   return xml.slice(0, at) + element + xml.slice(at);
-}
-
-function addContentTypes(xml: string, overrides: [string, string][]): string {
-  const add = overrides
-    .filter(([part]) => !xml.includes(`PartName="${part}"`))
-    .map(
-      ([part, type]) => `<Override PartName="${part}" ContentType="${type}"/>`,
-    )
-    .join('');
-  return xml.replace('</Types>', `${add}</Types>`);
 }
 
 /**

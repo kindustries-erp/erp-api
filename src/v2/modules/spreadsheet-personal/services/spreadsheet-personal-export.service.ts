@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import {
   buildSpreadsheetWorkbookBuffer,
   sanitizeSpreadsheetSheetName,
+  type SpreadsheetExportFormat,
   type SpreadsheetSheetData,
 } from '@/v2/core/engines/spreadsheet';
 
@@ -13,7 +14,14 @@ export class SpreadsheetPersonalExportService {
     return sanitizeSpreadsheetSheetName(name, usedNames);
   }
 
-  buildWorkbookBuffer(sheets: SpreadsheetSheetData[]): Promise<Buffer> {
-    return buildSpreadsheetWorkbookBuffer(sheets, 'ERP Spreadsheet Personal');
+  buildWorkbookBuffer(
+    sheets: SpreadsheetSheetData[],
+    format?: SpreadsheetExportFormat,
+  ): Promise<Buffer> {
+    return buildSpreadsheetWorkbookBuffer(
+      sheets,
+      'ERP Spreadsheet Personal',
+      format,
+    );
   }
 }

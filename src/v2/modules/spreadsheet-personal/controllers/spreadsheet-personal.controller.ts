@@ -23,6 +23,7 @@ import {
 import type { Response } from 'express';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { PersonalScopeGuard } from '@/auth/guards/personal-scope.guard';
+import { SpreadsheetExportFormat } from '@/v2/core/engines/spreadsheet';
 import { AuditLog } from '@/v2/core/platform/audit';
 import {
   CreateSpreadsheetPersonalDto,
@@ -38,8 +39,12 @@ interface RequestWithUser {
   user?: { sub?: string };
 }
 
-const XLSX_MIME =
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const EXPORT_MIME: Record<SpreadsheetExportFormat, string> = {
+  [SpreadsheetExportFormat.XLSX]:
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  [SpreadsheetExportFormat.XLSM]:
+    'application/vnd.ms-excel.sheet.macroEnabled.12',
+};
 
 @ApiTags('spreadsheet_personal')
 @ApiBearerAuth()
@@ -61,13 +66,15 @@ export class SpreadsheetPersonalController {
 
   @Post('export')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Xuất file .xlsx từ dữ liệu bảng tính hiện tại' })
+  @ApiOperation({
+    summary: 'Xuất file .xlsx hoặc .xlsm từ dữ liệu bảng tính hiện tại',
+  })
   async exportPayload(
     @Body() dto: ExportSpreadsheetPayloadDto,
     @Res() res: Response,
   ): Promise<void> {
-    const { buffer, fileName } = await this.service.exportPayload(dto);
-    res.setHeader('Content-Type', XLSX_MIME);
+    const { buffer, fileName, format } = await this.service.exportPayload(dto);
+    res.setHeader('Content-Type', EXPORT_MIME[format]);
     res.setHeader(
       'Content-Disposition',
       `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
@@ -96,7 +103,7 @@ export class SpreadsheetPersonalController {
       id,
       req?.user?.sub,
     );
-    res.setHeader('Content-Type', XLSX_MIME);
+    res.setHeader('Content-Type', EXPORT_MIME[SpreadsheetExportFormat.XLSX]);
     res.setHeader(
       'Content-Disposition',
       `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,

@@ -71,6 +71,15 @@ export class ReconciliationFinanceService {
     return this.query.detail(batch);
   }
 
+  /** Không có `fromId` thì so với lần ghi liền trước. */
+  async compare(caller: NetoffCaller, toId: string, fromId?: string) {
+    const to = await this.guardBatch(caller, toId, ErpAction.READ);
+    const from = fromId
+      ? await this.guardBatch(caller, fromId, ErpAction.READ)
+      : null;
+    return this.query.compare(to, from);
+  }
+
   async file(
     caller: NetoffCaller,
     batchId: string,

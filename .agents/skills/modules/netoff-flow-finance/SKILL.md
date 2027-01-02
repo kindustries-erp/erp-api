@@ -37,6 +37,7 @@ Lõi: `src/v2/core/flows/netoff`, `src/v2/core/engines/reconciliation`. Plan: `.
 - Đổi `partnerId` của dòng (sửa nhãn hoặc áp/hoàn tác đối soát) không tạo hay sửa bút toán sổ cũ.
 - `reconciliation/web-sessions`: `POST` mở hoặc lấy phiên, `GET` danh sách đang dở, `GET :id`, `PUT :id/draft {version, rows}`, `POST :id/refresh`, `POST :id/preview` → `{batchId, changes, errors, draftKeys}`. Khai trước controller lô để `web-sessions` không bị hiểu thành `:batchId`.
 - `POST reconciliation/:id/apply|revert` (`dryRun`), `POST reconciliation/:id/discard` (UPDATE, audit `NETOFF_RECONCILIATION_DISCARD`), `GET reconciliation/history|:id`, `GET reconciliation/:id/file?variant=original|result` (chỉ lô cũ làm bằng Excel). Apply, discard, revert trả `FlowResult`.
+- `GET reconciliation/compare?toId=&fromId=` (KINDU-7267): so hai lần đã ghi cùng nguồn, cùng kỳ; bỏ `fromId` thì lấy lần liền trước, không có thì 404. Chưa ghi hoặc khác phạm vi thì 400. Khai trước `:batchId`. Lõi `compareReconciliationSteps` ở `core/engines/reconciliation`; garage dùng chung, so các lần có chung phiếu.
 - Tìm hóa đơn ứng viên (`search` của gợi ý): `v2/core/data/invoices/helpers/invoice-search.sql.ts`, dùng chung với mục liên kết: số HĐ, ký hiệu, đối tác, MST, diễn giải, số tiền (kèm số còn phải cấn); số tiền chỉ so khi từ khóa là số từ 3 chữ số, bỏ `.` `,`.
 - Dòng tiền bị chặn cấn: đã xóa, chưa phát sinh/đã hủy, hoặc là khoản vay vốn (`isBankLoanCounterparty`).
 - Quyền theo nguồn thật BANK/CASH (đọc: READ; ghi: UPDATE) cộng `INVOICES:READ`; ngoài chi nhánh đang chọn trả 404.

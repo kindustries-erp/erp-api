@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
+  IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -10,6 +11,7 @@ import {
 
 import {
   SPREADSHEET_MAX_SHEETS,
+  SpreadsheetExportFormat,
   SpreadsheetSheetDto,
   SpreadsheetSheetsField,
   type SpreadsheetSheetData,
@@ -28,4 +30,13 @@ export class ExportSpreadsheetPayloadDto {
   @ArrayMaxSize(SPREADSHEET_MAX_SHEETS)
   @SpreadsheetSheetsField()
   sheets: SpreadsheetSheetData[];
+
+  @ApiPropertyOptional({
+    enum: SpreadsheetExportFormat,
+    default: SpreadsheetExportFormat.XLSX,
+    description: 'xlsm: kèm macro tô hàng, cột đang chọn',
+  })
+  @IsOptional()
+  @IsEnum(SpreadsheetExportFormat)
+  format?: SpreadsheetExportFormat;
 }

@@ -26,3 +26,9 @@ export enum SpreadsheetBorderLineStyle {
   THIN = 'thin',
   MEDIUM = 'medium',
 }
+
+/** Định dạng file tải về; XLSM kèm macro tô hàng, cột đang chọn. */
+export enum SpreadsheetExportFormat {
+  XLSX = 'xlsx',
+  XLSM = 'xlsm',
+}

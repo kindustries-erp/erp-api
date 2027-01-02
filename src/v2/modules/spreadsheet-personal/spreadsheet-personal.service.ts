@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+
+import { SpreadsheetExportFormat } from '@/v2/core/engines/spreadsheet';
+
 import type {
   CreateSpreadsheetPersonalDto,
   ExportSpreadsheetPayloadDto,
@@ -73,15 +76,21 @@ export class SpreadsheetPersonalService {
   async exportPayload(dto: ExportSpreadsheetPayloadDto): Promise<{
     buffer: Buffer;
     fileName: string;
+    format: SpreadsheetExportFormat;
   }> {
-    const buffer = await this.exportService.buildWorkbookBuffer(dto.sheets);
+    const format = dto.format ?? SpreadsheetExportFormat.XLSX;
+    const buffer = await this.exportService.buildWorkbookBuffer(
+      dto.sheets,
+      format,
+    );
     const safeTitle = (dto.title || 'Bang-tinh-ca-nhan')
       .replace(/[\\/:*?"<>|]/g, '_')
       .trim()
       .slice(0, 80);
     return {
       buffer,
-      fileName: `${safeTitle || 'Bang-tinh-ca-nhan'}.xlsx`,
+      fileName: `${safeTitle || 'Bang-tinh-ca-nhan'}.${format}`,
+      format,
     };
   }
 

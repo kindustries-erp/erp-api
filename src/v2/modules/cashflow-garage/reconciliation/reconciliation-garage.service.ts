@@ -79,6 +79,17 @@ export class ReconciliationGarageService {
     return this.query.detail(await this.batch(caller, batchId));
   }
 
+  /** Không có `fromId` thì so với lần ghi liền trước. */
+  async compare(
+    caller: ReconciliationGarageCallerInput,
+    toId: string,
+    fromId?: string,
+  ) {
+    const to = await this.batch(caller, toId);
+    const from = fromId ? await this.batch(caller, fromId) : null;
+    return this.query.compare(to, from);
+  }
+
   async file(
     caller: ReconciliationGarageCallerInput,
     batchId: string,

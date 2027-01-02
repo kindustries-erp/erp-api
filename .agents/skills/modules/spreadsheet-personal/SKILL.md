@@ -29,6 +29,8 @@ Lõi dùng chung: `src/v2/core/engines/spreadsheet` (skill `../spreadsheet-core/
 ## 4. API Endpoints (`/api/v2/spreadsheet-personal`)
 - `GET /` — Danh sách phân trang `{ items, pagination }`; `?deleted=only` xem thùng rác (giá trị khác → 400).
 - `POST /export` — Xuất `.xlsx` từ payload workbook hiện tại (công thức `{ formula }`, `numFmt`, font kể cả `strike`, fill, alignment, border, freeze dòng + cột, `autoFilter`).
+  - `format`: `xlsx` (mặc định) hoặc `xlsm` có macro tô sáng hàng, cột (KINDU-7267). Macro là khối cố định dựng bằng `bun scripts/spreadsheet-vba/build.ts`, mã nguồn `ThisWorkbook.cls`.
+  - Điều kiện lọc (`columnFilters`) ghi vào `filterColumn` bằng `spreadsheet-xlsx-filter.helper.ts`; hàng ẩn lấy theo `hiddenRows` client gửi.
 - `GET /:id`, `GET /:id/export`.
 - `PATCH /:id` nhận `expectedUpdatedAt?` (ISO 8601): khác `updatedAt` hiện tại thì 409 `{ code: "SPREADSHEET_STALE", updatedAt }` (`assertNotStale` trong command service). Không gửi thì ghi đè như cũ.
 - `POST /`, `PATCH /:id`, `POST /:id/duplicate`, `PATCH /:id/restore`, `DELETE /:id`, `DELETE /:id/permanent`.
