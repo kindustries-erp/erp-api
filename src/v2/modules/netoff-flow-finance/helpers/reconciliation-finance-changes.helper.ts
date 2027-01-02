@@ -7,6 +7,10 @@ import {
 
 import { INVOICE_TARGET_TYPE } from '../adapters/invoice-netoff-target.adapter';
 import {
+  type FinanceWebInvoiceField,
+  isInvoiceField,
+} from './reconciliation-finance-web.types';
+import {
   RECON_CLASSIFICATION_LABELS,
   RECON_PURPOSE_LABELS,
 } from './reconciliation-finance-labels';
@@ -21,6 +25,8 @@ export interface ReconNames {
   invoices: ReadonlyMap<string, string>;
   partners: ReadonlyMap<string, string>;
   branches: ReadonlyMap<string, string>;
+  /** Mục đích hóa đơn. */
+  invoicePurposes: ReadonlyMap<string, string>;
 }
 
 /** Thêm mã dòng tiền, mã hóa đơn và chữ hiển thị cho từng thay đổi. */
@@ -28,10 +34,11 @@ export function describeWith(
   changes: ReconChange[],
   names: ReconNames,
 ): ReconStoredChange[] {
-  const { invoices, partners, branches } = names;
+  const { invoices, partners, branches, invoicePurposes } = names;
   const text = (field: string | null, value: string | null): string | null => {
     if (value === null || field === null) return null;
     if (field === 'partnerId') return partners.get(value) ?? value;
+    if (field === 'invoicePurpose') return invoicePurposes.get(value) ?? value;
     if (field === 'branchIds') {
       return value
         .split(',')
@@ -50,7 +57,10 @@ export function describeWith(
   };
   return changes.map((c) => ({
     ...c,
-    entityCode: names.entity(c.entityId) ?? c.entityId,
+    entityCode:
+      (isInvoiceField(c.field)
+        ? invoices.get(c.entityId)
+        : names.entity(c.entityId)) ?? c.entityId,
     linkCode: c.linkId ? (invoices.get(c.linkId) ?? c.linkId) : null,
     beforeLabel: text(c.field, c.before),
     afterLabel: text(c.field, c.after),
@@ -112,12 +122,36 @@ export function toLabelPatches(
     note: 'note',
   };
   for (const change of changes) {
-    if (change.kind !== 'FIELD') continue;
+    if (change.kind !== 'FIELD' || isInvoiceField(change.field)) continue;
     const value = target(change);
     const patch = patches.get(change.entityId) ?? {};
     patch[key[change.field!]] =
       change.field === 'branchIds' ? (value ? value.split(',') : []) : value;
     patches.set(change.entityId, patch);
+  }
+  return patches;
+}
+
+const INVOICE_COLUMNS = {
+  invoicePurpose: 'categoryId',
+  invoiceNote: 'notes',
+} as const satisfies Record<FinanceWebInvoiceField, string>;
+
+/** Thay đổi nhãn gom theo hóa đơn → cột của hóa đơn. */
+export function toInvoicePatches(
+  changes: ReconChange[],
+  target: (change: ReconChange) => string | null,
+): Map<string, { categoryId?: string | null; notes?: string | null }> {
+  const patches = new Map<
+    string,
+    { categoryId?: string | null; notes?: string | null }
+  >();
+  for (const change of changes) {
+    if (!isInvoiceField(change.field)) continue;
+    patches.set(change.entityId, {
+      ...patches.get(change.entityId),
+      [INVOICE_COLUMNS[change.field]]: target(change),
+    });
   }
   return patches;
 }

@@ -36,7 +36,8 @@ SELECT i.id, concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code, coal
                      ELSE i.seller_name END, '') AS party,
        coalesce(t.tax_code, '') AS "taxCode", p.id AS "partnerId",
        coalesce(i.total_amount, 0)::float8 AS total, ${INVOICE_REMAINING}::float8 AS open,
-       (i.is_deleted = false AND ${NOT_PENDING_ADJUSTMENT}) AS usable
+       (i.is_deleted = false AND ${NOT_PENDING_ADJUSTMENT}) AS usable,
+       i.category_id AS "purposeId", nullif(trim(i.notes), '') AS note
   FROM finance_invoices i
   ${INVOICE_DEBT_LIST_JOIN}
   CROSS JOIN LATERAL (

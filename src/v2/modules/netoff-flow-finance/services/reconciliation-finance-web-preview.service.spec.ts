@@ -33,7 +33,10 @@ function setup(draft: FinanceWebDraftRow[]) {
         pairs: new Map(),
         current: {
           links: new Map(),
-          fields: new Map([['s1', { note: null, purpose: null }]]),
+          fields: new Map<string, Record<string, string | null>>([
+            ['s1', { note: null, purpose: null }],
+            ['i1', { invoicePurpose: null, invoiceNote: null }],
+          ]),
         },
       }),
     ),
@@ -48,6 +51,17 @@ function setup(draft: FinanceWebDraftRow[]) {
     data as never,
     flow as never,
     lifecycle as never,
+    {
+      list: () =>
+        Promise.resolve([
+          {
+            id: 'c1',
+            name: 'Dịch vụ',
+            isActive: true,
+            accounts: [{ direction: 'OUT' }],
+          },
+        ]),
+    } as never,
   );
   const session = {
     id: 'b1',
@@ -96,10 +110,10 @@ describe('ReconciliationFinanceWebPreviewService', () => {
     expect(draftKeys[errors[0].rowNumber]).toBe('link:s1:i2');
   });
 
-  it('dòng tiền ngoài chi nhánh và cặp vừa thuộc phiếu garage thành lỗi', async () => {
+  it('dòng tiền không còn và cặp vừa thuộc phiếu garage thành lỗi', async () => {
     const hidden = await setup(LINKS).run([]);
     expect(hidden.changes).toEqual([]);
-    expect(hidden.errors[0].message).toContain('chi nhánh');
+    expect(hidden.errors[0].message).toContain('không còn');
     const locked = setup(LINKS);
     locked.data.garagePairs.mockResolvedValue(
       new Map([['s1|i1', { caseCode: 'GR-9' }]]) as never,
@@ -107,6 +121,29 @@ describe('ReconciliationFinanceWebPreviewService', () => {
     const { errors, changes } = await locked.run();
     expect(errors[0].message).toContain('GR-9');
     expect(changes.map((c) => c.linkId)).toEqual(['i2']);
+  });
+
+  it('mục đích hóa đơn: không hỏi quyền xem dòng tiền, hiện tên; hóa đơn đã xóa thành lỗi', async () => {
+    const purpose = (invoiceId: string): FinanceWebDraftRow => ({
+      id: `field:${invoiceId}:invoicePurpose`,
+      kind: 'INVOICE',
+      invoiceId,
+      field: 'invoicePurpose',
+      value: 'c1',
+    });
+    const { changes, errors, draftKeys } = await setup([
+      purpose('i1'),
+      purpose('i2'),
+    ]).run([]);
+    expect(changes).toEqual([
+      expect.objectContaining({
+        id: 'field:i1:invoicePurpose',
+        entityCode: 'C26-1201 · KHÁCH VÍ DỤ MỘT',
+        afterLabel: 'Dịch vụ',
+      }),
+    ]);
+    expect(errors).toHaveLength(1);
+    expect(draftKeys[errors[0].rowNumber]).toBe('field:i2:invoicePurpose');
   });
 
   it('chỉ có ghi chú riêng thì báo chưa điền', async () => {

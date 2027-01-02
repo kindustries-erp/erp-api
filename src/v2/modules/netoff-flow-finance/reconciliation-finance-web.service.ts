@@ -20,7 +20,10 @@ import {
 } from './services/netoff-access.service';
 import { ReconciliationFinanceWebSessionService } from './services/reconciliation-finance-web-session.service';
 
-/** Facade phiên đối soát web: kiểm quyền theo nguồn, quyền xem hóa đơn và chi nhánh trước khi gọi phiên. */
+/**
+ * Facade phiên đối soát web: kiểm quyền theo nguồn và quyền trên hóa đơn trước khi gọi phiên. Luôn lấy mọi chi nhánh,
+ * không theo chi nhánh đang chọn: chi nhánh trên chứng từ có thể gắn sai, lọc theo đó sẽ thiếu số liệu.
+ */
 @Injectable()
 export class ReconciliationFinanceWebService {
   constructor(
@@ -40,7 +43,7 @@ export class ReconciliationFinanceWebService {
         sourceType: dto.sourceType,
         dateFrom: dto.dateFrom,
         dateTo: dto.dateTo,
-        branchId: caller.branchId ?? null,
+        branchId: null,
       },
       caller.userId || null,
     );
@@ -48,11 +51,7 @@ export class ReconciliationFinanceWebService {
 
   async list(caller: NetoffCaller) {
     const sources = await this.access.allowedSources(caller);
-    return this.sessions.list(
-      caller.userId || null,
-      caller.branchId ?? null,
-      sources,
-    );
+    return this.sessions.list(caller.userId || null, null, sources);
   }
 
   async get(caller: NetoffCaller, id: string) {
@@ -66,6 +65,9 @@ export class ReconciliationFinanceWebService {
     dto: SaveFinanceWebDraftDto,
   ) {
     await this.guard(caller, id, ErpAction.UPDATE);
+    if (dto.rows.some((row) => row.kind === 'INVOICE')) {
+      await this.access.assertInvoiceUpdate(caller);
+    }
     return this.sessions.saveDraft(
       id,
       { version: dto.version, rows: dto.rows as FinanceWebDraftRow[] },
@@ -91,7 +93,7 @@ export class ReconciliationFinanceWebService {
     );
   }
 
-  /** Phiên mở ở chi nhánh khác không đọc được: số liệu trong đó theo chi nhánh lúc mở. */
+  /** Phiên cũ mở theo một chi nhánh thì thiếu số liệu, không dùng nữa. */
   private async guard(
     caller: NetoffCaller,
     id: string,
@@ -101,7 +103,7 @@ export class ReconciliationFinanceWebService {
       where: { id, kind: 'EXPORT', channel: 'WEB' },
       select: { id: true, sourceType: true, branchId: true },
     });
-    if (!session || session.branchId !== (caller.branchId ?? null)) {
+    if (!session || session.branchId !== null) {
       throw new NotFoundException('Không tìm thấy phiên đối soát');
     }
     await this.access.assertSource(caller, session.sourceType, action);

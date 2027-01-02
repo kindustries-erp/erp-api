@@ -23,6 +23,7 @@ describe('CashflowManagementReadController', () => {
     traceabilityGraph: jest.fn().mockResolvedValue('graph'),
     b03Report: jest.fn().mockResolvedValue('b03'),
     findOne: jest.fn().mockResolvedValue('one'),
+    purposeAccounts: jest.fn().mockResolvedValue('tk'),
   };
   const ctrl = new CashflowManagementReadController(
     facade as unknown as CashflowVouchersManagementFacade,
@@ -51,6 +52,10 @@ describe('CashflowManagementReadController', () => {
       { userId: 'u-1', branchId: undefined },
       'id-1',
     );
+  });
+
+  it('purpose-accounts trả tài khoản của mục đích', async () => {
+    await expect(ctrl.purposeAccounts()).resolves.toBe('tk');
   });
 
   it('traceability: truyền user và chi nhánh, trả thẳng sơ đồ', async () => {
@@ -121,6 +126,7 @@ describe('CashflowVouchersManagementFacade', () => {
       graphs as never,
       b03 as never,
       { getAccountingRegime: jest.fn().mockResolvedValue('TT133') } as never,
+      { list: () => Promise.resolve(['tk']) } as never,
     );
     return { facade, query, detail, analytics, access, exporter, graphs, b03 };
   }

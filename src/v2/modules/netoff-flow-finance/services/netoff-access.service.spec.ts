@@ -54,6 +54,15 @@ describe('NetoffAccessService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('sửa mục đích, ghi chú hóa đơn cần quyền sửa hóa đơn', async () => {
+    await expect(
+      setup({ invoices: false }).service.assertInvoiceUpdate(caller),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      setup().service.assertInvoiceUpdate(caller),
+    ).resolves.toBeUndefined();
+  });
+
   it('không có nguồn nào được phép thì 403', async () => {
     const { service, access } = setup();
     access.allowedSources.mockResolvedValueOnce([]);

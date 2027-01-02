@@ -36,17 +36,6 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
     };
   }
 
-  /** Id dòng tiền mà lô đụng tới, để kiểm phạm vi chi nhánh. */
-  entityIds(batch: ReconciliationBatchFinance): string[] {
-    if (batch.kind === 'EXPORT') {
-      const snapshot = batch.snapshot as { entities?: object };
-      return Object.keys(snapshot.entities ?? {});
-    }
-    const rows = (batch.snapshot as { rows?: { entityId: string }[] }).rows;
-    const changes = batch.changes as { entityId: string }[];
-    return [...new Set([...(rows ?? []), ...changes].map((r) => r.entityId))];
-  }
-
   history(sourceTypes: ('BANK' | 'CASH')[], page: number, limit: number) {
     const qb = this.batches
       .createQueryBuilder('b')

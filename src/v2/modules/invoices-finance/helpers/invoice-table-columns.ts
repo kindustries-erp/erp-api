@@ -2,6 +2,7 @@ import { NO_BRANCH_FILTER } from '@/common/utils/branch-ids-filter.util';
 import { TableColumnMap, TableFilterPayload } from '@/common/utils/table-query';
 import { countedTaxStatusSql } from '@/v2/core/data/invoices/helpers/invoice-tax-status.helper';
 import { INVOICE_AMOUNT } from './invoice-netoff.helper';
+import { invoicePurposeGroupSql } from '@/v2/modules/posting-rules-finance/helpers/invoice-purpose-group';
 import { journalStatusSql } from '@/v2/modules/journal-entries-finance/helpers/journal-status.sql';
 
 /** Trạng thái ghi sổ lấy từ nhật ký chung V2, không dùng cột `posting_status` của V1. */
@@ -65,6 +66,11 @@ export const INVOICE_TABLE_COLUMNS: TableColumnMap = {
   description: { sql: 'e.description', type: 'text' },
   category: {
     sql: '(SELECT cm.name FROM categories_management cm WHERE cm.id = e.categoryId)',
+    type: 'text',
+  },
+  /** Phân loại suy từ tài khoản của mục đích (`category`). */
+  categoryGroup: {
+    sql: invoicePurposeGroupSql('e.categoryId', 'e.direction'),
     type: 'text',
   },
   invoiceType: { sql: 'e.invoiceType', type: 'text' },

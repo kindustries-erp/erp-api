@@ -4,12 +4,18 @@ import {
   type ReconSnapshotRow,
   type ReconUploadedRow,
 } from '@/v2/core/engines/reconciliation';
+import {
+  type InvoicePurpose,
+  isInvoicePurposeFor,
+} from '@/v2/modules/posting-rules-finance/services/invoice-purpose.service';
 import { isPurposeAllowedForDirection } from '@/v2/modules/cashflow-vouchers-management/constants/cashflow-attributes.constants';
 
 import type {
   FinanceWebData,
   FinanceWebDraftRow,
   FinanceWebField,
+  FinanceWebInvoice,
+  FinanceWebInvoiceField,
   FinanceWebPair,
   FinanceWebSource,
 } from './reconciliation-finance-web.types';
@@ -24,6 +30,13 @@ export function financeFieldValue(
   if (field === 'branchIds') return source.branchIds.join(',') || null;
   return source[field]?.trim() || null;
 }
+
+/** Giá trị ô của hóa đơn, cùng dạng engine so dùng. */
+export const invoiceFieldValue = (
+  invoice: FinanceWebInvoice,
+  field: FinanceWebInvoiceField,
+): string | null =>
+  (field === 'invoicePurpose' ? invoice.purposeId : invoice.note) ?? null;
 
 const pairMap = (pairs: FinanceWebPair[]) =>
   new Map(pairs.map((p) => [reconLinkKey(p.sourceId, p.invoiceId), p]));
@@ -49,6 +62,13 @@ export function compactFinanceDraft(
         { id, kind: 'FIELD', sourceId, field, value: cleanText(row.value) },
       ];
     }
+    if (row.kind === 'INVOICE') {
+      const { invoiceId, field } = row;
+      const id = `field:${invoiceId}:${field}`;
+      return [
+        { id, kind: 'INVOICE', invoiceId, field, value: cleanText(row.value) },
+      ];
+    }
     const { sourceId, invoiceId, amount } = row;
     const id = `link:${sourceId}:${invoiceId}`;
     const note = cleanText(row.note);
@@ -67,12 +87,23 @@ export function rebaseFinanceDraft(
 ): { draft: FinanceWebDraftRow[]; moved: string[] } {
   const sources = new Map(next.sources.map((s) => [s.id, s]));
   const before = new Map((old?.sources ?? []).map((s) => [s.id, s]));
-  const invoices = new Set(next.invoices.map((i) => i.id));
+  const invoices = new Map(next.invoices.map((i) => [i.id, i]));
+  const oldInvoices = new Map((old?.invoices ?? []).map((i) => [i.id, i]));
   const pairs = pairMap(next.pairs);
   const oldPairs = pairMap(old?.pairs ?? []);
   const moved: string[] = [];
   const kept = draft.filter((row) => {
     if (row.kind === 'MEMO') return true;
+    if (row.kind === 'INVOICE') {
+      const invoice = invoices.get(row.invoiceId);
+      const now = invoice ? invoiceFieldValue(invoice, row.field) : null;
+      if (invoice && now === row.value) return false;
+      const was = oldInvoices.get(row.invoiceId);
+      if (!invoice || (was && invoiceFieldValue(was, row.field) !== now)) {
+        moved.push(row.id);
+      }
+      return !!invoice;
+    }
     const source = sources.get(row.sourceId);
     if (row.kind === 'FIELD') {
       const now = source ? financeFieldValue(source, row.field) : null;
@@ -97,7 +128,7 @@ export function rebaseFinanceDraft(
 }
 
 export interface FinanceDraftRead {
-  /** Số liệu lúc người dùng xem, chỉ của dòng tiền có sửa. */
+  /** Số liệu lúc người dùng xem, chỉ của chứng từ có sửa. */
   snapshot: ReconSnapshotRow[];
   uploaded: ReconUploadedRow[];
   errors: ReconRowError[];
@@ -109,12 +140,14 @@ export interface FinanceDraftRead {
 export function readFinanceDraft(
   data: FinanceWebData,
   draft: FinanceWebDraftRow[],
+  purposes: InvoicePurpose[] = [],
 ): FinanceDraftRead {
   const sources = new Map(data.sources.map((s) => [s.id, s]));
   const invoices = new Map(data.invoices.map((i) => [i.id, i]));
   const pairs = pairMap(data.pairs);
   const partners = new Set(data.partners.map((p) => p.id));
   const branches = new Set(data.branches.map((b) => b.id));
+  const purposeOf = new Map(purposes.map((p) => [p.id, p]));
   const out: FinanceDraftRead = {
     snapshot: [],
     uploaded: [],
@@ -124,6 +157,20 @@ export function readFinanceDraft(
   const problem = (
     row: Exclude<FinanceWebDraftRow, { kind: 'MEMO' }>,
   ): string | null => {
+    if (row.kind === 'INVOICE') {
+      const invoice = invoices.get(row.invoiceId);
+      if (!invoice) return 'Hóa đơn không có trong phiên này';
+      if (row.field !== 'invoicePurpose' || row.value === null) return null;
+      const purpose = purposeOf.get(row.value);
+      if (!purpose?.isActive) return 'Mục đích không có trong danh sách';
+      // `direction` của phiên là chiều tiền: tiền thu ứng với hóa đơn bán (OUT).
+      return isInvoicePurposeFor(
+        purpose,
+        invoice.direction === 'IN' ? 'OUT' : 'IN',
+      )
+        ? null
+        : 'Mục đích này không dùng cho loại hóa đơn mua, bán của hàng này';
+    }
     const source = sources.get(row.sourceId);
     if (!source) return 'Dòng tiền không có trong phiên này';
     if (row.kind === 'LINK') {
@@ -160,6 +207,30 @@ export function readFinanceDraft(
     const message = problem(row);
     if (message) {
       out.errors.push({ rowNumber, message });
+      return;
+    }
+    if (row.kind === 'INVOICE') {
+      const invoice = invoices.get(row.invoiceId)!;
+      const line = {
+        entityId: row.invoiceId,
+        linkId: null,
+        amount: null,
+      };
+      out.snapshot.push({
+        ...line,
+        key: out.snapshot.length + 1,
+        fields: {
+          invoicePurpose: invoiceFieldValue(invoice, 'invoicePurpose'),
+          invoiceNote: invoiceFieldValue(invoice, 'invoiceNote'),
+        },
+      });
+      out.uploaded.push({
+        ...line,
+        rowNumber,
+        key: null,
+        note: null,
+        fields: { [row.field]: row.value },
+      });
       return;
     }
     touched.add(row.sourceId);

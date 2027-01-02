@@ -41,6 +41,7 @@ describe('InvoicesService', () => {
   let bus: { publish: jest.Mock };
   let r2: { deleteObject: jest.Mock };
   const relations = { findFor: jest.fn() };
+  const suggestFor = jest.fn();
   let service: InvoicesService;
 
   beforeEach(() => {
@@ -66,16 +67,43 @@ describe('InvoicesService', () => {
     };
     bus = { publish: jest.fn() };
     relations.findFor.mockResolvedValue(new Map());
+    suggestFor.mockResolvedValue(new Map());
     r2 = { deleteObject: jest.fn().mockResolvedValue(undefined) };
     service = new InvoicesService(
       query as unknown as InvoiceQueryService,
       command as unknown as InvoiceCommandService,
       r2 as unknown as R2Service,
-      { suggestFor: jest.fn().mockResolvedValue(new Map()) } as never,
+      { suggestFor } as never,
       { liveStatusBySources: jest.fn().mockResolvedValue(new Map()) } as never,
       bus as never,
       relations as never,
+      { list: () => Promise.resolve([{ id: 'p' }]) } as never,
     );
+  });
+
+  it.each([
+    ['IN', 'c1', false, 'GOODS'],
+    ['OUT', 'c1', false, 'REVENUE'],
+    ['IN', null, false, null],
+    ['IN', 'c1', true, null],
+  ])(
+    'phân loại theo mục đích: chiều %s, mục %s, quy tắc mặc định %s → %s',
+    async (direction, categoryId, isFallback, group) => {
+      query.findById.mockResolvedValue({ ...row, direction, categoryId });
+      suggestFor.mockResolvedValue(
+        new Map([
+          [
+            'id-1',
+            { debit: { code: '1561' }, credit: { code: '5113' }, isFallback },
+          ],
+        ]),
+      );
+      expect((await service.findOne('id-1')).data.categoryGroup).toBe(group);
+    },
+  );
+
+  it('trả danh sách mục đích', async () => {
+    expect((await service.findPurposes()).data).toEqual([{ id: 'p' }]);
   });
 
   it('wraps a response DTO in the message/data envelope without isDeleted', async () => {

@@ -30,3 +30,9 @@ SELECT id, concat_ws(' · ', nullif(tax_code, ''), name) AS label
 export const BRANCH_OPTIONS_SQL = `
 SELECT id, name AS label FROM branches_management
  WHERE is_deleted = false ORDER BY name, id`;
+
+/** Mục đích và ghi chú hiện tại của các hóa đơn $1. */
+export const INVOICES_BY_ID_SQL = `
+SELECT i.id, i.category_id AS "purposeId", nullif(trim(i.notes), '') AS note
+  FROM finance_invoices i
+ WHERE i.is_deleted = false AND i.id = ANY($1::uuid[])`;

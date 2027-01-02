@@ -73,6 +73,16 @@ export class NetoffAccessService {
     return allowed;
   }
 
+  /** Mục đích, ghi chú hóa đơn nằm trên hóa đơn nên cần quyền sửa hóa đơn, ngoài quyền sửa dòng tiền. */
+  async assertInvoiceUpdate(caller: NetoffCaller): Promise<void> {
+    const allowed = await this.rbac.hasAllPermissions(caller.userId, [
+      { resource: ErpResource.INVOICES, action: ErpAction.UPDATE },
+    ]);
+    if (!allowed) {
+      throw new ForbiddenException('Bạn không có quyền sửa hóa đơn');
+    }
+  }
+
   private async assertInvoices(caller: NetoffCaller): Promise<void> {
     const allowed = await this.rbac.hasAllPermissions(caller.userId, [
       { resource: ErpResource.INVOICES, action: ErpAction.READ },

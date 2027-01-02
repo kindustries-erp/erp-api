@@ -15,7 +15,6 @@ import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.dec
 import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { AuditLog } from '@/v2/core/platform/audit/decorators/audit-log.decorator';
-import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import {
@@ -35,9 +34,13 @@ const any = (action: ErpAction) => [
   { resource: ErpResource.CASH_STATEMENTS, action },
 ];
 
-const caller = (req: RequestWithUser, branchId: string | undefined) => ({
+/**
+ * Đối soát dành cho kế toán tổng nên không đọc chi nhánh đang chọn. Controller cố ý không gắn `@BranchScoped`:
+ * tài khoản giới hạn chi nhánh bị guard trả 403.
+ */
+const caller = (req: RequestWithUser) => ({
   userId: req.user?.sub ?? '',
-  branchId,
+  branchId: undefined,
 });
 
 /** Đối soát sao kê và hóa đơn ngay trên web. Áp dụng, bỏ, hoàn tác lô dùng route chung `:batchId/...`. */
@@ -52,22 +55,15 @@ export class ReconciliationFinanceWebController {
   @AuditLog({ actionType: 'NETOFF_RECONCILIATION_WEB_OPEN' })
   @ApiOperation({ summary: 'Mở phiên đối soát; còn nháp cùng kỳ thì trả lại' })
   @Post()
-  open(
-    @Body() dto: OpenFinanceWebSessionDto,
-    @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
-  ) {
-    return this.facade.open(caller(req, branchId), dto);
+  open(@Body() dto: OpenFinanceWebSessionDto, @Req() req: RequestWithUser) {
+    return this.facade.open(caller(req), dto);
   }
 
   @RequireAnyPermissions(...any(ErpAction.READ))
   @ApiOperation({ summary: 'Các phiên của tôi còn ô chưa ghi' })
   @Get()
-  list(
-    @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
-  ) {
-    return this.facade.list(caller(req, branchId));
+  list(@Req() req: RequestWithUser) {
+    return this.facade.list(caller(req));
   }
 
   @RequireAnyPermissions(...any(ErpAction.READ))
@@ -76,9 +72,8 @@ export class ReconciliationFinanceWebController {
   get(
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
   ) {
-    return this.facade.get(caller(req, branchId), sessionId);
+    return this.facade.get(caller(req), sessionId);
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
@@ -88,9 +83,8 @@ export class ReconciliationFinanceWebController {
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Body() dto: SaveFinanceWebDraftDto,
     @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
   ) {
-    return this.facade.saveDraft(caller(req, branchId), sessionId, dto);
+    return this.facade.saveDraft(caller(req), sessionId, dto);
   }
 
   @RequireAnyPermissions(...any(ErpAction.READ))
@@ -100,9 +94,8 @@ export class ReconciliationFinanceWebController {
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Body() dto: FinanceWebVersionDto,
     @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
   ) {
-    return this.facade.refresh(caller(req, branchId), sessionId, dto.version);
+    return this.facade.refresh(caller(req), sessionId, dto.version);
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
@@ -112,8 +105,7 @@ export class ReconciliationFinanceWebController {
     @Param('sessionId', ParseUUIDPipe) sessionId: string,
     @Body() dto: FinanceWebVersionDto,
     @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
   ) {
-    return this.facade.preview(caller(req, branchId), sessionId, dto.version);
+    return this.facade.preview(caller(req), sessionId, dto.version);
   }
 }

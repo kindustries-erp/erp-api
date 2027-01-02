@@ -44,23 +44,6 @@ describe('ReconciliationFinanceQueryService', () => {
     );
   });
 
-  it('lấy id dòng tiền của lô tải xuống và lô upload', () => {
-    const { service } = setup();
-    expect(
-      service.entityIds({
-        kind: 'EXPORT',
-        snapshot: { entities: { v1: {} } },
-      } as never),
-    ).toEqual(['v1']);
-    expect(
-      service.entityIds({
-        kind: 'UPLOAD',
-        snapshot: { rows: [{ entityId: 'v1' }, { entityId: 'v2' }] },
-        changes: [{ entityId: 'v2' }],
-      } as never),
-    ).toEqual(['v1', 'v2']);
-  });
-
   it('lịch sử lọc nguồn, phân trang, không đọc changes; tên người làm rơi về email', async () => {
     const { service, qb } = setup();
     const result = await service.history(['BANK'], 2, 20);

@@ -1,6 +1,7 @@
 import {
   currentValueOf,
   describeWith,
+  toInvoicePatches,
   toLabelPatches,
   toNetoffCommand,
 } from './reconciliation-finance-changes.helper';
@@ -16,10 +17,10 @@ const link = {
   note: null,
 } as never;
 
-const field = (name: string, after: string | null) =>
+const field = (name: string, after: string | null, entityId = 'v1') =>
   ({
     kind: 'FIELD',
-    entityId: 'v1',
+    entityId,
     linkId: null,
     field: name,
     before: null,
@@ -35,6 +36,7 @@ const names = {
     ['b1', 'Trụ sở'],
     ['b2', 'Kho'],
   ]),
+  invoicePurposes: new Map([['c1', 'Dịch vụ']]),
 };
 
 describe('reconciliation-finance-changes.helper', () => {
@@ -46,6 +48,22 @@ describe('reconciliation-finance-changes.helper', () => {
     expect(a).toMatchObject({ entityCode: 'BNK-1', linkCode: 'C-1' });
     expect(b.afterLabel).toBe('Trụ sở, Kho');
     expect(c.afterLabel).toBe('Khác');
+  });
+
+  it('ô của hóa đơn: hiện số hóa đơn, tên mục đích; gom về cột của hóa đơn, không lẫn sang dòng tiền', () => {
+    const changes = [
+      field('invoicePurpose', 'c1', 'i1'),
+      field('invoiceNote', null, 'i1'),
+      field('note', 'a'),
+    ];
+    expect(describeWith(changes, names)[0]).toMatchObject({
+      entityCode: 'C-1',
+      afterLabel: 'Dịch vụ',
+    });
+    expect([...toInvoicePatches(changes, (c) => c.after)]).toEqual([
+      ['i1', { categoryId: 'c1', notes: null }],
+    ]);
+    expect([...toLabelPatches(changes, (c) => c.after).keys()]).toEqual(['v1']);
   });
 
   it('số đặt về 0 thì chỉ đảo, không ghi dòng mới', () => {

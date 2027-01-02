@@ -1,4 +1,8 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 
 import { ErpAction } from '@/v2/core/platform/rbac';
 
@@ -12,10 +16,11 @@ const DTO = {
 };
 
 function setup(
-  session: object | null = { sourceType: 'BANK', branchId: 'b1' },
+  session: object | null = { sourceType: 'BANK', branchId: null },
 ) {
   const access = {
     assertSource: jest.fn(),
+    assertInvoiceUpdate: jest.fn(),
     allowedSources: jest.fn().mockResolvedValue(['BANK']),
     visibleVouchers: jest.fn().mockResolvedValue([{ id: 's1' }]),
   };
@@ -36,7 +41,7 @@ function setup(
 }
 
 describe('ReconciliationFinanceWebService', () => {
-  it('mở phiên theo chi nhánh đang chọn sau khi kiểm quyền đúng nguồn', async () => {
+  it('mở phiên lấy mọi chi nhánh dù đang chọn một chi nhánh, sau khi kiểm quyền đúng nguồn', async () => {
     const { service, access, sessions } = setup();
     await service.open(caller, DTO);
     expect(access.assertSource).toHaveBeenCalledWith(
@@ -45,7 +50,7 @@ describe('ReconciliationFinanceWebService', () => {
       ErpAction.READ,
     );
     expect(sessions.open).toHaveBeenCalledWith(
-      { ...DTO, branchId: 'b1' },
+      { ...DTO, branchId: null },
       'u1',
     );
     await expect(
@@ -67,8 +72,19 @@ describe('ReconciliationFinanceWebService', () => {
     ]);
   });
 
-  it('phiên của chi nhánh khác hoặc không có thì 404', async () => {
-    for (const session of [null, { sourceType: 'BANK', branchId: null }]) {
+  it('nháp có ô của hóa đơn thì cần quyền sửa hóa đơn', async () => {
+    const { service, access, sessions } = setup();
+    const save = (kind: string) =>
+      service.saveDraft(caller, 'x', { version: 1, rows: [{ kind }] } as never);
+    await save('LINK');
+    expect(access.assertInvoiceUpdate).not.toHaveBeenCalled();
+    access.assertInvoiceUpdate.mockRejectedValue(new ForbiddenException());
+    await expect(save('INVOICE')).rejects.toThrow(ForbiddenException);
+    expect(sessions.saveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it('phiên cũ theo một chi nhánh hoặc không có thì 404', async () => {
+    for (const session of [null, { sourceType: 'BANK', branchId: 'b1' }]) {
       const { service, sessions } = setup(session);
       await expect(service.get(caller, 'x')).rejects.toThrow(NotFoundException);
       expect(sessions.get).not.toHaveBeenCalled();
