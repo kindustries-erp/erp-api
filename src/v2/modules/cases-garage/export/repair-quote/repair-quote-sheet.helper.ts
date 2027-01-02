@@ -142,7 +142,7 @@ export function setupQuotePage(
 export function putQuoteHeading(
   sheet: ExcelJS.Worksheet,
   g: QuoteGrid,
-  layout: { widths: readonly number[] },
+  layout: { widths: readonly number[]; title?: string },
   party: RepairQuoteModel['party'],
   company?: RepairQuoteCompany,
   insurerName?: string,
@@ -162,7 +162,7 @@ export function putQuoteHeading(
   g.put(
     5,
     1,
-    'BÁO GIÁ SỬA CHỮA',
+    layout.title ?? 'BÁO GIÁ SỬA CHỮA',
     { bold: true, size: 16, align: 'center' },
     layout.widths.length,
   );

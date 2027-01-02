@@ -11,11 +11,11 @@ import {
   type QuoteLogoImage,
 } from '../export/repair-quote/repair-quote-logo';
 import {
+  buildCustomerSettlementWorkbook,
   buildInsuranceSettlementWorkbook,
   buildRepairQuoteWorkbook,
   repairQuoteFileName,
 } from '../export/repair-quote/repair-quote-workbook.builder';
-import { buildRepairQuoteInsurance } from '../export/repair-quote/repair-quote-insurance.model';
 import { buildRepairQuoteModel } from '../export/repair-quote/repair-quote.model';
 import { CaseDetailQueryService } from './case-detail-query.service';
 import { CaseInvoiceLineService } from './case-invoice-line.service';
@@ -49,45 +49,33 @@ export class CaseRepairQuoteExportService {
     id: string,
     lineSet?: CaseLineSet,
   ): Promise<{ buffer: Buffer; fileName: string }> {
-    const { record, model, profile, logo, useInvoice } = await this.prepare(
+    const { record, model, company, logo, useInvoice } = await this.prepare(
       branchId,
       id,
       lineSet,
     );
-    const buffer = await buildRepairQuoteWorkbook(
-      model,
-      profile
-        ? {
-            companyName: profile.companyName,
-            address: profile.address,
-            phone: profile.mobiPhone,
-          }
-        : undefined,
-      logo,
-    );
+    const buffer = await buildRepairQuoteWorkbook(model, company, logo);
     return {
       buffer,
       fileName: repairQuoteFileName(record.caseCode, useInvoice),
     };
   }
 
-  /** Excel "Quyết toán lệnh", cùng bố cục bản in A4; xe thường thì phần bảo hiểm bằng 0. */
+  /** Excel "Quyết toán lệnh", cùng bố cục bản in A4; xe thường dùng mẫu báo giá. */
   async exportSettlement(
     branchId: string | undefined,
     id: string,
     lineSet?: CaseLineSet,
   ): Promise<{ buffer: Buffer; fileName: string }> {
-    const { record, model, logo, useInvoice } = await this.prepare(
+    const { record, model, company, logo, useInvoice } = await this.prepare(
       branchId,
       id,
       lineSet,
     );
     return {
-      buffer: await buildInsuranceSettlementWorkbook(
-        model.party,
-        model.insurance ?? buildRepairQuoteInsurance(record, model),
-        logo,
-      ),
+      buffer: await (model.insurance
+        ? buildInsuranceSettlementWorkbook(model.party, model.insurance, logo)
+        : buildCustomerSettlementWorkbook(model, company, logo)),
       fileName: repairQuoteFileName(
         record.caseCode,
         useInvoice,
@@ -113,7 +101,14 @@ export class CaseRepairQuoteExportService {
       (await this.loadLogo(profile?.logo)) ??
       fallbackQuoteLogo();
     const model = buildRepairQuoteModel(record, invoiceItems);
-    return { record, model, profile, logo, useInvoice };
+    const company = profile
+      ? {
+          companyName: profile.companyName,
+          address: profile.address,
+          phone: profile.mobiPhone,
+        }
+      : undefined;
+    return { record, model, company, logo, useInvoice };
   }
 
   /**
