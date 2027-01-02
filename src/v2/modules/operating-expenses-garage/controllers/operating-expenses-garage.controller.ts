@@ -100,6 +100,15 @@ export class OperatingExpensesGarageController {
   }
 
   @RequirePermissions(perm(ErpAction.READ))
+  @ApiOperation({
+    summary: 'Chi phí nhân sự theo tháng từ lương đã chốt, chỉ đọc số tổng',
+  })
+  @Get('payroll')
+  payroll(@Query() query: GarageDepreciationQueryDto) {
+    return this.service.payroll(query.from, query.to);
+  }
+
+  @RequirePermissions(perm(ErpAction.READ))
   @ApiOperation({ summary: 'Chi tiết một dòng opex' })
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {

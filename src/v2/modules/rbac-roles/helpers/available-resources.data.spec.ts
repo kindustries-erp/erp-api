@@ -19,6 +19,7 @@ describe('AVAILABLE_RBAC_RESOURCES', () => {
     ErpResource.GARAGE_CUSTOMER_CARE,
     ErpResource.COMPANY_PROFILE,
     ErpResource.CALENDAR_EVENTS,
+    ErpResource.SOCIAL_INSURANCE,
   ])('gán được quyền %s', (resource) => {
     expect(byResource.has(resource)).toBe(true);
   });
@@ -27,6 +28,8 @@ describe('AVAILABLE_RBAC_RESOURCES', () => {
     for (const resource of [
       ErpResource.JOURNAL_ENTRIES,
       ErpResource.FIXED_ASSETS,
+      ErpResource.ATTENDANCE,
+      ErpResource.PAYROLL,
       ErpResource.PROCUREMENT_REQUESTS,
       ErpResource.PROCUREMENT_ORDERS,
       ErpResource.GARAGE_PROCUREMENT_REQUESTS,

@@ -97,7 +97,6 @@ describe('Excel Quyết toán lệnh', () => {
       'Thành tiền',
       'Giảm',
       'Tổng thành',
-      'Đơn giá XHĐ',
     ]);
     expect(rows.get(1)).toEqual([
       1,
@@ -109,11 +108,9 @@ describe('Excel Quyết toán lệnh', () => {
       800_000,
       0,
       800_000,
-      720_000,
     ]);
-    // Dòng 0đ để trống Đơn giá XHĐ như bản in.
     expect(rows.get(2)).toHaveLength(9);
-    expect(rows.get('Tổng cộng')).toEqual(['Tổng cộng', 2_144_000, 1_800_000]);
+    expect(rows.get('Tổng cộng')).toEqual(['Tổng cộng', 2_144_000]);
     expect(rows.get('Giảm giá')).toEqual(['Giảm giá', 10]);
     expect(rows.get('Thành tiền 2')).toEqual([
       'Thành tiền',

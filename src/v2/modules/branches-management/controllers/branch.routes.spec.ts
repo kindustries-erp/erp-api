@@ -31,6 +31,8 @@ describe('BranchController HTTP routes', () => {
     update: jest.fn(),
     remove: jest.fn(),
     setGarageDefault: jest.fn(),
+    findUnits: jest.fn(),
+    assignUnit: jest.fn(),
   };
   const rbac = { getUserPermissions: jest.fn() };
 
@@ -72,6 +74,9 @@ describe('BranchController HTTP routes', () => {
   beforeEach(() => {
     allowed = true;
     jest.clearAllMocks();
+    rbac.getUserPermissions.mockResolvedValue([
+      { resource: 'accounting_configs', action: ErpAction.UPDATE },
+    ]);
     service.findAll.mockResolvedValue({
       items: [row],
       total: 1,
@@ -221,7 +226,7 @@ describe('BranchController HTTP routes', () => {
         .put(url)
         .send({ branchId })
         .expect(200, { id: branchId, name: 'LVL' });
-      expect(service.setGarageDefault).toHaveBeenCalledWith(branchId);
+      expect(service.setGarageDefault).toHaveBeenCalledWith(branchId, 'u1');
       expect(rbac.getUserPermissions).toHaveBeenCalledWith('u1');
     });
 
@@ -242,7 +247,58 @@ describe('BranchController HTTP routes', () => {
     });
   });
 
-  it('keeps hard DELETE and JWT-only protection on every route', async () => {
+  describe('units', () => {
+    const url = '/api/v2/branches/units';
+    const branchId = '7b0c9f0e-1111-4222-8333-444455556666';
+
+    it('ai đăng nhập cũng đọc được, vì menu cần', async () => {
+      rbac.getUserPermissions.mockResolvedValue([]);
+      service.findUnits.mockResolvedValue({ items: [] });
+      await request(app.getHttpServer()).get(url).expect(200, { items: [] });
+    });
+
+    it('đổi chi nhánh của nhóm; nhóm lạ hoặc id sai thì 400', async () => {
+      service.assignUnit.mockResolvedValue({ unitKey: 'dao-tri', branchId });
+      await request(app.getHttpServer())
+        .put(`${url}/dao-tri`)
+        .send({ branchId })
+        .expect(200);
+      expect(service.assignUnit).toHaveBeenCalledWith(
+        'dao-tri',
+        branchId,
+        'u1',
+      );
+      await request(app.getHttpServer())
+        .put(`${url}/khac`)
+        .send({ branchId })
+        .expect(400);
+      await request(app.getHttpServer())
+        .put(`${url}/garage`)
+        .send({ branchId: 'PQ' })
+        .expect(400);
+      expect(service.assignUnit).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('thiếu quyền cấu hình kế toán thì không ghi được chi nhánh hay nhóm', async () => {
+    rbac.getUserPermissions.mockResolvedValue([
+      { resource: 'accounting_configs', action: ErpAction.READ },
+    ]);
+    const http = request(app.getHttpServer());
+    const body = { code: 'HN', name: 'Ha Noi', branchNo: '04' };
+    await http.post('/api/v2/branches').send(body).expect(403);
+    await http.patch('/api/v2/branches/id-1').send(body).expect(403);
+    await http.delete('/api/v2/branches/id-1').expect(403);
+    await http
+      .put('/api/v2/branches/units/garage')
+      .send({ branchId: '7b0c9f0e-1111-4222-8333-444455556666' })
+      .expect(403);
+    for (const fn of ['create', 'update', 'remove', 'assignUnit'] as const)
+      expect(service[fn]).not.toHaveBeenCalled();
+    await http.get('/api/v2/branches').expect(200);
+  });
+
+  it('keeps hard DELETE and JWT protection on every route', async () => {
     await request(app.getHttpServer())
       .delete('/api/v2/branches/not-a-uuid')
       .expect(200, { message: 'Branch deleted successfully' });

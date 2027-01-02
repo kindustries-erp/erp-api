@@ -2,6 +2,12 @@ export enum ErpResource {
   SUPER_ADMIN = '*',
   ADMIN_USERS = 'admin_users',
   EMPLOYEES = 'employees',
+  /** Chấm công; `approve` để chốt và bỏ chốt bảng công của tháng. */
+  ATTENDANCE = 'attendance',
+  /** Tính lương; quyền xem nhân viên không kéo theo quyền này. `approve` để chốt, bỏ chốt và duyệt mức pháp định. */
+  PAYROLL = 'payroll',
+  /** Bảng đóng BHXH và đối soát C12; chỉ thấy mức đóng, không thấy lương. */
+  SOCIAL_INSURANCE = 'social_insurance',
   BUSINESS_PARTNERS = 'business_partners',
   PURCHASE_ORDERS = 'purchase_orders',
   SALES_ORDERS = 'sales_orders',

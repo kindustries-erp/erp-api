@@ -14,6 +14,11 @@ import {
   OpexSource,
 } from '../entities/operating-expense-garage.enums';
 import { toOperatingExpenseGarageFields } from '../helpers/operating-expense-garage.mapper';
+import {
+  assertNotAutoPayroll,
+  inMonths,
+  payrollMonths,
+} from '../helpers/garage-payroll';
 import { resolveCostGroup } from '../rules/cost-group.rules';
 import {
   assertAmounts,
@@ -74,14 +79,18 @@ export class OperatingExpenseGarageRecurrenceService {
       row.costGroup = resolveCostGroup(row.categoryKey);
       row.updatedBy = actorId ?? row.updatedBy ?? null;
       assertNotAutoDepreciation(row.categoryKey, row.periodYear);
+      await assertNotAutoPayroll(manager, row);
       assertAmounts(row.amount, row.ojAmount);
       const saved = await repo.save(row);
 
-      const periods = planRecurrencePeriods(saved, dto.scope, {
+      const planned = planRecurrencePeriods(saved, dto.scope, {
         untilYear: dto.recurrenceUntilYear,
         untilMonth: dto.recurrenceUntilMonth,
         // Chuỗi lặp khấu hao dừng ở 12/2026, từ 01/2027 sổ tài sản tính.
       }).filter((p) => !isAutoDepreciation(saved.categoryKey, p.year));
+      // Tháng đã lấy chi phí nhân sự từ lương thì chuỗi lặp bỏ qua.
+      const locked = await payrollMonths(manager, saved.categoryKey, planned);
+      const periods = planned.filter((p) => !inMonths(locked, p));
       let updated = 1;
       let created = 0;
       for (const period of periods) {

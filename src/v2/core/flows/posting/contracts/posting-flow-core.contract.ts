@@ -45,6 +45,7 @@ export const JOURNAL_SOURCE_TYPES = [
   'ASSET_RECEIPT',
   'ASSET_DEPRECIATION',
   'ASSET_MOVEMENT',
+  'PAYROLL_RUN',
 ] as const;
 export type JournalSourceType = (typeof JOURNAL_SOURCE_TYPES)[number];
 
@@ -70,6 +71,8 @@ export const POSTING_SCOPE_OF_SOURCE: Record<
   ASSET_RECEIPT: 'STOCK',
   ASSET_DEPRECIATION: 'STOCK',
   ASSET_MOVEMENT: 'STOCK',
+  // Kỳ lương đã chốt: cũng tự sinh bút toán chờ duyệt.
+  PAYROLL_RUN: 'STOCK',
   MANUAL: null,
 };
 

@@ -56,3 +56,7 @@ Controller riêng `controllers/employee-import.controller.ts` (cùng tiền tố
 ## 5. Kiểm thử
 
 `bun test plop-helpers/apiCoreLayout.test.mjs` (lõi không có `@Entity`); `bunx jest src/v2/modules/employees-management src/v2/modules/users-management src/v2/modules/auth-sessions src/v2/modules/approval-management --forceExit`; migration spec `src/migrations/20261115130000-create-employees-management.spec.ts`. Import: `bunx jest src/v2/modules/employees-management/import src/v2/modules/employees-management/controllers/employee-import`; smoke `bun run test:smoke:employees-import` (tự sinh file giả, xóa mềm `SMI<tag>-*`).
+
+## Lọc theo chi nhánh của trang (2027-01-02, KINDU-7233)
+
+- `GET /api/v2/employees` không có `branchId` thì lấy chi nhánh từ header của trang (`@StrictBranchId()`: header `x-erp-branch-id` kèm `x-erp-branch-strict: 1`, hoặc quyền bị giới hạn chi nhánh). Trang toàn công ty không gửi cờ nên vẫn trả tất cả.

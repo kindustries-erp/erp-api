@@ -9,6 +9,7 @@ import { AssetMovementPostingAdapter } from './adapters/stock/asset-movement-pos
 import { AssetReceiptPostingAdapter } from './adapters/stock/asset-receipt-posting.adapter';
 import { GarageOrderPaymentPostingAdapter } from './adapters/stock/garage-order-payment-posting.adapter';
 import { GoodsReceiptPostingAdapter } from './adapters/stock/goods-receipt-posting.adapter';
+import { PayrollRunPostingAdapter } from './adapters/stock/payroll-run-posting.adapter';
 import { ProcurementAcceptancePostingAdapter } from './adapters/stock/procurement-acceptance-posting.adapter';
 import { ReceiptNoInvoicePostingAdapter } from './adapters/stock/receipt-no-invoice-posting.adapter';
 import { ServiceCasePostingAdapter } from './adapters/stock/service-case-posting.adapter';
@@ -44,6 +45,7 @@ import { PostingFlowService } from './services/posting-flow.service';
     AssetReceiptPostingAdapter,
     AssetDepreciationPostingAdapter,
     AssetMovementPostingAdapter,
+    PayrollRunPostingAdapter,
   ],
   exports: [
     CashflowPostingSourceAdapter,

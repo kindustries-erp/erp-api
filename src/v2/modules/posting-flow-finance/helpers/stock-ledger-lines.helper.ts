@@ -107,8 +107,9 @@ export class PostingLineBag {
     side: RuleSide,
     amount: string | number,
     invoiceFlag: PostingInvoiceFlag,
+    branchId?: string,
   ): void {
-    this.put(side, null, amount, invoiceFlag);
+    this.put(side, null, amount, invoiceFlag, branchId);
   }
 
   get total(): number {

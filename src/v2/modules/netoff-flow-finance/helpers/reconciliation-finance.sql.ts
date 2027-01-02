@@ -1,9 +1,3 @@
-import {
-  INVOICE_DEBT_LIST_JOIN,
-  INVOICE_REMAINING,
-  NOT_PENDING_ADJUSTMENT,
-} from './netoff-flow.sql';
-
 const SOURCE_SELECT = `
 SELECT v.id, v.voucher_code AS code, to_char(v.trans_date, 'YYYY-MM-DD') AS date,
        coalesce(v.description, '') AS description,
@@ -13,19 +7,6 @@ SELECT v.id, v.voucher_code AS code, to_char(v.trans_date, 'YYYY-MM-DD') AS date
        v.partner_id, v.cashflow_classification AS classification,
        v.cashflow_purpose AS purpose, coalesce(v.branch_ids, '{}') AS branch_ids, v.note
   FROM cashflow_vouchers_management v`;
-
-/**
- * Dòng tiền đã phát sinh trong phạm vi xuất. $1 BANK/CASH, $2 tài khoản/sổ quỹ (null = mọi),
- * $3 từ ngày, $4 đến ngày, $5 chi nhánh header (null = mọi).
- */
-export const EXPORT_SOURCES_SQL = `${SOURCE_SELECT}
- WHERE v.is_deleted = false AND v.status IN ('PAID', 'APPROVED')
-   AND v.source_type = $1
-   AND ($2::uuid IS NULL OR coalesce(v.bank_account_id, v.cash_book_id) = $2::uuid)
-   AND v.trans_date BETWEEN $3::date AND $4::date
-   AND ($5::uuid IS NULL OR v.branch_id = $5::uuid OR $5::uuid = ANY(v.branch_ids))
- ORDER BY v.trans_date, v.voucher_code
- LIMIT 5001`;
 
 export const SOURCES_BY_ID_SQL = `${SOURCE_SELECT}
  WHERE v.id = ANY($1::uuid[])`;
@@ -40,35 +21,6 @@ SELECT source_id, target_id, sum(amount)::float8 AS amount,
    AND reversed_at IS NULL AND reversal_of_id IS NULL
  GROUP BY source_id, target_id
  ORDER BY source_id, target_id`;
-
-const INVOICE_SELECT = `
-SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
-       concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code,
-       CASE i.direction WHEN 'OUT' THEN i.buyer_name ELSE i.seller_name END AS partner_name,
-       ${INVOICE_REMAINING}::float8 AS remaining
-  FROM finance_invoices i
-  ${INVOICE_DEBT_LIST_JOIN}`;
-
-/**
- * Hóa đơn cho dropdown: còn dư, phát hành từ 12 tháng trước $2 đến 30 ngày sau $3,
- * cộng hóa đơn đang cấn trên các dòng xuất ($1).
- */
-export const EXPORT_INVOICES_SQL = `${INVOICE_SELECT}
- WHERE i.id = ANY($1::uuid[])
-    OR (i.is_deleted = false
-        AND i.invoice_date BETWEEN $2::date - interval '12 months' AND $3::date + 30
-        AND ${INVOICE_REMAINING} > 0
-        AND ${NOT_PENDING_ADJUSTMENT})
- ORDER BY partner_name, i.invoice_date, i.id
- LIMIT 10001`;
-
-/** Hóa đơn gõ tay. $1 text[] "ký hiệu-số". */
-export const INVOICES_BY_CODE_SQL = `
-SELECT i.id, CASE i.direction WHEN 'OUT' THEN 'IN' ELSE 'OUT' END AS cash_direction,
-       concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) AS code
-  FROM finance_invoices i
- WHERE i.is_deleted = false
-   AND concat_ws('-', nullif(i.serial_no, ''), i.invoice_no) = ANY($1::text[])`;
 
 export const PARTNER_OPTIONS_SQL = `
 SELECT id, concat_ws(' · ', nullif(tax_code, ''), name) AS label

@@ -18,8 +18,6 @@ export interface InsuranceQuoteRow extends RepairQuoteRow {
   customerAmount: number;
   /** BHTT: phần bảo hiểm trả, trước thuế. */
   insurerAmount: number;
-  /** Đơn giá XHĐ của Quyết toán lệnh: tiền dòng sau giảm giá cả phiếu. */
-  invoiceAmount: number;
 }
 
 /**
@@ -67,7 +65,6 @@ export function buildRepairQuoteInsurance(
     taxRate: row.taxRate ?? rate,
     customerAmount: share(row, customer.preTax),
     insurerAmount: share(row, insurer.preTax),
-    invoiceAmount: share(row, r2(preTax + internalPaid)),
   }));
   const discountAmount = num(quote?.discountAmount);
   const base = num(quote?.preTaxAmount) || amount;

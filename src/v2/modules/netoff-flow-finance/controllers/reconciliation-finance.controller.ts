@@ -9,17 +9,9 @@ import {
   Req,
   Res,
   StreamableFile,
-  UploadedFile,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import {
-  ApiBearerAuth,
-  ApiConsumes,
-  ApiOperation,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { RequireAnyPermissions } from '@/auth/decorators/require-permissions.decorator';
@@ -31,16 +23,11 @@ import { ErpAction, ErpResource } from '@/v2/core/platform/rbac';
 
 import {
   ApplyReconciliationDto,
-  ExportReconciliationDto,
   FileReconciliationDto,
   QueryReconciliationDto,
   RevertReconciliationDto,
 } from '../dto/reconciliation-finance.dto';
-import { RECON_MAX_FILE_BYTES } from '../helpers/reconciliation-finance-columns';
-import {
-  ReconciliationFinanceService,
-  type ReconUploadedFile,
-} from '../reconciliation-finance.service';
+import { ReconciliationFinanceService } from '../reconciliation-finance.service';
 import { XLSX_MIME } from '../services/reconciliation-finance-file.service';
 
 interface RequestWithUser {
@@ -67,7 +54,7 @@ function asDownload(res: Response, fileName: string, buffer: Buffer) {
   return new StreamableFile(buffer);
 }
 
-/** Đối chiếu bằng file Excel: tải, upload xem trước, áp dụng, bỏ lô, lịch sử, hoàn tác, file kết quả. */
+/** Lô đối soát: áp dụng, bỏ, lịch sử, hoàn tác; tải lại file của các lô cũ làm bằng Excel. */
 @ApiTags('netoff-flow-finance')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, CoreRbacGuard)
@@ -76,36 +63,7 @@ export class ReconciliationFinanceController {
   constructor(private readonly facade: ReconciliationFinanceService) {}
 
   @RequireAnyPermissions(...any(ErpAction.READ))
-  @ApiOperation({ summary: 'Tải file đối chiếu (Excel) kèm số đang cấn' })
-  @AuditLog({ actionType: 'NETOFF_RECONCILIATION_EXPORT' })
-  @Post('export')
-  async export(
-    @Body() dto: ExportReconciliationDto,
-    @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const file = await this.facade.export(caller(req, branchId), dto);
-    return asDownload(res, file.fileName, file.buffer);
-  }
-
-  @RequireAnyPermissions(...any(ErpAction.UPDATE))
-  @ApiOperation({ summary: 'Upload file đã sửa và xem khác biệt, chưa ghi' })
-  @ApiConsumes('multipart/form-data')
-  @Post('preview')
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: RECON_MAX_FILE_BYTES } }),
-  )
-  preview(
-    @UploadedFile() file: ReconUploadedFile | undefined,
-    @Req() req: RequestWithUser,
-    @CurrentBranchId() branchId: string | undefined,
-  ) {
-    return this.facade.preview(caller(req, branchId), file);
-  }
-
-  @RequireAnyPermissions(...any(ErpAction.READ))
-  @ApiOperation({ summary: 'Lịch sử tải, upload, hoàn tác' })
+  @ApiOperation({ summary: 'Lịch sử ghi và hoàn tác' })
   @Get('history')
   history(
     @Query() query: QueryReconciliationDto,
@@ -147,7 +105,7 @@ export class ReconciliationFinanceController {
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
-  @ApiOperation({ summary: 'Áp dụng các thay đổi đã chọn của lô upload' })
+  @ApiOperation({ summary: 'Áp dụng các thay đổi đã chọn của lô' })
   @AuditLog({ actionType: 'NETOFF_RECONCILIATION_APPLY' })
   @Post(':batchId/apply')
   apply(
@@ -160,7 +118,7 @@ export class ReconciliationFinanceController {
   }
 
   @RequireAnyPermissions(...any(ErpAction.UPDATE))
-  @ApiOperation({ summary: 'Bỏ lô upload chưa áp dụng, không ghi số liệu' })
+  @ApiOperation({ summary: 'Bỏ lô chưa áp dụng, không ghi số liệu' })
   @AuditLog({ actionType: 'NETOFF_RECONCILIATION_DISCARD' })
   @Post(':batchId/discard')
   discard(

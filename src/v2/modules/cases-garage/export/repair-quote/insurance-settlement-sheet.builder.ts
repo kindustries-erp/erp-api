@@ -16,10 +16,10 @@ import {
 } from './repair-quote-sheet.helper';
 
 /**
- * Độ rộng cột (pt) đo theo bản in A4. Cột "Tên công việc" tách thành ba (42 + 87 + 34) để vạch của bảng chia theo
+ * Độ rộng cột (pt) đo theo bản in A4. Cột "Tên công việc" tách thành ba (48 + 100 + 47) để vạch của bảng chia theo
  * bên trả nằm đúng chỗ như bản in mà không phải gộp ô ở các cột tiền.
  */
-const WIDTHS_PT = [27, 42, 87, 34, 32, 22, 32, 55, 58, 30, 60, 58];
+const WIDTHS_PT = [27, 48, 100, 47, 32, 22, 32, 62, 66, 30, 72];
 export const INSURANCE_SETTLEMENT_COLUMN_WIDTHS = WIDTHS_PT.map(
   (pt) => Math.round(((pt / 0.75 - 5) / 7) * 100) / 100,
 );
@@ -34,7 +34,6 @@ const COL = {
   amount: 9,
   discount: 10,
   total: 11,
-  invoice: 12,
 };
 const NAME_SPAN = 3;
 const LABEL_SPAN = 7;
@@ -90,7 +89,7 @@ function putHeading(
   const info: CellStyle = { italic: true, align: 'center' };
   g.put(title + 1, 1, `Ngày xe vào: ${party.receivedDate}`, info, 4);
   g.put(title + 1, 5, `Số lệnh: ${party.caseCode}`, info, 4);
-  g.put(title + 1, 9, `Thời gian nhận xe: ${party.receivedTime}`, info, 4);
+  g.put(title + 1, 9, `Thời gian nhận xe: ${party.receivedTime}`, info, 3);
 
   // Mỗi ô có hai phần: phần sau (Điện thoại lái xe, Số km) chỉ dùng ở một dòng.
   const left: [string, string?][] = [
@@ -116,8 +115,8 @@ function putHeading(
       ...(i === left.length - 1 ? { bottom: THIN } : {}),
     };
     putBoxRow(g, top + i, [1, 4, 3], texts, edge);
-    putBoxRow(g, top + i, [8, 3, 2], right[i], edge);
-    g.height(top + i, estimateRowHeight(texts[0], 56));
+    putBoxRow(g, top + i, [8, 2, 2], right[i], edge);
+    g.height(top + i, estimateRowHeight(texts[0], 62));
   });
   return top + left.length;
 }
@@ -143,7 +142,7 @@ function putBoxRow(
 function putLines(
   g: QuoteGrid,
   top: number,
-  { rows, totals, adjustments, split }: RepairQuoteInsurance,
+  { rows, totals, adjustments }: RepairQuoteInsurance,
 ): number {
   let r = top;
   const head: CellStyle = { ...center, bold: true };
@@ -157,7 +156,6 @@ function putLines(
     [COL.amount, 'Thành tiền'],
     [COL.discount, 'Giảm'],
     [COL.total, 'Tổng thành'],
-    [COL.invoice, 'Đơn giá XHĐ'],
   ];
   heads.forEach(([col, label]) => g.put(r, col, label, head));
   g.height(r, 28);
@@ -179,24 +177,21 @@ function putLines(
       numFmt: percentFormat(discount),
     });
     g.put(r, COL.total, row.afterDiscount, money);
-    g.put(r, COL.invoice, row.invoiceAmount || null, money);
-    g.height(r, estimateRowHeight(row.name, 34));
+    g.height(r, estimateRowHeight(row.name, 40));
   }
 
   const strong: CellStyle = { ...money, bold: true };
-  const sums: [string, number, number | null][] = [
-    ['Thành tiền', totals.amount, null],
-    ['Tiền thuế (VAT)', totals.tax, null],
-    ['Tổng cộng', totals.total, split.total.preTax],
+  const sums: [string, number][] = [
+    ['Thành tiền', totals.amount],
+    ['Tiền thuế (VAT)', totals.tax],
+    ['Tổng cộng', totals.total],
   ];
-  for (const [label, value, invoice] of sums) {
+  for (const [label, value] of sums) {
     r += 1;
     g.put(r, 1, label, { ...cell, bold: true }, LABEL_SPAN);
     g.put(r, COL.price, null, cell, 3);
     g.put(r, COL.total, value, strong);
-    g.put(r, COL.invoice, invoice, strong);
   }
-  // Cột Đơn giá XHĐ để trống, không viền như bản in.
   const adjustRows: [string, number, string][] = [
     ['Giảm giá', adjustments.discountRate, '0.00"%"'],
     ['Miễn thường', adjustments.deductible, MONEY],

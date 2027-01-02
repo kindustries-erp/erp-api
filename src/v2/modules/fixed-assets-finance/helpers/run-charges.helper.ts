@@ -3,7 +3,7 @@ import {
   type AllocationShare,
   type CostSplit,
   splitCost,
-} from '../engines/cost-split.engine';
+} from '@/v2/core/engines/allocation';
 import { nextCharge, periodDue } from '../engines/straight-line.engine';
 import type { FixedAsset } from '../entities/fixed-asset.entity';
 import { FixedAssetAllocation } from '../entities/fixed-asset-allocation.entity';

@@ -2,6 +2,7 @@ import { FlowRejectedException } from '@/v2/core/flows/base';
 
 import type { ReconStoredChange } from '../helpers/reconciliation-finance.types';
 import {
+  RECONCILIATION_GARAGE_ISSUE,
   RECONCILIATION_STALE_ISSUE,
   ReconciliationFinanceApplyService,
 } from './reconciliation-finance-apply.service';
@@ -42,6 +43,7 @@ function setup(options: {
   changes: (ReconStoredChange & { applied?: boolean })[];
   amount: number;
   note: string | null;
+  garage?: boolean;
 }) {
   const manager = {
     findOne: jest.fn(async () => ({
@@ -55,6 +57,9 @@ function setup(options: {
     getRepository: jest.fn((): unknown => manager),
   };
   const data = {
+    garagePairs: jest.fn(async () =>
+      options.garage ? new Map([['v1|i1', { caseCode: 'GR-1' }]]) : new Map(),
+    ),
     current: jest.fn(async () => ({
       pairs: new Map([['v1|i1', { ids: ['a1'] }]]),
       current: {
@@ -181,5 +186,41 @@ describe('ReconciliationFinanceApplyService', () => {
     expect(bus.publish).toHaveBeenCalledWith([
       expect.objectContaining({ ids: [] }),
     ]);
+  });
+
+  it('cặp của phiếu garage: không áp, và hoàn tác thì bỏ qua', async () => {
+    const applying = setup({
+      status: 'PREVIEWED',
+      changes: [change({}), noteChange],
+      amount: 400,
+      note: null,
+      garage: true,
+    });
+    await expect(
+      applying.service.apply('b1', ['link:v1:i1'], caller),
+    ).rejects.toMatchObject({
+      issues: [
+        expect.objectContaining({
+          code: RECONCILIATION_GARAGE_ISSUE,
+          message: expect.stringContaining('GR-1'),
+        }),
+      ],
+    });
+    expect(applying.flow.applyWithin).not.toHaveBeenCalled();
+    await applying.service.apply('b1', ['field:v1:note'], caller);
+    expect(applying.vouchers.updateWithin).toHaveBeenCalled();
+
+    const undoing = setup({
+      status: 'APPLIED',
+      changes: [{ ...change({}), applied: true }],
+      amount: 700,
+      note: null,
+      garage: true,
+    });
+    const { data } = await undoing.service.revert('b1', true, caller);
+    expect(data).toMatchObject({
+      revertable: [],
+      skipped: [{ id: 'link:v1:i1' }],
+    });
   });
 });

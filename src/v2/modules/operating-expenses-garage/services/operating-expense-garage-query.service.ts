@@ -3,6 +3,10 @@ import {
   garageDepreciation,
   type GarageDepreciationRow,
 } from '../helpers/garage-depreciation';
+import {
+  garagePayroll,
+  type GaragePayrollRow,
+} from '../helpers/garage-payroll';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 
@@ -53,11 +57,15 @@ export class OperatingExpenseGarageQueryService {
     private readonly repo: Repository<OperatingExpenseGarage>,
   ) {}
 
-  /** `headerBranchId`: chi nhánh đang chọn (header `x-erp-branch-id`), ưu tiên hơn `query.branchId`. */
   depreciation(from: string, to: string): Promise<GarageDepreciationRow[]> {
     return garageDepreciation(this.repo.manager, from, to);
   }
 
+  payroll(from: string, to: string): Promise<GaragePayrollRow[]> {
+    return garagePayroll(this.repo.manager, from, to);
+  }
+
+  /** `headerBranchId`: chi nhánh đang chọn (header `x-erp-branch-id`), ưu tiên hơn `query.branchId`. */
   async findAll(
     query: QueryOperatingExpenseGarageDto,
     headerBranchId?: string,

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 
+import { documentPeriod } from '@/v2/core/engines/reconciliation';
 import type { PeriodCasePnlRow } from '@/v2/modules/cases-garage/dto/period-report.types';
 import { CasePnlDetailService } from '@/v2/modules/cases-garage/services/case-pnl-detail.service';
 import { vnToday } from '@/v2/modules/cases-garage/services/period-debt-query.helper';
@@ -107,8 +108,6 @@ export function workPeriod(
   return { from: `${first.slice(0, 7)}-01`, to: today };
 }
 
-/** Hóa đơn, sao kê để chọn: từ 01/10 năm trước tới hết năm của kỳ, vì chứng từ hay về khác tháng với phiếu. */
-export const sourcePeriod = ({ from, to }: WorkPeriod): WorkPeriod => ({
-  from: `${Number(from.slice(0, 4)) - 1}-10-01`,
-  to: `${to.slice(0, 4)}-12-31`,
-});
+/** Hóa đơn, sao kê để chọn: lấy rộng theo quy tắc chung của core. */
+export const sourcePeriod = (period: WorkPeriod): WorkPeriod =>
+  documentPeriod(period);

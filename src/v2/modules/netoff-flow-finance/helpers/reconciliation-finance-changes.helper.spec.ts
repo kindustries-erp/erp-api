@@ -1,6 +1,6 @@
 import {
   currentValueOf,
-  describeChanges,
+  describeWith,
   toLabelPatches,
   toNetoffCommand,
 } from './reconciliation-finance-changes.helper';
@@ -27,21 +27,23 @@ const field = (name: string, after: string | null) =>
     current: null,
   }) as never;
 
-const snapshot = {
-  entities: { v1: { locked: { code: 'BNK-1' } } },
-  invoices: { 'C-1 · A': { id: 'i1', direction: 'IN' } },
-  partners: { 'Công ty A': 'p1' },
-  branches: { 'Trụ sở': 'b1', Kho: 'b2' },
-} as never;
+const names = {
+  entity: () => 'BNK-1',
+  invoices: new Map([['i1', 'C-1']]),
+  partners: new Map<string, string>(),
+  branches: new Map([
+    ['b1', 'Trụ sở'],
+    ['b2', 'Kho'],
+  ]),
+};
 
 describe('reconciliation-finance-changes.helper', () => {
   it('đổi id thành chữ hiển thị', () => {
-    const [a, b, c] = describeChanges(
+    const [a, b, c] = describeWith(
       [link, field('branchIds', 'b1,b2'), field('classification', 'OTHER')],
-      snapshot,
-      new Map(),
+      names,
     );
-    expect(a).toMatchObject({ entityCode: 'BNK-1', linkCode: 'C-1 · A' });
+    expect(a).toMatchObject({ entityCode: 'BNK-1', linkCode: 'C-1' });
     expect(b.afterLabel).toBe('Trụ sở, Kho');
     expect(c.afterLabel).toBe('Khác');
   });

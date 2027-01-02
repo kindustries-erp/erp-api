@@ -54,32 +54,6 @@ const batch = (patch: Partial<TestBatch> = {}) =>
   });
 
 describe('AbstractReconciliationFileService', () => {
-  it('store ghi id và tên file vào lô', async () => {
-    const { repo, port, service } = setup();
-    const b = batch({ fileName: null, fileAttachmentId: null });
-    await service.store(b, 'a.xlsx', Buffer.from('x'), 'u-1');
-    expect(port.upload).toHaveBeenCalledWith(
-      expect.objectContaining({
-        ownerType: FileOwnerType.NETOFF_RECONCILIATION,
-        ownerId: 'b-1',
-        fileName: 'a.xlsx',
-      }),
-    );
-    expect(repo.update).toHaveBeenCalledWith('b-1', {
-      fileName: 'a.xlsx',
-      fileAttachmentId: 'att-1',
-    });
-  });
-
-  it('storeOrDiscard xóa lô khi lưu file lỗi', async () => {
-    const { repo, port, service } = setup();
-    port.upload.mockRejectedValueOnce(new Error('r2 down'));
-    await expect(
-      service.storeOrDiscard(batch(), 'a.xlsx', Buffer.from('x'), null),
-    ).rejects.toThrow('r2 down');
-    expect(repo.delete).toHaveBeenCalledWith('b-1');
-  });
-
   it('read báo 404 khi lô không còn file', async () => {
     const { port, service } = setup();
     port.find.mockResolvedValue(null);

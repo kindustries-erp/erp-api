@@ -10,3 +10,5 @@ export * from './services/abstract-reconciliation-file.service';
 export * from './helpers/base-reconciliation-file-owner.policy';
 export * from './helpers/reconciliation-audit.helper';
 export * from './services/abstract-reconciliation-query.service';
+export * from './services/abstract-reconciliation-web-session.service';
+export * from './helpers/reconciliation-period.helper';

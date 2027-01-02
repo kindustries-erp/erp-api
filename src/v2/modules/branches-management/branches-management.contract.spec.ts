@@ -1,4 +1,5 @@
 import {
+  ExecutionContext,
   Global,
   INestApplication,
   Module,
@@ -15,6 +16,7 @@ import { applyGlobalPrefix } from '@/common/config/global-prefix.config';
 import { DataSource } from 'typeorm';
 import { RbacAccessService } from '@/v2/core/platform/rbac';
 import { BranchManagementExternalLink } from './entities/branch-management-external-link.entity';
+import { BranchUnit } from './entities/branch-unit.entity';
 import { BranchManagement } from './entities/branch-management.entity';
 
 /** DataSource và RbacAccessService do module global cung cấp ở app thật; test dựng bản giả toàn cục. */
@@ -25,7 +27,13 @@ function dataSourceStub(query: jest.Mock) {
       { provide: DataSource, useValue: { query } },
       {
         provide: RbacAccessService,
-        useValue: { hasAllPermissions: jest.fn() },
+        useValue: {
+          hasAllPermissions: jest.fn(),
+          getUserPermissions: () =>
+            Promise.resolve([
+              { resource: 'accounting_configs', action: 'update' },
+            ]),
+        },
       },
     ],
     exports: [DataSource, RbacAccessService],
@@ -86,8 +94,15 @@ describe('branches v2 HTTP contract', () => {
       .useValue(repository)
       .overrideProvider(getRepositoryToken(BranchManagementExternalLink))
       .useValue({})
+      .overrideProvider(getRepositoryToken(BranchUnit))
+      .useValue({})
       .overrideGuard(JwtAuthGuard)
-      .useValue({ canActivate: () => true })
+      .useValue({
+        canActivate: (ctx: ExecutionContext) => {
+          ctx.switchToHttp().getRequest().user = { sub: 'u1' };
+          return true;
+        },
+      })
       .compile();
     app = moduleRef.createNestApplication();
     applyGlobalPrefix(app);
@@ -125,6 +140,7 @@ describe('branches v2 HTTP contract', () => {
           ...branch,
           createdAt: branch.createdAt.toISOString(),
           updatedAt: branch.updatedAt.toISOString(),
+          unitKeys: [],
         },
       ],
       pagination: {
