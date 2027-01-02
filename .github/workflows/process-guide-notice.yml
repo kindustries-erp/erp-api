@@ -1,0 +1,42 @@
+name: Process guide — review notice
+
+# API của các bước trong lưu đồ hướng dẫn (erp-web) vừa đổi: nhắc người sửa xem lại lời hướng dẫn.
+# Chỉ cảnh báo, không chặn. Bảng theo dõi do erp-web sinh: `node e2e/process-guide/drift.mjs --write-api`.
+on:
+  push:
+    branches: [erp-master]
+    paths:
+      - 'src/**'
+      - '!**/*.spec.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: List guide steps to review
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=HEAD~1
+          git diff --name-only "$BEFORE"...HEAD | grep -v '\.spec\.ts$' > "$RUNNER_TEMP/files.txt" || true
+          steps=$(jq -r --rawfile files "$RUNNER_TEMP/files.txt" '
+            ($files | split("\n")) as $changed
+            | to_entries[]
+            | select(.key as $dir | any($changed[]; startswith($dir + "/")))
+            | .value[]
+          ' .github/process-guide-watch.json | sort -u)
+          [ -z "$steps" ] && { echo "Không đụng bước nào trong hướng dẫn."; exit 0; }
+          {
+            echo "### Hướng dẫn quy trình Kế toán nên xem lại"
+            echo "API của các bước sau vừa đổi. Nếu cách làm hoặc kết quả khác trước, sửa lời ở \`erp-web/src/v2/modules/home/data/guides/accounting/\`."
+            echo
+            echo "$steps" | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=Hướng dẫn quy trình nên xem lại::$(echo "$steps" | paste -sd ';' - | sed 's/;/; /g')"

@@ -1,0 +1,45 @@
+{
+  "src/erp-invoices-core": [
+    "Bán ra và thu tiền › Lấy hóa đơn bán ra",
+    "Bán ra và thu tiền › Gán phân loại",
+    "Bán ra và thu tiền › Theo dõi công nợ",
+    "Mua vào và chi tiền › Lấy hóa đơn mua vào",
+    "Mua vào và chi tiền › Gán phân loại",
+    "Mua vào và chi tiền › Xem nợ còn lại"
+  ],
+  "src/v2/core/flows/posting": [
+    "Hạch toán và báo cáo › Tạo bút toán",
+    "Hạch toán và báo cáo › Kiểm tra bút toán",
+    "Hạch toán và báo cáo › Sửa rồi tạo lại",
+    "Hạch toán và báo cáo › Duyệt bút toán"
+  ],
+  "src/v2/modules/cashflow-vouchers-management": [
+    "Bán ra và thu tiền › Nhập sao kê",
+    "Bán ra và thu tiền › Ghép tiền với hóa đơn",
+    "Mua vào và chi tiền › Ghép tiền với hóa đơn",
+    "Sao kê và sổ quỹ › Nhập sao kê",
+    "Sao kê và sổ quỹ › Ghi phiếu thu, chi",
+    "Sao kê và sổ quỹ › Gán mục đích",
+    "Sao kê và sổ quỹ › Ghép tiền với hóa đơn"
+  ],
+  "src/v2/modules/financial-statements-finance": [
+    "Hạch toán và báo cáo › Xem báo cáo"
+  ],
+  "src/v2/modules/journal-entries-finance": [
+    "Hạch toán và báo cáo › Tạo bút toán",
+    "Hạch toán và báo cáo › Kiểm tra bút toán",
+    "Hạch toán và báo cáo › Sửa rồi tạo lại",
+    "Hạch toán và báo cáo › Duyệt bút toán"
+  ],
+  "src/v2/modules/netoff-flow-finance": [
+    "Bán ra và thu tiền › Ghép tiền với hóa đơn",
+    "Mua vào và chi tiền › Ghép tiền với hóa đơn",
+    "Sao kê và sổ quỹ › Ghép tiền với hóa đơn"
+  ],
+  "src/v2/modules/posting-flow-finance": [
+    "Hạch toán và báo cáo › Tạo bút toán",
+    "Hạch toán và báo cáo › Kiểm tra bút toán",
+    "Hạch toán và báo cáo › Sửa rồi tạo lại",
+    "Hạch toán và báo cáo › Duyệt bút toán"
+  ]
+}
