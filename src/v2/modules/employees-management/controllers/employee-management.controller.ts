@@ -26,6 +26,7 @@ import { CoreRbacGuard } from '@/auth/guards/core-rbac.guard';
 import {
   BranchScoped,
   BranchScopeRestricted,
+  StrictBranchId,
 } from '@/auth/decorators/branch-scoped.decorator';
 import { CurrentBranchId } from '@/v2/core/platform/branches';
 import { RequirePermissions } from '@/auth/decorators/require-permissions.decorator';
@@ -58,8 +59,16 @@ export class EmployeeManagementController {
   @ApiOkResponse({ type: EmployeeManagementListResponseDto })
   @BranchScoped({ queryParam: 'branchId' })
   @Get()
-  findAll(@Query() query: QueryEmployeeManagementDto) {
-    return this.service.findAll(query);
+  findAll(
+    @Query() query: QueryEmployeeManagementDto,
+    @StrictBranchId() onlyBranchId?: string,
+  ) {
+    // Trang đang khóa chi nhánh (header) thì danh sách cũng lọc, kể cả khi client quên gửi `branchId`.
+    return this.service.findAll(
+      onlyBranchId && !query.branchId
+        ? { ...query, branchId: onlyBranchId }
+        : query,
+    );
   }
 
   // Đặt trước `:id` để `column-options`, `catalog` và `next-code` không bị hiểu thành id

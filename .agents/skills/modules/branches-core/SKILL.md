@@ -42,7 +42,7 @@ Client `erp-web` (`src/modules/branches/api/branchApi.ts`, `normalizeBranch`) đ
 - Input sai trả 400 (trước đây là 500 do lỗi DB). Chuỗi `is_active` như `"true"` cũng trả 400 vì không còn ép kiểu. UI gửi boolean thật (`BranchFormDrawer`, `BranchTab`).
 - Đây là thay đổi hành vi có chủ đích với input sai; payload hợp lệ của UI không đổi.
 
-Trừ `PUT garage-default` (mục cuối), không thêm `CoreRbacGuard`, `ParseUUIDPipe`, endpoint chi tiết, column-options, `summaries` hoặc đổi route `/api/v2/branches` khi chưa có yêu cầu contract riêng. JWT-only và body không siết `ValidationPipe` vẫn là ngoại lệ legacy, không áp dụng cho module mới.
+Quyền (2027-01-02, KINDU-7232): mọi `GET` chỉ cần đăng nhập; `POST`, `PATCH`, `DELETE` và `PUT` cần `ACCOUNTING_CONFIGS` UPDATE, thiếu thì 403. Không thêm `ParseUUIDPipe`, endpoint chi tiết, column-options, `summaries` hoặc đổi route `/api/v2/branches` khi chưa có yêu cầu contract riêng. Body không siết `ValidationPipe` vẫn là ngoại lệ legacy, không áp dụng cho module mới.
 
 ## Kiểm chứng
 
@@ -76,11 +76,20 @@ Trừ `PUT garage-default` (mục cuối), không thêm `CoreRbacGuard`, `ParseU
 
 ## Chi nhánh mặc định của garage (2026-12-20, module Plane `garage-stock-accounting`, KINDU-5558..5561)
 
-- `helpers/garage-branch.helper.ts`: `resolveGarageBranch(manager, branchId?)` giữ chi nhánh đã chọn, trống thì lấy `findGarageDefaultBranch`: chi nhánh có cờ `is_garage_default`, chưa có cờ thì tìm theo mã `GARAGE_DEFAULT_BRANCH_CODE` rồi `PQ`, không thấy thì báo lỗi. Dùng cho đề nghị mua, đơn mua, phiếu nhập, nhập khác, điều chỉnh, phiếu xuất tay và phiếu dịch vụ.
+- `helpers/garage-branch.helper.ts`: `resolveGarageBranch(manager, branchId?)` giữ chi nhánh đã chọn, trống thì lấy `findGarageDefaultBranch`: chi nhánh của nhóm `garage` trong `branch_units_management`, nhóm chưa gắn thì tìm theo mã `GARAGE_DEFAULT_BRANCH_CODE` rồi `PQ`, không thấy thì báo lỗi. Dùng cho đề nghị mua, đơn mua, phiếu nhập, nhập khác, điều chỉnh, phiếu xuất tay và phiếu dịch vụ.
 - Đây là giá trị mặc định, không phải ràng buộc: không lọc hay chặn garage theo chi nhánh.
 - `GET /api/v2/branches/garage-default` trả `{ id, name }` cho form web điền sẵn.
-- `PUT /api/v2/branches/garage-default` (KINDU-5616..5619), body `{ branchId: uuid }`, trả `{ id, name }`. Đây là endpoint duy nhất của controller có `CoreRbacGuard`, quyền `ACCOUNTING_CONFIGS` UPDATE. 400 khi chi nhánh không tồn tại hoặc ngưng hoạt động, 403 khi thiếu quyền.
-- Cột `is_garage_default boolean not null default false` (migration `20261221100000`), unique index một phần `UQ_branches_management_garage_default` nên tối đa một chi nhánh có cờ. Cột nằm ở entity của module, không đưa vào lõi.
+- `PUT /api/v2/branches/garage-default` (KINDU-5616..5619), body `{ branchId: uuid }`, trả `{ id, name }`. Giữ hợp đồng cũ, bên trong gọi chung `BranchUnitService.assign('garage')`. 400 khi chi nhánh không tồn tại hoặc ngưng hoạt động, 403 khi thiếu quyền.
+- Cột `is_garage_default boolean not null default false` (migration `20261221100000`), unique index một phần `UQ_branches_management_garage_default` nên tối đa một chi nhánh có cờ. Từ 2027-01-02 cột chỉ được ghi song song để quay lui, không còn là nguồn đọc.
 - Chi nhánh đang là mặc định thì không xóa, không ngưng hoạt động được (409). Vẫn đổi được mã và tên.
 - Chứng từ cũ trống chi nhánh được hiểu theo mặc định lúc xử lý, nên phải điền chi nhánh cho chúng trước khi đổi mặc định trên staging/production.
-- Web: ô chọn `GarageDefaultBranchField` ở trang `/settings-branch`.
+- Web: ô Garage trong `BranchUnitFields` ở trang `/settings-branch`.
+
+## Chi nhánh của nhóm menu (2027-01-02, KINDU-7230..7236)
+
+- Bảng `branch_units_management` (migration `20270105100000`): `unit_key` (PK: `garage`, `dao-tri`, `le-van-luong`), `branch_id` (FK, có thể null), `updated_by`, `updated_at`. Danh sách nhóm khai trong code (`BRANCH_UNIT_KEYS`, `helpers/branch-unit.helper.ts`), chi nhánh của nhóm chọn trên màn hình. Migration điền `garage` theo `is_garage_default` (không có thì `PQ`), `dao-tri` theo `ĐT`, `le-van-luong` theo `LVL`; tenant không có mã đó thì để trống.
+- `GET /api/v2/branches/units` → `{ items: [{ unitKey, branchId, branchName }] }`. `PUT /api/v2/branches/units/:unitKey` body `{ branchId }`; khóa lạ, chi nhánh không có hoặc ngưng hoạt động trả 400. Ghi audit `ASSIGN_BRANCH_UNIT`.
+- `GET /api/v2/branches` trả thêm `unitKeys` cho từng chi nhánh. Web dùng để đọc `?branch=garage`, nên deploy API trước web.
+- Chi nhánh đang gắn với nhóm thì không xóa, không ngưng hoạt động được (409).
+- Đổi chi nhánh của nhóm không sửa chứng từ đã lưu.
+- Thêm nhóm mới: thêm khóa ở `BRANCH_UNIT_KEYS`, `V2_BRANCH_UNIT` (web) và `BRANCH_UNIT_KEYS` trong `branchApi.ts` (web V1).

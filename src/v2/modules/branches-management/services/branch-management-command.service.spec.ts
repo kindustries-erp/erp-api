@@ -1,5 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
-import { BranchManagement } from '../entities/branch-management.entity';
+import { ConflictException } from '@nestjs/common';
 import { BranchManagementCommandService } from './branch-management-command.service';
 
 const PQ = {
@@ -14,16 +13,13 @@ const LVL = {
   isActive: true,
   isGarageDefault: false,
 };
-const OLD = { id: 'old', name: 'Cũ', isActive: false, isGarageDefault: false };
 
 describe('BranchManagementCommandService', () => {
-  const tx = { find: jest.fn(), update: jest.fn() };
   const repository = {
     findOne: jest.fn(),
     update: jest.fn(),
     manager: {
       query: jest.fn(),
-      transaction: jest.fn((run: (m: typeof tx) => unknown) => run(tx)),
     },
   };
   const references = { findReferences: jest.fn() };
@@ -36,8 +32,13 @@ describe('BranchManagementCommandService', () => {
     jest.clearAllMocks();
     references.findReferences.mockResolvedValue([]);
     repository.findOne.mockResolvedValue(LVL);
-    repository.manager.query.mockResolvedValue([{ id: PQ.id, name: PQ.name }]);
-    tx.find.mockResolvedValue([LVL, OLD, PQ]);
+    repository.manager.query.mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql.includes('AS "unitKey"')
+          ? [{ unitKey: 'dao-tri', branchId: 'dt', branchName: 'Đào Trí' }]
+          : [{ id: PQ.id, name: PQ.name }],
+      ),
+    );
   });
 
   it('xóa mềm qua repository, chặn khi cổng tham chiếu báo còn dùng', async () => {
@@ -83,38 +84,16 @@ describe('BranchManagementCommandService', () => {
     });
   });
 
+  it('chi nhánh của nhóm Đào Trí cũng bị chặn và báo đúng tên nhóm', async () => {
+    repository.findOne.mockResolvedValue({ id: 'dt', isActive: true });
+    await expect(service.remove('dt')).rejects.toThrow(/nhóm Đào Trí/);
+    await expect(
+      service.update('dt', { is_active: false }),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+
   it('ngưng hoạt động chi nhánh khác thì được', async () => {
     await service.update('lvl', { is_active: false });
     expect(repository.update).toHaveBeenCalled();
-  });
-
-  describe('setGarageDefault', () => {
-    it('bỏ cờ cũ trước rồi mới đặt cờ mới, trong một transaction', async () => {
-      await expect(service.setGarageDefault('lvl')).resolves.toEqual({
-        branchId: 'lvl',
-        branchName: 'Lê Văn Lương',
-      });
-      expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
-      expect(tx.update.mock.calls).toEqual([
-        [
-          BranchManagement,
-          { isGarageDefault: true },
-          { isGarageDefault: false },
-        ],
-        [BranchManagement, 'lvl', { isGarageDefault: true }],
-      ]);
-    });
-
-    it('chọn lại chi nhánh đang áp dụng thì không ghi', async () => {
-      await service.setGarageDefault('pq');
-      expect(tx.update).not.toHaveBeenCalled();
-    });
-
-    it.each(['khong-co', 'old'])('400 với chi nhánh %s', async (id) => {
-      await expect(service.setGarageDefault(id)).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
-      expect(tx.update).not.toHaveBeenCalled();
-    });
   });
 });

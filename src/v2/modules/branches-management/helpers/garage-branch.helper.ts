@@ -21,9 +21,11 @@ export async function findGarageDefaultBranch(
   m: Queryable,
 ): Promise<GarageBranchFields | null> {
   const [row] = (await m.query(
-    `SELECT id::text AS id, name FROM branches_management
-      WHERE (is_garage_default OR code = $1) AND is_deleted = false
-      ORDER BY is_garage_default DESC LIMIT 1`,
+    `SELECT b.id::text AS id, b.name FROM branches_management b
+       LEFT JOIN branch_units_management u
+         ON u.branch_id = b.id AND u.unit_key = 'garage'
+      WHERE (u.unit_key IS NOT NULL OR b.code = $1) AND b.is_deleted = false
+      ORDER BY (u.unit_key IS NOT NULL) DESC LIMIT 1`,
     [garageDefaultBranchCode()],
   )) as Array<{ id: string; name: string }>;
   return row ? { branchId: row.id, branchName: row.name } : null;

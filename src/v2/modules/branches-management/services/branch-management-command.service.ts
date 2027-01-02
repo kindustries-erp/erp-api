@@ -1,17 +1,14 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AbstractBranchCommandService } from '@/v2/core/platform/branches';
 import type { BranchInput } from '@/v2/core/platform/branches';
 import { BranchManagement } from '../entities/branch-management.entity';
 import {
-  findGarageDefaultBranch,
-  type GarageBranchFields,
-} from '../helpers/garage-branch.helper';
+  BRANCH_UNIT_LABELS,
+  readBranchUnits,
+  unitKeysOfBranch,
+} from '../helpers/branch-unit.helper';
 import { BranchReferenceService } from './branch-reference.service';
 
 @Injectable()
@@ -30,50 +27,26 @@ export class BranchManagementCommandService extends AbstractBranchCommandService
         where: { id, isDeleted: false },
       });
       // Chi nhánh vốn đã ngưng thì vẫn sửa được tên, mã.
-      if (current?.isActive) await this.assertNotGarageDefault(id);
+      if (current?.isActive) await this.assertNotUnitBranch(id);
     }
     return super.update(id, data);
   }
 
   override async remove(id: string) {
-    await this.assertNotGarageDefault(id);
+    await this.assertNotUnitBranch(id);
     return super.remove(id);
   }
 
-  /** Chọn chi nhánh mặc định của garage; cả hệ thống chỉ có một. */
-  async setGarageDefault(branchId: string): Promise<GarageBranchFields> {
-    return this.repository.manager.transaction(async (m) => {
-      // Khóa theo thứ tự id: hai người cùng đổi thì lần lượt, không đụng unique index.
-      const branches = await m.find(BranchManagement, {
-        where: { isDeleted: false },
-        order: { id: 'ASC' },
-        lock: { mode: 'pessimistic_write' },
-      });
-      const target = branches.find((b) => b.id === branchId);
-      if (!target) throw new BadRequestException('Chi nhánh không tồn tại.');
-      if (!target.isActive) {
-        throw new BadRequestException(
-          `Chi nhánh ${target.name} đã ngưng hoạt động, không đặt làm mặc định được.`,
-        );
-      }
-      if (!target.isGarageDefault) {
-        await m.update(
-          BranchManagement,
-          { isGarageDefault: true },
-          { isGarageDefault: false },
-        );
-        await m.update(BranchManagement, branchId, { isGarageDefault: true });
-      }
-      return { branchId: target.id, branchName: target.name };
-    });
-  }
-
-  /** 409 khi chi nhánh đang được garage dùng làm mặc định. */
-  private async assertNotGarageDefault(id: string) {
-    const current = await findGarageDefaultBranch(this.repository.manager);
-    if (current?.branchId !== id) return;
+  /** 409 khi chi nhánh đang gắn với một nhóm đơn vị (Garage, Đào Trí…). */
+  private async assertNotUnitBranch(id: string) {
+    const units = await readBranchUnits(this.repository.manager);
+    const held = unitKeysOfBranch(units, id);
+    if (!held.length) return;
+    const name = units.find((u) => u.branchId === id)?.branchName;
     throw new ConflictException(
-      `${current.branchName} đang là chi nhánh mặc định của garage. Chọn chi nhánh mặc định khác trước.`,
+      `${name} đang là chi nhánh của nhóm ${held
+        .map((key) => BRANCH_UNIT_LABELS[key])
+        .join(', ')}. Chọn chi nhánh khác cho nhóm đó trước.`,
     );
   }
 }

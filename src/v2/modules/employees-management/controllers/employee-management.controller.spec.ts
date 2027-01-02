@@ -61,6 +61,22 @@ describe('EmployeeManagementController', () => {
     await request(app.getHttpServer()).get('/api/v1/employees').expect(404);
   });
 
+  it('trang đang khóa chi nhánh thì danh sách lọc theo header, `branchId` gửi rõ được ưu tiên', async () => {
+    const other = '3f2c1f0e-8d3a-4b1e-9a55-0c7f2d9b6a12';
+    const get = (url: string, strict: string) =>
+      request(app.getHttpServer())
+        .get(url)
+        .set('x-erp-branch-id', ID)
+        .set('x-erp-branch-strict', strict)
+        .expect(200);
+    await get('/api/v2/employees', '1');
+    expect(service.findAll.mock.lastCall[0]).toMatchObject({ branchId: ID });
+    await get(`/api/v2/employees?branchId=${other}`, '1');
+    expect(service.findAll.mock.lastCall[0]).toMatchObject({ branchId: other });
+    await get('/api/v2/employees', '0');
+    expect(service.findAll.mock.lastCall[0].branchId).toBeUndefined();
+  });
+
   it('column-options và next-code không bị hiểu thành :id', async () => {
     await request(app.getHttpServer())
       .get('/api/v2/employees/next-code')

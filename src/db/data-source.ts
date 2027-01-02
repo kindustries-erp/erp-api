@@ -47,6 +47,7 @@ import { ErpInventoryTrackingLot } from '../inventory-core/entities/erp_inventor
 import { ErpInventoryTrackingCustom } from '../inventory-core/entities/erp_inventory_tracking_custom.entity';
 import { ErpTrackingPolicy } from '../inventory-core/entities/erp_tracking_policy.entity';
 import { BranchManagement } from '../v2/modules/branches-management/entities/branch-management.entity';
+import { BranchUnit } from '../v2/modules/branches-management/entities/branch-unit.entity';
 import { BranchManagementExternalLink } from '../v2/modules/branches-management/entities/branch-management-external-link.entity';
 import { BankManagement } from '../v2/modules/banks-management/entities/bank-management.entity';
 import { ErpAuditLog } from '../audit-core/entities/erp-audit-log.entity';
@@ -244,6 +245,7 @@ const entities = [
   ErpTrackingPolicy,
   BranchManagement,
   BranchManagementExternalLink,
+  BranchUnit,
   BankManagement,
   ErpAuditLog,
   AuditLog,

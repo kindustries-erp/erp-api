@@ -9,6 +9,7 @@ import { BranchesManagementService } from './branches-management.service';
 import { BranchController } from './controllers/branch.controller';
 import { BranchManagement } from './entities/branch-management.entity';
 import { BranchManagementExternalLink } from './entities/branch-management-external-link.entity';
+import { BranchUnit } from './entities/branch-unit.entity';
 
 /** DataSource và RbacAccessService do module global cung cấp ở app thật; test dựng bản giả toàn cục. */
 function dataSourceStub(query: jest.Mock) {
@@ -62,6 +63,8 @@ describe('branches v2 DI and entity identity', () => {
       .overrideProvider(getRepositoryToken(BranchManagement))
       .useValue(repository)
       .overrideProvider(getRepositoryToken(BranchManagementExternalLink))
+      .useValue({})
+      .overrideProvider(getRepositoryToken(BranchUnit))
       .useValue({})
       .compile();
 

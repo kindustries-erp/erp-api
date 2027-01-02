@@ -1,4 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  BRANCH_UNIT_KEYS,
+  type BranchUnitKey,
+} from '../helpers/branch-unit.helper';
 
 export class BranchResponseDto {
   @ApiProperty()
@@ -27,4 +31,10 @@ export class BranchResponseDto {
 
   @ApiProperty()
   updatedAt: Date;
+}
+
+/** Dòng của danh sách: kèm nhóm đơn vị đang gắn với chi nhánh để web mở `?branch=<nhóm>`. */
+export class BranchListItemDto extends BranchResponseDto {
+  @ApiProperty({ enum: BRANCH_UNIT_KEYS, isArray: true })
+  unitKeys: BranchUnitKey[];
 }
