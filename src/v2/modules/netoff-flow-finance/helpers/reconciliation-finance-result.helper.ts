@@ -5,8 +5,10 @@ import {
   type ReconRowError,
 } from '@/v2/core/engines/reconciliation';
 
-import { RECON_SHEET } from './reconciliation-finance-columns';
 import type { ReconStoredChange } from './reconciliation-finance.types';
+
+/** Sheet điền trong file của các lô cũ. */
+export const RECON_SHEET = 'Đối chiếu';
 
 /** Thay đổi đã lưu trong lô sau khi áp (`applied` = kế toán đã chọn). */
 export type ReconResultChange = Pick<ReconStoredChange, 'rowNumber'> & {

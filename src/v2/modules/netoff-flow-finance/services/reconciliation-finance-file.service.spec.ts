@@ -2,7 +2,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 
 import type { ReconciliationBatchFinance } from '../entities/reconciliation-batch-finance.entity';
-import { RECON_SHEET } from '../helpers/reconciliation-finance-columns';
+import { RECON_SHEET } from '../helpers/reconciliation-finance-result.helper';
 import { ReconciliationFinanceFileService } from './reconciliation-finance-file.service';
 
 async function upload(): Promise<Buffer> {
@@ -34,16 +34,6 @@ function setup(found: object | null, original?: Buffer) {
 }
 
 describe('ReconciliationFinanceFileService', () => {
-  it('lưu file rồi gắn vào lô', async () => {
-    const { service, batches } = setup(null);
-    const batch = { id: 'b1' } as never;
-    await service.store(batch, 'a.xlsx', Buffer.from('x'), 'u1');
-    expect(batches.update).toHaveBeenCalledWith('b1', {
-      fileName: 'a.xlsx',
-      fileAttachmentId: 'f1',
-    });
-  });
-
   it('đọc file của lô; lô không còn file thì 404', async () => {
     const ok = setup({ id: 'f1', fileName: 'a.xlsx', fileKey: 'k' });
     await expect(

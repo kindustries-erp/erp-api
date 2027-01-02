@@ -1,4 +1,5 @@
 import * as ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import {
   SpreadsheetBorderLineStyle,
   SpreadsheetCellAlign,
@@ -93,6 +94,14 @@ describe('spreadsheet-xlsx.engine', () => {
       xSplit: 1,
     });
     expect(ws.autoFilter).toBeDefined();
+  });
+
+  it('asks Excel to calculate formulas when the file is opened', async () => {
+    const buffer = await buildSpreadsheetWorkbookBuffer([]);
+    // ExcelJS không đọc lại cờ này nên xem thẳng trong file.
+    const zip = await JSZip.loadAsync(buffer);
+    const xml = await zip.file('xl/workbook.xml')!.async('string');
+    expect(xml).toMatch(/<calcPr[^>]*fullCalcOnLoad="1"/);
   });
 
   it('creates an empty sheet when no sheets are given', async () => {

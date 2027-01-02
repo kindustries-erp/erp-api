@@ -6,7 +6,6 @@ import { AbstractReconciliationQueryService } from '@/v2/core/engines/reconcilia
 import { UsersManagement } from '@/v2/modules/users-management/entities/users-management.entity';
 
 import { ReconciliationBatchFinance } from '../entities/reconciliation-batch-finance.entity';
-import type { ReconExportSnapshot } from '../helpers/reconciliation-finance.types';
 
 /** Đọc lô đối chiếu sao kê và lịch sử (lịch sử không đọc `changes`). */
 @Injectable()
@@ -24,8 +23,12 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
     batch: ReconciliationBatchFinance,
     names: Map<string, string>,
   ) {
+    const item = super.toItem(batch, names);
     return {
-      ...super.toItem(batch, names),
+      ...item,
+      channel: batch.channel,
+      // Lô làm trên web không có file gốc nên không có file kết quả.
+      hasResultFile: item.hasResultFile && batch.channel !== 'WEB',
       sourceType: batch.sourceType,
       accountId: batch.accountId,
       dateFrom: batch.dateFrom,
@@ -36,7 +39,7 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
   /** Id dòng tiền mà lô đụng tới, để kiểm phạm vi chi nhánh. */
   entityIds(batch: ReconciliationBatchFinance): string[] {
     if (batch.kind === 'EXPORT') {
-      const snapshot = batch.snapshot as unknown as ReconExportSnapshot;
+      const snapshot = batch.snapshot as { entities?: object };
       return Object.keys(snapshot.entities ?? {});
     }
     const rows = (batch.snapshot as { rows?: { entityId: string }[] }).rows;
@@ -47,8 +50,13 @@ export class ReconciliationFinanceQueryService extends AbstractReconciliationQue
   history(sourceTypes: ('BANK' | 'CASH')[], page: number, limit: number) {
     const qb = this.batches
       .createQueryBuilder('b')
-      .where('b.sourceType IN (:...sourceTypes)', { sourceTypes });
+      .where('b.sourceType IN (:...sourceTypes)', { sourceTypes })
+      // Phiên web đang mở và lô web chưa ghi không phải lịch sử.
+      .andWhere(
+        "(b.channel <> 'WEB' OR (b.kind <> 'EXPORT' AND b.status NOT IN ('PREVIEWED', 'DISCARDED')))",
+      );
     return this.page(qb, { page, limit }, [
+      'channel',
       'sourceType',
       'accountId',
       'dateFrom',

@@ -68,4 +68,25 @@ describe('PeriodOpexSummaryService', () => {
     expect(before.opex.total).toBe(907);
     expect(query).toHaveBeenCalledTimes(2);
   });
+
+  it('từ 02/2027: Garage đã chốt lương thì thay số nhân sự nhập tay, chưa chốt thì giữ', async () => {
+    const payroll = jest.fn().mockResolvedValue([]);
+    const query = jest.fn((sql: string) =>
+      sql.includes('branches_management')
+        ? Promise.resolve([{ id: 'pq', name: 'Phổ Quang' }])
+        : sql.includes('payroll_runs_finance')
+          ? (payroll() as Promise<unknown>)
+          : Promise.resolve([]),
+    );
+    const find = () =>
+      Promise.resolve([row('NHAN_SU', '90'), row('DIEN_NUOC', '5')]);
+    const service = new PeriodOpexSummaryService({
+      getRepository: () => ({ find }),
+      manager: { query },
+    } as never);
+    const ref = { year: 2027, month: 2 };
+    expect((await service.forMonth(ref)).opex.total).toBe(95);
+    payroll.mockResolvedValue([{ period: '2027-02', amount: 70 }]);
+    expect((await service.forMonth(ref)).opex.total).toBe(75);
+  });
 });

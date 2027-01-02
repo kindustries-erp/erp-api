@@ -6,7 +6,7 @@ import type {
   RunPreviewResponseDto,
   RunState,
 } from '../dto/asset-run.dto';
-import type { CostSplit } from '../engines/cost-split.engine';
+import type { CostSplit } from '@/v2/core/engines/allocation';
 import { FixedAsset } from '../entities/fixed-asset.entity';
 import { FixedAssetRun } from '../entities/fixed-asset-run.entity';
 import { computeCharges, loadShares } from '../helpers/run-charges.helper';

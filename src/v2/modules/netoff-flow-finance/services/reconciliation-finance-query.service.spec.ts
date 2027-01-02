@@ -16,6 +16,7 @@ function setup() {
   const qb = {
     alias: 'b',
     where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
     select: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
     skip: jest.fn().mockReturnThis(),

@@ -7,6 +7,7 @@ import {
   type NetoffContext,
   type NetoffFlowEvent,
 } from '@/v2/core/flows/netoff';
+import { reconLinkKey } from '@/v2/core/engines/reconciliation';
 import { FlowEventBus } from '@/v2/core/platform/flow-events';
 import { FlowIdempotencyStore } from '@/v2/core/platform/flow-idempotency';
 import { CashflowManagementCommandService } from '@/v2/modules/cashflow-vouchers-management/services/cashflow-management-command.service';
@@ -16,6 +17,7 @@ import {
   toLabelPatches,
   toNetoffCommand,
 } from '../helpers/reconciliation-finance-changes.helper';
+import { garageLockMessage } from '../helpers/reconciliation-finance-web-draft.rules';
 import type { ReconStoredChange } from '../helpers/reconciliation-finance.types';
 import { NetoffAfterCommitService } from './netoff-after-commit.service';
 import { NetoffFlowCommandService } from './netoff-flow-command.service';
@@ -38,6 +40,11 @@ interface WritePlan {
 
 /** Mã lỗi khi dòng tiền đổi sau lúc xem trước (web nhận diện qua `issues`). */
 export const RECONCILIATION_STALE_ISSUE = 'RECONCILIATION_STALE';
+/** Cặp do phiếu dịch vụ garage tạo: sửa ở đây sẽ làm phiếu đó lệch. */
+export const RECONCILIATION_GARAGE_ISSUE = 'RECONCILIATION_GARAGE_LOCKED';
+
+const pairKey = (c: ReconStoredChange) =>
+  c.linkId ? reconLinkKey(c.entityId, c.linkId) : '';
 
 const entityIds = (changes: ReconStoredChange[]) => [
   ...new Set(changes.map((c) => c.entityId)),
@@ -87,6 +94,23 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
         throw new BadRequestException('Danh sách thay đổi không hợp lệ');
       }
       const { current } = await this.data.current(entityIds(selected), manager);
+      const garage = await this.data.garagePairs(entityIds(selected), manager);
+      const locked = selected.filter((c) => garage.has(pairKey(c)));
+      if (locked.length) {
+        context.issues.push(
+          ...locked.map((c) =>
+            issue(
+              RECONCILIATION_GARAGE_ISSUE,
+              garageLockMessage(garage.get(pairKey(c))!.caseCode),
+              {
+                ref: { type: 'CASHFLOW', id: c.entityId, code: c.entityCode },
+                rowNumber: c.rowNumber,
+              },
+            ),
+          ),
+        );
+        return { data: { batchId: batch.id, applied: 0 } };
+      }
       const stale = selected.filter(
         (c) => currentValueOf(c, current) !== c.current,
       );
@@ -95,7 +119,7 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
           ...stale.map((c) =>
             issue(
               RECONCILIATION_STALE_ISSUE,
-              `${c.entityCode} đã đổi sau khi xem trước, hãy upload lại`,
+              `${c.entityCode} đã đổi sau khi xem trước, hãy lấy số liệu mới rồi kiểm tra lại`,
               {
                 ref: { type: 'CASHFLOW', id: c.entityId, code: c.entityCode },
                 rowNumber: c.rowNumber,
@@ -110,9 +134,10 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
         target: (c) => c.after,
         batchId: batch.id,
         key: `batch:${batch.id}`,
-        note: 'Áp file đối chiếu',
+        note: 'Đối soát sao kê và hóa đơn',
       });
       await this.lifecycle.markApplied(manager, batch, all, wanted);
+      await this.lifecycle.clearAppliedDraft(manager, batch, wanted);
       await this.lifecycle.discardSiblings(manager, batch);
       touched.push(...entityIds(selected));
       return { data: { batchId: batch.id, applied: selected.length } };
@@ -134,7 +159,7 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
     });
   }
 
-  /** Chỉ trả lại mục mà hệ thống còn đúng giá trị lô đã ghi; mục đã bị sửa sau đó thì liệt kê. */
+  /** Chỉ trả lại mục mà hệ thống còn đúng giá trị lô đã ghi; mục đã bị sửa sau đó, hoặc đã thuộc phiếu garage, thì liệt kê. */
   async revert(batchId: string, dryRun: boolean, caller: ReconWriteCaller) {
     const touched: string[] = [];
     const command = {
@@ -149,9 +174,11 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
         batch.changes as (ReconStoredChange & { applied?: boolean })[]
       ).filter((c) => c.applied);
       const { current } = await this.data.current(entityIds(applied), manager);
+      const garage = await this.data.garagePairs(entityIds(applied), manager);
       const same = (c: ReconStoredChange) =>
+        !garage.has(pairKey(c)) &&
         currentValueOf(c, current) ===
-        (c.kind === 'FIELD' ? c.after : Number(c.after).toFixed(2));
+          (c.kind === 'FIELD' ? c.after : Number(c.after).toFixed(2));
       const revertable = applied.filter(same);
       const skipped = applied.filter((c) => !same(c));
       if (dryRun) return { data: { batchId, revertable, skipped } };
@@ -172,6 +199,8 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
         })),
         caller.userId,
         {
+          channel: batch.channel,
+          branchId: batch.branchId,
           sourceType: batch.sourceType,
           accountId: batch.accountId,
           dateFrom: batch.dateFrom,
@@ -183,7 +212,7 @@ export class ReconciliationFinanceApplyService extends AbstractFlow<NetoffFlowEv
         target: (c) => c.current,
         batchId: reverted.id,
         key: `revert:${batch.id}`,
-        note: 'Hoàn tác file đối chiếu',
+        note: 'Hoàn tác đối soát',
       });
       await this.lifecycle.markReverted(manager, batch);
       touched.push(...entityIds(revertable));

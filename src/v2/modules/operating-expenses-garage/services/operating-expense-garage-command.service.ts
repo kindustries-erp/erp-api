@@ -12,6 +12,7 @@ import { UpdateOperatingExpenseGarageDto } from '../dto/update-operating-expense
 import { OperatingExpenseGarage } from '../entities/operating-expense-garage.entity';
 import { OpexSource } from '../entities/operating-expense-garage.enums';
 import { toOperatingExpenseGarageFields } from '../helpers/operating-expense-garage.mapper';
+import { assertNotAutoPayroll } from '../helpers/garage-payroll';
 import { resolveCostGroup } from '../rules/cost-group.rules';
 import {
   assertAmounts,
@@ -54,6 +55,7 @@ export class OperatingExpenseGarageCommandService {
     });
     this.applyDerived(entity);
     assertNotAutoDepreciation(entity.categoryKey, entity.periodYear);
+    await assertNotAutoPayroll(this.repo.manager, entity);
     assertAmounts(entity.amount, entity.ojAmount);
     await assertBranchIdsExist(this.repo.manager, entity.branchIds);
     return this.repo.save(entity);
@@ -76,6 +78,7 @@ export class OperatingExpenseGarageCommandService {
     entity.updatedBy = actorId ?? entity.updatedBy ?? null;
     this.applyDerived(entity);
     assertNotAutoDepreciation(entity.categoryKey, entity.periodYear);
+    await assertNotAutoPayroll(this.repo.manager, entity);
     assertAmounts(entity.amount, entity.ojAmount);
     return this.repo.save(entity);
   }

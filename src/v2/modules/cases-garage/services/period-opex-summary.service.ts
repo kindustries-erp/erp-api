@@ -3,6 +3,10 @@ import { DataSource } from 'typeorm';
 import { OperatingExpenseGarage } from '../../operating-expenses-garage/entities/operating-expense-garage.entity';
 import { garageDepreciation } from '../../operating-expenses-garage/helpers/garage-depreciation';
 import {
+  garagePayroll,
+  STAFF_COST_KEY,
+} from '../../operating-expenses-garage/helpers/garage-payroll';
+import {
   DEPRECIATION_KEY,
   isAutoDepreciation,
 } from '../../operating-expenses-garage/rules/opex-write.rules';
@@ -68,7 +72,7 @@ export class PeriodOpexSummaryService {
   constructor(private readonly dataSource: DataSource) {}
 
   async forMonth(ref: PeriodMonthRef): Promise<PeriodOpexSummary> {
-    const rows = await this.dataSource
+    const rows: OpexRow[] = await this.dataSource
       .getRepository(OperatingExpenseGarage)
       .find({
         where: {
@@ -78,28 +82,44 @@ export class PeriodOpexSummaryService {
         },
         order: { createdAt: 'ASC' },
       });
-    if (!isAutoDepreciation(DEPRECIATION_KEY, ref.year)) {
-      return summarizeOpexRows(rows);
-    }
-    // Từ 01/2027 khấu hao lấy số đã chốt ở sổ tài sản, bỏ mọi dòng nhập tay để không trừ hai lần.
     const month = `${ref.year}-${String(ref.month).padStart(2, '0')}`;
-    const [auto] = await garageDepreciation(
-      this.dataSource.manager,
-      month,
-      month,
+    return summarizeOpexRows(await this.withAutoCosts(rows, ref.year, month));
+  }
+
+  /**
+   * Thay dòng nhập tay bằng số đã chốt để không trừ hai lần: khấu hao từ sổ tài sản (01/2027), nhân sự từ bảng lương
+   * (02/2027, chỉ tháng Garage đã chốt lương; chưa chốt thì giữ số nhập tay).
+   */
+  private async withAutoCosts(
+    rows: OpexRow[],
+    year: number,
+    month: string,
+  ): Promise<OpexRow[]> {
+    if (!isAutoDepreciation(DEPRECIATION_KEY, year)) return rows;
+    const m = this.dataSource.manager;
+    const [depreciation] = await garageDepreciation(m, month, month);
+    const [payroll] = await garagePayroll(m, month, month);
+    const out = rows.filter(
+      (r) =>
+        r.categoryKey !== DEPRECIATION_KEY &&
+        !(payroll && r.categoryKey === STAFF_COST_KEY),
     );
-    return summarizeOpexRows([
-      ...rows.filter((r) => r.categoryKey !== DEPRECIATION_KEY),
-      ...(auto
-        ? [
-            {
-              categoryKey: DEPRECIATION_KEY,
-              categoryName: 'Khấu hao và phân bổ CCDC',
-              amount: String(auto.amount),
-              note: 'Từ sổ tài sản',
-            },
-          ]
-        : []),
-    ]);
+    if (payroll) {
+      out.push({
+        categoryKey: STAFF_COST_KEY,
+        categoryName: 'Nhân sự',
+        amount: String(payroll.amount),
+        note: 'Từ bảng lương, chưa gồm hoa hồng',
+      });
+    }
+    if (depreciation) {
+      out.push({
+        categoryKey: DEPRECIATION_KEY,
+        categoryName: 'Khấu hao và phân bổ CCDC',
+        amount: String(depreciation.amount),
+        note: 'Từ sổ tài sản',
+      });
+    }
+    return out;
   }
 }

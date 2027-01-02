@@ -1,7 +1,7 @@
 // Smoke API Branches V2 (`/api/v2/branches`, bảng `branches_management`) trên API đang chạy, không qua UI.
 // Cấu hình qua biến môi trường (xem erp-api/.agents/skills/erp-e2e-api-smoke/SKILL.md):
 //   E2E_API_URL        (mặc định suy từ PORT trong erp-api/.env, xem e2e-ports.mjs)
-//   E2E_TAO_EMAIL     (mặc định ai-test-tao@example.com; tài khoản người tạo)
+//   E2E_ADMIN_EMAIL   (mặc định ai-test-admin@example.com; cần quyền sửa Cấu hình kế toán)
 //   E2E_PASSWORD      (BẮT BUỘC, mật khẩu tài khoản ai-test-*)
 // Tạo chi nhánh `SMB<tag>` và nhân viên `Smoke Branch Employee <tag>` (mã do hệ thống cấp); cuối bài cả hai được xóa mềm.
 // Chỉ chạy trên staging/dev. KHÔNG chạy trên DB production.
@@ -9,7 +9,7 @@
 import { resolveApiUrl } from './e2e-ports.mjs';
 
 const BASE = resolveApiUrl();
-const ADMIN_EMAIL = process.env.E2E_TAO_EMAIL ?? 'ai-test-tao@example.com';
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'ai-test-admin@example.com';
 const ADMIN_PASSWORD = process.env.E2E_PASSWORD;
 if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
   console.error('Thiếu E2E_PASSWORD.');
@@ -101,6 +101,41 @@ check(
   ),
 );
 
+// ---------- A2. Chi nhánh của nhóm menu (chỉ đọc và ca bị từ chối, không đổi cấu hình) ----------
+await call(B, null, 'GET', '/units', undefined, [401]);
+const units = await call(B, T, 'GET', '/units', undefined, [200]);
+check(
+  'units có đủ ba nhóm',
+  ['garage', 'dao-tri', 'le-van-luong'].every((key) =>
+    units.data?.items?.some((u) => u.unitKey === key),
+  ),
+);
+const garageUnit = units.data?.items?.find((u) => u.unitKey === 'garage');
+check(
+  'unitKeys trong danh sách khớp với units',
+  list.data?.items
+    ?.find((i) => i.id === garageUnit?.branchId)
+    ?.unitKeys?.includes('garage'),
+);
+await call(
+  B,
+  T,
+  'PUT',
+  '/units/khong-co',
+  { branchId: garageUnit?.branchId },
+  [400, 404],
+);
+await call(B, T, 'PUT', '/units/garage', { branchId: 'sai' }, [400]);
+await call(B, T, 'DELETE', `/${garageUnit?.branchId}`, undefined, [400, 409]);
+
+// Ca 403 khi thiếu quyền: erp-web `e2e/daotri-branch.e2e.mjs` (tài khoản tạm không có quyền cấu hình).
+
+// Mã số 2 chữ số bắt buộc khi tạo: lấy số chưa chi nhánh nào dùng.
+const usedNo = new Set(list.data?.items?.map((i) => i.branchNo));
+const branchNo = Array.from({ length: 99 }, (_, i) =>
+  String(99 - i).padStart(2, '0'),
+).find((no) => !usedNo.has(no));
+
 // ---------- B. Tạo, sửa, validate ----------
 await call(B, T, 'POST', '', { name: 'thiếu code' }, [400]);
 const created = await call(
@@ -108,7 +143,7 @@ const created = await call(
   T,
   'POST',
   '',
-  { code: CODE, name: `Smoke Branch ${tag}`, is_active: true },
+  { code: CODE, branchNo, name: `Smoke Branch ${tag}`, is_active: true },
   [201],
 );
 const id = created.data?.data?.id;
@@ -117,7 +152,14 @@ if (!id) {
   console.table(results);
   process.exit(1);
 }
-await call(B, T, 'POST', '', { code: CODE, name: 'trùng mã' }, [409, 500]);
+await call(
+  B,
+  T,
+  'POST',
+  '',
+  { code: CODE, branchNo, name: 'trùng mã' },
+  [409, 500],
+);
 const patched = await call(
   B,
   T,
@@ -170,7 +212,7 @@ const reuse = await call(
   T,
   'POST',
   '',
-  { code: CODE, name: 'Dùng lại mã' },
+  { code: CODE, branchNo, name: 'Dùng lại mã' },
   [201],
 );
 await call(B, T, 'DELETE', `/${reuse.data?.data?.id}`, undefined, [200]);

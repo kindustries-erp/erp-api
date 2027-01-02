@@ -19,13 +19,21 @@ describe('BranchesManagementService', () => {
     create: jest.fn(),
     update: jest.fn(),
     remove: jest.fn(),
-    setGarageDefault: jest.fn(),
   };
+  const units = { findAll: jest.fn(), assign: jest.fn() };
   let service: BranchesManagementService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new BranchesManagementService(query as never, command as never);
+    units.findAll.mockResolvedValue([
+      { unitKey: 'garage', branchId: 'id-1', branchName: 'Ha Noi' },
+      { unitKey: 'dao-tri', branchId: null, branchName: null },
+    ]);
+    service = new BranchesManagementService(
+      query as never,
+      command as never,
+      units as never,
+    );
   });
 
   it('maps list items without adding generated v2 summaries', async () => {
@@ -40,7 +48,7 @@ describe('BranchesManagementService', () => {
     await service.findAll({}, 'b-dt');
     expect(query.findAll).toHaveBeenLastCalledWith({}, 'b-dt');
     expect(await service.findAll({})).toEqual({
-      items: page.items,
+      items: [{ ...row, unitKeys: ['garage'] }],
       pagination: {
         page: 1,
         pageSize: 20,
@@ -64,7 +72,7 @@ describe('BranchesManagementService', () => {
   });
 
   it('returns the newly chosen garage default in the same shape', async () => {
-    command.setGarageDefault.mockResolvedValue({
+    units.assign.mockResolvedValue({
       branchId: 'lvl',
       branchName: 'Lê Văn Lương',
     });
@@ -72,7 +80,7 @@ describe('BranchesManagementService', () => {
       id: 'lvl',
       name: 'Lê Văn Lương',
     });
-    expect(command.setGarageDefault).toHaveBeenCalledWith('lvl');
+    expect(units.assign).toHaveBeenCalledWith('garage', 'lvl', undefined);
   });
 
   it('keeps creation and update messages, including null on a missing row', async () => {

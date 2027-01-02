@@ -10,7 +10,7 @@ import type {
   PutInUseDto,
   UpdateFixedAssetDto,
 } from '../dto/fixed-asset.dto';
-import { allocationError } from '../engines/cost-split.engine';
+import { allocationError } from '@/v2/core/engines/allocation';
 import { laterOf, monthOf, vnToday } from '../engines/period.engine';
 import { monthlyAmountOf } from '../engines/straight-line.engine';
 import { FixedAsset } from '../entities/fixed-asset.entity';

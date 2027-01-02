@@ -64,7 +64,7 @@ export class GlobalAuditInterceptor implements NestInterceptor {
         next: (resData) => {
           let afterSnapshot = req.afterSnapshot || null;
           if (!afterSnapshot && ['POST', 'PUT', 'PATCH'].includes(method)) {
-            afterSnapshot = { ...req.body };
+            afterSnapshot = auditedBody(req.body, auditMeta?.bodyKeys);
             if (afterSnapshot.password) delete afterSnapshot.password;
           }
           if (
@@ -92,7 +92,9 @@ export class GlobalAuditInterceptor implements NestInterceptor {
           );
         },
         error: (err) => {
-          let afterSnapshot = req.body ? { ...req.body } : null;
+          let afterSnapshot = req.body
+            ? auditedBody(req.body, auditMeta?.bodyKeys)
+            : null;
           if (afterSnapshot?.password) delete afterSnapshot.password;
 
           this.logAction(
@@ -146,6 +148,17 @@ export class GlobalAuditInterceptor implements NestInterceptor {
       // Không để lỗi ghi log làm gián đoạn luồng nghiệp vụ chính
     }
   }
+}
+
+/** Body ghi vào nhật ký; có `keys` thì bỏ hết trường ngoài danh sách. */
+export function auditedBody(
+  body: Record<string, any> | undefined,
+  keys?: readonly string[],
+): Record<string, any> {
+  if (!keys) return { ...body };
+  return Object.fromEntries(
+    Object.entries(body ?? {}).filter(([key]) => keys.includes(key)),
+  );
 }
 
 /**

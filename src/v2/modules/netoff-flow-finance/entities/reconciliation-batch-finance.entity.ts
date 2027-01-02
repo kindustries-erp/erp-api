@@ -1,6 +1,8 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 
-import { BaseReconciliationBatchEntity } from '@/v2/core/engines/reconciliation';
+import { BaseReconciliationWebBatchEntity } from '@/v2/core/engines/reconciliation';
+
+import type { FinanceWebDraftRow } from '../helpers/reconciliation-finance-web.types';
 
 export type {
   ReconciliationBatchKind,
@@ -9,7 +11,7 @@ export type {
 
 /**
  * Một lần tải, upload hoặc hoàn tác file đối chiếu sao kê / sổ quỹ. Cột vòng đời lô nằm ở
- * `BaseReconciliationBatchEntity`; ở đây chỉ có phạm vi riêng (nguồn, tài khoản, kỳ).
+ * `BaseReconciliationWebBatchEntity`; ở đây chỉ có phạm vi riêng (nguồn, tài khoản, kỳ).
  * Không xóa, chỉ đổi trạng thái.
  */
 @Entity('reconciliation_batches_finance')
@@ -17,7 +19,8 @@ export type {
   'sourceType',
   'createdAt',
 ])
-export class ReconciliationBatchFinance extends BaseReconciliationBatchEntity {
+@Index('IDX_reconciliation_batches_finance_web', ['actorId', 'channel', 'kind'])
+export class ReconciliationBatchFinance extends BaseReconciliationWebBatchEntity<FinanceWebDraftRow> {
   @ManyToOne(() => ReconciliationBatchFinance, { nullable: true })
   @JoinColumn({
     name: 'parent_id',
@@ -38,4 +41,8 @@ export class ReconciliationBatchFinance extends BaseReconciliationBatchEntity {
 
   @Column({ type: 'date', name: 'date_to' })
   dateTo: string;
+
+  /** Chi nhánh đang chọn lúc mở phiên web; null = mọi chi nhánh. */
+  @Column({ type: 'uuid', name: 'branch_id', nullable: true })
+  branchId: string | null;
 }

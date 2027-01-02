@@ -1,7 +1,7 @@
 import * as ExcelJS from 'exceljs';
 
-import { RECON_SHEET } from './reconciliation-finance-columns';
 import {
+  RECON_SHEET,
   buildReconResultWorkbook,
   RECON_RESULT_LABELS as L,
   reconResultLabels,

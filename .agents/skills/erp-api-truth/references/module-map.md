@@ -12,6 +12,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `app-config` | Module tri thức Quản lý Cấu hình Ứng dụng & Tùy chọn Người dùng (App Config & User Preferences) trong erp-api (app-config & users) |
 | `approval-management` | Module tri thức Duyệt chứng từ V2 trong erp-api gồm lõi base-only src/v2/core/engines/approval (engine chuyển trạng thái, gate helper, BaseA… |
 | `approvals-inbox` | Module backend hộp "Chờ tôi duyệt" (v2, chỉ đọc) tại /api/v2/approvals-inbox - gom chứng từ đang chờ người đăng nhập duyệt từ đề nghị mua Ga… |
+| `attendance-management` | Module tri thức Chấm công V2 trong erp-api (src/v2/modules/attendance-management, API /api/v2/attendance-management, engine src/v2/core/engi… |
 | `audit-core` | Module tri thức Nhật ký Kiểm toán Hệ thống (Audit Logs & Zero-Trust Tracking) trong erp-api (audit-core) |
 | `auth-core` | Lõi base (v2) cho phiên đăng nhập tại src/v2/core/platform/auth |
 | `auth-sessions` | Module backend Auth V2 tại /api/v2/auth-sessions (login, refresh, logout, impersonate, change-password, profile) |
@@ -82,6 +83,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `notifications-inbox` | Module backend thông báo theo user (v2) tại /api/v2/notifications-inbox, bảng notifications_inbox, chạy song song v1 /notifications |
 | `operating-expenses-garage` | Module chi phí vận hành garage v2 (api/v2/operating-expenses-garage), bảng operating_expenses_garage (kỳ năm/tháng, nhóm chi phí OPEX/COGS/C… |
 | `operating-expenses` | Module tri thức Quản lý Chi phí Vận hành (Operating Expenses), Hạch toán Trích trước & Tất toán Hóa đơn chống Double Chi phí trong erp-api (… |
+| `payroll-finance` | Module tri thức Tính lương V2 trong erp-api (src/v2/modules/payroll-finance, API /api/v2/payroll-finance, engine src/v2/core/engines/payroll… |
 | `posting-flow-finance` | Điều phối hạch toán V2 - adapter hóa đơn và dòng tiền, sync, duyệt, từ chối, hủy |
 | `posting-rules-finance` | Quy tắc hạch toán V2 (nhiều dòng Nợ Có) cho hóa đơn và dòng tiền |
 | `procurement-orders-erp` | Module tri thức Đơn mua chung V2 trong erp-api (src/v2/modules/procurement-orders-erp, API /api/v2/procurement-orders-erp) dùng để mua tài s… |
@@ -93,6 +95,7 @@ Tra module cần sửa ở bảng dưới, rồi đọc `../../modules/<module>/
 | `sales-report-dashboard` | Module tri thức Dashboard & Báo cáo Bán hàng trong erp-api (reports-core) |
 | `scheduler-jobs` | Module v2 điều phối job định kỳ (cron) với một cổng ENABLE_CRON duy nhất, chống chạy chồng, cô lập lỗi và đo trạng thái |
 | `settings-accounts` | Module tri thức Quản lý Hệ thống Tài khoản Kế toán (Settings Accounts / Chart of Accounts) trong erp-api (accounting-core) |
+| `social-insurance-finance` | Module tri thức Bảo hiểm xã hội V2 trong erp-api (src/v2/modules/social-insurance-finance, API /api/v2/social-insurance-finance) gồm bảng đó… |
 | `spreadsheet-core` | Lõi base-only của họ bảng tính (erp-api) tại src/v2/core/engines/spreadsheet - enum style ô (định dạng, căn lề, viền), type sheet/cell, Base… |
 | `spreadsheet-personal` | Module backend V2 Bảng tính cá nhân (bảng spreadsheet_personal, /api/v2/spreadsheet-personal) kế thừa lõi spreadsheet-core; cách ly tuyệt đố… |
 | `system-operations-core` | Module tri thức Quản lý Trạng thái Tác vụ Toàn cục, Khóa Giao dịch Nặng & Theo dõi Tiến độ Thời gian thực (System Operations & Universal Loc… |

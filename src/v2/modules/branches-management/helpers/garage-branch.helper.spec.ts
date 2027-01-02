@@ -21,7 +21,7 @@ describe('garage-branch.helper', () => {
     });
     expect(m.query).toHaveBeenCalledWith(
       expect.stringMatching(
-        /is_garage_default OR code = \$1[\s\S]*ORDER BY is_garage_default DESC/,
+        /unit_key = 'garage'[\s\S]*b\.code = \$1[\s\S]*ORDER BY \(u\.unit_key IS NOT NULL\) DESC/,
       ),
       ['PQ'],
     );
